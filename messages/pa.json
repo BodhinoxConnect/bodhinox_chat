@@ -11711,7 +11711,9 @@
           "refund_failed": "ਰਿਫੰਡ ਅਸਫਲ",
           "refund_restocked": "ਰਿਫੰਡ ਹੋਈਆਂ ਆਈਟਮਾਂ ਵਾਪਸ ਸਟਾਕ ਵਿੱਚ",
           "refund_external": "ਰਿਫੰਡ Bodhinox ਤੋਂ ਬਾਹਰ ਕੀਤਾ ਗਿਆ",
-          "refund_to_store_credit": "ਸਟੋਰ ਕ੍ਰੈਡਿਟ ਵਜੋਂ ਰਿਫੰਡ ਹੋਇਆ"
+          "refund_to_store_credit": "ਸਟੋਰ ਕ੍ਰੈਡਿਟ ਵਜੋਂ ਰਿਫੰਡ ਹੋਇਆ",
+          "finished_in_store": "ਕਾਰਟ Shopify ਵਿੱਚ ਪੂਰੀ ਹੋਈ",
+          "shopify_link_failed": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ"
         },
         "documents": "ਡਾਕੂਮੈਂਟ",
         "documentKinds": {
@@ -11798,6 +11800,13 @@
           "no_product": "ਰੀਵਿਊ ਲਈ ਕੋਈ ਪ੍ਰੋਡਕਟ ਨਹੀਂ",
           "already_reviewed": "ਰੀਵਿਊ ਪਹਿਲਾਂ ਹੀ ਹੋ ਚੁੱਕਾ ਹੈ",
           "store_disconnected": "ਸਟੋਰ ਡਿਸਕਨੈਕਟ ਹੈ",
+          "shopify_item_missing": "ਇੱਕ ਪ੍ਰੋਡਕਟ ਕਨੈਕਟ ਕੀਤੇ Shopify ਸਟੋਰ ਵਿੱਚ ਨਹੀਂ ਹੈ",
+          "shopify_item_unavailable": "ਇੱਕ ਪ੍ਰੋਡਕਟ ਹੁਣ Shopify ਵਿੱਚ ਵਿਕਰੀ ਲਈ ਨਹੀਂ ਹੈ, ਜਾਂ ਇੰਨੀ ਗਿਣਤੀ ਵਿੱਚ ਨਹੀਂ ਹੈ",
+          "shopify_not_connected": "Shopify ਸਟੋਰ ਕਨੈਕਟ ਨਹੀਂ ਹੈ",
+          "shopify_unreachable": "Shopify ਨੇ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ",
+          "shopify_cart_too_long": "ਇੱਕ ਲਿੰਕ ਲਈ ਕਾਰਟ ਵਿੱਚ ਬਹੁਤ ਜ਼ਿਆਦਾ ਪ੍ਰੋਡਕਟ ਹਨ",
+          "no_cart_link": "WhatsApp ਕਾਰਟ ਨੂੰ ਲਿੰਕ ਨਹੀਂ ਮਿਲਦਾ (ਸਟੋਰ ਸੈਟਿੰਗ)",
+          "shopify_link_off": "Shopify ਦੇ ਲਿੰਕ ਬੰਦ ਹਨ",
           "other": "ਭੇਜਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ"
         }
       },
@@ -12138,6 +12147,10 @@
           "cancelFailed": "ਪੇਸ਼ਕਸ਼ ਰੱਦ ਨਹੀਂ ਹੋ ਸਕੀ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।"
         },
         "notShipped": "ਅਜੇ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ"
+      },
+      "finished": {
+        "withOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ, ਆਰਡਰ {reference}",
+        "noOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ"
       },
       "store": {
         "readOnly": "ਇਹ ਆਰਡਰ {source} ਤੋਂ ਆਇਆ ਹੈ। ਇਸਨੂੰ {source} ਵਿੱਚ ਬਦਲੋ, ਭੇਜੋ ਜਾਂ ਰਿਫੰਡ ਕਰੋ।",
@@ -13210,6 +13223,17 @@
       "perContactLimit": "ਪ੍ਰਤੀ ਗਾਹਕ ਵਰਤੋਂ",
       "startsAt": "ਸ਼ੁਰੂ",
       "endsAt": "ਸਮਾਪਤ",
+      "cartCheckout": {
+        "label": "WhatsApp ਕਾਰਟ ਇੱਥੇ ਪੂਰੀ ਕਰੋ",
+        "help": "ਜੋ ਗਾਹਕ ਤੁਹਾਡੇ WhatsApp ਕੈਟਾਲਾਗ ਤੋਂ ਕਾਰਟ ਭੇਜਦਾ ਹੈ, ਉਸਨੂੰ ਉੱਥੇ ਕਾਰਟ ਪੂਰੀ ਕਰਨ ਦੇ ਲਿੰਕ ਵਾਲਾ ਇੱਕ ਮੈਸੇਜ ਮਿਲਦਾ ਹੈ।",
+        "options": {
+          "bodhinox": "Bodhinox ਚੈੱਕਆਉਟ",
+          "shopify": "Shopify",
+          "none": "ਕਿਤੇ ਨਹੀਂ"
+        },
+        "shopifyHelp": "ਕਾਰਟ ਦਾ ਹਰ ਪ੍ਰੋਡਕਟ ਤੁਹਾਡੇ ਕਨੈਕਟ ਕੀਤੇ Shopify ਸਟੋਰ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ ਅਤੇ ਉੱਥੇ ਵਿਕਰੀ ਲਈ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ। ਜੇ ਕੋਈ ਇੱਕ ਨਹੀਂ ਹੈ, ਤਾਂ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਜਾਂਦਾ ਅਤੇ ਤੁਹਾਡੀ ਟੀਮ ਨੂੰ ਦੱਸਿਆ ਜਾਂਦਾ ਹੈ।",
+        "shopifyMissing": "ਕੋਈ Shopify ਸਟੋਰ ਕਨੈਕਟ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਦਾ। ਪਹਿਲਾਂ ਸਟੋਰ ਕਨੈਕਟ ਕਰੋ ਅਤੇ ਉਸਦੇ ਪ੍ਰੋਡਕਟ ਸਿੰਕ ਵਿੱਚ ਰੱਖੋ।"
+      },
       "cod": {
         "title": "ਕੈਸ਼ ਆਨ ਡਿਲੀਵਰੀ",
         "enabled": "ਕੈਸ਼ ਆਨ ਡਿਲੀਵਰੀ (COD) ਦੀ ਪੇਸ਼ਕਸ਼ ਕਰੋ",
@@ -13865,6 +13889,11 @@
         "currency_unsupported": "ਕੋਈ ਕਨੈਕਟ ਪੇਮੈਂਟ ਪ੍ਰੋਵਾਈਡਰ ਇਹ ਕਰੰਸੀ ਨਹੀਂ ਲੈਂਦਾ",
         "other": "Razorpay ਨੇ ਬੇਨਤੀ ਮਨ੍ਹਾ ਕੀਤੀ"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ",
+      "body": "ਆਰਡਰ {reference}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।",
+      "bodyProduct": "ਆਰਡਰ {reference}, {product}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।"
     },
     "storeSite": {
       "title": "ਔਨਲਾਈਨ ਸਟੋਰ",

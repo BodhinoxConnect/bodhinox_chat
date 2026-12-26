@@ -8,7 +8,7 @@ import { withTenant } from "@/lib/db/tenant";
 import { createPaymentLinkRecord, findLinkByReference, flowOutcomeFor, flowPaymentReference, paymentLinkMessageText, PaymentLinkError } from "@/lib/payments/links";
 import { orderBeneficiary, orderBill, type BillLine, type BillOrder } from "@/lib/payments/whatsapp-pay/order-bill";
 import { findPayRequestByReference, flowPayInChatReference, requestPayInChat, resumeFlowForPayRequest } from "@/lib/payments/whatsapp-pay/system";
-import { isStoreOrderSource } from "@/lib/commerce/store-order";
+import { isManagedInStore } from "@/lib/commerce/store-order";
 import { orderReference } from "@/lib/commerce/storefront";
 import { PAYMENT_LINK_LIMITS } from "../payment-node";
 import { getT } from "@/lib/i18n/translate";
@@ -236,13 +236,13 @@ export async function flowOrderDue(accountId: string, contactId: string, orderVa
   if (typeof orderVar !== "string" || !UUID_RE.test(orderVar)) return { kind: "refused", reason: "no_order" };
   return withTenant({ accountId, role: "owner" }, async (tx) => {
     const [order] = await tx.$queryRaw<({ status: string; source: string; currency: string; subtotal_minor: bigint; total_minor: bigint | null;
-      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string; shipping_address: unknown } & BillOrder)[]>`
+      amount_paid_minor: bigint; priced_at: Date | null; payment_method: string; shipping_address: unknown; finished_at: Date | null; paid_at: Date | null } & BillOrder)[]>`
       SELECT status,source,currency,subtotal_minor,total_minor,amount_paid_minor,priced_at,payment_method,
-        tax_minor,shipping_minor,cod_fee_minor,tax_inclusive,shipping_address FROM orders
+        tax_minor,shipping_minor,cod_fee_minor,tax_inclusive,shipping_address,finished_at,paid_at FROM orders
       WHERE account_id=${accountId}::uuid AND id=${orderVar}::uuid AND contact_id=${contactId}::uuid`;
     if (!order) return { kind: "refused" as const, reason: "no_order" };
-    // A connected store's order (an event trigger can hand one to a flow) is paid in that store.
-    if (isStoreOrderSource(order.source)) return { kind: "refused" as const, reason: "order_closed" };
+    // A connected store's order (an event trigger can hand one to a flow) is paid in that store, and so is a cart finished there (340).
+    if (isManagedInStore(order)) return { kind: "refused" as const, reason: "order_closed" };
     if (!["new", "confirmed", "awaiting_payment"].includes(order.status)) return { kind: "refused" as const, reason: "order_closed" };
     // A cash-on-delivery order takes no online link: the courier (or staff, as cash) collects it.
     if (order.payment_method === "cod") return { kind: "refused" as const, reason: "order_closed" };

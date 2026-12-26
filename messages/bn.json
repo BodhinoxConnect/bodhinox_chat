@@ -11711,7 +11711,9 @@
           "refund_failed": "রিফান্ড ব্যর্থ হয়েছে",
           "refund_restocked": "রিফান্ড করা জিনিস আবার স্টকে",
           "refund_external": "Bodhinox-এর বাইরে রিফান্ড করা হয়েছে",
-          "refund_to_store_credit": "স্টোর ক্রেডিট হিসেবে রিফান্ড হয়েছে"
+          "refund_to_store_credit": "স্টোর ক্রেডিট হিসেবে রিফান্ড হয়েছে",
+          "finished_in_store": "কার্ট Shopify-তে শেষ হয়েছে",
+          "shopify_link_failed": "Shopify লিংক তৈরি করা যায়নি"
         },
         "documents": "ডকুমেন্ট",
         "documentKinds": {
@@ -11798,6 +11800,13 @@
           "no_product": "রিভিউ করার মতো প্রোডাক্ট নেই",
           "already_reviewed": "আগেই রিভিউ করা হয়েছে",
           "store_disconnected": "স্টোরটি ডিসকানেক্ট",
+          "shopify_item_missing": "একটি প্রোডাক্ট কানেক্ট করা Shopify স্টোরে নেই",
+          "shopify_item_unavailable": "একটি প্রোডাক্ট এখন Shopify-তে বিক্রির জন্য নেই, বা এই সংখ্যায় নেই",
+          "shopify_not_connected": "Shopify স্টোর কানেক্ট করা নেই",
+          "shopify_unreachable": "Shopify উত্তর দেয়নি",
+          "shopify_cart_too_long": "একটি লিংকের জন্য কার্টে অনেক বেশি প্রোডাক্ট আছে",
+          "no_cart_link": "WhatsApp কার্ট কোনো লিংক পায় না (স্টোর সেটিংস)",
+          "shopify_link_off": "Shopify-এর লিংক বন্ধ আছে",
           "other": "পাঠানো যায়নি"
         }
       },
@@ -12138,6 +12147,10 @@
           "cancelFailed": "অফার বাতিল করা যায়নি। আবার চেষ্টা করুন।"
         },
         "notShipped": "এখনও পাঠানো হয়নি"
+      },
+      "finished": {
+        "withOrder": "Shopify-তে শেষ হয়েছে, অর্ডার {reference}",
+        "noOrder": "Shopify-তে শেষ হয়েছে"
       },
       "store": {
         "readOnly": "এই অর্ডার {source} থেকে এসেছে। বদল, পাঠানো বা রিফান্ড {source}-এ করুন।",
@@ -13210,6 +13223,17 @@
       "perContactLimit": "কাস্টমার পিছু ব্যবহার",
       "startsAt": "শুরু",
       "endsAt": "শেষ",
+      "cartCheckout": {
+        "label": "WhatsApp কার্ট এখানে শেষ করুন",
+        "help": "যে গ্রাহক আপনার WhatsApp ক্যাটালগ থেকে কার্ট পাঠান, তিনি সেখানে কার্ট শেষ করার লিংকসহ একটি মেসেজ পান।",
+        "options": {
+          "bodhinox": "Bodhinox চেকআউট",
+          "shopify": "Shopify",
+          "none": "কোথাও না"
+        },
+        "shopifyHelp": "কার্টের প্রতিটি প্রোডাক্ট আপনার কানেক্ট করা Shopify স্টোরের হতে হবে এবং সেখানে বিক্রির জন্য থাকতে হবে। একটি না থাকলে কোনো লিংক পাঠানো হয় না এবং আপনার টিমকে জানানো হয়।",
+        "shopifyMissing": "কোনো Shopify স্টোর কানেক্ট করা নেই, তাই লিংক তৈরি করা যাবে না। আগে একটি স্টোর কানেক্ট করুন এবং তার প্রোডাক্ট সিঙ্কে রাখুন।"
+      },
       "cod": {
         "title": "ক্যাশ অন ডেলিভারি",
         "enabled": "ক্যাশ অন ডেলিভারি (COD) দিন",
@@ -13865,6 +13889,11 @@
         "currency_unsupported": "কানেক্ট করা কোনো পেমেন্ট প্রোভাইডার এই মুদ্রা নেয় না",
         "other": "Razorpay অনুরোধটি নেয়নি"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify লিংক তৈরি করা যায়নি",
+      "body": "অর্ডার {reference}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।",
+      "bodyProduct": "অর্ডার {reference}, {product}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।"
     },
     "storeSite": {
       "title": "অনলাইন স্টোর",

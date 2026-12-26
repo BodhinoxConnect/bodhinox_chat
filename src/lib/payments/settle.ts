@@ -168,13 +168,14 @@ export interface OrderLockRow {
   /** 'cod' for cash on delivery (absent on older fixtures = online). */
   payment_method?: string;
   paid_at?: Date | null;
+  finished_at?: Date | null;
 }
 
 /** The order row under FOR UPDATE (the caller already holds the payment row lock when there is one). */
 export async function lockOrderTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<OrderLockRow | null> {
   const rows = await tx.$queryRaw<OrderLockRow[]>`
     SELECT id::text AS id,status,source,external_id,priced_at,total_minor,subtotal_minor,amount_paid_minor,currency,
-      contact_id::text AS contact_id,conversation_id::text AS conversation_id,payment_method,paid_at
+      contact_id::text AS contact_id,conversation_id::text AS conversation_id,payment_method,paid_at,finished_at
     FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`;
   return rows[0] ?? null;
 }

@@ -11711,7 +11711,9 @@
           "refund_failed": "रिफंड अयशस्वी",
           "refund_restocked": "रिफंड केलेल्या वस्तू पुन्हा स्टॉकमध्ये",
           "refund_external": "Bodhinox च्या बाहेर दिलेला रिफंड",
-          "refund_to_store_credit": "स्टोअर क्रेडिट म्हणून रिफंड दिला"
+          "refund_to_store_credit": "स्टोअर क्रेडिट म्हणून रिफंड दिला",
+          "finished_in_store": "कार्ट Shopify मध्ये पूर्ण झाली",
+          "shopify_link_failed": "Shopify लिंक तयार करता आली नाही"
         },
         "documents": "डॉक्युमेंट",
         "documentKinds": {
@@ -11798,6 +11800,13 @@
           "no_product": "रिव्ह्यूसाठी प्रॉडक्ट नाही",
           "already_reviewed": "रिव्ह्यू आधीच दिला आहे",
           "store_disconnected": "स्टोअर डिस्कनेक्ट आहे",
+          "shopify_item_missing": "एक प्रॉडक्ट कनेक्ट केलेल्या Shopify स्टोअरमध्ये नाही",
+          "shopify_item_unavailable": "एक प्रॉडक्ट सध्या Shopify मध्ये विक्रीसाठी नाही, किंवा इतक्या संख्येत नाही",
+          "shopify_not_connected": "Shopify स्टोअर कनेक्ट केलेले नाही",
+          "shopify_unreachable": "Shopify ने उत्तर दिले नाही",
+          "shopify_cart_too_long": "एका लिंकसाठी कार्टमध्ये खूप जास्त प्रॉडक्ट आहेत",
+          "no_cart_link": "WhatsApp कार्टला लिंक मिळत नाही (स्टोअर सेटिंग)",
+          "shopify_link_off": "Shopify च्या लिंक बंद आहेत",
           "other": "पाठवता आले नाही"
         }
       },
@@ -12138,6 +12147,10 @@
           "cancelFailed": "ऑफर रद्द करता आली नाही. पुन्हा प्रयत्न करा."
         },
         "notShipped": "अजून पाठवली नाही"
+      },
+      "finished": {
+        "withOrder": "Shopify मध्ये पूर्ण झाले, ऑर्डर {reference}",
+        "noOrder": "Shopify मध्ये पूर्ण झाले"
       },
       "store": {
         "readOnly": "ही ऑर्डर {source} कडून येते. ती {source} मध्ये बदला, पाठवा किंवा रिफंड करा.",
@@ -13210,6 +13223,17 @@
       "perContactLimit": "प्रत्येक ग्राहकासाठी वापर",
       "startsAt": "सुरुवात",
       "endsAt": "समाप्ती",
+      "cartCheckout": {
+        "label": "WhatsApp कार्ट इथे पूर्ण करा",
+        "help": "जो ग्राहक तुमच्या WhatsApp कॅटलॉगमधून कार्ट पाठवतो, त्याला ती तिथे पूर्ण करण्यासाठी लिंक असलेला एक मेसेज मिळतो.",
+        "options": {
+          "bodhinox": "Bodhinox चेकआउट",
+          "shopify": "Shopify",
+          "none": "कुठेही नाही"
+        },
+        "shopifyHelp": "कार्टमधील प्रत्येक प्रॉडक्ट तुमच्या कनेक्ट केलेल्या Shopify स्टोअरचे असावे आणि तिथे विक्रीसाठी असावे. एखादे नसेल तर लिंक पाठवली जात नाही आणि तुमच्या टीमला कळवले जाते.",
+        "shopifyMissing": "कोणतेही Shopify स्टोअर कनेक्ट केलेले नाही, त्यामुळे लिंक तयार करता येत नाही. आधी स्टोअर कनेक्ट करा आणि त्याची प्रॉडक्ट सिंक ठेवा."
+      },
       "cod": {
         "title": "कॅश ऑन डिलिव्हरी",
         "enabled": "कॅश ऑन डिलिव्हरी (COD) द्या",
@@ -13865,6 +13889,11 @@
         "currency_unsupported": "कनेक्ट केलेला कोणताही पेमेंट प्रोव्हायडर हे चलन स्वीकारत नाही",
         "other": "Razorpay ने विनंती नाकारली"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify लिंक तयार करता आली नाही",
+      "body": "ऑर्डर {reference}: {reason}. ग्राहकाला लिंक पाठवली नाही.",
+      "bodyProduct": "ऑर्डर {reference}, {product}: {reason}. ग्राहकाला लिंक पाठवली नाही."
     },
     "storeSite": {
       "title": "ऑनलाइन स्टोअर",

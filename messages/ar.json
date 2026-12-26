@@ -4695,7 +4695,18 @@
         }
       },
       "deleteRateTitle": "حذف {name}؟",
-      "deleteRateBody": "تحتفظ الطلبات السابقة برسوم الشحن. لن تحصل السلات الجديدة على هذا السعر."
+      "deleteRateBody": "تحتفظ الطلبات السابقة برسوم الشحن. لن تحصل السلات الجديدة على هذا السعر.",
+      "cartCheckout": {
+        "label": "إكمال سلال WhatsApp في",
+        "help": "العميل الذي يرسل سلة من كتالوج WhatsApp الخاص بك يتلقى رسالة واحدة فيها رابط لإكمالها هناك.",
+        "options": {
+          "bodhinox": "الدفع في Bodhinox",
+          "shopify": "Shopify",
+          "none": "لا شيء"
+        },
+        "shopifyHelp": "يجب أن يكون كل منتج في السلة من متجر Shopify المتصل ومعروضًا للبيع فيه. إذا لم يكن أحدها كذلك، فلا يُرسل أي رابط ويُبلَّغ فريقك.",
+        "shopifyMissing": "لا يوجد متجر Shopify متصل، لذلك لا يمكن إنشاء رابط. صِل متجرًا وأبقِ منتجاته متزامنة أولًا."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5328,6 +5339,32 @@
       "deleteTitle": "حذف هذا الملف؟",
       "deleteBody": "سيخرج من مكتبتك. إذا كانت الرسائل أو ميزات أخرى لا تزال تستخدمه فسيُحتفظ بالملف لها.",
       "deleteUsedBody": "متجرك يستخدم هذا الملف. سيخرج من المكتبة، ويستمر المتجر في عرضه حتى تستبدله هناك."
+    },
+    "orders": {
+      "finished": {
+        "withOrder": "اكتمل في Shopify، الطلب {reference}",
+        "noOrder": "اكتمل في Shopify"
+      },
+      "timeline": {
+        "events": {
+          "finished_in_store": "اكتملت السلة في Shopify",
+          "shopify_link_failed": "تعذّر إنشاء رابط Shopify"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "أحد المنتجات غير موجود في متجر Shopify المتصل",
+          "shopify_item_unavailable": "أحد المنتجات غير معروض للبيع في Shopify الآن، أو ليس بهذه الكمية",
+          "shopify_not_connected": "متجر Shopify غير متصل",
+          "shopify_unreachable": "لم يستجب Shopify",
+          "shopify_cart_too_long": "في السلة منتجات أكثر مما يتسع له رابط واحد",
+          "no_cart_link": "لا تتلقى سلال WhatsApp أي رابط (إعدادات المتجر)",
+          "shopify_link_off": "روابط Shopify متوقفة"
+        }
+      }
+    },
+    "shopifyLinkFailed": {
+      "title": "تعذّر إنشاء رابط Shopify",
+      "body": "الطلب {reference}: {reason}. لم يُرسل أي رابط إلى العميل.",
+      "bodyProduct": "الطلب {reference}، {product}: {reason}. لم يُرسل أي رابط إلى العميل."
     }
   },
   "ShopPublic": {

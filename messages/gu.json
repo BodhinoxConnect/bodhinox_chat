@@ -11711,7 +11711,9 @@
           "refund_failed": "રિફંડ નિષ્ફળ",
           "refund_restocked": "રિફંડ થયેલી આઇટમ સ્ટોકમાં પાછી આવી",
           "refund_external": "રિફંડ Bodhinoxની બહાર થયું",
-          "refund_to_store_credit": "સ્ટોર ક્રેડિટ તરીકે રિફંડ થયું"
+          "refund_to_store_credit": "સ્ટોર ક્રેડિટ તરીકે રિફંડ થયું",
+          "finished_in_store": "કાર્ટ Shopify માં પૂરી થઈ",
+          "shopify_link_failed": "Shopify લિંક બની શકી નહીં"
         },
         "documents": "દસ્તાવેજો",
         "documentKinds": {
@@ -11798,6 +11800,13 @@
           "no_product": "રિવ્યૂ કરવા માટે કોઈ પ્રોડક્ટ નથી",
           "already_reviewed": "રિવ્યૂ પહેલેથી અપાયો છે",
           "store_disconnected": "સ્ટોર ડિસ્કનેક્ટ છે",
+          "shopify_item_missing": "એક પ્રોડક્ટ કનેક્ટ કરેલા Shopify સ્ટોરમાં નથી",
+          "shopify_item_unavailable": "એક પ્રોડક્ટ હમણાં Shopify માં વેચાણ માટે નથી, અથવા આટલી સંખ્યામાં નથી",
+          "shopify_not_connected": "Shopify સ્ટોર કનેક્ટ નથી",
+          "shopify_unreachable": "Shopify એ જવાબ આપ્યો નહીં",
+          "shopify_cart_too_long": "એક લિંક માટે કાર્ટમાં ઘણી વધારે પ્રોડક્ટ છે",
+          "no_cart_link": "WhatsApp કાર્ટને લિંક મળતી નથી (સ્ટોર સેટિંગ)",
+          "shopify_link_off": "Shopify ની લિંક બંધ છે",
           "other": "મોકલી શકાયો નહીં"
         }
       },
@@ -12138,6 +12147,10 @@
           "cancelFailed": "ઑફર રદ કરી શકાઈ નહીં. ફરી પ્રયાસ કરો."
         },
         "notShipped": "હજી રવાના થયો નથી"
+      },
+      "finished": {
+        "withOrder": "Shopify માં પૂરું થયું, ઑર્ડર {reference}",
+        "noOrder": "Shopify માં પૂરું થયું"
       },
       "store": {
         "readOnly": "આ ઓર્ડર {source} પરથી આવે છે. ફેરફાર, શિપિંગ કે રિફંડ {source}માં કરો.",
@@ -13210,6 +13223,17 @@
       "perContactLimit": "ગ્રાહક દીઠ ઉપયોગ",
       "startsAt": "શરૂ",
       "endsAt": "પૂરું",
+      "cartCheckout": {
+        "label": "WhatsApp કાર્ટ અહીં પૂરી કરો",
+        "help": "જે ગ્રાહક તમારા WhatsApp કૅટલૉગમાંથી કાર્ટ મોકલે છે, તેને ત્યાં કાર્ટ પૂરી કરવાની લિંક સાથે એક મેસેજ મળે છે.",
+        "options": {
+          "bodhinox": "Bodhinox ચેકઆઉટ",
+          "shopify": "Shopify",
+          "none": "ક્યાંય નહીં"
+        },
+        "shopifyHelp": "કાર્ટની દરેક પ્રોડક્ટ તમારા કનેક્ટ કરેલા Shopify સ્ટોરની હોવી જોઈએ અને ત્યાં વેચાણ માટે હોવી જોઈએ. એક પણ ન હોય તો લિંક મોકલાતી નથી અને તમારી ટીમને જણાવાય છે.",
+        "shopifyMissing": "કોઈ Shopify સ્ટોર કનેક્ટ નથી, તેથી લિંક બની શકતી નથી. પહેલાં સ્ટોર કનેક્ટ કરો અને તેની પ્રોડક્ટ સિંકમાં રાખો."
+      },
       "cod": {
         "title": "કેશ ઑન ડિલિવરી",
         "enabled": "કેશ ઑન ડિલિવરી (COD) આપો",
@@ -13865,6 +13889,11 @@
         "currency_unsupported": "કોઈ કનેક્ટ કરેલો પેમેન્ટ પ્રોવાઇડર આ કરન્સી સ્વીકારતો નથી",
         "other": "Razorpayએ રિક્વેસ્ટ નકારી"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify લિંક બની શકી નહીં",
+      "body": "ઑર્ડર {reference}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી.",
+      "bodyProduct": "ઑર્ડર {reference}, {product}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી."
     },
     "storeSite": {
       "title": "ઓનલાઇન સ્ટોર",

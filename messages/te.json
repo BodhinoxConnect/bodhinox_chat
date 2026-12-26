@@ -11711,7 +11711,9 @@
           "refund_failed": "రీఫండ్ విఫలమైంది",
           "refund_restocked": "రీఫండ్ చేసిన వస్తువులు తిరిగి స్టాక్‌లోకి వచ్చాయి",
           "refund_external": "Bodhinox బయట చేసిన రీఫండ్",
-          "refund_to_store_credit": "స్టోర్ క్రెడిట్‌గా రీఫండ్ అయింది"
+          "refund_to_store_credit": "స్టోర్ క్రెడిట్‌గా రీఫండ్ అయింది",
+          "finished_in_store": "కార్ట్ Shopifyలో పూర్తయింది",
+          "shopify_link_failed": "Shopify లింక్ తయారు చేయలేకపోయాం"
         },
         "documents": "డాక్యుమెంట్‌లు",
         "documentKinds": {
@@ -11798,6 +11800,13 @@
           "no_product": "రివ్యూ చేయడానికి ప్రోడక్ట్ లేదు",
           "already_reviewed": "ఇప్పటికే రివ్యూ ఇచ్చారు",
           "store_disconnected": "స్టోర్ డిస్‌కనెక్ట్ అయింది",
+          "shopify_item_missing": "ఒక ప్రోడక్ట్ కనెక్ట్ చేసిన Shopify స్టోర్‌లో లేదు",
+          "shopify_item_unavailable": "ఒక ప్రోడక్ట్ ఇప్పుడు Shopifyలో అమ్మకానికి లేదు, లేదా ఇంత సంఖ్యలో లేదు",
+          "shopify_not_connected": "Shopify స్టోర్ కనెక్ట్ కాలేదు",
+          "shopify_unreachable": "Shopify స్పందించలేదు",
+          "shopify_cart_too_long": "ఒక లింక్‌కు కార్ట్‌లో చాలా ఎక్కువ ప్రోడక్ట్‌లు ఉన్నాయి",
+          "no_cart_link": "WhatsApp కార్ట్‌లకు లింక్ వెళ్లదు (స్టోర్ సెట్టింగ్‌లు)",
+          "shopify_link_off": "Shopify లింక్‌లు ఆఫ్‌లో ఉన్నాయి",
           "other": "పంపడం సాధ్యం కాలేదు"
         }
       },
@@ -12138,6 +12147,10 @@
           "cancelFailed": "ఆఫర్ రద్దు చేయడం సాధ్యం కాలేదు. మళ్లీ ప్రయత్నించండి."
         },
         "notShipped": "ఇంకా షిప్ కాలేదు"
+      },
+      "finished": {
+        "withOrder": "Shopifyలో పూర్తయింది, ఆర్డర్ {reference}",
+        "noOrder": "Shopifyలో పూర్తయింది"
       },
       "store": {
         "readOnly": "ఈ ఆర్డర్ {source} నుండి వచ్చింది. మార్పులు, షిప్పింగ్, రీఫండ్ {source}లో చేయండి.",
@@ -13210,6 +13223,17 @@
       "perContactLimit": "ఒక్కో కస్టమర్ వాడకాలు",
       "startsAt": "మొదలు",
       "endsAt": "ముగింపు",
+      "cartCheckout": {
+        "label": "WhatsApp కార్ట్‌లను పూర్తి చేసే చోటు",
+        "help": "మీ WhatsApp కేటలాగ్ నుండి కార్ట్ పంపిన కస్టమర్‌కు, దాన్ని అక్కడ పూర్తి చేసే లింక్‌తో ఒక మెసేజ్ వెళ్తుంది.",
+        "options": {
+          "bodhinox": "Bodhinox చెక్‌అవుట్",
+          "shopify": "Shopify",
+          "none": "ఎక్కడా లేదు"
+        },
+        "shopifyHelp": "కార్ట్‌లోని ప్రతి ప్రోడక్ట్ మీరు కనెక్ట్ చేసిన Shopify స్టోర్‌కు చెంది, అక్కడ అమ్మకానికి ఉండాలి. ఒక్కటి లేకపోయినా లింక్ పంపబడదు, మీ టీమ్‌కు తెలియజేస్తాం.",
+        "shopifyMissing": "Shopify స్టోర్ ఏదీ కనెక్ట్ కాలేదు, కాబట్టి లింక్ తయారు చేయలేము. ముందుగా ఒక స్టోర్‌ను కనెక్ట్ చేసి, దాని ప్రోడక్ట్‌లను సింక్‌లో ఉంచండి."
+      },
       "cod": {
         "title": "క్యాష్ ఆన్ డెలివరీ",
         "enabled": "క్యాష్ ఆన్ డెలివరీ (COD) ఇవ్వండి",
@@ -13865,6 +13889,11 @@
         "currency_unsupported": "కనెక్ట్ అయిన ఏ పేమెంట్ ప్రొవైడర్ కూడా ఈ కరెన్సీని అంగీకరించదు",
         "other": "Razorpay రిక్వెస్ట్‌ను తిరస్కరించింది"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify లింక్ తయారు చేయలేకపోయాం",
+      "body": "ఆర్డర్ {reference}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు.",
+      "bodyProduct": "ఆర్డర్ {reference}, {product}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు."
     },
     "storeSite": {
       "title": "ఆన్‌లైన్ స్టోర్",

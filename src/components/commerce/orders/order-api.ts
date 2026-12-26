@@ -28,6 +28,9 @@ export interface OrderListItem {
   refund_state?: RefundState;
   contact: { id: string; name: string | null; phone: string | null } | null;
   conversation_id: string | null;
+  /** A WhatsApp cart finished in the Shopify store, and that order (null once erased); absent from older responses. */
+  finished_at?: string | null;
+  finished_order?: { id: string; ref: string } | null;
   /** Staff labels (internal); absent from older responses. */
   tags?: string[];
   /** Rule-based risk hint; absent from older responses. */

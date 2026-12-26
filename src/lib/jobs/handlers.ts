@@ -812,8 +812,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);
     else if (job.type === 'commerce.prepare_whatsapp_order')
-      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once.
-      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) });
+      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once, or (340) a link to the same cart in Shopify.
+      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,

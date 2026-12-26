@@ -54,6 +54,7 @@ import { OrderReturnsPanel } from "./order-returns-panel";
 import { OrderRiskBadge } from "./order-risk-badge";
 import { OrderTags } from "./order-tags";
 import { OrderTaxInvoicePanel } from "./order-tax-invoice-panel";
+import { FinishedBadge } from "./finished-badge";
 import { OrderTimelinePanel } from "./order-timeline";
 import { StateBadge } from "./state-badge";
 
@@ -352,6 +353,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
   const readOnly = order.read_only === true;
+  // A cart finished in the Shopify store: nothing is paid, shipped or returned here either.
+  const finished = !!order.finished_at && !order.paid_at;
   const breakdown: Array<[string, number | null]> = order.priced_at || readOnly ? [
     [tLife("subtotal"), order.subtotal_minor],
     ...discountRows(order, tLife),
@@ -424,7 +427,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const badges = (
     <div className="flex flex-wrap items-center gap-1.5">
-      <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>
+      {order.finished_at ? <FinishedBadge order={order} link /> : <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>}
       {/* A paid order that is not shipped yet has "Paid" for both: said once. */}
       {tPay(pay) !== tStatus(order.status) && !closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>}
       {order.cod_confirmation && (
@@ -498,11 +501,11 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           )}
         </div>
       )}
-      {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
+      {!readOnly && !finished && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
     </Section>
   );
   const shipState = fulfilmentState(order.status);
-  const shipmentPart = !readOnly && (
+  const shipmentPart = !readOnly && !finished && (
     <Section title={t("shipment")}>
       <p className="text-sm text-foreground">{shipState === "new" || shipState === "confirmed" ? t("notShipped") : tSales(`ful.${shipState}`)}</p>
       <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
@@ -513,7 +516,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} onChanged={reload} />
     </Section>
   );
-  const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} /></Section>;
+  const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} items={order.items} /></Section>;
   const where = address ? addressLines(address, order.contact?.name, locale) : [];
   const customerPart = (
     <Section title={t("customer")}>

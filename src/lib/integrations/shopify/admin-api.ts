@@ -68,6 +68,9 @@ async function ask(access: Access, query: string, variables: Json): Promise<{ ki
   return { kind: 'ok', data: obj(body.data) };
 }
 
+/** For a read in a file of its own (variants-for-sale.ts). */
+export { ask as askShopify };
+
 export const SHOPIFY_WEBHOOK_LIST_QUERY =
   'query WebhookSubscriptions($uri: String!) { webhookSubscriptions(first: 250, uri: $uri, format: JSON) { nodes { topic uri } } }';
 export const SHOPIFY_WEBHOOK_CREATE_MUTATION =

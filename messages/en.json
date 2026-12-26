@@ -13108,7 +13108,9 @@
           "refund_failed": "Refund failed",
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
-          "refund_to_store_credit": "Refunded as store credit"
+          "refund_to_store_credit": "Refunded as store credit",
+          "finished_in_store": "Cart finished in Shopify",
+          "shopify_link_failed": "Could not make the Shopify link"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13195,6 +13197,13 @@
           "no_product": "No product to review",
           "already_reviewed": "Already reviewed",
           "store_disconnected": "The store is disconnected",
+          "shopify_item_missing": "A product is not in the connected Shopify store",
+          "shopify_item_unavailable": "A product is not for sale in Shopify now, or not in this quantity",
+          "shopify_not_connected": "The Shopify store is not connected",
+          "shopify_unreachable": "Shopify did not answer",
+          "shopify_cart_too_long": "The cart has too many products for one link",
+          "no_cart_link": "WhatsApp carts get no link (store settings)",
+          "shopify_link_off": "Links to Shopify are turned off",
           "other": "Could not be sent"
         }
       },
@@ -13535,6 +13544,10 @@
           "cancelFailed": "The offer could not be cancelled. Try again."
         },
         "notShipped": "Not shipped yet"
+      },
+      "finished": {
+        "withOrder": "Finished in Shopify, order {reference}",
+        "noOrder": "Finished in Shopify"
       },
       "store": {
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
@@ -14610,6 +14623,17 @@
       "perContactLimit": "Uses per customer",
       "startsAt": "Starts",
       "endsAt": "Ends",
+      "cartCheckout": {
+        "label": "Finish WhatsApp carts in",
+        "help": "A customer who sends a cart from your WhatsApp catalogue gets one message with a link to finish it there.",
+        "options": {
+          "bodhinox": "Bodhinox checkout",
+          "shopify": "Shopify",
+          "none": "Nothing"
+        },
+        "shopifyHelp": "Every product in the cart must come from your connected Shopify store and be for sale there. If one is not, no link is sent and your team is told.",
+        "shopifyMissing": "No Shopify store is connected, so no link can be made. Connect one and keep its products in sync first."
+      },
       "cod": {
         "title": "Cash on delivery",
         "enabled": "Offer cash on delivery (COD)",
@@ -15297,6 +15321,11 @@
         "currency_unsupported": "no connected payment provider accepts this currency",
         "other": "Razorpay refused the request"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Could not make the Shopify link",
+      "body": "Order {reference}: {reason}. No link was sent to the customer.",
+      "bodyProduct": "Order {reference}, {product}: {reason}. No link was sent to the customer."
     },
     "storeSite": {
       "title": "Online store",
@@ -24519,6 +24548,7 @@
     "payment": {
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
+      "shopifyCheckoutMessage": "Thanks for your order {reference}. Finish it and pay in our online shop here. The shop shows the final price:",
       "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
       "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:",
       "aiConfirmIntro": "Please check your order:",

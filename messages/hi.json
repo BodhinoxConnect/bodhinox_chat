@@ -11680,7 +11680,9 @@
           "refund_failed": "रिफ़ंड नहीं हो सका",
           "refund_restocked": "रिफ़ंड वाले आइटम स्टॉक में वापस",
           "refund_external": "रिफ़ंड Bodhinox के बाहर हुआ",
-          "refund_to_store_credit": "स्टोर क्रेडिट के रूप में रिफ़ंड"
+          "refund_to_store_credit": "स्टोर क्रेडिट के रूप में रिफ़ंड",
+          "finished_in_store": "कार्ट Shopify में पूरी हुई",
+          "shopify_link_failed": "Shopify लिंक नहीं बन सका"
         },
         "documents": "डॉक्यूमेंट",
         "documentKinds": {
@@ -11767,6 +11769,13 @@
           "no_product": "रिव्यू के लिए कोई प्रोडक्ट नहीं है",
           "already_reviewed": "रिव्यू पहले ही मिल चुका है",
           "store_disconnected": "स्टोर डिस्कनेक्ट है",
+          "shopify_item_missing": "एक प्रोडक्ट कनेक्ट किए गए Shopify स्टोर में नहीं है",
+          "shopify_item_unavailable": "एक प्रोडक्ट अभी Shopify में बिक्री में नहीं है, या इतनी संख्या में नहीं है",
+          "shopify_not_connected": "Shopify स्टोर कनेक्ट नहीं है",
+          "shopify_unreachable": "Shopify ने जवाब नहीं दिया",
+          "shopify_cart_too_long": "एक लिंक के लिए कार्ट में बहुत ज़्यादा प्रोडक्ट हैं",
+          "no_cart_link": "WhatsApp कार्ट को लिंक नहीं मिलता (स्टोर सेटिंग)",
+          "shopify_link_off": "Shopify के लिंक बंद हैं",
           "other": "भेजा नहीं जा सका"
         }
       },
@@ -12107,6 +12116,10 @@
           "cancelFailed": "ऑफ़र रद्द नहीं हो सका। फिर से कोशिश करें।"
         },
         "notShipped": "अभी भेजा नहीं गया"
+      },
+      "finished": {
+        "withOrder": "Shopify में पूरा हुआ, ऑर्डर {reference}",
+        "noOrder": "Shopify में पूरा हुआ"
       },
       "store": {
         "readOnly": "यह ऑर्डर {source} से आया है। इसे {source} में ही बदलें, शिप करें या रिफ़ंड करें।",
@@ -13179,6 +13192,17 @@
       "perContactLimit": "हर ग्राहक के लिए इस्तेमाल",
       "startsAt": "शुरुआत",
       "endsAt": "समाप्ति",
+      "cartCheckout": {
+        "label": "WhatsApp कार्ट यहाँ पूरी करें",
+        "help": "जो ग्राहक आपके WhatsApp कैटलॉग से कार्ट भेजता है, उसे वहाँ कार्ट पूरी करने के लिंक वाला एक मैसेज मिलता है।",
+        "options": {
+          "bodhinox": "Bodhinox चेकआउट",
+          "shopify": "Shopify",
+          "none": "कहीं नहीं"
+        },
+        "shopifyHelp": "कार्ट का हर प्रोडक्ट आपके कनेक्ट किए गए Shopify स्टोर का होना चाहिए और वहाँ बिक्री में होना चाहिए। अगर कोई एक नहीं है, तो लिंक नहीं भेजा जाता और आपकी टीम को बताया जाता है।",
+        "shopifyMissing": "कोई Shopify स्टोर कनेक्ट नहीं है, इसलिए लिंक नहीं बन सकता। पहले स्टोर कनेक्ट करें और उसके प्रोडक्ट सिंक में रखें।"
+      },
       "cod": {
         "title": "कैश ऑन डिलीवरी",
         "enabled": "कैश ऑन डिलीवरी (COD) दें",
@@ -13834,6 +13858,11 @@
         "currency_unsupported": "कनेक्ट किया गया कोई भी पेमेंट प्रोवाइडर यह करेंसी स्वीकार नहीं करता",
         "other": "Razorpay ने रिक्वेस्ट स्वीकार नहीं की"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify लिंक नहीं बन सका",
+      "body": "ऑर्डर {reference}: {reason}। ग्राहक को कोई लिंक नहीं भेजा गया।",
+      "bodyProduct": "ऑर्डर {reference}, {product}: {reason}। ग्राहक को कोई लिंक नहीं भेजा गया।"
     },
     "storeSite": {
       "title": "ऑनलाइन स्टोर",

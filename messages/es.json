@@ -13108,7 +13108,9 @@
           "refund_failed": "El reembolso falló",
           "refund_restocked": "Artículos reembolsados repuestos",
           "refund_external": "Reembolso hecho fuera de Bodhinox",
-          "refund_to_store_credit": "Reembolsado como crédito de la tienda"
+          "refund_to_store_credit": "Reembolsado como crédito de la tienda",
+          "finished_in_store": "Carrito terminado en Shopify",
+          "shopify_link_failed": "No se pudo crear el enlace de Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13195,6 +13197,13 @@
           "no_product": "No hay ningún producto que reseñar",
           "already_reviewed": "Ya tiene una reseña",
           "store_disconnected": "La tienda está desconectada",
+          "shopify_item_missing": "Un producto no está en la tienda Shopify conectada",
+          "shopify_item_unavailable": "Un producto no está a la venta en Shopify ahora, o no en esta cantidad",
+          "shopify_not_connected": "La tienda Shopify no está conectada",
+          "shopify_unreachable": "Shopify no respondió",
+          "shopify_cart_too_long": "El carrito tiene demasiados productos para un enlace",
+          "no_cart_link": "Los carritos de WhatsApp no reciben enlace (ajustes de la tienda)",
+          "shopify_link_off": "Los enlaces a Shopify están desactivados",
           "other": "No se pudo enviar"
         }
       },
@@ -13535,6 +13544,10 @@
           "cancelFailed": "No se pudo cancelar la oferta. Inténtalo de nuevo."
         },
         "notShipped": "Aún no enviado"
+      },
+      "finished": {
+        "withOrder": "Terminado en Shopify, pedido {reference}",
+        "noOrder": "Terminado en Shopify"
       },
       "store": {
         "readOnly": "Este pedido viene de {source}. Cámbialo, envíalo o reembólsalo en {source}.",
@@ -14610,6 +14623,17 @@
       "perContactLimit": "Usos por cliente",
       "startsAt": "Empieza",
       "endsAt": "Termina",
+      "cartCheckout": {
+        "label": "Terminar los carritos de WhatsApp en",
+        "help": "El cliente que envía un carrito desde tu catálogo de WhatsApp recibe un mensaje con un enlace para terminarlo allí.",
+        "options": {
+          "bodhinox": "Checkout de Bodhinox",
+          "shopify": "Shopify",
+          "none": "Nada"
+        },
+        "shopifyHelp": "Todos los productos del carrito deben venir de tu tienda Shopify conectada y estar a la venta allí. Si alguno no lo está, no se envía ningún enlace y se avisa a tu equipo.",
+        "shopifyMissing": "No hay ninguna tienda Shopify conectada, así que no se puede crear el enlace. Conecta una y mantén sus productos sincronizados primero."
+      },
       "cod": {
         "title": "Pago contra entrega",
         "enabled": "Ofrecer pago contra entrega",
@@ -15297,6 +15321,11 @@
         "currency_unsupported": "ningún proveedor de pago conectado acepta esta moneda",
         "other": "Razorpay rechazó la solicitud"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "No se pudo crear el enlace de Shopify",
+      "body": "Pedido {reference}: {reason}. No se envió ningún enlace al cliente.",
+      "bodyProduct": "Pedido {reference}, {product}: {reason}. No se envió ningún enlace al cliente."
     },
     "storeSite": {
       "title": "Tienda en línea",
@@ -24519,6 +24548,7 @@
     "payment": {
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Gracias por tu pedido {reference}. Añade tu dirección y paga de forma segura aquí:",
+      "shopifyCheckoutMessage": "Gracias por tu pedido {reference}. Termínalo y paga en nuestra tienda online aquí. La tienda muestra el precio final:",
       "payInChatMessage": "Gracias por tu pedido {reference}. Revísalo y paga aquí, en el chat:",
       "payInChatReplaced": "Gracias por tu pedido {reference}. También puedes pagar de forma segura con este enlace:",
       "aiConfirmIntro": "Revisa tu pedido:",

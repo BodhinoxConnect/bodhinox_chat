@@ -13108,7 +13108,9 @@
           "refund_failed": "환불 실패",
           "refund_restocked": "환불 상품 재고 복구됨",
           "refund_external": "Bodhinox 외부에서 환불됨",
-          "refund_to_store_credit": "적립금으로 환불됨"
+          "refund_to_store_credit": "적립금으로 환불됨",
+          "finished_in_store": "Shopify에서 장바구니 완료",
+          "shopify_link_failed": "Shopify 링크를 만들 수 없음"
         },
         "documents": "문서",
         "documentKinds": {
@@ -13195,6 +13197,13 @@
           "no_product": "리뷰할 상품이 없음",
           "already_reviewed": "이미 리뷰를 작성함",
           "store_disconnected": "스토어 연결이 끊김",
+          "shopify_item_missing": "연결된 Shopify 스토어에 없는 상품이 있습니다",
+          "shopify_item_unavailable": "지금 Shopify에서 판매하지 않거나 이 수량으로 살 수 없는 상품이 있습니다",
+          "shopify_not_connected": "Shopify 스토어가 연결되어 있지 않습니다",
+          "shopify_unreachable": "Shopify가 응답하지 않았습니다",
+          "shopify_cart_too_long": "장바구니의 상품이 너무 많아 링크 하나에 담을 수 없습니다",
+          "no_cart_link": "WhatsApp 장바구니에 링크를 보내지 않습니다(스토어 설정)",
+          "shopify_link_off": "Shopify 링크가 꺼져 있습니다",
           "other": "보낼 수 없음"
         }
       },
@@ -13535,6 +13544,10 @@
           "cancelFailed": "제안을 취소하지 못했습니다. 다시 시도하세요."
         },
         "notShipped": "아직 배송 전"
+      },
+      "finished": {
+        "withOrder": "Shopify에서 완료됨, 주문 {reference}",
+        "noOrder": "Shopify에서 완료됨"
       },
       "store": {
         "readOnly": "{source}에서 들어온 주문입니다. 변경, 배송, 환불은 {source}에서 하세요.",
@@ -14610,6 +14623,17 @@
       "perContactLimit": "고객당 사용 횟수",
       "startsAt": "시작",
       "endsAt": "종료",
+      "cartCheckout": {
+        "label": "WhatsApp 장바구니를 완료할 곳",
+        "help": "고객이 WhatsApp 카탈로그에서 장바구니를 보내면 그곳에서 주문을 완료할 수 있는 링크가 담긴 메시지를 한 번 받습니다.",
+        "options": {
+          "bodhinox": "Bodhinox 결제",
+          "shopify": "Shopify",
+          "none": "없음"
+        },
+        "shopifyHelp": "장바구니의 모든 상품이 연결된 Shopify 스토어의 상품이고 그곳에서 판매 중이어야 합니다. 하나라도 아니면 링크를 보내지 않고 팀에 알립니다.",
+        "shopifyMissing": "연결된 Shopify 스토어가 없어 링크를 만들 수 없습니다. 먼저 스토어를 연결하고 상품을 동기화하세요."
+      },
       "cod": {
         "title": "착불 결제",
         "enabled": "착불 결제(COD) 제공",
@@ -15297,6 +15321,11 @@
         "currency_unsupported": "연결된 결제 제공업체 중 이 통화를 받는 곳이 없음",
         "other": "Razorpay가 요청을 거부함"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify 링크를 만들 수 없음",
+      "body": "주문 {reference}: {reason}. 고객에게 링크를 보내지 않았습니다.",
+      "bodyProduct": "주문 {reference}, {product}: {reason}. 고객에게 링크를 보내지 않았습니다."
     },
     "storeSite": {
       "title": "온라인 스토어",
@@ -24519,6 +24548,7 @@
     "payment": {
       "linkDescription": "주문 {reference}",
       "checkoutMessage": "주문 {reference} 감사합니다. 여기에서 주소를 입력하고 안전하게 결제하세요:",
+      "shopifyCheckoutMessage": "주문 {reference} 감사합니다. 여기 온라인 스토어에서 주문을 완료하고 결제해 주세요. 최종 가격은 스토어에 표시됩니다:",
       "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:",
       "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:",
       "aiConfirmIntro": "주문 내용을 확인해 주세요:",

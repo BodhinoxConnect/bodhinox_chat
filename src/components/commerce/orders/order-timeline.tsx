@@ -31,6 +31,8 @@ const KNOWN_EVENTS = new Set([
   // v3.1-f: nobody answered the COD question (why it was only tagged is the detail), the automatic cancel here or in WooCommerce,
   // and an answer that came after it.
   "cod_unconfirmed", "cod_auto_cancelled", "cod_auto_cancel_requested", "cod_late_answer", "store_cancel_saved", "store_cancel_failed",
+  // 340: a WhatsApp cart finished in the Shopify store, or why it got no link to it.
+  "finished_in_store", "shopify_link_failed",
   // Checkout, payments and refunds.
   "priced", "reserved", "released", "expired",
   "tender_applied", "tender_returned", "payment_captured", "payment_recorded",
@@ -47,7 +49,7 @@ const DETAIL_TEXTS: Record<string, string> = {
 };
 
 /** The order's history, its documents and how each customer notice went. */
-export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | null }) {
+export function OrderTimelinePanel({ timeline, items = [] }: { timeline: OrderTimeline | null; items?: Array<{ id: string; name: string | null }> }) {
   const t = useTranslations("Commerce.orders.timeline");
   const tFail = useTranslations("FailureReasons");
   const tStatus = useTranslations("Commerce.orders.statuses");
@@ -55,6 +57,9 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
   const format = useFormatter();
   const locale = useLocale();
   if (!timeline) return null;
+  /** A failed Shopify link names the order line (`item_` and its id) or says why (a code). */
+  const linkFailure = (detail: string) => items.find((i) => detail === `item_${i.id.replaceAll("-", "")}`)?.name
+    ?? (t.has(`messageReasons.${detail}`) ? t(`messageReasons.${detail}`) : null);
   const status = (s: string | null) => (s && isOrderStatus(s) ? tStatus(s) : s ?? "");
   const messageReason = (reason: string) => (tFail.has(`reasons.${reason}.title`) ? tFail(`reasons.${reason}.title`)
     : t.has(`messageReasons.${reason}`) ? t(`messageReasons.${reason}`) : t("messageReasons.other"));
@@ -94,6 +99,7 @@ export function OrderTimelinePanel({ timeline }: { timeline: OrderTimeline | nul
                     : KNOWN_EVENTS.has(e.kind) ? t(`events.${e.kind}`) : t("events.other")}
                   {e.kind === "shipment_correction_accepted" && e.detail && tTracking.has(e.detail) ? ` · ${tTracking(e.detail)}` : null}
                   {DETAIL_TEXTS[e.kind] && e.detail && t.has(`${DETAIL_TEXTS[e.kind]}.${e.detail}`) ? ` · ${t(`${DETAIL_TEXTS[e.kind]}.${e.detail}`)}` : null}
+                  {e.kind === "shopify_link_failed" && e.detail && linkFailure(e.detail) ? ` · ${linkFailure(e.detail)}` : null}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {format.dateTime(new Date(e.created_at), { dateStyle: "medium", timeStyle: "short" })}

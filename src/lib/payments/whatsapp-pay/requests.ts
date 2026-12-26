@@ -17,7 +17,7 @@
  *  - Logs carry the request id and a code only: no customer text, phone or token.
  */
 
-import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { isManagedInStore } from '@/lib/commerce/store-order';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -311,13 +311,13 @@ async function claimSubject(tx: TenantTransaction, accountId: string, system: Sy
   if (orderId && appointmentId) throw new WhatsAppPayError('invalid_request');
   if (!orderId && !appointmentId) return;
   const [subject] = orderId
-    ? await tx.$queryRaw<{ contact_id: string | null; cod: boolean; source?: string }[]>`SELECT contact_id::text AS contact_id,source,
+    ? await tx.$queryRaw<{ contact_id: string | null; cod: boolean; source?: string; finished_at?: Date | null; paid_at?: Date | null }[]>`SELECT contact_id::text AS contact_id,source,finished_at,paid_at,
           (payment_method='cod' AND paid_at IS NULL) AS cod
         FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`
-    : await tx.$queryRaw<{ contact_id: string | null; cod: boolean; source?: string }[]>`SELECT contact_id::text AS contact_id,false AS cod
+    : await tx.$queryRaw<{ contact_id: string | null; cod: boolean; source?: string; finished_at?: Date | null; paid_at?: Date | null }[]>`SELECT contact_id::text AS contact_id,false AS cod
         FROM appointments WHERE account_id=${accountId}::uuid AND id=${appointmentId}::uuid FOR UPDATE`;
   if (!subject || subject.contact_id !== contactId) throw new WhatsAppPayError('conversation_not_found');
-  if (isStoreOrderSource(subject.source)) throw new WhatsAppPayError('external_readonly');
+  if (isManagedInStore(subject)) throw new WhatsAppPayError('external_readonly');
   if (subject.cod) throw new WhatsAppPayError('instrument_exists');
   const live = await tx.$queryRaw<{ one: number }[]>`
     SELECT 1 AS one FROM payment_links WHERE account_id=${accountId}::uuid AND (order_id=${orderId}::uuid OR appointment_id=${appointmentId}::uuid)
