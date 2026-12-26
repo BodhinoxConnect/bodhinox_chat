@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { useSettingsDraft } from '@/components/settings/settings-draft';
 import { SettingsBlock, SettingsGroup } from '@/components/settings/settings-row';
 import { Badge } from '@/components/ui/badge';
 import { Bdi, Ltr } from '@/components/ui/bdi';
@@ -31,8 +32,8 @@ export function lineChange(line: VoiceLineView, label: string, agentId: string |
     ...(label.trim() && label.trim() !== line.label ? { label: label.trim() } : {}),
     ...(agentId !== (line.agent?.id ?? null) ? { agent_id: agentId } : {}),
     ...(callers && callers.fallback !== line.fallback ? { fallback: callers.fallback } : {}),
-    // With the message chosen the phone is not on the screen and stays stored, with its test.
-    ...(callers?.fallback === 'forward' && callers.phone.trim() !== phoneText(line) ? { forward_number: callers.phone.trim() || null } : {}),
+    // With the message chosen a stored phone stays, with its test, unless it was emptied.
+    ...(callers && callers.phone.trim() !== phoneText(line) && (callers.fallback === 'forward' || !callers.phone.trim()) ? { forward_number: callers.phone.trim() || null } : {}),
   };
   return Object.keys(change).length ? change : null;
 }
@@ -99,6 +100,8 @@ function VoiceLineRow({ line, page, onPage }: { line: VoiceLineView; page: Voice
   async function save() {
     if (!change) return;
     setError(null);
+    // The page's Save bar has no grey button for an empty name.
+    if (!label.trim()) { setError('invalid'); focus(`${id}-label`); return; }
     const answer = await send<{ line?: VoiceLineView }>('PATCH', `/${line.id}`, change);
     if (!answer) return;
     if (answer.body?.line) {
@@ -114,6 +117,8 @@ function VoiceLineRow({ line, page, onPage }: { line: VoiceLineView; page: Voice
     if (problem === 'invalid') focus(`${id}-label`);
     else if (LINE_ERRORS.some((code) => code === problem)) focus(`${id}-phone`);
   }
+  // Asks before unsaved changes are left. With the switch off this screen never did.
+  useSettingsDraft(`voice:line-${line.id}`, { dirty: !!callers && change !== null, saving: busy, save, discard: () => { setDraft({}); setError(null); } });
   const labelWrong = error === 'invalid', phoneWrong = error === 'invalid_forward_number' || error === 'forward_number_required' || error === 'too_many';
   const problem = error && (
     <p id={`${id}-error`} role="alert" className="text-destructive text-xs" data-line-error={error}>
@@ -128,8 +133,9 @@ function VoiceLineRow({ line, page, onPage }: { line: VoiceLineView; page: Voice
           <Ltr className="font-medium tabular-nums">{`+${line.phone_number}`}</Ltr>
           <Badge variant="secondary">{line.stage ? t(`stages.${line.stage}`) : t(`statuses.${line.status}`)}</Badge>
         </div>
-        {(line.stage === 'connecting' || line.stage === 'paused') && <p className="text-sm">{t(`about.${line.stage}`)}</p>}
-        <LineRent line={line} rentPaise={page.rent_paise} />
+        {/* By the status: the stage of an unpaid number, or of one being given back, does not say that it is paused. */}
+        {callers && line.status !== 'active' && <p className="text-sm" data-line-about={line.status}>{t(line.status === 'pending' ? 'about.connecting' : 'about.paused')}</p>}
+        {callers && <LineRent line={line} rentPaise={page.rent_paise} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1">
             <Label htmlFor={`${id}-label`}>{t('label')}</Label>
@@ -176,14 +182,25 @@ function VoiceLineRow({ line, page, onPage }: { line: VoiceLineView; page: Voice
                 {phoneWrong && problem}
                 {/* Our test holds for the stored number only. */}
                 <p id={`${id}-phone-hint`} className="text-muted-foreground text-xs" data-line-tested={line.forward_tested === true && callers.phone.trim() === phoneText(line)}>
-                  {t(line.forward_tested && callers.phone.trim() === phoneText(line) ? 'fallback.tested' : 'fallback.untested')}
+                  {t('fallback.phoneHint')} {t(line.forward_tested && callers.phone.trim() === phoneText(line) ? 'fallback.tested' : 'fallback.untested')}
                 </p>
+              </div>
+            )}
+            {callers.fallback === 'message' && line.forward_number && (
+              <div className="space-y-1 text-sm" data-line-stored-phone>
+                {callers.phone.trim() ? (
+                  <>
+                    <p>{t('fallback.stored')} <Ltr className="tabular-nums">{phoneText(line)}</Ltr></p>
+                    <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={busy}
+                      onClick={() => { edit({ phone: '' }); focus(`${id}-save`); }}>{t('fallback.remove')}</Button>
+                  </>
+                ) : <p role="status">{t('fallback.removing')}</p>}
               </div>
             )}
           </div>
         )}
         {!labelWrong && !phoneWrong && problem}
-        <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !change || !label.trim()}>{t('save')}</Button>
+        <Button id={`${id}-save`} type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !change || !label.trim()}>{t('save')}</Button>
       </form>
       {callers && <LineRelease line={line} rent={page.rent_paise != null && !!line.rent_paid_to} onLine={show} />}
     </SettingsBlock>

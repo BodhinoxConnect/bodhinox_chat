@@ -54,6 +54,13 @@ async function openLines(page: Page) {
   await expect(lines(page).locator('[data-line-request]')).toBeVisible({ timeout: 60_000 });
 }
 
+/** No button of the lines that can be pressed lies under the bar for unsaved changes once it is scrolled to: a trial click fails when something covers it. */
+async function uncovered(page: Page) {
+  const buttons = await lines(page).locator('button:enabled').all();
+  expect(buttons.length).toBeGreaterThan(2);
+  for (const button of buttons) await button.click({ trial: true, timeout: 10_000 });
+}
+
 test('a request for a number is sent once, followed in words, and taken back', async ({ page }) => {
   test.setTimeout(240_000);
   await login(page, asker.owner);
@@ -62,7 +69,7 @@ test('a request for a number is sent once, followed in words, and taken back', a
   await box.getByRole('button', { name: 'Get a phone number' }).click();
   const name = page.getByLabel('Name for this number');
   await expect(name).toBeFocused();
-  await expect(box.locator('[data-line-price]')).toHaveText('A number costs ₹50.00 a month + GST, taken from your calling balance.');
+  await expect(box.locator('[data-line-price]')).toHaveText('A number costs ₹50.00 a month from your calling balance (without GST). The first month is taken when the number goes live, so add money before that.');
   const send = box.getByRole('button', { name: 'Send request' });
   await name.fill('Front desk');
   await page.getByLabel('Business name as on the document').fill('Asha Clinic LLP');
@@ -78,7 +85,7 @@ test('a request for a number is sent once, followed in words, and taken back', a
   let posts = 0;
   await page.route('**/api/voice/lines/requests', (route) => (++posts === 1 ? route.fulfill({ status: 402, json: { error: 'plan_required', code: 'plan_required' } }) : route.continue()));
   await send.click();
-  await expect(box.locator('[data-line-error="plan_required"]')).toBeVisible();
+  await expect(box.locator('form [data-line-error="plan_required"]').getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/settings?tab=plan');
   await expect(name).toHaveValue('Front desk');
   // Two clicks before the page can grey the button.
   await send.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
@@ -106,17 +113,19 @@ test('the staff phone is called tested only after our test, and a changed one is
   test.setTimeout(240_000);
   await login(page, live.owner);
   await openLines(page);
-  const line = lines(page).locator(`[data-voice-line="${lineId}"]`), phone = page.getByLabel('Staff phone (10-digit Indian number)');
+  const line = lines(page).locator(`[data-voice-line="${lineId}"]`), phone = page.getByLabel('Staff phone', { exact: true }), bar = page.getByRole('region', { name: 'Unsaved changes' });
   const save = line.getByRole('button', { name: 'Save line' }), choice = page.getByRole('combobox', { name: 'When no AI agent can answer' });
   await expect(line).toContainText('Live');
   await expect(phone).toHaveValue(`+${PHONE}`);
-  await expect(line.locator('[data-line-tested]')).toHaveText('Not tested yet: callers hear the message. Our team tests a new number first.');
-  await expect(line.locator('[data-line-rent="next"]')).toContainText('₹50.00 a month + GST');
+  await expect(line.locator('[data-line-tested]')).toHaveText('10 digits, beginning with 6 to 9. Not tested yet: callers hear the message. Our team tests a new number first.');
+  await expect(line.locator('[data-line-rent="next"]')).toContainText('₹50.00 a month from your calling balance (without GST)');
   await setLine(`forward_allowed_number = '${PHONE}'`);
   await openLines(page);
   await expect(line.locator('[data-line-tested="true"]')).toContainText('Tested');
 
   await phone.fill('12345');
+  await expect(bar).toBeVisible();
+  await uncovered(page);
   await expect(line.locator('[data-line-tested="false"]')).toBeVisible();
   await save.click();
   await expect(line.locator('[data-line-error="invalid_forward_number"]')).toHaveText('This number cannot be used. Enter another staff phone.', { timeout: 40_000 });
@@ -126,6 +135,7 @@ test('the staff phone is called tested only after our test, and a changed one is
   await save.click();
   await expect(phone).toHaveValue('+919876543211', { timeout: 40_000 });
   await expect(line.locator('[data-line-tested="false"]')).toBeVisible();
+  await expect(bar).toHaveCount(0);
   await pickOption(page, choice, 'Play a message');
   await expect(phone).toHaveCount(0);
   await save.click();
@@ -133,16 +143,24 @@ test('the staff phone is called tested only after our test, and a changed one is
   await openLines(page);
   await expect(choice).toContainText('Play a message');
   expect((await sql('SELECT fallback, forward_number FROM voice_lines WHERE id = $1', [lineId])).rows).toEqual([{ fallback: 'message', forward_number: '919876543211' }]);
+  // The phone is not used now, but it is still there until it is removed.
+  await expect(line.locator('[data-line-stored-phone]')).toContainText('+919876543211');
+  await line.getByRole('button', { name: 'Remove this phone' }).click();
+  await expect(save).toBeFocused();
+  await bar.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(line.locator('[data-line-stored-phone]')).toHaveCount(0, { timeout: 40_000 });
+  await expect(bar).toHaveCount(0);
+  expect((await sql('SELECT fallback, forward_number FROM voice_lines WHERE id = $1', [lineId])).rows).toEqual([{ fallback: 'message', forward_number: null }]);
 });
 
-test('unpaid rent is said with what callers hear then', async ({ page }) => {
+test('an unpaid number is said with what callers hear then', async ({ page }) => {
   test.setTimeout(180_000);
   await setLine("rent_paid_to = (now() AT TIME ZONE 'Asia/Kolkata')::date - 3");
   await login(page, live.owner);
   await openLines(page);
-  await expect(lines(page).locator('[data-voice-line]')).toContainText('Rent unpaid');
-  await expect(lines(page).locator('[data-line-rent="unpaid"]')).toContainText('If it stays unpaid, callers hear the message.');
-  await expect(lines(page).locator('[data-line-rent-rules]')).toContainText('It is not part of your calling limits per day and month.');
+  await expect(lines(page).locator('[data-voice-line]')).toContainText('Not paid');
+  await expect(lines(page).locator('[data-line-rent="unpaid"]')).toContainText('7 days after this date, callers hear the message instead of the AI until it is paid.');
+  await expect(lines(page).locator('[data-line-rent-rules]')).toContainText('The calling limits per day and month do not count it.');
   await expect(lines(page).locator('[data-former-line="given_back"]')).toContainText('Old shop');
 });
 
@@ -196,6 +214,9 @@ test('the numbers mirror in Arabic on a phone, without sideways scrolling', asyn
   await expect(page.locator('#voice-line-request-label')).toBeFocused();
   await lines(page).locator('[data-line-release] button').click();
   await expect(page.locator(`#voice-line-${lineId}-release-last4`)).toBeFocused();
+  await page.locator(`#voice-line-${lineId}-label`).fill('Reception');
+  await expect(page.locator('[role="region"].sticky')).toBeVisible();
+  await uncovered(page);
   await mirrored(page);
   // A phone number is read from left to right, and the tick stands at the right of its text.
   await expect(page.locator(`#voice-line-${lineId}-phone`)).toHaveCSS('direction', 'ltr');

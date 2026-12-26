@@ -34244,37 +34244,41 @@
       "stages": {
         "requested": "Requested",
         "needs_customer": "We need something from you",
-        "checking": "Checking your document",
+        "checking": "Being checked",
         "connecting": "Being connected",
         "rejected": "Not accepted",
         "live": "Live",
         "paused": "Paused",
-        "unpaid": "Rent unpaid",
+        "unpaid": "Not paid",
         "giving_back": "Being given back",
         "given_back": "Given back"
       },
       "about": {
         "connecting": "Our team is connecting and testing this number. Do not give it to callers yet.",
-        "paused": "This number is paused. The AI does not answer it now."
+        "paused": "This number is paused by our team. The AI does not answer it now. Do not give it to new callers until it is live."
       },
       "notAnswered": "The AI cannot answer calls to this number.",
       "notEmergency": "These numbers are not emergency lines. Keep another phone for emergency calls to 112.",
       "close": "Close",
-      "former": "Numbers you gave back",
+      "former": "Numbers no longer in use",
       "fallback": {
         "title": "When no AI agent can answer",
         "message": "Play a message",
         "messageHint": "Callers hear that nobody can take the call right now. The call is in your call list as missed.",
         "forward": "Ring a staff phone",
-        "forwardHint": "Callers can still hear the message: when the phone does not answer, the calling balance is used up, a limit is reached or rent stays unpaid.",
-        "phone": "Staff phone (10-digit Indian number)",
+        "forwardHint": "Callers can still hear the message: when the phone does not answer, the calling balance is used up, a limit is reached or the monthly price stays unpaid.",
+        "phone": "Staff phone",
         "untested": "Not tested yet: callers hear the message. Our team tests a new number first.",
-        "tested": "Tested: our team has reached this phone through your number."
+        "tested": "Tested: our team has reached this phone through your number.",
+        "phoneHint": "10 digits, beginning with 6 to 9.",
+        "stored": "Saved staff phone, not used now:",
+        "remove": "Remove this phone",
+        "removing": "The staff phone is removed when you save the line."
       },
       "rent": {
-        "next": "Next rent: {date}. {amount} a month + GST, from your calling balance.",
-        "unpaid": "Rent is unpaid since {date}. Add money to your calling balance: {amount} a month + GST. If it stays unpaid, callers hear the message.",
-        "rules": "Rent for a number is taken from your calling balance every month. It is not part of your calling limits per day and month. If rent stays unpaid, callers hear the message instead of the AI."
+        "next": "Next payment: {date}. {amount} a month from your calling balance (without GST).",
+        "unpaid": "The monthly price is unpaid since {date}. Add money to your calling balance: {amount} a month (without GST). 7 days after this date, callers hear the message instead of the AI until it is paid.",
+        "rules": "The monthly price of a number is taken from your calling balance. The calling limits per day and month do not count it. If it stays unpaid, callers hear the message instead of the AI."
       },
       "errors": {
         "invalid": "Check the name. It needs a letter or a digit, and no hidden characters.",
@@ -34292,7 +34296,7 @@
         "title": "Get a phone number",
         "askAgain": "Ask again",
         "intro": "Tell us about your business. Our team then contacts you for the document and connects the number.",
-        "price": "A number costs {amount} a month + GST, taken from your calling balance.",
+        "price": "A number costs {amount} a month from your calling balance (without GST). The first month is taken when the number goes live, so add money before that.",
         "label": "Name for this number",
         "legalName": "Business name as on the document",
         "document": "Document you can show",
@@ -34321,13 +34325,13 @@
         "cancelled": "Request taken back",
         "progress": {
           "submitted": "We have your request. Our team will contact you for the document.",
-          "checking": "Your document is being checked. You do not need to do anything now.",
-          "needs_customer": "We cannot go on without your help.",
+          "checking": "Our team is working on your request. If we need your document or anything else, we contact you.",
+          "needs_customer": "We cannot go on without your help. Our team will contact you. To change the name or the area, take back the request and ask again.",
           "approved": "Your document is accepted. Our team is connecting your number.",
           "rejected": "We could not accept this request."
         },
         "reasons": {
-          "document_missing": "We do not have your document yet. Please send it to our team.",
+          "document_missing": "We do not have your document.",
           "document_unreadable": "Your document cannot be read. A clear and complete copy is needed.",
           "document_not_accepted": "Your document was not accepted. A valid document is needed.",
           "name_mismatch": "The business name you gave is not the same as on the document. Both must be the same.",
@@ -34346,11 +34350,11 @@
       },
       "release": {
         "title": "Give back this number",
-        "warning": "You cannot get this number back later. It works until our team ends it, and until then you can still keep it.",
-        "rent": "Rent is taken until then, and rent already paid is not returned.",
+        "warning": "You cannot get this number back later. Nothing changes until our team ends it, and until then you can still keep it.",
+        "rent": "The monthly price is taken until then, and what was already paid is not returned.",
         "last4": "Last 4 digits of this number",
         "confirm": "Give back",
-        "asked": "You asked on {date} to give this number back. It works until our team ends it. After that you cannot get it back.",
+        "asked": "The owner asked on {date} to give this number back. Nothing changes until our team ends it. After that you cannot get it back.",
         "keep": "Keep this number",
         "kept": "You keep this number",
         "sent": "We will give this number back",

@@ -3,6 +3,7 @@
 // ca3-b, only while VOICE_LINES_ENABLED is on: asking for a phone number and following that, the rent of a number, giving it back, and the
 // numbers given back. Everything between the steps is done by our team outside the app. The server checks every change again.
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Loader2, TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -66,6 +67,12 @@ export function useFocus() {
   return (id: string) => setFocus({ id });
 }
 
+/** Leads to Plan & usage, for those who may open it. */
+function PlanLink({ children }: { children: string }) {
+  if (!useCan('edit-settings', 'billing')) return null;
+  return <Link href="/settings?tab=plan" className="inline-flex min-h-11 items-center font-medium text-primary hover:underline sm:min-h-0">{children}</Link>;
+}
+
 const BOX = 'voice-line-request';
 const DOCUMENTS = ['gst', 'udyam', 'cin'] as const satisfies readonly VoiceLineRequestInput['document_type'][];
 const AREAS = ['any', '022', '080'] as const;
@@ -77,6 +84,7 @@ type RequiredField = 'label' | 'legal_name' | 'ack';
 export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: ChangePage }) {
   const t = useTranslations('Voice.lines.request');
   const tLines = useTranslations('Voice.lines');
+  const tPlan = useTranslations('Plan');
   const confirm = useConfirm();
   const { formatDate } = useWorkspaceTime();
   const { busy, send } = useSend();
@@ -99,8 +107,10 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
     });
     if (!answer) return;
     if (!answer.body) {
-      setError(refusal(answer, REQUEST_ERRORS));
+      const code = refusal(answer, REQUEST_ERRORS);
+      setError(code);
       onPage(same);
+      if (code === 'invalid') focus(`${BOX}-label`);
       return;
     }
     const sent = answer.body.request;
@@ -128,6 +138,12 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
   const problem = (field: RequiredField) => missing === field && (
     <p id={`${BOX}-${field}-error`} role="alert" className="text-destructive text-xs">{t(field === 'ack' ? 'ackRequired' : 'required')}</p>
   );
+  const refused = error && (
+    <p id={`${BOX}-error`} role="alert" className="text-destructive" data-line-error={error}>
+      {REQUEST_ERRORS.some((code) => code === error) ? t(`errors.${error as (typeof REQUEST_ERRORS)[number]}`) : tLines(`problems.${error as General}`)}
+      {error === 'plan_required' && <> <PlanLink>{tPlan('lockedCta')}</PlanLink></>}
+    </p>
+  );
   const why = LINE_REASONS.find((reason) => reason === request?.reason_code);
 
   return (
@@ -150,7 +166,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
           </p>
         </div>
       )}
-      {error && <p role="alert" className="text-destructive" data-line-error={error}>{REQUEST_ERRORS.some((code) => code === error) ? t(`errors.${error as (typeof REQUEST_ERRORS)[number]}`) : tLines(`problems.${error as General}`)}</p>}
+      {(waiting || !open) && refused}
       {waiting ? (
         <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => void takeBack(request.id)}>{t('cancel')}</Button>
       ) : !open ? (
@@ -197,6 +213,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
             </label>
             {problem('ack')}
           </div>
+          {refused}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" className={TALL} disabled={busy} aria-busy={busy || undefined}>{busy && <Loader2 aria-hidden className="size-4 animate-spin" />}{t('send')}</Button>
             <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => { setOpen(false); setMissing(null); setError(null); focus(BOX); }}>{tLines('close')}</Button>
@@ -207,12 +224,13 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
   );
 }
 
-/** Today in India, where the day of the rent begins. */
+/** Today in India, where the day of the monthly price begins. */
 const indiaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
 /** The next day rent is taken, or since when it is unpaid. Nothing for a number without rent. */
 export function LineRent({ line, rentPaise }: { line: VoiceLineView; rentPaise: number | null | undefined }) {
   const t = useTranslations('Voice.lines.rent');
+  const tWallet = useTranslations('Voice.wallet');
   const { formatDate } = useWorkspaceTime();
   if (rentPaise == null || !line.rent_paid_to) return null;
   const unpaid = line.rent_paid_to < indiaToday();
@@ -221,7 +239,7 @@ export function LineRent({ line, rentPaise }: { line: VoiceLineView; rentPaise: 
   return (
     <p className="flex items-start gap-2 text-sm" data-line-rent={unpaid ? 'unpaid' : 'next'}>
       {unpaid && <TriangleAlert className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden />}
-      <span>{t(unpaid ? 'unpaid' : 'next', text)}</span>
+      <span>{t(unpaid ? 'unpaid' : 'next', text)}{unpaid && <> <PlanLink>{tWallet('open')}</PlanLink></>}</span>
     </p>
   );
 }

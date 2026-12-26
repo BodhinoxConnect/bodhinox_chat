@@ -6,7 +6,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  on: false, cells: [] as unknown[], at: 0, fetch: vi.fn(), success: vi.fn(), error: vi.fn(), owner: true, confirm: true, focused: [] as string[],
+  on: false, cells: [] as unknown[], at: 0, fetch: vi.fn(), success: vi.fn(), error: vi.fn(), owner: true, billing: true, confirm: true, focused: [] as string[],
+  drafts: {} as Record<string, { dirty: boolean; save: () => Promise<void>; discard: () => void }>,
 }));
 vi.mock('react', async (original) => {
   const real = await original<typeof import('react')>();
@@ -37,7 +38,8 @@ vi.mock('next-intl', async (original) => {
 });
 vi.mock('sonner', () => ({ toast: { success: h.success, error: h.error } }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
-vi.mock('@/hooks/use-can', () => ({ useCan: () => h.owner }));
+vi.mock('@/hooks/use-can', () => ({ useCan: (action: string, area?: string) => (action === 'transfer-ownership' ? h.owner : action === 'edit-settings' && area === 'billing' && h.billing) }));
+vi.mock('@/components/settings/settings-draft', () => ({ useSettingsDraft: (section: string, draft: (typeof h.drafts)[string]) => { h.drafts[section] = draft; } }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => h.confirm }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }));
 
@@ -84,6 +86,13 @@ function mount<P>(component: (props: P) => ReactNode, props: P) {
   const button = (words: string) => all().find((e) => [e.props.children].flat().includes(words) && 'className' in e.props)?.props;
   return { all, one, button };
 }
+/** The row of a line is not exported: it is taken out of the list. */
+const rowOf = (line: VoiceLineView, onPage: () => void) => {
+  const list = mount(VoiceLinesView, { page: { ...PAGE, lines: [line] }, onRetry: () => {}, onPage }).all().find((e) => 'line' in e.props)!;
+  return mount(list.type as (props: Props) => ReactNode, list.props);
+};
+/** The words that stand directly in an element. */
+const words = (props: Props | undefined) => [props?.children].flat(9).filter((child) => typeof child === 'string').join('');
 const call = (props: Props | undefined, name: string, value?: unknown) => (props![name] as (value?: unknown) => void)(value);
 const type = (props: Props | undefined, value: string) => call(props, 'onChange', { target: { value } });
 const submit = (props: Props | undefined) => call(props, 'onSubmit', { preventDefault: () => {} });
@@ -93,7 +102,7 @@ const sent = (n = 0) => { const [url, init] = h.fetch.mock.calls[n]; return [ini
 
 beforeEach(() => {
   vi.resetAllMocks();
-  Object.assign(h, { owner: true, confirm: true, focused: [] });
+  Object.assign(h, { owner: true, billing: true, confirm: true, focused: [], drafts: {} });
   vi.stubGlobal('document', { getElementById: (id: string) => ({ focus: () => { h.focused.push(id); } }) });
 });
 
@@ -106,6 +115,12 @@ describe('with the switch off', () => {
     expect(shown).toContain('Calls to this number are refused. Its agent is off or does not answer calls.');
     expect(shown).toContain('Active');
     for (const text of [texts.request.title, texts.release.title, texts.release.ownerOnly, texts.fallback.title, texts.notEmergency]) expect(shown).not.toContain(text);
+
+    // Nor does the page ask before a changed line is left.
+    const row = rowOf({ ...old, agent_answers: false }, vi.fn());
+    type(row.one('id', 'voice-line-l1-label'), 'Shop');
+    row.all();
+    expect(h.drafts['voice:line-l1'].dirty).toBe(false);
 
     h.fetch.mockImplementation(async (_url: string, init: { method?: string }) => Response.json(init.method ? { line: { ...old, label: 'Shop' } } : page));
     const lines = mount(VoiceLines, {});
@@ -165,10 +180,14 @@ describe('the request form', () => {
   ])('%s %s has its own sentence, the typed text stays, and the page is read again', async (status, code, sentence) => {
     const it = form();
     fill(it);
+    h.focused = [];
     answer(status, { error: code ?? 'x', code });
     submit(it.one('onSubmit'));
     await settle();
-    expect(it.one('data-line-error')!.children).toBe(sentence);
+    expect(words(it.one('data-line-error'))).toBe(sentence);
+    // Next to the buttons, inside the form.
+    expect([it.one('onSubmit')!.children].flat(9)).toContainEqual(expect.objectContaining({ props: expect.objectContaining({ 'data-line-error': expect.any(String) }) }));
+    expect(h.focused.at(-1)).toBe(code === 'invalid' ? 'voice-line-request-label' : undefined);
     expect(it.one('id', 'voice-line-request-label')!.value).toBe(' Shop ');
     expect(it.one('id', 'voice-line-request-ack')!.checked).toBe(true);
     expect(onPage).toHaveBeenCalledTimes(1);
@@ -177,7 +196,7 @@ describe('the request form', () => {
 
   it('shows the price only when there is one', () => {
     const price = (rent_paise: number | null) => form({ rent_paise }).one('data-line-price')?.children;
-    expect(price(5000)).toBe('A number costs ₹50.00 a month + GST, taken from your calling balance.');
+    expect(price(5000)).toBe('A number costs ₹50.00 a month from your calling balance (without GST). The first month is taken when the number goes live, so add money before that.');
     expect(price(null)).toBeUndefined();
   });
 
@@ -191,7 +210,7 @@ describe('the request form', () => {
     answer(409, { code: 'request_closed' });
     call(it.button(texts.request.cancel), 'onClick');
     await settle();
-    expect(it.one('data-line-error')!.children).toBe(texts.request.errors.request_closed);
+    expect(words(it.one('data-line-error'))).toBe(texts.request.errors.request_closed);
     answer(200, { ok: true });
     call(it.button(texts.request.cancel), 'onClick');
     await settle();
@@ -226,6 +245,8 @@ describe('what callers hear', () => {
     expect(lineChange(forward, 'Front desk', 'a1', { fallback: 'forward', phone: '+919876543210' })).toBeNull();
     expect(lineChange(forward, 'Front desk', 'a1', { fallback: 'forward', phone: '' })).toEqual({ forward_number: null });
     expect(lineChange(forward, 'Front desk', 'a1', { fallback: 'message', phone: '+919876543210' })).toEqual({ fallback: 'message' });
+    expect(lineChange(forward, 'Front desk', 'a1', { fallback: 'message', phone: '123' })).toEqual({ fallback: 'message' });
+    expect(lineChange(forward, 'Front desk', 'a1', { fallback: 'message', phone: '' })).toEqual({ fallback: 'message', forward_number: null });
   });
   it('calls a phone tested only when it is, and shows no phone with the message', () => {
     const forward = { ...LINE, fallback: 'forward' as const, forward_number: '919876543210' };
@@ -235,15 +256,44 @@ describe('what callers hear', () => {
     expect(view({ lines: [{ ...LINE, agent_answers: false }] })).toContain(texts.notAnswered);
   });
 
-  /** The row is not exported: it is taken out of the list. */
-  const row = (line: VoiceLineView, onPage: () => void) => {
-    const list = mount(VoiceLinesView, { page: { ...PAGE, lines: [line] }, onRetry: () => {}, onPage }).all().find((e) => 'line' in e.props)!;
-    return mount(list.type as (props: Props) => ReactNode, list.props);
-  };
+  it('a number that is not in use says so by its status, also while it is unpaid or given back', () => {
+    const shown = (status: VoiceLineView['status'], stage: VoiceLineView['stage']) => view({ lines: [{ ...LINE, status, stage, release_requested_at: stage === 'giving_back' ? '2027-01-02T10:00:00.000Z' : null }] });
+    for (const stage of ['paused', 'unpaid', 'giving_back'] as const) expect(shown('paused', stage)).toContain(texts.about.paused);
+    for (const stage of ['connecting', 'giving_back'] as const) expect(shown('pending', stage)).toContain(texts.about.connecting);
+    for (const stage of ['live', 'unpaid', 'giving_back'] as const) expect(shown('active', stage)).not.toContain('data-line-about');
+  });
+  it('a phone that is stored stays visible with the message, and can be removed', async () => {
+    const it = rowOf({ ...LINE, forward_number: '919876543210' }, vi.fn());
+    expect(it.all().some((e) => 'data-line-stored-phone' in e.props)).toBe(true);
+    call(it.button(texts.fallback.remove), 'onClick');
+    expect(it.one('role', 'status')!.children).toBe(texts.fallback.removing);
+    expect(h.focused).toEqual(['voice-line-l1-save']);
+    answer(200, { line: LINE });
+    submit(it.one('onSubmit'));
+    await settle();
+    expect(sent()).toEqual(['PATCH', '/api/voice/lines/l1', { forward_number: null }]);
+  });
+  it('unsaved changes are known to the page, which can save or drop them; an empty name is not saved', async () => {
+    const it = rowOf(LINE, vi.fn()), draft = () => { it.all(); return h.drafts['voice:line-l1']; };
+    expect(draft().dirty).toBe(false);
+    call(it.all().find((e) => e.props.value === 'message' && 'onValueChange' in e.props)!.props, 'onValueChange', 'forward');
+    type(it.one('id', 'voice-line-l1-label'), ' ');
+    expect(draft().dirty).toBe(true);
+    await draft().save();
+    expect(h.fetch).not.toHaveBeenCalled();
+    expect(it.one('data-line-error')!.children).toBe(texts.errors.invalid);
+    draft().discard();
+    expect(draft().dirty).toBe(false);
+    expect(it.one('id', 'voice-line-l1-label')!.value).toBe('Front desk');
+    type(it.one('id', 'voice-line-l1-label'), 'Shop');
+    answer(200, { line: { ...LINE, label: 'Shop' } });
+    await draft().save();
+    expect(sent()).toEqual(['PATCH', '/api/voice/lines/l1', { label: 'Shop' }]);
+  });
   it.each([
     [400, 'invalid_forward_number', 'phone'], [400, 'forward_number_required', 'phone'], [429, 'too_many', 'phone'], [400, 'invalid', 'label'],
   ] as const)('%s %s stands at its field, which keeps the text and gets the focus', async (status, code, field) => {
-    const onPage = vi.fn(), it = row({ ...LINE, fallback: 'forward', forward_number: '919876543210', forward_tested: true }, onPage);
+    const onPage = vi.fn(), it = rowOf({ ...LINE, fallback: 'forward', forward_number: '919876543210', forward_tested: true }, onPage);
     type(it.one('id', 'voice-line-l1-phone'), '98765 43211');
     expect(it.one('data-line-tested')!['data-line-tested']).toBe(false);
     answer(status, { code });
@@ -269,8 +319,11 @@ describe('rent', () => {
     try {
       // 1:30 at night on 2 February in India.
       const rent = (rent_paid_to: string | null, rent_paise: number | null = 5000) => view({ lines: [{ ...LINE, rent_paid_to }], rent_paise });
-      expect(rent('2027-02-02')).toContain('Next rent: 2027-02-02. ₹50.00 a month + GST');
-      expect(rent('2027-02-01')).toContain('Rent is unpaid since 2027-02-01.');
+      expect(rent('2027-02-02')).toContain('Next payment: 2027-02-02. ₹50.00 a month from your calling balance (without GST).');
+      expect(rent('2027-02-01')).toContain('The monthly price is unpaid since 2027-02-01.');
+      expect(rent('2027-02-01')).toContain('href="/settings?tab=plan"');
+      h.billing = false;
+      expect(rent('2027-02-01')).not.toContain('href=');
       expect(rent('2027-02-01')).toContain(texts.rent.rules);
       expect(rent(null)).not.toContain('data-line-rent=');
       expect(rent('2027-02-01', null)).not.toContain('data-line-rent');
@@ -328,7 +381,33 @@ describe('giving a number back', () => {
   });
 });
 
+describe('what giving back says about the price', () => {
+  it.each([true, false])('is said only for a number with a price: %s', (rent) => {
+    for (const release_requested_at of [null, '2027-01-02T10:00:00.000Z']) {
+      const it = mount(LineRelease, { line: { ...LINE, release_requested_at }, rent, onLine: vi.fn() });
+      if (!release_requested_at) call(it.button(texts.release.title), 'onClick');
+      expect(it.all().some((e) => words(e.props).includes(texts.release.rent))).toBe(rent);
+    }
+  });
+});
+
 describe('reading the page again', () => {
+  it('an older answer that comes late is dropped', async () => {
+    answer(200, PAGE);
+    const lines = mount(VoiceLines, {});
+    lines.all();
+    await settle();
+    const change = lines.one('onPage')!.onPage as (change: (page: VoiceLinesPage) => VoiceLinesPage) => void;
+    const late: ((response: Response) => void)[] = [];
+    h.fetch.mockImplementation(() => new Promise((resolve) => { late.push(resolve); }));
+    change((page) => page);
+    change((page) => ({ ...page, request: REQUEST }));
+    late[1](Response.json({ ...PAGE, request: REQUEST }));
+    await settle();
+    late[0](Response.json(PAGE));
+    await settle();
+    expect((lines.one('onPage')!.page as VoiceLinesPage).request).toEqual(REQUEST);
+  });
   it('a change is shown at once and read again; a read that fails keeps it', async () => {
     answer(200, PAGE);
     const lines = mount(VoiceLines, {});
