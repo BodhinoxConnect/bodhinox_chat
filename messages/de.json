@@ -2943,6 +2943,44 @@
         "product": "Ein Produkt aus Ihrem Katalog mit Bild und Preis. Sie wählen es beim Erstellen der Kampagne.",
         "product_list": "Bis zu 30 Produkte in bis zu 10 Abschnitten. Sie wählen sie beim Erstellen der Kampagne.",
         "catalog": "Eine Schaltfläche, die Ihren ganzen Katalog öffnet. Beim Erstellen der Kampagne wählen Sie, von welchem Produkt das Bild gezeigt wird."
+      },
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Laut Meta verstößt der Text gegen die Richtlinien von WhatsApp.",
+            "fix": "Entfernen Sie Drohungen, irreführende Aussagen und Fragen nach Karten-, Bank- oder Ausweisnummern. Prüfen Sie, ob WhatsApp Ihr Angebot erlaubt."
+          },
+          "category": {
+            "what": "Der Text passt nicht zur gewählten Kategorie.",
+            "fix": "Angebote und Neuigkeiten gehören zu Marketing. Utility ist für etwas, das der Kunde angefragt hat, etwa eine Bestellung. Ändern Sie den Text oder duplizieren Sie die Vorlage und wählen Sie die andere Kategorie."
+          },
+          "format": {
+            "what": "Die Vorlage ist nicht so aufgebaut, wie Meta es braucht.",
+            "fix": "Beginnen und beenden Sie den Text nicht mit einer Variablen. Setzen Sie Wörter zwischen Variablen, nummerieren Sie sie der Reihe nach und geben Sie je ein Beispiel an."
+          },
+          "region": {
+            "what": "Meta hat Vorlagen für Anmeldecodes in dieser Region nicht erlaubt.",
+            "fix": "Meta verwendet diesen Grund nicht mehr. Reichen Sie die Vorlage erneut zur Prüfung ein. Kommt der Grund wieder, fragen Sie den Meta-Support."
+          },
+          "archived": {
+            "what": "Meta hat diese Vorlage archiviert, meist weil sie ein Jahr lang nicht genutzt wurde. Sie kann nicht gesendet werden.",
+            "fix": "Holen Sie sie innerhalb von 28 Tagen im WhatsApp Manager zurück und klicken Sie dann hier auf \"Sync from Meta\". Danach löscht Meta sie."
+          }
+        },
+        "fromMeta": "Von Meta",
+        "appeal": "Im WhatsApp Manager Einspruch einlegen",
+        "openManager": "WhatsApp Manager öffnen",
+        "unpause": "Pause aufheben",
+        "unpauseTitle": "Pause dieser Vorlage aufheben?",
+        "unpauseBody": "Meta hat sie pausiert, weil Empfänger schlecht reagiert haben. Nach dem dritten Mal wird sie endgültig abgeschaltet. Kampagnen mit dieser Vorlage bleiben pausiert, bis Sie sie fortsetzen.",
+        "results": {
+          "active": "Laut Meta kann die Vorlage wieder gesendet werden. Kampagnen bleiben pausiert, bis Sie sie fortsetzen.",
+          "paused": "Meta hat die Anfrage angenommen, zeigt die Vorlage aber noch als pausiert. Sehen Sie in einigen Minuten wieder nach.",
+          "refused": "Meta hat die Pause der Vorlage nicht aufgehoben.",
+          "unclear": "Es ist unklar, ob Meta die Pause aufgehoben hat. Wir prüfen es erneut; Sie können auch auf \"Sync from Meta\" klicken.",
+          "changed": "Meta zeigt diese Vorlage jetzt als: {status}"
+        },
+        "failed": "Meta konnte nicht gefragt werden. Versuchen Sie es erneut."
       }
     },
     "sections": {
@@ -5693,7 +5731,11 @@
       }
     },
     "templates": {
-      "productTemplatesOff": "Produktvorlagen sind nicht verfügbar."
+      "productTemplatesOff": "Produktvorlagen sind nicht verfügbar.",
+      "unpause": {
+        "notPaused": "Diese Vorlage ist nicht pausiert. Laden Sie die Seite neu, um den Status zu sehen.",
+        "notConfigured": "Verbinden Sie zuerst die WhatsApp-Nummer dieser Vorlage."
+      }
     }
   },
   "Platform": {

@@ -6740,7 +6740,45 @@
           "submit": "Enviar de todos modos"
         }
       },
-      "statusFilter": "Estado"
+      "statusFilter": "Estado",
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta dice que el texto va en contra de las políticas de WhatsApp.",
+            "fix": "Quita amenazas, afirmaciones engañosas y peticiones de números de tarjeta, banco o identidad. Comprueba que WhatsApp permite lo que vendes."
+          },
+          "category": {
+            "what": "El texto no encaja en la categoría elegida.",
+            "fix": "Las ofertas y novedades van en Marketing. Utilidad es para algo que el cliente pidió, como un pedido. Cambia el texto, o duplica la plantilla y elige la otra categoría."
+          },
+          "format": {
+            "what": "La plantilla no tiene el formato que Meta necesita.",
+            "fix": "No empieces ni termines el texto con una variable. Pon palabras entre las variables, numéralas en orden y añade un ejemplo de cada una."
+          },
+          "region": {
+            "what": "Meta no permitió plantillas de códigos de acceso en esta región.",
+            "fix": "Meta ya no usa este motivo. Envía la plantilla a revisión otra vez. Si el motivo vuelve a aparecer, pregunta al soporte de Meta."
+          },
+          "archived": {
+            "what": "Meta archivó esta plantilla, normalmente porque no se usó durante un año. No se puede enviar.",
+            "fix": "Recupérala en WhatsApp Manager en un plazo de 28 días y pulsa aquí \"Sincronizar desde Meta\". Después Meta la elimina."
+          }
+        },
+        "fromMeta": "De Meta",
+        "appeal": "Apelar en WhatsApp Manager",
+        "openManager": "Abrir WhatsApp Manager",
+        "unpause": "Reactivar",
+        "unpauseTitle": "¿Reactivar esta plantilla?",
+        "unpauseBody": "Meta la pausó porque la gente reaccionó mal. Después de la tercera vez se desactiva para siempre. Las campañas que la usan siguen en pausa hasta que las reanudes.",
+        "results": {
+          "active": "Meta dice que la plantilla se puede volver a enviar. Las campañas siguen en pausa hasta que las reanudes.",
+          "paused": "Meta aceptó la solicitud, pero aún muestra la plantilla en pausa. Vuelve a mirar en unos minutos.",
+          "refused": "Meta no reactivó la plantilla.",
+          "unclear": "No pudimos saber si Meta reactivó la plantilla. Lo comprobaremos de nuevo; también puedes pulsar \"Sincronizar desde Meta\".",
+          "changed": "Meta muestra ahora esta plantilla como: {status}"
+        },
+        "failed": "No se pudo consultar a Meta. Inténtalo de nuevo."
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -11361,7 +11399,11 @@
         "facts_changed": "La IA cambió un enlace, un número o el orden de las variables, así que se conservó tu texto. Inténtalo de nuevo.",
         "too_long": "El texto de la IA era demasiado largo para una plantilla, así que se conservó el tuyo. Prueba con Más corto."
       },
-      "productTemplatesOff": "Las plantillas de producto no están disponibles."
+      "productTemplatesOff": "Las plantillas de producto no están disponibles.",
+      "unpause": {
+        "notPaused": "Esta plantilla no está en pausa. Recarga la página para ver su estado.",
+        "notConfigured": "Primero conecta el número de WhatsApp de esta plantilla."
+      }
     },
     "formsEndpoint": {
       "required": "{label} es obligatorio.",

@@ -6740,7 +6740,45 @@
           "submit": "Submit anyway"
         }
       },
-      "statusFilter": "Status"
+      "statusFilter": "Status",
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta says the text goes against WhatsApp's policies.",
+            "fix": "Remove threats, misleading claims and requests for card, bank or ID numbers. Check that WhatsApp allows what you sell."
+          },
+          "category": {
+            "what": "The text does not fit the category you chose.",
+            "fix": "Offers and news belong in Marketing. Utility is for something the customer asked for, such as an order. Change the text, or duplicate the template and choose the other category."
+          },
+          "format": {
+            "what": "The template is not built the way Meta needs it.",
+            "fix": "Do not start or end the text with a variable. Put words between variables, number them in order and add an example for each."
+          },
+          "region": {
+            "what": "Meta did not allow login code templates in this region.",
+            "fix": "Meta no longer uses this reason. Send the template for review again. If the reason comes back, ask Meta support."
+          },
+          "archived": {
+            "what": "Meta archived this template, usually because it was not used for a year. It cannot be sent.",
+            "fix": "Bring it back in WhatsApp Manager within 28 days, then press \"Sync from Meta\" here. After that Meta deletes it."
+          }
+        },
+        "fromMeta": "From Meta",
+        "appeal": "Appeal in WhatsApp Manager",
+        "openManager": "Open WhatsApp Manager",
+        "unpause": "Unpause",
+        "unpauseTitle": "Unpause this template?",
+        "unpauseBody": "Meta paused this because people reacted badly. After the third time it is switched off for good. Campaigns that use it stay paused until you resume them.",
+        "results": {
+          "active": "Meta says the template can be sent again. Campaigns stay paused until you resume them.",
+          "paused": "Meta took the request but still shows the template as paused. Check again in a few minutes.",
+          "refused": "Meta did not unpause the template.",
+          "unclear": "We could not tell whether Meta unpaused the template. We will check again; you can also press \"Sync from Meta\".",
+          "changed": "Meta now shows this template as: {status}"
+        },
+        "failed": "Could not ask Meta. Try again."
+      }
     },
     "roles": {
       "admin": "Admin",
@@ -11361,7 +11399,11 @@
         "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
         "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
       },
-      "productTemplatesOff": "Product templates are not available."
+      "productTemplatesOff": "Product templates are not available.",
+      "unpause": {
+        "notPaused": "This template is not paused. Reload the page to see its status.",
+        "notConfigured": "Connect the WhatsApp number of this template first."
+      }
     },
     "formsEndpoint": {
       "required": "{label} is required.",

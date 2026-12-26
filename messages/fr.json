@@ -2943,6 +2943,44 @@
         "product": "Un produit de votre catalogue avec son image et son prix. Vous le choisissez en créant la campagne.",
         "product_list": "Jusqu’à 30 produits dans 10 sections au maximum. Vous les choisissez en créant la campagne.",
         "catalog": "Un bouton qui ouvre tout votre catalogue. En créant la campagne, vous choisissez le produit dont l’image est affichée."
+      },
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Selon Meta, le texte est contraire aux règles de WhatsApp.",
+            "fix": "Retirez les menaces, les affirmations trompeuses et les demandes de numéros de carte, de banque ou d'identité. Vérifiez que WhatsApp autorise ce que vous vendez."
+          },
+          "category": {
+            "what": "Le texte ne correspond pas à la catégorie choisie.",
+            "fix": "Les offres et les nouveautés vont dans Marketing. Utility sert à ce que le client a demandé, comme une commande. Modifiez le texte, ou dupliquez le modèle et choisissez l'autre catégorie."
+          },
+          "format": {
+            "what": "Le modèle n'est pas construit comme Meta le demande.",
+            "fix": "Ne commencez et ne terminez pas le texte par une variable. Mettez des mots entre les variables, numérotez-les dans l'ordre et ajoutez un exemple pour chacune."
+          },
+          "region": {
+            "what": "Meta n'a pas autorisé les modèles de code de connexion dans cette région.",
+            "fix": "Meta n'utilise plus ce motif. Renvoyez le modèle en révision. Si le motif revient, contactez l'assistance de Meta."
+          },
+          "archived": {
+            "what": "Meta a archivé ce modèle, en général parce qu'il n'a pas servi pendant un an. Il ne peut pas être envoyé.",
+            "fix": "Restaurez-le dans WhatsApp Manager sous 28 jours, puis cliquez ici sur « Sync from Meta ». Ensuite, Meta le supprime."
+          }
+        },
+        "fromMeta": "De Meta",
+        "appeal": "Faire appel dans WhatsApp Manager",
+        "openManager": "Ouvrir WhatsApp Manager",
+        "unpause": "Lever la pause",
+        "unpauseTitle": "Lever la pause de ce modèle ?",
+        "unpauseBody": "Meta l'a mis en pause parce que les destinataires ont mal réagi. Après la troisième fois, il est désactivé définitivement. Les campagnes qui l'utilisent restent en pause jusqu'à ce que vous les repreniez.",
+        "results": {
+          "active": "Selon Meta, le modèle peut de nouveau être envoyé. Les campagnes restent en pause jusqu'à ce que vous les repreniez.",
+          "paused": "Meta a accepté la demande mais affiche toujours le modèle en pause. Revenez dans quelques minutes.",
+          "refused": "Meta n'a pas levé la pause du modèle.",
+          "unclear": "Impossible de savoir si Meta a levé la pause. Nous vérifierons de nouveau ; vous pouvez aussi cliquer sur « Sync from Meta ».",
+          "changed": "Meta affiche maintenant ce modèle comme : {status}"
+        },
+        "failed": "Impossible d'interroger Meta. Réessayez."
       }
     },
     "sections": {
@@ -5693,7 +5731,11 @@
       }
     },
     "templates": {
-      "productTemplatesOff": "Les modèles de produits ne sont pas disponibles."
+      "productTemplatesOff": "Les modèles de produits ne sont pas disponibles.",
+      "unpause": {
+        "notPaused": "Ce modèle n'est pas en pause. Rechargez la page pour voir son statut.",
+        "notConfigured": "Connectez d'abord le numéro WhatsApp de ce modèle."
+      }
     }
   },
   "Platform": {

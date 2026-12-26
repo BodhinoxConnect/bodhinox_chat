@@ -42,6 +42,10 @@ export interface TemplateOrganise {
   oneTap: boolean;
   /** Product templates can be made (backlog 75). */
   products: boolean;
+  /** Reasons are explained (backlog 70 a). */
+  help: boolean;
+  /** A paused template can be unpaused by this member (backlog 70 a). */
+  unpause: boolean;
   selected: ReadonlySet<string>;
   toggle: (id: string, on: boolean) => void;
   selectAll: (ids: string[]) => void;
@@ -68,7 +72,7 @@ const isDeleting = (row: HiddenTemplate) => Boolean(row.delete_requested_at) && 
 /** Loads the switches and, for an admin, the hidden templates and team limits. `onChanged` reloads the manager's own list. */
 export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<unknown>): TemplateOrganise {
   const t = useTranslations('Settings.templates.organise');
-  const [features, setFeatures] = useState({ organise: false, one_tap: false, products: false });
+  const [features, setFeatures] = useState({ organise: false, one_tap: false, products: false, help: false, unpause: false });
   const [hidden, setHidden] = useState<HiddenTemplate[]>([]);
   const [limits, setLimits] = useState<ReadonlyMap<string, string[]>>(new Map());
   const [teams, setTeams] = useState<Team[]>([]);
@@ -83,7 +87,10 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
       // A failed read leaves both off: the manager works as it always did.
       const res = await authFetch('/api/whatsapp/templates/features').catch(() => null);
       const body = res?.ok ? await res.json().catch(() => null) : null;
-      if (!cancelled && body) setFeatures({ organise: body.organise === true, one_tap: body.one_tap === true, products: body.products === true });
+      if (!cancelled && body) setFeatures({
+        organise: body.organise === true, one_tap: body.one_tap === true, products: body.products === true,
+        help: body.help === true, unpause: body.unpause === true,
+      });
     })();
     return () => {
       cancelled = true;
@@ -165,6 +172,8 @@ export function useTemplateOrganise(canEdit: boolean, onChanged: () => Promise<u
     enabled,
     oneTap: features.one_tap,
     products: features.products,
+    help: features.help,
+    unpause: features.unpause && canEdit,
     selected,
     toggle: (id, on) =>
       setSelected((prev) => {

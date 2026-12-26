@@ -21,9 +21,20 @@ export interface TemplateStatusEvent {
 
 const KNOWN_SOURCES = new Set(['draft', 'submit', 'webhook', 'sync', 'edit']);
 
+/** A history reason: Meta's code, and below it what Meta wrote about the rejection (kept while the help was on, backlog 70 a). */
+export function splitTemplateReason(reason: string | null): { code: string; fromMeta: string | null } {
+  const [code, ...lines] = (reason ?? '').split('\n');
+  return { code, fromMeta: lines.join('\n').trim() || null };
+}
+
 /** Vertical status history for one template, newest first. */
-export function TemplateTimeline({ templateId }: { templateId: string }) {
+export function TemplateTimeline({ templateId, reasonText }: {
+  templateId: string;
+  /** The help is on: puts a reason code in words, and Meta's own text is shown too. */
+  reasonText?: (code: string) => string;
+}) {
   const t = useTranslations('Templates.studio.timeline');
+  const tHelp = useTranslations('Settings.templates.help');
   const format = useFormatter();
   const [events, setEvents] = useState<TemplateStatusEvent[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -76,6 +87,7 @@ export function TemplateTimeline({ templateId }: { templateId: string }) {
       {events.map((ev) => {
         const cfg = templateStatusConfig[ev.status as MessageTemplateStatus];
         const at = new Date(ev.created_at);
+        const { code, fromMeta } = ev.status === 'REJECTED' ? splitTemplateReason(ev.reason) : { code: ev.reason, fromMeta: null };
         return (
           <li key={ev.id} className="relative">
             <span
@@ -97,7 +109,10 @@ export function TemplateTimeline({ templateId }: { templateId: string }) {
                 {format.relativeTime(at, new Date())}
               </time>
             </div>
-            {ev.reason && <p className="mt-1 text-sm">{ev.reason}</p>}
+            {code && <p className="mt-1 text-sm">{reasonText ? reasonText(code) : code}</p>}
+            {reasonText && fromMeta && (
+              <p dir="auto" className="mt-1 text-sm whitespace-pre-line [overflow-wrap:anywhere]">{tHelp('fromMeta')}: {fromMeta}</p>
+            )}
             {ev.quality_score && (
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {t('quality', { score: ev.quality_score })}
