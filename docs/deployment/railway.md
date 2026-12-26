@@ -2810,6 +2810,8 @@ Google Meet links for bookings (backlog 330 c, `b/feat/b03-meet-links`): six add
   2. Rescheduling the booking keeps the same link in Google Calendar.
   3. The link opens for a guest without a Google account, who may have to ask to join.
   4. Cancelling removes the event, and moving the booking to another practitioner makes a new event with a new link.
+  5. If Google refuses for lack of permission, the booking sheet names the permission and not only "Google has not made the Meet link". The reason names Google sends in that case are assumed.
+  6. Google makes one room when the same request is sent twice. The event is always read first, so this matters only when an answer is lost.
 - **Turning it on:** `GOOGLE_MEET_LINKS_ENABLED=true` (exactly) on Bodhinox-Worker first, wait until it is live, then on Bodhinox-Web. Read at run time: a restart is enough. Nothing changes until an admin chooses **Google Meet** on an online service.
 - **Which bookings:** those made after the choice. Older ones keep the link they have; **Make a Meet link** on the booking gives one a Meet link. An older booking without any link gets one the next time it changes.
 - **Watch:** `[google calendar] Meet link not made` in the worker log (codes only) and open **Meeting link** tasks. Google may need a moment: "pending" is read again with the normal retries, about 26 minutes, before the task is opened.
