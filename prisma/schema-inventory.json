@@ -21080,6 +21080,14 @@
         "default": null,
         "reference": null,
         "definition": "outcome text CHECK (outcome IS NULL OR outcome IN ('sent', 'quiet', 'skipped', 'failed'))"
+      },
+      {
+        "name": "chat_count",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "chat_count integer"
       }
     ],
     "meta_ad_accounts": [

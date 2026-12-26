@@ -2011,6 +2011,8 @@ model notification_push_queue {
   outcome String?
   /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
   conversation_id String? @db.Uuid
+  /// A03 (20270413220300): how many chats one assignment alert is about; NULL = one chat, or another alert.
+  chat_count Int?
   @@unique([account_id, id])
 }
 
