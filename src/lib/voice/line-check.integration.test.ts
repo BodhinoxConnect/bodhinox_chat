@@ -303,7 +303,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     for (const { number } of [held, line]) plivo.numbers.set(number, { error: 'bad_reply' });
     await check(a);
     expect(await of(held.id)).toEqual(warning);
-    expect(await of(line.id)).toMatchObject({ place: 'expected', to_do: expect.stringMatching(/^Still rented/) });
+    expect(await of(line.id)).toMatchObject({ place: 'expected', to_do: expect.stringMatching(/Ask the customer first/) });
     await newLine(b, null, line.number);
     await check(a);
     expect(await of(line.id)).toMatchObject({ place: 'expected', used_by_another_workspace: true, to_do: expect.stringMatching(/^Do NOT/) });
