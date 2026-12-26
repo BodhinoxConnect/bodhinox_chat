@@ -2185,7 +2185,11 @@
         "shop_bought": "스토어 구매 상품",
         "shop_rfm": "우수 고객",
         "campaign_button": "캠페인 버튼을 누름",
-        "form_answer": "양식 질문에 답함"
+        "form_answer": "양식 질문에 답함",
+        "source": "유입 경로",
+        "first_message": "첫 메시지",
+        "lead_stage": "리드 단계",
+        "last_seen": "최근 활동"
       },
       "ops": {
         "has_any": "다음 중 하나라도 있음",
@@ -2316,7 +2320,8 @@
       "addAnother": "더 추가",
       "typeId": "ID 입력",
       "removeItem": "{name} 제거",
-      "nameHint": "저장하려면 이름을 입력하세요."
+      "nameHint": "저장하려면 이름을 입력하세요.",
+      "noStages": "아직 거래 단계가 없습니다"
     },
     "identity": {
       "title": "채널 ID",

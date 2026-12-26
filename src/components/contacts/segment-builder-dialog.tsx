@@ -35,6 +35,7 @@ import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/aud
 import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
+import { useStages } from './use-stages';
 import { useStoreCurrency } from './use-store-currency';
 import type { CustomField, Tag } from '@/types';
 import { DatePicker } from '@/components/ui/date-picker';
@@ -44,7 +45,7 @@ type Field = AudienceCondition['field'];
 export const spendToMinor = (typed: string, currency: string) =>
   Math.max(0, Math.round((Number(typed) || 0) * 10 ** currencyExponent(currency)));
 
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'campaign_button', 'form_answer', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'campaign_button', 'form_answer', 'ad', 'chat_link', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'source', 'first_message', 'lead_stage', 'created_at', 'last_seen', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought', 'shop_rfm'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
 /** The fields offered: "Consent on record" only while the v1.1-i switch is on, "Chat link" only while v1.3-j's is, "Best customers" only while v1.4-i's is. */
@@ -71,7 +72,10 @@ function blank(field: Field): AudienceCondition {
     case 'campaign_button': return { field, broadcastId: '', button: '', op: 'tapped' };
     case 'form_answer': return { field, formId: '', questionId: '', optionId: '', op: 'answered' };
     case 'custom_field': return { field, fieldId: '', op: 'is', value: '' };
-    case 'created_at': return { field, op: 'after', value: new Date().toISOString().slice(0, 10) };
+    case 'source': return { field, op: 'is', value: '' };
+    case 'lead_stage': return { field, op: 'in_any', stageIds: [] };
+    case 'created_at':
+    case 'last_seen': return { field, op: 'after', value: new Date().toISOString().slice(0, 10) };
     case 'opted_out':
     case 'blocked': return { field, op: 'is', value: false };
     case 'ad': return { field, op: 'clicked_any', adIds: [] };
@@ -214,6 +218,7 @@ function NamedIds({ ids, names, onChange, label, placeholder, any }: {
 function complete(c: AudienceCondition): boolean {
   if (c.field === 'tags') return c.tagIds.length > 0;
   if (c.field === 'list') return c.listIds.length > 0;
+  if (c.field === 'lead_stage') return c.stageIds.length > 0;
   if (c.field === 'campaign') return c.broadcastId !== '';
   if (c.field === 'campaign_button') return Boolean(c.broadcastId && c.button);
   if (c.field === 'form_answer') return Boolean(c.formId && c.questionId && c.optionId);
@@ -302,6 +307,7 @@ export function SegmentBuilderDialog({
 
   // Tracked chat links, ads and lead forms by name (every member may read them).
   const uses = (field: Field) => open && conditions.some((c) => c.field === field);
+  const stages = useStages(uses('lead_stage'));
   const currency = useStoreCurrency(uses('shop_spend'));
   const chatLinks = useNames(uses('chat_link'), chatLinksUrl, 'links');
   const ads = useNames(uses('ad'), adsUrl, 'rows');
@@ -444,6 +450,31 @@ export function SegmentBuilderDialog({
                   </>
                 )}
 
+                {c.field === 'lead_stage' && (
+                  <>
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'in_any', label: t('ops.in_any') }, { value: 'in_none', label: t('ops.in_none') }]} />
+                    {/* A stage deleted since goes with the next tap, so it cannot keep the segment from being saved. */}
+                    {stages && <ToggleChips label={t('fields.lead_stage')} options={stages} chosen={c.stageIds} empty={t('noStages')} max={50}
+                      onChange={(stageIds) => update(index, { ...c, stageIds: stageIds.filter((id) => stages.some((s) => s.id === id)) })} />}
+                  </>
+                )}
+
+                {(c.field === 'source' || c.field === 'first_message') && (
+                  <>
+                    {c.field === 'source'
+                      ? <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                          onValueChange={(v) => update(index, v === 'is_empty' ? { field: 'source', op: v } : { ...c, op: v as typeof c.op })}
+                          options={(['is', 'is_not', 'is_empty'] as const).map((op) => ({ value: op, label: t(`ops.${op}`) }))} />
+                      : <span className="text-sm text-muted-foreground">{t('ops.contains')}</span>}
+                    {c.op !== 'is_empty' && (
+                      <Input aria-label={t('valueLabel')} className="min-w-40 flex-1" maxLength={c.field === 'source' ? 60 : undefined} value={c.value ?? ''}
+                        onChange={(e) => update(index, { ...c, value: e.target.value })} />
+                    )}
+                  </>
+                )}
+
                 {c.field === 'shop_rfm' && (
                   <>
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
@@ -566,7 +597,7 @@ export function SegmentBuilderDialog({
                   </>
                 )}
 
-                {c.field === 'created_at' && (
+                {(c.field === 'created_at' || c.field === 'last_seen') && (
                   <>
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as 'before' | 'after' })}

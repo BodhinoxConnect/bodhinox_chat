@@ -2184,7 +2184,11 @@
         "shop_bought": "الشراء من المتجر",
         "shop_rfm": "أفضل العملاء",
         "campaign_button": "ضغط على زر في حملة",
-        "form_answer": "أجاب عن سؤال في نموذج"
+        "form_answer": "أجاب عن سؤال في نموذج",
+        "source": "المصدر",
+        "first_message": "الرسالة الأولى",
+        "lead_stage": "مرحلة العميل المحتمل",
+        "last_seen": "آخر نشاط"
       },
       "ops": {
         "has_any": "يتضمن أيًا من",
@@ -2315,7 +2319,8 @@
       "chooseQuestion": "اختر سؤالًا",
       "chooseAnswer": "اختر إجابة",
       "buttonTapped": "ضغط على «{button}»",
-      "notListed": "(لم يعد مدرجًا)"
+      "notListed": "(لم يعد مدرجًا)",
+      "noStages": "لا توجد مراحل صفقات بعد"
     },
     "identity": {
       "title": "هويات القنوات",

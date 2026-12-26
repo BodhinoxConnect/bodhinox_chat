@@ -2185,7 +2185,11 @@
         "shop_bought": "Shop purchase",
         "shop_rfm": "Best customers",
         "campaign_button": "Tapped a campaign button",
-        "form_answer": "Answered a form question"
+        "form_answer": "Answered a form question",
+        "source": "Source",
+        "first_message": "First message",
+        "lead_stage": "Lead stage",
+        "last_seen": "Last active"
       },
       "ops": {
         "has_any": "has any of",
@@ -2316,7 +2320,8 @@
       "addAnother": "Add another",
       "typeId": "Enter an ID",
       "removeItem": "Remove {name}",
-      "nameHint": "Add a name to save it."
+      "nameHint": "Add a name to save it.",
+      "noStages": "No deal stages yet"
     },
     "identity": {
       "title": "Channel identities",

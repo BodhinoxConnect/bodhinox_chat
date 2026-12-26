@@ -65,6 +65,7 @@ function counts(raw: unknown): MergeCounts {
 
 interface Carried {
   source: string | null;
+  first_message_text: string | null;
   sms_opted_in_at: Date | null;
   sms_opted_out_at: Date | null;
   privacy_consent_at: Date | null;
@@ -91,17 +92,18 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
         WHERE a.account_id=${actor.accountId}::uuid AND a.channel='webchat'
           AND a.contact_id=${keepId}::uuid AND b.contact_id=${mergedId}::uuid) AS clash`);
     if (clash?.clash) throw new MergeError('identity_conflict');
-    // v1.1-i, S7b: crm_merge_contacts predates the SMS and privacy consent columns and the source, so
+    // v1.1-i, S7b, S7c: crm_merge_contacts predates the SMS and privacy consent columns, the source and the first message, so
     // they are carried over here in the same transaction, with its rule: an opt-out on either contact wins, a missing value is filled.
     const [carry] = apply ? await tx.$queryRaw<Carried[]>(Prisma.sql`
-      SELECT source, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version FROM contacts
+      SELECT source, first_message_text, sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
-        AND num_nonnulls(source, sms_opted_in_at, sms_opted_out_at, privacy_consent_at) > 0`) : [];
+        AND num_nonnulls(source, first_message_text, sms_opted_in_at, sms_opted_out_at, privacy_consent_at) > 0`) : [];
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
     if (carry && !row.result.error)
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET
           source=COALESCE(NULLIF(source, ''), ${carry.source}::text),
+          first_message_text=COALESCE(first_message_text, ${carry.first_message_text}::text),
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),
           sms_opted_out_at=COALESCE(sms_opted_out_at, ${carry.sms_opted_out_at}::timestamptz),
           privacy_policy_version=CASE WHEN privacy_consent_at IS NULL THEN ${carry.privacy_policy_version}::text ELSE privacy_policy_version END,

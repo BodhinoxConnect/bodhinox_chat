@@ -2185,7 +2185,11 @@
         "shop_bought": "Achat en boutique",
         "shop_rfm": "Meilleurs clients",
         "campaign_button": "A appuyé sur un bouton de campagne",
-        "form_answer": "A répondu à une question de formulaire"
+        "form_answer": "A répondu à une question de formulaire",
+        "source": "Origine",
+        "first_message": "Premier message",
+        "lead_stage": "Étape du lead",
+        "last_seen": "Dernière activité"
       },
       "ops": {
         "has_any": "a l’un de",
@@ -2316,7 +2320,8 @@
       "chooseQuestion": "Choisir une question",
       "chooseAnswer": "Choisir une réponse",
       "buttonTapped": "a appuyé sur « {button} »",
-      "notListed": "(n’est plus dans la liste)"
+      "notListed": "(n’est plus dans la liste)",
+      "noStages": "Aucune étape d’affaire pour le moment"
     },
     "identity": {
       "title": "Identités de canal",

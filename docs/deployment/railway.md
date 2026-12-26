@@ -2657,3 +2657,11 @@ Store builder release (V1 redesign, part 8):
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Contact extras: bulk consent, source and segment rules (S7a to S7c)
+
+- **Migrations (additive, four):** `20270411170000_contacts_source` to `20270411170003_contacts_first_message_validate`: two nullable text columns on `contacts`, each check added `NOT VALID` and validated in the next file. No rewrite, no index, no back-fill. Each waits at most 5 seconds for its lock; if one gives up, run `prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order matters:** the contacts list, the contact page and the inbound pipeline use the new columns, so the `migrate` job must finish before the web and worker deploys. The code before this release keeps working on the new schema.
+- **One new switch:** `CONTACT_BULK_CONSENT_ENABLED` (off; exactly `true`), on Bodhinox-Web only. Read at run time: a restart is enough. Source and the segment rules have no switch.
+- **Check:** as an agent, `GET /api/account/mobile-config` has `bulk_consent` and `contact_source` true. Opt out two test contacts at once: both show it in their history.
+- **Rollback:** unset the switch, or redeploy the previous image; leave the migrations. The previous code refuses a saved segment that uses one of the four new rules, so delete those segments first if the rollback is to last.

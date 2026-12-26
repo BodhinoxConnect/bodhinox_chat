@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { authFetch } from '@/lib/auth/client';
 import { formatMoney } from '@/lib/format/money';
+import { useStages } from './use-stages';
 import { useStoreCurrency } from './use-store-currency';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, freezeSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
@@ -57,6 +58,7 @@ export function SegmentsTab() {
   const { fields } = useCustomFields();
 
   const [cards, setCards] = useState<SegmentCard[] | null>(null);
+  const stages = useStages(Boolean(cards?.some((card) => card.filter.conditions.some((c) => c.field === 'lead_stage'))));
   const [failed, setFailed] = useState(false);
   const currency = useStoreCurrency(!!cards?.some((card) => card.filter.conditions.some((c) => c.field === 'shop_spend')));
   // v1.4-i: the automatic best-customer groups; null while the switch is off and for a viewer.
@@ -201,7 +203,10 @@ export function SegmentsTab() {
         const name = fields.find((f) => f.id === c.fieldId)?.field_name ?? t('segmentsTab.deletedItem');
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();
       }
+      case 'lead_stage':
+        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${stages?.length ? c.stageIds.map((id) => stages.find((s) => s.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ') : ''}`.trim();
       case 'created_at':
+      case 'last_seen':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'opted_out':
       case 'blocked':

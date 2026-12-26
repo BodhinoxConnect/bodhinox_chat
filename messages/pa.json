@@ -2184,7 +2184,11 @@
         "shop_bought": "ਸ਼ੌਪ ਖਰੀਦ",
         "shop_rfm": "ਸਭ ਤੋਂ ਵਧੀਆ ਗਾਹਕ",
         "campaign_button": "ਕੈਂਪੇਨ ਦਾ ਬਟਨ ਟੈਪ ਕੀਤਾ",
-        "form_answer": "ਫਾਰਮ ਦੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਦਿੱਤਾ"
+        "form_answer": "ਫਾਰਮ ਦੇ ਸਵਾਲ ਦਾ ਜਵਾਬ ਦਿੱਤਾ",
+        "source": "ਸਰੋਤ",
+        "first_message": "ਪਹਿਲਾ ਸੁਨੇਹਾ",
+        "lead_stage": "ਲੀਡ ਪੜਾਅ",
+        "last_seen": "ਆਖਰੀ ਵਾਰ ਸਰਗਰਮ"
       },
       "ops": {
         "has_any": "ਵਿੱਚੋਂ ਕੋਈ ਵੀ ਹੈ",
@@ -2315,7 +2319,8 @@
       "addAnother": "ਇੱਕ ਹੋਰ ਜੋੜੋ",
       "typeId": "ID ਭਰੋ",
       "removeItem": "{name} ਹਟਾਓ",
-      "nameHint": "ਸੇਵ ਕਰਨ ਲਈ ਨਾਮ ਜੋੜੋ।"
+      "nameHint": "ਸੇਵ ਕਰਨ ਲਈ ਨਾਮ ਜੋੜੋ।",
+      "noStages": "ਹਾਲੇ ਕੋਈ ਡੀਲ ਪੜਾਅ ਨਹੀਂ"
     },
     "identity": {
       "title": "ਚੈਨਲ ਪਛਾਣਾਂ",

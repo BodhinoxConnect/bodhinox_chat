@@ -2185,7 +2185,11 @@
         "shop_bought": "Compra en la tienda",
         "shop_rfm": "Mejores clientes",
         "campaign_button": "Tocó un botón de campaña",
-        "form_answer": "Respondió una pregunta de formulario"
+        "form_answer": "Respondió una pregunta de formulario",
+        "source": "Origen",
+        "first_message": "Primer mensaje",
+        "lead_stage": "Etapa del lead",
+        "last_seen": "Última actividad"
       },
       "ops": {
         "has_any": "tiene alguna de",
@@ -2316,7 +2320,8 @@
       "addAnother": "Añadir otro",
       "typeId": "Escribir un ID",
       "removeItem": "Quitar {name}",
-      "nameHint": "Ponle un nombre para guardarlo."
+      "nameHint": "Ponle un nombre para guardarlo.",
+      "noStages": "Aún no hay etapas de negocio"
     },
     "identity": {
       "title": "Identidades de canal",
