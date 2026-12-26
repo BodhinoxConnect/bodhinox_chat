@@ -36,6 +36,12 @@ describe('bulk contact update body (v3.2-e)', () => {
     expect(parse(...rows(500))).toHaveLength(500);
   });
 
+  it('takes 100 different tags to add in one call and refuses 101', () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: randomUUID(), add_tags: [`Tag ${i}`, 'tag 0'], remove_tags: [`Old ${i}`] }));
+    expect(parse(...rows(100))).toHaveLength(100);
+    expect(refusal(() => parse(...rows(101)))).toContain('at most 100 different tags');
+  });
+
   it('refuses the same contact twice', () => {
     expect(refusal(() => parse(row, { id: id.toUpperCase(), name: 'B' }))).toContain('contacts[1]: this contact is in the call twice');
     expect(refusal(() => parse({ phone: '+919876543210', name: 'A' }, { phone: '+91 98765 43210', name: 'B' }))).toContain('twice');

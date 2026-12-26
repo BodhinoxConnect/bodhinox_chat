@@ -169,6 +169,36 @@ describe.skipIf(!databases)('[TEN-01] bulk contact update through the public API
     expect(await q("SELECT 1 FROM contacts WHERE account_id=$1 AND name='Never made'", [a.accountId])).toEqual([]);
   });
 
+  it.each(['İstanbul', 'ΠΕΛΑΤΗΣ'])('makes one tag %s for all rows, finds it again and removes it, though JavaScript and PostgreSQL lower its letters differently', async (word) => {
+    const key = await newKey(a), one = await contact(a), two = await contact(a), name = `${word} ${one.phone}`;
+    const carried = () => q<{ contact: string; name: string }>(`SELECT ct.contact_id::text AS contact, t.name FROM contact_tags ct JOIN tags t ON t.id=ct.tag_id
+      WHERE ct.contact_id = ANY($1::uuid[]) ORDER BY array_position($1::uuid[], ct.contact_id)`, [[one.id, two.id]]);
+    const first = await accept(key, [{ id: one.id, add_tags: [name] }, { id: two.id, add_tags: [name] }]);
+    await run(first);
+    expect(await status(key, first)).toMatchObject({ status: 'done', updated: 2 });
+    expect(await carried()).toEqual([{ contact: one.id, name }, { contact: two.id, name }]);
+    const again = await accept(key, [{ id: one.id, add_tags: [name] }, { id: two.id, remove_tags: [name] }]);
+    await run(again);
+    expect(await status(key, again)).toMatchObject({ status: 'done', updated: 1, unchanged: 1 });
+    expect(await carried()).toEqual([{ contact: one.id, name }]);
+    expect(await q('SELECT 1 FROM tags WHERE account_id=$1 AND name LIKE $2', [a.accountId, `%${one.phone}`])).toHaveLength(1);
+  });
+
+  it('locks the contacts a number can mean in id order, as a merge does', async () => {
+    const key = await newKey(a), local = newPhone().slice(-9), [low, high] = [randomUUID(), randomUUID()].sort();
+    // The higher id comes first in the table and in the index.
+    for (const [id, phone] of [[high, `440${local}`], [low, `44${local}`]])
+      await q("INSERT INTO contacts(id,account_id,user_id,phone,name) VALUES($1,$2,$3,$4,'Before')", [id, a.accountId, a.users.owner.userId, phone]);
+    const job = await accept(key, [{ phone: `+44${local}`, name: 'After' }]);
+    await whileLocked(low, async () => {
+      const pass = run(job);
+      await waiting(1);
+      expect(await q('SELECT id::text AS id FROM contacts WHERE id=$1 FOR UPDATE NOWAIT', [high])).toEqual([{ id: high }]);
+      return { pass };
+    });
+    expect(await q('SELECT name FROM contacts WHERE id = ANY($1::uuid[]) ORDER BY id', [[low, high]])).toEqual([{ name: 'After' }, { name: 'Before' }]);
+  });
+
   it('ends a sequence set to stop at the tag', async () => {
     const key = await newKey(a), c = await contact(a), name = `stop-${c.phone}`;
     const [tag] = await q<{ id: string }>('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id', [a.accountId, a.users.owner.userId, name]);
@@ -232,6 +262,21 @@ describe.skipIf(!databases)('[TEN-01] bulk contact update through the public API
     expect((await send(other, [{ id: b.contactId, name: 'b' }])).status).toBe(202);
     await run((await answers[codes.indexOf(202)].json()).data.job_id);
     expect((await send(k1, [{ id: a.contactId, name: 'free again' }])).status).toBe(202);
+  });
+
+  it('ends the open jobs whose worker died on the last try, and only those, when the next call comes', async () => {
+    const key = await newKey(a), idem = { 'idempotency-key': `dead-${randomUUID()}` }, rows = [{ id: a.contactId, name: 'Secret name' }];
+    const dead = (await (await send(key, rows, idem)).json()).data.job_id as string;
+    const [running, second, third, fourth] = await Promise.all([1, 2, 3, 4].map((n) => accept(key, [{ id: a.contactId, name: `n${n}` }])));
+    const set = (id: string, state: string) => q("UPDATE jobs SET status=$2, attempts=5 WHERE type='api.contacts_bulk' AND payload->>'jobId'=$1", [id, state]);
+    await set(running, 'running');
+    expect((await send(key, [{ id: a.contactId, name: 'x' }])).status).toBe(429);
+    await q("UPDATE api_contact_jobs SET status='running' WHERE id=$1", [dead]);
+    await set(dead, 'failed');
+    expect((await send(key, [{ id: a.contactId, name: 'x' }])).status).toBe(202);
+    expect(await row(dead)).toMatchObject({ status: 'failed', items: null, finished_at: expect.any(Date) });
+    for (const id of [running, second, third, fourth]) expect(await row(id)).toMatchObject({ status: 'queued', items: [expect.any(Object)] });
+    expect((await (await send(key, rows, idem)).json()).data).toEqual({ job_id: dead, status: 'failed', total: 1 });
   });
 
   it('takes an erased contact out of open jobs, by id, number or number with a trunk 0, and leaves the others', async () => {

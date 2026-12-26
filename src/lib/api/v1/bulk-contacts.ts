@@ -25,7 +25,7 @@ import { badRequest } from './respond';
 import { digest } from './start-flow';
 
 export const API_CONTACTS_BULK_JOB = 'api.contacts_bulk';
-export const BULK_CONTACTS = { rows: 500, bodyBytes: 2 * 1024 * 1024, bodyTimeoutMs: 30_000, openJobs: 5, pass: 50 } as const;
+export const BULK_CONTACTS = { rows: 500, bodyBytes: 2 * 1024 * 1024, bodyTimeoutMs: 30_000, newTags: 100, openJobs: 5, pass: 50 } as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** The columns a row can set, with their longest value (as in an import). */
@@ -109,6 +109,9 @@ export function parseBulkBody(bytes: Uint8Array): BulkItem[] {
     if (seen.has(key)) throw badRequest(`contacts[${index}]: this contact is in the call twice`);
     seen.add(key);
   });
+  // Each name can become a tag of the workspace.
+  if (new Set(items.flatMap((item) => item.add_tags ?? []).map(tagKey)).size > BULK_CONTACTS.newTags)
+    throw badRequest(`'add_tags' can name at most ${BULK_CONTACTS.newTags} different tags in one call`);
   return items;
 }
 
@@ -144,6 +147,13 @@ export async function acceptBulkJob(input: { accountId: string; keyId: string; i
   const fingerprint = digest(rows);
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`api-contact-jobs:${accountId}`}, 0))`;
+    // A worker that died on the last try leaves its job open with no pass to come: it ends here and frees its place. A locked
+    // row still has something working on it.
+    await tx.$executeRaw`UPDATE api_contact_jobs SET status='failed', items=NULL, finished_at=now() WHERE id IN (
+      SELECT j.id FROM api_contact_jobs j WHERE j.account_id=${accountId}::uuid AND j.status IN ('queued','running')
+        AND NOT EXISTS (SELECT 1 FROM jobs q WHERE q.tenant_id=j.account_id AND q.type=${API_CONTACTS_BULK_JOB}
+          AND q.status IN ('pending','running') AND q.payload->>'jobId'=j.id::text)
+      FOR UPDATE OF j SKIP LOCKED)`;
     const [known] = await tx.$queryRaw<(AcceptedBulkJob & { fingerprint: string })[]>`SELECT id::text AS job_id, status, total, fingerprint
       FROM api_contact_jobs WHERE account_id=${accountId}::uuid AND request_hash=${request}`;
     if (known) {
@@ -204,8 +214,10 @@ async function tagIdsFor(tx: TenantTransaction, ctx: PassContext, names: string[
     known = await existingTagIds(tx, ctx.accountId, names);
     const missing = names.filter((name) => !known.has(tagKey(name)));
     if (missing.length) await tx.$executeRaw`INSERT INTO tags(account_id, user_id, name)
-      SELECT ${ctx.accountId}::uuid, ${ctx.auditUserId}::uuid, name FROM unnest(${missing}::text[]) AS name`;
+      SELECT DISTINCT ON (lower(name)) ${ctx.accountId}::uuid, ${ctx.auditUserId}::uuid, name FROM unnest(${missing}::text[]) AS name`;
     known = await existingTagIds(tx, ctx.accountId, names);
+    // Never "added" without the tag, nor a new copy of it at every row.
+    if (names.some((name) => !known.has(tagKey(name)))) throw new Error('Tag not resolved');
   }
   return [...known.values()];
 }
@@ -215,8 +227,9 @@ async function applyRow(tx: TenantTransaction, ctx: PassContext, item: BulkItem)
   const { accountId } = ctx;
   const match = item.id ? Prisma.sql`id=${item.id}::uuid`
     : Prisma.sql`phone_normalized <> '' AND phone_normalized = ANY(${phoneVariants(item.phone!)}::text[])`;
+  // By id, the order crm_merge_contacts locks in: a number can match two contacts.
   const found = await tx.$queryRaw<{ id: string; phone: string }[]>`SELECT id::text AS id, phone FROM contacts
-    WHERE account_id=${accountId}::uuid AND ${match} FOR UPDATE`;
+    WHERE account_id=${accountId}::uuid AND ${match} ORDER BY id FOR UPDATE`;
   const contactId = (item.id ? found[0] : pickBestPhoneMatch(found, item.phone!))?.id;
   if (!contactId) return { error: 'not_found' };
 
@@ -252,7 +265,7 @@ async function applyRow(tx: TenantTransaction, ctx: PassContext, item: BulkItem)
       WHERE contact_custom_values.value IS DISTINCT FROM EXCLUDED.value`;
   if (item.remove_tags) changed += await tx.$executeRaw`DELETE FROM contact_tags ct USING tags t
     WHERE ct.account_id=${accountId}::uuid AND ct.contact_id=${contactId}::uuid AND t.account_id=ct.account_id AND t.id=ct.tag_id
-      AND lower(btrim(t.name)) = ANY(${item.remove_tags.map(tagKey)}::text[])`;
+      AND lower(btrim(t.name)) IN (SELECT lower(name) FROM unnest(${item.remove_tags}::text[]) AS name)`;
   if (item.add_tags) {
     const added = await tx.$queryRaw<{ id: string }[]>`INSERT INTO contact_tags(account_id, contact_id, tag_id)
       SELECT ${accountId}::uuid, ${contactId}::uuid, id FROM unnest(${await tagIdsFor(tx, ctx, item.add_tags)}::uuid[]) AS id

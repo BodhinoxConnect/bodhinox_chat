@@ -286,14 +286,15 @@ function tagWriteError(error: unknown, accountId: string, contactId: string): Co
 }
 
 /**
- * Existing tags by name (lower case, trimmed). A live tag wins over an archived one with the same name, so the API adds
- * the tag its own list shows; then the oldest. SQL because the data client does not know archived_at.
+ * The ids of the existing tags among `names`, by tagKey(name). A live tag wins over an archived one with the same name, so
+ * the API adds the tag its own list shows; then the oldest. SQL because the data client does not know archived_at, and
+ * PostgreSQL makes both sides lower case: its lower() and toLowerCase() differ for some letters (Turkish İ, Greek final sigma).
  */
 export async function existingTagIds(tx: TenantTransaction, accountId: string, names: string[]): Promise<Map<string, string>> {
   const rows = await tx.$queryRaw<{ id: string; key: string }[]>`
-    SELECT DISTINCT ON (lower(btrim(name))) id::text AS id, lower(btrim(name)) AS key FROM tags
-    WHERE account_id=${accountId}::uuid AND lower(btrim(name)) = ANY(${names.map(tagKey)}::text[])
-    ORDER BY lower(btrim(name)), (archived_at IS NULL) DESC, created_at, id`;
+    SELECT DISTINCT ON (w.key) t.id::text AS id, w.key FROM unnest(${names}::text[], ${names.map(tagKey)}::text[]) AS w(name, key)
+    JOIN tags t ON t.account_id=${accountId}::uuid AND lower(btrim(t.name))=lower(btrim(w.name))
+    ORDER BY w.key, (t.archived_at IS NULL) DESC, t.created_at, t.id`;
   return new Map(rows.map((row) => [row.key, row.id]));
 }
 
