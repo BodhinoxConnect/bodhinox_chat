@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   authFetch: vi.fn(), success: vi.fn(), error: vi.fn(), draft: { current: null as null | { dirty: boolean; save: () => Promise<unknown>; discard: () => void } },
-  name: { data: null as unknown, wanted: null as unknown }, saveName: vi.fn(), forget: vi.fn(),
+  name: { data: null as unknown, failed: false, wanted: null as unknown }, reload: vi.fn(), saveName: vi.fn(), forget: vi.fn(),
 }));
 vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRunner(await original()));
 vi.mock('next-intl', async (original) => ({
@@ -20,7 +20,7 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountId: 'acc', account
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ limited: true }) }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
 vi.mock('@/hooks/use-customer-name', () => ({
-  useCustomerName: (wanted: boolean) => { h.name.wanted = wanted; return { data: h.name.data, key: h.name.data ? 'acc:u' : null, reload: vi.fn() }; },
+  useCustomerName: (wanted: boolean) => { h.name.wanted = wanted; return { data: h.name.data, failed: h.name.failed, key: h.name.data ? 'acc:u' : null, reload: h.reload }; },
   saveCustomerName: h.saveName, forgetCustomerName: h.forget,
 }));
 vi.mock('./settings-draft', () => ({ useSettingsDraft: (_id: string, draft: never) => { h.draft.current = draft; } }));
@@ -40,8 +40,9 @@ const body = (method: string, at = 0) => JSON.parse(calls(method)[at][1].body);
 const inbox = { timezone: 'Asia/Kolkata', auto_assign_mode: 'off', auto_assign_method: 'round_robin', agent_visibility: 'assigned', close_reason_mode: 'ask' };
 
 beforeEach(() => {
-  for (const fn of [h.authFetch, h.success, h.error, h.saveName, h.forget]) fn.mockReset();
+  for (const fn of [h.authFetch, h.success, h.error, h.saveName, h.forget, h.reload]) fn.mockReset();
   h.name.data = null;
+  h.name.failed = false;
   h.draft.current = null;
 });
 
@@ -127,6 +128,13 @@ describe('the member\'s own name for customers (235)', () => {
   it('draws nothing until the server knows a name, so also while the switch is off', () => {
     expect(mount(() => CustomerNameGroup()).result()).toBeNull();
     expect(h.draft.current!.dirty).toBe(false);
+  });
+  it('says so when the name could not be read, and tries again', () => {
+    h.name.failed = true;
+    const drawn = elements(mount(() => CustomerNameGroup()).result());
+    expect(by(drawn, 'profile-customer-name')).toBeUndefined();
+    (find(drawn, 'InlineError')!.props.onRetry as () => void)();
+    expect(h.reload).toHaveBeenCalledTimes(1);
   });
   it('shows the stored name, the fallback, and that names are not shown now', () => {
     h.name.data = data;
@@ -258,6 +266,44 @@ describe('an invite by email (202)', () => {
     view.rerender();
     expect(result(view)).toBeUndefined();
     expect(by(drawn(view), 'invite-email')!.props.value).toBe('');
+  });
+  it.each([
+    ['made', () => made({ sent: true }), 1], ['refused', () => json({ error: 'x', code: 'invalid_email' }, 400), 0], ['failed', () => json({ error: 'x' }, 500), 0], ['lost', () => null, 0],
+  ] as const)('an answer that comes after the window was closed changes nothing in the next one (%s)', async (_name, response, created) => {
+    let answer: (value: Response) => void = () => {}, lose: (error: Error) => void = () => {};
+    h.authFetch.mockImplementation(() => new Promise((resolve, reject) => { answer = resolve; lose = reject; }));
+    const onCreated = vi.fn();
+    const view = mount(() => InviteMemberDialog({ open: true, onOpenChange: vi.fn(), onCreated, emailAvailable: true }));
+    type(view, 'ravi@example.com');
+    await create(view);
+    (drawn(view).find((e) => e.props.children === 'Settings.invite.cancel')!.props.onClick as () => void)();
+    view.rerender();
+    type(view, 'asha@example.com');
+    const late = response();
+    if (late) answer(late); else lose(new Error('offline'));
+    await view.settle();
+    expect(result(view)).toBeUndefined();
+    expect(drawn(view).some((e) => e.props.value === 'https://app.test/join/x')).toBe(false);
+    expect(by(drawn(view), 'invite-email')!.props).toMatchObject({ value: 'asha@example.com', 'aria-invalid': undefined });
+    expect(h.error).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledTimes(created);
+  });
+  it('a late answer does not end the waiting of the next invite', async () => {
+    const answers: ((value: Response) => void)[] = [];
+    h.authFetch.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const view = open(true);
+    const button = () => drawn(view).find((e) => e.name === 'Button' && e.props.disabled !== undefined)!.props;
+    await create(view);
+    (drawn(view).find((e) => e.props.children === 'Settings.invite.cancel')!.props.onClick as () => void)();
+    view.rerender();
+    expect(button().disabled).toBe(false);
+    await create(view);
+    answers[0](made());
+    await view.settle();
+    expect(button().disabled).toBe(true);
+    answers[1](made());
+    await view.settle();
+    expect(drawn(view).some((e) => e.props.value === 'https://app.test/join/x')).toBe(true);
   });
   it('asks for no address when the field stays empty', async () => {
     h.authFetch.mockImplementation(async () => made());
