@@ -33555,10 +33555,12 @@
         "notAdmin": "Only an admin of this workspace can connect a WhatsApp number.",
         "noNumber": "Facebook did not give us access to a number. Finish every step in the Facebook window and try again.",
         "bizApp": "This number is used in the WhatsApp Business app and cannot be connected here. Use a number that is not in that app.",
+        "bizAppWebsite": "This number is used in the WhatsApp Business app. Connect it on our website instead, or use a number that is not in that app.",
         "linkedElsewhere": "This number or its WhatsApp Business Account is already connected in another workspace.",
+        "notFinished": "The number is saved, but Meta did not finish it. Try again in a few minutes.",
         "pinMismatch": "This number already has its own two-step PIN. Enter that PIN to finish.",
         "pinLocked": "Too many wrong PINs. Wait a while, then enter the right one.",
-        "unclear": "No answer arrived, so the number may already be connected. Go back to the app and check before you try again."
+        "unclear": "No answer arrived, so the number may already be connected. Go back to the app and check before you try again. If the number is connected, a two-step PIN may have been set; you can reset it in WhatsApp Manager."
       }
     }
   }

@@ -23,6 +23,15 @@ vi.mock('@/lib/meta-ads/graph', async (original) => ({
   },
   getGrantedScopes: async () => ['ads_read'],
 }));
+/** How many of the next tries to close a hand-off fail, with an error that names what must not be logged. */
+const closing = vi.hoisted(() => ({ failures: 0, tries: 0, secret: '' }));
+vi.mock('@/lib/mobile/handoff', async (original) => {
+  const real = await original<typeof import('@/lib/mobile/handoff')>();
+  return { ...real, finishHandoff: async (...args: Parameters<typeof real.finishHandoff>) => {
+    if (closing.tries++ < closing.failures) throw new Error(`refused by the test ${closing.secret} ${wa.pins}`);
+    return real.finishHandoff(...args);
+  } };
+});
 /** Meta's side of a WhatsApp sign-up: every PIN registered, and the number's own PIN when it has one. */
 const wa = vi.hoisted(() => ({ codes: [] as string[], pins: [] as string[], ownPin: null as string | null, numbers: [] as string[] }));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => {
@@ -98,6 +107,7 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   }, 120_000);
   beforeEach(async () => {
     Object.assign(meta, { tokens: [], fail: false });
+    Object.assign(closing, { failures: 0, tries: 0, secret: '' });
     Object.assign(wa, { codes: [], pins: [], ownPin: null, numbers: [phoneA, phoneB] });
     for (const [key, value] of Object.entries({ APP_URL: FIXTURE_ORIGIN, MOBILE_HANDOFF_ENABLED: 'true', META_ADS_ENABLED: 'true',
       META_APP_ID: '1234567890', META_ADS_LOGIN_CONFIG_ID: '987654321',
@@ -216,6 +226,40 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     expect((await finish(await press(whatsapp, '', 'whatsapp_signup'))).status).toBe(401);
     expect(meta.tokens).toEqual([]);
     expect(wa.codes).toEqual([]);
+  });
+
+  describe.each(['meta_ads', 'whatsapp_signup'])('closing the hand-off of %s', (purpose) => {
+    const send = (held: { cookie: string; csrf: string }) =>
+      (purpose === 'meta_ads' ? finish(held, 'secret-token') : finishSignup(held, { code: 'secret-code' }));
+    const answer = () => (purpose === 'meta_ads' ? { ok: true } : { ok: true, pin: wa.pins[0] });
+
+    it('tries again when it fails once, so the cookie is spent', async () => {
+      const held = await press(await newCode(pair.a.users.owner, purpose), '', purpose);
+      closing.failures = 1;
+      const response = await send(held);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual(answer());
+      expect(closing.tries).toBe(2);
+      expect((await send(held)).status).toBe(401);
+    });
+
+    it('still answers with the connection, and logs no secret, when it always fails', async () => {
+      const code = await newCode(pair.a.users.owner, purpose);
+      const held = await press(code, '', purpose);
+      Object.assign(closing, { failures: Infinity, secret: `${code} ${held.value} secret-token secret-code` });
+      const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        const response = await send(held);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual(answer());
+        expect(response.headers.getSetCookie().every((c) => /Max-Age=0/i.test(c))).toBe(true);
+        expect(closing.tries).toBe(2);
+        // The name of the error only: no PIN, code or token.
+        expect(log.mock.calls).toEqual([['[mobile-handoff] not closed', 'Error']]);
+      } finally {
+        log.mockRestore();
+      }
+    });
   });
 
   describe('a WhatsApp number', () => {

@@ -6,6 +6,7 @@ import { MetaAdsHandoff } from '@/components/mobile/meta-ads-handoff';
 import { WhatsAppHandoff } from '@/components/mobile/whatsapp-handoff';
 import { metaAdsStatus } from '@/lib/meta-ads/config';
 import { handoffCookieName, readHandoffPage } from '@/lib/mobile/handoff';
+import { coexistenceEnabled } from '@/lib/whatsapp/coexistence-sync';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 import { embeddedSignupConfigured } from '@/lib/whatsapp/embedded-signup-connect';
 
@@ -19,6 +20,6 @@ export default async function HandoffPage({ params }: { params: Promise<{ code: 
   const ads = metaAdsStatus(), signup = embeddedSignupPublicConfig();
   if (handoff.purpose === 'meta_ads' && ads.enabled) return <MetaAdsHandoff {...shown} appId={ads.appId} loginConfigId={ads.loginConfigId} />;
   if (handoff.purpose === 'whatsapp_signup' && signup && embeddedSignupConfigured())
-    return <WhatsAppHandoff {...shown} appId={signup.appId} configId={signup.configId} />;
+    return <WhatsAppHandoff {...shown} appId={signup.appId} configId={signup.configId} coexistence={coexistenceEnabled()} />;
   return <HandoffEnded />;
 }

@@ -21,7 +21,7 @@ describe('signupWindows', () => {
     vi.useFakeTimers();
     vi.stubGlobal('window', target);
     Object.assign(h, { opened: [], loads: [] });
-    const windows = signupWindows({ appId: '1', configId: '2' });
+    const windows = signupWindows({ appId: '1', configId: '2', coexistence: false });
     login = windows.login;
     stop = windows.listen();
   });
@@ -76,5 +76,18 @@ describe('signupWindows', () => {
     message({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '555' } });
     answer(2, 'c2');
     expect(await app).toBe('bizApp');
+  });
+
+  it('sends a number of the WhatsApp Business app to the website where the server connects those', async () => {
+    stop();
+    const windows = signupWindows({ appId: '1', configId: '2', coexistence: true });
+    stop = windows.listen();
+    const app = windows.login();
+    await settle();
+    // The window itself still does not offer that path.
+    expect(h.opened[0].options).toMatchObject({ extras: { features: [{ enabled: false }] } });
+    message({ type: 'WA_EMBEDDED_SIGNUP', event: 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING', data: { waba_id: '555' } });
+    answer(0, 'c1');
+    expect(await app).toBe('bizAppWebsite');
   });
 });

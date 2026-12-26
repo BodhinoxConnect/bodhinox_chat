@@ -7,7 +7,8 @@ import {
 import { WHATSAPP_GRAPH_VERSION } from '@/lib/whatsapp/graph-version';
 import type { HandoffLogin } from './handoff-flow';
 
-export function signupWindows({ appId, configId }: EmbeddedSignupPublicConfig) {
+/** `coexistence`: the website connects numbers of the WhatsApp Business app, so the person is sent there with one. */
+export function signupWindows({ appId, configId, coexistence }: EmbeddedSignupPublicConfig & { coexistence: boolean }) {
   let picked: EmbeddedSignupEvent | null = null;
   let arrived = () => {};
   const load = () => loadMetaSdk(appId, WHATSAPP_GRAPH_VERSION);
@@ -37,7 +38,7 @@ export function signupWindows({ appId, configId }: EmbeddedSignupPublicConfig) {
       if (!picked) await new Promise<void>((resolve) => { arrived = resolve; setTimeout(resolve, SIGNUP_MESSAGE_WAIT_MS); });
       const number = picked as EmbeddedSignupEvent | null;
       picked = null;
-      if (number?.kind === 'bizApp') return 'bizApp';
+      if (number?.kind === 'bizApp') return coexistence ? 'bizAppWebsite' : 'bizApp';
       return number?.kind === 'finish' ? { code, waba_id: number.wabaId, phone_number_id: number.phoneNumberId } : 'noNumber';
     },
   };

@@ -2,7 +2,7 @@
 
 export type HandoffProblem = 'cancelled' | 'sdk' | 'notAvailable' | 'notAdmin' | 'alreadyConnected' | 'rateLimited' | 'unclear' | 'generic'
   // WhatsApp only.
-  | 'numberLimit' | 'noNumber' | 'bizApp' | 'linkedElsewhere' | 'pinMismatch' | 'pinLocked';
+  | 'numberLimit' | 'noNumber' | 'bizApp' | 'bizAppWebsite' | 'linkedElsewhere' | 'notFinished' | 'pinMismatch' | 'pinLocked';
 export type HandoffState =
   /** 'pin': the number is saved and waits for its own two-step PIN. */
   | { step: 'ready' | 'pin'; problem?: HandoffProblem }
@@ -14,7 +14,8 @@ type HandoffPurpose = 'meta_ads' | 'whatsapp_signup';
 
 const SIGNUP_PROBLEM: Record<string, HandoffProblem> = {
   notConfigured: 'notAvailable', numberNotAccessible: 'noNumber', wabaMismatch: 'noNumber',
-  numberLinkedElsewhere: 'linkedElsewhere', wabaLinkedElsewhere: 'linkedElsewhere', pinMismatch: 'pinMismatch', pinLocked: 'pinLocked',
+  numberLinkedElsewhere: 'linkedElsewhere', wabaLinkedElsewhere: 'linkedElsewhere',
+  subscribeFailed: 'notFinished', registerFailed: 'notFinished', pinMismatch: 'pinMismatch', pinLocked: 'pinLocked',
 };
 
 /** What the page says for a refusal of the completion route; 'ended' closes the page for good. */

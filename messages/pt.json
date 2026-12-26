@@ -33555,10 +33555,12 @@
         "notAdmin": "Somente um administrador deste espaço de trabalho pode conectar um número do WhatsApp.",
         "noNumber": "O Facebook não nos deu acesso a nenhum número. Conclua todas as etapas na janela do Facebook e tente de novo.",
         "bizApp": "Este número é usado no app WhatsApp Business e não pode ser conectado aqui. Use um número que não esteja nesse app.",
+        "bizAppWebsite": "Este número é usado no app WhatsApp Business. Conecte-o pelo nosso site ou use um número que não esteja nesse app.",
         "linkedElsewhere": "Este número ou a conta do WhatsApp Business dele já está conectado em outro espaço de trabalho.",
+        "notFinished": "O número está salvo, mas a Meta não concluiu a conexão. Tente de novo em alguns minutos.",
         "pinMismatch": "Este número já tem seu próprio PIN de duas etapas. Digite esse PIN para concluir.",
         "pinLocked": "Muitos PINs incorretos. Espere um pouco e digite o correto.",
-        "unclear": "Nenhuma resposta chegou, então o número talvez já esteja conectado. Volte ao aplicativo e verifique antes de tentar de novo."
+        "unclear": "Nenhuma resposta chegou, então o número talvez já esteja conectado. Volte ao aplicativo e verifique antes de tentar de novo. Se o número estiver conectado, um PIN de duas etapas pode ter sido definido; você pode redefini-lo no WhatsApp Manager."
       }
     }
   }

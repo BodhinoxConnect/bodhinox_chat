@@ -89,7 +89,8 @@ export async function POST(request: Request) {
       ({ pin } = await answer.json() as { pin: string | null });
     }
     // Connected, and a PIN can be shown only now: failing to close the hand-off must not hide either.
-    await finishHandoff(handoff).catch((error: unknown) => console.error('[mobile-handoff] not closed', error instanceof Error ? error.name : 'unknown'));
+    const close = () => finishHandoff(handoff);
+    await close().catch(close).catch((error: unknown) => console.error('[mobile-handoff] not closed', error instanceof Error ? error.name : 'unknown'));
     const response = NextResponse.json({ ok: true, ...(pin ? { pin } : {}) }, { headers: HEADERS });
     setHandoffCookies(response, '');
     return response;

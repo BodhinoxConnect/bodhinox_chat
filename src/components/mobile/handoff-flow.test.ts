@@ -185,7 +185,9 @@ describe('a WhatsApp number', () => {
     expect(problem(409, { code: 'numberLinkedElsewhere' })).toBe('linkedElsewhere');
     expect(problem(409, { code: 'wabaLinkedElsewhere' })).toBe('linkedElsewhere');
     expect(problem(400, { code: 'wabaMismatch' })).toBe('noNumber');
-    expect(problem(502, { code: 'registerFailed' })).toBe('generic');
+    expect(problem(502, { code: 'registerFailed' })).toBe('notFinished');
+    expect(problem(502, { code: 'subscribeFailed' })).toBe('notFinished');
+    expect(problem(400, { code: 'codeExchangeFailed' })).toBe('generic');
     expect(problem(502, {})).toBe('unclear');
     expect(problem(401, { error: 'handoff_ended' })).toBe('ended');
   });

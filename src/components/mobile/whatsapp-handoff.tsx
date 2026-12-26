@@ -12,12 +12,12 @@ import { handoffFlow, type HandoffState } from './handoff-flow';
 import { HandoffPanel, postHandoff, type HandoffShown } from './handoff-panel';
 import { signupWindows } from './signup-windows';
 
-export function WhatsAppHandoff({ code, workspace, requestedBy, csrf, appId, configId }: HandoffShown & { appId: string; configId: string }) {
+export function WhatsAppHandoff({ code, workspace, requestedBy, csrf, appId, configId, coexistence }: HandoffShown & Parameters<typeof signupWindows>[0]) {
   const t = useTranslations('MobileHandoff');
   const [state, setState] = useState<HandoffState>({ step: 'ready' });
   const [pin, setPin] = useState('');
   const [newPin, setNewPin] = useState<string | null>(null);
-  const [windows] = useState(() => signupWindows({ appId, configId }));
+  const [windows] = useState(() => signupWindows({ appId, configId, coexistence }));
   const [flow] = useState(() => handoffFlow({
     purpose: 'whatsapp_signup', code, csrf, login: windows.login, post: postHandoff, showPin: setNewPin,
     show: (next) => {
