@@ -56,11 +56,12 @@ test.beforeAll(async () => {
     const moved = await lead('open', null, 0, 'INR', gone);
     await q('UPDATE deals SET stage_id=$2 WHERE id=$1', [moved, second]);
     await q('DELETE FROM pipeline_stages WHERE id=$1', [gone]);
-    // A move without its event, as one from before events were kept.
+    // Moved back without its event, so the history does not lead to the stage it is in.
     const gap = await lead('open', null, 0, 'INR');
+    await q('UPDATE deals SET stage_id=$2 WHERE id=$1', [gap, second]);
     await q('BEGIN');
     await q('SET LOCAL session_replication_role = replica');
-    await q('UPDATE deals SET stage_id=$2 WHERE id=$1', [gap, second]);
+    await q('UPDATE deals SET stage_id=$2 WHERE id=$1', [gap, first]);
     await q('COMMIT');
   });
 });
@@ -79,11 +80,17 @@ async function pick(page: Page, name: string) {
 const noSideways = async (page: Page) =>
   expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
 
-/** How the element with the focus shows it: its own ring and its own outline, never both or neither. */
+/** How often the element with the focus shows it: one ring or outline, or the blue edge alone on a field. */
 const rings = (page: Page) => page.evaluate(() => {
   const css = getComputedStyle(document.activeElement!);
-  const shadows = css.boxShadow.split(/,(?![^(]*\))/).filter((s) => /0px 0px 0px [1-9]/.test(s) && !/rgba\(0, 0, 0, 0\)|\/ 0\)/.test(s));
-  return shadows.length + (css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0 && !/, 0\)|\/ 0\)/.test(css.outlineColor) ? 1 : 0);
+  const seen = (color: string) => !/rgba\(0, 0, 0, 0\)|\/ 0\)/.test(color);
+  const drawn = css.boxShadow.split(/,(?![^(]*\))/).filter((s) => /0px 0px 0px [1-9]/.test(s) && seen(s)).length
+    + (css.outlineStyle !== 'none' && parseFloat(css.outlineWidth) > 0 && seen(css.outlineColor) ? 1 : 0);
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = 'var(--ring)';
+  const edge = parseFloat(css.borderTopWidth) > 0 && css.borderTopColor === getComputedStyle(probe).color;
+  probe.remove();
+  return drawn || Number(edge);
 });
 
 test('an admin sees everyone, at both widths, light and dark, and downloads the tables', async ({ page }, testInfo) => {
@@ -111,7 +118,7 @@ test('an admin sees everyone, at both widths, light and dark, and downloads the 
   };
   const people = await csv('Won by person');
   expect(people.name).toMatch(/^sales-people-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
-  expect(people.lines).toEqual(['Person,Leads won,Value (INR),Value (USD),Leads lost,Win rate', `${LONG},2,12345678,2500,1,67%`, 'E2E admin,1,400,0,0,100%', 'Unassigned,0,0,0,1,0%']);
+  expect(people.lines).toEqual(['Member,Leads won,Value (INR),Value (USD),Leads lost,Win rate', `${LONG},2,12345678,2500,1,67%`, 'E2E admin,1,400,0,0,100%', 'Unassigned,0,0,0,1,0%']);
   const stages = await csv('Time in each stage');
   expect(stages.name).toMatch(/^sales-stages-/);
   expect(stages.lines[1]).toBe('New,5,0,,0,5');
@@ -142,9 +149,12 @@ test('no data, too many leads and the keyboard', async ({ page }, testInfo) => {
   // Every stop on the page shows the focus once.
   const area = page.locator('[data-support-area="analytics.sales"]');
   await picker(page).focus();
+  // Come in with the keyboard: a focus set by the test after a click shows no ring.
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   let stops = 0;
   do {
-    expect(await rings(page), await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 200))).toBe(1);
+    await expect.poll(() => rings(page), { message: await page.evaluate(() => document.activeElement!.outerHTML.slice(0, 200)) }).toBe(1);
     stops += 1;
     await page.keyboard.press('Tab');
   } while (await area.evaluate((e) => e.contains(document.activeElement)) && stops < 60);
@@ -167,18 +177,27 @@ test('no data, too many leads and the keyboard', async ({ page }, testInfo) => {
   await page.keyboard.press('Enter');
   await expect(picker(page)).toContainText(EMPTY);
   await expect(page.getByText('No leads were won or lost in this period')).toBeVisible();
-  for (const width of [1440, 320]) {
+  // A page opened at the size: the menu of the other size slides away for a moment after a change of width.
+  const open = async (width: number, scheme: string) => {
     await page.setViewportSize({ width, height: 1400 });
+    await page.evaluate((mode) => localStorage.setItem('wacrm.mode', mode), scheme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-mode', scheme);
+  };
+  const looks = [[1440, 'light'], [320, 'dark']] as const;
+  for (const [width, scheme] of looks) {
+    await open(width, scheme);
+    await pick(page, EMPTY);
+    await expect(page.getByText('No leads were won or lost in this period')).toBeVisible();
     await noSideways(page);
     await page.screenshot({ path: testInfo.outputPath(`sales-empty-${width}.png`) });
   }
 
   // 20,000 leads are too many to add here, so the server's answer is given by the test.
   await page.route('**/api/analytics/sales?*', (route) => route.fulfill({ status: 400, json: { error: 'Too many', code: 'range_too_long' } }));
-  await page.reload();
-  await expect(page.getByText('Too many leads for one report. Choose a shorter period.')).toBeVisible();
-  for (const width of [320, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
+  for (const [width, scheme] of looks) {
+    await open(width, scheme);
+    await expect(page.getByText('Too many leads for one report. Choose a shorter period.')).toBeVisible();
     await noSideways(page);
     await page.screenshot({ path: testInfo.outputPath(`sales-too-many-${width}.png`) });
   }

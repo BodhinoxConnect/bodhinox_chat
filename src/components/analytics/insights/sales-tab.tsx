@@ -10,6 +10,7 @@ import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { filterTrigger } from '@/components/analytics/range-picker';
 import { useDuration, useReport } from '@/components/analytics/shared';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { formatTotals } from '@/components/pipelines/pipeline-analytics';
@@ -113,7 +114,7 @@ export function SalesTab() {
         <div className="flex max-w-full items-center gap-2 text-sm text-muted-foreground">
           <span aria-hidden>{t('pipeline')}</span>
           <OptionSelect fit aria-label={t('pipeline')} value={pipeline || (s.pipelineId ?? '')} onValueChange={setPipeline}
-            className="min-w-0 max-w-full pointer-coarse:min-h-11" options={s.pipelines.map((p) => ({ value: p.id, label: p.name }))} />
+            className={`${filterTrigger} min-w-0 text-foreground`} options={s.pipelines.map((p) => ({ value: p.id, label: p.name }))} />
         </div>
       )}
       <MetricStrip items={stats} loading={report.loading} refreshing={report.refreshing} footer={s?.scope === 'own' ? t('own') : undefined} />
