@@ -138,9 +138,11 @@ export interface CampaignPersonalise {
   mediaPerPerson: boolean;
   /** One discount code per person (backlog 341); admins only. */
   oneTimeCodes: boolean;
+  /** Campaigns with product templates (backlog 75). */
+  productTemplates: boolean;
 }
 
-/** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
+/** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
 export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | null> {
   const read = () => authFetch('/api/broadcasts/personalise', { cache: 'no-store' });
   try {
@@ -148,8 +150,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean };
-    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
+      productTemplates: body.product_templates === true };
   } catch {
     return null;
   }
