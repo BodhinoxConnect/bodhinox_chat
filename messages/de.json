@@ -2199,7 +2199,11 @@
         "shop_bought": "Shop-Kauf",
         "shop_rfm": "Beste Kunden",
         "campaign_button": "Hat auf eine Kampagnen-Schaltfläche getippt",
-        "form_answer": "Hat eine Formularfrage beantwortet"
+        "form_answer": "Hat eine Formularfrage beantwortet",
+        "source": "Quelle",
+        "first_message": "Erste Nachricht",
+        "lead_stage": "Lead-Phase",
+        "last_seen": "Zuletzt aktiv"
       },
       "ops": {
         "has_any": "hat eines von",
@@ -2330,7 +2334,8 @@
       "chooseQuestion": "Frage auswählen",
       "chooseAnswer": "Antwort auswählen",
       "buttonTapped": "hat auf „{button}“ getippt",
-      "notListed": "(nicht mehr aufgeführt)"
+      "notListed": "(nicht mehr aufgeführt)",
+      "noStages": "Noch keine Deal-Phasen"
     },
     "identity": {
       "title": "Kanalidentitäten",

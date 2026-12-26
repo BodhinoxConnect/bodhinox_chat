@@ -55,7 +55,12 @@ const condition = z.discriminatedUnion('field', [
     op: z.enum(['contains', 'is_empty', 'is_not_empty']),
     value: text.optional(),
   }).strict(),
-  z.object({ field: z.literal('created_at'), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
+  // last_seen (S7c): the newest message in any of the contact's chats.
+  z.object({ field: z.enum(['created_at', 'last_seen']), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
+  // S7c: where the contact came from, the first text it wrote (contacts made since that is kept), and the stage of its open deals.
+  z.object({ field: z.literal('source'), op: z.enum(['is', 'is_not', 'is_empty']), value: text.optional() }).strict(),
+  z.object({ field: z.literal('first_message'), op: z.literal('contains'), value: text }).strict(),
+  z.object({ field: z.literal('lead_stage'), op: z.enum(['in_any', 'in_none']), stageIds: z.array(uuid).min(1).max(50) }).strict(),
   z.object({ field: z.enum(['opted_out', 'blocked']), op: z.literal('is'), value: z.boolean() }).strict(),
   // v1.1-i: consent on record. whatsapp_opt_in: opted in and not opted out since; sms: the same for SMS; privacy: the website chat form.
   z.object({ field: z.literal('consent'), kind: z.enum(CONSENT_KINDS), op: z.enum(['given', 'not_given']) }).strict(),
@@ -162,6 +167,21 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       return c.op === 'before'
         ? Prisma.sql`c.created_at < ${c.value}::date`
         : Prisma.sql`c.created_at >= (${c.value}::date + 1)`;
+    case 'last_seen': {
+      const seen = Prisma.sql`(SELECT max(v.last_message_at) FROM conversations v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id)`;
+      return c.op === 'before' ? Prisma.sql`${seen} < ${c.value}::date` : Prisma.sql`${seen} >= (${c.value}::date + 1)`;
+    }
+    case 'source':
+      if (c.op === 'is') return Prisma.sql`c.source = ${c.value}`;
+      return c.op === 'is_not' ? Prisma.sql`c.source IS DISTINCT FROM ${c.value}` : Prisma.sql`COALESCE(c.source,'') = ''`;
+    case 'first_message':
+      return Prisma.sql`COALESCE(c.first_message_text,'') ILIKE ${like(c.value)}`;
+    case 'lead_stage': {
+      // Open deals only, as the lead stage in the inbox panel.
+      const staged = Prisma.sql`EXISTS(SELECT 1 FROM deals d WHERE d.account_id=${accountId}::uuid AND d.contact_id=c.id AND d.status='open'
+        AND d.stage_id IN (${ids(c.stageIds)}))`;
+      return c.op === 'in_any' ? staged : Prisma.sql`NOT ${staged}`;
+    }
     case 'opted_out':
       return c.value ? Prisma.sql`c.opted_out_at IS NOT NULL` : Prisma.sql`c.opted_out_at IS NULL`;
     case 'blocked':
@@ -320,7 +340,7 @@ async function assertFormAnswers(tx: TenantTransaction, accountId: string, filte
   }
 }
 
-/** Tags, lists, campaigns and custom fields named by the filter must belong to the account. */
+/** Tags, lists, deal stages, campaigns and custom fields named by the filter must belong to the account. */
 export async function assertFilterReferences(tx: TenantTransaction, accountId: string, filter: AudienceFilter): Promise<void> {
   await assertRfmGroupsReady(tx, accountId, filter);
   assertAudienceToolsReady(filter);
@@ -355,6 +375,11 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (linkIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM chat_links WHERE account_id=${accountId}::uuid AND id IN (${ids(linkIds)})`);
     if (found.length !== linkIds.length) throw new AudienceFilterError('Some chat links in this filter are unavailable in this workspace');
+  }
+  const stageIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'lead_stage' ? c.stageIds : [])))];
+  if (stageIds.length) {
+    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM pipeline_stages WHERE account_id=${accountId}::uuid AND id IN (${ids(stageIds)})`);
+    if (found.length !== stageIds.length) throw new AudienceFilterError('Some deal stages in this filter are unavailable in this workspace');
   }
   if (tagIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM tags WHERE account_id=${accountId}::uuid AND id IN (${ids(tagIds)})`);

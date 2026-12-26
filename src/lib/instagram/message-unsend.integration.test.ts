@@ -39,6 +39,8 @@ const unsend = (accountIgId: string, from: string, mid: string, at?: number) => 
 const stored = async (accountId: string, mid: string) => (await owner.query(
   'SELECT * FROM messages WHERE account_id=$1 AND (message_id=$2 OR starts_with(message_id, $3)) ORDER BY message_id', [accountId, mid, `${mid}#`])).rows;
 const chat = async (id: string) => (await owner.query('SELECT * FROM conversations WHERE id=$1', [id])).rows[0];
+const firstMessage = async (conversationId: string) => (await owner.query(
+  'SELECT c.first_message_text AS t FROM contacts c JOIN conversations v ON v.contact_id=c.id WHERE v.id=$1', [conversationId])).rows[0].t;
 const retries = async () => (await owner.query('SELECT payload, max_attempts FROM jobs WHERE tenant_id=ANY($1::uuid[]) AND type=$2', [[A, B], INSTAGRAM_MESSAGE_UNSEND_RETRY_JOB])).rows;
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('unsent Instagram DMs on PostgreSQL', { timeout: 120_000 }, () => {
@@ -86,10 +88,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('unsent Instagram DMs on Pos
   it('clears the newest message and the list preview; a redelivery changes nothing', async () => {
     const from = next('6'), mid = next('mid-text');
     await deliver(igA, from, { mid, text: 'my secret' });
+    expect(await firstMessage((await stored(A, mid))[0].conversation_id)).toBe('my secret');
     const unread = (await chat((await stored(A, mid))[0].conversation_id)).unread_count;
     await unsend(igA, from, mid);
     const [row] = await stored(A, mid);
     expect(row).toMatchObject({ content_text: null, media_url: null, interactive_payload: null });
+    // The copy kept for segments (S7c) goes too.
+    expect(await firstMessage(row.conversation_id)).toBeNull();
     expect(row.deleted_by_customer_at).toBeInstanceOf(Date);
     expect(await chat(row.conversation_id)).toMatchObject({ last_message_text: DELETED_PREVIEW, unread_count: unread });
     await unsend(igA, from, mid);

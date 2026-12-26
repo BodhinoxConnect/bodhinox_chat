@@ -85,7 +85,8 @@ async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, cont
 
 /**
  * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide) and
- * Instagram consent together, in one worker transaction. Opting out keeps the first opt-out times and ends every
+ * Instagram consent together, in one worker transaction. Opting out keeps the first opt-out times
+ * (one a member recorded becomes the customer's own) and ends every
  * active flow run and parked Instagram automation run. Opting in clears both; only the channel the customer wrote
  * on is stamped as a fresh opt-in, the other one only when it had been opted out. Returns whether a row changed.
  */
@@ -105,9 +106,9 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
           AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL)` > 0;
     }
     const changed = await tx.$executeRaw`UPDATE contacts SET
-        opt_out_source=CASE WHEN opted_out_at IS NULL THEN 'keyword' ELSE opt_out_source END,
+        opt_out_source=CASE WHEN opted_out_at IS NULL OR opt_out_source='agent' THEN 'keyword' ELSE opt_out_source END,
         opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()), updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL)` > 0;
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL OR opt_out_source='agent')` > 0;
     if (changed) {
       await tx.$executeRaw`UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
         WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND status='active'`;

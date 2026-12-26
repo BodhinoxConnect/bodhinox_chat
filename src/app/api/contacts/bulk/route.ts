@@ -1,6 +1,7 @@
 // POST /api/contacts/bulk — add to / remove from a list, add a tag, or delete
 // every contact matching the contacts page's view:
 // { scope: { segmentId? | listId? | tagIds?, search? }, action: { type, listId? | tagId? }, expected }.
+// opt_in, opt_out, block and unblock (CONTACT_BULK_CONSENT_ENABLED) take no id; opt_in also answers kept_opted_out.
 // Agents and above; the proxy enforces Origin and CSRF on every API mutation.
 // 409 when the match count is no longer `expected`.
 

@@ -172,6 +172,16 @@ export function conversationVisibleSql(alias: string, userSql = SESSION_USER_SQL
   return `(${agentVisibilitySql(alias, userSql, roleSql)} AND ${memberChannelAllowsSql(alias, userSql, roleSql)})`;
 }
 
+/**
+ * SQL boolean: the member of the current tenant transaction may see every chat of the workspace: an owner, admin or the worker,
+ * or an agent or viewer with no limit (agent_visibility, per-channel access) whose custom role, if any, opens the chats.
+ */
+export const ALL_CHATS_VISIBLE_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer') OR NOT (
+  EXISTS (SELECT 1 FROM workspace_inbox_settings vis WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
+  OR EXISTS (SELECT 1 FROM member_channel_scopes mcs WHERE mcs.account_id = app_account_id() AND mcs.user_id = ${SESSION_USER_SQL})
+  OR EXISTS (SELECT 1 FROM account_memberships acm JOIN account_roles acr ON acr.account_id = acm.account_id AND acr.id = acm.custom_role_id
+    WHERE acm.account_id = app_account_id() AND acm.user_id = ${SESSION_USER_SQL} AND acr.access->>'chats' = 'none')))`;
+
 // ---------------------------------------------------------------- per-channel team access
 //
 // An admin can limit an agent or viewer to some WhatsApp numbers and Instagram

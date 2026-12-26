@@ -95,13 +95,22 @@ export function sendSuppression(contact: ConsentState | null | undefined, kind: 
   return stopped ? 'Contact opted out' : null;
 }
 
-/** Records a keyword opt-out or clears it on opt-in. Idempotent. */
+/**
+ * Records a keyword opt-out or clears it on opt-in. Idempotent. A STOP from someone a member had already opted out keeps the
+ * time but becomes the customer's own, so an opt-in for many contacts (S7a) never clears it.
+ */
 export async function applyConsentKeyword(
   db: DataClient,
   accountId: string,
   contactId: string,
   keyword: ConsentKeyword
 ): Promise<void> {
+  if (keyword === 'opt_out') {
+    // Before the opt-out itself: when a bulk opt-in holds the row, this waits for it, and the opt-out below then applies.
+    const { error } = await db.from('contacts').update({ opt_out_source: 'keyword' })
+      .eq('id', contactId).eq('account_id', accountId).eq('opt_out_source', 'agent');
+    if (error) throw new Error('Contact consent update failed');
+  }
   const query = db
     .from('contacts')
     .update(

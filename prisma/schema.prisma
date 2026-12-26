@@ -59,8 +59,15 @@ model contacts {
   sms_opted_out_at DateTime? @db.Timestamptz(6)
   privacy_consent_at DateTime? @db.Timestamptz(6)
   privacy_policy_version String?
+  /// S7b (20270411170000): where the contact came from, typed by a member or sent by the phone app; at most 60 characters.
+  source String?
+  /// S7c (20270411170002): the first text a new contact wrote, for segments only. Server-only: never returned (contracts.ts).
+  first_message_text String?
+  /// S7a (20270411170005): equals opted_out_at when a member opted the contact out with the bulk consent switch on. Server-only.
+  opt_out_by_member_at DateTime? @db.Timestamptz(6)
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
+  /// Else, once a chat with older messages was cleared or deleted, the time of the newest of those (it says only that they wrote before).
   messages_removed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
@@ -183,6 +190,8 @@ model conversations {
   /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
   archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270411170004: conversations_contact_idx (account_id, contact_id), built CONCURRENTLY by the SQL.
+  @@index([account_id, contact_id], map: "conversations_contact_idx")
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.

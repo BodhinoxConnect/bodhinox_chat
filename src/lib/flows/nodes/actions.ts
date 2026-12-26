@@ -231,8 +231,10 @@ async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: un
   if (!contactId || !conversationId || channel !== 'whatsapp' || (state !== 'opted_in' && state !== 'opted_out')) return skip('consent_invalid');
   return worker(accountId, (tx) => withConsentSource(tx, 'flow', async () => {
     if (state === 'opted_out') {
-      await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=now(), opt_out_source=NULL, updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND opted_out_at IS NULL`);
+      // On a contact a member already opted out, only the mark goes: an opt-in for many no longer clears it (S7a, contacts/bulk.ts).
+      await tx.$executeRaw(Prisma.sql`UPDATE contacts SET opted_out_at=COALESCE(opted_out_at, now()),
+          opt_out_source=CASE WHEN opted_out_at IS NOT NULL THEN opt_out_source END, opt_out_by_member_at=NULL, updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NULL OR opt_out_by_member_at IS NOT NULL)`);
       return ok;
     }
     await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`);

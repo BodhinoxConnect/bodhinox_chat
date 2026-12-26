@@ -63,8 +63,8 @@ const one = async (sql: string, params: unknown[] = []) => (await q(sql, params)
 const count = async (sql: string, params: unknown[] = []) => Number((await one(`SELECT count(*) AS n FROM ${sql}`, params)).n);
 
 async function chat(channel = 'whatsapp') {
-  const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
-    [A, adminA, `9198${seed}${String(++serial).padStart(2, '0')}`, 'Erase test'])).id as string;
+  const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name,first_message_text) VALUES($1,$2,$3,$4,$5) RETURNING id',
+    [A, adminA, `9198${seed}${String(++serial).padStart(2, '0')}`, 'Erase test', SECRET])).id as string;
   const instagram = channel === 'instagram' ? (await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
     VALUES($1,$2,'erase','synthetic',$3) RETURNING id`, [A, `${seed}${++serial}`, adminA])).id : null;
   const id = (await one(`INSERT INTO conversations(account_id,user_id,contact_id,status,channel,last_message_text,last_message_at,unread_count,ai_handoff_summary,instagram_account_id)
@@ -77,10 +77,10 @@ async function message(conversationId: string, over: Record<string, unknown> = {
     [A, conversationId, over.sender ?? 'customer', SECRET, over.status ?? 'delivered', `wamid.${seed}.${++serial}`, over.media ?? null,
       over.payload ? JSON.stringify(over.payload) : null, over.minutesAgo ?? 60])) as { id: string; message_id: string };
 }
-const arrive = (c: { id: string; contactId: string }, text: string) => withTenant({ accountId: A, role: 'owner' }, (tx) => ingestInboundMessageTx(tx, {
+const arrive = (c: { id: string; contactId: string }, text: string, isNew = false) => withTenant({ accountId: A, role: 'owner' }, (tx) => ingestInboundMessageTx(tx, {
   accountId: A, userId: adminA, contactId: c.contactId, conversationId: c.id, metaMessageId: `wamid.${seed}.${++serial}`, contentType: 'text',
   contentText: text, mediaUrl: null, mediaType: null, interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(),
-  wasContactCreated: false, wasConversationCreated: false,
+  wasContactCreated: isNew, wasConversationCreated: isNew,
 }), getWorkerPrisma());
 const jobsOf = async (conversationId: string) => (await q(`SELECT id, payload, dedupe_key, run_at > now() AS later FROM jobs
   WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3 AND status='pending' ORDER BY created_at, id`, [A, CHAT_DELETE_JOB, conversationId])).rows;
@@ -307,6 +307,38 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
     expect(await count('message_stars WHERE message_id=$1', [elsewhere.id])).toBe(1);
     expect(await count('conversation_member_state WHERE conversation_id=$1 AND muted_at IS NOT NULL AND unread_marked_at IS NOT NULL', [other.id])).toBe(1);
+  });
+
+  it.each(['clear', 'delete'] as const)('%s: the contact forgets what they first wrote, unless a message that stays says the same (S7c)', async (action) => {
+    const first = async (id: string) => (await one('SELECT first_message_text AS t FROM contacts WHERE id=$1', [id])).t;
+    const alone = await chat();
+    await message(alone.id);
+    await requestChatDelete(asAdmin, alone.id, action);
+    await work(alone.id);
+    expect(await first(alone.contactId)).toBeNull();
+    // The first message is in the contact's other chat: it stays with that chat and goes with it.
+    const both = await chat(), other = await chat('instagram');
+    await message(both.id);
+    await message(other.id);
+    await q('UPDATE conversations SET contact_id=$1 WHERE id=$2', [both.contactId, other.id]);
+    await requestChatDelete(asAdmin, both.id, action);
+    await work(both.id);
+    expect(await first(both.contactId)).toBe(SECRET);
+    await requestChatDelete(asAdmin, other.id, action);
+    await work(other.id);
+    expect(await first(both.contactId)).toBeNull();
+  });
+
+  it.each([['this month', 0], ['an earlier month', 40]])('a website visitor whose chat of %s was deleted does not write a first message again (S7c)', async (_when, days) => {
+    const c = await chat();
+    await message(c.id, { minutesAgo: days * 1440 });
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    await work(c.id);
+    // Only messages of this month keep the contact among the month's active contacts.
+    expect(await one("SELECT messages_removed_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS active FROM contacts WHERE id=$1", [c.contactId])).toEqual({ active: days === 0 });
+    const next = (await one("INSERT INTO conversations(account_id,user_id,contact_id,status) VALUES($1,$2,$3,'open') RETURNING id", [A, adminA, c.contactId])).id as string;
+    await arrive({ id: next, contactId: c.contactId }, 'Here again', true);
+    expect(await one('SELECT first_message_text AS t FROM contacts WHERE id=$1', [c.contactId])).toEqual({ t: null });
   });
 
   it('after a delete the contact can have a new chat', async () => {

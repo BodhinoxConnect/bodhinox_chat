@@ -43,13 +43,15 @@ const id = '00000000-0000-4000-8000-000000000001';
 const input: MessageActionsPayload = { kind: 'message', accountId: id, conversationId: id, contactId: id, userId: id, messageId: id, metaMessageId: 'wamid.tap', interactiveReplyId: 'qr_token', contentType: 'interactive', contentText: 'Start', wasContactCreated: true, wasConversationCreated: true, isFirstInboundMessage: true };
 beforeEach(() => { vi.clearAllMocks(); h.stages.clear(); h.contact = { blocked_at: null }; h.consentUpdates = []; h.runUpdates = []; h.message = null; h.conversation = null; h.recipients = []; h.messageError = false; h.explicit.mockResolvedValue({ handled: true, outcome: 'started' }); h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null }); h.away.mockResolvedValue('sent'); h.flow.mockResolvedValue({ consumed: false }); h.resume.mockResolvedValue(false); });
 
+/** What STOP writes: a member's opt-out becomes the customer's (S7a), then the opt-out itself where there is none. */
+const STOPPED = [{ opt_out_source: 'keyword' }, { opted_out_at: expect.any(String), opt_out_source: 'keyword' }];
 const text = (contentText: string) => ({ ...input, interactiveReplyId: null, contentType: 'text', contentText, wasContactCreated: false, isFirstInboundMessage: false });
 it.each([['STOP', 'opt_out'], ['start', 'opt_in']])('records a %s keyword without any automated response', async (word, kind) => {
   await processInboundActions(text(word));
   // START clears the opt-out and records the opt-in (when and how); STOP keeps the last opt-in as history.
-  expect(h.consentUpdates).toEqual([kind === 'opt_out'
-    ? { opted_out_at: expect.any(String), opt_out_source: 'keyword' }
-    : { opted_out_at: null, opt_out_source: null, opted_in_at: expect.any(String), opt_in_source: 'keyword' }]);
+  expect(h.consentUpdates).toEqual(kind === 'opt_out'
+    ? STOPPED
+    : [{ opted_out_at: null, opt_out_source: null, opted_in_at: expect.any(String), opt_in_source: 'keyword' }]);
   expect(h.explicit).not.toHaveBeenCalled(); expect(h.flow).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled(); expect(h.ai).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
   // STOP also cancels the contact's running flows (A15); START leaves them alone.
@@ -57,7 +59,7 @@ it.each([['STOP', 'opt_out'], ['start', 'opt_in']])('records a %s keyword withou
 });
 it.each([['Stop promotions', 'STOP_PROMO'], ['No more offers', 'UNSUBSCRIBE']])('opts out on a template quick-reply tap %j / %j, like typed STOP', async (label, payload) => {
   await processInboundActions({ ...input, templateQuickReply: true, contentText: label, interactiveReplyId: payload });
-  expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+  expect(h.consentUpdates).toEqual(STOPPED);
   expect(h.runUpdates).toEqual([expect.objectContaining({ status: 'cancelled', end_reason: 'contact_opted_out' })]);
   expect(h.explicit).not.toHaveBeenCalled(); expect(h.flow).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
@@ -310,7 +312,7 @@ describe('WhatsApp consent settings (v1.1-h)', () => {
   it.each([undefined, '', 'TRUE'])('switch %j: never reads the settings, records STOP as today and sends nothing', async (value) => {
     vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', value);
     await processInboundActions(text('STOP'));
-    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    expect(h.consentUpdates).toEqual(STOPPED);
     await processInboundActions({ ...input, interactiveReplyId: `bnx_resub:${id}` });
     expect(h.explicit).toHaveBeenCalledOnce();
     for (const fn of [h.waSettings, h.resolveConsent, h.recordConsent, h.replyConsent]) expect(fn).not.toHaveBeenCalled();
@@ -431,7 +433,7 @@ describe('tracked chat links (v1.3-j)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     link.attribute.mockRejectedValue(new TypeError('secret detail (ref ABC2345)'));
     await processInboundActions(text('STOP (ref ABC2345)'));
-    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    expect(h.consentUpdates).toEqual(STOPPED);
     expect(h.runUpdates).toEqual([expect.objectContaining({ end_reason: 'contact_opted_out' })]);
     expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
     expect(h.flow).not.toHaveBeenCalled();
@@ -452,7 +454,7 @@ describe('tracked chat links (v1.3-j)', () => {
   it('STOP with a code that is not one of this workspace\'s links is still STOP; with the switch off it is plain text', async () => {
     link.attribute.mockResolvedValue(null);
     await processInboundActions(text('stop (ref XYZ2345)'));
-    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    expect(h.consentUpdates).toEqual(STOPPED);
     expect(h.flow).not.toHaveBeenCalled();
     vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '');
     h.stages.clear(); h.consentUpdates = [];

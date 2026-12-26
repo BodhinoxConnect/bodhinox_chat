@@ -1,3 +1,4 @@
+import { internalFields } from '@/lib/data/contracts'
 import { isWithinTimeWindow } from './time-of-day'
 import { dispatchOnce } from '@/lib/jobs/dispatch'
 import type {
@@ -1697,7 +1698,8 @@ async function evaluateCondition(cfg: ConditionStepConfig, args: ExecuteArgs): P
       return (count ?? 0) > 0
     }
     case 'contact_field': {
-      if (!args.contactId || !cfg.operand ||
+      // A server-only field (S7c) would tell the rule's author what a customer wrote.
+      if (!args.contactId || !cfg.operand || internalFields.has(cfg.operand) ||
         typeof cfg.value !== 'string' ||
         !cfg.value.trim()
       ) return false

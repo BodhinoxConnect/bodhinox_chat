@@ -235,6 +235,8 @@ export interface TimelineEvent {
 }
 
 export interface ContactOverview {
+  /** Where the contact came from (S7b); null when nobody said. */
+  source: string | null;
   has_instagram: boolean;
   instagram_usernames: string[];
   conversations: ProfileConversation[];
@@ -248,8 +250,8 @@ const TIMELINE_LIMIT = 100;
 export async function contactOverview(ctx: TenantContext, contactId: string): Promise<ContactOverview | null> {
   if (!UUID_RE.test(contactId)) return null;
   return withTenant(ctx, async (tx) => {
-    const contact = await tx.$queryRaw<{ created_at: Date | null; user_id: string | null }[]>`
-      SELECT created_at, user_id::text FROM contacts WHERE account_id=${ctx.accountId}::uuid AND id=${contactId}::uuid`;
+    const contact = await tx.$queryRaw<{ created_at: Date | null; user_id: string | null; source: string | null }[]>`
+      SELECT created_at, user_id::text, source FROM contacts WHERE account_id=${ctx.accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact[0]) return null;
     const masked = await loadPhoneMask(tx, ctx);
     const identities = await tx.$queryRaw<{ username: string | null }[]>`
@@ -296,6 +298,7 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
     events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
     return {
+      source: contact[0].source ?? null,
       has_instagram: identities.length > 0,
       instagram_usernames: identities.flatMap((i) => (i.username ? [String(masked ? maskContactIdentifier(i.username) : i.username)] : [])),
       conversations: conversations.map((v) => ({

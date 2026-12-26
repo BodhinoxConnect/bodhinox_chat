@@ -200,10 +200,10 @@ export function maskedPhoneSearchSql(column: Prisma.Sql, term: string): Prisma.S
   return Prisma.sql`${column} ILIKE ${`%${term}%`}`;
 }
 
-/** Whether an audience filter (src/lib/audience/filter.ts) would let a masked member probe numbers. */
+/** Whether an audience filter (src/lib/audience/filter.ts) would let a masked member probe numbers (customers write theirs, too). */
 export function audienceFilterProbesPhone(filter: { conditions: { field: string; value?: unknown }[] }): boolean {
   return filter.conditions.some(
-    (c) => c.field === 'phone' && typeof c.value === 'string' && /\d/.test(c.value),
+    (c) => (c.field === 'phone' || c.field === 'first_message') && typeof c.value === 'string' && /\d/.test(c.value),
   );
 }
 

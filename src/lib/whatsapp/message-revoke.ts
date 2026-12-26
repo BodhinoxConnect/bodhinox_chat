@@ -18,6 +18,7 @@
 import { Prisma } from '@prisma/client';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { FIRST_MESSAGE_CHARS } from '@/lib/contacts/first-message';
 import { DELETED_PREVIEW, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { findMediaReferences } from '@/lib/inbox/media-library';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -52,6 +53,8 @@ export interface RevokeInput<Identity> {
 interface Target {
   id: string;
   conversation_id: string;
+  contact_id: string;
+  content_text: string | null;
   media_url: string | null;
   deleted: boolean;
   phone: string | null;
@@ -117,7 +120,7 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     // The conversation is locked too, so a message arriving now cannot have its list preview overwritten below.
     const rows = await tx.$queryRaw<Target[]>`
-      SELECT m.id::text AS id, m.conversation_id::text AS conversation_id, m.media_url,
+      SELECT m.id::text AS id, m.conversation_id::text AS conversation_id, c.contact_id::text AS contact_id, m.content_text, m.media_url,
         (m.deleted_by_customer_at IS NOT NULL OR m.deleted_in_phone_app_at IS NOT NULL) AS deleted, ct.phone, ct.wa_user_id
       FROM messages m
       JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
@@ -145,6 +148,9 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
         deleted_in_phone_app_at=CASE WHEN ${!customer} THEN LEAST(COALESCE(${at}::timestamptz, now()), now()) END,
         content_text=NULL, media_url=NULL, media_type=NULL, interactive_payload=NULL, referred_product_retailer_id=NULL
       WHERE account_id=${accountId}::uuid AND id=${target.id}::uuid`;
+    // The copy kept for the segment rule "first message contains" (S7c) goes with it.
+    if (customer && target.content_text) await tx.$executeRaw`UPDATE contacts SET first_message_text=NULL
+      WHERE account_id=${accountId}::uuid AND id=${target.contact_id}::uuid AND first_message_text=left(${target.content_text}, ${FIRST_MESSAGE_CHARS}::int)`;
     // What was said in a voice note goes with it (v1.5-a); a transcript still being made finds no row and is dropped.
     await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=${target.id}::uuid`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${DELETED_PREVIEW}, updated_at=now()

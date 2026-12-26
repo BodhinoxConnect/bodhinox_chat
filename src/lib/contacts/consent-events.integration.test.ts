@@ -260,6 +260,14 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
       expect((await row(imported)).opted_out_at).not.toBeNull();
     });
 
+    it("takes the bulk opt-in's mark off a member's opt-out, and keeps its time and source (S7a)", async () => {
+      const at = new Date(Date.now() - 3_600_000);
+      const id = await contact(a, { opted_out_at: at, opt_out_source: 'agent', opt_out_by_member_at: at }), chat = await conversation(a, id);
+      expect(await step(id, chat, 'opted_out')).toEqual([]);
+      expect(await row(id)).toMatchObject({ opted_out_at: at, opt_out_source: 'agent' });
+      expect(await q('SELECT opt_out_by_member_at AS mark FROM contacts WHERE id=$1', [id])).toEqual([{ mark: null }]);
+    });
+
     it('opts out without a tap, and does nothing off WhatsApp or with the switch off', async () => {
       const id = await contact(a), chat = await conversation(a, id);
       expect(await step(id, chat, 'opted_out', 'instagram')).toEqual(['consent_invalid']);

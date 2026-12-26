@@ -2199,7 +2199,11 @@
         "shop_bought": "店铺购买",
         "shop_rfm": "优质客户",
         "campaign_button": "点按了营销活动按钮",
-        "form_answer": "回答了表单问题"
+        "form_answer": "回答了表单问题",
+        "source": "来源",
+        "first_message": "第一条消息",
+        "lead_stage": "线索阶段",
+        "last_seen": "最近活跃"
       },
       "ops": {
         "has_any": "包含任一",
@@ -2330,7 +2334,8 @@
       "chooseQuestion": "选择问题",
       "chooseAnswer": "选择答案",
       "buttonTapped": "点按了“{button}”",
-      "notListed": "（已不在列表中）"
+      "notListed": "（已不在列表中）",
+      "noStages": "还没有交易阶段"
     },
     "identity": {
       "title": "渠道身份",

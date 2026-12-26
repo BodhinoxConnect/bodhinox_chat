@@ -31,6 +31,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { STORY_REPLY_PREFIX } from '@/lib/ai/context';
 import { removeCountedMessages } from '@/lib/billing/usage';
+import { FIRST_MESSAGE_CHARS } from '@/lib/contacts/first-message';
 import { getT } from '@/lib/i18n/translate';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from '@/lib/instagram/webhook';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
@@ -409,6 +410,7 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   const { accountId, conversationId } = r;
   const chat = Prisma.sql`account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid`;
   await noteCustomerOnIntents(tx, r);
+  await removeContactCopies(tx, r);
 
   // What the AI kept.
   await tx.$executeRaw`DELETE FROM ai_suggestions WHERE ${chat} AND ${inTime(r)}`;
@@ -436,6 +438,33 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM notifications WHERE account_id=${accountId}::uuid AND id IN (${alerts})`;
   await removeJobCopies(tx, r, left, jobId);
   if (failedPayloads.length) await tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid AND id=ANY(${failedPayloads}::uuid[])`;
+}
+
+/**
+ * The contact's copy of what the customer first wrote (S7c) goes unless a message that stays, in this or another chat of
+ * theirs, has the same words; so do its realtime copies. And a member's opt-out the customer wrote after is no longer one that
+ * an opt-in for many contacts may clear (S7a, bulk.ts): the message that says so is about to go.
+ * messages_removed_at also tells ingest.ts that they wrote before. removeCountedMessages sets it for this month's messages only,
+ * so older ones leave their own time: in a past month, it counts nobody as active.
+ */
+async function removeContactCopies(tx: TenantTransaction, r: Request): Promise<void> {
+  const going = Prisma.sql`(m.conversation_id=${r.conversationId}::uuid AND m.arrival_sequence<=${r.cutoff}::bigint)`;
+  const theirs = Prisma.sql`SELECT 1 FROM conversations v JOIN messages m ON m.account_id=v.account_id AND m.conversation_id=v.id
+    WHERE v.account_id=c.account_id AND v.contact_id=c.id AND m.sender_type='customer'`;
+  const spoken = Prisma.sql`(c.first_message_text IS NOT NULL AND NOT EXISTS (${theirs} AND NOT ${going}
+    AND left(m.content_text,${FIRST_MESSAGE_CHARS}::int)=c.first_message_text))`;
+  const wrote = Prisma.sql`(c.messages_removed_at IS NULL AND EXISTS (${theirs} AND ${going}))`;
+  const last = Prisma.sql`(SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.sender_type='customer' AND ${going})`;
+  const answered = Prisma.sql`(c.opt_out_by_member_at IS NOT NULL AND EXISTS (${theirs} AND ${going} AND m.created_at>=date_trunc('second',c.opted_out_at)))`;
+  const [contact] = await tx.$queryRaw<{ id: string }[]>`UPDATE contacts c SET
+      first_message_text=CASE WHEN ${spoken} THEN NULL ELSE c.first_message_text END,
+      opt_out_by_member_at=CASE WHEN ${answered} THEN NULL ELSE c.opt_out_by_member_at END,
+      messages_removed_at=CASE WHEN ${wrote} THEN ${last} ELSE c.messages_removed_at END
+    WHERE c.account_id=${r.accountId}::uuid AND c.id=(SELECT contact_id FROM conversations WHERE account_id=${r.accountId}::uuid AND id=${r.conversationId}::uuid)
+      AND (${spoken} OR ${answered} OR ${wrote}) RETURNING CASE WHEN c.first_message_text IS NULL THEN c.id::text END AS id`;
+  if (contact?.id) await tx.$executeRaw`UPDATE outbox_events SET payload=payload #- '{new,first_message_text}' #- '{old,first_message_text}'
+    WHERE account_id=${r.accountId}::uuid AND split_part(event_type,'.',1)='contacts'
+      AND COALESCE(payload->'old'->>'id',payload->'new'->>'id')=${contact.id}`;
 }
 
 /**

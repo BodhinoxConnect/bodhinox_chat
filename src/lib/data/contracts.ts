@@ -67,7 +67,15 @@ const tables = [
 ] as const;
 export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
+  // S7c: what a contact first wrote, for the segment rule only. A member may not see that chat, so it is never returned.
+  'first_message_text',
+  // S7a: which opt-outs an opt-in for many contacts may clear (bulk.ts).
+  'opt_out_by_member_at',
+  // When a removed chat was last written in: a member may not have seen that chat.
+  'messages_removed_at',
 ]);
+/** Longest contacts.source (contacts_source_check). */
+const MAX_CONTACT_SOURCE = 60;
 const sensitive = new Set([
   ...internalFields,
   'access_token',
@@ -653,6 +661,8 @@ export function validateWrite(
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).
     if (browser && name === 'contacts' && field === 'owner_id')
       throw new ContractError(`Field ${field} is server-managed`);
+    if (name === 'contacts' && field === 'source' && typeof value === 'string' && value.length > MAX_CONTACT_SOURCE)
+      throw new ContractError(`Source is at most ${MAX_CONTACT_SOURCE} characters`);
     // A custom field's type and choices are checked by /api/custom-fields (custom-field-types.ts).
     if (browser && name === 'custom_fields' && ['field_type', 'field_options'].includes(field) && !(operation === 'insert' && field === 'field_type' && value === 'text'))
       throw new ContractError(`Field ${field} is server-managed`);

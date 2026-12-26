@@ -420,6 +420,22 @@
         "default": null,
         "reference": null,
         "definition": "privacy_policy_version text"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "source text"
+      },
+      {
+        "name": "first_message_text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "first_message_text text"
       }
     ],
     "tags": [
