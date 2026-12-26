@@ -182,7 +182,7 @@ _TURN = {
 }
 _EVENT = {
     "key": _text(r"[A-Za-z0-9_.:-]{1,100}"),
-    "kind": _one_of("answered", "ai_retry", "backup_used"),
+    "kind": _one_of("answered", "ai_retry", "backup_used", "opt_out"),
     "code": _or_null(_text(r"[a-z0-9_]{1,60}")),
     "value_ms": _OFFSET,
     "at_ms": _int(0),

@@ -11,7 +11,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from livekit import api, rtc
@@ -50,6 +50,7 @@ class LiveKitCallRoom:
         self._transferred = False
         self.rtc_room: rtc.Room = ctx.room
         self.sound: SoundSink = _NoSound()
+        self.on_key: Callable[[str], None] = lambda _key: None
         self._caller: rtc.RemoteParticipant | None = None
         self._gone = asyncio.Event()
         self._why: Gone = "left"
@@ -58,6 +59,7 @@ class LiveKitCallRoom:
         self.rtc_room.on("participant_disconnected", self._left)
         self.rtc_room.on("disconnected", self._disconnected)
         self.rtc_room.on("track_published", self._published)
+        self.rtc_room.on("sip_dtmf_received", self._key)
 
     def is_connected(self) -> bool:
         return self.rtc_room.isconnected()
@@ -126,6 +128,11 @@ class LiveKitCallRoom:
         # After a reconnect the caller has a new track. Nothing is subscribed before the answer.
         if self._subscribed and self._caller is not None and participant.identity == self._caller.identity:
             publication.set_subscribed(True)
+
+    def _key(self, event: rtc.SipDTMF) -> None:
+        """A phone key (ca3-d). LiveKit names no participant when a server or somebody unknown sent it."""
+        if self._caller and event.participant and event.participant.identity == self._caller.identity:
+            self.on_key(event.digit)
 
     async def delete(self) -> None:
         """One try. ctx.delete_room() would hide a failure, so the room API is called directly (3.16)."""

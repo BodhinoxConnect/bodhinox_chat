@@ -12,8 +12,10 @@ This file knows no LiveKit and no Sarvam: the room and the engine come in throug
 """
 
 import asyncio
+import contextlib
 import json
 import logging
+import math
 import re
 import time
 from collections import deque
@@ -67,7 +69,7 @@ from .limits import (
     ring_start,
 )
 from .opener import build_opener, play_opener
-from .queue import CallQueue
+from .queue import OPT_OUT, CallQueue
 from .quiet_logs import log_event, log_header_names, set_call
 from .recorder import Recorder
 from .sip import SipFieldsMissing, already_active, inbound_fields
@@ -84,6 +86,10 @@ HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
+STOP_KEY = "9"
+KEY_ALONE_SECONDS = 1.5  # no other key this long before and after a 9 that counts
+KEY_AGAIN_SECONDS = 10.0  # for the second press, counted from the end of the question
+WISH_SECONDS = 5.0  # for the app to take the wish for no more calls, before the caller gets an answer
 GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ended the call meanwhile
 # A refused call (ca3-b). The contract gives the fallback 45 s in all; the last 2 s are for ending the room.
 FALLBACK_SECONDS = 43.0
@@ -204,6 +210,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         goals=info.goals,
         earlier_calls=info.earlier_calls,
         words=info.words,
+        opt_out=info.opt_out,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),
         saved=(
             phrases.phrase(phrases.GOODBYE, language, voice.gender),
@@ -272,6 +279,15 @@ class Call:
         self._last_change: dict[bool, tuple[tuple[str, str], Acted]] = {}
         self._input_was_wrong = False
         self._answered_known = False
+        self._wish: str | None = None  # the event "no more calls" of this call, once there is one
+        self._answering_wish = False
+        self._key_at = -math.inf  # when any key was pressed last, in loop time
+        self._key_until = 0.0  # a 9 before this confirms; 0: the question has not begun
+        self._confirms = False  # what the 9 of _lone_key means
+        self._lone_key: asyncio.TimerHandle | None = (
+            None  # a 9 that may still turn out to be part of a number
+        )
+        self._question: asyncio.Task[None] | None = None
         self._room_closed = False
         self._fallback_used = False
         self._hangup: asyncio.Task[None] | None = None
@@ -298,6 +314,7 @@ class Call:
             await self._broken()
 
     async def _broken(self) -> None:
+        self._decide("service_error", "service")  # so nothing new starts after the tasks were stopped
         await self._stop_tasks()
         if self.end is None and self._grant and not self._app.dead:
             if self._answered_at_ms is None:
@@ -646,6 +663,8 @@ class Call:
         if settings.recording_enabled:
             self._recorder = self._make_recorder(settings.recording_max_bytes)
         self._room.sound = self._recorder or _NoSound()
+        if settings.opt_out:
+            self._room.on_key = self.key
         self._room.subscribe_caller()
         # At the same moment, before any word: the `answered` event, the time limit, the recording clock, the
         # heartbeat.
@@ -695,7 +714,7 @@ class Call:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         task = asyncio.create_task(work)
         self._tasks.add(task)
 
@@ -706,6 +725,7 @@ class Call:
                 self._decide("service_error", "service")
 
         task.add_done_callback(done)
+        return task
 
     def _decide(
         self,
@@ -790,12 +810,14 @@ class Call:
                 error=None if isinstance(error, TimeoutError) else error,
             )
 
-    async def _say(self, line: FixedLine, *, interruptible: bool) -> bool:
+    async def _say(
+        self, line: FixedLine, *, interruptible: bool, begun: Callable[[], None] | None = None
+    ) -> bool:
         async with self._speaking:
             if self._silence:
                 self._silence.busy("line", True)
             try:
-                return await self._engine.say(line, interruptible)
+                return await self._engine.say(line, interruptible, begun)
             except Exception as error:
                 log_event("say_failed", level=logging.WARNING, error=error)
                 return False
@@ -885,6 +907,8 @@ class Call:
 
     async def _end_call(self) -> None:
         # The model decides that the call ends; code speaks the words, and the caller's next words cancel it.
+        if self._answering_wish:
+            return  # both tools in one reply: the caller hears the answer to the wish, and the call goes on
         # Nothing waits between the last look at the actions and run(): one that starts later stops the end.
         if not await self._nothing_open():
             return
@@ -968,6 +992,106 @@ class Call:
             return tuple(await self._app.knowledge(question))
         finally:
             self._looking = False
+
+    # ---- no more calls, please (ca3-d) ----
+
+    def stop_calls(self, way: Literal["voice", "key"] = "voice") -> None:
+        """The event waits in the queue at once, so an end of the call or a slow app cannot lose the wish.
+        A second wish gets the sentence again, but no second event."""
+        if self._queue is None or self._settings is None:
+            return
+        if self._wish is None:
+            self._wish = self._queue.add_event(OPT_OUT, way)
+        if self._decision or self._answering_wish:
+            return  # the call is over, or the answer is on its way
+        self._drop_question()
+        self._stay_on_the_line()
+        self._answering_wish = True
+        self._spawn(self._answer_wish(self._settings, self._queue, self._wish))
+
+    def key(self, digit: str) -> None:
+        """Two single presses of key 9 are the wish too: the first brings a question, the second confirms it.
+        A 9 with another key close to it is part of a number that somebody types, and never counts. Only the
+        time of a key is kept, and no key is logged: people type card numbers and codes."""
+        loop = asyncio.get_running_loop()
+        alone = loop.time() - self._key_at >= KEY_ALONE_SECONDS
+        self._key_at = loop.time()
+        if self._lone_key:
+            self._lone_key.cancel()
+            self._lone_key = None
+        if digit != STOP_KEY:
+            self._drop_question()
+            return
+        # As with words, nothing counts before the notice has finished.
+        if not alone or self._notice_ended_at is None or self._wish_is_settled():
+            return
+        self._stay_on_the_line()
+        self._confirms = loop.time() < self._key_until
+        self._lone_key = loop.call_later(KEY_ALONE_SECONDS, self._key_stood_alone)
+
+    def _key_stood_alone(self) -> None:
+        self._lone_key = None
+        if self._wish_is_settled():
+            return
+        if self._confirms:
+            self.stop_calls("key")
+        elif self._decision is None and (self._question is None or self._question.done()):
+            self._stay_on_the_line()
+            self._question = self._spawn(self._ask_for_the_key_again())
+
+    def _wish_is_settled(self) -> bool:
+        took = self._queue is not None and self._wish is not None and self._queue.took(self._wish)
+        return took or self._answering_wish
+
+    async def _ask_for_the_key_again(self) -> None:
+        question = asyncio.current_task()
+
+        def begun() -> None:
+            # LiveKit may still report the first sound just after the question was dropped.
+            if question is self._question and question and not question.done():
+                self._key_until = math.inf
+
+        await self._say_before_goodbye(phrases.PRESS_AGAIN, begun)
+        if self._key_until:
+            self._key_until = asyncio.get_running_loop().time() + KEY_AGAIN_SECONDS
+
+    def _drop_question(self) -> None:
+        self._key_until = 0.0
+        if self._question:
+            self._question.cancel()
+            self._question = None
+
+    def _stay_on_the_line(self) -> None:
+        """The caller did something, as if they had spoken: the silence rule counts anew, and a goodbye that
+        waits or is just being said does not end the call now."""
+        if self._silence:
+            self._silence.caller_spoke()
+        self._end_rule.caller_speaks()
+        self._caller_starts += 1
+
+    async def _answer_wish(self, settings: CallSettings, queue: CallQueue, wish: str) -> None:
+        if self._silence:
+            self._silence.busy("wish", True)
+        try:
+            key = phrases.NUMBER_HIDDEN
+            if settings.opt_out != "hidden":
+                await queue.flush(WISH_SECONDS)
+                # Only what is true: the list is named only when the app has the wish.
+                key = phrases.ON_THE_LIST if queue.took(wish) else phrases.WISH_NOTED
+            await self._say_before_goodbye(key)
+        finally:
+            self._answering_wish = False
+            if self._silence:
+                self._silence.busy("wish", False)
+
+    async def _say_before_goodbye(self, key: str, begun: Callable[[], None] | None = None) -> None:
+        """Gives way to the goodbye of the time limit, also while it waits for another line."""
+        left = self._limit.seconds_left() - GOODBYE_BEFORE if self._limit else None
+        if left is not None and left <= 0:
+            return
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(left):
+                await self._say(self._line(key), interruptible=True, begun=begun)
 
     # ---- actions during the call (ca2-b) ----
 
@@ -1125,6 +1249,9 @@ class Call:
         loop = asyncio.get_running_loop()
         began = loop.time()
         try:
+            if self._lone_key:  # the caller hung up just after the 9, so no other key follows it
+                self._lone_key.cancel()
+                self._key_stood_alone()
             await self._last_actions()
             recording = None
             keep = self.end is not None and self._queue is not None and not self._app.dead

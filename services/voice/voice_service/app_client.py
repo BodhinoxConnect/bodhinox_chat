@@ -19,7 +19,7 @@ from typing import Any, Protocol
 import aiohttp
 
 from . import signing
-from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Language, Word
+from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Language, OptOut, Word
 from .quiet_logs import log_event
 from .version import VERSION
 
@@ -127,6 +127,7 @@ class SessionInfo:
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)
     words: tuple[Word, ...] = field(default=(), repr=False)
+    opt_out: OptOut | None = None
 
 
 @dataclass(frozen=True)
@@ -556,6 +557,16 @@ def _today(data: Mapping[str, Any]) -> date | None:
     return None
 
 
+def _opt_out(data: Mapping[str, Any]) -> OptOut | None:
+    """The optional `opt_out`. Without it the call offers no way to ask for no more calls."""
+    value = data.get("opt_out")
+    if value == "number" or value == "hidden":
+        return value
+    if value is not None:
+        log_event("opt_out_unreadable", level=logging.WARNING)
+    return None
+
+
 def _fitting(goals: list[Goal]) -> tuple[Goal, ...]:
     """Within the size: choices go first, from the last goal on, then the last goals."""
 
@@ -661,4 +672,5 @@ def _session_info(data: Mapping[str, Any]) -> SessionInfo:
         goals=_goals(data),
         earlier_calls=_earlier_calls(data),
         words=_words(data),
+        opt_out=_opt_out(data),
     )

@@ -28,9 +28,9 @@ class TalkingEngine(FakeEngine):
 
     stop_seconds = 0.0
 
-    async def say(self, line: Any, interruptible: bool) -> bool:
+    async def say(self, line: Any, interruptible: bool, begun: Any = None) -> bool:
         started = now()
-        played = await super().say(line, interruptible)
+        played = await super().say(line, interruptible, begun)
         if self.events:
             self.events.turn(Turn("agent", line.text, started, now(), line.language, not played, fixed=True))
         return played

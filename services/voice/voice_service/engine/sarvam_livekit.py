@@ -448,7 +448,9 @@ class SarvamLiveKitEngine:
 
     # ---- words that code speaks ----
 
-    async def say(self, line: FixedLine, interruptible: bool) -> bool:
+    async def say(
+        self, line: FixedLine, interruptible: bool, begun: Callable[[], None] | None = None
+    ) -> bool:
         session = self._session
         if session is None or self._events is None:
             raise EngineNotReady()
@@ -470,11 +472,14 @@ class SarvamLiveKitEngine:
         # before is not this line.
         before = self._tap.segment if self._tap else None
         handle = session.say(
-            line.text, audio=_frames(frame), allow_interruptions=interruptible, add_to_chat_ctx=True
+            line.text, audio=_frames(frame, begun), allow_interruptions=interruptible, add_to_chat_ctx=True
         )
         self._lines.append(handle)
         try:
             await handle.wait_for_playout()
+        except asyncio.CancelledError:
+            handle.interrupt(force=True)  # else it is said later, behind the line it had to give way to
+            raise
         finally:
             self._lines.remove(handle)
         segment = self._tap.segment if self._tap else None
@@ -548,7 +553,7 @@ class SarvamLiveKitEngine:
         """A reply as the voice gets it. The conversation and the turn keep the original."""
         return speak(text, self._call.words if self._call else (), self._language, self._marks)
 
-    # ---- the two tools (3.10, 3.16) ----
+    # ---- the tools of every call (3.10, 3.16), and stop_calls (ca3-d) ----
 
     def _tools(self) -> list[Any]:
         async def look_up(question: str) -> str:
@@ -561,7 +566,12 @@ class SarvamLiveKitEngine:
                 self._events.end_requested()
             raise StopResponse()  # the model says nothing more; code speaks the goodbye
 
-        return [
+        async def stop_calls() -> None:
+            if self._last_turns:  # also while the call is ending
+                self._last_turns.stop_calls()
+            raise StopResponse()  # code answers: only it knows whether the app took the wish
+
+        tools = [
             function_tool(
                 look_up,
                 name="look_up",
@@ -573,6 +583,16 @@ class SarvamLiveKitEngine:
                 description="Ends the call. Only when the caller has clearly finished. No arguments.",
             ),
         ]
+        if self._call and self._call.opt_out:
+            tools.append(
+                function_tool(
+                    stop_calls,
+                    name="stop_calls",
+                    description="The caller clearly asks this business not to phone them any more. "
+                    "No arguments.",
+                )
+            )
+        return tools
 
     async def _looked_up(self, question: str) -> None:
         events, session = self._events, self._session
@@ -773,6 +793,10 @@ class SarvamLiveKitEngine:
         return task
 
 
-async def _frames(frame: rtc.AudioFrame) -> AsyncIterator[rtc.AudioFrame]:
+async def _frames(
+    frame: rtc.AudioFrame, begun: Callable[[], None] | None = None
+) -> AsyncIterator[rtc.AudioFrame]:
+    if begun:
+        begun()  # LiveKit asks for the first piece only when everything before it was said
     for piece in pieces(frame):
         yield piece

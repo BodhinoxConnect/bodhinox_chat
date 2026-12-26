@@ -110,6 +110,7 @@ class FakeRoom:
     def __init__(self, *, created_at: float | None = None, journal: list[Any] | None = None) -> None:
         self.journal: list[Any] = [] if journal is None else journal
         self.sound: Any = FakeSound()
+        self.on_key: Any = None  # the call sets it when keys count
         self.created = created_at
         self.connected = True
         self.other_agent = False
@@ -211,6 +212,7 @@ class FakeEngine:
         self.prepare_error: Exception | None = None
         self.prepare_seconds = 0.0
         self.say_seconds = 1.0
+        self.before_say = 0.0  # the model still speaks, and a line has to wait
         self.unheard: set[str] = set()  # keys of lines that do not play to the end
         self.stuck = False  # say() never returns
         self.line_seconds = 10.0  # of sound in every line of make_line()
@@ -230,8 +232,11 @@ class FakeEngine:
         self.journal.append("publish")
         self.events = events
 
-    async def say(self, line: Any, interruptible: bool) -> bool:
+    async def say(self, line: Any, interruptible: bool, begun: Any = None) -> bool:
         self.journal.append(("say", line.key, line.text, interruptible))
+        if begun:
+            await asyncio.sleep(self.before_say)
+            begun()
         if self.stuck:
             await asyncio.Event().wait()
         await asyncio.sleep(self.say_seconds)

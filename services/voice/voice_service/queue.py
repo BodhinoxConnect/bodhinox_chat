@@ -25,6 +25,7 @@ MAX_TURN_CHARACTERS = 2_000
 MAX_BYTES = 5_000_000
 HEARTBEAT_EVERY = 25.0
 MAX_OFFSET_MS = 1_200_000
+OPT_OUT = "opt_out"  # the caller wants no more calls: this event is never given up for the limit of events
 _MAX_COUNT = 10_000
 _MAX_AMOUNT = 10_000_000
 _MAX_LATENCY_MS = 600_000
@@ -101,6 +102,7 @@ class CallQueue:
         self._events_open = True
         self._stopped = False
         self._event_numbers: dict[str, int] = {}
+        self._taken: set[str] = set()  # keys of the events that the app has
         self._wake = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
@@ -174,10 +176,17 @@ class CallQueue:
         if self._heart is None and not self._stopped:
             self._heart = asyncio.create_task(self._beat())
 
-    def add_event(self, kind: str, code: str | None = None, value_ms: int | None = None) -> None:
-        """Of kind "ai_retry" (code stt, llm or tts) or "backup_used"."""
+    def add_event(self, kind: str, code: str | None = None, value_ms: int | None = None) -> str:
+        """Of kind "ai_retry" (code stt, llm or tts), "backup_used" or OPT_OUT (code voice or key). Gives its
+        key, for took()."""
         number = self._event_numbers[kind] = self._event_numbers.get(kind, 0) + 1
-        self._event(f"{kind}:{number}", kind, code, value_ms, round(self._clock() * 1000))
+        key = f"{kind}:{number}"
+        self._event(key, kind, code, value_ms, round(self._clock() * 1000))
+        return key
+
+    def took(self, key: str) -> bool:
+        """The app has this event. flush() cannot tell: it is also True when an item was refused."""
+        return key in self._taken
 
     def set_totals(self, **values: int | None) -> None:
         """New whole totals, by the names of Totals."""
@@ -187,7 +196,7 @@ class CallQueue:
             setattr(self.totals, name, value)
 
     def _event(self, key: str, kind: str, code: str | None, value_ms: int | None, at_ms: int) -> None:
-        if self._events_open and not self._stopped:
+        if (self._events_open or kind == OPT_OUT) and not self._stopped:
             data: dict[str, object] = {
                 "key": key,
                 "kind": kind,
@@ -196,6 +205,8 @@ class CallQueue:
                 "at_ms": at_ms,
             }
             self._add(self._item("events", data))
+        elif kind == OPT_OUT:
+            self._wish_lost()
 
     def _offset(self, at_ms: int | None) -> int | None:
         return None if at_ms is None else min(max(0, round(at_ms) - self._zero_ms), MAX_OFFSET_MS)
@@ -241,6 +252,7 @@ class CallQueue:
     def drop(self) -> None:
         """Forgets everything and sends nothing more: the call was erased, or another agent has it."""
         self._stopped = True
+        self._look_for_a_lost_wish((*self._sending, *self._waiting))
         self._waiting.clear()
         self._sending = []
         self._turns.clear()
@@ -248,6 +260,15 @@ class CallQueue:
         for task in (self._sender, self._heart):
             if task and task is not asyncio.current_task():
                 task.cancel()
+
+    def _look_for_a_lost_wish(self, given_up: Iterable[_Item]) -> None:
+        if any(item.data.get("kind") == OPT_OUT and item.data["key"] not in self._taken for item in given_up):
+            self._wish_lost()
+
+    @staticmethod
+    def _wish_lost() -> None:
+        """Nothing else is left of the wish: staff find the call by `call` in this line and add the number."""
+        log_event("opt_out_lost", level=logging.ERROR)
 
     async def close(self) -> None:
         self.drop()
@@ -290,6 +311,7 @@ class CallQueue:
             )
             try:
                 await self._app.post("turns", body)
+                self._taken.update(str(item.data["key"]) for item in batch if item.kind == "events")
                 return
             except NoReply as error:
                 wait = retry_wait(failures, error)
@@ -309,13 +331,22 @@ class CallQueue:
                         return
                     self._refused.update(item.seq for item in batch if item.seq is not None)
                     log_event("item_dropped", level=logging.WARNING, count=1, status=error.status)
+                    self._look_for_a_lost_wish(batch)
                 elif error.code == "call_limit":
                     # Only a post without turns gets this, so no turn is lost (contract, section 6, turns).
                     self._events_open = False
-                    self._waiting = deque(item for item in self._waiting if item.kind == "turns")
+                    self._waiting = deque(
+                        item for item in self._waiting if item.kind == "turns" or item.data["kind"] == OPT_OUT
+                    )
                     log_event("event_limit", level=logging.WARNING, count=len(batch))
+                    wishes = [item for item in batch if item.data.get("kind") == OPT_OUT]
+                    if wishes and len(batch) > 1:
+                        await self._send(wishes)  # once more alone
+                    else:
+                        self._look_for_a_lost_wish(batch)
                 else:
                     log_event("batch_dropped", level=logging.ERROR, count=len(batch), status=error.code)
+                    self._look_for_a_lost_wish(batch)
                 return
 
     async def _beat(self) -> None:

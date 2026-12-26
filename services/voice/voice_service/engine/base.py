@@ -5,7 +5,7 @@ grant, opener rule, silence, time limit, queue, recording, finish.
 """
 
 import asyncio
-from collections.abc import Mapping, Set
+from collections.abc import Callable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Literal, Protocol
@@ -14,6 +14,7 @@ Speaker = Literal["caller", "agent"]
 Part = Literal["stt", "llm", "tts"]
 CallerKind = Literal["sip", "browser"]
 Language = Literal["hi-IN", "en-IN", "te-IN"]
+OptOut = Literal["number", "hidden"]  # may the caller ask for no more calls, and is their number known
 Gone = Literal["left", "lost"]  # the caller left or the room was closed; our own connection was lost
 
 LANGUAGES: tuple[Language, ...] = ("hi-IN", "en-IN", "te-IN")
@@ -146,6 +147,7 @@ class CallSettings:
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)  # none unless the caller is proven
     words: tuple[Word, ...] = field(default=(), repr=False)
+    opt_out: OptOut | None = None  # None: neither the tool nor the key exists in this call
 
     @property
     def recording_enabled(self) -> bool:
@@ -176,6 +178,7 @@ class SoundSink(Protocol):
 
 class CallRoom(Protocol):
     sound: SoundSink
+    on_key: Callable[[str], None]  # gets each key the caller presses; never log it: it can be part of a code
 
     def is_connected(self) -> bool: ...  # our own connection to the room
     def other_agent_present(self) -> bool: ...
@@ -201,6 +204,7 @@ class EngineEvents(Protocol):
     def replying(self, busy: bool) -> None: ...  # a reply is being made; the silence clock waits
     def usage(self, totals: Usage) -> None: ...
     def end_requested(self) -> None: ...  # the model used end_call (3.16)
+    def stop_calls(self) -> None: ...  # the caller wants no more calls (ca3-d); code answers
     # final: this part gave up for this reply. Not final: it was started again.
     def problem(self, part: Part, final: bool) -> None: ...
     async def look_up(self, question: str) -> tuple[str, ...]: ...  # (): nothing is known (3.10)
@@ -214,7 +218,10 @@ class Engine(Protocol):
 
     async def prepare(self, call: CallSettings) -> None: ...  # may raise EngineNotReady
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
-    async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
+    # True: played to the end. `begun` is called when its own sound starts, which may be after other speech.
+    async def say(
+        self, line: FixedLine, interruptible: bool, begun: Callable[[], None] | None = None
+    ) -> bool: ...
     # Waits until the reply that asked for the end, and the result of every action, was said. False: one of
     # them left something open, such as a refusal or a result that could not be said.
     async def told(self) -> bool: ...

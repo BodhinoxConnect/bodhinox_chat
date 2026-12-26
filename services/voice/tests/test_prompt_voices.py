@@ -143,11 +143,15 @@ KEYS = [
     phrases.SORRY,
     phrases.LINE_DROPPED,
     phrases.GOODBYE,
+    phrases.ON_THE_LIST,
+    phrases.WISH_NOTED,
+    phrases.NUMBER_HIDDEN,
+    phrases.PRESS_AGAIN,
 ]
 SCRIPT = {"hi-IN": r"[\u0900-\u097f]", "te-IN": r"[\u0c00-\u0c7f]", "en-IN": r"[A-Za-z]"}
 
 
-def test_all_six_sentences_exist_in_all_three_languages_and_in_their_own_script():
+def test_all_sentences_exist_in_all_three_languages_and_in_their_own_script():
     assert sorted(phrases.PHRASES) == sorted(KEYS)
     for key in KEYS:
         for language in LANGUAGES:
@@ -385,13 +389,32 @@ FULL = {"memory": MEMORY, "capture_goals": GOALS, "actions": [FACTS, *ACTIONS], 
 CUT = {"knowledge_cut": True, "agent__formality": "casual"}
 
 
+def test_without_opt_out_the_model_hears_nothing_of_stop_calls():
+    for old in ({}, {"opt_out": None}, {"opt_out": "Marked"}):
+        assert build_prompt(settings(**old), "female") == build_prompt(settings(), "female")
+    assert "stop_calls" not in build_prompt(settings(**FULL), "female")
+    for value in ("number", "hidden"):
+        prompt = build_prompt(settings(opt_out=value), "female")
+        assert "\n- stop_calls(): " in prompt and "never promise anything about WhatsApp" in prompt
+
+
 @pytest.mark.parametrize(
     "language, kind",
-    [*((language, kind) for language in LANGUAGES for kind in ("plain", "goals", "full")), ("hi-IN", "male")],
+    [
+        *((language, kind) for language in LANGUAGES for kind in ("plain", "goals", "full")),
+        ("hi-IN", "male"),
+        ("en-IN", "opt-out"),
+    ],
 )
 def test_the_whole_prompt_is_the_stored_one(language, kind):
     """After a wanted change, look at the difference and store the new text: see README.md, "Tests"."""
-    changes = {"plain": {}, "goals": {"capture_goals": GOALS}, "full": FULL, "male": CUT}[kind]
+    changes = {
+        "plain": {},
+        "goals": {"capture_goals": GOALS},
+        "full": FULL,
+        "male": CUT,
+        "opt-out": {"opt_out": "number"},
+    }[kind]
     others = [other for other in LANGUAGES if other != language]
     call = settings(agent__language=language, agent__switch_languages=others, **changes)
     file = Path(__file__).parent / "golden" / f"prompt-{language[:2]}-{kind}.txt"

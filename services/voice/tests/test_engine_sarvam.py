@@ -43,10 +43,10 @@ NOW = 1_800_000_000.0
 MARKED = "marked-words"
 
 
-def settings(channel: str = "pstn", actions: Any = (), words: Any = None, **agent: Any):
+def settings(channel: str = "pstn", actions: Any = (), words: Any = None, opt_out: Any = None, **agent: Any):
     data = {key: dict(value) if isinstance(value, dict) else value for key, value in SESSION.items()}
     data["agent"].update(agent)
-    data["actions"], data["words"] = list(actions), words
+    data["actions"], data["words"], data["opt_out"] = list(actions), words, opt_out
     grant = _grant(
         {"token": TOKEN, "expires_at_ms": 2, "started_at_ms": 1, "max_call_seconds": 300, "channel": channel,
          "direction": "inbound", "purpose": "support"}
@@ -122,6 +122,9 @@ class FakeHandle:
 
     def exception(self) -> Exception | None:
         return self.error
+
+    def interrupt(self, *, force: bool = False) -> None:
+        self.interrupted = force
 
     async def wait_for_playout(self) -> None:
         await self._done.wait()
@@ -209,6 +212,9 @@ class FakeEvents:
 
     def end_requested(self) -> None:
         self.journal.append("end_requested")
+
+    def stop_calls(self) -> None:
+        self.journal.append("stop_calls")
 
     def problem(self, part: str, final: bool) -> None:
         self.journal.append(("problem", part, final))
@@ -445,6 +451,26 @@ async def test_the_prompt_and_both_tools_go_to_the_agent():
 
 
 # ---- fixed lines ----
+
+
+async def test_a_line_tells_when_its_own_sound_begins_and_stops_when_it_is_cancelled():
+    engine, _, _ = await started()
+    engine.session.queued = asyncio.Event()  # the model still speaks
+    begun: list[bool] = []
+    line = engine._call.saved[0]
+    saying = asyncio.create_task(engine.say(line, True, lambda: begun.append(True)))
+    await asyncio.sleep(0.02)
+    assert begun == []
+    engine.session.queued.set()
+    assert await saying is True and begun == [True]
+    engine.session.queued = asyncio.Event()
+    saying = asyncio.create_task(engine.say(line, True, lambda: begun.append(True)))
+    await asyncio.sleep(0.02)
+    handle = engine._lines[0]
+    saying.cancel()
+    await asyncio.gather(saying, return_exceptions=True)
+    assert handle.interrupted and engine._lines == []
+    engine.session._task.cancel()
 
 
 async def test_a_ready_line_plays_without_a_new_request_and_is_reported_as_played():
@@ -946,6 +972,21 @@ async def test_end_call_only_asks_and_the_model_says_nothing_more():
     engine, events, _ = await started()
     await end_call(engine)
     assert events.journal == ["end_requested"] and engine.session.journal == []
+
+
+@pytest.mark.parametrize("opt_out", ["number", "hidden"])
+async def test_stop_calls_only_tells_the_call_also_while_it_is_ending(opt_out):
+    engine, events, _ = await started(settings(opt_out=opt_out))
+    stop_calls = tool(engine, "stop_calls")
+    assert (
+        ToolContext([stop_calls]).parse_function_tools("openai")[0]["function"]["parameters"]["properties"]
+        == {}
+    ), "no arguments"
+    for _ in range(2):
+        with pytest.raises(StopResponse):
+            await stop_calls()
+        assert events.journal.pop() == "stop_calls" and engine.session.journal == []
+        engine._events = None  # as stop() leaves it, while the session still closes
 
 
 async def test_look_up_answers_at_once_and_the_result_comes_as_information():
