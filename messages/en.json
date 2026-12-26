@@ -34517,7 +34517,6 @@
     "wallet": {
       "title": "Calling balance",
       "about": "Pays for AI phone calls. All amounts are without GST.",
-      "loadFailed": "The calling balance could not be loaded.",
       "free": "Free now",
       "minutes": "Enough for about {count} min of calls",
       "held": "In use by current calls: {amount}",

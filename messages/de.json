@@ -6133,7 +6133,6 @@
     "wallet": {
       "title": "Anrufguthaben",
       "about": "Bezahlt KI-Telefonanrufe. Alle Beträge sind ohne GST.",
-      "loadFailed": "Das Anrufguthaben konnte nicht geladen werden.",
       "free": "Jetzt verfügbar",
       "minutes": "Reicht für etwa {count} Min. Anrufe",
       "held": "Von laufenden Anrufen belegt: {amount}",

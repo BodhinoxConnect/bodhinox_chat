@@ -26975,12 +26975,12 @@
       "dialogs": {
         "credit": {
           "title": "Adicionar crédito grátis",
-          "help": "Dinheiro que o espaço de trabalho não pagou, como minutos grátis. Nunca pode ser reembolsado.",
+          "help": "Dinheiro que o espaço de trabalho não pagou, como minutos grátis. Todo o dinheiro que a equipe adiciona conta como crédito grátis e nunca pode ser reembolsado, mesmo quando repõe dinheiro que foi descontado por engano.",
           "confirm": "Adicionar crédito"
         },
         "correction": {
           "title": "Descontar dinheiro do saldo",
-          "help": "Use para corrigir um erro. Só pode descontar o que está livre agora, não o dinheiro reservado para chamadas atuais. O dinheiro pago é descontado antes do crédito grátis, como numa chamada, então depois dá para reembolsar menos.",
+          "help": "Use para corrigir um erro ou depois de um chargeback. Só pode descontar o que está livre agora, não o dinheiro reservado para chamadas atuais.",
           "confirm": "Descontar dinheiro"
         },
         "refund": {
@@ -26994,11 +26994,11 @@
           "confirm": "Verificar agora"
         }
       },
-      "refundPays": "Olhe primeiro o pagamento {payment} no painel do próprio Razorpay. Se este reembolso já estiver lá, não pague de novo. Se não estiver, reembolse {amount} (com GST) lá depois deste passo.",
+      "refundPays": "Olhe primeiro o pagamento {payment} no painel do próprio Razorpay. Depois deste passo, ele deve mostrar pelo menos {total} reembolsados no total. Se já mostrar, não pague de novo. Se mostrar menos, reembolse apenas o que falta. Este reembolso é de {amount} com GST.",
       "saved": {
         "credit": "{amount} adicionados.",
         "correction": "{amount} descontados.",
-        "refund": "{amount} descontados do saldo. Agora olhe o pagamento {payment} no painel do próprio Razorpay. Se este reembolso já estiver lá, não pague de novo. Se não estiver, reembolse {gross} (com GST) agora."
+        "refund": "{amount} descontados do saldo. Agora olhe o pagamento {payment} no painel do próprio Razorpay. Ele deve mostrar pelo menos {total} reembolsados no total. Se já mostrar, não pague de novo. Se mostrar menos, reembolse apenas o que falta. Este reembolso é de {gross} com GST."
       },
       "checked": {
         "credited": "Foi paga. O dinheiro agora está no saldo.",
@@ -27055,11 +27055,21 @@
         "provider_unavailable": "Não foi possível contatar o Razorpay. Tente de novo.",
         "rate_limited": "Muitas alterações. Espere um minuto e tente de novo.",
         "failed": "Não há certeza de que isto foi salvo. Pressione o botão de novo: este formulário nunca é salvo duas vezes.",
-        "wallet_refund_free_credit": "Parte deste dinheiro é crédito grátis, que nunca é devolvido. O dinheiro pago é gasto primeiro. Digite um valor menor.",
+        "wallet_refund_free_credit": "Parte deste dinheiro é crédito grátis, que nunca é devolvido. Digite um valor menor. Se o Razorpay já devolveu este dinheiro, não pague de novo. Apenas registre aqui: use Reembolsar até onde ele permitir, desconte o restante com \"Descontar dinheiro\" (dinheiro pago) até onde o saldo permitir e depois resolva o item em Conciliação de cobrança.",
         "wallet_history_differs": "O saldo não bate com o histórico, então nada pode ser alterado. Um desenvolvedor precisa olhar primeiro.",
-        "credit_too_high": "Isto é mais do que um crédito grátis pode adicionar. Confira o valor."
+        "credit_too_high": "Isto é mais do que um crédito grátis pode adicionar. Confira o valor.",
+        "wallet_free_credit_too_low": "Isto é mais do que resta do crédito grátis. Digite um valor menor ou escolha dinheiro pago."
       },
-      "topupName": "{date}, {amount} com GST, {id}"
+      "topupName": "{date}, {amount} com GST, {id}",
+      "freeCredit": "Crédito grátis no saldo",
+      "taken": {
+        "question": "O que você vai descontar?",
+        "credit": "Crédito grátis dado por engano",
+        "creditHelp": "Apenas o que resta do crédito grátis. O que pode ser reembolsado continua igual.",
+        "paid": "Dinheiro pago, por exemplo um chargeback",
+        "paidHelp": "O dinheiro pago é descontado antes do crédito grátis, como numa chamada, então depois dá para reembolsar menos. Isto não pode ser desfeito: o dinheiro que você repuser depois conta como crédito grátis."
+      },
+      "paidBackAlready": "Se o Razorpay já devolveu este dinheiro, não pague de novo. Apenas registre aqui: use Reembolsar até onde ele permitir, desconte o restante com \"Descontar dinheiro\" (dinheiro pago) até onde o saldo permitir e depois resolva o item em Conciliação de cobrança."
     }
   },
   "Marketing": {
@@ -34507,7 +34517,6 @@
     "wallet": {
       "title": "Saldo de chamadas",
       "about": "Paga as chamadas telefônicas de IA. Todos os valores são sem GST.",
-      "loadFailed": "Não foi possível carregar o saldo de chamadas.",
       "free": "Disponível agora",
       "minutes": "Suficiente para cerca de {count} min de chamadas",
       "held": "Em uso pelas chamadas atuais: {amount}",

@@ -6133,7 +6133,6 @@
     "wallet": {
       "title": "Solde d’appels",
       "about": "Paie les appels téléphoniques IA. Tous les montants sont hors GST.",
-      "loadFailed": "Impossible de charger le solde d’appels.",
       "free": "Disponible maintenant",
       "minutes": "Suffisant pour environ {count} min d’appels",
       "held": "Utilisé par les appels en cours : {amount}",

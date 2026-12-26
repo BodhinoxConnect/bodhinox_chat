@@ -6133,7 +6133,6 @@
     "wallet": {
       "title": "通话余额",
       "about": "用于支付 AI 电话通话。所有金额均不含 GST。",
-      "loadFailed": "无法加载通话余额。",
       "free": "当前可用",
       "minutes": "大约够 {count} 分钟通话",
       "held": "当前通话占用：{amount}",
