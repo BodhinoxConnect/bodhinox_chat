@@ -95,8 +95,10 @@ export const exotel: SmsAdapter = {
     }
     const providerCode = code(part(answer.body, 'RestException')?.Code);
     if (answer.status >= 400 && answer.status < 500 && answer.status !== 408) {
-      // 429 with 40404 is the used-up limit of a trial account: trying again does not help.
-      throw new SmsRefusedError(answer.status === 401 ? 'key_invalid' : REASONS[providerCode ?? ''] ?? (answer.status === 429 ? 'rate_limited' : 'rejected'),
+      // 429 with 40404 is the used-up limit of a trial account: trying again does not help. A 403 we have no code for is about the account
+      // (check() reads it the same way), never about this one person.
+      throw new SmsRefusedError(answer.status === 401 ? 'key_invalid' : REASONS[providerCode ?? '']
+        ?? (answer.status === 429 ? 'rate_limited' : answer.status === 403 ? 'account_not_ready' : 'rejected'),
         providerCode ?? String(answer.status));
     }
     const sent = answer.status === 200 ? part(answer.body, 'SMSMessage') : null;

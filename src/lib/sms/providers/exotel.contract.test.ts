@@ -53,6 +53,7 @@ describe('Exotel adapter', () => {
   it.each<[string, typeof reply, string]>([
     ['400', { status: 400, body: JSON.stringify({ RestException: { Status: 400, Code: 40206 } }) }, 'refused:sender_not_registered:40206'],
     ['400 unreadable', { status: 400, body: '<x>' }, 'refused:rejected:400'], ['401', { status: 401, body: '{}' }, 'refused:key_invalid:401'],
+    ['403 without a code', { status: 403, body: '{}' }, 'refused:account_not_ready:403'], ['403 with a new code', { status: 403, body: JSON.stringify({ RestException: { Code: 99999 } }) }, 'refused:account_not_ready:99999'],
     ['403 no balance', { status: 403, body: JSON.stringify({ RestException: { Code: 40001 } }) }, 'refused:no_balance:40001'],
     ['429', { status: 429, body: '{}' }, 'refused:rate_limited:429'], ['429 too many', { status: 429, body: JSON.stringify({ RestException: { Code: 40402 } }) }, 'refused:rate_limited:40402'],
     ['429 trial limit', { status: 429, body: JSON.stringify({ RestException: { Code: 40404 } }) }, 'refused:account_not_ready:40404'],
