@@ -33527,6 +33527,7 @@
   },
   "NoAccess": {
     "message": "You do not have access to this page. Ask the workspace owner.",
+    "part": "Your role has no access to this part. Ask the workspace owner.",
     "profile": "Open your profile"
   },
   "DatePicker": {

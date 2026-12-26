@@ -17,6 +17,8 @@ export function useAreaAccess() {
   return {
     limited: !!auth.access,
     roleFor,
+    /** Has the member's custom role no access to this area? Never for anyone else. */
+    isClosed: (area: PageArea) => !!auth.access && roleFor(area) === null,
     /** May the member open this page? */
     isOpen: (href: string) => !auth.access || roleFor(areaOfPage(href)) !== null,
   };

@@ -392,7 +392,7 @@ function SettingsPageInner() {
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
           {!ready ? <SettingsLoading rows={4} /> : (
-            <AreaScope area={settingsArea(paneKey)} fallback={<NoAccess />}>
+            <AreaScope area={settingsArea(paneKey)} fallback={<NoAccess heading="h2" />}>
               {showReview ? <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} /> : panel[section]}
             </AreaScope>
           )}
