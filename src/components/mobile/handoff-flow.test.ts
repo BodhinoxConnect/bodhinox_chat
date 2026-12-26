@@ -122,13 +122,13 @@ describe('a WhatsApp number', () => {
 
   it('finishes with the number and the typed PIN, and shows a PIN the server set', async () => {
     const p = page([() => Response.json({ ok: true, pin: '012345' })]);
-    await p.press('');
+    await p.press();
     expect(p.sent()).toEqual([{ ...finish, ...signup }]);
     expect(p.pins).toEqual(['012345']);
     expect(p.last()).toEqual({ step: 'done' });
 
     const typed = page([() => Response.json({ ok: true })]);
-    await typed.press('246810');
+    await typed.press({ pin: '246810' });
     expect(typed.sent()).toEqual([{ ...finish, ...signup, pin: '246810' }]);
     expect(typed.pins).toEqual([]);
   });
@@ -208,4 +208,35 @@ it('maps every refusal to a plain text', () => {
   // The server, or something in front of it, failed: the connection may have been made.
   for (const status of [500, 502, 503, 504]) expect(finish(status)).toBe('unclear');
   expect(handoffProblem('start', 500, {})).toBe('generic');
+});
+
+describe('an integration', () => {
+  function page(answer: () => Response | Promise<Response>) {
+    const states: HandoffState[] = [], sent: unknown[] = [], left: string[] = [];
+    const { press } = handoffFlow({ purpose: 'integration', code: 'the-code', csrf: 'held', show: (state) => { states.push(state); }, leave: (url) => { left.push(url); },
+      post: async (body) => { sent.push(body); return answer(); } });
+    return { press, sent, left, last: () => states.at(-1) };
+  }
+  it('sends what was typed and goes to the service, without saying that it is done', async () => {
+    const p = page(() => Response.json({ url: 'https://service.example/authorize' }));
+    await p.press({ shop: 'my-store' });
+    expect(p.sent).toEqual([{ step: 'finish', purpose: 'integration', shop: 'my-store' }]);
+    expect(p.left).toEqual(['https://service.example/authorize']);
+    expect(p.last()).toEqual({ step: 'connecting' });
+  });
+  it.each([[400, { error: 'invalid_shop' }, 'invalidShop'], [402, { error: 'not_available' }, 'notAvailable'], [503, { error: 'not_available' }, 'notAvailable'],
+    [403, { error: 'Forbidden' }, 'notAdmin'], [429, {}, 'rateLimited'], [500, {}, 'generic']])('stays and says why for %i %o', async (status, body, problem) => {
+    const p = page(() => Response.json(body, { status }));
+    await p.press();
+    expect(p.last()).toEqual({ step: 'ready', problem });
+    expect(p.left).toEqual([]);
+  });
+  it('says nothing was connected when the answer is lost, and ends with the link', async () => {
+    const lost = page(() => Promise.reject(new Error('offline')));
+    await lost.press();
+    expect(lost.last()).toEqual({ step: 'ready', problem: 'generic' });
+    const ended = page(() => Response.json({ error: 'handoff_ended' }, { status: 401 }));
+    await ended.press();
+    expect(ended.last()).toEqual({ step: 'ended' });
+  });
 });

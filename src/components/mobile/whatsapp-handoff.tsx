@@ -41,7 +41,7 @@ export function WhatsAppHandoff({ code, workspace, requestedBy, csrf, appId, con
       ) : null}
       <HandoffPanel state={state} title={t('whatsapp.title')} body={t('whatsapp.body', { workspace })} requestedBy={requestedBy}
         action={retry ? t('whatsapp.finish') : t('continue')} disabled={wrong || (retry && pin === '')}
-        onPress={() => void (retry ? flow.sendPin(pin) : flow.press(pin))}
+        onPress={() => void (retry ? flow.sendPin(pin) : flow.press(pin ? { pin } : undefined))}
         problem={!problem ? null : t.has(`whatsapp.errors.${problem}`) ? t(`whatsapp.errors.${problem}`) : t(`errors.${problem}`)}>
         <div className="flex w-full flex-col gap-2 text-start">
           <Label htmlFor="handoff-pin">{t('whatsapp.pinLabel')}</Label>

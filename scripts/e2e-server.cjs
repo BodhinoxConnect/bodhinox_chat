@@ -105,12 +105,13 @@ process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
 // The phone app's browser hand-off is off by default; e2e/mobile-handoff.spec.ts opens its page.
 process.env.MOBILE_HANDOFF_ENABLED = 'true';
-// Meta ads stay off (e2e/ads.spec.ts checks that), so the hand-off page's buttons (ads, WhatsApp) are tested in a run of their own:
+// Meta ads stay off (e2e/ads.spec.ts checks that), so the hand-off page's buttons (ads, WhatsApp, a store) are tested in a run of their own:
 //   E2E_META_ADS=true npm run test:e2e:local -- e2e/mobile-handoff.spec.ts
 // The ids are made up, and the spec answers for Meta's script and for the step that would call Meta.
 if (process.env.E2E_META_ADS === 'true')
   Object.assign(process.env, { META_ADS_ENABLED: 'true', META_APP_ID: '100000000000002', META_ADS_LOGIN_CONFIG_ID: '100000000000003',
-    NEXT_PUBLIC_META_APP_ID: '100000000000002', NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID: '100000000000004' });
+    NEXT_PUBLIC_META_APP_ID: '100000000000002', NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID: '100000000000004',
+    SHOPIFY_API_KEY: 'e2e-made-up', SHOPIFY_API_SECRET: 'e2e-made-up' });
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

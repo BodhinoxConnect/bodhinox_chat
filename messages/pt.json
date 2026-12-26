@@ -33685,6 +33685,24 @@
         "pinLocked": "Muitos PINs incorretos. Espere um pouco e digite o correto.",
         "unclear": "Nenhuma resposta chegou, então o número talvez já esteja conectado. Volte ao aplicativo e verifique antes de tentar de novo. Se o número estiver conectado, um PIN de duas etapas pode ter sido definido; você pode redefini-lo no WhatsApp Manager."
       }
+    },
+    "integration": {
+      "title": "Conectar {provider}",
+      "body": "Isto conecta {provider} ao espaço de trabalho {workspace}. Você entra na página de {provider}.",
+      "continue": "Continuar para {provider}",
+      "shopLabel": "Endereço da sua loja",
+      "shopHelp": "Por exemplo, my-store.myshopify.com",
+      "errors": {
+        "invalidShop": "Digite o endereço myshopify.com da sua loja.",
+        "cancelled": "O login não foi concluído. Volte ao aplicativo e pressione Conectar de novo.",
+        "notAdmin": "Para conectar isto, você precisa de uma função de administrador com a permissão certa neste espaço de trabalho. Feche esta página e volte ao aplicativo.",
+        "notAvailable": "Não é possível conectar isto neste espaço de trabalho. Feche esta página e volte ao aplicativo.",
+        "full": "Este espaço de trabalho não pode ter mais conexões. Feche esta página e volte ao aplicativo.",
+        "elsewhere": "Esta conta já está conectada em outro espaço de trabalho. Feche esta página e volte ao aplicativo.",
+        "access": "O login não deu todo o acesso necessário. Volte ao aplicativo, pressione Conectar de novo e permita tudo o que for pedido.",
+        "partly": "A loja está conectada, mas alguns eventos dela não puderam ser configurados. No aplicativo, desconecte-a e conecte-a de novo.",
+        "notFinished": "Não foi possível conectar. Volte ao aplicativo e pressione Conectar de novo."
+      }
     }
   }
 }

@@ -5,7 +5,11 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ handoff: null as unknown, ads: true, signup: true, read: [] as unknown[] }));
+const h = vi.hoisted(() => ({ handoff: null as unknown, ads: true, signup: true, read: [] as unknown[], configured: true, settings: null as unknown }));
+vi.mock('next-intl/server', () => ({ getMessages: async () => (await import('../../../messages/en.json')).default }));
+vi.mock('@/lib/mobile/handoff-integrations', () => ({
+  integrationConfigured: () => h.configured, crmSettings: async () => h.settings, integrationName: () => 'The Service',
+}));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: 'cookie' }) }) }));
 vi.mock('@/lib/mobile/handoff', () => ({
   handoffCookieName: () => 'bnx_handoff_page',
@@ -20,6 +24,8 @@ vi.mock('@/lib/whatsapp/embedded-signup-connect', () => ({ embeddedSignupConfigu
 
 import HandoffLayout from '@/app/m/handoff/layout';
 import HandoffPage from '@/app/m/handoff/[code]/page';
+import HandoffDonePage from '@/app/m/handoff/done/page';
+import { HANDOFF_RESULTS } from '@/lib/mobile/config';
 
 async function html(): Promise<string> {
   const page = await HandoffPage({ params: Promise.resolve({ code: 'the-code' }) });
@@ -43,7 +49,8 @@ describe('the hand-off page', () => {
   it('says the link has ended for an unknown code, another purpose, and while ads are off', async () => {
     h.handoff = null;
     expect(await html()).toContain(ENDED);
-    h.handoff = { purpose: 'integration', workspace: 'Asha Sweets', csrf: null };
+    h.handoff = { purpose: 'integration', provider: 'zoom', workspace: 'Asha Sweets', csrf: null };
+    h.configured = false;
     expect(await html()).toContain(ENDED);
     Object.assign(h, { handoff: { purpose: 'meta_ads', workspace: 'Asha Sweets', csrf: null }, ads: false });
     const out = await html();
@@ -63,6 +70,43 @@ describe('the hand-off page', () => {
     expect(out).not.toMatch(/<a[\s>]|<nav|href=/);
     h.signup = false;
     expect(await html()).toContain(ENDED);
+  });
+
+  it('names the service, asks only what must be known before its sign-in, and has one button and no link', async () => {
+    const shown = { purpose: 'integration', workspace: 'Asha Sweets', requestedBy: 'a***@example.com', csrf: null };
+    Object.assign(h, { configured: true, settings: null, handoff: { ...shown, provider: 'zoom' } });
+    const zoom = await html();
+    for (const text of ['Connect The Service', 'Asha Sweets', 'Requested by a***@example.com', 'Continue to The Service']) expect(zoom).toContain(text);
+    expect(zoom).not.toMatch(/<input|Facebook/);
+    h.handoff = { ...shown, provider: 'shopify' };
+    const shop = await html();
+    expect(shop).toContain('Address of your store');
+    expect(shop.match(/<input/g)).toHaveLength(1);
+    // Salesforce starts from the choices of the stored connection, so signing in again changes nothing by itself.
+    Object.assign(h, { handoff: { ...shown, provider: 'crm:salesforce' }, settings: { provider_options: { environment: 'sandbox', create_as: 'contact' } } });
+    const crm = await html();
+    expect([...crm.matchAll(/<input[^>]*checked=""[^>]*>/g)].map(([tag]) => /value="(\w+)"/.exec(tag)![1])).toEqual(['sandbox', 'contact']);
+    for (const out of [zoom, shop, crm]) {
+      expect(out.match(/<button/g)).toHaveLength(1);
+      expect(out).not.toMatch(/<a[\s>]|<nav|href=/);
+    }
+  });
+
+  it('ends an integration with one fixed sentence, whatever the address says', async () => {
+    const done = async (result?: string) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={{ MobileHandoff: en.MobileHandoff }}>
+      {await HandoffDonePage({ searchParams: Promise.resolve(result === undefined ? {} : { result }) })}</NextIntlClientProvider>);
+    vi.stubEnv('MOBILE_HANDOFF_ENABLED', 'true');
+    try {
+      expect(await done()).toContain(en.MobileHandoff.done);
+      for (const result of HANDOFF_RESULTS) {
+        const text = result === 'ended' ? ENDED : en.MobileHandoff.integration.errors[result];
+        expect(renderToStaticMarkup(<>{text}</>)).toBeTruthy();
+        expect(await done(result)).toContain(renderToStaticMarkup(<>{text}</>));
+      }
+      for (const result of ['https://elsewhere.test', 'invalidShop', '']) expect(await done(result)).toContain(en.MobileHandoff.integration.errors.notFinished);
+      vi.stubEnv('MOBILE_HANDOFF_ENABLED', '');
+      expect(await done()).toContain(ENDED);
+    } finally { vi.unstubAllEnvs(); }
   });
 
   it('has no word about plans, prices or billing in any of its texts', () => {

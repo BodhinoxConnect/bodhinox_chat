@@ -33685,6 +33685,24 @@
         "pinLocked": "Too many wrong PINs. Wait a while, then enter the right one.",
         "unclear": "No answer arrived, so the number may already be connected. Go back to the app and check before you try again. If the number is connected, a two-step PIN may have been set; you can reset it in WhatsApp Manager."
       }
+    },
+    "integration": {
+      "title": "Connect {provider}",
+      "body": "This connects {provider} to the workspace {workspace}. You sign in on the page of {provider}.",
+      "continue": "Continue to {provider}",
+      "shopLabel": "Address of your store",
+      "shopHelp": "For example my-store.myshopify.com",
+      "errors": {
+        "invalidShop": "Enter the myshopify.com address of your store.",
+        "cancelled": "The sign-in was not finished. Go back to the app and press Connect again.",
+        "notAdmin": "You need an admin role with the right permission in this workspace to connect this. Close this page and go back to the app.",
+        "notAvailable": "This cannot be connected for this workspace. Close this page and go back to the app.",
+        "full": "This workspace cannot have more connections. Close this page and go back to the app.",
+        "elsewhere": "This account is already connected in another workspace. Close this page and go back to the app.",
+        "access": "The sign-in did not give all the access that is needed. Go back to the app, press Connect again and allow everything that is asked.",
+        "partly": "The store is connected, but some of its events could not be set up. In the app, disconnect it and connect it again.",
+        "notFinished": "It could not be connected. Go back to the app and press Connect again."
+      }
     }
   }
 }

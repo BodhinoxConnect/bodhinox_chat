@@ -9,14 +9,14 @@ const BILLING = /\b(plans?|pric\w*|billing|upgrade|subscri\w*|pay\w*|buy|purchas
 const digest = (code: string) => createHash('sha256').update(code).digest('hex');
 
 /** An address as the app gets it, for the admin of workspace A. */
-async function handoff(purpose = 'meta_ads'): Promise<string> {
+async function handoff(purpose = 'meta_ads', provider: string | null = null): Promise<string> {
   const { accountA, users } = fixtures();
   const code = randomBytes(32).toString('base64url');
   await withDb(async (db) => {
     const session = await db.query(`INSERT INTO auth_sessions(user_id,account_id,csrf_hash,expires_at,mfa_verified_at) VALUES($1,$2,$3,now()+interval '1 hour',now()) RETURNING id`,
       [users.admin.id, accountA, digest(code)]);
-    await db.query(`INSERT INTO mobile_handoffs(account_id,user_id,session_id,purpose,code_hash,expires_at) VALUES($1,$2,$3,$5,$4,now()+interval '5 minutes')`,
-      [accountA, users.admin.id, session.rows[0].id, digest(code), purpose]);
+    await db.query(`INSERT INTO mobile_handoffs(account_id,user_id,session_id,purpose,provider,code_hash,expires_at) VALUES($1,$2,$3,$5,$6,$4,now()+interval '5 minutes')`,
+      [accountA, users.admin.id, session.rows[0].id, digest(code), purpose, provider]);
   });
   return code;
 }
@@ -154,5 +154,34 @@ test.describe('with Meta configured', () => {
     expect(finishes).toEqual([{ ...finish, code: 'stub-code', waba_id: '555', phone_number_id: '777' },
       { ...finish, config_id: 'row', pin: '246810' }, { ...finish, config_id: 'row', pin: '246810' }]);
     expect(await page.evaluate(() => (window as unknown as { fbOptions: { config_id: string } }).fbOptions.config_id)).toBe('100000000000004');
+  });
+
+  test('goes to the store\'s sign-in, and its answer ends on a bare page, also beside a website sign-in', async ({ page }) => {
+    // The website's own sign-in in the same browser belongs to somebody else and plays no part.
+    await login(page, fixtures().users.owner);
+    await page.route('https://e2e-store.myshopify.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<p>The store</p>' }));
+    const code = await handoff('integration', 'shopify');
+    await page.goto(`/m/handoff/${code}`);
+    await expect(page.getByRole('heading', { name: 'Connect Shopify' })).toBeVisible();
+    await expect(buttons(page)).toHaveCount(1);
+    await expectBare(page);
+    const button = page.getByRole('button', { name: 'Continue to Shopify' }), box = page.getByLabel('Address of your store');
+    await expect(button).toBeDisabled();
+    await box.fill('https://elsewhere.test');
+    await button.click();
+    await expect(page.getByText('Enter the myshopify.com address of your store.')).toBeVisible();
+    await box.fill('e2e-store');
+    await button.click();
+    await expect(page.getByText('The store')).toBeVisible();
+    const state = new URL(page.url()).searchParams.get('state')!;
+
+    // The browser sends the hand-off's cookie to the callback. Without the store's signature nothing is connected.
+    await page.goto(`/api/integrations/shopify/callback?state=${state}&shop=e2e-store.myshopify.com&code=x`);
+    expect(new URL(page.url()).pathname).toBe('/m/handoff/done');
+    await expect(page.getByText('It could not be connected. Go back to the app and press Connect again.')).toBeVisible();
+    await expect(buttons(page)).toHaveCount(0);
+    await expectBare(page);
+    await page.goto(`/m/handoff/${code}`);
+    await expect(page.getByRole('heading', { name: 'This link has ended.' })).toBeVisible();
   });
 });
