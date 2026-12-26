@@ -61,7 +61,7 @@ export function CampaignProductsField({ kind, templateWaba, products, onChange, 
       {section.productRetailerIds.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {section.productRetailerIds.map((id) => (
-            <li key={id} className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-lg bg-muted ps-2.5 pe-1 text-[13px] text-foreground">
+            <li key={id} className="inline-flex min-h-8 max-w-full items-center gap-1 rounded-lg bg-muted py-1 ps-2.5 pe-1 text-[13px] text-foreground">
               <span className="min-w-0 [overflow-wrap:anywhere]">{names[id] ?? id}</span>
               <Button type="button" variant="ghost" size="icon-xs" className="shrink-0 text-muted-foreground" aria-label={tf('removeProduct', { id: names[id] ?? id })}
                 onClick={() => toggle(index, id)}>
@@ -107,7 +107,7 @@ export function CampaignProductsField({ kind, templateWaba, products, onChange, 
               <div>
                 <div className="mb-1.5 flex items-center justify-between gap-3">
                   <label htmlFor={`campaign-section-${index}`} className="text-xs font-medium text-muted-foreground">{tf('sectionTitle', { max: LIMITS.sectionTitle })}</label>
-                  <span aria-hidden className="text-xs tabular-nums text-muted-foreground">{section.title.length} / {LIMITS.sectionTitle}</span>
+                  <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{section.title.length} / {LIMITS.sectionTitle}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <Input id={`campaign-section-${index}`} value={section.title} maxLength={LIMITS.sectionTitle} onChange={(e) => patch(index, { title: e.target.value })}

@@ -83,13 +83,14 @@ function MediaPlaceholder({
     <div
       className={cn(
         'flex h-28 flex-col items-center justify-center gap-1 rounded-md bg-muted text-muted-foreground',
+        name && 'h-auto min-h-28 py-2',
         className
       )}
     >
       <Icon className="size-6" aria-hidden />
       <span className="text-xs">{t(`media.${type}`)}</span>
       {fileName && (
-        <span className="max-w-full truncate px-2 text-xs">{fileName}</span>
+        <span className={cn('max-w-full px-2 text-xs', name ? 'text-center [overflow-wrap:anywhere]' : 'truncate')}>{fileName}</span>
       )}
     </div>
   );
