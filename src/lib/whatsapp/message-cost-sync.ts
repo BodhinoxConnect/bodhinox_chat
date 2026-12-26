@@ -166,18 +166,16 @@ export function insertMessageCosts(tx: TenantTransaction, accountId: string, wab
 }
 
 /** The workspace's numbers, and one connected number with a token per WABA (default number's WABA first). */
-export async function costSyncNumbers(accountId: string): Promise<{ numbers: SenderConfigRow[]; wabas: (SenderConfigRow & { waba_id: string })[] }> {
+export async function costSyncNumbers(accountId: string): Promise<(SenderConfigRow & { waba_id: string })[]> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const { data, error } = await db.from('whatsapp_config').select('*').eq('account_id', accountId);
   if (error) throw new Error('Message cost sync number lookup failed');
   const seen = new Set<string>();
-  const numbers = orderNumbers((data ?? []) as SenderConfigRow[]);
-  const wabas = numbers.filter((row): row is SenderConfigRow & { waba_id: string } => {
+  return orderNumbers((data ?? []) as SenderConfigRow[]).filter((row): row is SenderConfigRow & { waba_id: string } => {
     if (row.status !== 'connected' || !row.access_token || !row.waba_id || !/^\d{1,32}$/.test(row.waba_id) || seen.has(row.waba_id)) return false;
     seen.add(row.waba_id);
     return true;
   });
-  return { numbers, wabas };
 }
 
 /** The number's token, or a MetaReadError. */
@@ -191,7 +189,7 @@ export function costSyncToken(row: SenderConfigRow): string {
 export async function runMessageCostSync(accountId: string, options: { now?: number; apiBase?: string } = {}) {
   const now = options.now ?? Date.now();
   const apiBase = options.apiBase ?? WHATSAPP_GRAPH_BASE;
-  const { numbers, wabas } = await costSyncNumbers(accountId);
+  const wabas = await costSyncNumbers(accountId);
   const inWeeks = whatsappSpendReportEnabled() ? await import('./spend-sync') : null;
   let stored = 0, skipped = 0;
   for (const row of wabas) {
@@ -199,7 +197,7 @@ export async function runMessageCostSync(accountId: string, options: { now?: num
     try {
       const token = costSyncToken(row);
       if (inWeeks) {
-        stored += await inWeeks.syncRecentDays({ accountId, wabaId: row.waba_id, token, now, apiBase }, numbers);
+        stored += await inWeeks.syncRecentDays({ accountId, wabaId: row.waba_id, token, now, apiBase });
         continue;
       }
       read = await readPricingPages(pricingAnalyticsUrl(row.waba_id, now, apiBase), token, apiBase);

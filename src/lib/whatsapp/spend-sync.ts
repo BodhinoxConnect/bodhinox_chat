@@ -23,7 +23,6 @@ import {
   costSyncNumbers, costSyncToken, insertMessageCosts, MESSAGE_COST_LOOKBACK_DAYS, MetaReadError, parsePoint, readPricingPages,
   type AnalyticsPage, type MessageCostRow,
 } from './message-cost-sync';
-import type { SenderConfigRow } from './sender-config';
 
 const HOUR_MS = 3_600_000;
 const SLICE_DAYS = 7;
@@ -109,21 +108,22 @@ interface Scope {
   numberOf: (p: SpendPoint) => string | null;
 }
 
+/** One of our numbers on the account, removed ones too. */
+export interface OwnNumber { id: string; phone_number_id: string; digits: string; connected: boolean; since: string | null }
+
 /** Meta names a number by its digits; its id is taken too, because Meta's page does not say which. */
-export function scopeOf(numbers: SenderConfigRow[], wabaId: string, shared: boolean, heldElsewhere: string[]): Scope {
-  const mine = numbers.filter((n) => n.waba_id === wabaId && (n.status === 'connected' || !heldElsewhere.includes(n.phone_number_id)))
-    .sort((a, b) => Number(b.status === 'connected') - Number(a.status === 'connected'));
-  const digits = (n: SenderConfigRow) => String(n.display_phone_number ?? '').replace(/\D/g, '');
+export function scopeOf(numbers: OwnNumber[], shared: boolean, heldElsewhere: string[]): Scope {
+  const mine = numbers.filter((n) => n.connected || !heldElsewhere.includes(n.phone_number_id))
+    .sort((a, b) => Number(b.connected) - Number(a.connected));
   return {
     shared,
-    allKnown: mine.every((n) => n.status !== 'connected' || digits(n) !== ''),
+    allKnown: mine.every((n) => !n.connected || n.digits !== ''),
     numberOf: ({ phone, day }) => {
       if (!phone) return null;
-      const n = mine.find((row) => row.phone_number_id === phone || digits(row) === phone);
+      const n = mine.find((row) => row.phone_number_id === phone || row.digits === phone);
       if (!n) return null;
       // A number another workspace had before: only from the day after it was connected here.
-      const since = (n.connected_at ?? n.created_at) as string | Date | null | undefined;
-      if (heldElsewhere.includes(n.phone_number_id) && (!since || day <= utcDay(new Date(since).getTime()))) return null;
+      if (heldElsewhere.includes(n.phone_number_id) && (!n.since || day <= n.since)) return null;
       return n.id;
     },
   };
@@ -135,7 +135,7 @@ const inWorkspace = <T>(accountId: string, work: (tx: TenantTransaction) => Prom
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 /** The account's scope. When it turns out to be shared, days read as a whole count as not read: they hold other workspaces' figures. */
-async function loadScope({ accountId, wabaId }: Account, numbers: SenderConfigRow[]): Promise<Scope> {
+async function loadScope({ accountId, wabaId }: Account): Promise<Scope> {
   return inWorkspace(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ shared: boolean; held: string[] }[]>`
       SELECT s.shared OR EXISTS (SELECT 1 FROM whatsapp_cost_reads r
@@ -143,7 +143,11 @@ async function loadScope({ accountId, wabaId }: Account, numbers: SenderConfigRo
       FROM whatsapp_spend_scope(${wabaId}) s`;
     if (row.shared) await tx.$executeRaw`DELETE FROM whatsapp_cost_reads
       WHERE account_id=${accountId}::uuid AND waba_id=${wabaId} AND NOT own_numbers_only`;
-    return scopeOf(numbers, wabaId, row.shared, row.held);
+    const numbers = await tx.$queryRaw<OwnNumber[]>`
+      SELECT id::text, phone_number_id, coalesce(display_phone_number, '') AS digits, status='connected' AS connected,
+        (coalesce(connected_at, created_at) AT TIME ZONE 'UTC')::date::text AS since
+      FROM whatsapp_config WHERE account_id=${accountId}::uuid AND waba_id=${wabaId}`;
+    return scopeOf(numbers, row.shared, row.held);
   });
 }
 
@@ -200,8 +204,8 @@ async function syncNumbers(account: Account, scope: Scope, slice: DaySlice): Pro
 const recentWeeks = (now: number) => weeksOf(utcDay(now - MESSAGE_COST_LOOKBACK_DAYS * 24 * HOUR_MS), addDays(utcDay(now), 1));
 
 /** The last 35 days of one account by country. Returns the rows stored. */
-export async function syncRecentDays(account: Account, numbers: SenderConfigRow[]): Promise<number> {
-  const scope = await loadScope(account, numbers);
+export async function syncRecentDays(account: Account): Promise<number> {
+  const scope = await loadScope(account);
   let stored = 0;
   for (const slice of recentWeeks(account.now)) stored += await syncCountries(account, scope, slice);
   return stored;
@@ -222,12 +226,12 @@ async function nextOlderDays({ accountId, wabaId, now }: Account): Promise<DaySl
 
 /** The last 35 days by number, then one older month by country and by number. Returns the accounts read and the ones Meta refused. */
 export async function syncSpendHistory(accountId: string, options: { now?: number; apiBase?: string } = {}) {
-  const { numbers, wabas } = await costSyncNumbers(accountId);
+  const wabas = await costSyncNumbers(accountId);
   let skipped = 0;
   for (const row of wabas) {
     try {
       const account: Account = { accountId, wabaId: row.waba_id, token: costSyncToken(row), now: options.now ?? Date.now(), apiBase: options.apiBase ?? WHATSAPP_GRAPH_BASE };
-      const scope = await loadScope(account, numbers);
+      const scope = await loadScope(account);
       // Figures by country go on when Meta refuses the question by number.
       let refused: MetaReadError | null = null;
       const byNumber = async (slice: DaySlice) => {
