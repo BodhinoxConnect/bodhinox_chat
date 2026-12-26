@@ -156,7 +156,7 @@ export async function runWaitReply(accountId: string, payload: Record<string, un
   const { chat, plan } = first;
 
   let stopped: WaitReplyStop | null = null;
-  let mayHaveLeft = false, retry = false;
+  let mayHaveLeft = false, left = false, retry = false;
   // The last check, directly before the provider call: every rule again, under the lock, with the claim still there.
   const beforeSend = async (): Promise<InstagramTarget | null> => {
     // Set again for another spelling of the number: the sender only tries one after WhatsApp refused the first.
@@ -182,6 +182,7 @@ export async function runWaitReply(accountId: string, payload: Record<string, un
       const { persist } = await import('@/lib/flows/channel-send');
       const target = await beforeSend();
       const sent = await sendInstagramText(target as InstagramTarget, plan.text, { sender: 'automated', now: new Date() });
+      left = true;
       await persist(accountId, chat.conversation_id, sent, { content_type: 'text', content_text: plan.text, interactive_payload: HOLDING_MARK }, plan.text);
       return { whatsapp_message_id: sent.messageId };
     }
@@ -193,7 +194,7 @@ export async function runWaitReply(accountId: string, payload: Record<string, un
     // retryRejected: an intent that surely sent nothing (an earlier look stood down) may be used again.
     await dispatchOnce(accountId, waitReplyIntentKey(messageId), () => send().catch((error: unknown) => {
       // The Instagram sender's own check, before the call: nothing left.
-      if (error instanceof InstagramError) throw new NotDispatchedError('Instagram refused the holding reply');
+      if (error instanceof InstagramError && !left) throw new NotDispatchedError('Instagram refused the holding reply');
       if (mayHaveLeft || refusedBeforeProvider(error)) throw error;
       retry = true;
       throw new NotDispatchedError('The holding reply could not be prepared');
