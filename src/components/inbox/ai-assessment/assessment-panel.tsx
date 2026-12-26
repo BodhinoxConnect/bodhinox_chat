@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { Button } from '@/components/ui/button';
 import { readAssessment, useAssessmentRead } from './assessment-store';
 
@@ -68,6 +69,7 @@ interface AssessmentPanelProps {
 
 /** What the assessment shows: null while unread, hidden or off with nothing stored. */
 export interface AssessmentReading {
+  /** A refresh can be asked for: assessments are on, and the member's custom role has not lost them. */
   enabled: boolean;
   assessment: AssessmentPanelData | null;
   busy: boolean;
@@ -85,6 +87,7 @@ const PANEL_MAX_AGE_MS = 10_000;
 export function useAssessment(conversationId: string | null | undefined, refreshToken?: string | number): AssessmentReading | null {
   const t = useTranslations('AiAssessment');
   const canUse = useCan('send-messages');
+  const mayRefresh = useFeature('ai.assess');
   const read = useAssessmentRead(canUse ? conversationId : null);
   const [busy, setBusy] = useState(false);
   const stopPolling = useRef<(() => void) | null>(null);
@@ -130,7 +133,7 @@ export function useAssessment(conversationId: string | null | undefined, refresh
     }
   };
 
-  return { enabled, assessment, busy, refresh: () => void refresh() };
+  return { enabled: enabled && mayRefresh, assessment, busy, refresh: () => void refresh() };
 }
 
 export function AssessmentPanel({ conversationId, refreshToken }: AssessmentPanelProps) {

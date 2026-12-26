@@ -169,7 +169,8 @@ export function LeadsTable({ canManage, initialFormId, initialAd, onClearAd, sou
   const canExport = useFeature('contacts.export') && canManage;
   // The segment is a contacts part, the campaign it opens belongs to campaigns.
   const canSave = useCan('send-messages', 'contacts');
-  const canCampaign = useCan('send-messages', 'campaigns');
+  const canCampaignFeature = useFeature('campaigns.send');
+  const canCampaign = useCan('send-messages', 'campaigns') && canCampaignFeature;
   const canSegment = canSave && canCampaign;
   const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '', adId: initialAd?.id ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);

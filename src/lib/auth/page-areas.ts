@@ -6,6 +6,7 @@
  * cards of a closed area, so there is always a start page. Only a role that opens nothing but Plan & billing starts there
  * instead (billingOnly in member-access.ts).
  */
+import type { FeaturePermission } from './permissions';
 import type { RouteArea } from './route-areas';
 
 export type PageArea = Exclude<RouteArea, 'outside'>;
@@ -84,6 +85,29 @@ const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
 };
 
 export const settingsArea = (section: string): PageArea => (Object.hasOwn(SETTINGS_AREAS, section) ? SETTINGS_AREAS[section] : 'own');
+
+/**
+ * Pages and settings sections that are nothing but a feature an owner can take away from a custom role (v3.2-b): without
+ * it their address says so, and links to them go away. A page that also shows something else hides its buttons instead
+ * (useFeature).
+ */
+const PAGE_FEATURES: Readonly<Record<string, readonly FeaturePermission[]>> = {
+  '/broadcasts/new': ['campaigns.send'],
+  '/commerce/orders/counter': ['commerce.checkout', 'commerce.record_payments'],
+  '/inbox/calls/permissions': ['calls.use'],
+};
+const SECTION_FEATURES: Readonly<Record<string, readonly FeaturePermission[]>> = {
+  ai: ['ai.settings'],
+  invoices: ['settings.billing'],
+  'billing-details': ['settings.billing'],
+};
+
+/** The features a page or a link needs, all of them. */
+export function featuresOfPage(href: string): readonly FeaturePermission[] {
+  const [path, query = ''] = href.split('#')[0].split('?');
+  const [from, key] = path === '/settings' ? [SECTION_FEATURES, new URLSearchParams(query).get('tab') ?? ''] : [PAGE_FEATURES, path];
+  return Object.hasOwn(from, key) ? from[key] : [];
+}
 
 const rules = PAGE_AREAS.map(([prefix, area]) => ({ prefix: prefix.split('/'), area }));
 

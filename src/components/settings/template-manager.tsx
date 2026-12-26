@@ -155,7 +155,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const tc = useTranslations('Campaigns');
   // The page is named after its own tab (Broadcasts), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
-  const canSend = useCan('send-messages', 'campaigns');
+  const canSendFeature = useFeature('campaigns.send');
+  const canSend = useCan('send-messages', 'campaigns') && canSendFeature;
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
     t.has(`categoryLabels.${category}`) ? t(`categoryLabels.${category}`) : category;

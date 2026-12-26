@@ -247,7 +247,7 @@ function SettingsPageInner() {
     if (access) {
       // An entry of a section is judged by that section's area, one that opens a page by the page's.
       const area = entry.section ? settingsArea(entry.section) : areaOfPage(entry.href);
-      if (roleFor(area) === null || (entry.requires && !atLeast(roleFor(area), 'admin'))) return false;
+      if (roleFor(area) === null || !isOpen(entry.href) || (entry.requires && !atLeast(roleFor(area), 'admin'))) return false;
     } else {
       if (entry.requires === 'edit-settings' && !canEditSettings) return false;
       if (entry.requires === 'manage-members' && !canManageMembers) return false;
@@ -348,7 +348,7 @@ function SettingsPageInner() {
           <SettingsPanelHead title={t('sections.plan')} action={<HelpLink section="billing" />} />
           <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
         </div>
-        {!hidden.has('invoices') && (
+        {!listHidden.has('invoices') && (
           <SettingsGroup>
             <GroupedListRow title={t('sections.invoices')} chevron onClick={() => select('invoices')} />
             <GroupedListRow title={t('sections.billing-details')} chevron onClick={() => select('billing-details')} />
@@ -410,7 +410,7 @@ function SettingsPageInner() {
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
           {!ready ? <SettingsLoading rows={4} /> : (
-            <AreaScope area={settingsArea(paneKey)} fallback={<NoAccess heading="h2" />}>
+            <AreaScope area={settingsArea(paneKey)} href={`/settings?tab=${paneKey}`} fallback={<NoAccess heading="h2" />}>
               {showReview ? <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} /> : panel[section]}
             </AreaScope>
           )}

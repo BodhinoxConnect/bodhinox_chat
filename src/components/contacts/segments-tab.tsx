@@ -50,6 +50,8 @@ export function SegmentsTab() {
   const router = useRouter();
   const db = createClient();
   const canEdit = useCan('send-messages');
+  const canCampaignFeature = useFeature('campaigns.send');
+  const canCampaign = useCan('send-messages', 'campaigns') && canCampaignFeature;
   const canEditSettings = useCan('edit-settings');
   const plan = usePlan();
   const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
@@ -295,7 +297,7 @@ export function SegmentsTab() {
                         <Users className="size-4" />
                         {t('segmentsTab.view')}
                       </DropdownMenuItem>
-                      {canEdit && whatsappOn && (
+                      {canCampaign && whatsappOn && (
                         <DropdownMenuItem disabled={card.total === null} onClick={() => startCampaign(card)}>
                           <Megaphone className="size-4" />
                           {t('segmentsTab.useInCampaign')}
