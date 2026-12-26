@@ -842,6 +842,69 @@ export interface VoiceTopupCheck {
   secondPayments: string[];
 }
 
+// ---------------------------------------------------------------- phone lines of other workspaces (ca3-b)
+
+/**
+ * Why we need something from the customer, or said no (voice_line_requests.reason_code). The customer reads a sentence for each: the same
+ * codes as LINE_REASONS of src/lib/voice/config.ts.
+ */
+export const VOICE_LINE_REASONS = ['document_missing', 'document_unreadable', 'document_not_accepted', 'name_mismatch', 'details_missing',
+  'area_not_available', 'not_possible'] as const;
+export type VoiceLineReason = (typeof VOICE_LINE_REASONS)[number];
+/** The steps staff may set. 'approved' comes from the phone company, 'connected' from the operator, 'cancelled' from the customer. */
+export const VOICE_LINE_STAFF_STEPS = ['checking', 'needs_customer', 'rejected'] as const;
+export type VoiceLineStaffStep = (typeof VOICE_LINE_STAFF_STEPS)[number];
+
+/** A workspace's sub-account and application at the phone company. checkedAt: the last real answer; lastError: one word, null after a good one. */
+export interface PlatformVoiceProvider {
+  subaccountId: string;
+  complianceId: string | null;
+  kycStatus: 'unknown' | 'draft' | 'submitted' | 'accepted' | 'rejected' | 'suspended' | 'expired';
+  checkedAt: string | null;
+  lastError: string | null;
+}
+
+export interface PlatformVoiceLineRequest {
+  id: string;
+  accountId: string;
+  accountName: string;
+  status: 'submitted' | 'approved' | 'connected' | 'cancelled' | VoiceLineStaffStep;
+  /** Typed by the customer, as is legalName. */
+  label: string;
+  legalName: string;
+  documentType: 'gst' | 'udyam' | 'cin';
+  area: '022' | '080' | null;
+  /** Null in 'needs_customer' when the phone company refused and staff have not chosen the reason yet. */
+  reasonCode: string | null;
+  createdAt: string;
+  closedAt: string | null;
+  provider: PlatformVoiceProvider | null;
+}
+
+export interface PlatformVoiceLine {
+  id: string;
+  accountId: string;
+  accountName: string;
+  label: string;
+  /** The last 4 digits of the number; the console never gets more. */
+  last4: string;
+  status: 'pending' | 'active' | 'paused';
+  fallback: 'message' | 'forward';
+  /** The staff phone the customer chose is the one that was tested. */
+  forwardAllowed: boolean;
+  releaseRequestedAt: string | null;
+  /** YYYY-MM-DD, the first day not paid; null: no rent. */
+  rentPaidTo: string | null;
+  createdAt: string;
+  /** Set: removed here, but not yet confirmed as given back. */
+  deletedAt: string | null;
+  provider: PlatformVoiceProvider | null;
+  declaration: { declaredOn: string; reference: string; recordedByEmail: string } | null;
+}
+
+/** GET /api/platform/voice/lines: open requests first (oldest first), then closed ones, 200 together; at most 500 lines. linesOn: the switch. */
+export interface PlatformVoiceLines { linesOn: boolean; requests: PlatformVoiceLineRequest[]; lines: PlatformVoiceLine[] }
+
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
@@ -853,5 +916,8 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'unknown_shop_domain', 'shop_domain_state', 'invalid_shop_domain_records',
   // ca3-a: the calling balance and its price.
   'invalid_voice_price', 'voice_price_in_past', 'invalid_wallet_entry', 'wallet_request_reused', 'unknown_topup', 'wallet_refund_too_high',
-  'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_free_credit_too_low', 'wallet_history_differs'] as const;
+  'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_free_credit_too_low', 'wallet_history_differs',
+  // ca3-b: phone lines of other workspaces.
+  'unknown_voice_line_request', 'invalid_voice_line_request', 'voice_line_request_move', 'invalid_provider_id', 'provider_id_in_use',
+  'unknown_voice_line', 'invalid_voice_declaration', 'voice_declaration_exists', 'unknown_voice_declaration'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

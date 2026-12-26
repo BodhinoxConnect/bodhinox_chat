@@ -16,12 +16,13 @@ const MAX_DAYS = 93;
 /** One free credit adds at most as much as the largest top-up: a slip of the keyboard is refused in words. */
 const CREDIT_MAX_PAISE = TOPUP_RUPEES.max * 100;
 
-const uuid = z.uuid().transform((id) => id.toLowerCase());
-const reason = z.string().trim().min(10).max(500);
+export const uuid = z.uuid().transform((id) => id.toLowerCase());
+// PostgreSQL cannot store U+0000 in a text.
+export const reason = z.string().trim().min(10).max(500).regex(/^[^\u0000]*$/);
 const paise = z.number().int().positive().max(1_000_000_000_000);
 
 /** Unknown keys are refused. Throws 400 reason_required when only the reason is wrong, else 400 invalid. */
-function parse<T>(schema: z.ZodType<T>, body: unknown): T {
+export function parse<T>(schema: z.ZodType<T>, body: unknown): T {
   const parsed = schema.safeParse(body);
   if (parsed.success) return parsed.data;
   const code = parsed.error.issues.every((issue) => issue.path[0] === 'reason') ? 'reason_required' : 'invalid';
@@ -33,7 +34,7 @@ export async function loadVoicePrices(): Promise<PlatformVoicePrices> {
 }
 
 /** POST /api/platform/voice/price body: validFrom null = from now on. */
-const priceSchema = z.strictObject({ paise, validFrom: z.iso.datetime({ offset: true }).nullable(), reason });
+export const priceSchema = z.strictObject({ paise, validFrom: z.iso.datetime({ offset: true }).nullable(), reason });
 
 export async function setVoicePrice(admin: PlatformAdmin, body: unknown): Promise<{ id: string }> {
   const input = parse(priceSchema, body);

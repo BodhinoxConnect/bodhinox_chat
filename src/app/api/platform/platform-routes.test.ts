@@ -35,6 +35,12 @@ const h = vi.hoisted(() => ({
     platformVoiceUsage: vi.fn(async () => []),
     platformVoiceWallet: vi.fn(async (): Promise<unknown> => ({ balancePaise: 0, entries: [], topups: [] })),
     platformVoiceWalletEntry: vi.fn(async () => ({ changed: true, balancePaise: 600 })),
+    platformVoiceLines: vi.fn(async () => ({ requests: [], lines: [] })),
+    platformVoiceLineRequestSet: vi.fn(async () => true),
+    platformVoiceProviderLink: vi.fn(async () => true),
+    platformVoiceDeclarationSet: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
+    platformVoiceNumberPrices: vi.fn(async () => []),
+    platformVoiceNumberPriceSet: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -110,6 +116,9 @@ import { GET as healthGET } from './health/route';
 import { GET as whatsappGET } from './whatsapp/route';
 import { GET as voiceGET } from './voice/route';
 import { GET as voicePriceGET, POST as voicePricePOST } from './voice/price/route';
+import { GET as voiceLinesGET, POST as voiceLinesPOST } from './voice/lines/route';
+import { POST as voiceDeclarationPOST } from './voice/lines/declaration/route';
+import { GET as voiceNumberPriceGET, POST as voiceNumberPricePOST } from './voice/lines/number-price/route';
 import { GET as voiceUsageGET } from './voice/usage/route';
 import { GET as voiceWalletGET, POST as voiceWalletPOST } from './tenants/[id]/voice-wallet/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
@@ -147,6 +156,11 @@ const MFA_RESET = { userId: STAFF, reason: 'Lost the phone, checked by call' };
 const PRICE = { paise: 600, validFrom: null, reason: 'First price for calls' };
 const CREDIT = { action: 'credit', paise: 600, requestId: GRANT, reason: 'Free minutes for a pilot' };
 
+const LINE = '77777777-7777-4777-8777-777777777777';
+const STEP = { action: 'request', requestId: GRANT, status: 'rejected', reasonCode: 'not_possible', reason: 'Outside the pilot area' };
+const LINK = { action: 'link', accountId: ACCOUNT, subaccountId: 'SATEST0001', complianceId: null, reason: 'New sub-account was made' };
+const DECLARE = { action: 'declare', lineId: LINE, declaredOn: '2026-01-05', reference: 'REF-1', reason: 'Filed by the lawyer' };
+
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
   ['tenant', () => tenantGET(req(`/api/platform/tenants/${ACCOUNT}`), params(ACCOUNT))],
@@ -156,6 +170,13 @@ const calls: [string, () => Promise<Response>][] = [
   ['voice price', () => voicePriceGET(req('/api/platform/voice/price'))],
   ['set voice price', () => voicePricePOST(req('/api/platform/voice/price', PRICE))],
   ['voice usage', () => voiceUsageGET(req('/api/platform/voice/usage?from=2026-12-01&to=2026-12-07'))],
+  ['voice lines', () => voiceLinesGET(req('/api/platform/voice/lines'))],
+  ['move line request', () => voiceLinesPOST(req('/api/platform/voice/lines', STEP))],
+  ['link line provider', () => voiceLinesPOST(req('/api/platform/voice/lines', LINK))],
+  ['declare line', () => voiceDeclarationPOST(req('/api/platform/voice/lines/declaration', DECLARE))],
+  ['withdraw declaration', () => voiceDeclarationPOST(req('/api/platform/voice/lines/declaration', { action: 'withdraw', lineId: LINE, reason: 'Filed for the wrong line' }))],
+  ['number price', () => voiceNumberPriceGET(req('/api/platform/voice/lines/number-price'))],
+  ['set number price', () => voiceNumberPricePOST(req('/api/platform/voice/lines/number-price', PRICE))],
   ['voice wallet', () => voiceWalletGET(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`), params(ACCOUNT))],
   ['voice wallet entry', () => voiceWalletPOST(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`, CREDIT), params(ACCOUNT))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
@@ -188,6 +209,8 @@ const calls: [string, () => Promise<Response>][] = [
 const NEEDS: Record<string, PlatformPermission> = {
   tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
   health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'voice price': 'billing', 'set voice price': 'billing', 'voice usage': 'billing',
+  'voice lines': 'voice_lines', 'move line request': 'voice_lines', 'link line provider': 'voice_lines',
+  'declare line': 'voice_declaration', 'withdraw declaration': 'voice_declaration', 'number price': 'billing', 'set number price': 'billing',
   'voice wallet': 'billing', 'voice wallet entry': 'billing', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
@@ -200,7 +223,7 @@ const NEEDS: Record<string, PlatformPermission> = {
 };
 const ROLE_CAN: Record<string, PlatformPermission[]> = {
   billing: ['read', 'subscriptions', 'plans', 'billing'],
-  support: ['read', 'lifecycle', 'health', 'support'],
+  support: ['read', 'lifecycle', 'health', 'support', 'voice_lines'],
 };
 const roleCalls: [string, () => Promise<Response>][] = [...calls,
   ['refetch', () => refetchPOST(req('/api/platform/billing/refetch', { accountId: ACCOUNT, reason: 'Provider says paid' }))]];
@@ -300,6 +323,33 @@ describe('platform console routes', () => {
     expect((await wallet(CREDIT)).status).toBe(403);
     expect((await voicePricePOST(req('/api/platform/voice/price', PRICE))).status).toBe(403);
     expect((await wallet(CREDIT, 'nope')).status).toBe(404);
+    expect(reachedDatabase()).toBe(false);
+  });
+
+  it('ca3-b: changes about lines pass the origin check, use the session email, and only the session says who is an owner', async () => {
+    const lines = (body: unknown) => voiceLinesPOST(req('/api/platform/voice/lines', body));
+    const declaration = (body: unknown) => voiceDeclarationPOST(req('/api/platform/voice/lines/declaration', body));
+    expect((await lines(STEP)).status).toBe(200);
+    expect(h.db.platformVoiceLineRequestSet).toHaveBeenCalledWith({ requestId: GRANT, status: 'rejected', reasonCode: 'not_possible', adminEmail: ADMIN, reason: STEP.reason });
+    expect((await lines(LINK)).status).toBe(200);
+    expect(h.db.platformVoiceProviderLink).toHaveBeenCalledWith({ accountId: ACCOUNT, subaccountId: 'SATEST0001', complianceId: null, adminEmail: ADMIN, reason: LINK.reason });
+    expect((await declaration(DECLARE)).status).toBe(200);
+    const declared = { lineId: LINE, declared: { on: '2026-01-05', reference: 'REF-1' }, reason: DECLARE.reason };
+    expect(h.db.platformVoiceDeclarationSet).toHaveBeenLastCalledWith({ ...declared, adminEmail: ADMIN, actorIsOwner: true });
+    expect((await voiceNumberPricePOST(req('/api/platform/voice/lines/number-price', PRICE))).status).toBe(201);
+    expect(h.db.platformVoiceNumberPriceSet).toHaveBeenCalledWith({ paise: 600, validFrom: null, adminEmail: ADMIN, reason: PRICE.reason });
+    expect(h.assertMutation).toHaveBeenCalledTimes(4);
+    // A super admin of the staff list is not an owner, whatever the browser says.
+    h.session = { userId: 'u5', sessionId: 's5', user: { email: 'boss@bodhinox.test' } };
+    h.staffRole = 'super_admin';
+    expect((await declaration({ ...DECLARE, actorIsOwner: true })).status).toBe(400);
+    expect((await declaration(DECLARE)).status).toBe(200);
+    expect(h.db.platformVoiceDeclarationSet).toHaveBeenLastCalledWith({ ...declared, adminEmail: 'boss@bodhinox.test', actorIsOwner: false });
+    vi.clearAllMocks();
+    h.assertMutation.mockRejectedValue(new ForbiddenError());
+    for (const run of [() => lines(STEP), () => lines(LINK), () => declaration(DECLARE), () => voiceNumberPricePOST(req('/api/platform/voice/lines/number-price', PRICE))])
+      expect((await run()).status).toBe(403);
+    h.assertMutation.mockReset();
     expect(reachedDatabase()).toBe(false);
   });
 

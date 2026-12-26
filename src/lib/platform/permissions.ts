@@ -14,16 +14,18 @@ export type PlatformRole = (typeof PLATFORM_ROLES)[number];
  * feature and limit overrides (super_admin only). announcements: the app-wide announcement banner
  * (create, end early, list; super_admin only). ai_settings: the platform's own AI keys and models, AI prices and the
  * daily AI cost alert (super_admin only). ai_usage: read AI usage and cost, prices and the cost alert,
- * and export them (super_admin and billing; read-only for billing).
+ * and export them (super_admin and billing; read-only for billing). voice_lines: requests for phone numbers, their steps and the link to the
+ * phone company (super_admin and support). voice_declaration: record or withdraw a line's declaration for outgoing calls (super_admin only; the
+ * database checks it again).
  */
 export const PLATFORM_PERMISSIONS = ['read', 'subscriptions', 'plans', 'billing', 'lifecycle', 'health', 'support', 'team', 'demo', 'delete_workspace',
-  'entitlements', 'announcements', 'ai_settings', 'ai_usage'] as const;
+  'entitlements', 'announcements', 'ai_settings', 'ai_usage', 'voice_lines', 'voice_declaration'] as const;
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
 const GRANTS: Record<PlatformRole, readonly PlatformPermission[]> = {
   super_admin: PLATFORM_PERMISSIONS,
   billing: ['read', 'subscriptions', 'plans', 'billing', 'ai_usage'],
-  support: ['read', 'lifecycle', 'health', 'support'],
+  support: ['read', 'lifecycle', 'health', 'support', 'voice_lines'],
 };
 
 export function isPlatformRole(value: unknown): value is PlatformRole {

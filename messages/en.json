@@ -25322,7 +25322,29 @@
       "moreFailed": "Could not load more items.",
       "loadingMore": "Loading…",
       "refetchNeedsNote": "{count, plural, one {To re-fetch, write # more character in the note.} other {To re-fetch, write # more characters in the note.}}",
-      "refetchNote": "The note is recorded with a re-fetch or a resolution."
+      "refetchNote": "The note is recorded with a re-fetch or a resolution.",
+      "lineItems": {
+        "checkFirst": "Before giving a number back, check that no live line uses it.",
+        "confirmsGone": "Resolving means: \"I looked in Plivo, this number is not rented any more.\"",
+        "toDo": {
+          "left": "Check in Plivo's console whether this number is still rented, and by whom.",
+          "rent": "This number has not been paid for a long time. Speak with the customer, then decide whether to keep it or to give it back. A number that was given back cannot be got back.",
+          "kyc": "Plivo no longer accepts the approval of this workspace. Look at the application in Plivo's console and speak with the customer. Incoming calls go on.",
+          "number": "Plivo does not show this number in the sub-account linked to this workspace. Check the number and the link in Plivo's console. Incoming calls go on."
+        },
+        "places": {
+          "expected": "In the linked sub-account",
+          "main_account": "In our main account",
+          "other_subaccount": "In another sub-account",
+          "not_found": "Not found at Plivo",
+          "not_ours": "Not found at Plivo",
+          "unreadable": "Plivo's answer could not be read",
+          "not_read": "Plivo was not read",
+          "in_use_here": "In use again by this workspace",
+          "given_back": "Given back",
+          "deletion_cancelled": "The deletion was cancelled"
+        }
+      }
     },
     "title": "Platform administration",
     "navLabel": "Platform sections",
@@ -25865,6 +25887,15 @@
         "voice_topup": {
           "checked": "Top-up check with Razorpay started",
           "check_result": "Answer of the top-up check with Razorpay"
+        },
+        "voice_line": {
+          "request_set": "Phone line request moved",
+          "linked": "Workspace linked to the phone company",
+          "declared": "Phone line declaration recorded",
+          "declaration_withdrawn": "Phone line declaration withdrawn"
+        },
+        "voice_number_price": {
+          "set": "Rent price of a phone number set"
         }
       },
       "deletedWorkspace": "Deleted workspace"
@@ -26642,7 +26673,8 @@
         "sign_in_failed": "Plivo refused the sign-in",
         "too_many": "Too many requests",
         "unavailable": "Plivo could not be reached",
-        "bad_reply": "Plivo's answer could not be read"
+        "bad_reply": "Plivo's answer could not be read",
+        "not_found": "Plivo does not know the application"
       },
       "check": {
         "title": "Plivo's call records",
@@ -26847,6 +26879,245 @@
           "takenOver": "{count, plural, =0 {When a new agent takes over a call, it counts from zero, so speech and AI use is too low. No such call on these days.} one {When a new agent takes over a call, it counts from zero, so speech and AI use is too low. # such call on these days.} other {When a new agent takes over a call, it counts from zero, so speech and AI use is too low. # such calls on these days.}}",
           "deleted": "Deleted and erased calls are missing under Speech and AI and in the counts and cost of Our charge. The phone company's numbers and the charged amounts still have them.",
           "kept": "The phone company's reports and the number of calls taken over are kept for 30 days. Older days show too little there."
+        }
+      },
+      "tabs": {
+        "label": "Show",
+        "calls": "Calls",
+        "lines": "Lines"
+      },
+      "numberPrice": {
+        "title": "Rent of a phone number",
+        "help": "What a workspace pays for one phone number for one month, without GST. One price for all workspaces.",
+        "loadFailed": "Could not load the rent price.",
+        "current": "A number costs {price} a month, without GST.",
+        "switchOff": "Phone lines of other workspaces, or the calling balance, are switched off on this server. No rent is charged.",
+        "noPrice": "The switches are on, but no price is set. No rent is charged.",
+        "add": "Set a new rent price",
+        "amount": "Rent of one number for one month in rupees, without GST",
+        "startsOn": "Starts on (optional)",
+        "startsNow": "Now",
+        "startsHint": "Empty: at once. Otherwise at midnight, India time.",
+        "clearStart": "Start at once",
+        "replaceHelp": "The price applies to every line of every workspace from the given moment: each month that begins after it is charged at the new price. Months already paid stay as they are. A price is never deleted. To replace one that has not started yet, set a new price for the same day.",
+        "save": "Set rent price",
+        "saved": "The new rent price is set.",
+        "history": "All rent prices",
+        "confirm": {
+          "title": "Set the rent to {price} a month?",
+          "from": "It starts on",
+          "now": "It starts at once.",
+          "body": "It applies to every line of every workspace from that moment. The next month of each line is charged at this price."
+        },
+        "columns": {
+          "price": "Per month",
+          "from": "Starts",
+          "state": "State",
+          "by": "Set by"
+        },
+        "states": {
+          "current": "Counts now",
+          "later": "Not started",
+          "earlier": "Replaced"
+        },
+        "errors": {
+          "invalid": "Check the amount, the day and the reason.",
+          "reason_required": "Give a reason of at least 10 characters.",
+          "invalid_voice_price": "This price is zero or too high.",
+          "voice_price_in_past": "A price cannot start in the past. Choose a later day, or leave the day empty to start at once.",
+          "rate_limited": "Too many changes. Wait a minute and try again.",
+          "failed": "Could not set the price. Look at the list before you try again."
+        }
+      },
+      "lines": {
+        "intro": "Phone numbers for other workspaces: requests, approval at Plivo, and lines. Of a phone number only the last 4 digits are shown.",
+        "billingIntro": "What workspaces pay for a phone number each month.",
+        "loadFailed": "Could not load the lines.",
+        "switchedOff": "Phone lines of other workspaces are switched off on this server. While the switch is off, Plivo is not asked, so the states below do not change.",
+        "items": "Numbers to give back, not paid, or wrong at Plivo are listed under Billing reconciliation, for billing staff and super admins.",
+        "itemsLink": "Open Billing reconciliation",
+        "requests": "Open requests",
+        "noRequests": "No open requests.",
+        "closed": "Closed requests",
+        "lines": "Lines",
+        "noLines": "No lines yet.",
+        "truncated": "Showing the newest {count} lines.",
+        "status": {
+          "submitted": "Requested",
+          "checking": "Checking",
+          "needs_customer": "Waiting for the customer",
+          "approved": "Approved",
+          "connected": "Connected",
+          "rejected": "Rejected",
+          "cancelled": "Cancelled by the customer"
+        },
+        "next": {
+          "submitted": "Next: ask the customer for the document, outside this app. Create the sub-account and the application at Plivo, link both ids here, then start checking.",
+          "checking": "Next: nothing. Plivo is asked every hour. When it accepts the application, the request becomes Approved by itself.",
+          "checkingNotLinked": "Next: link the sub-account and the application. Without both ids Plivo cannot be asked.",
+          "needs_customer": "Next: solve it with the customer. Send the application again at Plivo, or link a new one, before you go back to checking. Otherwise the next check returns the request to this step.",
+          "approved": "Next: rent the number for this sub-account at Plivo, set up the trunk, and add the line with the operator command."
+        },
+        "reasonMissing": "Plivo refused the application. Choose the reason that the customer reads.",
+        "lineStatus": {
+          "pending": "Not connected yet",
+          "active": "Live",
+          "paused": "Paused"
+        },
+        "removed": "Removed, not yet confirmed as given back",
+        "releaseAsked": "The owner asked to give this number back",
+        "labels": {
+          "legalName": "Legal name",
+          "document": "Document",
+          "area": "Area",
+          "asked": "Requested",
+          "reason": "Reason",
+          "subaccount": "Sub-account at Plivo",
+          "application": "Application at Plivo",
+          "kyc": "Approval at Plivo",
+          "checked": "Last answer from Plivo",
+          "lastError": "Last error",
+          "number": "Number",
+          "fallback": "When no agent can answer",
+          "nextRent": "Next rent",
+          "created": "Added",
+          "declaration": "Declaration for outgoing calls"
+        },
+        "columns": {
+          "workspace": "Workspace",
+          "label": "Name of the line",
+          "state": "State",
+          "closed": "Closed"
+        },
+        "documents": {
+          "gst": "GST certificate",
+          "udyam": "Udyam certificate",
+          "cin": "Company registration (CIN)"
+        },
+        "areas": {
+          "022": "022 (Mumbai)",
+          "080": "080 (Bengaluru)"
+        },
+        "anyArea": "No wish",
+        "numberEnds": "Ends in {digits}",
+        "kyc": {
+          "unknown": "Not known yet",
+          "draft": "Draft",
+          "submitted": "Being reviewed",
+          "accepted": "Accepted",
+          "rejected": "Rejected",
+          "suspended": "Suspended",
+          "expired": "Expired"
+        },
+        "notLinked": "Not linked",
+        "noApplication": "No application yet",
+        "never": "Never",
+        "none": "None",
+        "noRent": "No rent",
+        "fallback": {
+          "message": "Message and task",
+          "forward": "Staff phone, tested",
+          "forwardNotTested": "Staff phone, not tested: callers hear the message"
+        },
+        "declared": "Declared on",
+        "notDeclared": "Not recorded",
+        "reasons": {
+          "document_missing": "Document missing",
+          "document_unreadable": "Document cannot be read",
+          "document_not_accepted": "Document not accepted",
+          "name_mismatch": "Name differs from the document",
+          "details_missing": "Details missing",
+          "area_not_available": "No number in this area",
+          "not_possible": "Not possible for this business"
+        },
+        "actions": {
+          "checking": "Start checking",
+          "recheck": "Back to checking",
+          "needs_customer": "Ask the customer",
+          "setReason": "Choose the reason",
+          "rejected": "Reject",
+          "link": "Link to Plivo",
+          "changeLink": "Change the link",
+          "declare": "Record declaration",
+          "withdraw": "Withdraw declaration"
+        },
+        "dialogs": {
+          "checking": {
+            "title": "Move this request to checking?",
+            "help": "The customer sees that the documents are being checked.",
+            "confirm": "Move to checking"
+          },
+          "needs_customer": {
+            "title": "Ask the customer for something",
+            "help": "The customer sees the reason in Settings. The request waits until you move it back to checking.",
+            "confirm": "Ask the customer"
+          },
+          "rejected": {
+            "title": "Reject this request?",
+            "help": "This closes the request for good. The customer sees the reason and can send a new request. The link to Plivo stays.",
+            "confirm": "Reject request"
+          },
+          "link": {
+            "title": "Link this workspace to Plivo",
+            "help": "Copy both ids from Plivo's console. The application can come later. To undo a link made by mistake, empty both fields.",
+            "confirm": "Save link"
+          },
+          "declare": {
+            "title": "Record the declaration of this line",
+            "help": "Only when the declaration for outgoing calls was really filed. It is kept with your email address.",
+            "confirm": "Record declaration"
+          },
+          "withdraw": {
+            "title": "Withdraw the declaration of this line?",
+            "help": "The line then counts as not declared, and no outgoing calls may start from it. The old entry stays in the history.",
+            "confirm": "Withdraw declaration"
+          }
+        },
+        "confirmLink": {
+          "title": "Change the link of this workspace?",
+          "undoTitle": "Undo the link of this workspace?",
+          "body": "What is known about the approval is forgotten, and Plivo is asked again. All numbers of this workspace are then compared with the new sub-account.",
+          "undoBody": "What is known about the approval is forgotten. Until a new link is set, no number can be added for this workspace.",
+          "confirm": "Change link",
+          "undo": "Undo link",
+          "old": "Now",
+          "new": "New"
+        },
+        "fields": {
+          "reasonCode": "Reason that the customer reads",
+          "choose": "Choose a reason",
+          "subaccount": "Sub-account id",
+          "application": "Application id (optional)",
+          "declaredOn": "Declared on",
+          "chooseDay": "Choose a day",
+          "reference": "Reference of the declaration"
+        },
+        "cancel": "Cancel",
+        "saved": {
+          "checking": "The request is in checking.",
+          "needs_customer": "The customer now sees the reason.",
+          "rejected": "The request is rejected.",
+          "link": "The link is saved.",
+          "declare": "The declaration is recorded.",
+          "withdraw": "The declaration is withdrawn."
+        },
+        "unchanged": "Nothing was changed: it was already like this.",
+        "errors": {
+          "invalid": "Check what you filled in.",
+          "reason_required": "Give a reason of at least 10 characters.",
+          "rate_limited": "Too many changes. Wait a minute and try again.",
+          "unknown_account": "This workspace does not exist any more.",
+          "unknown_voice_line_request": "This request does not exist any more.",
+          "invalid_voice_line_request": "This step needs a reason that the customer reads.",
+          "voice_line_request_move": "This step is not possible any more, because the request has moved on. Close this window to see its state now.",
+          "invalid_provider_id": "One of the ids does not look like an id of Plivo. Copy it again from Plivo's console. An application needs a sub-account.",
+          "provider_id_in_use": "One of the ids already belongs to another workspace. Check in Plivo's console whose it is.",
+          "unknown_voice_line": "This line does not exist any more, or it was removed.",
+          "invalid_voice_declaration": "Check the day and the reference. The day cannot be in the future.",
+          "voice_declaration_exists": "This line already has a declaration. Withdraw it first if it is wrong.",
+          "unknown_voice_declaration": "There is no declaration to withdraw. Someone may have withdrawn it already.",
+          "try_again": "Someone else changed this at the same moment. Nothing was saved. Try again.",
+          "failed": "It is not sure whether this was saved. Close this window and look at the list before you try again."
         }
       }
     },
