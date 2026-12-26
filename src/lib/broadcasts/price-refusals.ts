@@ -18,6 +18,7 @@
  * not say it for 131061 and 131065, nor whether any also comes later as a status, so both ways are handled (broadcast-core, ingest).
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { personNumberSql } from './several-numbers';
 import { shouldUseMarketingRoute, marketingApiEnabled } from '@/lib/whatsapp/marketing-route';
 import { MAX_PRICE_ROUTE_CODE, PRICE_NO_PHONE_CODE, PRICE_ROUTE_CODE, priceRefusalMessage } from '@/lib/whatsapp/send-refusal-codes';
 import { pickTemplateRow } from '@/lib/whatsapp/template-body';
@@ -65,14 +66,16 @@ export async function priceRefusedBefore(tx: TenantTransaction, accountId: strin
       -- The newest 100 are enough: people are sent to in this order. A miss only means no pause yet.
       -- The key range is worked out here (broadcastIntentKey; ';' follows ':'): under row-level security PostgreSQL searches the
       -- index only for a plain column, and otherwise reads all send intents for every person.
-      SELECT o.id, o.variant_id, o.whatsapp_message_id, o.sent_at, ${key}::text || o.id::text || ':' AS lo, ${key}::text || o.id::text || ';' AS hi FROM broadcast_recipients r
+      SELECT o.id, o.variant_id, o.whatsapp_config_id, o.whatsapp_message_id, o.sent_at, ${key}::text || o.id::text || ':' AS lo, ${key}::text || o.id::text || ';' AS hi FROM broadcast_recipients r
       JOIN broadcast_recipients o ON o.account_id=r.account_id AND o.broadcast_id=r.broadcast_id AND o.variant_id IS NOT DISTINCT FROM r.variant_id
+        -- Each number has its own route (backlog 74), so one that is accepted says nothing about another.
+        AND o.whatsapp_config_id IS NOT DISTINCT FROM r.whatsapp_config_id
         AND o.id<>r.id AND o.status='failed' AND o.error_code=${PRICE_ROUTE_CODE}::int
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${ref.broadcastId}::uuid AND r.id=${ref.recipientId}::uuid
       ORDER BY o.created_at DESC, o.id DESC LIMIT 100
     ), last AS MATERIALIZED (
       -- Accepted and refused later: when it was sent. Refused at once: its last send intent.
-      SELECT o.variant_id, CASE WHEN o.whatsapp_message_id IS NOT NULL THEN o.sent_at ELSE (
+      SELECT o.variant_id, o.whatsapp_config_id, CASE WHEN o.whatsapp_message_id IS NOT NULL THEN o.sent_at ELSE (
         SELECT i.updated_at FROM outbound_intents i WHERE i.account_id=${accountId}::uuid AND i.status='failed'
           AND i.idempotency_key ~>=~ o.lo AND i.idempotency_key ~<~ o.hi
         ORDER BY i.idempotency_key USING ~>~ LIMIT 1) END AS at
@@ -80,7 +83,7 @@ export async function priceRefusedBefore(tx: TenantTransaction, accountId: strin
     )
     SELECT EXISTS(SELECT 1 FROM last WHERE last.at IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM broadcast_recipients d WHERE d.account_id=${accountId}::uuid AND d.broadcast_id=${ref.broadcastId}::uuid
-        AND d.variant_id IS NOT DISTINCT FROM last.variant_id AND d.status = ANY(${reached}::text[]) AND d.sent_at > last.at)
+        AND d.variant_id IS NOT DISTINCT FROM last.variant_id AND d.whatsapp_config_id IS NOT DISTINCT FROM last.whatsapp_config_id AND d.status = ANY(${reached}::text[]) AND d.sent_at > last.at)
       AND NOT EXISTS(SELECT 1 FROM audit_logs a WHERE a.account_id=${accountId}::uuid AND a.created_at > last.at
         AND a.action='campaigns.resumed' AND a.resource_id=${ref.broadcastId})) AS before`;
   return row?.before === true;
@@ -104,7 +107,7 @@ export async function latePriceRefusal(tx: TenantTransaction, accountId: string,
     JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
     LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.id=r.variant_id
     LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
-    LEFT JOIN whatsapp_config w ON w.account_id=b.account_id AND (w.id=b.whatsapp_config_id OR (b.whatsapp_config_id IS NULL AND w.is_default))
+    LEFT JOIN whatsapp_config w ON w.account_id=b.account_id AND (w.id=${personNumberSql} OR (${personNumberSql} IS NULL AND w.is_default))
     WHERE r.account_id=${accountId}::uuid AND r.whatsapp_message_id=${messageId} LIMIT 1`;
   if (!row) return null;
   const templates = await tx.$queryRaw<{ language: string | null; category: string }[]>`

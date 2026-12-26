@@ -97,6 +97,23 @@ export async function broadcastHalted(accountId: string, broadcastId: string, no
   return window !== null && !insideWindow(now, window);
 }
 
+/**
+ * The people of a campaign with a send that is open, unclear or accepted under any of their keys (one per way of writing the phone
+ * number, and per retry): Meta may have the message. A clearly refused one ('failed') is not among them.
+ * Intent keys are `${account}:broadcast:${broadcast}:${recipientRow}:${variant}` (broadcastIntentKey);
+ * the constant prefix uses outbound_intents_key_prefix_idx. A form-session key is not a send.
+ */
+export async function openSendIds(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<string[]> {
+  const prefix = `${accountId}:broadcast:${broadcastId}:`;
+  const open = await tx.$queryRaw<{ recipient_id: string }[]>`
+    SELECT DISTINCT split_part(substr(idempotency_key, ${prefix.length + 1}::int), ':', 1) AS recipient_id
+    FROM outbound_intents
+    WHERE account_id=${accountId}::uuid AND idempotency_key LIKE ${likePrefix(prefix)}
+      AND idempotency_key NOT LIKE '%:form-sessions'
+      AND status IN ('pending','dispatching','unknown','accepted')`;
+  return open.map((row) => row.recipient_id).filter((id) => UUID.test(id));
+}
+
 /** Unsent recipients become 'cancelled'; rows whose send intent is open stay for reconciliation. */
 export interface CancelRemainingResult {
   cancelled: number;
@@ -126,16 +143,7 @@ export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId
       await assertInWorkspace(tx, scope.accountId, broadcastId);
       return null;
     }
-    // Intent keys are `${account}:broadcast:${broadcast}:${recipientRow}:${variant}` (broadcastIntentKey);
-    // the constant prefix uses outbound_intents_key_prefix_idx. A form-session key is not a send.
-    const prefix = `${scope.accountId}:broadcast:${broadcastId}:`;
-    const open = await tx.$queryRaw<{ recipient_id: string }[]>`
-      SELECT DISTINCT split_part(substr(idempotency_key, ${prefix.length + 1}::int), ':', 1) AS recipient_id
-      FROM outbound_intents
-      WHERE account_id=${scope.accountId}::uuid AND idempotency_key LIKE ${likePrefix(prefix)}
-        AND idempotency_key NOT LIKE '%:form-sessions'
-        AND status IN ('pending','dispatching','unknown','accepted')`;
-    const held = JSON.stringify(open.map((row) => row.recipient_id).filter((id) => UUID.test(id)));
+    const held = JSON.stringify(await openSendIds(tx, scope.accountId, broadcastId));
     const cancelled = await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='cancelled', error_message=NULL
       WHERE account_id=${scope.accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held')

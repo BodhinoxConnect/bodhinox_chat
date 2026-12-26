@@ -28925,6 +28925,41 @@
       "tooLong": "Esta campanha precisa de cerca de {days, number} dias com o limite diário do número de {limit, number}; o máximo é de {max, number} dias. Escolha um público menor ou aumente o limite na página Campanhas.",
       "offerTooEarly": "A oferta termina antes do último dia desta campanha. Escolha um fim posterior, um público menor ou um limite diário maior."
     },
+    "numbers": {
+      "several": "Vários números",
+      "title": "Números",
+      "hint": "Cada pessoa recebe a campanha de um número e continua com ele. Só números conectados da mesma conta do WhatsApp do modelo podem dividir uma campanha.",
+      "metaNote": "Usar vários números não aumenta o limite diário da Meta: a Meta conta juntos todos os números de uma conta do WhatsApp. Isso distribui a velocidade e o risco de reclamações.",
+      "mode": {
+        "one": "Um número",
+        "split": "Dividir igualmente entre os números escolhidos",
+        "own": "O número de cada pessoa"
+      },
+      "ownHint": "O número da conversa mais recente dela com você no WhatsApp. As outras recebem de {number}.",
+      "people": "{count, plural, one {# pessoa} other {# pessoas}}",
+      "waiting": "{count, plural, one {# aguardando} other {# aguardando}}",
+      "tooFew": "Escolha pelo menos mais um número.",
+      "mainNotUsable": "O número em \"Enviar de\" não pode dividir uma campanha. Escolha um número conectado do qual você possa enviar.",
+      "cardTitle": "Números desta campanha",
+      "notWorking": "Não está conectado ou a Meta recusa o acesso.",
+      "move": "Enviar para as pessoas restantes de outro número",
+      "dialogTitle": "Enviar para as pessoas restantes de {number} de outro número",
+      "dialogBody": "{count, plural, one {# pessoa ainda não recebeu esta campanha e vai recebê-la do número que você escolher. Quem talvez já tenha recebido a mensagem fica e aparece para revisão.} other {# pessoas ainda não receberam esta campanha e vão recebê-la do número que você escolher. Quem talvez já tenha recebido a mensagem fica e aparece para revisão.}}",
+      "chooseNumber": "Escolha um número",
+      "spamWarning": "A Meta limitou este número porque pessoas bloquearam ou denunciaram as mensagens dele. A mesma mensagem pode fazer o próximo número ser limitado também. Verifique antes o público e o texto.",
+      "confirm": "Mover",
+      "confirmGoOn": "Mover e continuar",
+      "cancel": "Cancelar",
+      "moved": "{count, plural, one {# pessoa movida.} other {# pessoas movidas.}}",
+      "review": "{count, plural, one {# pessoa precisa de revisão.} other {# pessoas precisam de revisão.}}",
+      "refused": {
+        "campaign_busy": "Esta campanha está sendo enviada agora. Pause, espere um minuto e tente de novo.",
+        "whatsapp_number_unavailable": "Este número não pode ser usado. Escolha outro número conectado do qual você possa enviar.",
+        "products_unavailable": "Os produtos desta campanha não estão no catálogo desse número. Escolha outro número.",
+        "conflict": "Ninguém mais aguarda neste número. Recarregue a página.",
+        "other": "Não foi possível mover as pessoas. Tente de novo."
+      }
+    },
     "sendTime": {
       "title": "Hora do dia",
       "hint": "O código do país do número indica o fuso horário da pessoa. Se não indicar, é usado o fuso do seu espaço de trabalho.",

@@ -9,6 +9,8 @@ import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { NumberDailyLimit } from './daily-limit-flag';
 import type { SendTime, SendTimePreview } from './local-time-flag';
+import type { CampaignNumbersView, NumberShare } from './number-choice';
+import type { NumberChoice } from './several-numbers-flag';
 import type { MissingValueMode } from './personalise-flag';
 import type { ReplyRouting } from './reply-routing-flag';
 import type { CampaignProductChoice } from './campaign-products';
@@ -95,10 +97,11 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
  * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
  * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours. `ownLimit`: the
  * number's own daily limit (backlog 79), when it has one. `times`: with `when.sendTime`, how the people's own times fall (backlog 92).
+ * `numbers`: with `when.numbers`, how many people each number gets, and its own limit (backlog 74).
  */
-export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null, when?: { sendTime: SendTime; scheduledAt?: string } | null): Promise<{
+export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null, when?: { sendTime?: SendTime; scheduledAt?: string; numbers?: NumberChoice } | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
-  ownLimit?: { perDay: number; usedToday: number }; times?: SendTimePreview;
+  ownLimit?: { perDay: number; usedToday: number }; times?: SendTimePreview; numbers?: NumberShare[];
 }> {
   const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
   void _text; void _file; void _code;
@@ -112,6 +115,17 @@ export function campaignReach(audience: AudienceConfig, whatsappConfigId?: strin
   return call('/api/broadcasts/reach', {
     method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}), ...(when ?? {}) }),
   }, 'Could not count the audience');
+}
+
+/** A campaign's numbers (backlog 74); null when there is nothing to show (one number and switched off) or it could not be read. */
+export async function fetchCampaignNumbers(id: string): Promise<CampaignNumbersView | null> {
+  const response = await authFetch(`/api/broadcasts/${id}/numbers`, { cache: 'no-store' }).catch(() => null);
+  return response?.ok ? await response.json() as CampaignNumbersView : null;
+}
+
+/** Gives the waiting people of `from` the number `to`; the caller resumes the campaign. */
+export function moveCampaignNumber(id: string, from: string, to: string): Promise<{ moved: number; review: number }> {
+  return call(`/api/broadcasts/${id}/numbers`, { method: 'POST', body: JSON.stringify({ from, to }) }, 'Could not move the people');
 }
 
 /** The campaign list tools (ie-b): check numbers, paste numbers and link tags. */
@@ -150,6 +164,8 @@ export interface CampaignPersonalise {
   replyRouting: boolean;
   /** A time where each person is (backlog 92). */
   localTime: boolean;
+  /** One campaign from several numbers (backlog 74). */
+  multiNumber: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -160,9 +176,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean; multi_number?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true, multiNumber: body.multi_number === true };
   } catch {
     return null;
   }
@@ -239,6 +255,8 @@ export interface CampaignDraftPayload {
   sendWindow?: { start: number; end: number } | null;
   /** A time where each person is, instead of a send window (backlog 92). */
   sendTime?: SendTime | null;
+  /** Several numbers (backlog 74). */
+  numbers?: NumberChoice | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */

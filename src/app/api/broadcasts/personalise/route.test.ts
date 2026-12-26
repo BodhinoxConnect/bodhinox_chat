@@ -53,6 +53,14 @@ describe('GET /api/broadcasts/personalise', () => {
     expect(await (await GET(request())).json()).toMatchObject({ local_time: true });
   });
 
+  it('tells the wizard about several numbers, also when nothing else is on', async () => {
+    switches('', '');
+    vi.stubEnv('CAMPAIGN_MULTI_NUMBER_ENABLED', '1');
+    expect((await GET(request())).status).toBe(404);
+    vi.stubEnv('CAMPAIGN_MULTI_NUMBER_ENABLED', 'true');
+    expect(await (await GET(request())).json()).toMatchObject({ multi_number: true });
+  });
+
   it('needs a session and the agent role', async () => {
     switches('true', 'true');
     h.session.mockResolvedValueOnce({ accountId: randomUUID(), userId: randomUUID(), role: 'viewer' });

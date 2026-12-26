@@ -54,6 +54,7 @@ import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { formatClock } from '@/lib/notifications/quiet-hours';
 import { canGoOnNow, waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
+import { CampaignNumbersCard } from '@/components/broadcasts/campaign-numbers-card';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -125,6 +126,7 @@ export default function BroadcastDetailPage() {
   const canReconcile = useCan('edit-settings');
   // "Send from" only matters when the workspace has more than one number.
   const { numbers } = useWhatsAppNumbers();
+  const tnum = useTranslations('Campaigns.numbers');
   // Set after mount so the server render and the first client render match.
   const [origin, setOrigin] = useState('');
   useEffect(() => setOrigin(window.location.origin), []);
@@ -483,7 +485,7 @@ export default function BroadcastDetailPage() {
                   const n = id ? numbers.find((x) => x.id === id) : undefined;
                   return (
                     <>
-                      <span>{tn('picker.sendFrom')}: {n ? numberLabel(n, tn) : '—'}</span>
+                      <span>{tn('picker.sendFrom')}: {broadcast.number_mode ? tnum('several') : n ? numberLabel(n, tn) : '—'}</span>
                       <span aria-hidden className="max-sm:hidden">·</span>
                     </>
                   );
@@ -589,6 +591,10 @@ export default function BroadcastDetailPage() {
             </Button>
           )}
         </div>
+      )}
+
+      {canSend && broadcast.channel !== 'instagram' && broadcast.kind !== 'api' && (
+        <CampaignNumbersCard campaign={broadcast} stalled={isStalled} onMoved={(goOn) => goOn ? handleResume('pending') : fetchData()} />
       )}
 
       {canSend && !notStarted && !isPaused && !heldForPlan && ((pendingCount > 0 && !waitsUntil) || retryableCount > 0) && (

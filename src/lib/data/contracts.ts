@@ -604,6 +604,8 @@ export function validateWrite(
         'plan_month',
         // Each person's own time (backlog 92): chosen at creation; the worker gives and moves the times.
         'send_time_mode',
+        // Several numbers (backlog 74): chosen at creation; moving people goes through the numbers route.
+        'number_mode',
         'local_start',
         'local_latest',
         'send_after',

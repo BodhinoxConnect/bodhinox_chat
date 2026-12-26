@@ -20,6 +20,7 @@ import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { CAMPAIGN_SEND_EXTRAS_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import type { MessageTemplate } from '@/types';
 import { assertCampaignSample } from './campaign-sample';
+import { numbersInUse } from './several-numbers';
 import { trackedButtonIndex } from './tracking';
 
 export interface AwaitingCampaign {
@@ -141,11 +142,13 @@ export async function releaseAwaitingCampaigns(
       outcome.refused.push(campaign.summary);
       continue;
     }
-    if (campaign.whatsapp_config_id) {
+    // Every number somebody waits on (backlog 74).
+    const numbers = (await numbersInUse(tx, accountId, campaign.id, ['pending', 'held']))?.map((n) => n.id) ?? (campaign.whatsapp_config_id ? [campaign.whatsapp_config_id] : []);
+    if (numbers.length) {
       const connected = await tx.$queryRaw<{ id: string }[]>`
         SELECT id::text AS id FROM whatsapp_config
-        WHERE account_id=${accountId}::uuid AND id=${campaign.whatsapp_config_id}::uuid AND status='connected'`;
-      if (!connected.length) {
+        WHERE account_id=${accountId}::uuid AND id = ANY(${numbers}::uuid[]) AND status='connected'`;
+      if (connected.length < numbers.length) {
         outcome.held.push(campaign.summary);
         outcome.holdReason = 'number';
         continue;

@@ -22,6 +22,8 @@ import { campaignCostCapEnabled } from './cost-cap-flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
 import { campaignReplyRoutingEnabled } from './reply-routing-flag';
 import { campaignLocalTimeEnabled } from './local-time-flag';
+import { numberChoiceSchema } from './number-choice';
+import { campaignMultiNumberEnabled } from './several-numbers-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -49,6 +51,8 @@ export const draftSchema = z.object({
   sendWindow: sendWindowSchema.nullish(),
   /** A time where each person is; checked when the campaign is created. */
   sendTime: sendTimeSchema.nullish(),
+  /** Several numbers; checked when the campaign is created. */
+  numbers: numberChoiceSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
   /** The cost cap; checked when the campaign is created. */
@@ -96,6 +100,7 @@ function stateOf(draft: CampaignDraft) {
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
     ...(draft.sendTime && campaignLocalTimeEnabled() ? { sendTime: draft.sendTime } : {}),
+    ...(draft.numbers && campaignMultiNumberEnabled() ? { numbers: draft.numbers } : {}),
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
     ...(draft.replies && campaignReplyRoutingEnabled() ? { replies: draft.replies } : {}),
@@ -194,6 +199,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.sendTime && campaignLocalTimeEnabled() ? { sendTime: state.sendTime as CampaignDraft['sendTime'] } : {}),
+      ...(state.numbers && campaignMultiNumberEnabled() ? { numbers: state.numbers as CampaignDraft['numbers'] } : {}),
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
       ...(state.replies && campaignReplyRoutingEnabled() ? { replies: state.replies as CampaignDraft['replies'] } : {}),

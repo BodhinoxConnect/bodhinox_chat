@@ -51,7 +51,7 @@ import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
-import { campaignControl, dayWaitUntil, markWaiting } from '@/lib/broadcasts/daily-limit';
+import { campaignControl, dayWaitUntil, markWaiting, numbersOfPass } from '@/lib/broadcasts/daily-limit';
 import { dueRecipients, moveHeld, nextDayTime, nextTime, queueNextTime, queueWaiting, timedCampaign, tryAgainLater } from '@/lib/broadcasts/local-time';
 import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { withJobScope } from './scope';
@@ -394,16 +394,31 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           await prepareFailedRetry(accountId, broadcastId, uuid(job.payload.retryId));
         // The next pass of a "Retry failed" (quiet hours, or links still to check): only the people that pass left.
         let only = scope === 'pending' ? undefined : heldRecipientIds(job.payload);
+        // Backlog 74: a campaign with several numbers; null for every other one. Decided by the people, never by the switch.
+        const several = await numbersOfPass(accountId, broadcastId, scope);
+        // The job comes first, so a crash in between never leaves the campaign waiting without one.
+        const waitForNextDay = async (held: string[]) => {
+          const until = timed ? await nextDayTime(accountId, broadcastId, timed, held) : await dayWaitUntil(accountId, broadcastId);
+          if (!timed || scope === 'failed')
+            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held });
+          if (timed && (await nextTime(accountId, broadcastId)) !== null) await queueWaiting(accountId, broadcastId, job.payload, job.id, until);
+          await markWaiting(accountId, broadcastId, until);
+        };
+        // Every number people still wait on is full for today. One of them alone only holds its own people (the plan leaves them out).
+        if (scope === 'pending' && several?.all.length && several.full.length === several.all.length) {
+          if (await claimBroadcastStart(accountId, broadcastId)) await waitForNextDay([]);
+          return;
+        }
         if (timed && scope === 'pending') {
-          only = await dueRecipients(accountId, broadcastId, timed, { deadline: deadline!, assertLease });
+          only = await dueRecipients(accountId, broadcastId, timed, { deadline: deadline!, assertLease, full: several?.full });
           if (!only.length) {
             if ((await nextTime(accountId, broadcastId)) === null) await finalizeBroadcastStatus(db, broadcastId);
             // Started, though nobody's time has come: it shows as sending and waits. Not when it was paused or cancelled.
-            else if (await claimBroadcastStart(accountId, broadcastId)) await queueNextTime(accountId, broadcastId, job.payload, job.id);
+            else if (await claimBroadcastStart(accountId, broadcastId)) await queueNextTime(accountId, broadcastId, job.payload, job.id, undefined, several?.full);
             return;
           }
         }
-        let { plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope, only);
+        let { plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope, only, several);
         // v3.1-a: a picture or file per person. Every link is checked before the first message goes out; people whose link
         // cannot be used are failed with the reason, and the rest is planned again without them.
         if (scope === 'pending' && plan.personMediaKind) {
@@ -419,7 +434,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             });
             return;
           }
-          if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope, only));
+          if (phase.worked) ({ plan, remaining } = await planBroadcastResume(db, accountId, broadcastId, scope, only, several));
         }
         if (timed && scope === 'pending') {
           const place = new Map(only!.map((id, i) => [id, i]));
@@ -443,7 +458,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         const kinds = (plan.versions ? [...plan.versions.values()] : [plan]).map((content) => content.templateRow?.template_kind);
         if (chosen || kinds.some(isProductTemplateKind)) {
           const { products, problem } = await withTenant({ accountId, role: 'owner' },
-            (tx) => campaignProductsNow(tx, accountId, { kinds, products: chosen, whatsappConfigId: plan.whatsappConfigId }), getWorkerPrisma());
+            (tx) => campaignProductsNow(tx, accountId, { kinds, products: chosen, whatsappConfigIds: plan.several ?? [plan.whatsappConfigId] }), getWorkerPrisma());
           if (problem) {
             await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId,
               { broadcastId, reason: 'products_unavailable', productsMissing: problem === 'products_missing' }), getWorkerPrisma());
@@ -459,9 +474,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           : undefined;
         // Backlog 79: the check before each send and the number's own daily limit; null (switch off, no limit, no own times) changes nothing.
         const control = plan.whatsappConfigId ? await campaignControl({ accountId, broadcastId, whatsappConfigId: plan.whatsappConfigId,
-          retrying: scope === 'pending' ? 0 : plan.planned.length, timed }) : null;
-        // Without the check nobody's own hours would hold.
-        if (timed && !control) throw new Error('Campaign check missing');
+          retrying: scope === 'pending' ? 0 : plan.planned.length, timed, several: plan.several }) : null;
+        // Without the check nobody's own hours would hold, and a person could be sent to from a number they were moved away from.
+        if ((timed || several) && !control) throw new Error('Campaign check missing');
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -478,7 +493,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // "Retry failed" opens the links itself: for as long as a pass of pending people may take, then in a next pass.
           linkDeadline: Date.now() + BROADCAST_PASS_BUDGET_MS,
           // One shared rate per sending number, whichever campaign, automation or worker sends.
-          pace: () => paceBulkSend(accountId, plan.phoneNumberId),
+          pace: (phoneNumberId) => paceBulkSend(accountId, phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
         });
@@ -489,7 +504,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         if (result.halted) {
           const reason = result.halted;
           await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
-            broadcastId, reason,
+            broadcastId, reason, whatsappConfigId: result.haltedNumber,
             // An A/B campaign is halted by one version's template.
             templateName: result.haltedTemplate?.name ?? plan.templateName,
             templateLanguage: result.haltedTemplate?.language ?? plan.templateLanguage,
@@ -505,15 +520,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           await requeueForSendWindow(accountId, broadcastId, rest, job.id);
           return;
         }
-        // Backlog 79: the campaign goes on tomorrow. The job comes first, so a crash in between never leaves it waiting without one.
-        if (result.dayFull) {
-          const until = timed ? await nextDayTime(accountId, broadcastId, timed, result.dayFull) : await dayWaitUntil(accountId, broadcastId);
-          if (!timed || scope === 'failed')
-            await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held: result.dayFull });
-          if (timed && (await nextTime(accountId, broadcastId)) !== null) await queueWaiting(accountId, broadcastId, job.payload, job.id, until);
-          await markWaiting(accountId, broadcastId, until);
-          return;
-        }
+        // Backlog 79: the campaign goes on tomorrow.
+        if (result.dayFull && !several) return await waitForNextDay(result.dayFull);
+        // Backlog 74: only the full numbers' people wait. The failed ones of this retry have their own job tomorrow; the pending
+        // ones are left out by the next pass, which goes on with the others or waits when nobody else is left.
+        if (result.dayFull && scope !== 'pending') await waitForNextDay(result.dayFull);
         if (result.throttled) {
           const next = result.sent > 0 ? 1 : throttles + 1;
           // Still throttled after about an hour with no progress: stop and leave the rest
@@ -544,7 +555,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         }
         // Out of time with recipients left in this plan, or more beyond the per-pass cap.
         // When everyone it reached is held for quiet hours, another pass now would only find the same people.
-        const pendingNext = !timed && (result.timedOut || remaining > 0 || pendingAfter) && (!result.guardHeldUntil || result.progressed);
+        // With people of a full number left, the next pass goes on with the others or waits for the next day (backlog 74).
+        const pendingNext = !timed && (result.timedOut || remaining > 0 || pendingAfter || (scope === 'pending' && (result.dayFull || several?.full.length))) && (!result.guardHeldUntil || result.progressed);
         // "Retry failed" with links still to check: those people only, so nobody just refused is tried again. The pass of
         // pending people waits for the last links pass, or it would settle the campaign before those people were sent to.
         if (result.linksLeft?.length) {
@@ -567,7 +579,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             until: result.guardHeldUntil, held: result.guardHeld ?? [] });
         }
         // Every pass of such a campaign ends with a job for whoever is next, or nobody waits any more.
-        if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id);
+        if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, undefined, several?.full);
       } catch (error) {
         if (
           error instanceof BroadcastError &&

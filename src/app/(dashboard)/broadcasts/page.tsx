@@ -117,7 +117,9 @@ export default function BroadcastsPage() {
   // "Send from" only matters when the workspace has more than one number.
   const { numbers } = useWhatsAppNumbers();
   const showSendFrom = numbers.length > 1;
+  const tnum = useTranslations('Campaigns.numbers');
   const sendFromOf = (b: Broadcast): string => {
+    if (b.number_mode) return tnum('several');
     const id = (b as Broadcast & { whatsapp_config_id?: string | null }).whatsapp_config_id;
     const n = id ? numbers.find((x) => x.id === id) : undefined;
     return n ? numberLabel(n, tn) : '—';

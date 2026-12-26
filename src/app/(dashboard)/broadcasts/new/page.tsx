@@ -20,6 +20,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
 import { sentMappings, type AbHoldoutChoice, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { SendTime } from '@/lib/broadcasts/local-time-flag';
+import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
@@ -136,6 +137,8 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // A time where each person is, instead of the quiet hours above (backlog 92). A reopened draft has it only while the switch is on.
   const [sendTime, setSendTime] = useState<SendTime | null>(null);
+  // Several numbers (backlog 74); step 4 says which of them are usable. A reopened draft has them only while the switch is on.
+  const [severalNumbers, setSeveralNumbers] = useState<NumberChoice | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
   // Who gets the replies, and whether chats stay down until then (backlog 71). A reopened draft has them only while the switch is on.
@@ -270,6 +273,7 @@ function NewBroadcastWizard() {
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
       setSendTime(draft.sendTime ?? null);
+      setSeveralNumbers(draft.numbers ?? null);
       setFailedTag(draft.failedTag ?? null);
       setCostCap(draft.costCap ?? null);
       setReplies(repliesChoice(draft.replies));
@@ -380,7 +384,7 @@ function NewBroadcastWizard() {
     return tc(`wizard.audience.${key}`);
   }, [audience.type, tc]);
 
-  async function handleSend(scheduledAt?: string, options?: { whatsappConfigId: string | null }) {
+  async function handleSend(scheduledAt?: string, options?: { whatsappConfigId: string | null; numbers?: NumberChoice }) {
     if (!template || (abTest && !templateB)) return;
     // Only the CSV columns a variable uses travel to the server, so unused columns cannot block the campaign.
     const used = new Set([...Object.values(variables), ...(abTest ? Object.values(variablesB) : [])].flatMap((v) => (v.type === 'csv_column' ? [v.value] : [])));
@@ -423,6 +427,7 @@ function NewBroadcastWizard() {
         ...(trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
+        ...(options?.numbers ? { numbers: options.numbers } : {}),
         clientRequestId,
         ...(chosenSendTime ? { sendTime: chosenSendTime } : { sendWindow }),
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
@@ -485,6 +490,7 @@ function NewBroadcastWizard() {
         whatsappConfigId: fromNumberId,
         sendWindow,
         ...(sendTime ? { sendTime } : {}),
+        ...(severalNumbers && (severalNumbers.mode === 'own' || severalNumbers.ids.length > 1) ? { numbers: severalNumbers } : {}),
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(chosenReplies ? { replies: chosenReplies } : {}),
@@ -733,6 +739,7 @@ function NewBroadcastWizard() {
               sendWindow={sendWindow}
               onSendWindowChange={setSendWindow}
               sendTime={personalise?.localTime || sendTime ? { value: sendTime, onChange: setSendTime } : undefined}
+              several={personalise?.multiNumber || severalNumbers ? { value: severalNumbers, onChange: setSeveralNumbers } : undefined}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
               replies={personalise?.replyRouting || replies || quietUntilReply

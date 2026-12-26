@@ -16,6 +16,7 @@ import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
 import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
+import { numbersInUse } from '@/lib/broadcasts/several-numbers'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -58,7 +59,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // campaign stays held, never moved to another number. Instagram campaigns
     // check their account per recipient when they send.
     if (!instagram) try {
-      await loadSenderConfig(db, accountId, (data.whatsapp_config_id as string | null | undefined) ?? null)
+      // With several numbers: every one the people of this request have (backlog 74).
+      const numbers = await withTenant({ accountId, userId, role }, (tx) => numbersInUse(tx, accountId, id, scopeStatuses(scope)))
+      for (const number of numbers?.map((n) => n.id) ?? [(data.whatsapp_config_id as string | null | undefined) ?? null])
+        await loadSenderConfig(db, accountId, number)
     } catch (numberError) {
       const mapped = broadcastNumberError(numberError)
       if (mapped instanceof BroadcastError) return NextResponse.json({ error: mapped.message, code: mapped.code }, { status: mapped.status })

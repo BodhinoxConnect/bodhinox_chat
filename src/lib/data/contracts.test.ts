@@ -44,7 +44,7 @@ describe('fixed CRM resource authorization', () => {
     const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
     expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
     for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }, { waiting_until: null }, { waiting_reason: null }, { plan_month: null },
-      { send_time_mode: null }, { local_start: 0 }, { local_latest: 1439 }])
+      { send_time_mode: null }, { local_start: 0 }, { local_latest: 1439 }, { number_mode: null }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
   });
   it('shows a campaign\'s time of day, never when one person\'s time comes (backlog 92)', () => {

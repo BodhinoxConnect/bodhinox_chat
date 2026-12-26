@@ -43,6 +43,7 @@
 
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { PERSON_NUMBER } from '@/lib/broadcasts/several-numbers';
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
 import { replyOpenTimesEnabled } from './reply-time-config';
@@ -193,7 +194,7 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
         c.reopened_count, c.reopened_at, c.inbound_created_meta_id IS NOT NULL AS inbound, c.inbound_created_meta_id, c.whatsapp_config_id, c.channel
       FROM conversations c WHERE c.account_id=${accountId}::uuid ${scopeFilter}
     ), campaign_sends AS MATERIALIZED (
-      SELECT r.contact_id, r.sent_at, ${numberOf('b.whatsapp_config_id')} AS number_id
+      SELECT r.contact_id, r.sent_at, ${numberOf(PERSON_NUMBER)} AS number_id
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} - ${REPLY_WINDOW} AND r.sent_at < ${to(range)}
         AND r.contact_id IS NOT NULL
@@ -356,7 +357,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
         r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
-            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM b.number_id
+            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM COALESCE(r.whatsapp_config_id, b.number_id)
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
@@ -541,7 +542,7 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
         r.contact_id IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages i ON i.account_id=c.account_id AND i.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND i.sender_type='customer'
-            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf('b.whatsapp_config_id')}
+            AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf(PERSON_NUMBER)}
             AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
