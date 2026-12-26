@@ -312,6 +312,11 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     expect(await check(b2.id, t, 6)).toBe('not_done');
     expect(await cancel(a2.id, t)).toBe('requested');
 
+    // A refused request cancelled nothing, so it keeps nobody.
+    const [, a6, b6] = await row(), y = shopify();
+    await expect(cancel(b6.id, shopify({}, undefined, 'down'))).rejects.toMatchObject({ code: 'shopify_unreachable' });
+    expect(await cancel(a6.id, y)).toBe('requested');
+
     // B is really cancelled, and its webhook came: A was kept for it and stays, for good. Z and A may not both lose their pair.
     const [z4, a4, b4] = await row(), w = shopify();
     expect(await cancel(b4.id, w)).toBe('requested');
@@ -329,6 +334,13 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
     await q("INSERT INTO order_events(account_id,order_id,kind,actor) VALUES($1,$2,'shopify_cancel_unclear','system')", [A, b5.id]);
     await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
+    // Asked again and refused: that says nothing about the first request, which may have cancelled B.
+    await expect(cancel(b5.id, shopify({ [b5.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } }))).rejects.toMatchObject({ code: 'already_cancelled' });
+    await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
+    await expect(cancel(b5.id, shopify({}, undefined, 'down'))).rejects.toMatchObject({ code: 'shopify_unreachable' });
+    await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
+    expect(x.cancels.length).toBe(1);
+    // Shopify itself says that B was not cancelled.
     await q("INSERT INTO order_events(account_id,order_id,kind,actor) VALUES($1,$2,'shopify_cancel_not_done','system')", [A, b5.id]);
     expect(await cancel(a5.id, x)).toBe('requested');
 

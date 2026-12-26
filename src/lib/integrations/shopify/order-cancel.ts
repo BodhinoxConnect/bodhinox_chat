@@ -87,23 +87,28 @@ async function openRequest(tx: TenantTransaction, accountId: string, orderId: st
 
 /**
  * Whether a later order was cancelled, or is being cancelled, because this one stays: each request saved that order's id. `kept` also when
- * the outcome is not known. Only a request that surely cancelled nothing (refused, not done) frees this order.
+ * the outcome is not known. A refusal closes only its own request: an older one may have cancelled the order without telling us. "Not done"
+ * is read from Shopify, so it closes all before it.
  */
 async function staysForAnother(tx: TenantTransaction, accountId: string, orderId: string): Promise<'open' | 'kept' | null> {
-  const later = await tx.$queryRaw<{ id: string; request_id: string }[]>`
-    SELECT l.id::text AS id, r.id::text AS request_id FROM orders o JOIN orders l ON l.account_id=o.account_id AND l.contact_id=o.contact_id AND l.source=o.source
-      AND l.external_store_id=o.external_store_id AND l.id<>o.id
-      AND l.created_at BETWEEN o.created_at AND o.created_at + make_interval(hours => ${DUPLICATE_WINDOW_HOURS}::int)
-    CROSS JOIN LATERAL (SELECT kind FROM order_events WHERE account_id=l.account_id AND order_id=l.id AND kind LIKE 'shopify\\_cancel\\_%'
-      ORDER BY created_at DESC, id DESC LIMIT 1) latest
-    CROSS JOIN LATERAL (SELECT id FROM order_events WHERE account_id=l.account_id AND order_id=l.id AND kind='shopify_cancel_requested'
-      ORDER BY created_at DESC, id DESC LIMIT 1) r
-    WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND latest.kind NOT IN ('shopify_cancel_refused','shopify_cancel_not_done')`;
-  if (!later.length) return null;
+  const requests = await tx.$queryRaw<{ order_id: string; id: string; created_at: Date }[]>`
+    SELECT order_id::text AS order_id, id::text AS id, created_at FROM (
+      SELECT ev.order_id, ev.id, ev.kind, ev.created_at, lead(ev.kind) OVER w AS next,
+        max(ev.created_at) FILTER (WHERE ev.kind='shopify_cancel_not_done') OVER (PARTITION BY ev.order_id) AS not_done_at
+      FROM orders o JOIN orders l ON l.account_id=o.account_id AND l.contact_id=o.contact_id AND l.source=o.source
+        AND l.external_store_id=o.external_store_id AND l.id<>o.id
+        AND l.created_at BETWEEN o.created_at AND o.created_at + make_interval(hours => ${DUPLICATE_WINDOW_HOURS}::int)
+      JOIN order_events ev ON ev.account_id=l.account_id AND ev.order_id=l.id AND ev.kind LIKE 'shopify\\_cancel\\_%'
+      WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid
+      WINDOW w AS (PARTITION BY ev.order_id ORDER BY ev.created_at, ev.id)) e
+    WHERE kind='shopify_cancel_requested' AND next IS DISTINCT FROM 'shopify_cancel_refused' AND (not_done_at IS NULL OR created_at > not_done_at)`;
+  if (!requests.length) return null;
+  // The audit row is written with its request; an hour is far more than a request waits for the lock.
+  const since = new Date(Math.min(...requests.map((r) => r.created_at.getTime())) - 3_600_000);
   const kept = await tx.$queryRaw<{ id: string }[]>`
-    SELECT resource_id AS id FROM audit_logs WHERE account_id=${accountId}::uuid AND created_at >= (SELECT created_at FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid)
-      AND action='order.shopify_cancel_requested' AND resource_id = ANY(${later.map((l) => l.id)}::text[])
-      AND metadata->>'request_id' = ANY(${later.map((l) => l.request_id)}::text[]) AND metadata->>'kept_order_id'=${orderId}`;
+    SELECT resource_id AS id FROM audit_logs WHERE account_id=${accountId}::uuid AND created_at >= ${since}
+      AND action='order.shopify_cancel_requested' AND resource_id = ANY(${requests.map((r) => r.order_id)}::text[])
+      AND metadata->>'request_id' = ANY(${requests.map((r) => r.id)}::text[]) AND metadata->>'kept_order_id'=${orderId}`;
   if (!kept.length) return null;
   return [...(await cancelsOf(tx, accountId, kept.map((k) => k.id))).values()].some((c) => c.state === 'open') ? 'open' : 'kept';
 }
