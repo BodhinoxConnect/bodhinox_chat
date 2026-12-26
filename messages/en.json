@@ -26897,7 +26897,8 @@
       "tabs": {
         "label": "Show",
         "calls": "Calls",
-        "lines": "Lines"
+        "lines": "Lines",
+        "complaints": "Complaints"
       },
       "numberPrice": {
         "title": "Rent of a phone number",
@@ -27135,6 +27136,119 @@
           "failed": "It is not sure whether this was saved. Close this window and look at the list before you try again."
         },
         "rejectApproved": "This request was approved, so a number may already be rented for it at Plivo. Look there first: a rented number costs money until it is given back."
+      },
+      "complaints": {
+        "intro": "Complaints about AI phone calls, from every workspace. The oldest open complaint comes first. Phone numbers are never shown here.",
+        "title": "Complaints",
+        "loadFailed": "Could not load the complaints.",
+        "empty": "No complaints yet.",
+        "switchedOff": "Phone lines of other workspaces are switched off on this server. You can still record and close complaints here.",
+        "open": "Open",
+        "closed": "Closed",
+        "byStaff": "Recorded by us",
+        "byWorkspace": "Recorded by the workspace",
+        "hasCall": "with the call",
+        "age": "{count, plural, =0 {Less than a day old} one {# day old} other {# days old}}",
+        "shown": "Showing {from}-{to} of {total}",
+        "pages": {
+          "nav": "Pages of complaints",
+          "previous": "Previous page",
+          "next": "Next page",
+          "page": "Page {page}"
+        },
+        "columns": {
+          "workspace": "Workspace",
+          "kind": "Complaint",
+          "source": "From",
+          "received": "Received",
+          "state": "State"
+        },
+        "kinds": {
+          "unwanted_call": "Unwanted call",
+          "ai_not_said": "The call did not say it was an AI",
+          "wrong_information": "Wrong information",
+          "privacy": "Privacy",
+          "other": "Something else"
+        },
+        "sources": {
+          "caller": "The person on the call",
+          "operator": "Phone company",
+          "authority": "Authority",
+          "other": "Someone else"
+        },
+        "results": {
+          "solved": "Solved",
+          "not_ours": "Not about our calls",
+          "not_true": "Not true"
+        },
+        "actions": {
+          "record": "Record a complaint",
+          "allow_number": "Take a number off the list",
+          "close": "Close"
+        },
+        "dialogs": {
+          "record": {
+            "title": "Record a complaint",
+            "help": "For a complaint that reached us about an AI call of a workspace.",
+            "confirm": "Record complaint"
+          },
+          "allow_number": {
+            "title": "Take a number off the do-not-call list",
+            "help": "The AI agent of this workspace may then call this number again.",
+            "confirm": "Take number off"
+          },
+          "close": {
+            "title": "Close this complaint",
+            "help": "A closed complaint cannot be opened again, and its result cannot be changed.",
+            "confirm": "Close complaint"
+          }
+        },
+        "askedInWriting": "Only do this when the person has asked for it in writing. A request from the workspace is not enough. Check that the person has not asked again since then to be left alone.",
+        "workspace": {
+          "label": "Workspace",
+          "hint": "Name, link name, owner email or workspace id. Search, then choose the workspace.",
+          "search": "Search",
+          "searching": "Searching...",
+          "choose": "Choose the workspace",
+          "none": "No workspace found.",
+          "found": "{count, plural, one {# workspace found. Choose it below.} other {# workspaces found. Choose one below.}}",
+          "more": "The first {count} workspaces are shown. Type more to find another one.",
+          "failed": "Could not search for workspaces. Try again."
+        },
+        "fields": {
+          "kind": "What the complaint is about",
+          "source": "Who complained",
+          "result": "Result",
+          "choose": "Choose",
+          "phone": "Phone number",
+          "phoneOptional": "Phone number (optional)",
+          "phoneHint": "Type the country code first, with + and without (0).",
+          "phoneListed": "The number goes on the do-not-call list of this workspace, and only we can take it off. Leave this empty when the complaint names no number.",
+          "reasonHint": "No phone number, also not in part."
+        },
+        "cancel": "Cancel",
+        "saved": {
+          "record": "The complaint is recorded. No number was given, so nothing was added to the do-not-call list.",
+          "recordWithNumber": "The complaint is recorded, and the number is on the do-not-call list of the workspace.",
+          "allow_number": "The number is off the do-not-call list of the workspace.",
+          "allow_numberUnchanged": "Nothing was changed: this number was not on the do-not-call list of this workspace. Check the number and the workspace.",
+          "close": "The complaint is closed.",
+          "closeUnchanged": "Nothing was changed: this complaint was already closed with this result."
+        },
+        "errors": {
+          "invalid": "Check what you filled in.",
+          "reason_required": "Give a reason of 10 to 500 characters.",
+          "reason_has_number": "The reason contains the phone number. Take it out: the reason stays in the audit trail.",
+          "invalid_phone": "This is not a complete phone number. Type the country code first, with + and without (0), and check the digits.",
+          "unknown_account": "This workspace does not exist any more.",
+          "unknown_voice_complaint": "This complaint does not exist any more.",
+          "voice_complaint_closed": "Someone else already closed this complaint with another result. Close this window to see it.",
+          "try_again": "Someone else changed this at the same moment. Nothing was saved. Try again.",
+          "rate_limited": "Too many changes. Nothing was saved. Wait a minute and try again.",
+          "mfa_step_up_required": "Nothing was saved, because you did not confirm your sign-in. Try again and confirm it.",
+          "failed": "It is not sure whether this was saved. Close this window and look at the list before you try again: sending it twice records two complaints.",
+          "failedSafe": "It is not sure whether this was saved. You can safely try again."
+        }
       }
     },
     "shopDomains": {
