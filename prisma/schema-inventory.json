@@ -21052,6 +21052,14 @@
         "default": null,
         "reference": null,
         "definition": "customer_name text"
+      },
+      {
+        "name": "favourite_flows",
+        "type": "uuid[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "favourite_flows uuid[] NOT NULL DEFAULT '{}'"
       }
     ],
     "push_subscriptions": [
@@ -26290,6 +26298,52 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "automation_settings": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid PRIMARY KEY DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "keyword_replies_off",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "keyword_replies_off boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "keyword_replies_changed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "keyword_replies_changed_at timestamptz"
+      },
+      {
+        "name": "keyword_replies_changed_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "keyword_replies_changed_by uuid"
+      },
+      {
+        "name": "flow_order",
+        "type": "uuid[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "flow_order uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(flow_order) <= 500)"
       }
     ]
   }

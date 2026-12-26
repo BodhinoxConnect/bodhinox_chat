@@ -61,6 +61,8 @@ export const EXPORT_DOMAINS = [
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
   { file: 'deals', table: 'deals', key: ['id'] },
   { file: 'flows', table: 'flows', key: ['id'] },
+  // One row (A06): the switch for keyword replies and the order of the flows; absent for a workspace that never set either.
+  { file: 'automation_settings', table: 'automation_settings', key: ['account_id'], skipWhenEmpty: true },
   { file: 'flow_versions', table: 'flow_versions', key: ['id'] },
   { file: 'automations', table: 'automations', key: ['id'] },
   { file: 'automation_steps', table: 'automation_steps', key: ['id'] },
