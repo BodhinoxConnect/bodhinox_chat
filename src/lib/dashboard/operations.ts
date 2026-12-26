@@ -5,6 +5,7 @@ import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { firstRepliesSql } from '@/lib/analytics/first-reply';
+import { memberFiguresVisible } from '@/lib/analytics/member-figures';
 
 /**
  * SQL aggregates keep large tenants off browser row caps and scope every join.
@@ -59,7 +60,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
           (SELECT percentile_cont(0.5) WITHIN GROUP(ORDER BY f.secs/60)
             FROM first_replies f WHERE f.replier_type='agent' AND f.replier_id=p.user_id) AS "medianMinutes"
         FROM account_memberships membership JOIN profiles p ON p.user_id=membership.user_id
-        WHERE membership.account_id=${context.accountId}::uuid
+        WHERE membership.account_id=${context.accountId}::uuid AND ${memberFiguresVisible('membership.user_id')}
       ), pipeline AS (
         -- Won and lost count by when the deal closed (closed_at, set by the deals trigger), not its last edit.
         SELECT p.id,p.name,count(d.id) FILTER(WHERE d.status='open') AS open,

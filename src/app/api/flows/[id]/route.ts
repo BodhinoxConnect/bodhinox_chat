@@ -162,7 +162,8 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const guard = await requireOwnership(id);
+  const guard = await requireOwnership(id).catch(toErrorResponse);
+  if (guard instanceof Response) return guard;
   if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status });
   const { db } = guard;
 

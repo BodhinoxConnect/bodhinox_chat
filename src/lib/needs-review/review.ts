@@ -50,6 +50,8 @@ import { queueConfirmedLeadFollowupTx } from '@/lib/meta-ads/lead-followup-queue
 import { queueConfirmedCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueConfirmedLinkReminderTx } from '@/lib/payments/link-reminder-queue';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { maskPhonesInText } from '@/lib/inbox/masking';
+import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
@@ -255,6 +257,8 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
       WITH x AS (${reviewRows(ctx.accountId, kind)})
       SELECT x.*, ${OWNING_JOB(ctx.accountId)} IS NOT NULL AS queueable, count(*) OVER ()::int AS total
       FROM x ORDER BY x.created_at DESC, x.id DESC LIMIT ${pageSize} OFFSET ${page * pageSize}`);
+    // A name can be the customer's number: an admin by custom role may have to see numbers masked (v3.2-a).
+    const mask = await loadPhoneMask(tx, ctx);
     let total = rows[0]?.total ?? 0;
     // A page past the end has no row to carry the total.
     if (!rows.length && page > 0) {
@@ -267,7 +271,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         id: row.id,
         kind: row.kind,
         reason: row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
-        contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
+        contact: row.contact_id ? { id: row.contact_id, name: mask && row.contact_name ? maskPhonesInText(row.contact_name) : row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.

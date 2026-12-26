@@ -117,7 +117,8 @@ describe('Stage 5A migration inventory', () => {
   it('keeps the SQL values in step with the shared types', () => {
     const assignment = sql('20261118000600_inbox_assignment');
     expect(inList(assignment, 'auto_assign_mode')).toEqual([...AUTO_ASSIGN_MODES]);
-    expect(inList(assignment, 'agent_visibility')).toEqual([...AGENT_VISIBILITY_MODES]);
+    // Widened by v3.2-b.
+    expect(inList(sql('20270412200100_agent_visibility_assigned'), 'agent_visibility')).toEqual([...AGENT_VISIBILITY_MODES]);
     expect(assignment).toMatch(/auto_assign_mode text NOT NULL DEFAULT 'rules'/);
     expect(assignment).toMatch(/agent_visibility text NOT NULL DEFAULT 'all'/);
     expect(sql('20261118000300_conversation_pause_until'))

@@ -38,6 +38,7 @@ import {
 } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -122,7 +123,8 @@ export default function BroadcastDetailPage() {
     const coded = failure.code === null ? text : `${text} (${failure.code})`;
     return full && failure.metaText ? `${coded}: ${failure.metaText}` : coded;
   };
-  const canSend = useCan('send-messages');
+  const canOpenOrders = useCan('send-messages');
+  const canSend = useFeature('campaigns.send') && canOpenOrders;
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
   const canReconcile = useCan('edit-settings');
@@ -520,7 +522,7 @@ export default function BroadcastDetailPage() {
         />
       </div>
       {actions.dialogs}
-      {actions.organise && canSend && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
+      {actions.organise && canOpenOrders && <CampaignOrdersDialog campaign={broadcast} open={ordersOpen} onOpenChange={setOrdersOpen} />}
 
       {/* The report on the left; the message, in its phone, stays in view on the right (below the figures on a phone). */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_280px] lg:grid-rows-[auto_1fr] xl:gap-x-10">
@@ -715,7 +717,7 @@ export default function BroadcastDetailPage() {
               {t('sales.title')}
             </span>
             <span className="flex items-baseline gap-4 tabular-nums">
-              {actions.organise && canSend && sales.orders > 0 ? (
+              {actions.organise && canOpenOrders && sales.orders > 0 ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"

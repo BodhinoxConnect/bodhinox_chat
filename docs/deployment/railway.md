@@ -2716,6 +2716,24 @@ Clear messages and Delete chat (A01 225): ten additive migrations. One new varia
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
 
+### Team leads and billing admin (v3.2-b), off by default
+
+- **Migrations (additive, three):** `20270412200000_team_leads` (column `team_members.is_lead`, default false), `20270412200100_agent_visibility_assigned` (the check on `workspace_inbox_settings.agent_visibility` also takes `assigned`, added `NOT VALID`) and `20270412200200_agent_visibility_assigned_validate`. Short locks only. Run them before the new code: it reads `is_lead` in every chat list.
+- **One new switch:** `TEAM_LEADS_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. The billing admin comes with `CUSTOM_ROLES_ENABLED`.
+- **Turning it off** (unset it on web, then on the worker): no lead can be named and `assigned` cannot be chosen; taking a lead mark away still works. It never opens chats: a workspace that saved `assigned` keeps it until an admin chooses another value.
+- **Rolling back the code:** the older code does not know `assigned` and would show every chat to every agent of those workspaces. In this order:
+  1. Turn `TEAM_LEADS_ENABLED` off on web and worker and wait until both deploys are live, so nobody can choose `assigned` again.
+  2. As the migration owner (`psql "$MIGRATION_DATABASE_URL"`; the app and worker roles find no rows here, because of row-level security), move those workspaces to the stricter of the two older values. Keep the list of ids to tell their admins:
+
+     ```sql
+     UPDATE workspace_inbox_settings SET agent_visibility = 'assigned_or_team' WHERE agent_visibility = 'assigned' RETURNING account_id;
+     ```
+  3. As the same owner, check that none is left. Do not go on unless this answers 0:
+
+     ```sql
+     SELECT count(*) FROM workspace_inbox_settings WHERE agent_visibility = 'assigned';
+     ```
+  4. Roll the code back (redeploy the previous image). Leave the migrations in place.
 
 New flow steps and limits (A05, pull request 1), off by default:
 

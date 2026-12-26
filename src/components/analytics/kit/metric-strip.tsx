@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useAreaAccess } from '@/hooks/use-area';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -65,6 +66,7 @@ export function MetricStrip({ items, loading, refreshing, selected, onSelect, la
   bare?: boolean;
   className?: string;
 }) {
+  const { isOpen } = useAreaAccess();
   const ref = useRef<HTMLDivElement>(null);
   const onKey = (event: KeyboardEvent, index: number) => {
     const rtl = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
@@ -104,7 +106,7 @@ export function MetricStrip({ items, loading, refreshing, selected, onSelect, la
               <span aria-hidden className={cn('absolute inset-x-4 bottom-0 h-[3px] rounded-t-full bg-primary transition-opacity duration-(--motion-base)', !on && 'opacity-0')} />
             </button>
           );
-          return m.href
+          return m.href && isOpen(m.href)
             ? <Link key={m.key} href={m.href} className={cn(cls, press)}>{body}</Link>
             : <div key={m.key} className={cls}>{body}</div>;
         })}

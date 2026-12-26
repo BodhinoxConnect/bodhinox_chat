@@ -40,6 +40,20 @@ beforeEach(() => {
 });
 
 describe('teams routes', () => {
+  it('names the leads feature, and saves leads only while it is on', async () => {
+    vi.stubEnv('TEAM_LEADS_ENABLED', '');
+    expect((await (await GET()).json()).team_leads_available).toBe(false);
+    expect((await PUT(req('PUT', { lead_ids: [USER] }), params)).status).toBe(400);
+    vi.stubEnv('TEAM_LEADS_ENABLED', 'true');
+    expect((await (await GET()).json()).team_leads_available).toBe(true);
+    expect((await PUT(req('PUT', { lead_ids: [USER] }), params)).status).toBe(200);
+    expect(h.update).toHaveBeenCalledWith(tenant, TEAM, { lead_ids: [USER] });
+    h.update.mockRejectedValueOnce(new TeamError('invalid_leads'));
+    const refused = await PUT(req('PUT', { lead_ids: [USER] }), params);
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'invalid_leads']);
+    vi.unstubAllEnvs();
+  });
+
   it.each(['agent', 'viewer'])('let a %s list teams (for the inbox filter) but change nothing', async (role) => {
     h.role = role;
     const list = await GET();

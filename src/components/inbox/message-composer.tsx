@@ -1,6 +1,7 @@
 "use client";
 import { authFetch } from "@/lib/auth/client";
 import { useAuth } from "@/hooks/use-auth";
+import { useFeature } from "@/hooks/use-feature";
 
 import { AiSparkles } from '@/components/ui/ai-sparkles';
 import {
@@ -479,6 +480,8 @@ export function MessageComposer({
   // For solo users this is always true — single-owner accounts pass
   // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
+  const mayAssist = useFeature("ai.assist");
+  const mayCheckout = useFeature("commerce.checkout");
   // v3.2-a: a custom role without the shop or the forms does not get their entries in the + menu.
   const { isOpen, limited } = useAreaAccess();
   const canPay = useCan("send-messages", "shop");
@@ -1611,7 +1614,7 @@ export function MessageComposer({
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
-              {canSend && !wc && isOpen("/commerce/store") && (
+              {canSend && mayCheckout && !wc && isOpen("/commerce/store") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
                   <PanelIcon icon={Store} tone="orange" className="size-6 rounded-md" />
                   {t("sendStorefrontLink")}
@@ -1635,7 +1638,7 @@ export function MessageComposer({
                   {t("sendTemplate")}
                 </DropdownMenuItem>
               )}
-              {!readOnly && !wc && (
+              {!readOnly && !wc && mayAssist && (
                 <DropdownMenuItem
                   disabled={drafting || windowClosed}
                   onClick={() => void (assistSuggest ? handleSuggest() : handleDraft())}
@@ -1724,7 +1727,7 @@ export function MessageComposer({
           )}
           {wc ? null : typeof aiControl === "function"
             ? aiControl({
-                suggestReply: !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
+                suggestReply: mayAssist && !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
                 busy: drafting || translate.busy || rewrite.busy,
               })

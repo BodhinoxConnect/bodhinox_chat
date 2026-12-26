@@ -12,6 +12,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { CheckCircle2, Clock, MessageSquareReply, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useFeature } from '@/hooks/use-feature';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -42,6 +43,7 @@ export function ReminderTemplateCard({ canEdit }: { canEdit: boolean }) {
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const confirm = useConfirm();
+  const maySubmit = useFeature('templates.submit');
 
   const load = useCallback(async () => {
     setLoadFailed(false);
@@ -83,7 +85,7 @@ export function ReminderTemplateCard({ canEdit }: { canEdit: boolean }) {
   const icon = state === 'approved' ? <CheckCircle2 className="h-5 w-5 text-green-600" aria-hidden />
     : state === 'rejected' ? <XCircle className="h-5 w-5 text-destructive" aria-hidden />
       : <Clock className="h-5 w-5 text-muted-foreground" aria-hidden />;
-  const canSubmit = canEdit && (state === 'none' || state === 'draft');
+  const canSubmit = maySubmit && canEdit && (state === 'none' || state === 'draft');
 
   return (
     <GroupedList
