@@ -25,7 +25,7 @@ const seed = (role: Role, name: string, count: number, { read = true, minutes = 
   [accountA, users[role].id, name, read, minutes, same, count]);
 });
 const list = (page: Page) => page.locator('[data-support-area="notifications.list"]');
-const row = (page: Page, name: string) => list(page).getByRole('listitem').filter({ hasText: new RegExp(`${name}(?!\\d)`) });
+const row = (page: Page, name: string) => list(page).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) });
 const archiveOf = (page: Page, name: string) => list(page).getByRole('button', { name: `${a.action} ${name}`, exact: true });
 const chip = (page: Page, name: string) => page.getByRole('main').locator('[data-support-area="notifications.filters"]').getByRole('button', { name, exact: true });
 const isUpdate = (url: URL) => url.pathname === '/api/crm/notifications';
