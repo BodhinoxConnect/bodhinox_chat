@@ -42,6 +42,8 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ INBOX_COLLISION_ENABLED: 'true' }, ['collision']],
   [{ AI_REWRITE_ENABLED: 'true' }, ['ai_rewrite']],
   [{ AI_MEMBER_IMAGES_ENABLED: 'true' }, ['create_image']],
+  // A picture has to be kept somewhere.
+  [{ S3_BUCKET: 'bucket-test' }, ['create_image']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
 const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
@@ -60,6 +62,7 @@ beforeEach(() => {
   h.settings = { summaries_enabled: true, suggestions_enabled: true, translation_enabled: true, rewrite_enabled: true };
   for (const [env] of SWITCHES) for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
   vi.stubEnv('META_APP_ID', 'app-test');
+  for (const name of ['S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, 'storage-test');
   vi.stubEnv('AI_ENABLED', '');
   vi.stubEnv('KHAGA_SUPPORT_ACCOUNTS', '');
   vi.stubEnv('MOBILE_MIN_VERSION', '');
