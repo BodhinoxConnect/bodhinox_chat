@@ -37,6 +37,7 @@
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -338,6 +339,8 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
         AND (c.channel='whatsapp' OR c.id=${order.conversation_id}::uuid)
       ORDER BY (c.id=${order.conversation_id}::uuid) DESC NULLS LAST, last_customer_at DESC NULLS LAST, c.created_at DESC LIMIT 1`;
     if (!conversation && !external) return fail('no_conversation');
+    // Staff deleted this chat and the job has not run yet: marketing now would keep it alive.
+    if (kind === 'repeat_purchase' && conversation && await chatBeingDeleted(tx, accountId, conversation.id)) return fail('no_conversation');
     // Decided here, before any outbound intent: the send path would refuse it
     // later inside dispatchOnce and leave an ambiguous intent for a message that never left.
     const held = conversation ? agentHoldRefusal(kind, conversation.bot_paused) : null;
