@@ -6,14 +6,14 @@
  * never the customer's name, phone or notes, because these links get
  * forwarded. Cancel and change time only before the workspace's cutoff.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { CalendarX, ExternalLink, Loader2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { AppointmentStatusBadge } from '@/components/appointments/appointment-status-badge';
 import { SlotPicker } from '@/components/appointments/slot-picker';
 import { googleCalendarUrl } from '@/lib/appointments/calendar';
-import { zoneLabel } from '@/lib/appointments/time';
+import { isValidTimeZone, zoneLabel } from '@/lib/appointments/time';
 import type { Slot } from '@/lib/appointments/types';
 import { cn } from '@/lib/utils';
 import {
@@ -22,8 +22,9 @@ import {
 } from './api';
 import { icsPath, priceText } from './flow-helpers';
 import {
-  BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP,
+  BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP, ZoneSwitch, type ZoneChoice,
 } from './parts';
+import { formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants } from './visitor-time';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -58,33 +59,50 @@ export function ManageBooking({ token }: { token: string }) {
     return () => { live = false; };
   }, [token, loadKey]);
 
-  const today = useMemo(() => (view ? todayIn(view.timezone) : null), [view]);
+  const [zoneChoice, setZoneChoice] = useState<ZoneChoice>('mine');
+  /** Only the newest slots answer counts. */
+  const request = useRef(0);
+  // The zone the customer booked in (backlog 330 b), unless this browser does not know its name.
+  const ownZone = view?.customerTimezone && view.customerTimezone !== view.timezone && isValidTimeZone(view.customerTimezone)
+    ? view.customerTimezone : null;
+  const zoneFor = (choice: ZoneChoice) => (ownZone && choice === 'mine' ? ownZone : view?.timezone ?? 'UTC');
+  const shownZone = zoneFor(zoneChoice);
+  const today = useMemo(() => (view ? todayIn(shownZone) : null), [view, shownZone]);
   const ended = view ? Date.parse(view.endAt) <= loadedAt : false;
 
-  const loadSlots = useCallback(async (from: string) => {
+  const locationZone = view?.timezone ?? 'UTC';
+  const loadSlots = useCallback(async (from: string, zone: string, kept: PublicSlot | null = null) => {
+    const mine = ++request.current;
     setSlotsLoading(true);
     setError(null);
-    setSlot(null);
+    if (!kept) setSlot(null);
     try {
-      const data = await bookingApi.manageSlots(token, { from, days: WINDOW_DAYS });
-      setSlots(data.slots);
-      setSelectedDate(slotDates(data.slots)[0] ?? null);
+      const own = zone !== locationZone;
+      const data = await bookingApi.manageSlots(token, own ? locationWindow(from, zone, locationZone) : { from, days: WINDOW_DAYS });
+      if (mine !== request.current) return;
+      const list = own ? slotsInZone(data.slots, zone, from) : data.slots;
+      const same = kept ? list.find((s) => s.startAt === kept.startAt) ?? null : null;
+      setSlots(list);
+      setSelectedDate(same?.localDate ?? slotDates(list)[0] ?? null);
+      setSlot(same);
     } catch (e) {
+      if (mine !== request.current) return;
       setSlots([]);
+      setSlot(null);
       setSelectedDate(null);
       const code = errorCode(e);
       setError(code === 'not_found' ? 'error' : code);
     } finally {
-      setSlotsLoading(false);
+      if (mine === request.current) setSlotsLoading(false);
     }
-  }, [token]);
+  }, [token, locationZone]);
 
   function openReschedule() {
     if (!today) return;
     setMode('reschedule');
     setNotice(null);
     setWindowFrom(today);
-    void loadSlots(today);
+    void loadSlots(today, shownZone);
   }
 
   function pageDates(by: number) {
@@ -92,7 +110,18 @@ export function ManageBooking({ token }: { token: string }) {
     const next = shiftWindow(windowFrom, by);
     const from = next < today ? today : next;
     setWindowFrom(from);
-    void loadSlots(from);
+    void loadSlots(from, shownZone);
+  }
+
+  /** The other clock for the same dates; the chosen time stays. */
+  function switchZone(choice: ZoneChoice) {
+    if (choice === zoneChoice) return;
+    const zone = zoneFor(choice);
+    const first = todayIn(zone);
+    const from = windowFrom && windowFrom > first ? windowFrom : first;
+    setZoneChoice(choice);
+    setWindowFrom(from);
+    void loadSlots(from, zone, slot);
   }
 
   async function change(action: 'cancel' | 'reschedule') {
@@ -110,7 +139,7 @@ export function ManageBooking({ token }: { token: string }) {
     } catch (e) {
       const code = errorCode(e);
       setError(code === 'not_found' ? 'error' : code);
-      if (action === 'reschedule' && code === 'slot_unavailable' && windowFrom) void loadSlots(windowFrom);
+      if (action === 'reschedule' && code === 'slot_unavailable' && windowFrom) void loadSlots(windowFrom, shownZone);
     } finally {
       setBusy(false);
     }
@@ -124,7 +153,8 @@ export function ManageBooking({ token }: { token: string }) {
   }
 
   const price = priceText(view.priceMinor, view.currency, locale, tp('free'));
-  const zone = zoneLabel(new Date(view.startAt), view.timezone, locale);
+  const zone = zoneLabel(new Date(view.startAt), ownZone ?? view.timezone, locale);
+  const businessTime = ownZone && !sameClock(ownZone, view.timezone, [view.startAt]) ? formatWhenZoned(view.startAt, view.timezone, locale) : null;
   const dates = slotDates(slots);
   const place = view.online ? null : [view.location?.name, view.location?.address].filter(Boolean).join(', ') || null;
   const calendar = view.status === 'confirmed' && !ended;
@@ -150,8 +180,9 @@ export function ManageBooking({ token }: { token: string }) {
             {!view.online && view.location?.address && <span className="text-muted-foreground block text-xs">{view.location.address}</span>}
           </InfoRow>
           <InfoRow label={t('when')} testId="booking-when">
-            {formatWhen(view.startAt, view.timezone, locale)}
+            {formatWhen(view.startAt, ownZone ?? view.timezone, locale)}
             <span className="text-muted-foreground block text-xs">{tp('timesShownIn', { zone })}</span>
+            {businessTime && <span className="text-muted-foreground block text-xs">{tp('businessTimeIs', { when: businessTime })}</span>}
           </InfoRow>
           {price && <InfoRow label={t('price')}>{price}</InfoRow>}
         </GroupedList>
@@ -203,6 +234,9 @@ export function ManageBooking({ token }: { token: string }) {
 
       {view.canReschedule && mode === 'reschedule' && (
         <>
+          {ownZone && windowFrom && !sameClock(ownZone, view.timezone, windowInstants(windowFrom, shownZone)) && (
+            <ZoneSwitch value={zoneChoice} onChange={switchZone} />
+          )}
           <SlotPicker
             dates={dates}
             selectedDate={selectedDate}
@@ -210,7 +244,8 @@ export function ManageBooking({ token }: { token: string }) {
             slots={slots.filter((s) => s.localDate === selectedDate) as Slot[]}
             selectedStartAt={slot?.startAt ?? null}
             onSelect={(s) => setSlot(s)}
-            timeZone={view.timezone}
+            timeZone={shownZone}
+            zonePerTime={!!view.customerTimezone}
             loading={slotsLoading}
             onPreviousDates={windowFrom && today && windowFrom > today ? () => pageDates(-WINDOW_DAYS) : undefined}
             onNextDates={() => pageDates(WINDOW_DAYS)}
