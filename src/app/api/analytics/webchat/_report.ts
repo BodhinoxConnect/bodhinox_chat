@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 
 import { analyticsReport, previousRange, rangeSummary } from '@/lib/analytics/http';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { webchatReport, webchatTotals } from '@/lib/webchat/report';
+import { webchatAccessSql, webchatReport, webchatTotals } from '@/lib/webchat/report';
 
 export async function webchatJson(request: Request, options: { summary?: boolean } = {}): Promise<NextResponse> {
   if (!webchatEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -19,7 +19,7 @@ export async function webchatJson(request: Request, options: { summary?: boolean
     const webchat = await webchatReport(tx, accountId, range, previous, filters);
     const widgets = await tx.$queryRaw<{ id: string; name: string; deleted: boolean }[]>(Prisma.sql`
       SELECT id::text AS id, name, deleted_at IS NOT NULL AS deleted FROM web_widgets
-      WHERE account_id=${accountId}::uuid ORDER BY created_at, id LIMIT 50`);
+      WHERE account_id=${accountId}::uuid AND ${webchatAccessSql(accountId)} ORDER BY created_at, id LIMIT 50`);
     return { previousRange: rangeSummary(previous), webchat, widgets };
   }, 'web_chat');
 }

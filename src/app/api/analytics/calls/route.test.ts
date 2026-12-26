@@ -16,6 +16,10 @@ vi.mock('@/lib/auth/session', () => ({
     return { userId: '22222222-2222-4222-8222-222222222222', accountId: '11111111-1111-4111-8111-111111111111', role: h.role, sessionId: 's' };
   },
 }));
+// The check of the filter itself: usable-channels.integration.test.ts.
+vi.mock('@/lib/analytics/usable-channels', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/usable-channels')>()), assertReportChannels: async () => {},
+}));
 vi.mock('@/lib/analytics/queries', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/queries')>()),
   runAnalytics: async (_ctx: unknown, op: (tx: unknown, tz: string) => unknown) => op({

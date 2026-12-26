@@ -13,12 +13,14 @@
 //
 // `instagramAccountId` (the page's account filter) narrows the last 7 days to
 // one Instagram account; the defaults and next moves stay workspace-wide.
-// Another workspace's account id matches nothing (account-filter.ts).
+// Another workspace's account id matches nothing (account-filter.ts); a member
+// limited to other accounts gets a 403 (usable-channels.ts).
 //
 // Every member may read it. Runs as the app role inside withTenant (FORCE RLS)
 // and names account_id in every query. Counts, flow names and Instagram media
 // ids only: no message text, contact, username or token leaves these queries.
 import { Prisma } from '@prisma/client';
+import { assertChannelUsable } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { channelPath, guidedSetupPath } from '@/lib/channels/routes';
 import { clickThroughRate, flowLinkStats } from '@/lib/flows/link-tracking';
@@ -192,5 +194,8 @@ export async function instagramHomeSummaryTx(tx: TenantTransaction, accountId: s
 
 export function instagramHomeSummary(context: TenantContext, now?: Date,
   instagramAccountId: string | null = null): Promise<InstagramHomeSummary> {
-  return withTenant(context, (tx) => instagramHomeSummaryTx(tx, context.accountId, now, instagramAccountId));
+  return withTenant(context, async (tx) => {
+    await assertChannelUsable(tx, context.accountId, 'instagram', instagramAccountId);
+    return instagramHomeSummaryTx(tx, context.accountId, now, instagramAccountId);
+  });
 }

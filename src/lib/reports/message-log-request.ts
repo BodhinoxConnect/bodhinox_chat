@@ -9,6 +9,7 @@
 import { AnalyticsRangeError, parseRange, workspaceTimezone, type RangeInput } from '@/lib/analytics/range';
 import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { MAX_PENDING_REPORTS, REPORT_JOB, ReportError, type ReportActor, type ReportParams, type ReportStatus } from '@/lib/analytics/reports';
+import { assertChannelUsable } from '@/lib/analytics/usable-channels';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant } from '@/lib/db/tenant';
@@ -47,6 +48,7 @@ export async function requestMessageLogExport(actor: ReportActor, input: Message
     const timezone = await workspaceTimezone(tx, actor.accountId);
     const range = parseRange(input.range, timezone);
     if (range.days > MESSAGE_LOG_MAX_DAYS) throw new AnalyticsRangeError('Range too long for the message log');
+    await assertChannelUsable(tx, actor.accountId, 'whatsapp', input.numberId);
     const log: MessageLogExportParams = {
       channel: input.channel, numberId: input.numberId, source: input.source, status: input.status,
       contactIds: input.phone ? await resolvePhoneContactIds(tx, actor.accountId, input.phone) : null,
