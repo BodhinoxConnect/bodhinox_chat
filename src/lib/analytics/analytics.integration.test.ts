@@ -304,7 +304,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
   it('builds the campaign funnel for a range and for one campaign', async () => {
     const funnel = await runAnalytics(ctxA, (tx) => campaignFunnel(tx, A, { range }));
     expect(funnel.totals).toEqual({ recipients: 3, sent: 2, delivered: 2, read: 1, replied: 1, clicked: 1, failed: 1 });
-    expect(funnel.broadcasts.map((b) => [b.name, b.recipients])).toEqual([['Empty', 0], ['October', 3]]);
+    expect(funnel.broadcasts.map((b) => [b.name, b.channel, b.recipients])).toEqual([['Empty', 'whatsapp', 0], ['October', 'whatsapp', 3]]);
+    expect(funnel.answers).toEqual({ sent: 2, delivered: 2 });
     const old = await runAnalytics(ctxA, (tx) => campaignFunnel(tx, A, { broadcastId: b0 }));
     expect(old.totals).toMatchObject({ recipients: 1, delivered: 1, replied: 0 });
     // Another workspace's campaign id reads as empty.

@@ -129,3 +129,12 @@ it('leaves setup to the Home checklist: no second setup list here', () => {
   expect(html).not.toContain('href="/settings?tab=whatsapp"');
   expect(html).not.toContain('href="/templates"');
 });
+
+it('shows of the latest campaign only the figures its channel has', () => {
+  const card = (channel: string) => render({ ...empty, latestBroadcast: { id: 'b', name: 'Offer', channel, delivered: 5, read: 0, replied: 0, failed: 1 } })
+    .split('>Offer<')[1].match(/<dt[^>]*>[^<]+/g)!.map((dt) => dt.split('>')[1]);
+  const { delivered, read, replied, failed } = messages.Dashboard.operations;
+  expect(card('whatsapp')).toEqual([delivered, read, replied, failed]);
+  expect(card('instagram')).toEqual([delivered, read, failed]);
+  expect(card('sms')).toEqual([delivered, failed]);
+});

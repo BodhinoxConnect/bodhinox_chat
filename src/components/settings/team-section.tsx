@@ -5,7 +5,7 @@
  * with counts and "N of M seats used". Each tab keeps the app's own
  * card (roster with invites and roles, teams editor, editable permission
  * matrix). Permissions shows to those who can change them, as before (the
- * restriction rows are admin-only).
+ * restriction rows are admin-only). With custom roles on, that table is on Settings › Roles and the tab is gone.
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -18,7 +18,7 @@ import { authFetch } from '@/lib/auth/client';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MembersTab } from './members-tab';
 import { SettingsPanelHead } from './settings-panel-head';
-import { PermissionsMatrix } from './teams/permissions-matrix';
+import { PermissionsMatrix } from './roles/permissions-matrix';
 import { TeamsCard } from './teams/teams-card';
 
 type Tab = 'members' | 'groups' | 'permissions';
@@ -30,7 +30,7 @@ interface Counts {
   plan: string | null;
 }
 
-export function TeamSection() {
+export function TeamSection({ customRolesOn = false }: { customRolesOn?: boolean }) {
   const t = useTranslations('SettingsRedesign.team');
   const { accountId, canManageMembers } = useAuth();
   const tm = useTranslations('Settings.members');
@@ -55,16 +55,17 @@ export function TeamSection() {
     return () => { live = false; };
   }, [accountId, canManageMembers, tab]);
 
+  const showPermissions = canManageMembers && !customRolesOn;
   const tabs: { id: Tab; label: string; count: number | null }[] = [
     { id: 'members', label: t('members'), count: counts.members },
     { id: 'groups', label: t('groups'), count: counts.groups },
-    ...(canManageMembers ? [{ id: 'permissions' as const, label: t('permissions'), count: null }] : []),
+    ...(showPermissions ? [{ id: 'permissions' as const, label: t('permissions'), count: null }] : []),
   ];
 
   let panel: ReactNode;
   if (tab === 'groups') panel = <TeamsCard canEdit={canManageMembers} />;
-  else if (tab === 'permissions') panel = <PermissionsMatrix canEdit={canManageMembers} />;
-  else panel = <MembersTab inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />;
+  else if (tab === 'permissions' && showPermissions) panel = <PermissionsMatrix canEdit={canManageMembers} />;
+  else panel = <MembersTab customRolesOn={customRolesOn} inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />;
 
   return (
     <div data-support-area="settings.team" key={accountId} className="space-y-6">
@@ -83,7 +84,7 @@ export function TeamSection() {
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
         {/* The grey pill tabs used everywhere else in the app (Call history and the section tabs). */}
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="no-scrollbar max-w-full overflow-x-auto">
+        <Tabs value={tab === 'permissions' && !showPermissions ? 'members' : tab} onValueChange={(v) => setTab(v as Tab)} className="no-scrollbar max-w-full overflow-x-auto">
           <TabsList aria-label={t('tabs')}>
             {tabs.map((item) => (
               <TabsTrigger key={item.id} value={item.id} className="px-3">

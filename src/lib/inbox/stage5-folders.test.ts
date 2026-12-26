@@ -121,7 +121,7 @@ describe('agent visibility on the act-on-a-conversation lookups', () => {
     const sql = conversationVisible('c').sql;
     expect(sql).toBe(conversationVisibleSql('c'));
     expect(sql).toContain("current_setting('app.account_role', true)");
-    expect(sql).toContain("vis.agent_visibility = 'assigned_or_team'");
+    expect(sql).toContain("vis.agent_visibility <> 'all'");
     expect(conversationVisible('conversations').values).toEqual([]);
     expect(() => conversationVisible('c; DROP TABLE x')).toThrow('Invalid SQL alias');
   });

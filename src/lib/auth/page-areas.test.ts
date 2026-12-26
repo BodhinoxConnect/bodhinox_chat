@@ -28,6 +28,7 @@ describe('page areas', () => {
     expect(areaOfPage('/settings')).toBe('own');
     expect(areaOfPage('/settings?tab=billing')).toBe('billing');
     expect(areaOfPage('/settings?tab=whatsapp#x')).toBe('channels');
+    expect(areaOfPage('/settings?tab=sms')).toBe('channels');
     expect(settingsArea('toString')).toBe('own');
   });
 
@@ -36,7 +37,7 @@ describe('page areas', () => {
       expect(settingsArea(section), section).toBe('own');
     const own = SETTINGS_SECTIONS.filter((section) => settingsArea(section) === 'own');
     // A new section lands here until it gets an area: decide it on purpose.
-    expect(own.sort()).toEqual(['api', 'audit-log', 'conversion-events', 'deals', 'fields', 'members', 'notifications', 'overview', 'privacy', 'profile', 'security', 'templates']);
+    expect(own.sort()).toEqual(['api', 'audit-log', 'conversion-events', 'fields', 'members', 'notifications', 'overview', 'privacy', 'profile', 'roles', 'security', 'templates']);
   });
 });
 

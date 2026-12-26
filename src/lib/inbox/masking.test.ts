@@ -45,6 +45,7 @@ describe('maskPhonesInText', () => {
   it('masks phone-looking runs in free text and keeps everything else', () => {
     expect(maskPhonesInText('Chat from +919876543210 assigned')).toBe('Chat from +91 98•••••210 assigned');
     expect(maskPhonesInText('Call (415) 555-0101 now')).not.toContain('555-0101');
+    expect(maskPhonesInText('Asha +91 98765\u201143210')).toBe('Asha +91 98•••••210');
     expect(maskPhonesInText('+44 7700 900123')).toBe(maskPhone('+44 7700 900123'));
     expect(maskPhonesInText('Due 2026-11-02, waited 45 minutes, 1,500 sent, order 12345')).toBe(
       'Due 2026-11-02, waited 45 minutes, 1,500 sent, order 12345');

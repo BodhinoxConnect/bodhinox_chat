@@ -1,6 +1,8 @@
 import { S3Client } from '@aws-sdk/client-s3';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createServerStorageFacade, getPrivateObjectRange, isMissingObject, putPrivateObjectOnce } from './server';
+import { createServerStorageFacade, getMediaRange, getPrivateObjectRange, isMissingObject, putPrivateObjectOnce } from './server';
+const h = vi.hoisted(() => ({ rows: [] as object[] }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_context: unknown, run: (tx: unknown) => unknown) => run({ $queryRaw: async () => h.rows }) }));
 const accountId = '11111111-1111-4111-8111-111111111111';
 it('server storage rejects foreign paths and viewer writes before touching object storage', async () => {
   const storage = createServerStorageFacade({ accountId, role: 'viewer' });
@@ -57,6 +59,20 @@ describe('call recording objects (v2.0-e)', () => {
     send.mockImplementation(async () => ({ Body: body, ContentLength: 90 }) as never);
     expect(await getPrivateObjectRange('k')).toMatchObject({ length: 90, total: 90, contentRange: undefined });
     expect((send.mock.calls[1][0] as { input: object }).input).not.toHaveProperty('Range');
+  });
+  it('reads a part of a stored file only after the checks of a whole one', async () => {
+    const send = s3(() => ({ Body: { transformToWebStream: () => new Response('xx').body }, ContentLength: 2, ContentRange: 'bytes 5-6/90' }));
+    const member = { accountId, role: 'agent' as const };
+    const key = `account-${accountId}/a.ogg`;
+    h.rows = [{ content_type: 'audio/ogg', byte_size: BigInt(90) }];
+    await expect(getMediaRange(member, 'chat-media', 'account-22222222-2222-4222-8222-222222222222/a.ogg', 'bytes=0-')).rejects.toThrow();
+    expect(await getMediaRange(member, 'chat-media', key, 'bytes=90-')).toEqual({ contentType: 'audio/ogg', size: 90, part: null });
+    h.rows = [];
+    await expect(getMediaRange(member, 'chat-media', key, 'bytes=0-')).rejects.toThrow('Media not found');
+    expect(send).not.toHaveBeenCalled();
+    h.rows = [{ content_type: 'audio/ogg', byte_size: BigInt(90) }];
+    expect(await getMediaRange(member, 'chat-media', key, 'bytes=5-6')).toMatchObject({ contentType: 'audio/ogg', size: 90, part: { length: 2, contentRange: 'bytes 5-6/90' } });
+    expect((send.mock.calls[0][0] as { input: object }).input).toMatchObject({ Range: 'bytes=5-6' });
   });
   it('tells a missing object from storage being unreachable', () => {
     expect(isMissingObject(Object.assign(new Error('x'), { name: 'NoSuchKey' }))).toBe(true);

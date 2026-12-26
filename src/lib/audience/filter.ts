@@ -8,7 +8,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
@@ -111,6 +111,13 @@ export const audienceFilterSchema = z.object({
 export type AudienceFilter = z.infer<typeof audienceFilterSchema>;
 export type AudienceCondition = AudienceFilter['conditions'][number];
 
+/**
+ * The ids themselves, not a subquery (v3.2-e): so the planner knows how many rows a tag or list has. Behind a subquery it
+ * guesses "many", and reads nearly every contact to find the few of a small list.
+ * Only for "has any" and "in any". Turned round (has none, in none), a tag or list filled since the last ANALYZE looks empty to
+ * the planner, which then reads all its rows again for every contact (over 30 s for 20,000 of them): those keep the subquery.
+ */
+const isOneOf = (values: string[]) => Prisma.sql`= ANY(${values}::uuid[])`;
 const ids = (values: string[]) =>
   Prisma.sql`SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(values)}::jsonb)`;
 /** Meta ids are text (digits), not uuids. */
@@ -126,11 +133,11 @@ const countedOrders = (accountId: string) =>
 function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
   switch (c.field) {
     case 'tags': {
-      const tagged = Prisma.sql`EXISTS(SELECT 1 FROM contact_tags t WHERE t.account_id=${accountId}::uuid AND t.contact_id=c.id AND t.tag_id IN (${ids(c.tagIds)}))`;
+      const tagged = Prisma.sql`EXISTS(SELECT 1 FROM contact_tags t WHERE t.account_id=${accountId}::uuid AND t.contact_id=c.id AND t.tag_id ${c.op === 'has_any' ? isOneOf(c.tagIds) : Prisma.sql`IN (${ids(c.tagIds)})`})`;
       return c.op === 'has_any' ? tagged : Prisma.sql`NOT ${tagged}`;
     }
     case 'list': {
-      const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=${accountId}::uuid AND m.contact_id=c.id AND m.list_id IN (${ids(c.listIds)}))`;
+      const member = Prisma.sql`EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=${accountId}::uuid AND m.contact_id=c.id AND m.list_id ${c.op === 'in_any' ? isOneOf(c.listIds) : Prisma.sql`IN (${ids(c.listIds)})`})`;
       if (c.op === 'in_any') return member;
       // A frozen segment still being copied, or whose copy failed (v3.1-b), has no members yet: match nobody, or in_none would match every contact.
       const unready = Prisma.sql`EXISTS(SELECT 1 FROM contact_lists l WHERE l.account_id=${accountId}::uuid AND l.id IN (${ids(c.listIds)}) AND l.freeze_state IS NOT NULL)`;
@@ -332,8 +339,12 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
-    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
+    const found = await tx.$queryRaw<{ id: string; channel: string }[]>(Prisma.sql`SELECT id::text AS id, channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
+    const sms = new Set(found.filter((row) => row.channel === 'sms').map((row) => row.id));
+    if (filter.conditions.some((c) => (c.field === 'campaign' && sms.has(c.broadcastId.toLowerCase()) && !SMS_CAMPAIGN_OUTCOMES.includes(c.op))
+      || (c.field === 'campaign_button' && sms.has(c.broadcastId.toLowerCase()))))
+      throw new AudienceFilterError('An SMS campaign only knows who received it, who has it delivered and who failed; choose one of these results');
   }
   await assertFormAnswers(tx, accountId, filter);
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];

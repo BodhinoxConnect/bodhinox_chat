@@ -51,6 +51,11 @@ process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 // v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
 process.env.INBOX_COLLISION_ENABLED = 'true';
+// A02 inbox writing tools are off by default; e2e/inbox-composer-tools.spec.ts needs them on.
+process.env.INBOX_COMPOSER_TOOLS_ENABLED = 'true';
+// A02 contact cards, stickers, "played" and customer typing are off by default; e2e/inbox-whatsapp-extras.spec.ts needs them on.
+process.env.INBOX_WHATSAPP_EXTRAS_ENABLED = 'true';
+process.env.INBOX_CUSTOMER_TYPING_ENABLED = 'true';
 // A01 chat tools and forwarding are off by default; e2e/inbox-chat-tools.spec.ts needs them on (it answers the sends itself).
 process.env.INBOX_CHAT_TOOLS_ENABLED = 'true';
 process.env.INBOX_FORWARD_ENABLED = 'true';
@@ -103,6 +108,17 @@ delete process.env.SHOP_APP_HOSTS;
 process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 // v2.2-c the flow canvas on a phone is off by default; e2e/flow-phone-canvas.spec.ts builds a flow at 375 px.
 process.env.FLOW_PHONE_CANVAS_ENABLED = 'true';
+// A05 the map pin, "skip if known", "returning customer" and the entry limit are off by default; e2e/flow-extra-steps.spec.ts sets them.
+process.env.FLOW_EXTRA_STEPS_ENABLED = 'true';
+process.env.FLOW_ENTRY_LIMIT_ENABLED = 'true';
+// v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
+process.env.CUSTOM_ROLES_ENABLED = 'true';
+// v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up
+// key that cannot be read, so no SMS leaves.
+process.env.SMS_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
+process.env.SMS_CAMPAIGNS_ENABLED = 'true';
+process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

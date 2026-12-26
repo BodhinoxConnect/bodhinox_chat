@@ -10,6 +10,7 @@ const R1 = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'admin' as string,
+  name: 'A',
   mutationOk: true,
   permissionDenied: false,
   masked: false,
@@ -51,7 +52,7 @@ vi.mock('@/lib/broadcasts/reconcile', async (original) => {
     listUncertainRecipients: async (_tx: unknown, accountId: string, broadcastId: string) => {
       h.calls.push(['list', accountId, broadcastId]);
       if (h.notFound) throw new real.ReconcileError('not_found');
-      return { total: 1, recipients: [{ id: R1, contact_name: 'A', contact_phone: '919876543210', error_message: 'x', flagged_at: null }] };
+      return { total: 1, recipients: [{ id: R1, contact_name: h.name, contact_phone: '919876543210', error_message: 'x', flagged_at: null }] };
     },
     reconcileBroadcastRecipients: async (_tx: unknown, args: unknown) => {
       h.calls.push(['reconcile', args]);
@@ -88,6 +89,14 @@ describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
     h.masked = false;
     expect(masked).not.toBe(open);
     expect(masked).toContain(open.slice(-2));
+  });
+
+  it('masks a name that is the number itself', async () => {
+    h.masked = true; h.name = '+91 98765 43210';
+    const [row] = (await (await GET(new Request('http://x'), params())).json()).recipients;
+    h.masked = false; h.name = 'A';
+    expect(row.contact_name).not.toMatch(/98765/);
+    expect(row.contact_name).toMatch(/10$/);
   });
 
   it('404s a malformed id or a campaign outside the workspace', async () => {

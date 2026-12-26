@@ -351,6 +351,9 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
     expect(await read()).toContain('customer secret');
     await give('admin', everything({ chats: 'none' }));
     expect(await read()).not.toContain('customer secret');
+    // An answer a flow collected, without the message itself.
+    await q(`UPDATE automation_pending_executions SET context=jsonb_build_object('conversation_id',$2::text,'vars','{"name":"customer secret"}'::jsonb) WHERE id=$1`, [waiting, pair.a.conversationId]);
+    expect(await read()).not.toContain('customer secret');
     await give('admin', everything({}));
     expect(await read()).toContain('customer secret');
   });

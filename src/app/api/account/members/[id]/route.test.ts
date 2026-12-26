@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   role: 'admin',
   target: 'agent' as string | null,
   adminBased: false,
+  countFails: false,
   updates: [] as unknown[][],
   rpc: vi.fn(),
 }));
@@ -28,6 +29,7 @@ vi.mock('@/lib/db/tenant', () => ({
       $queryRaw: async (sql: TemplateStringsArray) => {
         const text = sql.join('?');
         if (text.includes("base_role='admin'")) return h.adminBased ? [{}] : [];
+        if (h.countFails && text.includes('api_keys')) throw new Error('timeout');
         return h.target ? [{ role: h.target, keys: 2 }] : [];
       },
       $executeRaw: async (...args: unknown[]) => {
@@ -46,6 +48,7 @@ beforeEach(() => {
   h.role = 'admin';
   h.target = 'agent';
   h.adminBased = false;
+  h.countFails = false;
   h.updates = [];
   h.rpc.mockReset().mockResolvedValue({ data: null, error: null });
 });
@@ -79,8 +82,10 @@ describe('PATCH mask_phone_numbers', () => {
     expect(h.updates).toHaveLength(0);
   });
 
-  it('still changes roles through the RPC', async () => {
-    expect((await patch({ role: 'viewer' })).status).toBe(200);
+  it('still changes roles through the RPC, and counts the keys the member made', async () => {
+    const res = await patch({ role: 'viewer' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, active_api_keys: 2 });
     expect(h.rpc).toHaveBeenCalledWith('set_member_role', { p_user_id: MEMBER, p_new_role: 'viewer' });
   });
 
@@ -95,6 +100,15 @@ describe('PATCH mask_phone_numbers', () => {
 describe('PATCH custom_role_id (v3.2-a)', () => {
   const ROLE = '44444444-4444-4444-8444-444444444444';
   afterEach(() => vi.unstubAllEnvs());
+
+  it('answers 200 for a saved change when the keys cannot be counted', async () => {
+    vi.stubEnv('CUSTOM_ROLES_ENABLED', 'true');
+    h.countFails = true;
+    const given = await patch({ custom_role_id: ROLE });
+    expect([given.status, await given.json()]).toEqual([200, { ok: true, custom_role_id: ROLE, role: null, active_api_keys: 0 }]);
+    const plain = await patch({ role: 'viewer' });
+    expect([plain.status, await plain.json()]).toEqual([200, { ok: true, active_api_keys: 0 }]);
+  });
 
   it('gives the role through the RPC and counts the keys', async () => {
     vi.stubEnv('CUSTOM_ROLES_ENABLED', 'true');

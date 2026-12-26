@@ -50,6 +50,7 @@ import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
 import type { ConversationNoteView } from './notes/notes-panel';
 import type { SendLocationPayload } from './location-dialog';
+import type { SendContactsPayload } from './contact-card-dialog';
 import { INSTAGRAM_REACTION } from '@/lib/instagram/reaction-emoji';
 import { pauseActive, phoneAppPause } from '@/lib/inbox/pause-state';
 import dynamic from 'next/dynamic';
@@ -156,6 +157,8 @@ import { FilesPanel } from './chat-tools/files-panel';
 import { useChatStars } from './chat-tools/use-chat-stars';
 import { chatLink, JUMP_MAX_PAGES } from './chat-tools/chat-tools-api';
 import { forwardRefusal, MAX_FORWARD_MESSAGES } from '@/lib/inbox/forward';
+import { extrasRefusalOf } from '@/lib/inbox/whatsapp-extras';
+import { contactCardsText } from '@/lib/whatsapp/contact-cards';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
 import {
@@ -165,6 +168,7 @@ import {
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
+import { reportTemplateUsed } from './template-state';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
 import type { InboxFeatures } from './inbox-list-api';
@@ -461,6 +465,9 @@ export function MessageThread({
   const chatToolsOn = workspaceChannels?.chatTools === true;
   const forwardOn = workspaceChannels?.forwardMessages === true && canSendMessages;
   const tTools = useTranslations('ChatTools');
+  // A02: contact cards, stickers and "played" (INBOX_WHATSAPP_EXTRAS_ENABLED), WhatsApp only.
+  const extrasOn = workspaceChannels?.whatsappExtras === true && (conversation?.channel ?? 'whatsapp') === 'whatsapp';
+  const tExtras = useTranslations('Inbox.extras');
   const [searchOpen, setSearchOpen] = useState(false);
   const [toolPanel, setToolPanel] = useState<'starred' | 'files' | null>(null);
   /** The messages chosen for a forward; null while none are being chosen. */
@@ -1036,9 +1043,22 @@ export function MessageThread({
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
+  // A refused card or sticker says why in the member's language (its codes are not in the failure catalogue).
+  const extrasAnswer = useCallback((answer: Record<string, unknown>) => {
+    const refusal = extrasRefusalOf(answer);
+    return refusal ? { code: refusal, error: tExtras(`refused.${refusal}`) } : answer;
+  }, [tExtras]);
+
+  // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
+  const openChatRef = useRef(conversationId);
+  useEffect(() => {
+    openChatRef.current = conversationId;
+  }, [conversationId]);
+
+  // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string) => {
-      if (!conversation) return;
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+      if (!conversation) return false;
 
       const tempId = newTempMessageId();
 
@@ -1067,6 +1087,7 @@ export function MessageThread({
             reply_to_message_id: replyToId,
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
+            ...(linkPreview ? { link_preview: true } : {}),
           }),
         });
 
@@ -1080,26 +1101,28 @@ export function MessageThread({
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
           onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
-          return;
+          return false;
         }
 
         // Success — the realtime INSERT event will replace the temp bubble
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        return true;
       } catch (err) {
         console.error('Failed to send message:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+        return false;
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendMedia = useCallback(
-    async (payload: SendMediaPayload) => {
-      if (!conversation) return;
+    async (payload: SendMediaPayload): Promise<boolean> => {
+      if (!conversation) return false;
 
       // Documents show their filename in our own bubble (and to the
       // recipient as the Meta caption when no caption was typed); other
@@ -1117,12 +1140,13 @@ export function MessageThread({
         content_type: payload.kind,
         content_text: contentText,
         media_url: payload.mediaUrl,
+        ...(payload.sticker ? { interactive_payload: { sticker: true } as unknown as Message['interactive_payload'] } : {}),
         status: 'sending',
         created_at: new Date().toISOString(),
         reply_to_message_id: payload.replyToId,
       };
-      onNewMessage(optimisticMsg);
-      setReplyTo(null);
+      // The composer has cleared the quote itself: one chosen since is for the next message.
+      if (openChatRef.current === conversation.id) onNewMessage(optimisticMsg);
 
       try {
         const res = await authFetch('/api/whatsapp/send', {
@@ -1130,7 +1154,8 @@ export function MessageThread({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             conversation_id: conversation.id,
-            message_type: payload.kind,
+            message_type: payload.sticker ? 'sticker' : payload.kind,
+            ...(payload.voice ? { voice: true } : {}),
             media_url: payload.mediaUrl,
             content_text: contentText,
             filename: payload.filename,
@@ -1138,38 +1163,38 @@ export function MessageThread({
           }),
         });
 
-        const data = await res.json().catch(() => ({}));
+        const answer = await res.json().catch(() => ({}));
+        const data = payload.sticker ? extrasAnswer(answer) : answer;
 
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
           toast.error(t('sendFailed', { reason }));
-          const uncertain = uncertainSendUpdate(data);
-          onUpdateMessage(tempId, failedSendUpdate(data, res.status));
-          // An uncertain Instagram send may have delivered the file: keep it.
-          if (uncertain) return;
+          const update = failedSendUpdate(data, res.status);
+          onUpdateMessage(tempId, update);
+          // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
+          if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
             void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
               () => {}
             );
-          return;
+          return false;
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(data));
+        return true;
       } catch (err) {
         console.error('Failed to send media:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
         toast.error(t('sendFailed', { reason }));
+        // No answer: the message may have gone, so the file stays.
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
-        if (payload.path)
-          void deleteAccountMedia(CHAT_MEDIA_BUCKET, payload.path).catch(
-            () => {}
-          );
+        return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   const handleSendInteractive = useCallback(
@@ -1394,6 +1419,7 @@ export function MessageThread({
         }
 
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        if (workspaceChannels?.composerTools) void reportTemplateUsed(template.id);
       } catch (err) {
         console.error('Failed to send template:', err);
         const reason = err instanceof Error ? err.message : t('networkError');
@@ -1401,7 +1427,7 @@ export function MessageThread({
         onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, t, workspaceChannels?.composerTools]
   );
 
   // Build a quick id → Message map so reply quotes can be rendered without
@@ -1447,10 +1473,10 @@ export function MessageThread({
       setReplyTo({
         id: msg.id,
         authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote),
+        preview: buildReplyPreview(msg, tQuote, extrasOn),
       });
     },
-    [authorLabelFor, tQuote]
+    [authorLabelFor, extrasOn, tQuote]
   );
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
@@ -1593,6 +1619,43 @@ export function MessageThread({
       }
     },
     [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+  );
+
+  // Contact cards (A02, 244), optimistic like a place.
+  const handleSendContacts = useCallback(
+    async ({ contacts, cards }: SendContactsPayload, replyToId?: string) => {
+      if (!conversation) return;
+      const tempId = newTempMessageId();
+      onNewMessage({
+        id: tempId,
+        conversation_id: conversation.id,
+        sender_type: 'agent',
+        content_type: 'interactive',
+        content_text: contactCardsText(cards) ?? undefined,
+        interactive_payload: { contacts: cards } as unknown as Message['interactive_payload'],
+        status: 'sending',
+        created_at: new Date().toISOString(),
+        reply_to_message_id: replyToId,
+      });
+      try {
+        const res = await authFetch('/api/whatsapp/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversation_id: conversation.id, message_type: 'contacts', contacts, reply_to_message_id: replyToId }),
+        });
+        const payload = extrasAnswer(await res.json().catch(() => ({})));
+        if (!res.ok) {
+          toast.error(t('sendFailed', { reason: plainReason(payload, res.status) ?? String(payload?.error || `HTTP ${res.status}`) }));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
+          return;
+        }
+        onUpdateMessage(tempId, confirmedSendUpdate(payload));
+      } catch (err) {
+        toast.error(t('sendFailed', { reason: err instanceof Error ? err.message : t('networkError') }));
+        onUpdateMessage(tempId, { status: 'failed', failure_reason: 'connection_lost' });
+      }
+    },
+    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
   );
 
   // More menu: mark unread. An open chat reads itself, so the page closes it too.
@@ -1817,7 +1880,7 @@ export function MessageThread({
   };
   const refusalOf = (message: Message): string | undefined => {
     if (isTempMessage(message)) return tTools('forward.refusal.sending');
-    const refusal = forwardRefusal(message);
+    const refusal = forwardRefusal(message, extrasOn);
     return refusal ? tTools(`forward.refusal.${refusal}`) : undefined;
   };
   const toggleSelected = (messageId: string) =>
@@ -2497,7 +2560,7 @@ export function MessageThread({
                             parent.sender_type === 'bot'
                               ? t('me')
                               : safeName(contact?.name) || contact?.phone || t('unknown'),
-                          preview: buildReplyPreview(parent, tQuote),
+                          preview: buildReplyPreview(parent, tQuote, extrasOn),
                         }
                       : null;
                     const msgReactions = reactionsByMessageId.get(msg.id);
@@ -2575,11 +2638,11 @@ export function MessageThread({
                         tools={(chatToolsOn || forwardOn) && !isTempMessage(msg) ? {
                           star: chatToolsOn && !hidden ? { on: stars.ids.has(msg.id), onToggle: () => (stars.ids.has(msg.id) ? stars.unstar(msg.id) : stars.star(msg)) } : undefined,
                           onCopyLink: chatToolsOn ? () => void copyLink(msg.id) : undefined,
-                          onForward: forwardOn && !forwardRefusal(msg) ? () => startForward(msg) : undefined,
+                          onForward: forwardOn && !forwardRefusal(msg, extrasOn) ? () => startForward(msg) : undefined,
                         } : undefined}
                         selection={selected ? {
                           checked: selected.has(msg.id),
-                          label: tTools('forward.select', { text: buildReplyPreview(msg, tQuote).slice(0, 80) }),
+                          label: tTools('forward.select', { text: buildReplyPreview(msg, tQuote, extrasOn).slice(0, 80) }),
                           refusal: refusalOf(msg),
                           full: selected.size >= MAX_FORWARD_MESSAGES,
                           onToggle: () => toggleSelected(msg.id),
@@ -2611,6 +2674,7 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             starred={stars.ids.has(msg.id)}
+                            extras={extrasOn}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
                             resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
@@ -2682,6 +2746,7 @@ export function MessageThread({
             }}
           />}
         sessionExpired={sessionExpired}
+        composerTools={workspaceChannels?.composerTools === true}
         onSend={handleSend}
         onSendMedia={handleSendMedia}
         onSendInteractive={handleSendInteractive}
@@ -2695,6 +2760,8 @@ export function MessageThread({
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
+        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
       />}

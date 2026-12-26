@@ -15,11 +15,12 @@ import { tenantOf } from '@/lib/audience/http';
 import { callRecordingEnabled } from '@/lib/calls/recording-flag';
 import { RECORDING_PLAY_LIMIT } from '@/lib/calls/recording-limits';
 import { auditPlayback, deleteRecording, openRecording, startRecording } from '@/lib/calls/recordings';
+import { parseByteRange } from '@/lib/media/byte-range';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { callRecordingKey } from '@/lib/storage/policy';
 import { getPrivateObjectRange } from '@/lib/storage/server';
 import { callGuard, callId, headers, json, memberOf, notFound, type Params } from '../../_lib/guard';
-import { parseByteRange, recordingFailure } from '../../_lib/recording';
+import { recordingFailure } from '../../_lib/recording';
 
 export const runtime = 'nodejs';
 

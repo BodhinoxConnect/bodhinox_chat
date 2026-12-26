@@ -280,6 +280,7 @@ function NewBroadcastWizard() {
       const db = createClient();
       const { data: row } = await db.from('broadcasts').select('*').eq('id', fromId).maybeSingle();
       if (cancelled || !row) return;
+      if (row.channel === 'sms') { router.replace(`/broadcasts/new/sms?from=${fromId}`); return; }
       const prefill = prefillFromBroadcast(row, (n) => tc('wizard.copyName', { name: n }));
       setName(prefill.name);
       setNameEdited(true);
@@ -317,7 +318,7 @@ function NewBroadcastWizard() {
       setSendExtrasB(b.sendExtras);
     })().catch(() => toast.error(tc('wizard.loadFailed')));
     return () => { cancelled = true; };
-  }, [fromId, editingDraft, tc]);
+  }, [fromId, editingDraft, tc, router]);
 
   /** The draft this wizard was opened to finish is replaced by the campaign just created. */
   async function retireDraft() {

@@ -84,6 +84,15 @@ describe('flow version bar', () => {
     expect(next.fallback_policy).toBe(state.fallback_policy)
   })
 
+  it("brings back the live version's entry limit, or its absence (A05)", () => {
+    const state = { nodes: [], fallback_policy: { on_timeout_hours: 24, entry_limit: 'once_ever' } } as unknown as BuilderState
+    const back = (fallback_policy: Record<string, unknown>) => revertedState(state, {
+      id: 'v1', version: 1, entry_node_id: 'a', trigger_type: 'manual', trigger_config: {}, nodes: [], fallback_policy,
+    }).fallback_policy
+    expect(back({ on_timeout_hours: 24, entry_limit: 48 }).entry_limit).toBe(48)
+    expect('entry_limit' in back({ on_timeout_hours: 24 })).toBe(false)
+  })
+
   it('refetches the publish state when the shared status changes (header Activate)', () => {
     h.editor = editor({ state: { status: 'paused' } })
     renderToStaticMarkup(<VersionBar />)

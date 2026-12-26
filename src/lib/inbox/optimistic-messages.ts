@@ -1,4 +1,5 @@
 import type { Message } from '@/types';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
 
 export const TEMP_MESSAGE_PREFIX = 'temp-';
 export const RESYNC_MATCH_WINDOW_MS = 2 * 60_000;
@@ -33,8 +34,9 @@ function sameOutgoingContent(temp: Message, row: Message, comparePayload = true)
     (temp.template_name ?? '') === (row.template_name ?? '') &&
     (!comparePayload || (temp.reply_to_message_id ?? '') === (row.reply_to_message_id ?? '')) &&
     // A bubble shown before the send has no payload (undefined); the stored row has null.
-    (!comparePayload || JSON.stringify(temp.interactive_payload ?? null) ===
-      JSON.stringify(row.interactive_payload ?? null)) &&
+    // Contact cards are read again on the server (number, wa_id), so their names above decide.
+    (!comparePayload || (isContactCards(temp.interactive_payload) && isContactCards(row.interactive_payload)) ||
+      JSON.stringify(temp.interactive_payload ?? null) === JSON.stringify(row.interactive_payload ?? null)) &&
     Math.abs(createdAtMs(row) - createdAtMs(temp)) <= RESYNC_MATCH_WINDOW_MS
   );
 }

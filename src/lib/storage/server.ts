@@ -23,6 +23,7 @@ import {
   type MediaContext,
 } from './policy';
 import { mediaObjectUrl } from './client';
+import { parseByteRange } from '@/lib/media/byte-range';
 import { releaseStorage, reserveStorage } from '@/lib/billing/limits';
 
 let client: S3Client | undefined;
@@ -54,7 +55,9 @@ export async function putMedia(
   contentType: string,
   upsert = false,
   worker = false,
-  enforceStorage = !worker
+  enforceStorage = !worker,
+  /** Ends a store that does not finish, which then counts as failed. */
+  signal?: AbortSignal
 ) {
   authorizeObject(bucket, path, context, 'write');
   validateUpload(bucket, contentType, body.byteLength);
@@ -87,7 +90,8 @@ export async function putMedia(
         Body: body,
         ContentType: contentType,
         ...(upsert ? {} : { IfNoneMatch: '*' }),
-      })
+      }),
+      { abortSignal: signal }
     );
   } catch (error) {
     await withTenant(
@@ -120,29 +124,51 @@ export async function readableMediaObject(tx: TenantTransaction, context: MediaC
   const url = mediaObjectUrl(bucket, path);
   const carried = Prisma.sql`m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
     AND md5(m.media_url)=md5(${url}) AND m.media_url=${url}`;
-  return tx.$queryRaw<{ content_type: string }[]>`SELECT o.content_type FROM media_objects o
+  return tx.$queryRaw<{ content_type: string; byte_size: bigint }[]>`SELECT o.content_type,o.byte_size FROM media_objects o
     WHERE o.account_id=${context.accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${path}
     ${guarded ? Prisma.sql`AND (o.in_library
       OR (o.conversation_id IS NULL AND o.contact_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
       OR EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
         WHERE ${carried} AND ${conversationVisible('c')}))` : Prisma.empty}`;
 }
+/** The checks in front of every byte of a stored object. */
+async function readableRow(context: MediaContext, bucket: string, path: string) {
+  authorizeObject(bucket, path, context, 'read');
+  const rows = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, path));
+  // An unknown key and one the caller may not read are the same "not found".
+  if (!rows[0]) throw new Error('Media not found');
+  return rows[0];
+}
 export async function getMedia(
   context: MediaContext,
   bucket: string,
   path: string
 ) {
-  authorizeObject(bucket, path, context, 'read');
-  const rows = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, path));
-  // An unknown key and one the caller may not read are the same "not found".
-  if (!rows[0]) throw new Error('Media not found');
+  const row = await readableRow(context, bucket, path);
   const object = await s3().send(
     new GetObjectCommand({
       Bucket: process.env.S3_BUCKET,
       Key: storageKey(bucket, path, context),
     })
   );
-  return { object, contentType: rows[0].content_type };
+  return { object, contentType: row.content_type };
+}
+/** The part of a stored object a Range header (singleRange) asks for, after the same checks as getMedia; `part` is null when it lies past the end. */
+export async function getMediaRange(context: MediaContext, bucket: string, path: string, header: string) {
+  const row = await readableRow(context, bucket, path);
+  const size = Number(row.byte_size);
+  const range = parseByteRange(header, size);
+  if (!range || range === 'unsatisfiable') return { contentType: row.content_type, size, part: null };
+  const object = await getPrivateObjectRange(storageKey(bucket, path, context), range);
+  return {
+    contentType: row.content_type,
+    size,
+    part: {
+      body: object.body,
+      length: object.length ?? range.end - range.start + 1,
+      contentRange: object.contentRange ?? `bytes ${range.start}-${range.end}/${size}`,
+    },
+  };
 }
 export async function removeMedia(
   context: MediaContext,
@@ -164,11 +190,8 @@ export async function removeMedia(
     worker ? getWorkerPrisma() : undefined
   );
 }
-/** Provider links are minted at dispatch time; persisted media references remain private proxy URLs. */
-export async function providerMediaUrl(
-  accountId: string,
-  url: string
-): Promise<string> {
+/** The object in our own storage a media address names, or null for any other address. */
+function ownMediaObject(url: string): { bucket: string; key: string } | null {
   const origin =
     process.env.APP_URL ||
     process.env.NEXT_PUBLIC_SITE_URL ||
@@ -178,9 +201,42 @@ export async function providerMediaUrl(
     parsed.origin !== new URL(origin).origin ||
     parsed.pathname !== '/api/media/object'
   )
-    return url;
-  const bucket = parsed.searchParams.get('bucket') || '';
-  const key = parsed.searchParams.get('key') || '';
+    return null;
+  return { bucket: parsed.searchParams.get('bucket') || '', key: parsed.searchParams.get('key') || '' };
+}
+/**
+ * The first 64 bytes, the size and the stored type of a file in our own storage (A02). Null when the address is not one of
+ * ours, or the member may not read it (another workspace's file, a file of a chat they cannot see). A storage failure throws.
+ */
+export async function getMediaHead(context: MediaContext, url: unknown): Promise<{ contentType: string; size: number; head: Uint8Array } | null> {
+  if (typeof url !== 'string' || url.length > 2048) return null;
+  let own: ReturnType<typeof ownMediaObject>;
+  try {
+    own = ownMediaObject(url);
+    if (own) authorizeObject(own.bucket, own.key, context, 'read');
+  } catch { return null; }
+  if (!own) return null;
+  const { bucket, key } = own;
+  const [row] = await withTenant(context, (tx) => readableMediaObject(tx, context, bucket, key));
+  if (!row) return null;
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: storageKey(bucket, key, context), Range: 'bytes=0-63' }));
+  const size = Number(object.ContentRange?.split('/')[1] ?? object.ContentLength);
+  const head = await object.Body?.transformToByteArray();
+  if (!head || !Number.isSafeInteger(size)) throw new Error('Media could not be read');
+  return { contentType: row.content_type.split(';')[0].trim().toLowerCase(), size, head };
+}
+/**
+ * Provider links are minted at dispatch time; persisted media references remain private proxy URLs. `servedAs` is the
+ * type the link answers with, when the stored one is not exact enough for the provider.
+ */
+export async function providerMediaUrl(
+  accountId: string,
+  url: string,
+  servedAs?: string
+): Promise<string> {
+  const own = ownMediaObject(url);
+  if (!own) return url;
+  const { bucket, key } = own;
   const context = { accountId, role: 'agent' as const };
   authorizeObject(bucket, key, context, 'read');
   const found = await withTenant(
@@ -197,6 +253,7 @@ export async function providerMediaUrl(
     new GetObjectCommand({
       Bucket: process.env.S3_BUCKET,
       Key: storageKey(bucket, key, context),
+      ...(servedAs ? { ResponseContentType: servedAs } : {}),
     }),
     { expiresIn: 900 }
   );
@@ -299,8 +356,8 @@ export async function deleteWorkspaceObjects(accountId: string, maxPages = 20): 
 export async function putPrivateObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
   await s3().send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Body: body, ContentType: contentType, IfNoneMatch: '*' }));
 }
-export async function getPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
-  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+export async function getPrivateObject(key: string, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { abortSignal: signal });
   if (!object.Body) throw new Error('Object not found');
   return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
 }
@@ -308,12 +365,12 @@ export async function getPrivateObject(key: string): Promise<{ body: ReadableStr
 export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
 }
-export async function deletePrivateObjects(keys: string[]): Promise<void> {
+export async function deletePrivateObjects(keys: string[], signal?: AbortSignal): Promise<void> {
   if (!keys.length) return;
   if (keys.length > 1000) throw new Error('Too many objects');
   const result = await s3().send(new DeleteObjectsCommand({
     Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-  }));
+  }), { abortSignal: signal });
   if (result.Errors?.length) throw new Error('Object delete failed');
 }
 /** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */

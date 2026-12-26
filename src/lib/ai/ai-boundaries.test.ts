@@ -131,8 +131,6 @@ describe('AI assistant boundaries', () => {
       .filter(([, from]) => !/^@\/lib\/ai\/(?:generate|embeddings|transcribe\/(?:adapter|openai|gemini))$/.test(from));
     expect(adapters).toEqual([]);
     const fetching = files.filter((f) => !/[\\/](?:generate|embeddings|openrouter|openrouter-catalogue|crawler|validate)\.ts$/.test(f)
-      // Reads a stored voice note from Meta's own hosts; never a provider.
-      && !/[\\/]transcribe[\\/]fetch-audio\.ts$/.test(f)
       && !/[\\/]components[\\/]/.test(f) && !/[\\/]providers[\\/]/.test(f))
       .filter((f) => /(?<![\w.])fetch\s*\(/.test(readFileSync(f, 'utf8')))
       .map(moduleId);

@@ -36,6 +36,7 @@ import {
   sendTemplateMessage,
   sendMediaMessage,
   sendLocationMessage,
+  sendContactsMessage,
   type MediaKind,
   type SendTemplateMessageArgs,
   MetaApiError,
@@ -62,8 +63,11 @@ import {
 import type { MessageTemplate } from '@/types';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
+import { contactCardsText, type ContactCard } from '@/lib/whatsapp/contact-cards';
+import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
+import { parseSendLocation, type SendLocation } from './send-location';
 import {
   resolveTemplateRow,
   templateBodyParams,
@@ -81,34 +85,14 @@ export const VALID_MESSAGE_TYPES = [
   ...MEDIA_KINDS,
 ] as const;
 
-/** A place shared from the inbox composer (`messageType === 'location'`). */
-export interface SendLocation {
-  latitude: number;
-  longitude: number;
-  name?: string | null;
-  address?: string | null;
-}
+export { parseSendLocation, type SendLocation };
 
-/** Meta's location message: coordinates in range, name and address short. */
-export function parseSendLocation(value: unknown): SendLocation | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const v = value as Record<string, unknown>;
-  const latitude = typeof v.latitude === 'string' ? Number(v.latitude) : v.latitude;
-  const longitude = typeof v.longitude === 'string' ? Number(v.longitude) : v.longitude;
-  if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
-  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
-  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
-  const text = (field: unknown, max: number): string | null | undefined => {
-    if (field === undefined || field === null) return null;
-    if (typeof field !== 'string') return undefined;
-    const trimmed = field.trim();
-    return trimmed.length > max ? undefined : trimmed || null;
-  };
-  const name = text(v.name, 100);
-  const address = text(v.address, 300);
-  if (name === undefined || address === undefined) return null;
-  return { latitude, longitude, name, address };
-}
+/**
+ * From the inbox only, while INBOX_WHATSAPP_EXTRAS_ENABLED is on (A02). Not in VALID_MESSAGE_TYPES, which the public API
+ * takes its own list from. The send route checks cards and files first (extras-send.ts).
+ */
+const EXTRA_MESSAGE_TYPES: readonly string[] = ['contacts', 'sticker'];
+
 
 /**
  * Typed failure with a machine `code` and a suggested HTTP `status`.
@@ -174,6 +158,12 @@ export interface SendMessageParams {
   interactivePayload?: InteractiveMessagePayload | null;
   /** The place for `messageType === 'location'`. */
   location?: unknown;
+  /** `messageType === 'text'` from the inbox only: ask WhatsApp to show a preview of the first link. */
+  linkPreview?: boolean;
+  /** The cards for `messageType === 'contacts'`, already read and checked on the server (extras-send.ts). */
+  contactCards?: ContactCard[];
+  /** `messageType === 'audio'` from the inbox only: an OGG/OPUS recording, sent as a voice message. */
+  voice?: boolean;
   replyToMessageId?: string | null;
   /**
    * The signed-in member sending from the inbox, stored as messages.sender_id
@@ -227,7 +217,8 @@ export function validateSendMessageParams(params: {
 
   const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);
 
-  if (!(VALID_MESSAGE_TYPES as readonly string[]).includes(messageType)) {
+  if (!(VALID_MESSAGE_TYPES as readonly string[]).includes(messageType)
+    && !(whatsappExtrasEnabled() && EXTRA_MESSAGE_TYPES.includes(messageType))) {
     throw new SendMessageError(
       'bad_request',
       `Unsupported message_type "${messageType}"`,
@@ -273,7 +264,7 @@ export function validateSendMessageParams(params: {
     );
   }
 
-  if (isMediaKind && !mediaUrl) {
+  if ((isMediaKind || messageType === 'sticker') && !mediaUrl) {
     throw new SendMessageError(
       'bad_request',
       `media_url is required for ${messageType} messages`,
@@ -316,6 +307,8 @@ export async function sendMessageToConversation(
     senderId,
   } = params;
   const location = messageType === 'location' ? parseSendLocation(params.location) : null;
+  const contactCards = messageType === 'contacts' ? params.contactCards ?? [] : null;
+  const sticker = messageType === 'sticker';
 
   if (!conversationId) {
     throw new SendMessageError(
@@ -335,11 +328,15 @@ export async function sendMessageToConversation(
     templateMessageParams,
     location: params.location,
   });
+  if (contactCards && !contactCards.length) {
+    throw new SendMessageError('bad_request', 'contacts are required for contacts messages', 400);
+  }
   // Validated just above; the typed copy is what reaches the builder.
   const parsedParams = parseSendTimeParams(templateMessageParams);
   const messageParams: SendTimeParams | undefined = parsedParams.ok ? parsedParams.value : undefined;
 
-  const isMediaKind = (MEDIA_KINDS as readonly string[]).includes(messageType);
+  const isMediaKind = sticker || (MEDIA_KINDS as readonly string[]).includes(messageType);
+  const voice = messageType === 'audio' && params.voice === true;
 
   // Conversation + contact, account-scoped.
   const { data: conversation, error: convError } = await db
@@ -574,16 +571,28 @@ export async function sendMessageToConversation(
         phoneNumberId: config.phone_number_id,
         accessToken,
         to: phone,
-        kind: messageType as MediaKind,
-        link: await providerMediaUrl(accountId, mediaUrl!),
+        kind: messageType as MediaKind | 'sticker',
+        // WhatsApp takes a voice message only with the codec in its type; a recording is stored as plain audio/ogg.
+        link: voice ? await providerMediaUrl(accountId, mediaUrl!, 'audio/ogg; codecs=opus') : await providerMediaUrl(accountId, mediaUrl!),
         caption: contentText || undefined,
         filename: filename || undefined,
+        ...(voice ? { voice } : {}),
         contextMessageId,
       });
       return { id: result.messageId };
     }
     if (messageType === 'interactive') {
       return { id: await interactiveDelivery!.send(phone) };
+    }
+    if (contactCards) {
+      const result = await sendContactsMessage({
+        phoneNumberId: config.phone_number_id,
+        accessToken,
+        to: phone,
+        contacts: contactCards,
+        contextMessageId,
+      });
+      return { id: result.messageId };
     }
     if (location) {
       const result = await sendLocationMessage({
@@ -607,6 +616,7 @@ export async function sendMessageToConversation(
       to: phone,
       text: contentText!,
       contextMessageId,
+      ...(params.linkPreview === true ? { linkPreview: true } : {}),
     });
     return { id: result.messageId };
   };
@@ -686,6 +696,10 @@ export async function sendMessageToConversation(
       ? interactivePayload!.body
       : location
         ? [location.name, location.address].filter(Boolean).join(' · ') || null
+      : contactCards
+        ? contactCardsText(contactCards)
+      : sticker
+        ? null
       : messageType === 'template'
         ? templateContentText(
             templateRow,
@@ -701,7 +715,11 @@ export async function sendMessageToConversation(
       : location
         ? { location: { latitude: location.latitude, longitude: location.longitude,
             name: location.name ?? undefined, address: location.address ?? undefined } }
-        : null;
+        : contactCards
+          ? { contacts: contactCards }
+          : sticker ? { sticker: true } : null;
+  // The table knows no cards and stickers: a card is an interactive message, a sticker a picture (as received ones are).
+  const storedType = contactCards ? 'interactive' : sticker ? 'image' : messageType;
   const apiMarker = apiSendMarker(params.source);
 
   const { data: messageRecord, error: msgError } = await db
@@ -710,7 +728,7 @@ export async function sendMessageToConversation(
       conversation_id: conversationId,
       sender_type: 'agent',
       sender_id: senderId || null,
-      content_type: messageType,
+      content_type: storedType,
       content_text: persistedText,
       media_url: mediaUrl || null,
       template_name: templateName || null,
@@ -737,7 +755,7 @@ export async function sendMessageToConversation(
   const lastMessageText =
     messageType === 'interactive'
       ? interactivePayloadPreviewText(interactivePayload!)
-      : persistedText || `[${messageType}]`;
+      : persistedText || `[${storedType}]`;
 
   await db
     .from('conversations')
