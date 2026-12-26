@@ -3720,6 +3720,27 @@
       "provider_error": "这条语音无法转写。"
     }
   },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "移除自定义角色",
+          "buttonNamed": "移除 {name} 的自定义角色",
+          "title": "要移除 {name} 的自定义角色吗？",
+          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
+          "reason": "原因（至少 10 个字符）",
+          "cancel": "取消",
+          "done": "自定义角色已移除。该用户需要重新登录。",
+          "none": "此人没有自定义角色。未做任何更改。",
+          "errors": {
+            "invalid": "请输入 10 到 500 个字符的原因。",
+            "not_member": "此人已不在工作区中。",
+            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
+          }
+        }
+      }
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "未保存的更改",
@@ -5368,7 +5389,17 @@
       "body": "打开回复即可查看答案。"
     }
   },
+  "NoAccess": {
+    "message": "您无权访问此页面。请咨询工作区所有者。",
+    "profile": "打开您的个人资料"
+  },
   "Api": {
+    "account": {
+      "members": {
+        "customRoleNotFound": "未找到角色",
+        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      }
+    },
     "instagram": {
       "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
     }

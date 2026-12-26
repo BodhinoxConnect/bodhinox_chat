@@ -1,7 +1,9 @@
 'use client';
 
-// Workspace > Team, super admins only (v1.4-q): removes the two-step login of a member who lost their authenticator
-// or mailbox. POST /api/platform/tenants/:id/members/mfa-reset with a reason; it signs them out everywhere.
+// Workspace > Team, super admins only: a support action on one member, with a reason. It signs them out.
+//   resetTwoStep (v1.4-q): removes the two-step login of a member who lost their authenticator or mailbox.
+//   removeCustomRole (v3.2-a): ends a custom role that locked a member out, after the owner's written request
+//     (docs/runbooks/custom-role-lockout.md); they keep the lower role underneath.
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -14,8 +16,10 @@ import { platformApi, useErrorText } from '../../../_components/platform-api';
 
 const ERRORS = ['invalid', 'not_member', 'rate_limited'] as const;
 
-export function ResetTwoStep({ accountId, userId, name }: { accountId: string; userId: string; name: string }) {
-  const t = useTranslations('Platform.workspace.team.resetTwoStep');
+const ADDRESS = { resetTwoStep: 'mfa-reset', removeCustomRole: 'custom-role' } as const;
+
+export function MemberSupportAction({ action, accountId, userId, name }: { action: keyof typeof ADDRESS; accountId: string; userId: string; name: string }) {
+  const t = useTranslations(`Platform.workspace.team.${action}`);
   const errorText = useErrorText();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -27,7 +31,7 @@ export function ResetTwoStep({ accountId, userId, name }: { accountId: string; u
     setBusy(true);
     setError(null);
     try {
-      const { changed } = await platformApi<{ changed: boolean }>(`/api/platform/tenants/${encodeURIComponent(accountId)}/members/mfa-reset`, {
+      const { changed } = await platformApi<{ changed: boolean }>(`/api/platform/tenants/${encodeURIComponent(accountId)}/members/${ADDRESS[action]}`, {
         body: { userId, reason: reason.trim() },
       });
       toast.success(t(changed ? 'done' : 'none'));
@@ -54,8 +58,8 @@ export function ResetTwoStep({ accountId, userId, name }: { accountId: string; u
               <DialogDescription>{t('body')}</DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="reset-two-step-reason">{t('reason')}</Label>
-              <Textarea id="reset-two-step-reason" required minLength={10} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Label htmlFor={`${action}-reason`}>{t('reason')}</Label>
+              <Textarea id={`${action}-reason`} required minLength={10} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
             </div>
             {error && <p role="alert" className="text-destructive text-sm">{error}</p>}
             <DialogFooter>

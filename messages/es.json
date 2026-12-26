@@ -10976,7 +10976,9 @@
         "maskInvalid": "'mask_phone_numbers' debe ser true o false",
         "maskPrivileged": "Los propietarios y administradores siempre ven los números completos",
         "oneChange": "Cambia el rol o la ocultación de números, no ambos a la vez",
-        "notFound": "Miembro no encontrado"
+        "notFound": "Miembro no encontrado",
+        "customRoleNotFound": "Rol no encontrado",
+        "ownerOnly": "Solo el propietario del espacio de trabajo puede hacer esto, porque el rol se basa en administrador"
       },
       "nameMustBeString": "El nombre debe ser un texto",
       "nameEmpty": "El nombre de la cuenta no puede estar vacío",
@@ -25117,6 +25119,21 @@
             "not_member": "Esta persona ya no está en el espacio de trabajo.",
             "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
           }
+        },
+        "removeCustomRole": {
+          "button": "Quitar rol personalizado",
+          "buttonNamed": "Quitar el rol personalizado de {name}",
+          "title": "¿Quitar el rol personalizado de {name}?",
+          "body": "Úsalo solo cuando el propietario lo haya pedido por escrito desde su propia dirección de correo y no pueda hacerlo por sí mismo. La persona pasa a ser un agente u observador normal y se cierra su sesión en este espacio de trabajo. Las áreas que su rol personalizado tenía cerradas pueden volver a abrirse, así que el propietario debe asignar el rol correcto de inmediato. El espacio de trabajo lo ve en su registro de auditoría.",
+          "reason": "Motivo (al menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "Se quitó el rol personalizado. Debe iniciar sesión de nuevo.",
+          "none": "Esta persona no tiene rol personalizado. No cambió nada.",
+          "errors": {
+            "invalid": "Escribe un motivo de entre 10 y 500 caracteres.",
+            "not_member": "Esta persona ya no está en el espacio de trabajo.",
+            "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo."
+          }
         }
       },
       "expiredEnded": "El ajuste anterior terminó el {date}. Ya no se aplica; el espacio de trabajo sigue su plan. Elige funciones o límites abajo para crear uno nuevo.",
@@ -33508,6 +33525,10 @@
   "ApiKeyAlert": {
     "title": "La clave de API \"{name}\" caduca pronto",
     "text": "Deja de funcionar en {days, plural, one {# día} other {# días}}. Renuévala en Ajustes, API y webhooks."
+  },
+  "NoAccess": {
+    "message": "No tienes acceso a esta página. Consulta al propietario del espacio de trabajo.",
+    "profile": "Abrir tu perfil"
   },
   "DatePicker": {
     "choose": "Elige una fecha",

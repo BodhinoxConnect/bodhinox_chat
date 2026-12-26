@@ -96,7 +96,7 @@ describe('channel access SQL', () => {
   it('checks the whole rule, agent visibility included, for another member', () => {
     const sql = conversationVisibleSql('v', 'm.user_id', 'm.role');
     expect(sql).toContain(memberChannelAllowsSql('v', 'm.user_id', 'm.role'));
-    expect(sql).not.toMatch(/app_user_id|account_role/);
+    expect(sql).not.toMatch(/app_user_id|app\.account_role/);
   });
 
   it('refuses untrusted identifiers', () => {

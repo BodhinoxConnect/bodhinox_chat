@@ -52,7 +52,7 @@ export function ChannelEnableRow({ channel }: { channel: Channel }) {
   const tErrors = useTranslations('Channels.errors');
   const tNames = useTranslations('Channels.names');
   const tPicker = useTranslations('Channels.picker');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'own');
   const { data, refresh, save } = useWorkspaceChannels();
   const [saving, setSaving] = useState(false);
 

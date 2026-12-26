@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -440,9 +441,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   }
   const scheduledAt=parseSchedule(input.scheduledAt,now);
   return withTenant(scope,async tx=>{
-    const membership=await tx.$queryRaw<{role:string}[]>`SELECT role FROM account_memberships
-      WHERE account_id=${scope.accountId}::uuid AND user_id=${scope.userId}::uuid`;
-    if(!membership[0]||!['agent','admin','owner'].includes(membership[0].role))throw new ForbiddenError('Campaign creation requires an active agent membership');
+    const role=scope.userId?await memberAreaRole(tx,scope.accountId,scope.userId,'campaigns'):null;
+    if(!role||!hasMinRole(role,'agent'))throw new ForbiddenError('Campaign creation requires an active agent membership');
     // A retry or double submit of the same wizard session gets the campaign it already created.
     const existing=await existingCampaign(tx,scope.accountId,input.clientRequestId);
     if(existing)return existing;

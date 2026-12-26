@@ -7,6 +7,7 @@ import type { ComponentType } from 'react'
 import { useTranslations } from 'next-intl'
 import { GROUP_SURFACE } from '@/components/ai/kit/page-kit'
 import { cn } from '@/lib/utils'
+import { useAreaAccess } from '@/hooks/use-area'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels'
 import { channelPath } from '@/lib/channels/routes'
 
@@ -42,7 +43,9 @@ export function QuickActions({ campaignShown = false }: { campaignShown?: boolea
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true
   const instagram = !!channels?.enabled.includes('instagram')
   const shortcuts = whatsapp && !campaignShown ? ACTIONS : ACTIONS.map((a) => (a.labelKey === 'newBroadcast' ? (whatsapp ? INBOX : null) : a)).filter((a): a is Action => a !== null)
-  const actions = instagram ? [...shortcuts, INSTAGRAM_HOME] : shortcuts
+  const { isOpen } = useAreaAccess()
+  const actions = (instagram ? [...shortcuts, INSTAGRAM_HOME] : shortcuts).filter((a) => isOpen(a.href))
+  if (!actions.length) return null
 
   return (
     <div className="@container" data-support-area="home.quick-actions">
