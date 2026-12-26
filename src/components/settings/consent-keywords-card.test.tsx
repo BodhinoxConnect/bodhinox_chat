@@ -22,7 +22,7 @@ const render = (channel: 'whatsapp' | 'instagram') => markup(<ConsentKeywordsCar
 const T = 'SettingsRedesign.consentKeywords.';
 const data = (settings: Partial<ConsentSettingsData['settings']> = {}, instagram = true): ConsentSettingsData => ({
   settings: { opt_out_keywords: ['basta'], opt_in_keywords: [], opt_out_reply: null, opt_in_reply: null,
-    resubscribe_button: false, resubscribe_label: null, all_channels: false, ...settings },
+    resubscribe_button: false, resubscribe_label: null, all_channels: false, marketing_enabled: true, api_opt_out_enabled: false, ...settings },
   limits: { reply_chars: 1000, label_chars: 20 }, default_label: 'Resubscribe', channels: { instagram },
 });
 /** The opening tag of the switch with this label. */

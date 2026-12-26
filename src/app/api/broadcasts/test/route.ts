@@ -5,7 +5,9 @@ import { NextResponse } from 'next/server';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
+import { AuthError } from '@/lib/auth/errors';
 import { sendCampaignTest } from '@/lib/broadcasts/test-send';
+import { MARKETING_OFF } from '@/lib/contacts/marketing-off';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { campaignTemplateRefusal } from '@/lib/whatsapp/template-team-gate-http';
 
@@ -21,6 +23,8 @@ export async function POST(request: Request) {
     const results = await sendCampaignTest(tenantOf(ctx), body);
     return NextResponse.json({ results });
   } catch (error) {
+    if (error instanceof AuthError && error.code === MARKETING_OFF)
+      return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
     return toErrorResponse(error);
   }
 }

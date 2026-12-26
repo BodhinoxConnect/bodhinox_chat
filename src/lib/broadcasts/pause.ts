@@ -8,8 +8,8 @@
 // sent stays 'pending'. broadcastDispatchable and claimBroadcastStart refuse a
 // paused campaign, so a queued follow-up pass sends nothing.
 //
-// Resume (the resume route) flips 'paused' back to 'sending' and queues the
-// next pass for the pending recipients. Nothing already sent is sent again:
+// Resume (the resume route) flips 'paused' back to 'sending' (or 'scheduled',
+// when its own time is still ahead) and queues the next pass for the pending recipients. Nothing already sent is sent again:
 // each recipient keeps its outbound intent.
 // ============================================================
 
@@ -56,12 +56,13 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 /**
  * Put a paused campaign back to 'sending' so the next dispatch pass may run.
  * False when it is not paused, or when it was set up on a template in review (v1.3-b): that one starts only
- * through its release (awaiting-template). The caller queues the pass.
+ * through its release (awaiting-template). The caller queues the pass. `ahead`: a scheduled campaign paused
+ * before its time (workspace-pause) goes back to waiting for it.
  */
-export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
+export async function unpauseBroadcast(scope: TenantContext, broadcastId: string, ahead = false): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status=${ahead ? 'scheduled' : 'sending'}, paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
         AND pause_reason IS DISTINCT FROM 'awaiting_template' AND pause_reason IS DISTINCT FROM 'template_changed'
       RETURNING id`;

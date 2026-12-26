@@ -3152,6 +3152,8 @@
       "pauseReason": {
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
+        "marketing_off": "Pausada porque as mensagens de marketing estão desativadas neste espaço de trabalho. As pessoas que ainda não receberam continuam pendentes. Ative de novo as mensagens de marketing e depois retome.",
+        "category_changed": "Pausada porque a Meta mudou a categoria deste modelo, o que pode mudar o preço. Confira o modelo e depois retome.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -3509,6 +3511,7 @@
         "windowClosed": "A janela de resposta de 24 horas estava fechada",
         "optedOut": "O contato cancelou a inscrição",
         "blockedOrOptedOut": "Não enviado: o contato está bloqueado ou cancelou a inscrição",
+        "marketingOff": "Não enviado: as mensagens de marketing estão desativadas neste espaço de trabalho",
         "weeklyLimit": "Não enviado: esta pessoa já recebeu o número semanal de mensagens de marketing que você permite",
         "waitingMinutes": "Aguardando {amount} min",
         "waitingHours": "Aguardando {amount} h",
@@ -12773,6 +12776,7 @@
         "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
         "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
         "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "marketing_off": "As mensagens de marketing estão desativadas neste espaço de trabalho, então nada foi enviado.",
         "marketing_limit": "Esta pessoa já recebeu a quantidade semanal de mensagens de marketing que você permite, então nada foi enviado.",
         "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
         "disabled": "Este recurso está desativado, então a mensagem não foi enviada."

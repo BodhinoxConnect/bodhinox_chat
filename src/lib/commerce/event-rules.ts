@@ -69,7 +69,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
-  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
+  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit' | 'marketing_off';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;

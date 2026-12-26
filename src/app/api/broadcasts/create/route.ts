@@ -5,6 +5,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { createCampaign, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
+import { MARKETING_OFF } from '@/lib/contacts/marketing-off';
 import { campaignTemplateRefusal } from '@/lib/whatsapp/template-team-gate-http';
 
 export const runtime='nodejs';
@@ -32,5 +33,9 @@ export async function POST(request:Request){
     const result=await createCampaign(scope,body);
     // A repeated request id answers 200 with the campaign it already created (same body as the first 202).
     return NextResponse.json({id:result.id},{status:result.duplicate?200:202,headers:{'Cache-Control':'no-store'}});
-  }catch(error){return toErrorResponse(error);}
+  }catch(error){
+    // S10b: with its code, so the phone app can say it in its own words.
+    if(error instanceof AuthError&&error.code===MARKETING_OFF)return NextResponse.json({error:error.message,code:error.code},{status:error.status});
+    return toErrorResponse(error);
+  }
 }

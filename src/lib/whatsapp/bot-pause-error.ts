@@ -18,5 +18,16 @@ export class ConsentSuppressedError extends BotRepliesPausedError {
   }
 }
 
+/**
+ * S10b: the workspace switched marketing messages off (contacts/marketing-off). Raised before any provider call. It keeps the
+ * name ConsentSuppressedError, so every sender already ends quietly: nothing sent, nothing to reconcile, no retry.
+ */
+export class MarketingOffError extends ConsentSuppressedError {
+  constructor() {
+    super()
+    this.message = 'Marketing messages are switched off for this workspace'
+  }
+}
+
 /** By name, so a test or bundle with a second copy of the class still matches. */
 export const isConsentSuppressed = (error: unknown): boolean => error instanceof Error && error.name === 'ConsentSuppressedError'

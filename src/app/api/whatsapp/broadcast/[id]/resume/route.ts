@@ -7,11 +7,14 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { campaignMarketingOff, isWorkspacePause } from '@/lib/broadcasts/workspace-pause'
+import { MARKETING_OFF, MARKETING_OFF_MESSAGE } from '@/lib/contacts/marketing-off'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
+import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -62,7 +65,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // An A/B campaign needs every version's template.
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
-    const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
+    // S10b: with marketing messages off the pass would only pause again.
+    if (!instagram && await withTenant({ accountId, userId, role }, (tx) => campaignMarketingOff(tx, accountId, id)))
+      return NextResponse.json({ error: MARKETING_OFF_MESSAGE, code: MARKETING_OFF }, { status: 409 })
+    let headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
     // left out: they wait for reconciliation on the campaign page.
@@ -96,10 +102,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
-    if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    const runAt = data.status === 'paused' && data.scheduled_at && new Date(data.scheduled_at as string).getTime() > Date.now()
+      ? new Date(data.scheduled_at as string) : undefined
+    if (data.status === 'paused') {
+      // Paused by the workspace's own setting, possibly before it started: the header link it was set up with is on its first job.
+      if (!instagram && !headerMediaUrl && isWorkspacePause(data.pause_reason)) headerMediaUrl = await firstHeaderLink(accountId, id)
+      await unpauseBroadcast({ accountId, userId, role }, id, runAt !== undefined)
+    }
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, ...(runAt ? { runAt } : {}), requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
+}
+
+async function firstHeaderLink(accountId: string, id: string): Promise<string | undefined> {
+  const [job] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ url: string | null }[]>`
+    SELECT payload->>'headerMediaUrl' AS url FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${`broadcast:${id}:initial`}`, getWorkerPrisma())
+  return job?.url ?? undefined
 }
 
 const COST_CAP_REACHED: Record<CostCapHit, string> = {

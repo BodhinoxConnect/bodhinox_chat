@@ -22,6 +22,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { chooseTemplateRoute, MARKETING_ROUTE, sendTemplateRouted, type MarketingRouteCache } from '@/lib/whatsapp/marketing-route';
+import { MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off';
 import { sendTemplateMessage, type SendTemplateMessageArgs } from '@/lib/whatsapp/meta-api';
 import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
@@ -90,6 +91,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
     if (template.status !== 'APPROVED') invalid('Choose an approved template');
     const refusal = templateSendRefusal(template, 'campaign');
     if (refusal) invalid(refusal);
+    if (await marketingTemplateOff(accountId, template.category, tx)) throw new AuthError(MARKETING_OFF_MESSAGE, 409, MARKETING_OFF);
     const keys = campaignVariableKeys(template);
     if (Object.keys(input.variables).length !== keys.length || keys.some((key) => !Object.hasOwn(input.variables, key))) invalid('Map every template variable before sending a test');
     const headerMediaUrl = input.headerMediaUrl ?? (template.header_media_url?.trim() || undefined);

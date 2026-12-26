@@ -3152,6 +3152,8 @@
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "marketing_off": "Paused because marketing messages are switched off for this workspace. The people not sent to yet stay pending. Switch marketing messages on again, then resume.",
+        "category_changed": "Paused because Meta changed this template's category, which can change its price. Check the template, then resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -3509,6 +3511,7 @@
         "windowClosed": "The 24-hour reply window had closed",
         "optedOut": "The contact opted out",
         "blockedOrOptedOut": "Not sent: the contact is blocked or opted out",
+        "marketingOff": "Not sent: marketing messages are switched off for this workspace",
         "weeklyLimit": "Not sent: this person already received the weekly number of marketing messages you allow",
         "waitingMinutes": "Waiting {amount} min",
         "waitingHours": "Waiting {amount} h",
@@ -12773,6 +12776,7 @@
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "marketing_off": "Marketing messages are switched off for this workspace, so nothing was sent.",
         "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."

@@ -250,7 +250,11 @@ Domain error codes beyond the table above: `whatsapp_not_configured`
 the 24-hour customer service window, which opens only when the customer
 writes; send an approved template instead; nothing is sent to Meta),
 `meta_error` (502 — the request reached Meta and it rejected the
-send), `template_malformed` (500), `send_uncertain` (409 — Meta's answer to
+send), `template_malformed` (500), `marketing_off` (409 — the workspace has
+switched marketing messages off; utility and authentication templates still
+go), `contact_opted_out` (409 — a marketing template to a contact who opted
+out, only when the workspace keeps API messages from those people),
+`send_uncertain` (409 — Meta's answer to
 a marketing template was lost, so it may or may not have been sent; it is
 listed under Needs review in the app and is never sent again by itself, so
 check with the customer before sending again (no message is stored); only possible when optimised marketing
@@ -455,7 +459,9 @@ Recipients are capped at **1000 per request** — split larger sends.
 Invalid phone numbers — including any without a leading `+` and country
 code — and contacts who opted out (for example by replying STOP) or are
 blocked are dropped and counted as `rejected`; if none remain the request
-fails with `400 bad_request`. Response (202):
+fails with `400 bad_request`. A marketing template is refused with
+`409 marketing_off` while the workspace has marketing messages switched off,
+here and when people are added to an API campaign. Response (202):
 
 ```json
 {

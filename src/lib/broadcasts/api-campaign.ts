@@ -26,6 +26,7 @@ import {
   pickDefaultNumber,
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
+import { MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off';
 import { trackedButtonIndex } from './tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -149,6 +150,7 @@ export async function addApiCampaignRecipients(
   } catch (error) {
     throw broadcastNumberError(error);
   }
+  if (await marketingTemplateOff(accountId, template.row?.category)) throw new BroadcastError(MARKETING_OFF, MARKETING_OFF_MESSAGE, 409);
   const needed = extractVariableIndices(template.row?.body_text ?? '').length;
   const resolved = await resolveApiRecipients(db, accountId, auditUserId, recipients);
   const complete = resolved.deduped.filter((r) => r.params.length >= needed && r.params.slice(0, needed).every((p) => p.trim() !== ''));

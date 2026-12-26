@@ -33,6 +33,7 @@ import { noticeAudience, notifyTeam } from '@/lib/actions/notify'
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
 import { sendGuardEnabled } from '@/lib/send-guard/flag'
+import { whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-status-flag'
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
@@ -721,9 +722,9 @@ async function instagramWindowClosed(step: AutomationStep, args: ExecuteArgs): P
 /** The outbound intent of a send_template step; also the name of its weekly-limit slot. */
 const templateIntentKey = (step: AutomationStep, args: ExecuteArgs) => `automation:${args.logId}:${step.id}`
 
-/** ie-a: whether a template step waits for quiet hours to end, is over the weekly limit, or runs (lib/send-guard); null when it is not guarded. */
+/** ie-a, S10b: whether a template step waits for quiet hours to end, is skipped (weekly limit, marketing off), or runs (lib/send-guard); null when it is not guarded. */
 async function templateGuard(step: AutomationStep, args: ExecuteArgs): Promise<SendGuardVerdict | null> {
-  if (!sendGuardEnabled() || step.step_type !== 'send_template' || !args.contactId || automationChannel(args.automation) !== 'whatsapp') return null
+  if ((!sendGuardEnabled() && !whatsappConsentSettingsEnabled()) || step.step_type !== 'send_template' || !args.contactId || automationChannel(args.automation) !== 'whatsapp') return null
   const db = databaseAdmin()
   const accountId = args.automation.account_id
   const cfg = step.step_config as SendTemplateStepConfig
@@ -882,7 +883,7 @@ async function executeStepsFrom(args: ExecuteArgs): Promise<ScopeOutcome> {
         return suspend(args, results, errorMessage)
       }
       if (guard?.kind === 'skip') {
-        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: 'template skipped: weekly marketing limit' })
+        results.push({ step_id: step.id, step_type: step.step_type, status: 'skipped', detail: `template skipped: ${guard.reason === 'marketing_off' ? 'marketing messages are switched off' : 'weekly marketing limit'}` })
         continue
       }
 

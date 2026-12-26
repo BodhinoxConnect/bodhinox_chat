@@ -1,0 +1,270 @@
+// S10b on PostgreSQL: with marketing switched off no marketing template reaches Meta by any path, a utility one always does,
+// a campaign that was already queued pauses with everyone pending and goes on after Resume, and a save that leaves the two
+// choices out keeps them. Meta is the only fake.
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const meta = vi.hoisted(() => ({ send: vi.fn() }));
+vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: meta.send,
+}));
+
+import { runAutomationsForTrigger } from '@/lib/automations/engine';
+import { engineSendTemplate } from '@/lib/automations/meta-send';
+import { handleCommerceEventJob, recordCommerceEvent } from '@/lib/commerce/event-rules';
+import { withTenant } from '@/lib/db/tenant';
+import { createAdminClient } from '@/lib/data/admin';
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
+import { handleFlowTimer } from '@/lib/flows/engine';
+import { handleJob } from '@/lib/jobs/handlers';
+import { withJobScope } from '@/lib/jobs/scope';
+import { addMessage, createSequence } from '@/lib/sequences/store';
+import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
+import { runDueSequences } from '@/lib/sequences/worker';
+import { createBroadcast } from '@/lib/whatsapp/broadcast-core';
+import { addApiCampaignRecipients, createApiCampaign } from '@/lib/broadcasts/api-campaign';
+import {
+  apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantPair,
+} from '@/test/tenancy/fixtures';
+import { callRoute } from '@/test/tenancy/request-scope';
+
+const q = async (sql: string, params: unknown[] = []) => (await fixtureOwnerPool().query(sql, params)).rows;
+const seed = String(Date.now()).slice(-6);
+let phones = 0;
+const phone = () => `9198${seed}${String(phones++).padStart(2, '0')}`;
+
+describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)', { timeout: 120_000 }, () => {
+  let pair: TenantPair, A: string, promo: string, notice: string;
+  const owner = () => pair.a.users.owner;
+  const choose = (marketing: boolean, api = false, account = A) => q(`INSERT INTO consent_settings(account_id,marketing_enabled,api_opt_out_enabled) VALUES($1,$2,$3)
+    ON CONFLICT(account_id) DO UPDATE SET marketing_enabled=$2, api_opt_out_enabled=$3`, [account, marketing, api]);
+  const person = async (optedOut = false) => {
+    const id = (await q('INSERT INTO contacts(account_id,user_id,name,phone,opted_out_at) VALUES($1,$2,$3,$4,$5) RETURNING id',
+      [A, owner().userId, 'Asha', phone(), optedOut ? new Date() : null]))[0].id as string;
+    const conversation = (await q("INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status) VALUES($1,$2,$3,$4,'open') RETURNING id",
+      [A, owner().userId, id, pair.a.whatsappConfigId]))[0].id as string;
+    return { id, conversation, phone: (await q('SELECT phone FROM contacts WHERE id=$1', [id]))[0].phone as string };
+  };
+  const campaign = async (templateName: string, people = 2) => (await createBroadcast(createAdminClient({ accountId: A, role: 'owner' }), A, owner().userId,
+    { name: 'Offer', templateName, recipients: Array.from({ length: people }, () => ({ to: `+${phone()}` })) })).broadcastId;
+  const pass = (id: string, payload: Record<string, unknown> = {}) => handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: A,
+    payload: { broadcastId: id, ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+  const state = async (id: string) => (await q('SELECT status, pause_reason FROM broadcasts WHERE id=$1', [id]))[0];
+  const people = async (id: string) => (await q('SELECT status FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY status', [id])).map((r) => r.status);
+  const resume = async (id: string, body: unknown = {}) => {
+    const { POST } = await import('@/app/api/whatsapp/broadcast/[id]/resume/route');
+    return callRoute(POST, await signedRequest(owner(), 'POST', `/api/whatsapp/broadcast/${id}/resume`, body), { id });
+  };
+  const wizard = async (path: 'create' | 'test', body: Record<string, unknown>) => {
+    const { POST } = path === 'create' ? await import('@/app/api/broadcasts/create/route') : await import('@/app/api/broadcasts/test/route');
+    return callRoute(POST, await signedRequest(owner(), 'POST', `/api/broadcasts/${path}`, body));
+  };
+
+  beforeAll(async () => {
+    pair = await createTenantPair({ label: 'marketing-off' });
+    A = pair.a.accountId;
+    for (const [name, category] of [['promo', 'Marketing'], ['notice', 'Utility']])
+      for (const t of [pair.a, pair.b]) {
+        const [row] = await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text)
+          VALUES($1,$2,$3,'en_US',$4,'APPROVED','Hello') RETURNING id`, [t.accountId, t.users.owner.userId, name, category]);
+        if (t === pair.a) { if (name === 'promo') promo = row.id; else notice = row.id; }
+      }
+  }, 120_000);
+  beforeEach(async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    meta.send.mockReset().mockImplementation(async () => ({ messageId: `wamid.${randomUUID()}` }));
+    await choose(false);
+  });
+  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterAll(async () => {
+    if (pair) {
+      const ids = [pair.a.accountId, pair.b.accountId];
+      await q('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [ids]);
+      await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [ids]);
+      await cleanupTenants(ids);
+    }
+    await closeFixture();
+    await disconnectDatabases();
+  }, 60_000);
+
+  it('keeps both choices when a save leaves them out, refuses anything but true or false, and records them', async () => {
+    const { GET, PUT } = await import('@/app/api/account/consent-settings/route');
+    const path = '/api/account/consent-settings';
+    const put = async (body: unknown) => callRoute(PUT, await signedRequest(pair.a.users.admin, 'PUT', path, body));
+    expect((await (await put({ marketing_enabled: false, api_opt_out_enabled: true })).json()).settings).toMatchObject({ marketing_enabled: false, api_opt_out_enabled: true });
+    // An older app, or a website tab opened before: only what it knows.
+    expect((await put({ opt_out_keywords: ['basta'] })).status).toBe(200);
+    expect((await (await callRoute(GET, await signedRequest(pair.a.users.viewer, 'GET', path))).json()).settings)
+      .toMatchObject({ opt_out_keywords: ['basta'], marketing_enabled: false, api_opt_out_enabled: true });
+    expect((await put({ marketing_enabled: null })).status).toBe(400);
+    expect((await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='consent_settings.updated' ORDER BY created_at DESC LIMIT 1", [A]))[0].metadata)
+      .toMatchObject({ marketing_enabled: false, api_opt_out_enabled: true });
+    // Never saved: as every workspace was before.
+    const b = await callRoute(PUT, await signedRequest(pair.b.users.owner, 'PUT', path, { opt_out_keywords: ['fin'] }));
+    expect((await b.json()).settings).toMatchObject({ marketing_enabled: true, api_opt_out_enabled: false });
+  });
+
+  it('refuses a new marketing campaign and a test send with the code, and takes a utility one', async () => {
+    const input = (templateId: string) => ({ name: `Offer ${randomUUID()}`, templateId, audience: { type: 'all' }, variables: {} });
+    const refused = await wizard('create', input(promo));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'marketing_off', error: expect.any(String) });
+    expect((await wizard('create', input(notice))).status).toBe(202);
+    const test = (templateId: string) => wizard('test', { templateId, phones: [`+${phone()}`], variables: {} });
+    const refusedTest = await test(promo);
+    expect(refusedTest.status).toBe(409);
+    expect(await refusedTest.json()).toMatchObject({ code: 'marketing_off' });
+    expect(meta.send).not.toHaveBeenCalled();
+    expect((await test(notice)).status).toBe(200);
+    expect(meta.send).toHaveBeenCalledOnce();
+  });
+
+  it('pauses a queued campaign, refuses Resume while off, and sends to each person once afterwards', async () => {
+    await choose(true);
+    const id = await campaign('promo'), utility = await campaign('notice');
+    await choose(false);
+    await pass(id);
+    await pass(id);
+    await pass(utility);
+    expect(meta.send).toHaveBeenCalledTimes(2);
+    expect(await people(utility)).toEqual(['sent', 'sent']);
+    expect(await state(id)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+    expect(await people(id)).toEqual(['pending', 'pending']);
+    expect(await q('SELECT 1 FROM outbound_intents WHERE idempotency_key LIKE $1', [`${A}:broadcast:${id}:%`])).toEqual([]);
+    expect(await q("SELECT metadata->>'reason' AS reason FROM audit_logs WHERE action='campaigns.paused_by_setting' AND resource_id=$1", [id])).toEqual([{ reason: 'marketing_off' }]);
+    expect((await q('SELECT count(*)::int AS n FROM notifications WHERE link=$1 AND user_id=$2', [`/broadcasts/${id}`, owner().userId]))[0].n).toBe(1);
+    const refused = await resume(id);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'marketing_off' });
+    await choose(true);
+    expect((await resume(id)).status).toBe(202);
+    expect(await state(id)).toEqual({ status: 'sending', pause_reason: null });
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledTimes(4);
+    expect(await people(id)).toEqual(['sent', 'sent']);
+  });
+
+  it('stops a campaign that is already sending at the next person', async () => {
+    await choose(true);
+    const id = await campaign('promo', 3);
+    meta.send.mockImplementationOnce(async () => { await choose(false); return { messageId: `wamid.${randomUUID()}` }; });
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledOnce();
+    expect(await state(id)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+    expect(await people(id)).toEqual(['pending', 'pending', 'sent']);
+  });
+
+  it('refuses Send now for a scheduled campaign and leaves its time', async () => {
+    await choose(true);
+    const id = await campaign('promo');
+    const at = new Date(Date.now() + 3_600_000);
+    await q("UPDATE broadcasts SET status='scheduled', scheduled_at=$2 WHERE id=$1", [id, at]);
+    await choose(false);
+    const { startScheduledNow } = await import('@/lib/broadcasts/schedule');
+    await expect(startScheduledNow(owner().context, id)).rejects.toMatchObject({ status: 409, code: 'marketing_off' });
+    expect((await q('SELECT status, scheduled_at FROM broadcasts WHERE id=$1', [id]))[0]).toEqual({ status: 'scheduled', scheduled_at: at });
+  });
+
+  it('refuses the public API campaigns before anyone is stored', async () => {
+    const before = (await q('SELECT count(*)::int AS n FROM contacts WHERE account_id=$1', [A]))[0].n;
+    await expect(campaign('promo')).rejects.toMatchObject({ code: 'marketing_off', status: 409 });
+    const api = await createApiCampaign(owner().context, { name: 'API', templateId: promo });
+    await expect(addApiCampaignRecipients(createAdminClient({ accountId: A, role: 'owner' }), A, owner().userId, api.id, [{ to: `+${phone()}` }]))
+      .rejects.toMatchObject({ code: 'marketing_off', status: 409 });
+    expect((await q('SELECT count(*)::int AS n FROM contacts WHERE account_id=$1', [A]))[0].n).toBe(before);
+  });
+
+  it('refuses a marketing template from the chat and the public API, never a utility one', async () => {
+    const p = await person();
+    const { POST: chat } = await import('@/app/api/whatsapp/send/route');
+    const { POST: api } = await import('@/app/api/v1/messages/route');
+    const fromChat = async (name: string) => callRoute(chat, await signedRequest(owner(), 'POST', '/api/whatsapp/send',
+      { conversation_id: p.conversation, message_type: 'template', template_name: name, template_language: 'en_US' }));
+    const fromApi = (name: string) => callRoute(api, apiKeyRequest(pair.a.apiKey, 'POST', '/api/v1/messages',
+      { to: `+${p.phone}`, type: 'template', template: { name, language: 'en_US' } }));
+    const refused = await fromChat('promo');
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ code: 'marketing_off' });
+    const refusedApi = await fromApi('promo');
+    expect(refusedApi.status).toBe(409);
+    expect(await refusedApi.json()).toMatchObject({ error: { code: 'marketing_off' } });
+    expect(meta.send).not.toHaveBeenCalled();
+    expect((await fromChat('notice')).status).toBe(200);
+    expect((await fromApi('notice')).status).toBeLessThan(300);
+    expect(meta.send).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips a rule, sequence, flow and store step and carries on; the shared sender itself refuses too', async () => {
+    const p = await person();
+    const args = { accountId: A, userId: owner().userId, conversationId: p.conversation, contactId: p.id, language: 'en_US', params: [] };
+    await expect(engineSendTemplate({ ...args, templateName: 'promo' })).rejects.toMatchObject({ name: 'ConsentSuppressedError', message: expect.stringContaining('switched off') });
+
+    await q('DELETE FROM automations WHERE account_id=$1', [A]);
+    const rule = (await q(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active)
+      VALUES($1,$2,'Offer','new_message_received','{}',true) RETURNING id`, [A, owner().userId]))[0].id;
+    for (const [i, [type, config]] of [['send_template', { template_name: 'promo', language: 'en_US' }], ['update_contact_field', { field: 'company', value: 'after' }]].entries())
+      await q('INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,$3,$4,$5)', [A, rule, type, JSON.stringify(config), i]);
+    await withJobScope({ accountId: A, role: 'owner' }, () => runAutomationsForTrigger({
+      accountId: A, channel: 'whatsapp', triggerType: 'new_message_received', contactId: p.id, context: { message_text: 'hi', conversation_id: p.conversation } }));
+    expect((await q('SELECT steps_executed FROM automation_logs WHERE automation_id=$1', [rule]))[0].steps_executed)
+      .toMatchObject([{ status: 'skipped', detail: 'template skipped: marketing messages are switched off' }, { status: 'success' }]);
+    expect((await q('SELECT company FROM contacts WHERE id=$1', [p.id]))[0].company).toBe('after');
+
+    const sequence = await createSequence(owner().context, `Offer ${randomUUID().slice(0, 6)}`, 'whatsapp');
+    await addMessage(owner().context, sequence.id, { kind: 'whatsapp', step: { text: null, media: null, template: { name: 'promo', language: 'en_US', params: [] } } });
+    await sequenceSubscriptions.subscribe(A, p.id, sequence.id);
+    await runDueSequences(A, new Date(Date.now() + 60_000));
+    expect(await q('SELECT status, reason FROM sequence_message_sends WHERE contact_id=$1', [p.id])).toEqual([{ status: 'skipped', reason: 'marketing_off' }]);
+
+    const flow = randomUUID(), run = randomUUID();
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,entry_node_id) VALUES($1,$2,$3,'Offer','active','manual','start')", [flow, A, owner().userId]);
+    for (const [key, type, cfg] of [['start', 'start', { next_node_key: 'offer' }], ['offer', 'send_template', { template_name: 'promo', language: 'en_US', next_node_key: 'done' }], ['done', 'end', {}]] as const)
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flow, key, type, JSON.stringify(cfg)]);
+    await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until,started_at,last_advanced_at)
+      VALUES($1,$2,$3,$4,$5,$6,'active','offer',1,now(),now(),now())`, [run, A, flow, owner().userId, p.id, p.conversation]);
+    await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, runId: run, nodeKey: 'offer', seq: 1, kind: 'delay' }));
+    expect((await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run]))[0]).toEqual({ status: 'completed', end_reason: 'end_node' });
+    expect((await q("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='limit_reached'", [run]))).toEqual([{ reason: 'marketing_off' }]);
+
+    await q(`INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,delay_minutes,variable_map)
+      VALUES($1,'woocommerce','order_paid',true,'promo','en_US',0,'{}')`, [A]);
+    const { eventId } = await withTenant({ accountId: A, role: 'owner' }, (tx) => recordCommerceEvent(tx, {
+      accountId: A, source: 'woocommerce', event: 'order_paid', payload: {}, dedupeKey: randomUUID(), phone: `+${p.phone}`, marketingConsent: true,
+    }), getWorkerPrisma());
+    await handleCommerceEventJob(A, { eventId });
+    expect((await q('SELECT status, reason FROM commerce_events WHERE id=$1', [eventId]))[0]).toEqual({ status: 'skipped', reason: 'marketing_off' });
+    expect(meta.send).not.toHaveBeenCalled();
+  });
+
+  it('refuses a public API marketing message to a contact who opted out only when the workspace asked for it', async () => {
+    const p = await person(true);
+    const { POST } = await import('@/app/api/v1/messages/route');
+    const send = (name: string) => callRoute(POST, apiKeyRequest(pair.a.apiKey, 'POST', '/api/v1/messages', { to: `+${p.phone}`, type: 'template', template: { name, language: 'en_US' } }));
+    await choose(true, true);
+    const refused = await send('promo');
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: 'contact_opted_out' } });
+    expect(meta.send).not.toHaveBeenCalled();
+    expect((await send('notice')).status).toBeLessThan(300);
+    // As before the setting existed.
+    await choose(true, false);
+    expect((await send('promo')).status).toBeLessThan(300);
+    expect(meta.send).toHaveBeenCalledTimes(2);
+    // Its own campaigns leave them out either way.
+    await expect(createBroadcast(createAdminClient({ accountId: A, role: 'owner' }), A, owner().userId,
+      { name: 'Offer', templateName: 'promo', recipients: [{ to: `+${p.phone}` }] })).rejects.toMatchObject({ code: 'bad_request' });
+  });
+
+  it('leaves another workspace alone, and everything as before with the switch off', async () => {
+    const other = await createBroadcast(createAdminClient({ accountId: pair.b.accountId, role: 'owner' }), pair.b.accountId, pair.b.users.owner.userId,
+      { name: 'Offer', templateName: 'promo', recipients: [{ to: `+${phone()}` }] });
+    expect(other.broadcastId).toBeTruthy();
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', '');
+    const id = await campaign('promo');
+    await pass(id);
+    expect(meta.send).toHaveBeenCalledTimes(2);
+    expect(await people(id)).toEqual(['sent', 'sent']);
+  });
+});

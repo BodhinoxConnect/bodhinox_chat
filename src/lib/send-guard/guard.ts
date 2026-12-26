@@ -4,9 +4,12 @@
 // store-event rule. Every other send (utility, authentication or unknown category, replies in an open chat, Instagram,
 // website chat, messages sent by hand) is allowed without being counted.
 //
+// S10b: while the workspace has marketing off, the same marketing templates of a sequence, flow or rule are skipped here, so the
+// rest of the sequence, flow or rule goes on. A campaign pauses instead (whatsapp/broadcast-core).
+//
 // Called before the send's outbound intent is claimed:
 //   hold   quiet hours: nothing is written, so the send claims its one intent for the first time when it wakes up
-//   skip   the person already has the workspace's weekly number of marketing messages
+//   skip   the person already has the workspace's weekly number of marketing messages, or the workspace has marketing off
 //   allow  `reserved` when the send holds a slot of the limit (a send_guard_ledger row), `taken` when this call took it
 // A flow or rule template that answers the customer (they wrote in the last REPLY_WINDOW_MS) is a reply, so it is allowed
 // at any hour and not counted.
@@ -20,6 +23,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { refusedBeforeProvider } from '@/lib/jobs/dispatch';
 import { isDryRun } from '@/lib/runtime/dry-run-guard';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { marketingTemplateOff } from '@/lib/contacts/marketing-off';
 import { sendGuardEnabled } from './flag';
 import { readSendGuard, type ActiveSendGuard } from './settings';
 import { contactTimeZone } from './zone';
@@ -29,7 +33,7 @@ export type SendGuardSource = 'campaign' | 'sequence' | 'flow' | 'automation' | 
 export type SendGuardVerdict =
   | { kind: 'allow'; reserved: boolean; taken?: boolean }
   | { kind: 'hold'; until: Date }
-  | { kind: 'skip'; reason: 'marketing_limit' };
+  | { kind: 'skip'; reason: 'marketing_limit' | 'marketing_off' };
 
 /** Stored on a campaign recipient the limit skipped (English, like 'Contact opted out'). */
 export const MARKETING_LIMIT_SKIP_MESSAGE = 'Weekly marketing limit reached for this contact';
@@ -81,6 +85,8 @@ export async function checkSendGuard(input: {
   tx?: TenantTransaction;
 }): Promise<SendGuardVerdict> {
   const { accountId, contactId, key } = input;
+  // Not for a caller that loaded the guard itself: a campaign has its own check, a store offer may hold a utility template.
+  if (input.guard === undefined && !isDryRun() && await marketingTemplateOff(accountId, input.category, input.tx)) return { kind: 'skip', reason: 'marketing_off' };
   if (!sendGuardEnabled() || isDryRun() || input.category?.toUpperCase() !== 'MARKETING') return { kind: 'allow', reserved: false };
   const guard = input.guard !== undefined ? input.guard : await loadActiveSendGuard(accountId, input.tx);
   if (!guard) return { kind: 'allow', reserved: false };

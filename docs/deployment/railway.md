@@ -2657,3 +2657,12 @@ Store builder release (V1 redesign, part 8):
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Consent settings, opt-in report and category pause (S10a, S10b, S11), off by default
+
+- **Migrations (additive, seven):** `20270411180000` to `20270411180006`: two columns with constant defaults on `consent_settings`, one index on `contact_consent_events` built CONCURRENTLY, the table `workspace_campaign_settings` with forced RLS, and two new pause reasons and one skip reason (each check added `NOT VALID`, validated in the next file). They must finish before the code deploys: it reads the new columns while `WHATSAPP_CONSENT_SETTINGS_ENABLED` is on.
+- **One new switch:** `CAMPAIGN_CATEGORY_PAUSE_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. The opt-in report and the marketing choices use `WHATSAPP_CONSENT_SETTINGS_ENABLED`, on both services.
+- **What changes at once:** nothing. Marketing stays on, API opt-outs and the category pause stay off, until an admin changes them.
+- **Meta webhook:** the category pause needs the field `template_category_update`, already in the list of subscribed fields.
+- **Check:** on a test workspace switch marketing off: a new marketing campaign is refused, a scheduled one pauses at its time, a utility template still sends. Switch it on again and resume.
+- **Rollback:** redeploy the previous image; the migrations may stay. First resume or cancel campaigns paused with `marketing_off` or `category_changed`: the old website has no text for these reasons, and the old Resume starts a campaign at once even when its time is still ahead. With marketing off, the old code sends marketing templates again.

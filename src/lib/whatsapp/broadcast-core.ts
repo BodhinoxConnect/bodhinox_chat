@@ -58,6 +58,7 @@ import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { MARKETING_OFF, MARKETING_OFF_MESSAGE, marketingTemplateOff } from '@/lib/contacts/marketing-off'
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -283,6 +284,7 @@ export async function createBroadcast(
     throw new BroadcastError('template_unavailable',
       `Template "${templateName}" is ${String(templateRow?.status).toLowerCase()} in Meta and cannot be sent; use an approved template`, 422);
   }
+  if (await marketingTemplateOff(accountId, templateRow?.category)) throw new BroadcastError(MARKETING_OFF, MARKETING_OFF_MESSAGE, 409);
   if (templateRow && (templateKindOf(templateRow) !== 'standard' || templateRow.header_type === 'location')) {
     try {
       buildSendComponents(templateRow, { body: Array.from({ length: 99 }, () => 'x') });
@@ -496,6 +498,8 @@ export async function deliverBroadcast(
     claimCost?: (upcoming: PlannedRecipient[]) => Promise<number>;
   }
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
+  /** S10b: the workspace switched marketing messages off; the caller pauses the campaign, the rest is left pending. */
+  marketingOff?: boolean;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
   haltedTemplate?: { name: string; language: string };
   /** ie-a: people held for quiet hours are still pending; the earliest time one of them may be sent to. */
@@ -632,6 +636,11 @@ export async function deliverBroadcast(
       // Only a slot taken just now: an older one may belong to an attempt whose outcome is unclear.
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
       return done({ throttled: false, sent, stopped: true });
+    }
+    // Read for every person, right before the send, so the switch also stops a campaign that is already running.
+    if (options && await marketingTemplateOff(options.accountId, content.templateRow?.category)) {
+      if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      return done({ throttled: false, sent, marketingOff: true });
     }
     // The cost cap, a few people at a time. After the send guard's decision, so a person it skips never starts a claim;
     // one claimed ahead and then skipped or held stays counted (a cap may pause early, never late).

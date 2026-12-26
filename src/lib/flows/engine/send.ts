@@ -8,6 +8,7 @@ import { validCommentReply, type IgGenericCard, type IgTemplateButton, type Quic
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
 import { sendGuardEnabled } from "@/lib/send-guard/flag";
+import { whatsappConsentSettingsEnabled } from "@/lib/contacts/consent-status-flag";
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from "@/lib/send-guard/guard";
 import { resolveTemplateRow } from "@/lib/whatsapp/template-body";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
@@ -404,10 +405,10 @@ export async function assertWhatsAppRun(run: FlowRunRow): Promise<void> {
 const flowTemplateIntentKey = (run: FlowRunRow, node: FlowNodeRow) =>
   `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`;
 
-/** ie-a: whether the step's template may go out now (quiet hours, weekly limit; lib/send-guard). */
+/** ie-a: whether the step's template may go out now (quiet hours, weekly limit, marketing off; lib/send-guard). */
 export async function flowTemplateGuard(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<SendGuardVerdict> {
   const allow: SendGuardVerdict = { kind: "allow", reserved: false };
-  if (!sendGuardEnabled() || !run.contact_id || (await runChannel(run)) !== "whatsapp") return allow;
+  if ((!sendGuardEnabled() && !whatsappConsentSettingsEnabled()) || !run.contact_id || (await runChannel(run)) !== "whatsapp") return allow;
   const cfg = node.config as unknown as SendTemplateNodeConfig;
   const { row } = await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language);
   const key = flowTemplateIntentKey(run, node);
