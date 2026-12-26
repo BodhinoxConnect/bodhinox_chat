@@ -18,7 +18,7 @@ import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
 import { contactOwnerAutoEnabled, ownerFromAssignment } from '@/lib/contacts/owner-auto';
-import { loadPhoneMask, maskContactCards, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
+import { loadPhoneMask, maskContactCards, maskMarkers, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
   $queryRawUnsafe<T = unknown>(sql: string, ...values: unknown[]): Promise<T>;
@@ -313,10 +313,7 @@ export async function executeInTransaction(
   }
   // Notification titles/bodies and broadcast recipients' template variables
   // may quote a number, and contact cards hold some; a masked member reads them masked.
-  const maskRow = (row: Row) =>
-    spec.resource === 'notifications'
-      ? maskNotificationRow(maskMarkers(row), true)
-      : maskContactCards(maskTemplateParams(maskMarkers(row)));
+  const maskRow = (row: Row) => maskContactCards(maskTemplateParams(maskMarkers(row)));
   return shapeResult(
     context.maskPhones
       ? raw.map((row) => maskRow(row.result))
