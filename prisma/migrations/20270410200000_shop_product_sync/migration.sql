@@ -5,7 +5,8 @@
 --                       read-only key (encrypted) with who agreed that we keep it. The app role writes the key and never reads it. A
 --                       check refuses a key without that agreement, and a key while the sync is off.
 -- shop_variant_sources  which variant of the store is which variant here. variant_id is empty for an option the store has and this shop
---                       does not. Backlog 340 reads the Shopify variant id here. gone_at: the store no longer has it.
+--                       does not. Backlog 340 reads the Shopify variant id here. gone_at: the store no longer sells it (deleted, archived
+--                       or a draft there).
 --
 -- product_syncs_due() lists, across workspaces, the syncs whose next run is due. It returns ids only.
 -- The keys to shopify_stores, woocommerce_stores and shop_variants are in the next three files (one table in use per transaction).

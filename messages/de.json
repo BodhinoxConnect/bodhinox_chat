@@ -4594,8 +4594,11 @@
         "reconnect": "Shopify neu verbinden",
         "lastRun": "Zuletzt gelesen {when}: {created} hinzugefügt, {updated} aktualisiert, {problems} Probleme.",
         "never": "Das erste Lesen beginnt in ein paar Minuten.",
-        "gone": "Nicht mehr im Shop:",
+        "gone": "Im Shop nicht mehr im Verkauf:",
         "options": "Optionen weichen vom Shop ab:",
+        "error_currency_mismatch": "Dieser Shop verkauft in einer anderen Währung als Ihr Shop hier, daher können seine Preise nicht übernommen werden. Beide brauchen dieselbe Währung.",
+        "error_currency_unreadable": "Der Shop hat seine Währung nicht genannt, daher wurde nichts geändert. Verwenden Sie bei WooCommerce einen Schlüssel eines Administrators oder Shop-Managers.",
+        "error_too_many_changes": "Seit dem letzten Lesen haben sich im Shop mehr als 50.000 Produkte geändert. Wenn Sie den Abgleich aus- und wieder einschalten, wird der Shop von Anfang an gelesen.",
         "whatsapp": "Damit ein Produkt in WhatsApp erscheint, veröffentlichen Sie es und schalten Sie die Synchronisierung mit dem Meta-Katalog ein.",
         "alertTitle": "Produktsynchronisierung pausiert",
         "alertBody": "Produkte aus {store} werden nicht mehr aktualisiert. Öffnen Sie den Katalog, um den Grund zu sehen und die Synchronisierung wieder einzuschalten."

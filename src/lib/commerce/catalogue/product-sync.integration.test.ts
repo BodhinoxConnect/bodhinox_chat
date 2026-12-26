@@ -8,7 +8,7 @@ import { saveShopifyStore, stopShopifyStore } from '@/lib/integrations/shopify/s
 import { deleteWooStore } from '@/lib/integrations/woocommerce/stores';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { publishProduct, upsertProduct, upsertVariant } from './products';
+import { archiveProduct, publishProduct, upsertProduct, upsertVariant } from './products';
 import { handlePlatformImportJob, platformStatus, queuePlatformImport, type PlatformDeps, type PlatformResponse } from './platform-import-job';
 import { productSyncStatus, saveProductSync, type ProductSyncInput } from './product-sync';
 import { scheduleProductSyncs } from './product-sync-schedule';
@@ -45,9 +45,10 @@ const ok = (body: unknown): PlatformResponse => ({ status: 200, body: JSON.strin
 // ---------------------------------------------------------------- a fake Shopify
 
 interface FakeVariant { id: number; sku: string; price: string; compareAt?: string | null; stock?: number }
-interface FakeProduct { id: number; title: string; variants: FakeVariant[] }
-/** Products are served two at a time; `edit` may change each answer. */
-function shopify(products: FakeProduct[], edit: { page?: (body: Record<string, unknown>, after: string | null) => unknown; exists?: (nodes: unknown[]) => unknown[]; status?: number } = {}) {
+interface FakeProduct { id: number; title: string; variants: FakeVariant[]; status?: 'ACTIVE' | 'UNLISTED' | 'DRAFT' | 'ARCHIVED' }
+const sold = (p: FakeProduct) => !p.status || p.status === 'ACTIVE' || p.status === 'UNLISTED';
+/** Products for sale are served two at a time; `edit` may change each answer. */
+function shopify(products: FakeProduct[], edit: { page?: (body: Record<string, unknown>, after: string | null) => unknown; exists?: (nodes: unknown[]) => unknown[]; status?: number; currency?: string | null } = {}) {
   const queries: string[] = [];
   const asked: string[][] = [];
   const fetch = vi.fn(async (_url: string, init: { body?: string }) => {
@@ -55,13 +56,17 @@ function shopify(products: FakeProduct[], edit: { page?: (body: Record<string, u
     const { variables } = JSON.parse(init.body!);
     if (variables.ids) {
       asked.push(variables.ids);
-      const nodes = variables.ids.map((gid: string) => (products.some((p) => gid.endsWith(`/${p.id}`)) ? { id: gid } : null));
+      const nodes = variables.ids.map((gid: string) => {
+        const p = products.find((x) => gid.endsWith(`/${x.id}`));
+        return p ? { id: gid, status: p.status ?? 'ACTIVE' } : null;
+      });
       return ok({ data: { nodes: edit.exists ? edit.exists(nodes) : nodes } });
     }
     queries.push(variables.query);
     const from = variables.after ? Number(variables.after) : 0;
-    const more = from + 2 < products.length;
-    const body = { data: { products: { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 2) : null }, nodes: products.slice(from, from + 2).map((p) => ({
+    const listed = products.filter(sold);
+    const more = from + 2 < listed.length;
+    const body = { data: { shop: edit.currency === null ? null : { currencyCode: edit.currency ?? 'INR' }, products: { pageInfo: { hasNextPage: more, endCursor: more ? String(from + 2) : null }, nodes: listed.slice(from, from + 2).map((p) => ({
       id: `gid://shopify/Product/${p.id}`, title: p.title, descriptionHtml: `<p>Text of ${p.title}</p>`, vendor: 'Store', productType: 'Oils', tags: [],
       images: { nodes: [{ url: `https://cdn.shopify.example/${p.id}.jpg` }] },
       variants: { pageInfo: { hasNextPage: false }, nodes: p.variants.map((v) => ({ id: `gid://shopify/ProductVariant/${v.id}`, sku: v.sku, price: v.price,
@@ -88,8 +93,32 @@ async function run(deps: PlatformDeps, full = true) {
   expect(await scheduleProductSyncs(Date.now(), true)).toBe(1);
   const started = await lastRun();
   await handlePlatformImportJob(accountA, { importId: started.id }, attempt, () => {}, deps);
+  await q("UPDATE jobs SET status='done' WHERE tenant_id=$1 AND status='pending'", [accountA]);
   return lastRun();
 }
+const jobs = () => q("SELECT id, payload, status FROM jobs WHERE tenant_id=$1 AND type='commerce.platform_import' ORDER BY created_at, id", [accountA]);
+/** One job of a run, as the worker does it, with time for one page (or one question about missing products). False: none waits. */
+async function pass(deps: PlatformDeps, assertLease: () => void = () => {}): Promise<boolean> {
+  const [job] = await q(`UPDATE jobs SET status='running' WHERE id=(SELECT id FROM jobs WHERE tenant_id=$1 AND type='commerce.platform_import' AND status='pending'
+    ORDER BY created_at, id LIMIT 1) RETURNING id, payload`, [accountA]);
+  if (!job) return false;
+  await handlePlatformImportJob(accountA, job.payload, attempt, assertLease, { ...deps, passMs: 0 });
+  await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+  return true;
+}
+async function allPasses(deps: PlatformDeps): Promise<number> {
+  let n = 0;
+  while (await pass(deps)) n++;
+  return n;
+}
+/** The scheduler queues a full run; nothing of it is done yet. */
+async function begin(full = true) {
+  await makeDue(full);
+  expect(await scheduleProductSyncs(Date.now(), true)).toBe(1);
+}
+const statuses = async (...ids: (number | string)[]) => Promise.all(ids.map(async (n) => (await here(n))?.status));
+/** Nothing of the sync holds up an import by hand. */
+const importByHandStarts = async () => expect(queuePlatformImport(asAdmin, { platform: 'shopify' })).resolves.toHaveProperty('import_id');
 const here = async (n: number | string) => (await q(`SELECT p.id AS product_id, p.name, p.status, p.description, p.version, v.id AS variant_id, v.price_minor::int AS price, v.compare_at_minor::int AS compare_at,
     (SELECT l.on_hand FROM inventory_levels l WHERE l.variant_id=v.id) AS stock, (SELECT array_agg(i.url) FROM shop_product_images i WHERE i.product_id=p.id) AS photos
   FROM shop_variants v JOIN shop_products p ON p.id=v.product_id WHERE v.account_id=$1 AND v.sku=$2`, [accountA, sku(n)]))[0];
@@ -182,11 +211,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     await save(on());
     const full = shopify([oil(1)]);
     const first = await run(full.deps);
-    expect(full.queries).toEqual(['status:active,draft,unlisted']);
+    expect(full.queries).toEqual(['status:active,unlisted']);
+    // The release before this feature must not take the run for an import by hand: it compares this address with the shop's.
+    expect(first.source_url).toBe(`sync:${shopA}`);
     const hourly = shopify([oil(2)]);
     await run(hourly.deps, false);
     const since = new Date(first.created_at.getTime() - 15 * 60_000).toISOString().slice(0, 19);
-    expect(hourly.queries).toEqual([`status:active,draft,unlisted updated_at:>'${since}Z'`]);
+    expect(hourly.queries).toEqual([`status:active,unlisted updated_at:>'${since}Z'`]);
     // Product 1 was not in this answer: only a whole run says something about missing products.
     expect(hourly.asked).toEqual([]);
     expect(await q("SELECT count(*)::int AS n FROM shop_variant_sources WHERE account_id=$1 AND gone_at IS NOT NULL", [accountA])).toEqual([{ n: 0 }]);
@@ -218,6 +249,275 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     await withTenant(asAdmin, (tx) => publishProduct(tx, accountA, adminA, gone.product_id));
     await run(shopify([oil(1)]).deps);
     expect(await here(2)).toMatchObject({ status: 'published' });
+    expect((await withTenant(asAdmin, (tx) => productSyncStatus(tx, accountA))).stores[0].notes).toEqual([{ kind: 'options', product_id: gone.product_id, name: 'My oil 2' }]);
+  });
+
+  it('a product archived or set to draft in the store is treated like one that is gone; an unlisted one stays', async () => {
+    await owned(1); await owned(2); await owned(3); await owned(4);
+    await save(on());
+    await run(shopify([oil(1), oil(2), oil(3), oil(4)]).deps);
+    const now = shopify([oil(1), { ...oil(2), status: 'ARCHIVED' }, { ...oil(3), status: 'DRAFT' }, { ...oil(4), status: 'UNLISTED' }]);
+    await run(now.deps);
+    expect(now.asked).toHaveLength(1);
+    expect(await statuses(1, 2, 3, 4)).toEqual(['published', 'draft', 'draft', 'published']);
+    expect((await withTenant(asAdmin, (tx) => productSyncStatus(tx, accountA))).stores[0].notes.map((n) => [n.kind, n.name])).toEqual([['gone', 'My oil 2'], ['gone', 'My oil 3']]);
+    // For sale again: its price follows again, and publishing it stays the owner's decision.
+    await run(shopify([oil(1), oil(2, { price: '70.00' }), { ...oil(3), status: 'DRAFT' }, oil(4)]).deps);
+    expect(await here(2)).toMatchObject({ status: 'draft', price: 7000 });
+    // The product the question is checked with was archived meanwhile: the answer counts, because the store knows its id.
+    const late = shopify([{ ...oil(1), status: 'ARCHIVED' }, oil(2), oil(4)], { page: () => ({ data: { shop: { currencyCode: 'INR' }, products: { pageInfo: { hasNextPage: false },
+      nodes: [{ id: 'gid://shopify/Product/1', title: 'Store oil 1', variants: { nodes: [{ id: 'gid://shopify/ProductVariant/10', sku: sku(1), price: '100.00' }] } }] } } }) });
+    expect(await run(late.deps)).toMatchObject({ status: 'done', error_code: null });
+    expect(await statuses(1, 4)).toEqual(['published', 'published']);
+  });
+
+  it('writes nothing when the store sells in another currency or does not say which; the first pauses at once', async () => {
+    await owned(1);
+    await save(on({ mode: 'everything', stock: true }));
+    const before = await here(1);
+    expect(await run(shopify([oil(1), oil(2)], { currency: null }).deps)).toMatchObject({ status: 'failed', error_code: 'currency_unreadable', created_count: 0, updated_count: 0 });
+    expect(await syncRow()).toMatchObject({ status: 'on', failure_count: 1 });
+    expect(await run(shopify([oil(1), oil(2)], { currency: 'USD' }).deps)).toMatchObject({ status: 'failed', error_code: 'currency_mismatch', created_count: 0, updated_count: 0 });
+    expect(await syncRow()).toMatchObject({ status: 'paused', pause_code: 'currency_mismatch' });
+    expect(await alerts()).toBe(1);
+    expect(await here(1)).toEqual(before);
+    expect(await here(2)).toBeUndefined();
+  });
+
+  it('writes what the store has now to a product that was archived here and is restored', async () => {
+    await owned(1); await owned(2);
+    await save(on());
+    await run(shopify([oil(1), oil(2)]).deps);
+    const { product_id } = await here(1);
+    await withTenant(asAdmin, (tx) => archiveProduct(tx, accountA, adminA, product_id, true));
+    const dearer = [oil(1, { price: '130.00' }), oil(2)];
+    await run(shopify(dearer).deps);
+    expect(await here(1)).toMatchObject({ status: 'archived', price: 10000 });
+    // Quiet while it rests.
+    expect(await run(shopify(dearer).deps)).toMatchObject({ updated_count: 0 });
+    await withTenant(asAdmin, (tx) => archiveProduct(tx, accountA, adminA, product_id, false));
+    await run(shopify(dearer).deps);
+    expect(await here(1)).toMatchObject({ status: 'draft', price: 13000 });
+  });
+
+  it('compares again what an import by hand has written', async () => {
+    await owned(1);
+    await save(on());
+    await run(shopify([oil(1)]).deps);
+    const { import_id } = await queuePlatformImport(asAdmin, { platform: 'shopify' });
+    await handlePlatformImportJob(accountA, { importId: import_id }, attempt, () => {}, shopify([oil(1, { price: '200.00' })]).deps);
+    expect((await here(1)).price).toBe(20000);
+    await run(shopify([oil(1)]).deps);
+    expect((await here(1)).price).toBe(10000);
+  });
+
+  it('lists a product whose options were all replaced in the store, and goes on with it in "Everything"', async () => {
+    await owned(1);
+    await save(on());
+    await run(shopify([oil(1)]).deps);
+    const { product_id } = await here(1);
+    const replaced: FakeProduct = { ...oil(1), variants: [{ id: 11, sku: sku('1x'), price: '130.00' }, { id: 12, sku: sku('1y'), price: '140.00' }] };
+    await run(shopify([replaced]).deps);
+    expect(await here(1)).toMatchObject({ status: 'published', price: 10000 });
+    expect(await here('1x')).toBeUndefined();
+    const notes = async () => (await withTenant(asAdmin, (tx) => productSyncStatus(tx, accountA))).stores[0].notes;
+    expect(await notes()).toEqual([{ kind: 'options', product_id, name: 'My oil 1' }]);
+    await save(on({ mode: 'everything' }));
+    await run(shopify([replaced]).deps);
+    expect([await here('1x'), await here('1y')]).toMatchObject([{ product_id, price: 13000 }, { product_id, price: 14000 }]);
+    // The old option stays and is still to be looked at.
+    expect(await here(1)).toMatchObject({ product_id, status: 'published' });
+    expect(await notes()).toMatchObject([{ kind: 'options', product_id }]);
+  });
+
+  it('never counts below what open orders reserve, and sets the store\'s number once they are done', async () => {
+    await owned(1);
+    await save(on({ stock: true }));
+    await run(shopify([oil(1, { stock: 5 })]).deps);
+    const { variant_id } = await here(1);
+    await q('UPDATE inventory_levels SET reserved=4 WHERE variant_id=$1', [variant_id]);
+    const low = [oil(1, { stock: 1 })];
+    expect(await run(shopify(low).deps)).toMatchObject({ status: 'done', error_count: 0 });
+    expect((await here(1)).stock).toBe(4);
+    await q('UPDATE inventory_levels SET reserved=0 WHERE variant_id=$1', [variant_id]);
+    await run(shopify(low).deps);
+    expect((await here(1)).stock).toBe(1);
+  });
+
+  it('leaves the stock alone when it was taken out of the sync between the prices and the stock of a page', async () => {
+    await owned(1);
+    await save(on({ stock: true }));
+    await run(shopify([oil(1, { stock: 5 })]).deps);
+    const csv = await import('./product-csv-import');
+    const original = csv.applyStock;
+    const spy = vi.spyOn(csv, 'applyStock').mockImplementationOnce(async (...args) => { await save(on({ stock: false })); return original(...args); });
+    try { await run(shopify([oil(1, { price: '120.00', stock: 2 })]).deps); } finally { spy.mockRestore(); }
+    expect(await here(1)).toMatchObject({ price: 12000, stock: 5 });
+  });
+
+  // ---------------------------------------------------------------- a run in passes
+
+  it('works in passes: each job does its part, saves it and queues the next, and the whole counts as one run', async () => {
+    for (const n of [1, 2, 3, 4, 5]) await owned(n);
+    const five = [1, 2, 3, 4, 5].map((n) => oil(n));
+    await save(on());
+    await run(shopify(five).deps);
+    await begin();
+    const store = shopify([oil(1), oil(3), oil(5, { price: '55.00' })]);
+    expect(await pass(store.deps)).toBe(true);
+    const half = await lastRun();
+    expect(half).toMatchObject({ status: 'running', products_seen: 2 });
+    expect((await jobs()).filter((j) => j.status === 'pending').map((j) => j.payload)).toEqual([{ importId: half.id }]);
+    // Half read: nothing is hidden, and a run of 20 minutes with a job waiting is not a dead one.
+    expect(await statuses(2, 4)).toEqual(['published', 'published']);
+    await q("UPDATE shop_platform_imports SET created_at=created_at-interval '20 minutes' WHERE account_id=$1", [accountA]);
+    await scheduleProductSyncs(Date.now(), true);
+    expect(await lastRun()).toMatchObject({ id: half.id, status: 'running' });
+    // The second page, then the missing products.
+    expect(await allPasses(store.deps)).toBe(2);
+    expect(await lastRun()).toMatchObject({ id: half.id, status: 'done', products_seen: 3, updated_count: 1, error_code: null });
+    expect([store.queries.length, store.asked]).toEqual([2, [['gid://shopify/Product/2', 'gid://shopify/Product/4', 'gid://shopify/Product/1']]]);
+    expect(await statuses(1, 2, 3, 4, 5)).toEqual(['published', 'draft', 'published', 'draft', 'published']);
+    await importByHandStarts();
+  });
+
+  it('a crash after the next job was queued: the old job and the new one meet, one goes on, nothing is counted or hidden twice', async () => {
+    for (const n of [1, 2, 3, 4, 5]) await owned(n);
+    const store = shopify([1, 2, 3, 4, 5].map((n) => oil(n)));
+    await save(on());
+    await run(store.deps);
+    await begin();
+    await pass(store.deps);
+    const { id } = await lastRun();
+    // The first job never said that it was done: its lease runs out and it runs again, beside the one it queued.
+    await q("UPDATE jobs SET status='running' WHERE tenant_id=$1 AND type='commerce.platform_import' AND payload->>'importId'=$2", [accountA, id]);
+    await Promise.all([1, 2].map(() => handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, { ...store.deps, passMs: 0 })));
+    const waiting = (await jobs()).filter((j) => j.status === 'pending');
+    expect(waiting.length).toBeLessThanOrEqual(2);
+    await q("UPDATE jobs SET status='done' WHERE tenant_id=$1 AND status='running'", [accountA]);
+    await allPasses(store.deps);
+    expect(await lastRun()).toMatchObject({ id, status: 'done', products_seen: 5, created_count: 0 });
+    expect(await statuses(1, 2, 3, 4, 5)).toEqual(Array(5).fill('published'));
+    expect((await syncRow()).failure_count).toBe(0);
+    await importByHandStarts();
+  });
+
+  it('a worker that lost its lease and saved a page all the same leaves the run to the job that took over', async () => {
+    const store = shopify([oil(1), oil(2), oil(3)]);
+    await save(on());
+    await begin();
+    const { id } = await lastRun();
+    const inner = store.fetch.getMockImplementation()!;
+    let calls = 0;
+    store.fetch.mockImplementation(async (url, init) => {
+      // While the second worker reads page one, the first one writes and saves it, and stops at its next look at the lease.
+      if (++calls === 1) {
+        let looks = 0;
+        await expect(handlePlatformImportJob(accountA, { importId: id }, attempt, () => { if (++looks > 2) throw new Error('Job lease lost'); }, store.deps)).rejects.toThrow('lease lost');
+        expect(await lastRun()).toMatchObject({ status: 'running', products_seen: 2 });
+      }
+      return inner(url, init);
+    });
+    await handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, store.deps);
+    expect(await lastRun()).toMatchObject({ status: 'done', products_seen: 3 });
+    expect(await q('SELECT count(*)::int AS n FROM shop_products p WHERE account_id=$1 AND status=$2', [accountA, 'draft'])).toEqual([{ n: 3 }]);
+  });
+
+  it('a crash between the last page and the end does not read or count anything again', async () => {
+    await owned(1); await owned(2); await owned(3);
+    await save(on());
+    await run(shopify([oil(1), oil(2), oil(3)]).deps);
+    await begin();
+    const { id } = await lastRun();
+    // Close to the limit: counted twice, the run would stop there and hide nothing.
+    await q('UPDATE shop_platform_imports SET products_seen=4998 WHERE id=$1', [id]);
+    const dying = shopify([oil(1), oil(2)], { exists: () => { throw new Error('worker crashed'); } });
+    await expect(handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, dying.deps)).rejects.toThrow('worker crashed');
+    expect(await lastRun()).toMatchObject({ status: 'running', products_seen: 5000, cursor: null });
+    expect(await statuses(1, 2, 3)).toEqual(['published', 'published', 'published']);
+    const again = shopify([oil(1), oil(2)]);
+    await handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, again.deps);
+    expect(again.queries).toEqual([]);
+    expect(await lastRun()).toMatchObject({ status: 'done', products_seen: 5000, error_code: null });
+    expect(await statuses(1, 2, 3)).toEqual(['published', 'published', 'draft']);
+  });
+
+  it('turned off or disconnected between two passes: the next job ends the run, writes and hides nothing, and the workspace is free', async () => {
+    await owned(1); await owned(3);
+    const store = [oil(1, { price: '1.00' }), oil(2), oil(3, { price: '3.00' })];
+    const ends: [string, () => Promise<unknown>][] = [
+      ['off', () => save({ platform: 'shopify', on: false })],
+      ['disconnected', () => withTenant({ accountId: accountA, role: 'owner' }, (tx) => stopShopifyStore(tx, accountA), getWorkerPrisma())],
+    ];
+    for (const [what, end] of ends) {
+      await save(on());
+      await begin();
+      await pass(shopify(store).deps);
+      await end();
+      const after = shopify(store);
+      expect(await allPasses(after.deps), what).toBe(1);
+      expect(after.fetch, what).not.toHaveBeenCalled();
+      expect(await lastRun(), what).toMatchObject({ status: 'canceled', error_code: null });
+      expect(await syncRow(), what).toMatchObject({ status: 'off', failure_count: 0 });
+      expect(await statuses(1, 3), what).toEqual(['published', 'published']);
+      expect((await here(3)).price, what).toBe(5000);
+      if (what === 'off') {
+        await importByHandStarts();
+        await q("DELETE FROM shop_platform_imports WHERE account_id=$1 AND trigger='manual'", [accountA]);
+      }
+    }
+    expect(await q("SELECT 1 FROM shop_platform_imports WHERE account_id=$1 AND status IN ('queued','running')", [accountA])).toEqual([]);
+  });
+
+  it('ends a run whose next job is dead, also with the switch off; nothing is hidden and an import by hand can start', async () => {
+    await owned(1); await owned(2); await owned(3);
+    await save(on());
+    await run(shopify([oil(1), oil(2), oil(3)]).deps);
+    await begin();
+    await pass(shopify([oil(1), oil(2), oil(3)]).deps);
+    await q("UPDATE jobs SET status='failed' WHERE tenant_id=$1 AND status='pending'", [accountA]);
+    await q("UPDATE shop_platform_imports SET created_at=now()-interval '20 minutes' WHERE account_id=$1 AND status='running'", [accountA]);
+    delete process.env.PRODUCT_SYNC_ENABLED;
+    await makeDue();
+    const before = (await jobs()).length;
+    expect(await scheduleProductSyncs(Date.now(), true)).toBe(0);
+    expect((await jobs()).length).toBe(before);
+    expect(await q("SELECT error_code FROM shop_platform_imports WHERE account_id=$1 AND status='failed'", [accountA])).toEqual([{ error_code: 'import_failed' }]);
+    expect(await statuses(1, 2, 3)).toEqual(['published', 'published', 'published']);
+    await importByHandStarts();
+  });
+
+  it('stops before the next page when the person who turned it on loses the shop role', async () => {
+    await owned(3);
+    await save(on());
+    const store = shopify([oil(1), oil(2), oil(3)]);
+    const inner = store.fetch.getMockImplementation()!;
+    store.fetch.mockImplementation(async (url, init) => {
+      const answer = await inner(url, init);
+      await q("UPDATE account_memberships SET role='agent' WHERE account_id=$1 AND user_id=$2", [accountA, adminA]);
+      return answer;
+    });
+    expect(await run(store.deps)).toMatchObject({ status: 'failed', error_code: 'not_allowed', products_seen: 2 });
+    expect(store.fetch).toHaveBeenCalledOnce();
+    expect((await here(3)).price).toBe(5000);
+  });
+
+  it('a run that reads changes goes on past 5,000 products, and one that cannot take them all is read again from the same time', async () => {
+    await save(on());
+    await run(shopify([oil(1)]).deps);
+    const { changes_read_until } = await syncRow();
+    const three = [oil(1), oil(2), oil(3)];
+    await begin(false);
+    await q("UPDATE shop_platform_imports SET products_seen=4999 WHERE account_id=$1 AND status='queued'", [accountA]);
+    await handlePlatformImportJob(accountA, { importId: (await lastRun()).id }, attempt, () => {}, shopify(three).deps);
+    expect(await lastRun()).toMatchObject({ status: 'done', error_code: null, products_seen: 5002 });
+    const until = (await syncRow()).changes_read_until;
+    expect(until.getTime()).toBeGreaterThan(changes_read_until.getTime());
+    await begin(false);
+    await q("UPDATE shop_platform_imports SET products_seen=49999 WHERE account_id=$1 AND status='queued'", [accountA]);
+    await handlePlatformImportJob(accountA, { importId: (await lastRun()).id }, attempt, () => {}, shopify(three).deps);
+    expect(await lastRun()).toMatchObject({ status: 'failed', error_code: 'too_many_changes', products_seen: 50000 });
+    expect(await syncRow()).toMatchObject({ failure_count: 1, changes_read_until: until });
   });
 
   it('hides nothing after an empty, stopped or doubtful answer, or at the product limit', async () => {
@@ -448,16 +748,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
   // ---------------------------------------------------------------- WooCommerce
 
   const wooProduct = (id: number, over = {}) => ({ id, type: 'simple', name: `Woo ${id}`, sku: sku(id), regular_price: '40', manage_stock: true, stock_quantity: 3, tags: [], categories: [], images: [], ...over });
-  function woo(products: ReturnType<typeof wooProduct>[]) {
+  /** `most`: a plugin that shortens every list to so many. */
+  function woo(products: ReturnType<typeof wooProduct>[], { most = 100, unlisted = [] as number[], currency = ok({ code: 'INR', name: 'Indian rupee' }) } = {}) {
     const urls: string[] = [];
     const fetch = vi.fn(async (url: string, init: { method: string; headers: Record<string, string> }) => {
       expect(init.method).toBe('GET');
       expect(url.startsWith(wooA)).toBe(true);
       expect(init.headers.authorization).toBe(`Basic ${Buffer.from(`${KEY}:${SECRET}`).toString('base64')}`);
       urls.push(url);
+      if (url.endsWith('/wp-json/wc/v3/data/currencies/current')) return currency;
       const at = new URL(url).searchParams;
-      if (at.has('include')) return ok(products.filter((p) => at.get('include')!.split(',').includes(String(p.id))).map((p) => ({ id: p.id })));
-      return ok(at.get('page') === '1' ? products : []);
+      expect(at.get('status')).toBe('publish');
+      if (at.has('include')) return ok(products.filter((p) => at.get('include')!.split(',').includes(String(p.id))).slice(0, most).map((p) => ({ id: p.id })));
+      return ok(at.get('page') === '1' ? products.filter((p) => !unlisted.includes(p.id)) : []);
     });
     return { deps: { fetch, sleep: async () => {} } as unknown as PlatformDeps, fetch, urls };
   }
@@ -473,7 +776,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     const store = woo([wooProduct(1), wooProduct(2)]);
     expect(await run(store.deps)).toMatchObject({ status: 'done', credentials_enc: null, updated_count: 2 });
     // The page was short, and the sync still looked for another.
-    expect(store.urls.map((u) => new URL(u).searchParams.get('page'))).toEqual(['1', '2']);
+    expect(store.urls.map((u) => new URL(u).searchParams.get('page'))).toEqual([null, '1', '2']);
+    expect(store.urls[0]).toBe(`${wooA}/wp-json/wc/v3/data/currencies/current`);
     expect(await here(1)).toMatchObject({ name: 'My oil 1', price: 4000, stock: 3 });
     const status = await withTenant(asAdmin, (tx) => platformStatus(tx, accountA));
     expect(status.sync?.stores[0]).toMatchObject({ platform: 'woocommerce', store: wooA, status: 'on', has_key: true, last_run: { status: 'done' } });
@@ -483,9 +787,59 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     expect([(await here(1)).status, (await here(2)).status]).toEqual(['published', 'draft']);
     const hourly = woo([]);
     await run(hourly.deps, false);
-    expect(hourly.urls[0]).toMatch(/&modified_after=\d{4}-\d\d-\d\dT\d\d%3A\d\d%3A\d\d&dates_are_gmt=true$/);
+    expect(hourly.urls[1]).toMatch(/&modified_after=\d{4}-\d\d-\d\dT\d\d%3A\d\d%3A\d\d&dates_are_gmt=true$/);
     expect(JSON.stringify(await q('SELECT payload, last_error FROM jobs WHERE tenant_id=$1', [accountA]))).not.toContain(SECRET);
     expect(JSON.stringify(await q('SELECT metadata FROM audit_logs WHERE account_id=$1', [accountA]))).not.toContain(KEY);
+  });
+
+  it('WooCommerce: writes nothing when the currency differs or the key may not read it, and keeps the key', async () => {
+    await owned(1);
+    await save(wooOn());
+    const before = await here(1);
+    for (const currency of [{ status: 403, body: '', retryAfter: null }, { status: 404, body: '', retryAfter: null }]) {
+      const store = woo([wooProduct(1)], { currency });
+      expect(await run(store.deps)).toMatchObject({ status: 'failed', error_code: 'currency_unreadable' });
+      expect(store.urls).toHaveLength(1);
+    }
+    expect(await syncRow()).toMatchObject({ status: 'on', failure_count: 2, has_key: true });
+    expect(await run(woo([wooProduct(1)], { currency: ok({ code: 'USD' }) }).deps)).toMatchObject({ status: 'failed', error_code: 'currency_mismatch' });
+    expect(await syncRow()).toMatchObject({ status: 'paused', pause_code: 'currency_mismatch', has_key: true });
+    expect(await here(1)).toEqual(before);
+  });
+
+  it('WooCommerce: a planned sale is not a price yet, and "out of stock" without a count is none left, not unlimited', async () => {
+    await owned(1);
+    await save(wooOn());
+    await run(woo([wooProduct(1, { sale_price: '20', on_sale: false, manage_stock: false, stock_quantity: null, stock_status: 'outofstock' })]).deps);
+    expect(await here(1)).toMatchObject({ price: 4000, compare_at: null });
+    const count = () => q('SELECT v.track_inventory AS tracked, COALESCE(l.on_hand, 0) AS n FROM shop_variants v LEFT JOIN inventory_levels l ON l.variant_id=v.id WHERE v.account_id=$1 AND v.sku=$2', [accountA, sku(1)]);
+    expect(await count()).toEqual([{ tracked: true, n: 0 }]);
+    await run(woo([wooProduct(1, { sale_price: '20', on_sale: true, manage_stock: false, stock_quantity: null, stock_status: 'instock' })]).deps);
+    expect(await here(1)).toMatchObject({ price: 2000, compare_at: 4000 });
+    expect(await count()).toMatchObject([{ tracked: false }]);
+  });
+
+  it('WooCommerce: hides nothing because a plugin shortened the answer', async () => {
+    for (const n of [1, 2, 3, 4]) await owned(n);
+    await save(wooOn());
+    await run(woo([1, 2, 3, 4].map((n) => wooProduct(n))).deps);
+    // 2 and 3 were not on the page although the store has them, 4 is gone, and an answer holds one product at a time.
+    await run(woo([1, 2, 3].map((n) => wooProduct(n)), { unlisted: [2, 3], most: 1 }).deps);
+    expect(await statuses(1, 2, 3, 4)).toEqual(['published', 'published', 'published', 'draft']);
+  });
+
+  it('WooCommerce: disconnected between two passes, the run is gone with the store and the next job does nothing', async () => {
+    await owned(1); await owned(2);
+    await save(wooOn());
+    await begin();
+    await pass(woo([wooProduct(1), wooProduct(2)]).deps);
+    expect((await jobs()).some((j) => j.status === 'pending')).toBe(true);
+    await withTenant(asAdmin, (tx) => deleteWooStore(tx, accountA, wooAId));
+    const after = woo([]);
+    expect(await allPasses(after.deps)).toBe(1);
+    expect(after.fetch).not.toHaveBeenCalled();
+    expect(await statuses(1, 2)).toEqual(['published', 'published']);
+    await importByHandStarts();
   });
 
   it('WooCommerce: the key goes when the sync is turned off, the store is disconnected or the login is refused', async () => {

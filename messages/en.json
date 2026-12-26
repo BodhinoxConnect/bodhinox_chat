@@ -14017,8 +14017,11 @@
         "reconnect": "Reconnect Shopify",
         "lastRun": "Last read {when}: {created} added, {updated} updated, {problems} problems.",
         "never": "The first read starts in a few minutes.",
-        "gone": "No longer in the store:",
+        "gone": "No longer for sale in the store:",
         "options": "Options differ from the store:",
+        "error_currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+        "error_currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager.",
+        "error_too_many_changes": "More than 50,000 products changed in the store since the last read. Turning the sync off and on reads the store from the start.",
         "whatsapp": "To show a product in WhatsApp, publish it and turn on the Meta catalogue sync.",
         "alertTitle": "Product sync paused",
         "alertBody": "Products from {store} are no longer updated. Open the catalogue to see why and turn the sync on again."

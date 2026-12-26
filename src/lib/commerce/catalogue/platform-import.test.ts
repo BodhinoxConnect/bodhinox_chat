@@ -83,6 +83,24 @@ describe('Shopify pages and cursors', () => {
 });
 
 describe('WooCommerce mapping and pages', () => {
+  it('uses a sale price only while the sale runs', () => {
+    const price = (over: object) => { const [v] = mapWooProduct({ product: { ...wooSimple, ...over }, variations: [] })!.variants; return [v.price, v.compareAt]; };
+    expect(price({ on_sale: true })).toEqual(['99', '120']);
+    // Planned for later, or over: WooCommerce still sends sale_price.
+    expect(price({ on_sale: false })).toEqual(['120', null]);
+    expect(price({})).toEqual(['99', '120']);
+    const [size] = mapWooProduct({ product: wooVariable, variations: [{ id: 9, regular_price: '50', sale_price: '40', on_sale: false }] })!.variants;
+    expect([size.price, size.compareAt]).toEqual(['50', null]);
+  });
+
+  it('counts what the store calls sold out as none left, also when it does not count stock', () => {
+    const stock = (over: object) => { const [v] = mapWooProduct({ product: { ...wooSimple, ...over }, variations: [] })!.variants; return [v.tracked, v.stock]; };
+    expect(stock({ manage_stock: false, stock_quantity: null, stock_status: 'outofstock' })).toEqual([true, 0]);
+    expect(stock({ stock_quantity: 2, stock_status: 'outofstock' })).toEqual([true, 0]);
+    expect(stock({ manage_stock: false, stock_quantity: null, stock_status: 'instock' })).toEqual([false, null]);
+    expect(stock({ stock_status: 'instock' })).toEqual([true, 4]);
+  });
+
   it('maps a simple product with a sale price as price plus compare-at', () => {
     const p = mapWooProduct({ product: wooSimple, variations: [] })!;
     expect(p).toMatchObject({ sourceId: '55', name: 'Soap', productType: 'Soaps', tags: ['bath'], imageUrls: ['https://shop.example/s.jpg'] });

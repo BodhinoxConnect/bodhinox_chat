@@ -5,7 +5,8 @@
 -- An automatic WooCommerce run keeps no copy of the key: it reads it from shop_product_sync for each page. The old check (a WooCommerce
 -- run holds its key until it ends) now covers manual runs only. Automatic runs are deleted after 14 days (data-retention.ts).
 --
--- product_sync_stale_runs() lists automatic runs whose job is gone, so that the scheduler can end them. It returns ids only.
+-- A run works in passes of about 30 seconds, each its own job, so product_sync_stale_runs() looks for any open job that names the run in
+-- its payload. It lists automatic runs without one, so that the scheduler can end them. It returns ids only.
 -- If this fails (lock timeout): prisma migrate resolve --rolled-back 20270410200400_shop_platform_imports_automatic, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -30,7 +31,8 @@ CREATE FUNCTION product_sync_stale_runs() RETURNS TABLE(account_id uuid, run_id 
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
   SELECT i.account_id, i.id FROM shop_platform_imports i
   WHERE i.trigger = 'automatic' AND i.status IN ('queued', 'running') AND i.created_at < now() - interval '15 minutes'
-    AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key = 'commerce.platform_import:' || i.id::text AND j.status IN ('pending', 'running'))
+    AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.type = 'commerce.platform_import' AND j.tenant_id = i.account_id
+      AND j.payload->>'importId' = i.id::text AND j.status IN ('pending', 'running'))
   LIMIT 200
 $$;
 REVOKE ALL ON FUNCTION product_sync_stale_runs() FROM PUBLIC;

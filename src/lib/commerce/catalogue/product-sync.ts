@@ -4,10 +4,12 @@
  * what a page changes; this file holds the settings, applies a page and ends a run.
  *
  * What must hold:
- * - The settings are read again for every page, in the transaction that writes it and under the lock that saving them takes. So nothing
- *   is overwritten after the owner chose "Prices and stock" or turned the sync off.
+ * - The settings are read again in each transaction that writes a page (products, then stock) and under the lock that saving them takes.
+ *   So nothing is overwritten after the owner chose "Prices and stock", left the stock out or turned the sync off.
+ * - Nothing is written while the store sells in another currency than this shop, or does not say which.
  * - A product is only ever made a draft, never deleted, and only after a whole run: complete, below the product limit, with products in
- *   it, and after the store was asked about exactly the missing products once more.
+ *   it, and after the store was asked about exactly the missing products once more. One that is archived or a draft in the store counts
+ *   as missing.
  * - Every product read counts as seen, also when nothing is written for it or its data is refused.
  * - A WooCommerce key is kept only with the admin's agreement, encrypted, unreadable by the app role. It goes when the sync is turned
  *   off or the store is disconnected (the store's row takes this one with it), and when the store or we refuse it.
@@ -28,6 +30,7 @@ import { applyRows, applyStock } from './product-csv-import';
 import type { RowError } from './product-csv';
 import {
   PlatformError, toImportRows, variantSku, WOO_VARIATION_PAGES, WOO_VARIATIONS_PAGE, type ImportRowsInput, type Platform, type SourceProduct,
+  type StoreAnswer,
 } from './platform-import';
 import { planSync, syncHash, type SyncChoice, type SyncMode, type SyncTarget } from './product-sync-plan';
 import { auditCatalogue, CatalogueError, unpublishProduct } from './products';
@@ -160,21 +163,24 @@ export async function applySyncPage(ctx: Actor, syncId: string, platform: Platfo
     planLimit = true;
     return run(false);
   });
-  const stockErrors = await applyStock(ctx.accountId, ctx.userId, out.stock);
+  // Open orders here hold units the store has sold already: the count stops at those, and is set again on the next read.
+  const again = new Set<number>();
+  const stockErrors = await applyStock(ctx.accountId, ctx.userId, out.stock,
+    { ready: async (tx) => (await readChoice(tx, ctx.accountId, syncId)).stock, held: (row) => again.add(row) });
   const errors = [...out.errors, ...stockErrors];
   // Remembered only now: a product with a problem, or one whose stock was not written, is written again on the next read.
-  const failed = new Set(errors.filter((e) => e.code !== 'variants_truncated').map((e) => e.row));
-  const done = out.hashes.filter((h) => !failed.has(h.row));
+  for (const e of errors) if (e.code !== 'variants_truncated') again.add(e.row);
+  const done = out.hashes.filter((h) => !again.has(h.row));
   if (done.length) await withTenant(ctx, (tx) => tx.$executeRaw`
-    UPDATE shop_variant_sources s SET content_hash=x.hash FROM jsonb_to_recordset(${JSON.stringify(done)}::jsonb) AS x(product text, hash text)
-    WHERE s.account_id=${ctx.accountId}::uuid AND s.sync_id=${syncId}::uuid AND s.source_product_id=x.product AND s.gone_at IS NULL`);
+    UPDATE shop_variant_sources s SET content_hash=x.hash FROM jsonb_to_recordset(${JSON.stringify(done)}::jsonb) AS x(source text, hash text)
+    WHERE s.account_id=${ctx.accountId}::uuid AND s.sync_id=${syncId}::uuid AND s.source_variant_id=x.source AND s.gone_at IS NULL`);
   return { created: out.created, updated: out.updated, skipped: out.skipped, errors, planLimit };
 }
 
 interface TargetRow {
-  id: string; product_id: string; sku: string; archived: boolean; price: bigint | null; compare_at: bigint | null; track: boolean;
+  id: string; product_id: string; sku: string; archived: boolean; product_archived: boolean; price: bigint | null; compare_at: bigint | null; track: boolean;
 }
-const toTarget = (r: TargetRow): SyncTarget => ({ variantId: r.id, productId: r.product_id, sku: r.sku, archived: r.archived,
+const toTarget = (r: TargetRow): SyncTarget => ({ variantId: r.id, productId: r.product_id, sku: r.sku, archived: r.archived, productArchived: r.product_archived,
   priceMinor: minorFromDb(r.price), compareAtMinor: minorFromDb(r.compare_at), track: r.track });
 
 async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, platform: Platform, products: readonly SourceProduct[], firstRow: number,
@@ -185,21 +191,28 @@ async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, plat
   // Seen, whatever happens to its data below: only this keeps a product from counting as gone.
   await tx.$executeRaw`UPDATE shop_variant_sources SET last_seen_at=now()
     WHERE account_id=${accountId}::uuid AND sync_id=${syncId}::uuid AND source_product_id = ANY(${ids}::text[])`;
-  const known = await tx.$queryRaw<{ product: string; source: string; variant_id: string | null; hash: string | null; gone: boolean }[]>`
-    SELECT source_product_id AS product, source_variant_id AS source, variant_id::text AS variant_id, content_hash AS hash, gone_at IS NOT NULL AS gone
-    FROM shop_variant_sources WHERE account_id=${accountId}::uuid AND sync_id=${syncId}::uuid AND source_product_id = ANY(${ids}::text[])`;
+  const known = await tx.$queryRaw<{ product: string; source: string; variant_id: string | null; hash: string | null; gone: boolean; archived: boolean }[]>`
+    SELECT s.source_product_id AS product, s.source_variant_id AS source, s.variant_id::text AS variant_id, s.content_hash AS hash, s.gone_at IS NOT NULL AS gone,
+      COALESCE(v.archived_at IS NOT NULL OR p.status='archived', false) AS archived
+    FROM shop_variant_sources s
+    LEFT JOIN shop_variants v ON v.account_id=s.account_id AND v.id=s.variant_id
+    LEFT JOIN shop_products p ON p.account_id=v.account_id AND p.id=v.product_id
+    WHERE s.account_id=${accountId}::uuid AND s.sync_id=${syncId}::uuid AND s.source_product_id = ANY(${ids}::text[])
+    ORDER BY s.gone_at IS NULL, s.source_variant_id`;
   const bySourceId = new Map(known.map((k) => [k.source, k]));
 
   const result = { created: 0, updated: 0, skipped: 0, errors: [] as RowError[], stock: [] as { row: number; variantId: string; stock: number }[],
-    hashes: [] as { product: string; hash: string; row: number }[] };
+    hashes: [] as { source: string; hash: string; row: number }[] };
   const items: ImportRowsInput[] = [];
+  const hashes: typeof result.hashes = [];
   const lost: string[] = [];
   for (const [i, product] of products.entries()) {
     const row = firstRow + i;
     const hash = syncHash(product, choice, currency);
     const same = product.variants.length > 0 && product.variants.every((v) => {
       const k = bySourceId.get(v.sourceId);
-      return k && !k.gone && k.variant_id && k.hash === hash;
+      // What is archived here gets nothing, so it has no digest: after it is restored it is written.
+      return k && !k.gone && k.variant_id && (k.archived || k.hash === hash);
     });
     if (wholeProduct(platform, product)) {
       const there = new Set(product.variants.map((v) => v.sourceId));
@@ -209,7 +222,9 @@ async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, plat
     const mapped = toImportRows(product, row, currency);
     result.errors.push(...mapped.errors);
     if (mapped.skipped) result.skipped++;
-    if (mapped.rows.length) { items.push({ product, rows: mapped.rows, row }); result.hashes.push({ product: product.sourceId, hash, row }); }
+    if (!mapped.rows.length) continue;
+    items.push({ product, rows: mapped.rows, row });
+    hashes.push(...product.variants.map((v) => ({ source: v.sourceId, hash, row })));
   }
   if (lost.length) await tx.$executeRaw`UPDATE shop_variant_sources SET gone_at=now(), content_hash=NULL
     WHERE account_id=${accountId}::uuid AND sync_id=${syncId}::uuid AND source_variant_id = ANY(${lost}::text[])`;
@@ -219,7 +234,7 @@ async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, plat
   const linked = known.flatMap((k) => k.variant_id ?? []);
   const rows = await tx.$queryRaw<TargetRow[]>`
     SELECT v.id::text AS id, v.product_id::text AS product_id, v.sku, (v.archived_at IS NOT NULL OR p.status='archived') AS archived,
-      v.price_minor AS price, v.compare_at_minor AS compare_at, v.track_inventory AS track
+      p.status='archived' AS product_archived, v.price_minor AS price, v.compare_at_minor AS compare_at, v.track_inventory AS track
     FROM shop_variants v JOIN shop_products p ON p.account_id=v.account_id AND p.id=v.product_id
     WHERE v.account_id=${accountId}::uuid AND (v.sku = ANY(${skus}::text[]) OR v.id = ANY(${linked}::uuid[]))`;
   const targets = new Map(rows.map((r) => [r.id, toTarget(r)]));
@@ -230,7 +245,11 @@ async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, plat
     bySource: new Map(known.flatMap((k) => (k.variant_id && targets.has(k.variant_id) ? [[k.source, targets.get(k.variant_id)!] as const] : []))),
     bySku: new Map([...targets.values()].map((t) => [t.sku, t])),
     followed: new Map(followed.map((f) => [f.variant_id, f.source])),
-    home: new Map(known.flatMap((k) => (k.variant_id && targets.has(k.variant_id) ? [[k.product, targets.get(k.variant_id)!.productId] as const] : []))),
+    // A live link comes last and wins.
+    home: new Map(known.flatMap((k) => {
+      const t = k.variant_id ? targets.get(k.variant_id) : undefined;
+      return t ? [[k.product, { productId: t.productId, archived: t.productArchived }] as const] : [];
+    })),
   }, choice, allowNew);
 
   // Our own SKUs, so that a variant the store renamed is found.
@@ -255,16 +274,18 @@ async function writePage(tx: TenantTransaction, ctx: Actor, syncId: string, plat
   result.updated = applied.updated + plan.stock.length;
   result.errors.push(...plan.errors, ...applied.errors);
   result.stock = [...applied.stock, ...plan.stock];
+  const resting = new Set(plan.resting);
+  result.hashes = hashes.filter((h) => !resting.has(h.source));
   return result;
 }
 
 // ------------------------------------------------------------ gone from the store
 
-/** Which of these product ids the store still has. */
-export type StillThere = (ids: string[]) => Promise<Set<string>>;
+/** What the store says about these product ids now. */
+export type StillThere = (ids: string[]) => Promise<StoreAnswer>;
 const ASK_AT_ONCE = 50;
 
-/** The products the store no longer has: their links end, and with `hide` a published product without any other link becomes a draft. */
+/** Products no longer for sale in the store: their links end, and with `hide` a published product without any other link becomes a draft. */
 export async function markGone(ctx: Actor, syncId: string, ids: readonly string[], hide: boolean): Promise<void> {
   const { accountId, userId } = ctx;
   if (ids.length) await withTenant(ctx, async (tx) => {
@@ -285,24 +306,28 @@ export async function markGone(ctx: Actor, syncId: string, ids: readonly string[
 }
 
 /**
- * After a whole run: products the run did not see. Pages can shift while the store changes, so not seeing one proves nothing. The
- * store is asked about each, together with one product that was seen: an answer without that one is not believed.
+ * After a whole run: products the run did not see, up to 50 of them; true when there may be more. Pages can shift while the store
+ * changes, so not seeing one proves nothing. The store is asked about each, together with one product that was seen: an answer without
+ * that one is not believed (whatever its status is by now). Each one asked about is settled, as gone or as seen, so calling this again
+ * goes on where it stopped, also after a crash.
  */
-export async function hideMissing(ctx: Actor, syncId: string, runId: string, stillThere: StillThere): Promise<void> {
+export async function hideMissing(ctx: Actor, syncId: string, runId: string, stillThere: StillThere): Promise<boolean> {
   const { missing, seen } = await withTenant(ctx, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string; seen: boolean }[]>`
       SELECT s.source_product_id AS id, bool_or(s.last_seen_at >= i.started_at) AS seen
       FROM shop_variant_sources s JOIN shop_platform_imports i ON i.account_id=s.account_id AND i.id=${runId}::uuid
-      WHERE s.account_id=${ctx.accountId}::uuid AND s.sync_id=${syncId}::uuid AND s.gone_at IS NULL GROUP BY 1`;
+      WHERE s.account_id=${ctx.accountId}::uuid AND s.sync_id=${syncId}::uuid AND s.gone_at IS NULL GROUP BY 1 ORDER BY 1`;
     return { missing: rows.filter((r) => !r.seen).map((r) => r.id), seen: rows.find((r) => r.seen)?.id };
   });
-  if (!seen) return;
-  for (let i = 0; i < missing.length; i += ASK_AT_ONCE) {
-    const ids = missing.slice(i, i + ASK_AT_ONCE);
-    const there = await stillThere([...ids, seen]);
-    if (!there.has(seen)) throw new PlatformError('bad_response');
-    await markGone(ctx, syncId, ids.filter((id) => !there.has(id)), true);
-  }
+  if (!seen || !missing.length) return false;
+  const ids = missing.slice(0, ASK_AT_ONCE);
+  const { found, forSale } = await stillThere([...ids, seen]);
+  if (!found.has(seen)) throw new PlatformError('bad_response');
+  await markGone(ctx, syncId, ids.filter((id) => !forSale.has(id)), true);
+  const there = ids.filter((id) => forSale.has(id));
+  if (there.length) await withTenant(ctx, (tx) => tx.$executeRaw`UPDATE shop_variant_sources SET last_seen_at=now()
+    WHERE account_id=${ctx.accountId}::uuid AND sync_id=${syncId}::uuid AND source_product_id = ANY(${there}::text[])`);
+  return missing.length > ids.length;
 }
 
 // ------------------------------------------------------------ the end of a run
@@ -331,7 +356,7 @@ export async function settleSync(tx: TenantTransaction, accountId: string, runId
   if (run.status !== 'failed') return;
   const code = run.error_code ?? 'import_failed';
   const final = FINAL.has(code);
-  const now = final || (code === 'scope_missing' && run.platform === 'shopify');
+  const now = final || code === 'currency_mismatch' || (code === 'scope_missing' && run.platform === 'shopify');
   const [paused] = await tx.$queryRaw<{ status: string; at: Date | null }[]>`UPDATE shop_product_sync SET failure_count=failure_count+1,
       status=CASE WHEN ${now} OR failure_count+1 >= ${MAX_FAILURES} THEN 'paused' ELSE status END,
       pause_code=CASE WHEN ${now} OR failure_count+1 >= ${MAX_FAILURES} THEN ${code} END,
@@ -363,7 +388,7 @@ export interface ProductSyncView {
   /** Shopify has to be connected again before anything can be read. */
   reconnect: boolean;
   last_run: { status: string; error_code: string | null; at: string; created_count: number; updated_count: number; error_count: number; errors: RowError[] } | null;
-  /** 'gone': the store no longer has the product, so it is a draft here. 'options': the store has options this product lacks, or the other way round. */
+  /** 'gone': no longer for sale in the store, so a draft here. 'options': the store has options this product lacks, or the other way round. */
   notes: { kind: 'gone' | 'options'; product_id: string; name: string }[];
 }
 export interface ProductSyncStatus { checkout_enabled: boolean; stores: ProductSyncView[] }
@@ -400,9 +425,10 @@ export async function productSyncStatus(tx: TenantTransaction, accountId: string
       ), state AS (
         SELECT product_id, bool_or(live) AS live, bool_or(NOT live) AS lost FROM linked GROUP BY product_id
       )
-      SELECT CASE WHEN NOT state.live THEN 'gone' ELSE 'options' END AS kind, p.id::text AS product_id, p.name
+      -- A published product none of whose options the store sells any more has to be looked at too.
+      SELECT CASE WHEN state.live OR p.status='published' OR p.id IN (SELECT product_id FROM missing) THEN 'options' ELSE 'gone' END AS kind, p.id::text AS product_id, p.name
       FROM state JOIN shop_products p ON p.account_id=${accountId}::uuid AND p.id=state.product_id
-      WHERE (NOT state.live AND p.status='draft') OR (state.live AND p.status<>'archived' AND (state.lost OR p.id IN (SELECT product_id FROM missing)))
+      WHERE p.status<>'archived' AND (state.lost OR p.id IN (SELECT product_id FROM missing))
       ORDER BY 1, lower(p.name), p.id LIMIT ${LISTED}`;
     stores.push({ ...row, last_run: run, notes });
   }

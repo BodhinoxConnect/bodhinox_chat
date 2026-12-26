@@ -4594,8 +4594,11 @@
         "reconnect": "Reconnecter Shopify",
         "lastRun": "Dernière lecture {when} : {created} ajoutés, {updated} mis à jour, {problems} problèmes.",
         "never": "La première lecture commence dans quelques minutes.",
-        "gone": "N’est plus dans la boutique :",
+        "gone": "N’est plus en vente dans la boutique :",
         "options": "Options différentes de la boutique :",
+        "error_currency_mismatch": "Cette boutique vend dans une autre devise que votre boutique ici, ses prix ne peuvent donc pas être repris. Les deux doivent avoir la même devise.",
+        "error_currency_unreadable": "La boutique n’a pas indiqué sa devise, rien n’a donc été modifié. Pour WooCommerce, utilisez une clé d’un administrateur ou d’un gestionnaire de boutique.",
+        "error_too_many_changes": "Plus de 50 000 produits ont changé dans la boutique depuis la dernière lecture. Désactiver puis réactiver la synchronisation relit la boutique depuis le début.",
         "whatsapp": "Pour afficher un produit dans WhatsApp, publiez-le et activez la synchronisation avec le catalogue Meta.",
         "alertTitle": "Synchronisation des produits en pause",
         "alertBody": "Les produits de {store} ne sont plus mis à jour. Ouvrez le catalogue pour voir pourquoi et réactiver la synchronisation."

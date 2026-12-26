@@ -14017,8 +14017,11 @@
         "reconnect": "Shopify 다시 연결",
         "lastRun": "마지막 읽기 {when}: {created}개 추가, {updated}개 업데이트, 문제 {problems}개.",
         "never": "첫 번째 읽기가 몇 분 안에 시작됩니다.",
-        "gone": "스토어에 더 이상 없음:",
+        "gone": "스토어에서 더 이상 판매하지 않음:",
         "options": "스토어와 옵션이 다름:",
+        "error_currency_mismatch": "이 스토어는 여기 상점과 다른 통화로 판매하므로 가격을 사용할 수 없습니다. 두 곳의 통화가 같아야 합니다.",
+        "error_currency_unreadable": "스토어가 사용하는 통화를 알려주지 않아 아무것도 변경하지 않았습니다. WooCommerce에서는 관리자 또는 상점 관리자의 키를 사용하세요.",
+        "error_too_many_changes": "마지막으로 읽은 뒤 스토어에서 50,000개가 넘는 상품이 변경되었습니다. 동기화를 껐다가 다시 켜면 스토어를 처음부터 읽습니다.",
         "whatsapp": "WhatsApp에 상품을 표시하려면 상품을 게시하고 Meta 카탈로그 동기화를 켜세요.",
         "alertTitle": "상품 동기화가 일시 중지됨",
         "alertBody": "{store}의 상품이 더 이상 업데이트되지 않습니다. 카탈로그를 열어 이유를 확인하고 동기화를 다시 켜세요."

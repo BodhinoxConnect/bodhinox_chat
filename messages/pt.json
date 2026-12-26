@@ -14017,8 +14017,11 @@
         "reconnect": "Reconectar Shopify",
         "lastRun": "Última leitura {when}: {created} adicionados, {updated} atualizados, {problems} problemas.",
         "never": "A primeira leitura começa em alguns minutos.",
-        "gone": "Não está mais na loja:",
+        "gone": "Não está mais à venda na loja:",
         "options": "Opções diferentes da loja:",
+        "error_currency_mismatch": "Esta loja vende em uma moeda diferente da sua loja aqui, por isso os preços dela não podem ser usados. As duas precisam da mesma moeda.",
+        "error_currency_unreadable": "A loja não informou qual moeda usa, por isso nada foi alterado. No WooCommerce, use uma chave de um administrador ou gerente da loja.",
+        "error_too_many_changes": "Mais de 50.000 produtos mudaram na loja desde a última leitura. Desativar e ativar de novo a sincronização lê a loja desde o início.",
         "whatsapp": "Para mostrar um produto no WhatsApp, publique-o e ative a sincronização com o catálogo da Meta.",
         "alertTitle": "Sincronização de produtos em pausa",
         "alertBody": "Os produtos de {store} não são mais atualizados. Abra o catálogo para ver o motivo e ativar a sincronização de novo."

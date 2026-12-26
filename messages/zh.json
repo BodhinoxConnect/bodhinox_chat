@@ -4594,8 +4594,11 @@
         "reconnect": "重新连接 Shopify",
         "lastRun": "上次读取 {when}：新增 {created}，更新 {updated}，问题 {problems}。",
         "never": "首次读取将在几分钟内开始。",
-        "gone": "店铺中已不存在：",
+        "gone": "店铺中已不再出售：",
         "options": "选项与店铺不同：",
+        "error_currency_mismatch": "该店铺使用的货币与您在此处的商店不同，因此无法使用其价格。两者需要使用相同的货币。",
+        "error_currency_unreadable": "店铺没有说明使用哪种货币，因此未做任何更改。对于 WooCommerce，请使用管理员或店铺经理的密钥。",
+        "error_too_many_changes": "自上次读取以来，店铺中有超过 50,000 个商品发生了变化。关闭再打开同步会从头读取店铺。",
         "whatsapp": "要在 WhatsApp 中显示商品，请发布该商品并开启 Meta 目录同步。",
         "alertTitle": "商品同步已暂停",
         "alertBody": "{store} 的商品不再更新。请打开目录查看原因并重新开启同步。"

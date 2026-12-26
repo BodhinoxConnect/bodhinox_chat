@@ -47,6 +47,7 @@ export function ProductSyncSection({ store, view, checkoutOn, canTurnOn = true, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const problem = (code: string) => (t.has(`error_${code}`) ? t(`error_${code}`) : tp.has(`jobErrors.${code}`) ? tp(`jobErrors.${code}`) : tp("jobErrors.import_failed"));
   const state = view?.status ?? "off";
   const woo = store.platform === "woocommerce";
   const newKey = !!key.trim() || !!secret.trim();
@@ -78,7 +79,7 @@ export function ProductSyncSection({ store, view, checkoutOn, canTurnOn = true, 
       {error && <p role="alert" className="rounded-lg bg-destructive/10 p-2 text-sm text-destructive">{error}</p>}
       {state === "paused" && view?.pause_code && (
         <p role="alert" className="text-xs text-destructive">
-          {tp.has(`jobErrors.${view.pause_code}`) ? tp(`jobErrors.${view.pause_code}`) : tp("jobErrors.import_failed")}
+          {problem(view.pause_code)}
         </p>
       )}
       {state !== "off" && view?.reconnect && (
@@ -133,7 +134,7 @@ export function ProductSyncSection({ store, view, checkoutOn, canTurnOn = true, 
           )}
           {state === "on" && view.last_run?.error_code && (
             <p className="text-xs text-muted-foreground">
-              {tp.has(`jobErrors.${view.last_run.error_code}`) ? tp(`jobErrors.${view.last_run.error_code}`) : tp("jobErrors.import_failed")}
+              {problem(view.last_run.error_code)}
             </p>
           )}
           <ImportProblems errors={view.last_run?.errors ?? []} />
