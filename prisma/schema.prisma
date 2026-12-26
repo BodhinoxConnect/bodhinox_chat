@@ -1615,6 +1615,11 @@ model orders {
   external_store_id String?
   external_status String?
   external_updated_at DateTime? @db.Timestamptz(6)
+  /// Backlog 340 (20270410220100): where this cart's one link leads ('bodhinox' | 'shopify'), and the store order the customer finished it with.
+  /// orders_finished_order_key (20270410220200): unique (account_id, finished_order_id) where set.
+  cart_checkout String?
+  finished_order_id String? @db.Uuid
+  finished_at DateTime? @db.Timestamptz(6)
 }
 
 model order_items {
@@ -2843,6 +2848,8 @@ model commerce_settings {
   review_request_delay_days Int @default(3) @db.SmallInt
   /// Backlog 335: null = buyers of store orders are not asked; else only about orders shipped after this moment.
   review_store_orders_since DateTime? @db.Timestamptz(6)
+  /// Backlog 340 (20270410220000): where a WhatsApp cart is finished, 'bodhinox' | 'shopify' | 'none'. Read only with SHOPIFY_CART_LINK_ENABLED.
+  whatsapp_cart_checkout String @default("bodhinox")
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
