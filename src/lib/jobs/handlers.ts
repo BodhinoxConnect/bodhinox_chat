@@ -339,6 +339,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         await enqueueJob('broadcast.dispatch', job.payload, {
           tenantId: accountId,
           runAt: new Date(Date.now() + 60_000),
+          // As for every follow-up job here: Resume runs a job row again with the same id, so an earlier run's job may have this key.
+          requeueCompleted: true,
           dedupeKey: `broadcast:${broadcastId}:wait:${job.id}`,
         });
         return;
@@ -532,6 +534,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             {
               tenantId: accountId,
               runAt: new Date(Date.now() + throttleDelayMs(next)),
+              requeueCompleted: true,
               dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}`,
             }
           );

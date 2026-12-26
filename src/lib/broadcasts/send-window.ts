@@ -169,6 +169,8 @@ export async function requeueForSendWindow(accountId: string, broadcastId: strin
   await enqueueJob('broadcast.dispatch', payload, {
     tenantId: accountId,
     runAt: opensAt,
+    // Resume runs the campaign's first job row again, with the same id: the finished follow-up job of its earlier run has this key.
+    requeueCompleted: true,
     dedupeKey: `broadcast:${broadcastId}:window:${jobId}`,
   });
   return true;
