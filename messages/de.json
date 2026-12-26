@@ -2909,7 +2909,8 @@
       },
       "pauseReason": {
         "products_missing": "Pausiert, weil keine Produkte gewählt wurden, die zur Vorlage dieser Kampagne passen. Duplizieren Sie die Kampagne und wählen Sie die Produkte, oder verwenden Sie eine andere Vorlage.",
-        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten."
+        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten.",
+        "max_price": "Pausiert, weil Meta die Vorlage abgelehnt hat: Für sie ist bei Meta ein Höchstpreis festgelegt (131061). Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für diese Nummer unter Einstellungen, WhatsApp ein, falls sie dort angezeigt wird. Klicken Sie dann auf Fortsetzen, oder duplizieren Sie die Kampagne mit einer anderen Vorlage."
       }
     },
     "wizard": {
@@ -4485,6 +4486,22 @@
   },
   "FailureReasons": {
     "reasons": {
+      "campaign_price_route": {
+        "title": "Vorlage hat bei Meta einen Höchstpreis",
+        "advice": "Meta lehnt eine solche Vorlage auf dem normalen Weg ab. Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für die Nummer ein, falls sie in den Einstellungen angezeigt wird. Versuchen Sie es dann für die Fehlgeschlagenen erneut."
+      },
+      "campaign_price_no_phone": {
+        "title": "Keine Telefonnummer geteilt",
+        "advice": "Meta sendet diese Vorlage nicht an Personen, die ihre Telefonnummer nicht geteilt haben. Hat sie bei Meta einen Höchstpreis, entfernen Sie ihn und versuchen Sie es für die Fehlgeschlagenen erneut. Oder verwenden Sie für sie eine andere Vorlage."
+      },
+      "campaign_price_country": {
+        "title": "Höchstpreis in diesem Land nicht möglich",
+        "advice": "Meta sendet Vorlagen mit Höchstpreis nicht in das Land dieser Person. Verwenden Sie für sie eine Vorlage ohne Höchstpreis."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Wegen Preis oder Qualität nicht zugestellt",
+        "advice": "Meta hat diese Nachricht wegen ihres Preises oder der Qualität der Vorlage nicht zugestellt. Ein höherer Höchstpreis oder eine bessere Vorlage kann beim nächsten Mal helfen."
+      },
       "window_closed": {
         "title": "24-Stunden-Antwortfenster geschlossen",
         "advice": "Die letzte Nachricht des Kunden ist mehr als 24 Stunden alt. Senden Sie eine genehmigte Vorlage oder warten Sie auf eine Antwort."
@@ -4774,7 +4791,18 @@
         }
       },
       "deleteRateTitle": "{name} löschen?",
-      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr."
+      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr.",
+      "cartCheckout": {
+        "label": "WhatsApp-Warenkörbe abschließen in",
+        "help": "Wer einen Warenkorb aus Ihrem WhatsApp-Katalog sendet, erhält eine Nachricht mit einem Link, um ihn dort abzuschließen.",
+        "options": {
+          "bodhinox": "Bodhinox-Checkout",
+          "shopify": "Shopify",
+          "none": "Nirgends"
+        },
+        "shopifyHelp": "Jedes Produkt im Warenkorb muss aus Ihrem verbundenen Shopify-Shop stammen und dort verkäuflich sein. Trifft das auf eines nicht zu, wird kein Link gesendet und Ihr Team informiert.",
+        "shopifyMissing": "Es ist kein Shopify-Shop verbunden, daher kann kein Link erstellt werden. Verbinden Sie zuerst einen Shop und halten Sie seine Produkte synchron."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5449,7 +5477,9 @@
           "shopify_cancel_refused": "In Shopify nicht storniert",
           "shopify_cancel_done": "Shopify hat die Bestellung storniert",
           "shopify_cancel_not_done": "Shopify hat die Bestellung nicht storniert",
-          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify"
+          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify",
+          "finished_in_store": "Warenkorb in Shopify abgeschlossen",
+          "shopify_link_failed": "Shopify-Link konnte nicht erstellt werden"
         },
         "shopifyCancelReasons": {
           "with_email": "Shopify schickt dem Kunden eine E-Mail",
@@ -5468,8 +5498,28 @@
           "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
           "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",
           "no_sku": "ein Artikel ohne SKU kann eine andere Größe oder Farbe haben"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
+          "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
+          "shopify_sync_off": "Der Produktabgleich mit Shopify ist pausiert oder aus",
+          "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
+          "shopify_unreachable": "Shopify hat nicht geantwortet",
+          "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
+          "payment_open": "Der Kunde kann diesen Warenkorb bereits hier bezahlen",
+          "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
+          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
         }
+      },
+      "finished": {
+        "withOrder": "In Shopify abgeschlossen, Bestellung {reference}",
+        "noOrder": "In Shopify abgeschlossen"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify-Link konnte nicht erstellt werden",
+      "body": "Bestellung {reference}: {reason}. Es wurde kein Link an den Kunden gesendet.",
+      "bodyProduct": "Bestellung {reference}, {product}: {reason}. Es wurde kein Link an den Kunden gesendet."
     }
   },
   "ShopPublic": {

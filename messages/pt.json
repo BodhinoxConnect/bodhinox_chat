@@ -3195,6 +3195,7 @@
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
+        "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -10889,6 +10890,8 @@
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
       "wp_flow_default_body": "Revise e pague aqui no chat.",
       "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "shopify_cart": "Este carrinho é pago na loja Shopify, por isso não é possível pedir o pagamento aqui.",
+      "wp_shopify_cart": "Este carrinho é pago na loja Shopify, por isso não é possível pedir o pagamento aqui.",
       "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
       "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
       "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
@@ -11031,7 +11034,8 @@
       "not_found": "Essa reunião não foi encontrada neste espaço de trabalho.",
       "conflict": "A reunião mudou nesse meio-tempo. Recarregue e tente novamente.",
       "feature_unavailable": "Reuniões online não estão incluídas no seu plano.",
-      "not_implemented": "Esta ação ainda não está disponível."
+      "not_implemented": "Esta ação ainda não está disponível.",
+      "calendar_not_connected": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "shipments": {
       "not_connected": "Conecte o Shiprocket primeiro em Configurações → Reuniões e envios.",
@@ -13155,7 +13159,9 @@
           "shopify_cancel_refused": "Não cancelado na Shopify",
           "shopify_cancel_done": "A Shopify cancelou o pedido",
           "shopify_cancel_not_done": "A Shopify não cancelou o pedido",
-          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify"
+          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify",
+          "finished_in_store": "Carrinho finalizado no Shopify",
+          "shopify_link_failed": "Não foi possível criar o link do Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13242,6 +13248,15 @@
           "no_product": "Não há produto para avaliar",
           "already_reviewed": "Já foi avaliado",
           "store_disconnected": "A loja está desconectada",
+          "shopify_item_missing": "Um produto não está na loja Shopify conectada",
+          "shopify_item_unavailable": "Um produto não está à venda no Shopify agora, ou não nesta quantidade",
+          "shopify_sync_off": "A sincronização de produtos com a Shopify está pausada ou desativada",
+          "shopify_not_connected": "A loja Shopify não está conectada",
+          "shopify_unreachable": "O Shopify não respondeu",
+          "shopify_cart_too_long": "O carrinho tem produtos demais para um link",
+          "payment_open": "O cliente já pode pagar este carrinho aqui",
+          "no_cart_link": "Carrinhos do WhatsApp não recebem link (configurações da loja)",
+          "shopify_link_off": "Os links para o Shopify estão desativados",
           "other": "Não foi possível enviar"
         },
         "shopifyCancelReasons": {
@@ -13620,6 +13635,10 @@
         "requested": "Foi pedido à Shopify que cancele este pedido. Ele muda aqui quando a Shopify confirmar.",
         "unclear": "A Shopify não deu uma resposta clara. Verificamos se o pedido foi cancelado e mostramos no histórico.",
         "failed": "O pedido não foi cancelado: {reason}."
+      },
+      "finished": {
+        "withOrder": "Finalizado no Shopify, pedido {reference}",
+        "noOrder": "Finalizado no Shopify"
       }
     },
     "attention": {
@@ -14690,6 +14709,17 @@
       "perContactLimit": "Usos por cliente",
       "startsAt": "Começa",
       "endsAt": "Termina",
+      "cartCheckout": {
+        "label": "Finalizar carrinhos do WhatsApp em",
+        "help": "O cliente que envia um carrinho do seu catálogo do WhatsApp recebe uma mensagem com um link para finalizá-lo lá.",
+        "options": {
+          "bodhinox": "Checkout do Bodhinox",
+          "shopify": "Shopify",
+          "none": "Nada"
+        },
+        "shopifyHelp": "Todos os produtos do carrinho precisam vir da sua loja Shopify conectada e estar à venda nela. Se algum não estiver, nenhum link é enviado e sua equipe é avisada.",
+        "shopifyMissing": "Nenhuma loja Shopify está conectada, então não é possível criar o link. Conecte uma e mantenha os produtos sincronizados primeiro."
+      },
       "cod": {
         "title": "Pagamento na entrega",
         "enabled": "Oferecer pagamento na entrega",
@@ -19184,6 +19214,11 @@
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
+    },
+    "shopifyLinkFailed": {
+      "title": "Não foi possível criar o link do Shopify",
+      "body": "Pedido {reference}: {reason}. Nenhum link foi enviado ao cliente.",
+      "bodyProduct": "Pedido {reference}, {product}: {reason}. Nenhum link foi enviado ao cliente."
     }
   },
   "Payments": {
@@ -19789,6 +19824,7 @@
       "attention": "O Google não aceita mais esta conexão. Conecte novamente.",
       "notLinked": "Ainda não há um profissional vinculado a você, então isto não tem efeito. Peça a um administrador para vincular você em Profissionais.",
       "readFailed": "Não foi possível ler seus horários ocupados na última vez. Os agendamentos continuam funcionando e haverá uma nova tentativa.",
+      "meetPermission": "Conecte o Google novamente para os links do Meet.",
       "unavailable": "O Google Calendar está desativado neste servidor. Você ainda pode remover sua conexão.",
       "loadFailed": "Não foi possível carregar sua conexão com o Google Calendar.",
       "retry": "Tentar novamente",
@@ -23998,11 +24034,19 @@
       "step": "Iniciar um horário a cada (minutos)",
       "stepHelp": "Deixe vazio para usar a duração.",
       "capacity": "Clientes por horário",
+      "dailyLimit": "Máximo de reservas por dia",
+      "dailyLimitHelp": "Deixe vazio para não ter limite. Contado por local. Sua equipe ainda pode adicionar mais.",
       "price": "Preço",
       "currency": "Moeda",
       "free": "Gratuito",
       "meetingUrl": "Link da reunião",
       "meetingUrlHelp": "Um link https que o cliente só vê quando o agendamento está confirmado.",
+      "linkKind": "Como o link é criado",
+      "linkKinds": {
+        "auto": "Link próprio ou Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Cada membro da equipe precisa de um Google Calendar conectado. Sem ele, o link abaixo é usado. Chegue na hora para deixar as pessoas entrarem.",
       "allowedWeekdays": "Dias disponíveis",
       "allDays": "Todos os dias",
       "mondayPreset": "Consulta gratuita presencial: só às segundas",
@@ -24140,6 +24184,8 @@
       "loading": "Carregando horários…",
       "remaining": "{count, plural, one {Resta # vaga} other {Restam # vagas}}",
       "timesIn": "Horários em {zone}",
+      "full": "Cheio",
+      "dayFull": "Dia cheio ({booked} de {limit}). Os clientes não podem mais reservar; você ainda pode.",
       "previousDays": "Datas anteriores",
       "nextDays": "Datas seguintes"
     },
@@ -24163,6 +24209,7 @@
       "mode_in_use": "Ainda há agendamentos ativos na configuração atual. Mova ou cancele-os antes de alternar entre uma agenda compartilhada e profissionais.",
       "price_required": "Um serviço pago antecipadamente precisa de um preço acima de zero e de uma moeda.",
       "payments_not_ready": "Conecte o Razorpay e confirme que seu plano inclui a loja antes de pedir pagamento antecipado.",
+      "meet_not_possible": "O Google Meet precisa de profissionais definidos (sem agenda compartilhada) e uma pessoa por horário.",
       "timezone": "Este fuso horário não é reconhecido. Escolha outro, por exemplo Asia/Kolkata."
     },
     "form": {
@@ -24183,6 +24230,14 @@
       "registrationUnavailable": "O Zoom não aceitou a inscrição, então o cliente entra com o link compartilhado.",
       "recreate": "Criar novamente",
       "useLink": "Usar o link fornecido"
+    },
+    "meet": {
+      "make": "Criar um link do Meet",
+      "tryAgain": "Tentar novamente",
+      "useOwnLink": "Usar meu próprio link",
+      "failed": "O Google não criou o link do Meet. O agendamento está certo.",
+      "permission": "O Google não permitiu criar um link do Meet. O membro da equipe precisa conectar o Google Calendar novamente em Equipe.",
+      "noCalendar": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "settings": {
       "reminderButtons": {
@@ -24431,6 +24486,11 @@
     "online": "On-line",
     "inPerson": "Presencial",
     "timesShownIn": "Os horários são mostrados em {zone}.",
+    "timeZone": "Fuso horário",
+    "myTime": "Meu horário",
+    "businessTime": "Horário da empresa",
+    "businessTimeIs": "Horário da empresa: {when}",
+    "myTimeIs": "Meu horário: {when}",
     "details": "Seus dados (opcional)",
     "name": "Nome",
     "city": "Cidade",
@@ -24599,6 +24659,7 @@
     "payment": {
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:",
+      "shopifyCheckoutMessage": "Obrigado pelo seu pedido {reference}. Finalize e pague na nossa loja online aqui. A loja mostra o preço final:",
       "payInChatMessage": "Obrigado pelo pedido {reference}. Revise e pague aqui no chat:",
       "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:",
       "aiConfirmIntro": "Confira seu pedido:",
@@ -31629,6 +31690,22 @@
       "unknown": "Sem motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "O modelo tem um preço máximo na Meta",
+        "advice": "A Meta recusa esse tipo de modelo na rota normal. Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para o número, se ela aparecer em Configurações. Depois tente os que falharam de novo."
+      },
+      "campaign_price_no_phone": {
+        "title": "Não compartilhou o número de telefone",
+        "advice": "A Meta não envia este modelo a pessoas que não compartilharam o número de telefone. Se ele tem um preço máximo na Meta, remova-o e tente os que falharam de novo. Ou use outro modelo para elas."
+      },
+      "campaign_price_country": {
+        "title": "Preço máximo indisponível neste país",
+        "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Não entregue por preço ou qualidade",
+        "advice": "A Meta não entregou esta mensagem por causa do preço ou da qualidade do modelo. Um preço máximo maior ou um modelo melhor pode ajudar na próxima vez."
+      },
       "app_rate_limit": {
         "title": "Limite de envio do app",
         "advice": "A Meta pausou os envios do app por pouco tempo. Aguarde alguns minutos e envie de novo."

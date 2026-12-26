@@ -7,6 +7,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { loadPublicPage } from '@/app/api/public/booking/_lib/views';
 import { bookAppointment, cancelAppointment, confirmHold, expireHold } from './booking';
 import { setHours, setOfferings } from './config';
+import { formatAppointmentTime } from './customer-send';
 import { sourceRefs } from './keys';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { appointmentPayInChatReference, type PayInChatInput, type PayInChatResult } from '@/lib/payments/whatsapp-pay/system';
@@ -204,6 +205,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('paid appointments on Postgr
     expect(await link.job()).toEqual({ status: 'sent', reason: null });
     expect(h.creates).toHaveLength(1);
     expect(h.sends).toHaveLength(1);
+  });
+
+  it('asks for the payment in the zone the customer booked in, in the chat and with a link (backlog 330 b)', async () => {
+    const startAt = at('2026-12-22T05:30:00Z');
+    const { appointment } = await hold(startAt);
+    await book(appointment.hold_code as string, contacts[4]);
+    await db.query("UPDATE appointments SET customer_timezone='America/New_York' WHERE id=$1", [appointment.id]);
+    const own = formatAppointmentTime(startAt, 'America/New_York');
+    expect(own).toMatch(/0[01]:30 E[SD]T/);
+    process.env.BOOKING_VISITOR_TIMEZONE_ENABLED = 'true';
+    await db.query("UPDATE appointment_services SET mode='online' WHERE id=$1", [ids.paid]);
+    try {
+      expect(await handleAppointmentPaymentLinkJob(account, { appointmentId: appointment.id, version: 2 }, meta)).toEqual({ status: 'sent', reason: null });
+    } finally {
+      delete process.env.BOOKING_VISITOR_TIMEZONE_ENABLED;
+      await db.query("UPDATE appointment_services SET mode='offline' WHERE id=$1", [ids.paid]);
+    }
+    expect(h.asked[0].message).toContain(own);
+    expect(h.sends[0].message).toContain(own);
   });
 
   it('a cancelled booking or an ended hold queues one cancel for its sent WhatsApp Pay request', async () => {

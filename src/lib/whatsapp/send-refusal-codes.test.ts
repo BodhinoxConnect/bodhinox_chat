@@ -7,6 +7,7 @@ import {
   MISSING_VALUE_SKIP_CODE,
   RETRYABLE_RECIPIENT_FILTER,
   haltReasonForCode,
+  priceRefusalMessage,
   templateUnavailable,
 } from './send-refusal-codes';
 import { haltReasonFor } from './send-refusals';
@@ -45,6 +46,19 @@ describe('Meta send refusals', () => {
     }
   });
 
+  it("keeps the answers about a maximum price apart from Meta's own codes (backlog 95)", () => {
+    // Meta's positive codes stay retryable and never halt here, so nothing changes while the switch is off.
+    for (const code of [131061, 131062, 131065, 131066]) {
+      expect(FINAL_RECIPIENT_CODES.has(code)).toBe(false);
+      expect(haltReasonForCode(code)).toBeNull();
+      expect(finalRecipientMessage(code)).toBeNull();
+      expect(priceRefusalMessage(code)).toBeNull();
+      expect(priceRefusalMessage(-code)).toContain(`(${code})`);
+    }
+    expect([-131061, -131062, -131065, -131066].map((code) => FINAL_RECIPIENT_CODES.has(code))).toEqual([false, false, true, true]);
+    for (const code of [0, -4701, -131049]) expect(priceRefusalMessage(code)).toBeNull();
+  });
+
   it('refuses paused, disabled and rejected templates, in any case', () => {
     for (const status of ['PAUSED', 'DISABLED', 'REJECTED', 'paused']) expect(templateUnavailable({ status })).toBe(true);
     for (const status of ['APPROVED', 'PENDING', 'IN_APPEAL', null]) expect(templateUnavailable({ status })).toBe(false);
@@ -54,7 +68,7 @@ describe('Meta send refusals', () => {
   it('has every pause reason and warning in all four languages', () => {
     for (const messages of [en, es, ko, pt]) {
       const detail = messages.Broadcasts.detail as unknown as Record<string, Record<string, string>>;
-      for (const reason of ['spam_limit', 'payment_issue', 'template_unavailable']) expect(detail.pauseReason[reason]).toBeTruthy();
+      for (const reason of ['spam_limit', 'payment_issue', 'template_unavailable', 'max_price']) expect(detail.pauseReason[reason]).toBeTruthy();
       expect(detail.recipientReason).toBeUndefined(); // v1.3-l: the failure catalogue explains the codes
       expect(messages.Broadcasts.wizard.scheduleSend.dailyLimitWarning).toMatch(/\{reach\}[^]*\{room\}[^]*\{limit\}/);
       expect((messages.whatsappNumbers.settings.metaIssue as Record<string, string>).PAYMENT_ISSUE).toBeTruthy();
