@@ -5375,6 +5375,7 @@
           "order_not_found": "Shopify 找不到该订单",
           "store_refused": "Shopify 拒绝了请求。请在 Shopify 中打开订单查看原因",
           "shopify_unreachable": "无法连接 Shopify。请重试",
+          "kept": "因为保留此订单，另一个订单已被取消",
           "other_cancel_pending": "这些订单中的另一个取消操作尚未在 Shopify 中完成。请在完成后重试",
           "edited": "其中一个订单在 Shopify 中被编辑过，两者可能不同",
           "payment_pending": "其中一个订单可能仍有在线付款正在处理。此处只能取消货到付款或其他手动付款的订单",

@@ -51,6 +51,7 @@ const markOf = async (id: string, ctx: typeof asA | typeof asAgent | typeof asB 
 type State = Record<string, unknown>;
 const COD = { manualPaymentGateway: true }, ONLINE = { manualPaymentGateway: false };
 const OPEN: State = { cancelledAt: null, displayFinancialStatus: 'PENDING', displayFulfillmentStatus: 'UNFULFILLED', unpaid: true, capturable: false, edited: false,
+  subtotalLineItemsQuantity: 2, currentSubtotalLineItemsQuantity: 2,
   totalReceivedSet: { shopMoney: { amount: '0.0' } }, transactions: [COD] };
 /** Like Shopify, only the fields the query names, at every level: a field that is dropped from the query is missing in the answer. */
 function selected(query: string, type: string, value: State): State {
@@ -194,7 +195,7 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     expect(s.cancels).toEqual([expect.objectContaining({ orderId: `gid://shopify/Order/${second.ext}`, notifyCustomer: false, restock: true, refundMethod: { originalPaymentMethodsRefund: false } })]);
     expect(await events(second.id)).toEqual(['shopify_cancel_requested staff']);
     expect(await q("SELECT user_id::text AS u, action, metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2", [A, second.id]))
-      .toEqual([{ u: adminA, action: 'order.shopify_cancel_requested', metadata: { customer_email: false } }]);
+      .toEqual([{ u: adminA, action: 'order.shopify_cancel_requested', metadata: { customer_email: false, request_id: await requestOf(second.id), kept_order_id: first.id } }]);
     expect(await statusOf(second.id)).toBe('confirmed');
     expect((await getOrder(asAgent, second.id)).shopify_cancel).toBe('requested');
     await expect(cancel(second.id, s)).rejects.toMatchObject({ code: 'cancel_pending', status: 409 });
@@ -268,6 +269,10 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
       [{ [first.ext]: { edited: true } }, 'edited'],
       [{ [second.ext]: { edited: true } }, 'edited'],
       [{ [second.ext]: { edited: undefined } }, 'edited'],
+      // An item taken off without an edit, or a count that is missing.
+      [{ [first.ext]: { currentSubtotalLineItemsQuantity: 1 } }, 'edited'],
+      [{ [second.ext]: { currentSubtotalLineItemsQuantity: 1 } }, 'edited'],
+      [{ [first.ext]: { subtotalLineItemsQuantity: undefined, currentSubtotalLineItemsQuantity: undefined } }, 'edited'],
       // An online payment may still come in, for either order; what is not known counts as one.
       ...[first, second].flatMap(({ ext }) => [[ONLINE], [COD, ONLINE], [], [{}], undefined, null, Array(20).fill(COD)].map((transactions): [Record<string, State>, string] =>
         [{ [ext]: { transactions } }, 'payment_pending'])),
@@ -306,6 +311,26 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     await expect(cancel(a2.id, t)).rejects.toMatchObject({ code: 'other_cancel_pending' });
     expect(await check(b2.id, t, 6)).toBe('not_done');
     expect(await cancel(a2.id, t)).toBe('requested');
+
+    // B is really cancelled, and its webhook came: A was kept for it and stays, for good. Z and A may not both lose their pair.
+    const [z4, a4, b4] = await row(), w = shopify();
+    expect(await cancel(b4.id, w)).toBe('requested');
+    await q("UPDATE orders SET status='cancelled' WHERE id=$1", [b4.id]);
+    await expect(cancel(a4.id, w)).rejects.toMatchObject({ code: 'other_cancel_pending' });
+    expect(await check(b4.id, shopify({ [b4.ext]: { cancelledAt: '2026-12-26T10:00:00Z' } }))).toBe('done');
+    expect(await markOf(a4.id)).toBe(z4.id);
+    await expect(cancel(a4.id, w)).rejects.toMatchObject({ code: 'kept', status: 409 });
+    expect(w.cancels.length).toBe(1);
+
+    // The same when nobody knows how it ended, or the request is older than a day.
+    const [, a5, b5] = await row(), x = shopify();
+    expect(await cancel(b5.id, x)).toBe('requested');
+    await q("UPDATE order_events SET created_at=created_at - interval '2 days' WHERE order_id=$1", [b5.id]);
+    await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
+    await q("INSERT INTO order_events(account_id,order_id,kind,actor) VALUES($1,$2,'shopify_cancel_unclear','system')", [A, b5.id]);
+    await expect(cancel(a5.id, x)).rejects.toMatchObject({ code: 'kept' });
+    await q("INSERT INTO order_events(account_id,order_id,kind,actor) VALUES($1,$2,'shopify_cancel_not_done','system')", [A, b5.id]);
+    expect(await cancel(a5.id, x)).toBe('requested');
 
     // Both at once: one goes out.
     const [, a3, b3] = await row(), u = shopify();

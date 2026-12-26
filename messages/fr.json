@@ -5375,6 +5375,7 @@
           "order_not_found": "Shopify n’a pas trouvé la commande",
           "store_refused": "Shopify a refusé. Ouvrez la commande dans Shopify pour voir pourquoi",
           "shopify_unreachable": "Shopify est injoignable. Réessayez",
+          "kept": "une autre commande a déjà été annulée parce que celle-ci reste",
           "other_cancel_pending": "une autre annulation parmi ces commandes n’est pas encore terminée dans Shopify. Réessayez quand elle le sera",
           "edited": "l’une des deux commandes a été modifiée dans Shopify, elles peuvent donc être différentes",
           "payment_pending": "un paiement en ligne est peut-être encore en cours sur l’une des deux commandes. Seules les commandes payées à la livraison ou par un autre moyen manuel peuvent être annulées ici",

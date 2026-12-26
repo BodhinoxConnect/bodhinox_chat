@@ -13219,6 +13219,7 @@
           "order_not_found": "Shopify did not find the order",
           "store_refused": "Shopify refused it. Open the order in Shopify to see why",
           "shopify_unreachable": "Shopify could not be reached. Try again",
+          "kept": "another order was already cancelled because this one stays",
           "other_cancel_pending": "another cancel among these orders is not finished in Shopify yet. Try again when it is done",
           "edited": "one of the two orders was edited in Shopify, so they may differ",
           "payment_pending": "an online payment may still be under way on one of the two orders. Only orders with cash on delivery or another manual payment can be cancelled here",

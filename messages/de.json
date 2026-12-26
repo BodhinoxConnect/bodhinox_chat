@@ -5375,6 +5375,7 @@
           "order_not_found": "Shopify hat die Bestellung nicht gefunden",
           "store_refused": "Shopify hat es abgelehnt. Öffne die Bestellung in Shopify, um den Grund zu sehen",
           "shopify_unreachable": "Shopify war nicht erreichbar. Versuche es erneut",
+          "kept": "eine andere Bestellung wurde storniert, weil diese bleibt",
           "other_cancel_pending": "eine andere Stornierung unter diesen Bestellungen ist in Shopify noch nicht fertig. Versuche es danach erneut",
           "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
           "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",

@@ -168,7 +168,7 @@ export async function fetchOrderRefundTotal(input: Access & { orderId: string })
 
 export const SHOPIFY_ORDER_STATE_QUERY =
   'query OrderCancelState($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id cancelledAt displayFinancialStatus displayFulfillmentStatus '
-  + 'unpaid capturable edited totalReceivedSet { shopMoney { amount } } transactions(first: 20) { manualPaymentGateway } } } }';
+  + 'unpaid capturable edited subtotalLineItemsQuantity currentSubtotalLineItemsQuantity totalReceivedSet { shopMoney { amount } } transactions(first: 20) { manualPaymentGateway } } } }';
 /** The number asked for above. That many may be a cut list, and the rest is not known. */
 const MAX_TRANSACTIONS = 20;
 
@@ -178,7 +178,7 @@ export interface StoreOrderState {
   unpaid: boolean;
   /** Surely nothing shipped, being packed or handed to a fulfilment service. */
   unshipped: boolean;
-  /** Surely never edited in the store, so its lines are the ones of the webhook. */
+  /** Surely never edited in the store and nothing taken off it (a removed item counts as a refund there), so its lines are the ones of the webhook. */
   unedited: boolean;
   /** A payment status of an order that stands: paid, held or still to be paid. Not refunded, voided, expired or unknown. */
   valid: boolean;
@@ -217,7 +217,8 @@ export async function fetchOrderStates(input: Access & { orderIds: string[] }): 
         unpaid: order.unpaid === true && order.capturable === false && typeof received === 'string' && received !== '' && Number(received) === 0
           && (payment === 'PENDING' || payment === 'EXPIRED'),
         unshipped: order.displayFulfillmentStatus === 'UNFULFILLED' || order.displayFulfillmentStatus === 'OPEN',
-        unedited: order.edited === false,
+        unedited: order.edited === false && typeof order.subtotalLineItemsQuantity === 'number'
+          && order.currentSubtotalLineItemsQuantity === order.subtotalLineItemsQuantity,
         valid: paid || payment === 'PENDING',
         paymentUnderway: !paid && !manual,
       };

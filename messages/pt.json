@@ -13219,6 +13219,7 @@
           "order_not_found": "a Shopify não encontrou o pedido",
           "store_refused": "a Shopify recusou. Abra o pedido na Shopify para ver o motivo",
           "shopify_unreachable": "não foi possível contatar a Shopify. Tente novamente",
+          "kept": "outro pedido já foi cancelado porque este permanece",
           "other_cancel_pending": "outro cancelamento entre estes pedidos ainda não terminou na Shopify. Tente de novo quando terminar",
           "edited": "um dos dois pedidos foi editado na Shopify, então eles podem ser diferentes",
           "payment_pending": "pode haver um pagamento online em andamento em um dos dois pedidos. Aqui só é possível cancelar pedidos com pagamento na entrega ou outro pagamento manual",

@@ -13219,6 +13219,7 @@
           "order_not_found": "Shopify가 주문을 찾지 못함",
           "store_refused": "Shopify가 거부함. Shopify에서 주문을 열어 이유를 확인하세요",
           "shopify_unreachable": "Shopify에 연결할 수 없음. 다시 시도하세요",
+          "kept": "이 주문을 남기기 위해 다른 주문이 이미 취소되었습니다",
           "other_cancel_pending": "이 주문들 중 다른 취소가 Shopify에서 아직 끝나지 않음. 끝난 후 다시 시도하세요",
           "edited": "두 주문 중 하나가 Shopify에서 수정되어 서로 다를 수 있음",
           "payment_pending": "두 주문 중 하나에 온라인 결제가 아직 진행 중일 수 있음. 여기서는 착불 등 수동 결제 주문만 취소할 수 있음",

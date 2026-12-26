@@ -36,8 +36,8 @@ export type ShopifyCancelRefusal =
   | 'cancel_pending' | 'not_duplicate' | 'not_connected' | 'no_permission' | 'already_cancelled' | 'already_shipped' | 'already_paid'
   | 'order_not_found' | 'store_refused' | 'shopify_unreachable'
   // Another cancel among these duplicates is not finished; one of the two was edited in Shopify; an online payment may be under way; a line
-  // without a SKU, so sizes may differ.
-  | 'other_cancel_pending' | 'edited' | 'payment_pending' | 'no_sku';
+  // without a SKU, so sizes may differ; a later duplicate was cancelled because this order stays.
+  | 'other_cancel_pending' | 'kept' | 'edited' | 'payment_pending' | 'no_sku';
 
 export class ShopifyCancelError extends Error {
   constructor(readonly code: ShopifyCancelRefusal | 'not_found', readonly status: 404 | 409 | 502) {
@@ -85,16 +85,27 @@ async function openRequest(tx: TenantTransaction, accountId: string, orderId: st
   return last?.state === 'open' ? last.requestId : null;
 }
 
-/** Whether a later order is being cancelled because this one stays. It ends when that order is cancelled here, or its cancel failed. */
-async function staysForAnother(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
-  const later = await tx.$queryRaw<{ id: string }[]>`
-    SELECT l.id::text AS id FROM orders o JOIN orders l ON l.account_id=o.account_id AND l.contact_id=o.contact_id AND l.source=o.source
+/**
+ * Whether a later order was cancelled, or is being cancelled, because this one stays: each request saved that order's id. `kept` also when
+ * the outcome is not known. Only a request that surely cancelled nothing (refused, not done) frees this order.
+ */
+async function staysForAnother(tx: TenantTransaction, accountId: string, orderId: string): Promise<'open' | 'kept' | null> {
+  const later = await tx.$queryRaw<{ id: string; request_id: string }[]>`
+    SELECT l.id::text AS id, r.id::text AS request_id FROM orders o JOIN orders l ON l.account_id=o.account_id AND l.contact_id=o.contact_id AND l.source=o.source
       AND l.external_store_id=o.external_store_id AND l.id<>o.id
       AND l.created_at BETWEEN o.created_at AND o.created_at + make_interval(hours => ${DUPLICATE_WINDOW_HOURS}::int)
-    WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid`;
-  if (!later.length) return false;
-  const cancelling = [...(await cancelsOf(tx, accountId, later.map((l) => l.id))).keys()];
-  return [...(await loadPossibleDuplicates(tx, accountId, cancelling)).values()].some((stays) => stays.id === orderId);
+    CROSS JOIN LATERAL (SELECT kind FROM order_events WHERE account_id=l.account_id AND order_id=l.id AND kind LIKE 'shopify\\_cancel\\_%'
+      ORDER BY created_at DESC, id DESC LIMIT 1) latest
+    CROSS JOIN LATERAL (SELECT id FROM order_events WHERE account_id=l.account_id AND order_id=l.id AND kind='shopify_cancel_requested'
+      ORDER BY created_at DESC, id DESC LIMIT 1) r
+    WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND latest.kind NOT IN ('shopify_cancel_refused','shopify_cancel_not_done')`;
+  if (!later.length) return null;
+  const kept = await tx.$queryRaw<{ id: string }[]>`
+    SELECT resource_id AS id FROM audit_logs WHERE account_id=${accountId}::uuid AND created_at >= (SELECT created_at FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid)
+      AND action='order.shopify_cancel_requested' AND resource_id = ANY(${later.map((l) => l.id)}::text[])
+      AND metadata->>'request_id' = ANY(${later.map((l) => l.request_id)}::text[]) AND metadata->>'kept_order_id'=${orderId}`;
+  if (!kept.length) return null;
+  return [...(await cancelsOf(tx, accountId, kept.map((k) => k.id))).values()].some((c) => c.state === 'open') ? 'open' : 'kept';
 }
 
 async function storeAllows(tx: TenantTransaction, accountId: string, shop: string | null): Promise<'ok' | 'not_connected' | 'no_permission'> {
@@ -135,7 +146,8 @@ async function checkOrder(tx: TenantTransaction, accountId: string, orderId: str
   if (earlier.names_only) throw refusal('no_sku');
   const other = (await cancelsOf(tx, accountId, [earlier.id])).get(earlier.id);
   if (other) throw refusal(other.state === 'done' ? 'not_duplicate' : 'other_cancel_pending');
-  if (await staysForAnother(tx, accountId, orderId)) throw refusal('other_cancel_pending');
+  const stays = await staysForAnother(tx, accountId, orderId);
+  if (stays) throw refusal(stays === 'open' ? 'other_cancel_pending' : 'kept');
   const allowed = await storeAllows(tx, accountId, order.external_store_id);
   if (allowed !== 'ok') throw refusal(allowed);
   return { shop: order.external_store_id, externalId: order.external_id, earlier: { id: earlier.id, externalId: earlier.external_id } };
@@ -194,7 +206,7 @@ export async function requestShopifyCancel(
     await tx.$executeRaw`INSERT INTO order_events(id,account_id,order_id,kind,detail,actor,actor_user_id,created_at)
       VALUES(${requestId}::uuid,${accountId}::uuid,${orderId}::uuid,'shopify_cancel_requested',${input.notifyCustomer ? 'with_email' : null},'staff',${ctx.userId}::uuid,clock_timestamp())`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-      VALUES(${accountId}::uuid,${ctx.userId}::uuid,'order.shopify_cancel_requested',${orderId},${JSON.stringify({ customer_email: input.notifyCustomer })}::jsonb)`;
+      VALUES(${accountId}::uuid,${ctx.userId}::uuid,'order.shopify_cancel_requested',${orderId},${JSON.stringify({ customer_email: input.notifyCustomer, request_id: requestId, kept_order_id: checked.earlier.id })}::jsonb)`;
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
       VALUES(${SHOPIFY_CANCEL_CHECK_JOB},${accountId}::uuid,${JSON.stringify({ orderId, requestId })}::jsonb,${`shopify-cancel-check:${requestId}`},
         now() + make_interval(mins => ${FIRST_CHECK_MINUTES}::int),${CHECK_ATTEMPTS})`;
