@@ -111,8 +111,9 @@ const RULES = {
   ai_rewrite: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
   ai_assist: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
   push: notYet,
-  keyed_sends: notYet,
-  keyed_schedule: notYet,
+  // A client_request_id on POST /api/whatsapp/send and on POST /api/inbox/scheduled-replies: a repeat never makes a second one.
+  keyed_sends: always('agent', 'chats'),
+  keyed_schedule: always('agent', 'chats'),
   bulk_consent: notYet,
   contact_source: notYet,
   import_history: notYet,

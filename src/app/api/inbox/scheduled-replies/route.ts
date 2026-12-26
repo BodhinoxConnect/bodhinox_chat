@@ -1,8 +1,10 @@
 // GET  /api/inbox/scheduled-replies?conversation_id= — the conversation's scheduled replies that still matter (any member).
 //   200 { scheduled_replies: ScheduledReply[] }
-// POST /api/inbox/scheduled-replies — { conversation_id, content, send_at } (agent or above).
+// POST /api/inbox/scheduled-replies — { conversation_id, content, send_at, client_request_id? } (agent or above).
 //   201 { scheduled_reply }, answered only after the row is stored.
 //   400 empty | tooLong | tooLongInstagram | past | tooFarWhatsapp | tooFarInstagram | invalid_request;
+//   With client_request_id (UUID), a repeat by the same member makes nothing: 200 { scheduled_reply: <the row as it is now>,
+//   repeated: true }, also after its time; 409 request_id_reused for another body. A refusal uses up no id.
 //   404 notFound; 409 windowClosed | humanAgentOff (Instagram) or an Instagram account refusal; 503 instagram_not_enabled.
 // The channel comes from the conversation row, never from the client.
 
@@ -11,9 +13,11 @@ import { NextResponse } from 'next/server';
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import {
+  assertNewScheduleRequest,
   createScheduledReply,
   listScheduledReplies,
   parseScheduleCreate,
+  parseScheduleRequest,
   scheduledReplyErrorResponse,
   scheduledReplyHeaders,
   SCHEDULED_REPLY_WRITE_LIMIT,
@@ -35,6 +39,10 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const ctx = await requireRole('agent');
+    const body = await request.json().catch(() => null);
+    const key = parseScheduleRequest(body);
+    // Before the limit and the block, which would read as "not saved".
+    if (key) await assertNewScheduleRequest(tenantOf(ctx), key);
     const limit = await checkRateLimit(`inbox:scheduled:${ctx.userId}`, SCHEDULED_REPLY_WRITE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
     // A platform admin may block manual replies for a workspace (abuse); a scheduled one is a manual reply.
@@ -44,8 +52,7 @@ export async function POST(request: Request) {
       const code = block === 'demo' ? 'demo_workspace' : 'workspace_manual_blocked';
       return NextResponse.json({ error: code, code }, { status: 403, headers: scheduledReplyHeaders });
     }
-    const input = parseScheduleCreate(await request.json().catch(() => null));
-    const created = await createScheduledReply(tenantOf(ctx), input);
+    const created = await createScheduledReply(tenantOf(ctx), { ...parseScheduleCreate(body), request: key });
     return NextResponse.json({ scheduled_reply: created }, { status: 201, headers: scheduledReplyHeaders });
   } catch (error) {
     return scheduledReplyErrorResponse(error);
