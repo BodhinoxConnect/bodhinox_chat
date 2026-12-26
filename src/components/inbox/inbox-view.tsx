@@ -623,6 +623,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           voice?.messageGone(newMsg.id);
           if (newMsg.conversation_id === activeConversation?.id) setGoneRevision((n) => n + 1);
         }
+        // A04: the starred list quotes the text, so it is read again after an edit.
+        if (newMsg.conversation_id === activeConversation?.id && newMsg.edited_by_customer_at !== event.old?.edited_by_customer_at) setGoneRevision((n) => n + 1);
         // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
         // their copy (the event no longer carries its content, so the merge keeps what they already have).
         if (isHiddenMessage(newMsg) && accountRole !== 'owner' && accountRole !== 'admin') {

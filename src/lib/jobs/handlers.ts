@@ -697,6 +697,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.message_revoke_retry')
       // v1.1-r: a delete notice that came before its message.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokeRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'inbox.message_edit_retry')
+      // A04: a message edit that came before its message.
+      await (await import('@/lib/inbox/message-edit')).handleMessageEditRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
     else if (job.type === 'whatsapp.mark_read')
       // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
       await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);

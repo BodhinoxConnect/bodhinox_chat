@@ -221,6 +221,12 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
   };
 }
 
+/** A04 249: the customer changed this message; it shows the new text. Not on one they then deleted. */
+function EditedMark({ message, label }: { message: Message; label: string }) {
+  if (!message.edited_by_customer_at || isDeletedMessage(message)) return null;
+  return <span data-message-edited className="text-muted-foreground text-[11px]">{label}</span>;
+}
+
 /** Titles of the quick replies sent under an AI answer on Instagram (flows store theirs as `buttons`). */
 function sentQuickReplies(message: Message): string[] {
   const titles = (message.interactive_payload as { quick_replies?: unknown } | null | undefined)?.quick_replies;
@@ -749,7 +755,7 @@ export function MessageBubble({
             ))}
           </ul>
         )}
-        {(message.ai_generated || state || starred) && (
+        {(message.ai_generated || state || starred || message.edited_by_customer_at) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
               <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
@@ -759,6 +765,7 @@ export function MessageBubble({
               </span>
             )}
             {starred && <StarMark />}
+            <EditedMark message={message} label={t('edited')} />
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
@@ -819,6 +826,7 @@ export function MessageBubble({
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         {starred && <StarMark />}
         {showSentAs && <SentAs message={message} />}
+        <EditedMark message={message} label={t('edited')} />
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
           <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />

@@ -269,6 +269,8 @@ model messages {
   played_at DateTime? @db.Timestamptz(6)
   /// 20270413221200 (A03): the member's name the customer saw above this WhatsApp text (content_text is without it); set only by src/lib/whatsapp/send-message.ts.
   sender_name String?
+  /// 20270413225000 (A04): when the customer last edited it (content_text is the new text); set only by src/lib/inbox/message-edit.ts.
+  edited_by_customer_at DateTime? @db.Timestamptz(6)
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
