@@ -323,8 +323,10 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
   it('keeps a file that another message, the library or a template still uses', async () => {
     const c = await chat(), other = await chat();
     const shared = await file('library-copy/shared.png'), card = await file('card.png'), library = await file('library/logo.png', true),
-      template = await file('header.png'), alone = await file('alone.png'), inCard = await file('in-card.png');
-    for (const f of [shared, card, library, template, alone]) await message(c.id, { sender: 'agent', media: f.url });
+      template = await file('header.png'), alone = await file('alone.png'), inCard = await file('in-card.png'), api = await file('api/price-list.png');
+    // Uploaded through the public API: the workspace sends it by its id until it deletes it there.
+    await q("UPDATE media_objects SET original_name='price-list.png' WHERE account_id=$1 AND object_key=$2", [A, api.key]);
+    for (const f of [shared, card, library, template, alone, api]) await message(c.id, { sender: 'agent', media: f.url });
     await message(c.id, { sender: 'agent', payload: { header: { image: { link: inCard.url } } } });
     // The same file twice in this chat is no reason to keep it.
     await message(c.id, { sender: 'agent', media: alone.url });

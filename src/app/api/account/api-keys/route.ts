@@ -28,7 +28,8 @@ import { apiLogsEnabled } from '@/lib/api/logs-config';
 import { apiKeyExpiryEnabled } from '@/lib/api-keys/flag';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
-import { CALL_SCOPES, normalizeScopes } from '@/lib/api-keys/scopes';
+import { API_SCOPES, CALL_SCOPES, EXTRA_SCOPES, normalizeScopes, type ApiScope } from '@/lib/api-keys/scopes';
+import { apiV1ExtrasEnabled } from '@/lib/api/v1/extras-flag';
 import {
   checkRateLimit,
   rateLimitResponse,
@@ -48,6 +49,12 @@ const MAX_EXPIRY_DAYS = 365;
 // never leaves the server.
 const SAFE_COLUMNS =
   'id, name, key_prefix, scopes, last_used_at, expires_at, revoked_at, created_at';
+
+/** The scopes a new key can be given now: those of a switched-off feature are left out. Keys that have them keep them. */
+function offeredScopes(): ApiScope[] {
+  return API_SCOPES.filter((scope) => (callingEnabled() || !CALL_SCOPES.includes(scope))
+    && (apiV1ExtrasEnabled() || !EXTRA_SCOPES.includes(scope)));
+}
 
 export async function GET() {
   try {
@@ -75,6 +82,8 @@ export async function GET() {
       keys: data ?? [],
       ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}),
       ...(expiryOn ? { api_key_expiry_enabled: true } : {}),
+      // v3.2-e: with the switch on, the key form offers these instead of its built-in list.
+      ...(apiV1ExtrasEnabled() ? { offered_scopes: offeredScopes() } : {}),
     });
   } catch (err) {
     return toErrorResponse(err);
@@ -115,8 +124,9 @@ export async function POST(request: Request) {
     // Scopes default to none if omitted — that yields a key that can
     // only call the scope-free endpoints (e.g. GET /api/v1/me).
     const scopes = normalizeScopes(body?.scopes ?? []);
-    // Calling off: a new key cannot take the call scopes. Keys that already have them are untouched.
-    if (scopes === null || (!callingEnabled() && scopes.some((s) => CALL_SCOPES.includes(s)))) {
+    // A new key cannot take the scopes of a switched-off feature. Keys that already have them are untouched.
+    const offered = offeredScopes();
+    if (scopes === null || scopes.some((s) => !offered.includes(s))) {
       return NextResponse.json(
         { error: t('account.apiKeys.scopesInvalid') },
         { status: 400 }
