@@ -7,7 +7,8 @@
 // Razorpay key for commerce, or something about the calling balance). "Re-fetch from provider" queues the existing
 // billing sweep for that workspace (fetch, then apply: safe to repeat) and
 // sends the typed note as its reason (10+ characters); "Mark resolved" needs a
-// note. Neither edits a subscription or an intent directly.
+// note. Neither edits a subscription or an intent directly. Items about phone
+// numbers (ca3-b) say first what to do, and where the number is, in words.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -115,6 +116,24 @@ function detailPairs(detail: Record<string, unknown>): [string, unknown][] {
   return flat('', detail);
 }
 
+const LINE_KINDS: readonly string[] = ['line_left', 'line_rent_unpaid', 'line_provider_mismatch'];
+
+/** What staff do about a phone number. The worker writes to_do into a line_left item and corrects it only with its next check. */
+function LineToDo({ item }: { item: PlatformReconciliationItem }) {
+  const t = useTranslations('Platform.billing.lineItems');
+  const { to_do: toDo, reason, ended_at: endedAt } = item.detail;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="line-to-do">
+      <p className="text-callout text-foreground font-medium">
+        {item.kind === 'line_left' ? (typeof toDo === 'string' ? toDo : t('toDo.left'))
+          // The number is right again, or somewhere else, and then a newer item is about that.
+          : t(item.kind === 'line_provider_mismatch' && endedAt ? 'toDo.over' : item.kind === 'line_rent_unpaid' ? 'toDo.rent' : reason === 'kyc' ? 'toDo.kyc' : 'toDo.number')}
+      </p>
+      {item.kind === 'line_left' && <p className="text-footnote text-amber-700 dark:text-amber-300">{t('checkFirst')}</p>}
+    </div>
+  );
+}
+
 function ReconciliationRow({ item, onDone, onError }: {
   item: PlatformReconciliationItem;
   onDone: (message: string) => Promise<void>;
@@ -141,6 +160,11 @@ function ReconciliationRow({ item, onDone, onError }: {
   const pairs = detailPairs(item.detail);
   const all = Object.fromEntries(pairs);
   const canRefetch = !!item.accountId && !NO_REFETCH_KINDS.includes(item.kind);
+  const line = LINE_KINDS.includes(item.kind);
+  // Where the number is, in words; anything else about it stays as stored.
+  const placeKey = (k: string, v: unknown) => (line && (k === 'place' || k === 'found') && typeof v === 'string' && t.has(`lineItems.places.${v}`) ? `lineItems.places.${v}` : null);
+  // The only item whose resolution changes something: staff confirm that the number is gone (voice/line-check.ts).
+  const confirmsGone = item.kind === 'line_left' && item.detail.reason === 'not_found' && item.detail.place === 'not_found' && !item.detail.ended_at;
   return (
     <li className="rounded-group border-border bg-card flex flex-col gap-3 border p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -156,12 +180,13 @@ function ReconciliationRow({ item, onDone, onError }: {
           : <span className="text-muted-foreground">{t('noWorkspace')}</span>}
         <span className="text-muted-foreground font-mono text-xs break-all">{item.sourceRef}</span>
       </div>
+      {line && <LineToDo item={item} />}
       {pairs.length > 0 && (
         <dl className="bg-card-2 grid gap-x-6 gap-y-1.5 rounded-control px-3 py-2.5 text-xs sm:grid-cols-2">
-          {pairs.map(([k, v]) => (
+          {pairs.filter(([k]) => !line || k !== 'to_do').map(([k, v]) => (
             <div key={k} className="flex min-w-0 gap-2">
               <dt className="text-muted-foreground shrink-0" title={k}>{keyLabel(k)}</dt>
-              <dd className="text-foreground min-w-0 break-all">{detailValue(k, v, all)}</dd>
+              <dd className="text-foreground min-w-0 break-all">{placeKey(k, v) ? t(placeKey(k, v)!) : detailValue(k, v, all)}</dd>
             </div>
           ))}
         </dl>
@@ -174,7 +199,7 @@ function ReconciliationRow({ item, onDone, onError }: {
       ) : (
         <div className="border-border flex flex-wrap items-center gap-2 border-t pt-3">
           <Input aria-label={t('note')} placeholder={t('note')} maxLength={1000} value={note} className="min-w-0 flex-[1_1_16rem] sm:max-w-md" onChange={(e) => setNote(e.target.value)} />
-          <Button type="button" disabled={busy || note.trim().length < 3}
+          <Button type="button" disabled={busy || note.trim().length < 3} aria-describedby={confirmsGone ? `gone-hint-${item.id}` : undefined}
             onClick={() => void act(() => platformApi(`/api/platform/billing/reconciliation/${item.id}/resolve`, { body: { note: note.trim() } }), t('resolved'))}>
             {t('resolve')}
           </Button>
@@ -185,6 +210,7 @@ function ReconciliationRow({ item, onDone, onError }: {
               {t('refetch')}
             </Button>
           )}
+          {confirmsGone && <p id={`gone-hint-${item.id}`} className="text-footnote text-muted-foreground basis-full">{t('lineItems.confirmsGone')}</p>}
           {canRefetch && (
             <p id={`refetch-hint-${item.id}`} className="text-footnote text-muted-foreground basis-full">
               {note.trim().length < REASON_MIN ? t('refetchNeedsNote', { count: REASON_MIN - note.trim().length }) : t('refetchNote')}

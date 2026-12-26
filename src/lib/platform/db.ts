@@ -4,6 +4,7 @@
 // passed here is the session-verified one, never a request field.
 
 import { AuthError } from '@/lib/auth/errors';
+import { dataError } from '@/lib/data/errors';
 import { getPlatformPrisma } from '@/lib/db/prisma';
 import {
   PLATFORM_DB_ERRORS,
@@ -25,7 +26,12 @@ import {
   type PlatformOverview,
   VOICE_PROBLEM_KINDS,
   type PlatformVoiceProblemKind,
+  type PlatformVoiceLine,
+  type PlatformVoiceLineRequest,
+  type PlatformVoiceLines,
   type PlatformVoicePrice,
+  type PlatformVoiceProvider,
+  type VoiceLineStaffStep,
   type PlatformVoiceProblemRow,
   type PlatformVoiceSummary,
   type PlatformVoiceTopup,
@@ -72,6 +78,8 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   unknown_shop_domain: 404, shop_domain_state: 409, invalid_shop_domain_records: 400,
   invalid_voice_price: 400, voice_price_in_past: 400, invalid_wallet_entry: 400, wallet_request_reused: 409, unknown_topup: 404,
   wallet_refund_too_high: 409, wallet_balance_too_low: 409, wallet_refund_free_credit: 409, wallet_free_credit_too_low: 409, wallet_history_differs: 409,
+  unknown_voice_line_request: 404, invalid_voice_line_request: 400, voice_line_request_move: 409, invalid_provider_id: 400, provider_id_in_use: 409,
+  unknown_voice_line: 404, invalid_voice_declaration: 400, voice_declaration_exists: 409, unknown_voice_declaration: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -392,10 +400,11 @@ export async function platformVoiceProblems(limit: number): Promise<PlatformVoic
 }
 
 // ---------------------------------------------------------------- calling balance (ca3-a)
+const voicePrice = (r: Record<string, unknown>): PlatformVoicePrice => ({ id: String(r.id), paise: num(r.paise), validFrom: iso(r.valid_from),
+  createdByEmail: String(r.created_by_email), createdAt: iso(r.created_at), current: r.current === true });
+
 export async function platformVoicePrices(): Promise<PlatformVoicePrice[]> {
-  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_prices()`);
-  return rows.map((r) => ({ id: String(r.id), paise: num(r.paise), validFrom: iso(r.valid_from), createdByEmail: String(r.created_by_email),
-    createdAt: iso(r.created_at), current: r.current === true }));
+  return (await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_prices()`)).map(voicePrice);
 }
 
 /** Adds a price (audited in SQL); validFrom null = from now on. */
@@ -445,6 +454,83 @@ export async function platformVoiceWalletEntry(input: { accountId: string; kind:
       ${input.requestId}::uuid, ${input.adminEmail}, ${input.reason}, ${input.fromCredit}::boolean) AS result`);
   const { changed, balance_paise: balance, left_paise: left } = rows[0].result;
   return { changed: changed === true, balancePaise: num(balance), leftPaise: left == null ? null : num(left) };
+}
+
+// ---------------------------------------------------------------- phone lines of other workspaces (ca3-b)
+/**
+ * As call(). PostgreSQL stops one of two staff who change the same rows crosswise (40P01), and a change for a workspace erased at that moment
+ * (23503). Nothing was written then, so it is a refusal and not a failure.
+ */
+async function lineCall<T>(run: Parameters<typeof call<T>>[0]): Promise<T> {
+  try {
+    return await call(run);
+  } catch (error) {
+    if (['40P01', '23503'].includes(dataError(error).code ?? '')) throw new AuthError('try_again', 409, 'try_again');
+    throw error;
+  }
+}
+
+/** Requests and lines of every workspace: provider ids, states and the last 4 digits, never a whole phone number. */
+export async function platformVoiceLines(): Promise<Omit<PlatformVoiceLines, 'linesOn'>> {
+  type Row = Record<string, unknown>;
+  const rows = await call((db) => db.$queryRaw<{ found: { requests: Row[]; lines: Row[] } }[]>`SELECT crm_platform_voice_lines() AS found`);
+  const text = (v: unknown): string | null => (v == null ? null : String(v));
+  const time = (v: unknown): string | null => (v == null ? null : new Date(String(v)).toISOString());
+  const provider = (v: unknown): PlatformVoiceProvider | null => {
+    const p = v as Row | null;
+    return p && { subaccountId: String(p.subaccount_id), complianceId: text(p.compliance_id), kycStatus: p.kyc_status as PlatformVoiceProvider['kycStatus'],
+      checkedAt: time(p.checked_at), lastError: text(p.last_error) };
+  };
+  return {
+    requests: rows[0].found.requests.map((r) => ({ id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name),
+      status: r.status as PlatformVoiceLineRequest['status'], label: String(r.label), legalName: String(r.legal_name),
+      documentType: r.document_type as PlatformVoiceLineRequest['documentType'], area: r.area as PlatformVoiceLineRequest['area'],
+      reasonCode: text(r.reason_code), createdAt: time(r.created_at)!, closedAt: time(r.closed_at), provider: provider(r.provider) })),
+    lines: rows[0].found.lines.map((l) => {
+      const d = l.declaration as Row | null;
+      return { id: String(l.id), accountId: String(l.account_id), accountName: String(l.account_name), label: String(l.label), last4: String(l.last4),
+        status: l.status as PlatformVoiceLine['status'], fallback: l.fallback as PlatformVoiceLine['fallback'], forwardAllowed: l.forward_allowed === true,
+        releaseRequestedAt: time(l.release_requested_at), rentPaidTo: text(l.rent_paid_to), createdAt: time(l.created_at)!, deletedAt: time(l.deleted_at),
+        provider: provider(l.provider),
+        declaration: d && { declaredOn: String(d.declared_on), reference: String(d.reference), recordedByEmail: String(d.recorded_by_email) } };
+    }),
+  };
+}
+
+/** Moves a request (audited in SQL, as every change below). False when it was already so. */
+export async function platformVoiceLineRequestSet(input: { requestId: string; status: VoiceLineStaffStep; reasonCode: string | null; adminEmail: string;
+  reason: string }): Promise<boolean> {
+  const rows = await lineCall((db) => db.$queryRaw<{ changed: boolean }[]>`
+    SELECT crm_platform_voice_line_request_set(${input.requestId}::uuid, ${input.status}, ${input.reasonCode}, ${input.adminEmail}, ${input.reason}) AS changed`);
+  return rows[0].changed;
+}
+
+/** Ties a workspace to its sub-account and application; both null undoes it. False when it was already so. */
+export async function platformVoiceProviderLink(input: { accountId: string; subaccountId: string | null; complianceId: string | null; adminEmail: string;
+  reason: string }): Promise<boolean> {
+  const rows = await lineCall((db) => db.$queryRaw<{ changed: boolean }[]>`
+    SELECT crm_platform_voice_provider_link(${input.accountId}::uuid, ${input.subaccountId}, ${input.complianceId}, ${input.adminEmail}, ${input.reason}) AS changed`);
+  return rows[0].changed;
+}
+
+/** Records a line's declaration, or withdraws it (declared null). actorIsOwner: from the server session only (PlatformAdmin.owner). */
+export async function platformVoiceDeclarationSet(input: { lineId: string; declared: { on: string; reference: string } | null; adminEmail: string; reason: string;
+  actorIsOwner: boolean }): Promise<string> {
+  const rows = await lineCall((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_voice_declaration_set(${input.lineId}::uuid, ${input.declared?.on ?? null}::date, ${input.declared?.reference ?? null},
+      ${!input.declared}::boolean, ${input.adminEmail}, ${input.reason}, ${input.actorIsOwner}::boolean) AS id`);
+  return String(rows[0].id);
+}
+
+/** The price of one number for one month, as platformVoicePrices. */
+export async function platformVoiceNumberPrices(): Promise<PlatformVoicePrice[]> {
+  return (await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_voice_number_prices()`)).map(voicePrice);
+}
+
+export async function platformVoiceNumberPriceSet(input: { paise: number; validFrom: Date | null; adminEmail: string; reason: string }): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_voice_number_price_set(${BigInt(input.paise)}::bigint, ${input.validFrom}::timestamptz, ${input.adminEmail}, ${input.reason}) AS id`);
+  return String(rows[0].id);
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */

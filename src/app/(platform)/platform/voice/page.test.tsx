@@ -10,13 +10,16 @@ const h = vi.hoisted(() => ({ data: undefined as unknown }));
 vi.mock('react', async (original) => {
   const react = await original<typeof import('react')>();
   const useState = (initial: unknown) => {
-    const given = h.data;
-    h.data = undefined;
+    // The first state that begins with null: the segmented control above it may keep a state of its own.
+    const given = initial === null ? h.data : undefined;
+    if (given !== undefined) h.data = undefined;
     return react.useState(given === undefined ? initial : given);
   };
   return { ...react, default: { ...react, useState }, useState };
 });
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+const url = vi.hoisted(() => ({ query: '' }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ replace: vi.fn() }), useSearchParams: () => new URLSearchParams(url.query) }));
 
 import en from '../../../../../messages/en.json';
 import type { PlatformRole } from '@/lib/platform/permissions';
@@ -100,6 +103,19 @@ describe('Voice health page', () => {
     expect([all.includes(check), all.includes(usage)]).toEqual([true, true]);
     expect(billing).not.toContain('platform-forbidden');
   });
+
+  it('ca3-b: on the tab Lines support gets the lines, billing the rent price, a super admin both', () => {
+    url.query = 'tab=lines';
+    try {
+      const page = (role: PlatformRole) => html(<PlatformRoleProvider role={role}><PlatformVoicePage /></PlatformRoleProvider>);
+      const lines = 'data-testid="voice-lines"', texts = en.Platform.voice.lines;
+      // The price's own card needs its data, which a server render does not fetch: its place is the loading card.
+      expect([page('support').includes(lines), page('billing').includes(lines), page('super_admin').includes(lines)]).toEqual([true, false, true]);
+      expect(page('support')).toContain(texts.intro);
+      expect(page('billing')).toContain(texts.billingIntro);
+      for (const role of ['support', 'billing', 'super_admin'] as const) expect(page(role)).not.toContain('data-testid="voice-check"');
+    } finally { url.query = ''; }
+  });
 });
 
 describe('Price (ca3-a)', () => {
@@ -122,6 +138,16 @@ describe('Price (ca3-a)', () => {
       price({ id: 'x', current: false, validFrom: '2026-11-01T00:00:00.000Z' })]);
     expect([...page.matchAll(/(Counts now|Not started|Replaced)</g)].map((m) => m[1])).toEqual(['Not started', 'Replaced', 'Counts now', 'Replaced']);
   });
+});
+
+it('the rent price names its own unit and says that it counts for every line (ca3-b)', () => {
+  const page = html(<PriceView item="numberPrice" data={{ walletOn: true, prices: [{ id: 'n1', paise: 600, validFrom: '2026-12-01T00:00:00.000Z',
+    createdByEmail: 'ops@example.test', createdAt: '2026-12-01T00:00:00.000Z', current: true }] }} onTried={() => {}} />);
+  expect(page).toContain('A number costs ₹6.00 a month, without GST.');
+  expect(page).toContain('applies to every line of every workspace from the given moment');
+  expect(page).toContain('id="voice-number-price-amount"');
+  expect(page).not.toContain('a minute');
+  expect(html(<PriceView item="numberPrice" data={{ walletOn: false, prices: [] }} onTried={() => {}} />)).toContain('No rent is charged.');
 });
 
 describe('Usage (ca3-a)', () => {

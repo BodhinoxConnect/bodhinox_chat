@@ -440,7 +440,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "platform.health": { crumbs: ["Health"], files: ["src/app/(platform)/platform/health/page.tsx"] },
   "platform.support": { crumbs: ["Support access"], files: ["src/app/(platform)/platform/support/page.tsx"] },
   "platform.whatsapp": { crumbs: ["WhatsApp accounts"], files: ["src/app/(platform)/platform/whatsapp/page.tsx"] },
-  "platform.voice": { crumbs: ["Voice health"], files: ["src/app/(platform)/platform/voice/page.tsx", "src/app/(platform)/platform/voice/price-section.tsx", "src/app/(platform)/platform/voice/usage-section.tsx"] },
+  "platform.voice": { crumbs: ["Voice health"], files: ["src/app/(platform)/platform/voice/page.tsx", "src/app/(platform)/platform/voice/lines-section.tsx", "src/app/(platform)/platform/voice/price-section.tsx", "src/app/(platform)/platform/voice/usage-section.tsx"] },
   "platform.shop-domains": { crumbs: ["Shop web addresses"], files: ["src/app/(platform)/platform/shop-domains/page.tsx"] },
   "platform.status": { crumbs: ["Status page"], files: ["src/app/(platform)/platform/status/page.tsx"] },
   "platform.team": { crumbs: ["Team"], files: ["src/app/(platform)/platform/team/page.tsx"] },

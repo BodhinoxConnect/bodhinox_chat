@@ -25334,7 +25334,30 @@
       "moreFailed": "No se pudieron cargar más elementos.",
       "loadingMore": "Cargando…",
       "refetchNeedsNote": "{count, plural, one {Para volver a consultar, escribe # carácter más en la nota.} other {Para volver a consultar, escribe # caracteres más en la nota.}}",
-      "refetchNote": "La nota se registra al volver a consultar o al resolver."
+      "refetchNote": "La nota se registra al volver a consultar o al resolver.",
+      "lineItems": {
+        "checkFirst": "Antes de devolver un número, comprueba que ninguna línea activa lo use.",
+        "confirmsGone": "Resolver significa: «He mirado en Plivo, este número ya no está alquilado».",
+        "toDo": {
+          "left": "Comprueba en la consola de Plivo si este número sigue alquilado y quién lo tiene.",
+          "rent": "Este número lleva mucho tiempo sin pagarse. Habla con el cliente y después decide si conservarlo o devolverlo. Un número devuelto no se puede recuperar.",
+          "kyc": "Plivo ya no acepta la aprobación de este espacio de trabajo. Mira el expediente en la consola de Plivo y habla con el cliente. Las llamadas entrantes continúan.",
+          "number": "Plivo no muestra este número en la subcuenta vinculada a este espacio de trabajo. Comprueba el número y el vínculo en la consola de Plivo. Las llamadas entrantes continúan.",
+          "over": "Esto ha terminado. No hay nada que hacer: resuelve este elemento."
+        },
+        "places": {
+          "expected": "En la subcuenta vinculada",
+          "main_account": "En nuestra cuenta principal",
+          "other_subaccount": "En otra subcuenta",
+          "not_found": "No encontrado en Plivo",
+          "not_ours": "No encontrado en Plivo",
+          "unreadable": "No se pudo leer la respuesta de Plivo",
+          "not_read": "No se consultó a Plivo",
+          "in_use_here": "De nuevo en uso por este espacio de trabajo",
+          "given_back": "Devuelto",
+          "deletion_cancelled": "La eliminación se canceló"
+        }
+      }
     },
     "title": "Administración de la plataforma",
     "navLabel": "Secciones de la plataforma",
@@ -25877,6 +25900,15 @@
         "voice_topup": {
           "checked": "Comprobación de recarga con Razorpay iniciada",
           "check_result": "Respuesta de la comprobación de recarga con Razorpay"
+        },
+        "voice_line": {
+          "request_set": "Solicitud de línea telefónica movida",
+          "linked": "Espacio vinculado con la compañía telefónica",
+          "declared": "Declaración de línea telefónica registrada",
+          "declaration_withdrawn": "Declaración de línea telefónica retirada"
+        },
+        "voice_number_price": {
+          "set": "Precio de alquiler de un número de teléfono fijado"
         }
       },
       "deletedWorkspace": "Espacio de trabajo eliminado"
@@ -26654,7 +26686,8 @@
         "sign_in_failed": "Plivo rechazó el inicio de sesión",
         "too_many": "Demasiadas solicitudes",
         "unavailable": "No se pudo conectar con Plivo",
-        "bad_reply": "No se pudo leer la respuesta de Plivo"
+        "bad_reply": "No se pudo leer la respuesta de Plivo",
+        "not_found": "Plivo no conoce el expediente"
       },
       "check": {
         "title": "Registros de llamadas de Plivo",
@@ -26860,6 +26893,248 @@
           "deleted": "Las llamadas borradas faltan en Voz e IA y en los recuentos y el coste de Nuestro cobro. Los números de la compañía telefónica y los importes cobrados aún las incluyen.",
           "kept": "Los informes de la compañía telefónica y el número de llamadas relevadas se guardan 30 días. Los días anteriores muestran de menos."
         }
+      },
+      "tabs": {
+        "label": "Mostrar",
+        "calls": "Llamadas",
+        "lines": "Líneas"
+      },
+      "numberPrice": {
+        "title": "Alquiler de un número de teléfono",
+        "help": "Lo que paga un espacio de trabajo por un número de teléfono durante un mes, sin GST. Un solo precio para todos los espacios de trabajo.",
+        "loadFailed": "No se pudo cargar el precio del alquiler.",
+        "current": "Un número cuesta {price} al mes, sin GST.",
+        "switchOff": "Las líneas telefónicas de otros espacios de trabajo, o el saldo de llamadas, están desactivados en este servidor. No se cobra alquiler.",
+        "noPrice": "Los interruptores están encendidos, pero no hay precio. No se cobra alquiler.",
+        "add": "Fijar un nuevo precio de alquiler",
+        "amount": "Alquiler de un número durante un mes en rupias, sin GST",
+        "startsOn": "Empieza el (opcional)",
+        "startsNow": "Ahora",
+        "startsHint": "Vacío: de inmediato. Si no, a medianoche, hora de la India.",
+        "clearStart": "Empezar de inmediato",
+        "replaceHelp": "El precio se aplica a todas las líneas de todos los espacios de trabajo desde el momento indicado: cada mes que empiece después se cobra al precio nuevo. Los meses ya pagados no cambian. Un precio nunca se borra. Para sustituir uno que aún no ha empezado, fija un precio nuevo para el mismo día.",
+        "save": "Fijar precio de alquiler",
+        "saved": "El nuevo precio de alquiler está fijado.",
+        "history": "Todos los precios de alquiler",
+        "confirm": {
+          "title": "¿Fijar el alquiler en {price} al mes?",
+          "from": "Empieza el",
+          "now": "Empieza de inmediato.",
+          "body": "Se aplica a todas las líneas de todos los espacios de trabajo. Cada mes de una línea que empiece a partir de entonces se cobra a este precio. Los meses ya pagados no cambian."
+        },
+        "columns": {
+          "price": "Al mes",
+          "from": "Empieza",
+          "state": "Estado",
+          "by": "Fijado por"
+        },
+        "states": {
+          "current": "Vigente",
+          "later": "No ha empezado",
+          "earlier": "Sustituido"
+        },
+        "errors": {
+          "invalid": "Revisa el importe, el día y el motivo.",
+          "reason_required": "Indica un motivo de al menos 10 caracteres.",
+          "invalid_voice_price": "Este precio es cero o supera el límite de ₹1,000 al mes.",
+          "voice_price_in_past": "Un precio no puede empezar en el pasado. Elige un día posterior o deja el día vacío para que empiece de inmediato.",
+          "rate_limited": "Demasiados cambios. Espera un minuto e inténtalo de nuevo.",
+          "failed": "No se pudo fijar el precio. Mira la lista antes de volver a intentarlo."
+        }
+      },
+      "lines": {
+        "intro": "Números de teléfono para otros espacios de trabajo: solicitudes, aprobación en Plivo y líneas. De un número de teléfono solo se muestran los últimos 4 dígitos.",
+        "billingIntro": "Lo que pagan los espacios de trabajo por un número de teléfono cada mes.",
+        "loadFailed": "No se pudieron cargar las líneas.",
+        "switchedOff": "Las líneas telefónicas de otros espacios de trabajo están desactivadas en este servidor. Mientras el interruptor esté apagado, no se consulta a Plivo, así que los estados de abajo no cambian.",
+        "items": "Los números que hay que devolver, que no están pagados o que están mal en Plivo aparecen en Conciliación de facturación, para el personal de facturación y los superadministradores.",
+        "itemsLink": "Abrir Conciliación de facturación",
+        "requests": "Solicitudes abiertas",
+        "noRequests": "No hay solicitudes abiertas.",
+        "closed": "Solicitudes cerradas",
+        "lines": "Líneas",
+        "noLines": "Todavía no hay líneas.",
+        "truncated": "Se muestran las {count} líneas más recientes.",
+        "status": {
+          "submitted": "Solicitada",
+          "checking": "En comprobación",
+          "needs_customer": "Esperando al cliente",
+          "approved": "Aprobada",
+          "connected": "Conectada",
+          "rejected": "Rechazada",
+          "cancelled": "Cancelada por el cliente"
+        },
+        "next": {
+          "submitted": "Siguiente paso: pide el documento al cliente, fuera de esta aplicación. Crea la subcuenta y el expediente en Plivo, vincula aquí los dos ids y empieza la comprobación.",
+          "checking": "Siguiente paso: nada. Se consulta a Plivo cada hora. Cuando acepte el expediente, la solicitud pasa sola a Aprobada.",
+          "checkingNotLinked": "Siguiente paso: vincula la subcuenta y el expediente. Sin los dos ids no se puede consultar a Plivo. Todavía no alquiles un número.",
+          "needs_customer": "Siguiente paso: resuélvelo con el cliente. Envía de nuevo el expediente en Plivo, o vincula uno nuevo, antes de volver a la comprobación. Si no, la próxima consulta devuelve la solicitud a este paso.",
+          "approved": "Siguiente paso: alquila el número para esta subcuenta en Plivo, configura la troncal y añade la línea con el comando de operador.",
+          "notAccepted": "Siguiente paso: mira el expediente en la consola de Plivo. No está aceptado, o todavía no hemos vuelto a consultar a Plivo. Todavía no alquiles un número."
+        },
+        "reasonMissing": "Plivo rechazó el expediente. Elige el motivo que lee el cliente.",
+        "lineStatus": {
+          "pending": "Aún sin conectar",
+          "active": "Activa",
+          "paused": "En pausa"
+        },
+        "removed": "Eliminada, devolución aún sin confirmar",
+        "releaseAsked": "El propietario pidió devolver este número",
+        "labels": {
+          "legalName": "Nombre legal",
+          "document": "Documento",
+          "area": "Zona",
+          "asked": "Solicitado",
+          "reason": "Motivo",
+          "subaccount": "Subcuenta en Plivo",
+          "application": "Expediente en Plivo",
+          "kyc": "Aprobación en Plivo",
+          "checked": "Última respuesta de Plivo",
+          "lastError": "Último error",
+          "number": "Número",
+          "fallback": "Cuando ningún agente puede contestar",
+          "nextRent": "Próximo alquiler",
+          "created": "Añadida",
+          "declaration": "Declaración para llamadas salientes"
+        },
+        "columns": {
+          "workspace": "Espacio de trabajo",
+          "label": "Nombre de la línea",
+          "state": "Estado",
+          "closed": "Cerrada"
+        },
+        "documents": {
+          "gst": "Certificado de GST",
+          "udyam": "Certificado Udyam",
+          "cin": "Registro de la empresa (CIN)"
+        },
+        "areas": {
+          "022": "022 (Mumbai)",
+          "080": "080 (Bengaluru)"
+        },
+        "anyArea": "Sin preferencia",
+        "numberEnds": "Termina en {digits}",
+        "kyc": {
+          "unknown": "Aún no se sabe",
+          "draft": "Borrador",
+          "submitted": "En revisión",
+          "accepted": "Aceptada",
+          "rejected": "Rechazada",
+          "suspended": "Suspendida",
+          "expired": "Caducada"
+        },
+        "notLinked": "Sin vincular",
+        "noApplication": "Aún no hay expediente",
+        "never": "Nunca",
+        "none": "Ninguno",
+        "noRent": "Sin alquiler",
+        "fallback": {
+          "message": "Mensaje y tarea",
+          "forward": "Teléfono del equipo, probado",
+          "forwardNotTested": "Teléfono del equipo, sin probar: quien llama oye el mensaje"
+        },
+        "declared": "Declarada el",
+        "notDeclared": "Sin registrar",
+        "reasons": {
+          "document_missing": "Falta el documento",
+          "document_unreadable": "No se puede leer el documento",
+          "document_not_accepted": "Documento no aceptado",
+          "name_mismatch": "El nombre no coincide con el del documento",
+          "details_missing": "Faltan datos",
+          "area_not_available": "No hay número en esta zona",
+          "not_possible": "No es posible para este negocio"
+        },
+        "actions": {
+          "checking": "Empezar comprobación",
+          "recheck": "Volver a comprobación",
+          "needs_customer": "Preguntar al cliente",
+          "setReason": "Elegir el motivo",
+          "rejected": "Rechazar",
+          "link": "Vincular con Plivo",
+          "changeLink": "Cambiar el vínculo",
+          "declare": "Registrar declaración",
+          "withdraw": "Retirar declaración"
+        },
+        "dialogs": {
+          "checking": {
+            "title": "¿Pasar esta solicitud a comprobación?",
+            "help": "El cliente ve que se están comprobando los documentos.",
+            "confirm": "Pasar a comprobación"
+          },
+          "needs_customer": {
+            "title": "Pedir algo al cliente",
+            "help": "El cliente ve el motivo en Configuración. La solicitud espera hasta que la vuelvas a pasar a comprobación.",
+            "confirm": "Preguntar al cliente"
+          },
+          "rejected": {
+            "title": "¿Rechazar esta solicitud?",
+            "help": "Esto cierra la solicitud definitivamente. El cliente ve el motivo y puede enviar una solicitud nueva. El vínculo con Plivo se mantiene.",
+            "confirm": "Rechazar solicitud"
+          },
+          "link": {
+            "title": "Vincular este espacio de trabajo con Plivo",
+            "help": "Copia los dos ids de la consola de Plivo. El expediente puede añadirse después. Para deshacer un vínculo hecho por error, vacía los dos campos.",
+            "confirm": "Guardar vínculo"
+          },
+          "declare": {
+            "title": "Registrar la declaración de esta línea",
+            "help": "Solo cuando la declaración para llamadas salientes se haya presentado de verdad. Se guarda con tu dirección de correo.",
+            "confirm": "Registrar declaración"
+          },
+          "withdraw": {
+            "title": "¿Retirar la declaración de esta línea?",
+            "help": "La línea cuenta entonces como no declarada y no se puede iniciar ninguna llamada saliente desde ella. La entrada anterior queda en el historial.",
+            "confirm": "Retirar declaración"
+          }
+        },
+        "confirmLink": {
+          "title": "¿Cambiar el vínculo de este espacio de trabajo?",
+          "undoTitle": "¿Deshacer el vínculo de este espacio de trabajo?",
+          "body": "Se olvida lo que se sabe de la aprobación y se vuelve a consultar a Plivo. Después, todos los números de este espacio de trabajo se comparan con la nueva subcuenta. Esto puede tardar hasta un día.",
+          "undoBody": "Se olvida lo que se sabe de la aprobación. Hasta que se fije un nuevo vínculo, no se puede añadir ningún número a este espacio de trabajo. Los números que ya tiene siguen conectados y dejan de compararse con Plivo. Compruébalos primero.",
+          "confirm": "Cambiar vínculo",
+          "undo": "Deshacer vínculo",
+          "old": "Ahora",
+          "new": "Nuevo"
+        },
+        "fields": {
+          "reasonCode": "Motivo que lee el cliente",
+          "choose": "Elige un motivo",
+          "subaccount": "Id de la subcuenta",
+          "application": "Id del expediente (opcional)",
+          "declaredOn": "Declarada el",
+          "chooseDay": "Elige un día",
+          "reference": "Referencia de la declaración"
+        },
+        "cancel": "Cancelar",
+        "saved": {
+          "checking": "La solicitud está en comprobación.",
+          "needs_customer": "El cliente ya ve el motivo.",
+          "rejected": "La solicitud está rechazada.",
+          "link": "El vínculo está guardado. Vinculados ahora: {ids}.",
+          "declare": "La declaración está registrada.",
+          "withdraw": "La declaración está retirada.",
+          "undo": "El vínculo está deshecho."
+        },
+        "unchanged": "No se cambió nada: ya estaba así.",
+        "errors": {
+          "invalid": "Revisa lo que has rellenado.",
+          "reason_required": "Indica un motivo de al menos 10 caracteres.",
+          "rate_limited": "Demasiados cambios. Espera un minuto e inténtalo de nuevo.",
+          "unknown_account": "Este espacio de trabajo ya no existe.",
+          "unknown_voice_line_request": "Esta solicitud ya no existe.",
+          "invalid_voice_line_request": "Este paso necesita un motivo que lee el cliente.",
+          "voice_line_request_move": "Este paso ya no es posible, porque la solicitud ha avanzado. Cierra esta ventana para ver su estado actual.",
+          "invalid_provider_id": "Uno de los ids no parece un id de Plivo. Cópialo de nuevo de la consola de Plivo. Un expediente necesita una subcuenta.",
+          "provider_id_in_use": "Uno de los ids ya está vinculado aquí a otro espacio de trabajo. Búscalo en esta página, también en Solicitudes cerradas, y deshaz primero ese vínculo.",
+          "unknown_voice_line": "Esta línea ya no existe o se eliminó.",
+          "invalid_voice_declaration": "Revisa el día y la referencia. El día no puede estar en el futuro.",
+          "voice_declaration_exists": "Esta línea ya tiene una declaración. Retírala primero si está mal.",
+          "unknown_voice_declaration": "No hay ninguna declaración que retirar. Puede que alguien ya la haya retirado.",
+          "try_again": "Otra persona cambió esto en el mismo momento. No se guardó nada. Inténtalo de nuevo.",
+          "failed": "No es seguro que se haya guardado. Cierra esta ventana y mira la lista antes de volver a intentarlo."
+        },
+        "rejectApproved": "Esta solicitud se aprobó, así que puede que ya haya un número alquilado para ella en Plivo. Míralo allí primero: un número alquilado cuesta dinero hasta que se devuelve."
       }
     },
     "shopDomains": {

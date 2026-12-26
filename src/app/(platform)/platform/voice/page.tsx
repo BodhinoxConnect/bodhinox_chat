@@ -6,11 +6,14 @@
 // when we could not ask. That part needs the 'health' permission and is read-only. Below it, for 'billing',
 // the price of a call's minute and the usage to compare with the bills (price-section.tsx, usage-section.tsx).
 // Ids, codes and counts only: never a phone number, a contact, a spoken word or a token.
+// ca3-b: the tab Lines (?tab=lines): phone lines of other workspaces for 'voice_lines' (lines-section.tsx), and their rent price for 'billing'.
 
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import type { PlatformVoiceCheckState, PlatformVoiceHealth, PlatformVoiceProblemRow, PlatformVoiceWindow } from '@/types/platform';
 import { platformApi } from '../../_components/platform-api';
 import { PlatformPermissionGate, usePlatformCan } from '../../_components/platform-role';
@@ -18,6 +21,7 @@ import {
   CardSkeleton, ConsoleDate, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, DetailsRow, Facts, keyLabel, StatusPill,
   TableSkeleton, Td, Th, Tr, widestHide, type DetailItem, type Tone,
 } from '../../_components/console-ui';
+import { LinesSection } from './lines-section';
 import { PriceSection } from './price-section';
 import { UsageSection } from './usage-section';
 
@@ -188,7 +192,6 @@ function VoiceHealthContent() {
 
   return (
     <>
-      <ConsolePageHeader title={t('title')} description={t('intro')} audited={false} />
       {failed && <ConsoleError message={t('loadFailed')} onRetry={() => { setFailed(false); void load(); }} />}
       {!data && !failed && (
         <>
@@ -214,16 +217,29 @@ function VoiceHealthContent() {
   );
 }
 
-export default function PlatformVoicePage() {
+function VoicePage() {
   const t = useTranslations('Platform.voice');
   const health = usePlatformCan('health');
   const billing = usePlatformCan('billing');
+  const canLines = usePlatformCan('voice_lines');
+  const router = useRouter();
+  const tab = useSearchParams().get('tab') === 'lines' ? 'lines' : 'calls';
   return (
     <PlatformPermissionGate permission={billing ? 'billing' : 'health'}>
       <div className="flex flex-col gap-6" data-support-area="platform.voice">
-        {health ? <VoiceHealthContent /> : <ConsolePageHeader title={t('title')} description={t('billingIntro')} />}
-        {billing && <><PriceSection /><UsageSection /></>}
+        <ConsolePageHeader title={t('title')} audited={tab === 'lines' || !health}
+          description={t(tab === 'lines' ? (canLines ? 'lines.intro' : 'lines.billingIntro') : health ? 'intro' : 'billingIntro')}>
+          <SegmentedControl<typeof tab> aria-label={t('tabs.label')} value={tab}
+            onValueChange={(next) => router.replace(`/platform/voice${next === 'lines' ? '?tab=lines' : ''}`)}
+            options={[{ value: 'calls', label: t('tabs.calls') }, { value: 'lines', label: t('tabs.lines') }]} />
+        </ConsolePageHeader>
+        {tab === 'lines' ? <>{canLines && <LinesSection />}{billing && <PriceSection item="numberPrice" />}</>
+          : <>{health && <VoiceHealthContent />}{billing && <><PriceSection /><UsageSection /></>}</>}
       </div>
     </PlatformPermissionGate>
   );
+}
+
+export default function PlatformVoicePage() {
+  return <Suspense><VoicePage /></Suspense>;
 }
