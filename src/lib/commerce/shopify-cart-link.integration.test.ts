@@ -342,8 +342,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
   describe('the order that comes back', () => {
     it('closes the cart: shown with the order, no longer open, never paid', async () => {
       const orderId = await linkedCart();
-      const counted = async () => (await listShopCustomers(admin, parseCustomerQuery(new URLSearchParams()), false)).customers.find((c) => c.id === A.contact)?.orders;
+      const counted = async () => (await listShopCustomers(admin, parseCustomerQuery(new URLSearchParams()), false)).customers.find((c) => c.contact.id === A.contact)?.orders;
       const before = await counted();
+      expect(before).toBeGreaterThan(0);
       const saved = await storeOrder(1001, ref(orderId));
       expect(await counted()).toBe(before); // the cart and its order are one
       expect(await row(orderId)).toMatchObject({ finished_order_id: saved, status: 'new', paid_at: null });
