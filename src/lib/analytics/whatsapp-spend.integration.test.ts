@@ -570,7 +570,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await number(ws, waba, '911000000047');
     for (const d of [2, 40, 300]) meta.sent.push({ waba, phone: '911000000047', day: ago(d), volume: 1, cost: 1 });
     await sync(ws);
-    await q('DELETE FROM whatsapp_cost_reads WHERE account_id=$1 AND day<$2', [ws.id, ago(35)]);
+    // Before the outage some older days were read and were not whole, the others were not read yet.
+    await q('DELETE FROM whatsapp_cost_reads WHERE account_id=$1 AND day<$2', [ws.id, ago(50)]);
+    expect((await q('UPDATE whatsapp_cost_reads SET complete=false WHERE account_id=$1 AND day<$2', [ws.id, ago(35)])).rowCount).toBeGreaterThan(0);
     // Refused, then answered without the figures: neither is an answer that was read.
     for (const bad of [{ refuseDay: ago(40) }, { refuseDay: null, refuse: waba }, { refuse: null, silent: [waba] }]) {
       Object.assign(meta, bad);
