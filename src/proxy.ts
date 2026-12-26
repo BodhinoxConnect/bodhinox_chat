@@ -15,7 +15,7 @@ import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
-import { HANDOFF_COMPLETE_PATH, HANDOFF_PAGE_PATH, handoffCsp } from '@/lib/mobile/config';
+import { HANDOFF_COMPLETE_PATH, HANDOFF_PAGE_PATH, handoffCallbackRequest, handoffCsp } from '@/lib/mobile/config';
 import { isStaging } from '@/lib/runtime/app-env';
 import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { customShopResponse, STORE_PAGE_BURST } from '@/lib/commerce/shop-host-proxy';
@@ -165,6 +165,8 @@ export async function proxy(request: NextRequest) {
     // The hand-off page's own route: its credential is the hand-off cookie, it checks Origin and its own CSRF value, and it
     // ignores a website sign-in in the same browser, which must neither 401 nor demand the staff CSRF header. Exactly this path.
     pathname === HANDOFF_COMPLETE_PATH ||
+    // The answer of a provider's sign-in that was started on that page: the callback itself decides whose it is.
+    handoffCallbackRequest(request.method, pathname, (cookie) => request.cookies.has(cookie)) ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;

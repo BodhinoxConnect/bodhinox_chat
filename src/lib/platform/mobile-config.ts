@@ -29,6 +29,7 @@ import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { spamProtectionEnabled, whatsappBlockEnabled } from '@/lib/inbox/spam/config';
 import { metaAdsStatus } from '@/lib/meta-ads/config';
 import { handoffLive } from '@/lib/mobile/handoff';
+import { INTEGRATION_PROVIDERS, integrationNeeds } from '@/lib/mobile/handoff-integrations';
 import { isDemoWorkspaceIn } from '@/lib/platform/demo';
 import { khagaSupportEnabled } from '@/lib/support/enabled';
 
@@ -49,6 +50,8 @@ interface Rule {
   role: AccountRole;
   /** The part of the workspace it belongs to: a custom role (v3.2-a) is judged by its level there. */
   area: Area | 'own';
+  /** A second part that needs the same role. */
+  also?: Area;
   /** Only for a feature that does nothing at all without it; not for one that can still be read. */
   plan?: Feature;
   permission?: FeaturePermission;
@@ -126,12 +129,14 @@ const RULES = {
   handoff_meta_ads: { role: 'admin', area: 'ads', plan: 'meta_ads', on: ({ demo }) => handoffLive('meta_ads') && !demo },
   // The checks of POST /api/whatsapp/embedded-signup; the plan's number limit is only known once a number is picked.
   handoff_whatsapp_signup: { role: 'admin', area: 'channels', on: ({ demo }) => handoffLive('whatsapp_signup') && !demo },
-  handoff_integration: notYet,
+  // True when the member can connect at least one of them here. Which ones this server has, each one's own GET says.
+  handoff_integration: INTEGRATION_PROVIDERS.map((provider): Rule =>
+    ({ role: 'admin', ...integrationNeeds(provider), on: ({ demo }) => handoffLive('integration', provider) && !demo })),
   ad_request_key: notYet,
   support_actions: notYet,
   sign_up: notYet,
   google_sign_in: notYet,
-} satisfies Record<string, Rule>;
+} satisfies Record<string, Rule | Rule[]>;
 
 export type MobileFeature = keyof typeof RULES;
 export const MOBILE_FEATURES = Object.keys(RULES) as MobileFeature[];
@@ -170,8 +175,8 @@ export async function mobileConfig(member: { accountId: string; userId: string; 
     const restricted = restrictionKeys(await listRestrictions(tx, accountId));
     const facts: Facts = { accountId, ai: await aiFacts(tx, accountId), demo: await isDemoWorkspaceIn(tx, accountId) };
     const allowed = (rule: Rule) => {
-      const role = areaRole(member, rule.area);
-      return !!role && hasMinRole(role, rule.role)
+      const role = areaRole(member, rule.area), also = rule.also ? areaRole(member, rule.also) : role;
+      return !!role && hasMinRole(role, rule.role) && !!also && hasMinRole(also, rule.role)
         && (!rule.plan || plan[rule.plan])
         && (!rule.permission || (customRole ? customPermission(customRole, rule.permission, restricted)
           : effectivePermission(role, rule.permission, restricted)))
@@ -179,7 +184,7 @@ export async function mobileConfig(member: { accountId: string; userId: string; 
     };
     return {
       min_version: mobileMinVersion(),
-      features: Object.fromEntries(MOBILE_FEATURES.map((name) => [name, allowed(RULES[name])])) as MobileConfig['features'],
+      features: Object.fromEntries(MOBILE_FEATURES.map((name) => [name, ([RULES[name]].flat() as Rule[]).some(allowed)])) as MobileConfig['features'],
     };
   });
 }

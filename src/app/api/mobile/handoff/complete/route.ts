@@ -3,6 +3,8 @@
 //   { step: 'finish', purpose, ... }          with the cookie and x-csrf-token: connects -> { ok: true, pin? }
 //       meta_ads:         accessToken
 //       whatsapp_signup:  code, waba_id, phone_number_id, pin?; or config_id, pin after pinMismatch / pinLocked
+//       integration:      shop (Shopify); environment, create_as (Salesforce) -> { url }: the provider's sign-in page. Its
+//                         answer goes to the provider's callback, which connects (src/lib/mobile/handoff-callback.ts).
 //       pin in the answer: the two-step PIN the server just set on the number, for the page to show once.
 // The proxy lets this exact path through without looking at a website sign-in, and nothing here reads one: the member and
 // the workspace always come from the stored hand-off.
@@ -22,8 +24,9 @@ import { metaAdsConnectLimit, metaAdsConnectRefusal } from '@/lib/meta-ads/conne
 import { startConnection } from '@/lib/meta-ads/connection';
 import { actorOf, metaAdsRouteError, notEnabledResponse } from '@/lib/meta-ads/http';
 import { mobileHandoffEnabled } from '@/lib/mobile/config';
+import { integrationConfigured, integrationLimit, integrationRefusal, startIntegration } from '@/lib/mobile/handoff-integrations';
 import {
-  actorOfCode, actorOfCookie, finishHandoff, handoffCookieName, handoffCsrf, setHandoffCookies, spendCode,
+  actorOfCode, actorOfCookie, finishHandoff, HANDOFF_PURPOSES, handoffCookieName, handoffCsrf, setHandoffCookies, spendCode,
 } from '@/lib/mobile/handoff';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { embeddedSignupAnswer, embeddedSignupLimit, embeddedSignupRefusal } from '@/lib/whatsapp/embedded-signup-request';
@@ -36,10 +39,11 @@ const finish = z.literal('finish'), whatsapp = z.literal('whatsapp_signup');
 /** Checked in full by embeddedSignupAnswer. */
 const field = z.string().max(2048);
 const Body = z.union([
-  z.object({ step: z.literal('start'), purpose: z.enum(['meta_ads', 'whatsapp_signup']), code: z.string().max(100) }).strict(),
+  z.object({ step: z.literal('start'), purpose: z.enum(HANDOFF_PURPOSES), code: z.string().max(100) }).strict(),
   z.object({ step: finish, purpose: z.literal('meta_ads'), accessToken: z.string().trim().min(1).max(4096) }).strict(),
   z.object({ step: finish, purpose: whatsapp, code: field, waba_id: field, phone_number_id: field, pin: field.optional() }).strict(),
   z.object({ step: finish, purpose: whatsapp, config_id: field, pin: field }).strict(),
+  z.object({ step: finish, purpose: z.literal('integration'), shop: field.optional(), environment: field.optional(), create_as: field.optional() }).strict(),
 ]);
 
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status, headers: HEADERS });
@@ -65,22 +69,30 @@ export async function POST(request: Request) {
     }
     if (!(await ipAllowedForSession(handoff.accountId, requestIp(request)))) return refuse('ip_not_allowed', 403);
 
-    const ads = body.purpose === 'meta_ads';
+    const ads = body.purpose === 'meta_ads', { provider } = handoff;
     if (ads && !metaAdsConfig()) return notEnabledResponse();
+    if (provider && !integrationConfigured(provider)) return refuse('not_available', 503);
     const actor = actorOf(handoff);
     // Also before the code is spent, so nobody signs in at Facebook for nothing.
-    const refused = await (ads ? metaAdsConnectRefusal(actor) : embeddedSignupRefusal(actor));
+    const refused = await (provider ? integrationRefusal(handoff, provider) : ads ? metaAdsConnectRefusal(actor) : embeddedSignupRefusal(actor));
     if (refused) return refused;
 
     if (body.step === 'start') {
       const value = await spendCode(handoff, requestIp(request));
       if (!value) return refuse('handoff_ended', 410);
       const response = NextResponse.json({ csrf: handoffCsrf(value) }, { headers: HEADERS });
-      setHandoffCookies(response, value);
+      setHandoffCookies(response, value, handoff.purpose);
       return response;
     }
-    const limited = await (ads ? metaAdsConnectLimit(actor) : embeddedSignupLimit(actor));
+    const limited = await (provider ? integrationLimit(handoff, provider) : ads ? metaAdsConnectLimit(actor) : embeddedSignupLimit(actor));
     if (limited) return limited;
+    if (body.purpose === 'integration') {
+      const started = provider && await startIntegration(handoff, provider, body);
+      if (!started) return refuse(provider === 'shopify' ? 'invalid_shop' : 'invalid_request', 400);
+      const response = NextResponse.json({ url: started.url }, { headers: HEADERS });
+      started.setCookie(response);
+      return response;
+    }
     let pin: string | null = null;
     if (body.purpose === 'meta_ads') await startConnection(actor, body.accessToken);
     else {
@@ -92,7 +104,7 @@ export async function POST(request: Request) {
     const close = () => finishHandoff(handoff);
     await close().catch(close).catch((error: unknown) => console.error('[mobile-handoff] not closed', error instanceof Error ? error.name : 'unknown'));
     const response = NextResponse.json({ ok: true, ...(pin ? { pin } : {}) }, { headers: HEADERS });
-    setHandoffCookies(response, '');
+    setHandoffCookies(response, '', handoff.purpose);
     return response;
   } catch (error) {
     // The page never shows a plan or a way to buy one, so neither does the answer.

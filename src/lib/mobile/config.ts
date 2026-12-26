@@ -8,6 +8,19 @@ export function mobileHandoffEnabled(env: Record<string, string | undefined> = p
 
 export const HANDOFF_PAGE_PATH = '/m/handoff';
 export const HANDOFF_COMPLETE_PATH = '/api/mobile/handoff/complete';
+/** Where the sign-in of an integration ends, whatever happened. Never an address from a request. */
+export const HANDOFF_DONE_PATH = `${HANDOFF_PAGE_PATH}/done`;
+/** What that page can say; none = connected. */
+export const HANDOFF_RESULTS = ['ended', 'cancelled', 'notAdmin', 'notAvailable', 'full', 'elsewhere', 'access', 'partly', 'notFinished'] as const;
+export type HandoffResult = (typeof HANDOFF_RESULTS)[number];
+
+/** One cookie cannot have two paths: one for the page, one for the completion route, one for the integrations' callbacks. */
+export const handoffCookieName = (kind: 'page' | 'api' | 'callback') => `${process.env.NODE_ENV === 'production' ? '__Secure-' : ''}bnx_handoff_${kind}`;
+
+const CALLBACKS = /^\/api\/integrations\/(shopify|google-sheets|zoom|crm\/[a-z]+)\/callback$/;
+/** A provider's answer in a browser that holds a hand-off: its callback decides, without a look at a website sign-in there. */
+export const handoffCallbackRequest = (method: string, pathname: string, has: (cookie: string) => boolean): boolean =>
+  mobileHandoffEnabled() && method === 'GET' && CALLBACKS.test(pathname) && has(handoffCookieName('callback'));
 
 /** The enforced policy of a hand-off page: our own scripts (by nonce) and Meta's sign-in script, nothing else. */
 export function handoffCsp(nonce: string, dev = process.env.NODE_ENV !== 'production'): string {

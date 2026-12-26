@@ -154,7 +154,8 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
   it('answers 404 handoff_disabled while the switch is off, and for a purpose this server cannot do yet', async () => {
     const code = await newCode(pair.a.users.owner);
     const off = async (response: Response) => { expect(response.status).toBe(404); expect(await response.json()).toMatchObject({ error: 'handoff_disabled' }); };
-    await off(await app(pair.a.users.owner, { purpose: 'integration' }));
+    vi.stubEnv('SHOPIFY_API_KEY', '');
+    await off(await app(pair.a.users.owner, { purpose: 'integration', provider: 'shopify' }));
     vi.stubEnv('NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID', '');
     await off(await app(pair.a.users.owner, { purpose: 'whatsapp_signup' }));
     expect((await app(pair.a.users.owner)).status).toBe(200);
@@ -221,7 +222,7 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     const ads = await newCode(owner), whatsapp = await newCode(owner, 'whatsapp_signup');
     expect((await complete({ step: 'start', purpose: 'whatsapp_signup', code: ads })).status).toBe(410);
     expect((await complete({ step: 'start', purpose: 'meta_ads', code: whatsapp })).status).toBe(410);
-    expect((await complete({ step: 'start', purpose: 'integration', code: ads })).status).toBe(400);
+    expect((await complete({ step: 'start', purpose: 'integration', code: ads })).status).toBe(410);
     expect((await finishSignup(await press(ads))).status).toBe(401);
     expect((await finish(await press(whatsapp, '', 'whatsapp_signup'))).status).toBe(401);
     expect(meta.tokens).toEqual([]);

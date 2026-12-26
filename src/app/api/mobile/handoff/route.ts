@@ -1,6 +1,7 @@
 // POST /api/mobile/handoff { purpose, provider? } — the phone app only (an admin's access token, no cookies).
 // 200 { url, expires_in }: a one-time address the app opens in the phone's browser (src/lib/mobile/handoff.ts).
-// 404 handoff_disabled: the switch is off, or this server cannot do that purpose yet. 400, 401, 403, 429.
+// `provider` is for purpose 'integration' only: 'shopify', 'google_sheets', 'zoom' or 'crm:<name>'.
+// 404 handoff_disabled: the switch is off, or this server is not set up for that purpose or provider. 400, 401, 403, 429.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { mobileHandoffEnabled } from '@/lib/mobile/config';
 import { createHandoff, HANDOFF_PURPOSES, handoffLive, handoffRole } from '@/lib/mobile/handoff';
+import { isIntegrationProvider, requireIntegrationRights } from '@/lib/mobile/handoff-integrations';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -29,12 +31,15 @@ export async function POST(request: Request) {
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers: HEADERS });
     const { purpose } = parsed.data;
-    if (!handoffLive(purpose)) return disabled();
-    const role = handoffRole(session, purpose);
+    const provider = purpose === 'integration' && isIntegrationProvider(parsed.data.provider) ? parsed.data.provider : null;
+    if (purpose === 'integration' && !provider) return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers: HEADERS });
+    if (!handoffLive(purpose, provider)) return disabled();
+    const role = handoffRole(session, purpose, provider);
     if (!role || !hasMinRole(role, 'admin')) throw new ForbiddenError();
+    if (provider) await requireIntegrationRights({ ...session, role }, provider);
     const limit = await checkRateLimit(`mobileHandoff:${session.userId}`, MEMBER_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
-    return NextResponse.json(await createHandoff({ ...session, role }, purpose), { headers: HEADERS });
+    return NextResponse.json(await createHandoff({ ...session, role }, purpose, provider), { headers: HEADERS });
   } catch (error) {
     return toErrorResponse(error);
   }
