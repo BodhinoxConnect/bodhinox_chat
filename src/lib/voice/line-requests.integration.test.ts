@@ -165,6 +165,8 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     ['a change', () => change({ label: 'Shop' })],
     ['giving back', () => giveBack({ last4: a.number.slice(-4) })],
   ])('%s of a line while the workspace is being deleted waits for the workspace and does not hold the line', async (_what, route) => {
+    // Signs both in first: a new session would wait for the workspace by itself.
+    for (const user of [a.users.admin, a.users.owner]) await page(user);
     const other = await fixtureOwnerPool().connect();
     try {
       await other.query('BEGIN');
