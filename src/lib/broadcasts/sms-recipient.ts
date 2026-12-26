@@ -1,0 +1,53 @@
+// v2.3-b: one person of an SMS campaign follows their sms_messages row. The send pass (./sms) and a delivery report (lib/sms/reports) both call
+// settleSmsRecipient in the transaction that holds the SMS row, so the two never disagree; the campaign's counts move by the trigger on
+// broadcast_recipients, only when the status really changes. Kept apart from ./sms, which imports the sender.
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { SMS_PROVIDER_CODES, type SmsReasonCode, type SmsStatus } from '@/lib/sms/types';
+import { SMS_PROVIDER_REFUSED_CODE, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+
+export type SmsPauseReason = 'token_invalid' | 'payment_issue' | 'template_unavailable' | 'template_changed' | null;
+/** Refusals that would meet everybody: the campaign pauses with this pause_reason and nobody is counted as failed. */
+export const SMS_PAUSE_REASONS: Partial<Record<SmsReasonCode, SmsPauseReason>> = {
+  key_invalid: 'token_invalid', not_connected: 'token_invalid', no_balance: 'payment_issue', account_not_ready: 'payment_issue',
+  template_archived: 'template_unavailable', sender_not_registered: 'template_unavailable', entity_not_registered: 'template_unavailable',
+  sms_off: null, workspace_paused: null, not_in_plan: null, blocked: null,
+};
+const waits = (reason: SmsReasonCode | null) => reason === 'daily_limit' || (!!reason && Object.hasOwn(SMS_PAUSE_REASONS, reason));
+
+/** broadcast_recipients.error_message, for a person who did not get the SMS. */
+export const SMS_RECIPIENT_TEXT: Partial<Record<SmsReasonCode, string>> = {
+  no_consent: 'No SMS consent on record', opted_out: 'Stopped promotional SMS', contact_blocked: 'Contact is blocked',
+  no_phone: 'No Indian mobile number', number_removed: 'The contact was deleted', missing_value: 'A value for the template is missing',
+  value_too_long: 'A value is too long for the template', contact_details_in_value: 'A value holds a link or a phone number',
+  do_not_disturb: 'The person is on the do-not-disturb list', invalid_number: 'The number is not valid', phone_unreachable: 'The phone could not be reached',
+  spam_blocked: 'The operator blocked the SMS as spam', template_mismatch: 'The operator says the text does not match the DLT template',
+  dlt_blocked: 'The operator blocked the SMS (DLT)', rejected: 'The SMS provider refused the SMS', provider_failed: 'The SMS was not delivered',
+};
+const OTHER = 'The SMS could not be sent';
+
+export interface SmsRecipientOutcome { status: SmsStatus; reason: SmsReasonCode | null; /** Nothing left for this person and the reason is not about them: they stay pending. */ waits: boolean }
+
+/** Brings the campaign's person in line with their SMS. Null when the SMS is not one of a campaign. Never takes back a delivery. */
+export async function settleSmsRecipient(tx: TenantTransaction, accountId: string, messageId: string): Promise<SmsRecipientOutcome | null> {
+  const [sms] = await tx.$queryRaw<{ status: SmsStatus; reason: SmsReasonCode | null; at_provider: boolean; broadcast_id: string; recipient_id: string }[]>`
+    SELECT status, reason_code AS reason, provider_message_id IS NOT NULL AS at_provider, source_ref::text AS broadcast_id, split_part(intent_key, ':', 3) AS recipient_id
+    FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND source='campaign' AND intent_key LIKE 'broadcast:%' FOR UPDATE`;
+  if (!sms) return null;
+  const { status, reason } = sms;
+  const outcome = { status, reason, waits: status === 'queued' || (!sms.at_provider && (status === 'failed' || status === 'skipped') && waits(reason)) };
+  if (outcome.waits) return outcome;
+  if (status === 'accepted' || status === 'delivered') {
+    const moved = await tx.$executeRaw`UPDATE broadcast_recipients SET status=${status === 'delivered' ? 'delivered' : 'sent'}, sent_at=COALESCE(sent_at, now()),
+        delivered_at=CASE WHEN ${status === 'delivered'} THEN COALESCE(delivered_at, now()) ELSE delivered_at END, error_message=NULL, error_code=NULL, outcome_uncertain_at=NULL
+      WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'failed') OR (status='sent' AND ${status === 'delivered'}))`;
+    // A campaign that ended with everybody failed now has somebody who got it, as when staff reconcile one as sent.
+    if (moved) await tx.$executeRaw`UPDATE broadcasts SET status='sent', updated_at=now() WHERE account_id=${accountId}::uuid AND id=${sms.broadcast_id}::uuid AND status='failed'`;
+    return outcome;
+  }
+  const unclear = status === 'unclear';
+  const final = status === 'failed' && (SMS_PROVIDER_CODES as readonly string[]).includes(reason ?? '');
+  await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${unclear ? UNCERTAIN_SEND_MESSAGE : SMS_RECIPIENT_TEXT[reason ?? 'internal_error'] ?? OTHER},
+      error_code=${final ? SMS_PROVIDER_REFUSED_CODE : null}::int, outcome_uncertain_at=CASE WHEN ${unclear} THEN COALESCE(outcome_uncertain_at, now()) END
+    WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND status IN ('pending', 'sent', 'failed')`;
+  return outcome;
+}

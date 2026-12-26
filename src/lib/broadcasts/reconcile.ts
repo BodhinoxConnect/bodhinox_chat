@@ -103,6 +103,12 @@ export async function reconcileBroadcastRecipients(tx: TenantTransaction, args: 
         AND idempotency_key LIKE ${likePrefix(`${accountId}:broadcast:${broadcastId}:${id}:`)}`);
   }
 
+  // An SMS campaign (v2.3-b): the person's SMS row follows, in the same transaction. Not sent: "Retry failed" opens it again.
+  await tx.$executeRaw(Prisma.sql`UPDATE sms_messages SET status=${resolution === 'sent' ? 'accepted' : 'failed'}, reason_code=${resolution === 'sent' ? null : 'outcome_unknown'},
+      accepted_at=CASE WHEN ${resolution === 'sent'} THEN COALESCE(accepted_at, now()) ELSE accepted_at END
+    WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid AND status IN ('queued','unclear')
+      AND split_part(intent_key, ':', 3) IN (${Prisma.join(resolvedIds)})`);
+
   const idList = Prisma.join(resolvedIds.map((id) => Prisma.sql`${id}::uuid`));
   if (resolution === 'sent') {
     await tx.$executeRaw(Prisma.sql`UPDATE broadcast_recipients

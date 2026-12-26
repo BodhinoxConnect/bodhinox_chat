@@ -4,6 +4,7 @@
 // about another attempt may correct a failed or skipped row: "accepted" when the row has no provider id, "delivered" whatever its id.
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { UUID_RE } from '@/lib/contacts/profile';
+import { settleSmsRecipient } from '@/lib/broadcasts/sms-recipient';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { SMS_REPORT_JOB } from './config';
 import { smsAdapter, smsWorkerTx } from './connection';
@@ -78,5 +79,6 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
         accepted_at=CASE WHEN ${state === 'failed'} THEN accepted_at ELSE COALESCE(accepted_at, now()) END,
         delivered_at=CASE WHEN ${state === 'delivered'} THEN now() END, settled_at=CASE WHEN ${state !== 'accepted'} THEN now() END
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
+    await settleSmsRecipient(tx, accountId, messageId);
   });
 }

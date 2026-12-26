@@ -224,6 +224,8 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
       AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
+      -- v2.3-b: the same for an SMS of a campaign: the report settled the person, who is no longer unclear.
+      AND NOT (r.kind = 'campaign' AND r.part4 = 'sms' AND br.outcome_uncertain_at IS NULL AND COALESCE(br.status IN ('sent','delivered','failed'), false))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
