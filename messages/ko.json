@@ -952,6 +952,7 @@
         "sent": "보냄",
         "delivered": "전달됨",
         "read": "읽음",
+        "played": "재생됨",
         "failed": "전달되지 않음",
         "unknown": "전달 확인 안 됨",
         "retrySent": "자동 재시도 {count}회 후 보냄",
@@ -963,7 +964,8 @@
         "sent": "보냄",
         "seen": "읽음"
       },
-      "deletedByCustomerKept": "고객이 삭제한 메시지"
+      "deletedByCustomerKept": "고객이 삭제한 메시지",
+      "sticker": "스티커"
     },
     "mediaViewer": {
       "counter": "{total}개 중 {index}번째",
@@ -1001,7 +1003,9 @@
       "template": "[템플릿]",
       "message": "[메시지]",
       "cancelReply": "답장 취소",
-      "hidden": "숨겨진 메시지"
+      "hidden": "숨겨진 메시지",
+      "sticker": "[스티커]",
+      "contactCard": "[연락처 카드]"
     },
     "templatePicker": {
       "allCategories": "전체",
@@ -1667,6 +1671,31 @@
       "pointError": "전체 Google 지도 링크나 17.4126, 78.4482 같은 좌표를 붙여넣으세요.",
       "nameNeeded": "저장하려면 장소 이름을 입력하세요.",
       "checkOnMap": "Google 지도에서 확인"
+    },
+    "extras": {
+      "contactCard": "연락처 카드",
+      "sticker": "스티커",
+      "title": "연락처 카드 보내기",
+      "description": "고객이 저장하거나 채팅을 시작할 수 있습니다.",
+      "savedContacts": "저장된 연락처",
+      "typeCard": "카드 직접 입력",
+      "chosen": "카드 {max}개 중 {count}개",
+      "addAnother": "추가하고 더 선택",
+      "nameNeeded": "카드에 이름을 입력하세요.",
+      "phoneOrEmail": "전화번호나 이메일을 추가하세요.",
+      "phoneError": "+와 국가 코드를 포함해 번호를 입력하세요. 예: +91 98765 43210",
+      "emailError": "이메일 주소를 확인하세요.",
+      "loadFailed": "연락처를 불러오지 못했습니다. 다시 시도하세요.",
+      "stickerNeedsWebp": "이 브라우저에서는 사진을 스티커로 만들 수 없습니다. WebP 파일을 선택하세요.",
+      "refused": {
+        "contacts_invalid": "카드마다 이름과 국가 코드를 포함한 전화번호 또는 이메일이 필요합니다. 최대 5개까지 보낼 수 있습니다.",
+        "contact_no_phone": "이 연락처에는 공유할 전화번호가 없습니다.",
+        "contact_not_found": "이 연락처를 더 이상 사용할 수 없습니다.",
+        "phone_masked": "이 계정에서는 전화번호가 가려져 있어 저장된 연락처를 공유할 수 없습니다.",
+        "sticker_invalid": "스티커는 WebP 파일이어야 합니다.",
+        "sticker_too_large": "스티커가 너무 큽니다. 최대 100KB, 움직이는 스티커는 500KB입니다.",
+        "internal": "지금은 보낼 수 없으며 아무것도 전송되지 않았습니다. 잠시 후 다시 시도하세요."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga 요약",

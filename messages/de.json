@@ -952,6 +952,7 @@
         "sent": "Gesendet",
         "delivered": "Zugestellt",
         "read": "Gelesen",
+        "played": "Abgespielt",
         "failed": "Nicht zugestellt",
         "unknown": "Zustellung nicht bestätigt",
         "retrySent": "Gesendet nach {count, plural, one {# automatischem Versuch} other {# automatischen Versuchen}}",
@@ -963,7 +964,8 @@
         "sent": "Gesendet",
         "seen": "Gesehen"
       },
-      "deletedByCustomerKept": "Vom Kunden gelöscht"
+      "deletedByCustomerKept": "Vom Kunden gelöscht",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} von {total}",
@@ -1001,7 +1003,9 @@
       "template": "[Vorlage]",
       "message": "[Nachricht]",
       "cancelReply": "Antwort verwerfen",
-      "hidden": "Ausgeblendete Nachricht"
+      "hidden": "Ausgeblendete Nachricht",
+      "sticker": "[Sticker]",
+      "contactCard": "[Kontaktkarte]"
     },
     "templatePicker": {
       "allCategories": "Alle",
@@ -1667,6 +1671,31 @@
       "pointError": "Fügen Sie den vollständigen Google-Maps-Link ein oder einen Punkt wie 17.4126, 78.4482.",
       "nameNeeded": "Geben Sie dem Ort einen Namen, um ihn zu speichern.",
       "checkOnMap": "In Google Maps prüfen"
+    },
+    "extras": {
+      "contactCard": "Kontaktkarte",
+      "sticker": "Sticker",
+      "title": "Kontaktkarten senden",
+      "description": "Der Kunde kann sie speichern oder einen Chat beginnen.",
+      "savedContacts": "Gespeicherte Kontakte",
+      "typeCard": "Karte eingeben",
+      "chosen": "{count} von {max} Karten",
+      "addAnother": "Hinzufügen und weitere wählen",
+      "nameNeeded": "Geben Sie der Karte einen Namen.",
+      "phoneOrEmail": "Fügen Sie eine Telefonnummer oder eine E-Mail-Adresse hinzu.",
+      "phoneError": "Geben Sie die Nummer mit + und Ländervorwahl ein, zum Beispiel +91 98765 43210.",
+      "emailError": "Prüfen Sie die E-Mail-Adresse.",
+      "loadFailed": "Ihre Kontakte konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "stickerNeedsWebp": "Dieser Browser kann aus einem Bild keinen Sticker machen. Wählen Sie eine WebP-Datei.",
+      "refused": {
+        "contacts_invalid": "Jede Karte braucht einen Namen und eine Telefonnummer mit Ländervorwahl oder eine E-Mail-Adresse. Sie können bis zu 5 senden.",
+        "contact_no_phone": "Dieser Kontakt hat keine Telefonnummer zum Teilen.",
+        "contact_not_found": "Dieser Kontakt ist nicht mehr verfügbar.",
+        "phone_masked": "Telefonnummern sind für Ihr Konto ausgeblendet, daher können Sie keine gespeicherten Kontakte teilen.",
+        "sticker_invalid": "Ein Sticker muss eine WebP-Datei sein.",
+        "sticker_too_large": "Der Sticker ist zu groß: höchstens 100 KB, animiert 500 KB.",
+        "internal": "Das Senden ist gerade nicht möglich, es wurde nichts gesendet. Versuchen Sie es gleich noch einmal."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga-Zusammenfassung",

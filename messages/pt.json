@@ -952,6 +952,7 @@
         "sent": "Enviada",
         "delivered": "Entregue",
         "read": "Lida",
+        "played": "Reproduzida",
         "failed": "Não entregue",
         "unknown": "Entrega não confirmada",
         "retrySent": "Enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
@@ -963,7 +964,8 @@
         "sent": "Enviada",
         "seen": "Vista"
       },
-      "deletedByCustomerKept": "Apagada pelo cliente"
+      "deletedByCustomerKept": "Apagada pelo cliente",
+      "sticker": "Figurinha"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -1001,7 +1003,9 @@
       "template": "[Modelo]",
       "message": "[Mensagem]",
       "cancelReply": "Cancelar resposta",
-      "hidden": "Mensagem oculta"
+      "hidden": "Mensagem oculta",
+      "sticker": "[Figurinha]",
+      "contactCard": "[Cartão de contato]"
     },
     "templatePicker": {
       "allCategories": "Todas",
@@ -1667,6 +1671,31 @@
       "pointError": "Cole o link completo do Google Maps ou um ponto como 17.4126, 78.4482.",
       "nameNeeded": "Dê um nome ao local para salvá-lo.",
       "checkOnMap": "Conferir no Google Maps"
+    },
+    "extras": {
+      "contactCard": "Cartão de contato",
+      "sticker": "Figurinha",
+      "title": "Enviar cartões de contato",
+      "description": "O cliente pode salvá-los ou iniciar uma conversa.",
+      "savedContacts": "Contatos salvos",
+      "typeCard": "Digitar um cartão",
+      "chosen": "{count} de {max} cartões",
+      "addAnother": "Adicionar e escolher mais",
+      "nameNeeded": "Dê um nome ao cartão.",
+      "phoneOrEmail": "Adicione um número de telefone ou um e-mail.",
+      "phoneError": "Digite o número com + e o código do país, por exemplo +91 98765 43210.",
+      "emailError": "Confira o endereço de e-mail.",
+      "loadFailed": "Não foi possível carregar seus contatos. Tente de novo.",
+      "stickerNeedsWebp": "Este navegador não consegue transformar uma imagem em figurinha. Escolha um arquivo WebP.",
+      "refused": {
+        "contacts_invalid": "Cada cartão precisa de um nome e de um número de telefone com código do país, ou de um e-mail. Você pode enviar até 5.",
+        "contact_no_phone": "Este contato não tem número de telefone para compartilhar.",
+        "contact_not_found": "Este contato não está mais disponível.",
+        "phone_masked": "Os números de telefone estão ocultos para a sua conta, por isso você não pode compartilhar contatos salvos.",
+        "sticker_invalid": "Uma figurinha precisa ser um arquivo WebP.",
+        "sticker_too_large": "A figurinha é grande demais: no máximo 100 KB, ou 500 KB se for animada.",
+        "internal": "Não foi possível enviar agora, e nada foi enviado. Tente de novo em instantes."
+      }
     },
     "contactPanel": {
       "aiSummary": "Resumo do Khaga",

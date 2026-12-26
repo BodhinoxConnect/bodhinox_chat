@@ -952,6 +952,7 @@
         "sent": "Enviado",
         "delivered": "Entregado",
         "read": "Leído",
+        "played": "Reproducido",
         "failed": "No entregado",
         "unknown": "Entrega no confirmada",
         "retrySent": "Enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
@@ -963,7 +964,8 @@
         "sent": "Enviado",
         "seen": "Visto"
       },
-      "deletedByCustomerKept": "Eliminado por el cliente"
+      "deletedByCustomerKept": "Eliminado por el cliente",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -1001,7 +1003,9 @@
       "template": "[Plantilla]",
       "message": "[Mensaje]",
       "cancelReply": "Cancelar respuesta",
-      "hidden": "Mensaje oculto"
+      "hidden": "Mensaje oculto",
+      "sticker": "[Sticker]",
+      "contactCard": "[Tarjeta de contacto]"
     },
     "templatePicker": {
       "allCategories": "Todas",
@@ -1667,6 +1671,31 @@
       "pointError": "Pega el enlace completo de Google Maps o un punto como 17.4126, 78.4482.",
       "nameNeeded": "Ponle un nombre al lugar para guardarlo.",
       "checkOnMap": "Comprobar en Google Maps"
+    },
+    "extras": {
+      "contactCard": "Tarjeta de contacto",
+      "sticker": "Sticker",
+      "title": "Enviar tarjetas de contacto",
+      "description": "El cliente puede guardarlas o iniciar un chat.",
+      "savedContacts": "Contactos guardados",
+      "typeCard": "Escribir una tarjeta",
+      "chosen": "{count} de {max} tarjetas",
+      "addAnother": "Añadir y elegir más",
+      "nameNeeded": "Ponle un nombre a la tarjeta.",
+      "phoneOrEmail": "Añade un número de teléfono o un correo.",
+      "phoneError": "Escribe el número con + y el código de país, por ejemplo +91 98765 43210.",
+      "emailError": "Revisa el correo electrónico.",
+      "loadFailed": "No se pudieron cargar tus contactos. Inténtalo de nuevo.",
+      "stickerNeedsWebp": "Este navegador no puede convertir una imagen en sticker. Elige un archivo WebP.",
+      "refused": {
+        "contacts_invalid": "Cada tarjeta necesita un nombre y un número de teléfono con código de país, o un correo. Puedes enviar hasta 5.",
+        "contact_no_phone": "Este contacto no tiene número de teléfono para compartir.",
+        "contact_not_found": "Este contacto ya no está disponible.",
+        "phone_masked": "Los números de teléfono están ocultos para tu cuenta, así que no puedes compartir contactos guardados.",
+        "sticker_invalid": "Un sticker debe ser un archivo WebP.",
+        "sticker_too_large": "El sticker es demasiado grande: máximo 100 KB, o 500 KB si es animado.",
+        "internal": "No se pudo enviar ahora y no salió nada. Inténtalo de nuevo en un momento."
+      }
     },
     "contactPanel": {
       "aiSummary": "Resumen de Khaga",

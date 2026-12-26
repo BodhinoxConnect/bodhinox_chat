@@ -952,6 +952,7 @@
         "sent": "已发送",
         "delivered": "已送达",
         "read": "已读",
+        "played": "已播放",
         "failed": "未送达",
         "unknown": "尚未确认送达",
         "retrySent": "经 {count, plural, other {# 次自动重试}}后发送成功",
@@ -963,7 +964,8 @@
         "sent": "已发送",
         "seen": "已查看"
       },
-      "deletedByCustomerKept": "已被客户删除"
+      "deletedByCustomerKept": "已被客户删除",
+      "sticker": "贴纸"
     },
     "mediaViewer": {
       "counter": "{index}/{total}",
@@ -1001,7 +1003,9 @@
       "template": "[模板]",
       "message": "[消息]",
       "cancelReply": "取消回复",
-      "hidden": "已隐藏的消息"
+      "hidden": "已隐藏的消息",
+      "sticker": "[贴纸]",
+      "contactCard": "[联系人名片]"
     },
     "templatePicker": {
       "allCategories": "全部",
@@ -1667,6 +1671,31 @@
       "pointError": "请粘贴完整的 Google 地图链接，或类似 17.4126, 78.4482 的坐标。",
       "nameNeeded": "请为地点命名后再保存。",
       "checkOnMap": "在 Google 地图上查看"
+    },
+    "extras": {
+      "contactCard": "联系人名片",
+      "sticker": "贴纸",
+      "title": "发送联系人名片",
+      "description": "客户可以保存名片或开始聊天。",
+      "savedContacts": "已保存的联系人",
+      "typeCard": "输入名片",
+      "chosen": "已选 {count} 张名片，最多 {max} 张",
+      "addAnother": "添加并继续选择",
+      "nameNeeded": "请填写名片姓名。",
+      "phoneOrEmail": "请添加电话号码或邮箱。",
+      "phoneError": "请输入带 + 和国家代码的号码，例如 +91 98765 43210。",
+      "emailError": "请检查邮箱地址。",
+      "loadFailed": "无法加载联系人。请重试。",
+      "stickerNeedsWebp": "此浏览器无法将图片制成贴纸。请选择 WebP 文件。",
+      "refused": {
+        "contacts_invalid": "每张名片需要姓名，以及带国家代码的电话号码或邮箱。最多可发送 5 张。",
+        "contact_no_phone": "此联系人没有可分享的电话号码。",
+        "contact_not_found": "此联系人已不可用。",
+        "phone_masked": "电话号码对您的账户隐藏，因此您无法分享已保存的联系人。",
+        "sticker_invalid": "贴纸必须是 WebP 文件。",
+        "sticker_too_large": "贴纸太大：最大 100 KB，动态贴纸最大 500 KB。",
+        "internal": "暂时无法发送，内容未发出。请稍后重试。"
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga 摘要",

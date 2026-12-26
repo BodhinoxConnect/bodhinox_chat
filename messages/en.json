@@ -952,6 +952,7 @@
         "sent": "Sent",
         "delivered": "Delivered",
         "read": "Read",
+        "played": "Played",
         "failed": "Not delivered",
         "unknown": "Delivery not confirmed",
         "retrySent": "Sent after {count, plural, one {# automatic retry} other {# automatic retries}}",
@@ -963,7 +964,8 @@
         "sent": "Sent",
         "seen": "Seen"
       },
-      "deletedByCustomerKept": "Deleted by the customer"
+      "deletedByCustomerKept": "Deleted by the customer",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -1001,7 +1003,9 @@
       "template": "[Template]",
       "message": "[Message]",
       "cancelReply": "Cancel reply",
-      "hidden": "Hidden message"
+      "hidden": "Hidden message",
+      "sticker": "[Sticker]",
+      "contactCard": "[Contact card]"
     },
     "templatePicker": {
       "allCategories": "All",
@@ -1667,6 +1671,31 @@
       "pointError": "Paste the full Google Maps link, or a point like 17.4126, 78.4482.",
       "nameNeeded": "Give the place a name to save it.",
       "checkOnMap": "Check on Google Maps"
+    },
+    "extras": {
+      "contactCard": "Contact card",
+      "sticker": "Sticker",
+      "title": "Send contact cards",
+      "description": "The customer can save them or start a chat.",
+      "savedContacts": "Saved contacts",
+      "typeCard": "Type a card",
+      "chosen": "{count} of {max} cards",
+      "addAnother": "Add and choose more",
+      "nameNeeded": "Give the card a name.",
+      "phoneOrEmail": "Add a phone number or an email.",
+      "phoneError": "Type the number with + and the country code, for example +91 98765 43210.",
+      "emailError": "Check the email address.",
+      "loadFailed": "Couldn’t load your contacts. Try again.",
+      "stickerNeedsWebp": "This browser can’t turn a picture into a sticker. Choose a WebP file.",
+      "refused": {
+        "contacts_invalid": "Each card needs a name and a phone number with country code, or an email. You can send up to 5.",
+        "contact_no_phone": "This contact has no phone number to share.",
+        "contact_not_found": "This contact is no longer available.",
+        "phone_masked": "Phone numbers are hidden for your account, so you can’t share saved contacts.",
+        "sticker_invalid": "A sticker must be a WebP file.",
+        "sticker_too_large": "The sticker is too large: at most 100 KB, or 500 KB if it moves.",
+        "internal": "It couldn’t be sent right now, and nothing went out. Try again in a moment."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga summary",
