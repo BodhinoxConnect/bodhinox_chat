@@ -230,18 +230,16 @@ describe('[v1.1-b] error reports from the worker loop', () => {
     expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
   });
 
-  it('a LaneBusyError is never reported; an UncertainDispatchError is reported and still finishes as before', async () => {
-    await runOnce(failing(named('LaneBusyError'), 5), named('LaneBusyError'));
-    expect(reportError).not.toHaveBeenCalled();
+  it('an UncertainDispatchError is reported and still finishes as before', async () => {
     const uncertain = named('UncertainDispatchError');
     await runOnce(failing(uncertain, 1), uncertain);
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
   });
 
-  it('a job held for later is no failure: nothing is logged or reported, and it goes back in the queue', async () => {
+  it.each(['JobHeldError', 'LaneBusyError'])('a job that only goes back in the queue (%s) is no failure: nothing is logged or reported', async (name) => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await runOnce(failing(named('JobHeldError'), 5), named('JobHeldError'));
+    await runOnce(failing(named(name), 5), named(name));
     expect(errors).not.toHaveBeenCalled();
     expect(reportError).not.toHaveBeenCalled();
     expect(queue.finished.at(-1)).toEqual({ id: 'j1', error: true });
