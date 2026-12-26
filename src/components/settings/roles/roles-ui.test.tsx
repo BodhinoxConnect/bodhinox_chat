@@ -1,6 +1,6 @@
 // Settings › Roles (v3.2-b): the editor, the list and the member menu.
 // No DOM here: a component is called as a function, its state lives in its own cells by call order, each effect runs once.
-import { isValidElement, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -67,6 +67,7 @@ vi.mock('@/lib/auth/client', () => ({
 
 import { FEATURE_PERMISSIONS } from '@/lib/auth/permissions';
 import { AREAS } from '@/lib/auth/route-areas';
+import { elements, find, labelled, text, type Drawn } from '@/test/drawn';
 import { MembersTab } from '../members-tab';
 import { TeamSection } from '../team-section';
 import { RoleEditor } from './role-editor';
@@ -74,19 +75,6 @@ import type { PermissionsView, RoleView } from './role-model';
 import { RolesSection } from './roles-section';
 import { useCustomRolesOn } from './use-custom-roles-on';
 
-type Props = Record<string, unknown> & { children?: ReactNode };
-type Drawn = { name: string; props: Props };
-/** Every element drawn, without calling the components inside it; an element in a property counts too. */
-function elements(node: unknown, out: Drawn[] = []): Drawn[] {
-  if (Array.isArray(node)) node.forEach((child) => elements(child, out));
-  else if (isValidElement<Props>(node)) {
-    out.push({ name: typeof node.type === 'function' ? node.type.name : String(node.type), props: node.props });
-    for (const value of Object.values(node.props)) elements(value, out);
-  }
-  return out;
-}
-const text = (node: unknown): string => (Array.isArray(node) ? node.map(text).join('')
-  : isValidElement<Props>(node) ? text(node.props.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '');
 const stores = new Map<unknown, unknown[]>();
 function draw(type: unknown, props: object = {}): Drawn[] {
   if (!stores.has(type)) stores.set(type, []);
@@ -95,8 +83,6 @@ function draw(type: unknown, props: object = {}): Drawn[] {
   return elements((type as (p: object) => ReactNode)(props));
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
-const find = (drawn: Drawn[], name: string, match: (props: Props) => boolean = () => true) => drawn.find((e) => e.name === name && match(e.props));
-const labelled = (label: string) => (props: Props) => props['aria-label'] === label;
 
 const permissions = Object.entries(FEATURE_PERMISSIONS).map(([key, minimum_role]) => ({ key, minimum_role }));
 const all = Object.fromEntries(permissions.map(({ key }) => [key, true]));
