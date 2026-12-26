@@ -118,8 +118,9 @@ it('the customer reads the real days of grace', () => {
 describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on PostgreSQL (ca3-b)', { timeout: 120_000 }, () => {
   let a: VoiceTenant, b: VoiceTenant;
   const all = () => [a.accountId, b.accountId];
-  const closing = (due = "now() + interval '30 days'") => q(`INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after)
-    VALUES($1, 'closing', now() - interval '31 days', ${due})`, [a.accountId]);
+  const closing = (due = "now() + interval '30 days'", asked = "now() - interval '31 days'") => q(`INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after)
+    VALUES($1, 'closing', ${asked}, ${due})`, [a.accountId]);
+  const cancelled = () => q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.accountId]);
 
   // New workspaces each time: a ledger cannot be emptied.
   beforeEach(async () => {
@@ -313,7 +314,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
     ['the balance is switched off', async () => vi.stubEnv('VOICE_WALLET_ENABLED', ''), async () => vi.stubEnv('VOICE_WALLET_ENABLED', 'true')],
     ['numbers have no price', async () => { await prices.drop(); await prices.minute(); }, () => prices.number()],
     ['calls have no price, so nobody can add money', async () => { await prices.drop(); await prices.number(); }, prices.minute],
-    ['the workspace is being deleted', () => closing(), () => q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.accountId])],
+    ['numbers have no price in a workspace that is being deleted', async () => { await closing(); await prices.drop(); await prices.minute(); }, async () => { await cancelled(); await prices.number(); }],
     ['it is the demo workspace', () => q('UPDATE accounts SET is_demo = true WHERE id = $1', [a.accountId]), () => q('UPDATE accounts SET is_demo = false WHERE id = $1', [a.accountId])],
   ])('while %s there is no rent and no notice, and that time is never charged later', async (_why, off, on) => {
     await staff(a, 'credit', 10 * RENT);
@@ -325,6 +326,61 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
     await on();
     await runVoiceRent(a.accountId);
     expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
+  });
+
+  describe('a workspace that is being deleted', () => {
+    const now = "now()", refusal = () => withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => rentRefusal(tx, a.accountId, a.lineId), getWorkerPrisma());
+    const runs = async (times = 3) => { for (let i = 0; i < times; i += 1) await runVoiceRent(a.accountId); };
+
+    it('an unpaid month stays due through a cancelled deletion, also through a second one', async () => {
+      await setPaidTo(a.lineId, day(-6));
+      for (let round = 0; round < 2; round += 1) {
+        await closing(undefined, now);
+        await runs();
+        expect([await paidTo(a.lineId), await refusal()]).toEqual([day(-6), null]);
+        await cancelled();
+        await runs();
+        expect(await paidTo(a.lineId)).toBe(day(-6));
+      }
+      expect(await told(a)).toEqual(['last']);
+      // The days of grace ended meanwhile: refused, and paid like any late month.
+      await setPaidTo(a.lineId, day(-12));
+      await closing(undefined, "now() - interval '6 days'");
+      await staff(a, 'credit', 10 * RENT);
+      await runs();
+      expect([await rents(a), await paidTo(a.lineId), await refusal()]).toEqual([[], day(-12), null]);
+      await cancelled();
+      expect(await refusal()).toBe('rent_due');
+      await runs();
+      expect([await rents(a), await refusal()]).toEqual([[{ start: day(-7), paise: -RENT }], null]);
+    });
+
+    it('a month that was not due yet when the deletion was asked for: that time is free', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      await setPaidTo(a.lineId, day(-9));
+      await closing(undefined, "now() - interval '10 days'");
+      await runs();
+      expect([await rents(a), await paidTo(a.lineId), await refusal()]).toEqual([[], day(), null]);
+      await cancelled();
+      expect(await refusal()).toBeNull();
+      await runs();
+      expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
+    });
+
+    it.each([['before', '18:29', '2027-03-12'], ['after', '18:31', '2027-03-10']])('the due day begins at midnight in India: a deletion asked for just %s it', async (_when, time, kept) => {
+      await setPaidTo(a.lineId, '2027-03-10');
+      await closing(undefined, `'2027-03-09T${time}:00Z'`);
+      await runVoiceRent(a.accountId, undefined, noon('2027-03-12'));
+      expect(await paidTo(a.lineId)).toBe(kept);
+    });
+
+    it('the demo workspace owes nothing afterwards', async () => {
+      await q('UPDATE accounts SET is_demo = true WHERE id = $1', [a.accountId]);
+      await setPaidTo(a.lineId, day(-6));
+      await closing(undefined, now);
+      await runs();
+      expect(await paidTo(a.lineId)).toBe(day());
+    });
   });
 
   describe('too little money', () => {

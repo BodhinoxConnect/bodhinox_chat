@@ -41,7 +41,8 @@ Voice health > Set a new price. One price a minute for all workspaces, without G
 - The first month is taken by `activate`. Without the money the line is not activated.
 - After that an hourly job (`voice.rent`) takes each month on its first day. A month costs the price of the day it began. Only free money is taken: never money held for a call, never below zero.
 - Our own lines (added without a request) and the demo workspace pay nothing.
-- While a switch is off, while there is no price, and while a workspace is being deleted, nothing is taken, and that time is never charged later.
+- While a switch is off and while there is no price, nothing is taken, and that time is never charged later.
+- While a workspace is being deleted nothing is taken either. When the deletion is cancelled, that time is free for a number whose month was not due yet when the deletion was asked for (India day). A month that was due already and not paid stays due, like any late month: calls are refused when its 7 days are over, and the new month starts at most 7 days before the day of payment.
 - Pausing a line does not stop the price. Removing it does. A started month is not paid back.
 - The limits per day and month count calls only, not the price of a number.
 

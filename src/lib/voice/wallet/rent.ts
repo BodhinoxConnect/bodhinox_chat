@@ -5,7 +5,8 @@
  * voice_lines.rent_paid_to is the first day that is not paid, India time; null: the line pays no rent. On that day a month is taken, once per line
  * and first day, and only from free money: never from what is held for running calls. The database refuses anything else too (voice_rent_entry_check).
  * With too little money nothing changes: the line works on for RENT_GRACE_DAYS, then its calls are refused with rent_due until it is paid. We never
- * give a number back by ourselves. While no rent is asked, rent_paid_to only moves along, so that time is never charged later.
+ * give a number back by ourselves. While no rent is asked, rent_paid_to only moves along, so that time is never charged later. The exception: a month that
+ * was due when the deletion of the workspace was asked for stays due, and is asked for again when the deletion is cancelled.
  *
  * Paid after the days of grace, the month begins RENT_GRACE_DAYS before today: as many days as the line worked unpaid. The rest is no debt.
  *
@@ -41,12 +42,22 @@ const monthStart = (paidTo: string, now: Date): string => {
   return paidTo > earliest ? paidTo : earliest;
 };
 
+const midnight = (day: string) => new Date(`${day}T00:00:00+05:30`);
+
 /** Paise for a month of one number of this workspace that begins at `at` (a day: at its midnight in India), or null when none is asked. */
 async function rentPrice(tx: TenantTransaction, accountId: string, at: Date | string): Promise<number | null> {
-  const price = await numberMonthPrice(tx, typeof at === 'string' ? new Date(`${at}T00:00:00+05:30`) : at);
+  const price = await numberMonthPrice(tx, typeof at === 'string' ? midnight(at) : at);
   if (price === null) return null;
   const stopped = await suspensionReason(tx, accountId);
   return stopped === 'closing' || stopped === 'demo' ? null : price;
+}
+
+/** Only the deletion of the workspace keeps this month, which begins at `start`, from being taken, and it was due already on the day that was asked for. */
+async function dueBeforeDeletion(tx: TenantTransaction, accountId: string, paidTo: string, start: string): Promise<boolean> {
+  if ((await numberMonthPrice(tx, midnight(start))) === null || (await suspensionReason(tx, accountId)) !== 'closing') return false;
+  const [closing] = await tx.$queryRaw<{ since: Date }[]>`SELECT deletion_requested_at AS since FROM account_lifecycle
+    WHERE account_id = ${accountId}::uuid AND status = 'closing'`;
+  return !!closing && paidTo <= istDay(closing.since);
 }
 
 /** For a call that arrives, and before one is forwarded. Only reads, and locks nothing. */
@@ -75,7 +86,7 @@ export async function takeRent(tx: TenantTransaction, accountId: string, lineId:
   // The first month begins now, every other one at midnight.
   const price = await rentPrice(tx, accountId, paidTo === null ? now : start);
   if (price === null) {
-    await moveTo(today);
+    if (paidTo === null || !(await dueBeforeDeletion(tx, accountId, paidTo, start))) await moveTo(today);
     return 'none';
   }
   if ((await walletMoney(tx, accountId, true)).free < price) return 'unpaid';
