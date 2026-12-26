@@ -46,6 +46,8 @@ export type MeetingActor = TenantContext & { userId: string };
 export const MEETING_ERROR_CODES = [
   'not_configured', 'not_connected', 'zoom_account_in_use', 'auth', 'provider_unreachable', 'invalid_state',
   'missing_scopes', 'not_found', 'conflict', 'feature_unavailable', 'not_implemented',
+  // Backlog 330 c: the practitioner has no Google Calendar connected, so there is nowhere to make a Meet link.
+  'calendar_not_connected',
 ] as const;
 export type MeetingErrorCode = (typeof MEETING_ERROR_CODES)[number];
 
@@ -61,6 +63,7 @@ const STATUS: Record<MeetingErrorCode, number> = {
   conflict: 409,
   feature_unavailable: 402,
   not_implemented: 501,
+  calendar_not_connected: 409,
 };
 
 export class MeetingError extends Error {

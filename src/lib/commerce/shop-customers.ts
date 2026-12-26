@@ -83,6 +83,7 @@ export async function listShopCustomers(ctx: TenantContext, query: CustomerQuery
           count(*) FILTER (WHERE o.paid_at IS NOT NULL AND o.currency=${currency})::int AS paid
         FROM orders o
         WHERE o.account_id=${ctx.accountId}::uuid AND o.contact_id IS NOT NULL AND o.status NOT IN ('cancelled','expired','awaiting_payment')
+          AND o.finished_at IS NULL -- 340: counted once, as the store order it became
         GROUP BY o.contact_id
       ) a
       JOIN contacts c ON c.account_id=${ctx.accountId}::uuid AND c.id=a.contact_id

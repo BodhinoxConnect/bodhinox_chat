@@ -27,6 +27,8 @@ describe('parseAudienceFilter', () => {
     expect(one('read').sql).not.toContain('NOT EXISTS');
     expect(one('not_read').values).toEqual(expect.arrayContaining(['sent', 'delivered']));
     expect(one('not_received').sql).toContain('NOT EXISTS(SELECT 1 FROM broadcast_recipients r');
+    // Skipped because they paid (-4703, stored as failed): only these two outcomes would take them in.
+    expect(['failed', 'not_received', 'received', 'read', 'not_read', 'clicked'].filter((op) => one(op).values.includes(-4703))).toEqual(['failed', 'not_received']);
     expect(() => parseAudienceFilter({ conditions: [{ field: 'campaign', broadcastId: tag, op: 'opened' }] })).toThrow(AudienceFilterError);
     expect(() => parseAudienceFilter({ conditions: [{ field: 'campaign', broadcastId: 'x', op: 'read' }] })).toThrow(AudienceFilterError);
   });

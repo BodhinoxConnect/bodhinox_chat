@@ -9,13 +9,15 @@ import { CALL_WEBHOOK_EVENTS, isCrmWebhookEvent, isSourceWebhookEvent, isTicketW
 import { apiScopeOptions } from './api-keys-settings';
 import { webhookEventOptions } from './webhooks-settings';
 
+import { isPaymentSwitchEvent } from '@/lib/events/payment-events-flag';
+
 afterEach(() => vi.unstubAllEnvs());
 
 describe('call events and scopes in Settings', () => {
   it('are left out while calling is off', () => {
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', '');
     expect(webhookEventOptions()).toEqual(WEBHOOK_EVENTS.filter((event) => event !== 'whatsapp_pay.paid' && !event.startsWith('call.')
-      && !isCrmWebhookEvent(event) && !isTicketWebhookEvent(event) && !isSourceWebhookEvent(event)));
+      && !isCrmWebhookEvent(event) && !isTicketWebhookEvent(event) && !isSourceWebhookEvent(event) && !isPaymentSwitchEvent(event)));
     expect(apiScopeOptions()).toEqual(API_SCOPES.filter((scope) => !scope.startsWith('calls:')));
   });
 
@@ -32,6 +34,11 @@ describe('call events and scopes in Settings', () => {
   it('the Instagram comment event (v3.2-d) is offered only when the server says it is on', () => {
     expect(webhookEventOptions(true, true).filter(isSourceWebhookEvent)).toEqual([]);
     expect(webhookEventOptions(false, false, true).filter(isSourceWebhookEvent)).toEqual(SOURCE_WEBHOOK_EVENTS);
+  });
+
+  it('the payment events (backlog 348) are offered only while the workspace has them', () => {
+    expect(webhookEventOptions(true, true, true).filter(isPaymentSwitchEvent)).toEqual([]);
+    expect(webhookEventOptions(false, false, false, true).filter(isPaymentSwitchEvent)).toEqual(['payment.failed', 'refund.completed']);
   });
 
   it('are offered while it is on', () => {
