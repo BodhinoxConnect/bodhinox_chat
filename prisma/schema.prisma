@@ -1756,6 +1756,12 @@ model shopify_stores {
   created_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270309200000: the webhook topic list this store was last subscribed to (shopify/resubscribe.ts). Worker only.
   webhook_topics_version Int @db.SmallInt @default(1)
+  /// 20270410121000: tokens that expire (shopify/store.ts). The app role reads reconnect_required_at only.
+  refresh_token_enc String?
+  access_token_expires_at DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  token_exchange_started_at DateTime? @db.Timestamptz(6)
+  reconnect_required_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, shop_domain], map: "shopify_stores_account_shop_key")
   @@index([shop_domain], map: "shopify_stores_domain_idx")
@@ -2833,6 +2839,10 @@ model commerce_settings {
   abandoned_cart_delay_minutes Int?
   cod_confirm_enabled Boolean @default(false)
   review_requests_enabled Boolean @default(false)
+  /// Backlog 335: days after delivery (1..60) until the review request.
+  review_request_delay_days Int @default(3) @db.SmallInt
+  /// Backlog 335: null = buyers of store orders are not asked; else only about orders shipped after this moment.
+  review_store_orders_since DateTime? @db.Timestamptz(6)
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -4816,7 +4826,8 @@ model shop_reviews {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   product_id String @db.Uuid
-  order_id String @db.Uuid
+  /// Null for an imported review only (shop_reviews_source_check).
+  order_id String? @db.Uuid
   contact_id String? @db.Uuid
   rating Int @db.SmallInt
   body String?
@@ -4834,6 +4845,10 @@ model shop_reviews {
   /// The shop's public answer.
   reply String?
   replied_at DateTime? @db.Timestamptz(6)
+  /// Backlog 335: "order" or "import". import_key is unique per workspace where set (partial index in SQL).
+  source String @default("order")
+  import_key String?
+  import_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, order_id, product_id])
 }

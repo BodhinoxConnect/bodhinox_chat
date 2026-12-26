@@ -193,6 +193,9 @@ export async function scheduleWork() {
   // fix-g: subscribe Shopify stores connected earlier to refunds/create, once per store; nothing while EXTERNAL_ORDERS_ENABLED is off.
   await import('@/lib/integrations/shopify/resubscribe').then((m) => m.scheduleShopifyResubscribe())
     .catch(() => console.error('[worker] shopify resubscribe scheduling failed'));
+  // B02: renew the access of quiet Shopify stores before it ends, and (SHOPIFY_EXPIRING_TOKENS_ENABLED) exchange lasting tokens.
+  await import('@/lib/integrations/shopify/token-upkeep').then((m) => m.scheduleShopifyTokenUpkeep())
+    .catch(() => console.error('[worker] shopify token upkeep scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
@@ -745,6 +748,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);
     else if (job.type === 'shopify.resubscribe')
       await (await import('@/lib/integrations/shopify/resubscribe')).runShopifyResubscribe(accountId, job.payload);
+    else if (job.type === 'shopify.token_upkeep')
+      await (await import('@/lib/integrations/shopify/token-upkeep')).runShopifyTokenUpkeep(accountId);
     else if (job.type === 'commerce.catalog_push')
       // Price and availability of linked variants to the Meta catalogue (queued by stock / price triggers and after each sync).
       await (await import('@/lib/commerce/catalog-push')).handleCatalogPushJob(accountId);
@@ -919,9 +924,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
     }
     else if (job.type === 'commerce.review_request')
-      // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
+      // Ask the buyer to rate the order's main product some days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,
-        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+        { orderId: uuid(job.payload.orderId), ...(typeof job.payload.shippedAt === 'string' && { shippedAt: job.payload.shippedAt }) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'appointments.meeting_sync')
       // Zoom meeting create/update/delete for one appointment version; claimed, an ambiguous create is reconciled, never repeated.
       await (await import('@/lib/meetings/sync')).handleMeetingSyncJob(accountId,

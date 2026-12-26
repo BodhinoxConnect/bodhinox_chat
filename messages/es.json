@@ -7734,12 +7734,16 @@
       "retry": "Reintentar",
       "notConfigured": "La app de Shopify aún no está configurada en este servidor. Pide a tu administrador que la configure.",
       "statusConnected": "Conectada",
+      "reconnect": "Conectar de nuevo",
+      "reconnectAlertTitle": "Vuelve a conectar tu tienda de Shopify",
+      "reconnectHelp": "Shopify ya no acepta nuestro acceso a esta tienda. Vuelve a conectarla para que sigan funcionando la importación de productos y los reembolsos.",
       "statusUninstalled": "Desinstalada",
       "statusNotConnected": "Sin conectar",
       "connectedOn": "Conectada el {date}",
       "disconnect": "Desconectar",
       "disconnectConfirm": "¿Desconectar esta tienda? La app de Bodhinox se desinstala de Shopify y se detienen todos los mensajes de Shopify.",
       "disconnected": "Tienda desconectada.",
+      "appLeft": "Shopify no confirmó que la app Bodhinox se haya eliminado de la tienda desconectada. Si todavía aparece en el panel de Shopify de esa tienda, elimínala allí.",
       "domainLabel": "Dirección de la tienda",
       "connect": "Conectar tienda",
       "optInOnly": "Marketing solo a clientes suscritos",
@@ -12875,6 +12879,7 @@
         "number_unavailable": "El número de WhatsApp de este mensaje no está conectado.",
         "bot_paused": "Los mensajes automáticos están en pausa en este chat.",
         "checkout_completed": "El cliente completó el pedido, así que no se envió el recordatorio.",
+        "link_missing": "La tienda no envió el enlace al pago, así que el mensaje no se envió.",
         "contact_missing": "El contacto fue eliminado.",
         "provider_rejected": "WhatsApp rechazó el mensaje.",
         "outcome_unknown": "No pudimos confirmar si el mensaje se envió. Revisa el chat antes de volver a enviarlo.",
@@ -14609,7 +14614,13 @@
       "reviewRequests": {
         "title": "Reseñas de productos",
         "enabled": "Pedir una reseña tras la entrega",
-        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción."
+        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción.",
+        "helpDays": "El cliente recibe un mensaje de WhatsApp para que valore el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a los clientes que se dieron de baja.",
+        "days": "Días después de la entrega",
+        "daysHelp": "De 1 a 60. Un número nuevo vale para los pedidos entregados después de guardarlo.",
+        "storeOrders": "Preguntar también a los compradores de mis pedidos de Shopify o WooCommerce",
+        "storeOrdersHelp": "Solo para pedidos enviados después de activarlo, y solo a compradores que aceptaron mensajes de marketing. El producto se busca por su SKU; si no coincide, no se envía nada. Shopify informa \"enviado\", no \"entregado\", así que ahí los días cuentan desde el envío.",
+        "externalOrdersOff": "Los pedidos de las tiendas conectadas no se guardan en este espacio de trabajo, así que no se pregunta a sus compradores."
       },
       "delivery": {
         "title": "Recogida y entrega local",
@@ -17976,7 +17987,37 @@
       "saveReply": "Guardar respuesta",
       "replySaved": "Respuesta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Ninguna reseña coincide."
+      "noMatch": "Ninguna reseña coincide.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar reseñas",
+        "description": "Reseñas de otra aplicación, en un archivo CSV. Esperan tu aprobación antes de que alguien las vea.",
+        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas. Si divides una exportación grande en varios archivos, dos reseñas sin texto con el mismo producto, estrellas, fecha y primera letra cuentan como una.",
+        "result": "{added} añadidas, {duplicates} ya estaban, {skipped} omitidas.",
+        "errorsTitle": "Filas omitidas",
+        "importedOn": "Importado el {date}",
+        "publish": "Publicar {count}",
+        "published": "Reseñas publicadas: {count}",
+        "fields": {
+          "date": "Fecha",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Falta.",
+          "unknown_product": "No hay ningún producto con este SKU o handle.",
+          "stars": "Usa un número entero del 1 al 5.",
+          "date": "Escribe la fecha como 2026-03-31. No puede ser futura.",
+          "too_long": "Más de 1.000 caracteres.",
+          "encoding": "Hay letras que no se pueden leer. Guarda el archivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "El archivo pesa más de 1 MB.",
+          "tooManyRows": "El archivo tiene más de 1.000 filas. Divídelo en archivos más pequeños.",
+          "empty": "El archivo no tiene reseñas.",
+          "columns": "La primera fila necesita las columnas stars y date, y sku o handle.",
+          "failed": "No se pudo importar el archivo. Inténtalo de nuevo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -30098,7 +30139,9 @@
       "count": "{count, plural, one {# reseña} other {# reseñas}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrellas",
-      "reply": "Respuesta de la tienda"
+      "reply": "Respuesta de la tienda",
+      "imported": "Reseña importada",
+      "someImported": "Incluye reseñas importadas por la tienda."
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",

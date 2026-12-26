@@ -12,9 +12,11 @@ import { toErrorResponse } from '@/lib/auth/account';
 import { validateGstin } from '@/lib/billing/gst';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
 import { queueCatalogPush } from './catalog-push';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from './money';
 import type { PricingSettings, PricingShippingRate } from './pricing';
+import { REVIEW_DELAY_DAYS, reviewToolsEnabled } from './reviews';
 import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -116,13 +118,22 @@ export interface StoreSettings {
   cod_confirm_enabled: boolean;
   /** Ask the buyer for a product review on WhatsApp three days after delivery. */
   review_requests_enabled: boolean;
+  /** Backlog 335, all three only while REVIEW_TOOLS_ENABLED is on. Days after delivery (1..60) until that request. */
+  review_request_delay_days?: number;
+  /** Ask buyers of Shopify and WooCommerce orders too: only for orders shipped after it was turned on. */
+  review_store_orders?: boolean;
+  /** Store orders are saved at all (EXTERNAL_ORDERS_ENABLED); without it the setting above does nothing (read-only here). */
+  external_orders_on?: boolean;
   /** True once any variant is priced: the currency can no longer change. */
   currency_locked: boolean;
   /** Razorpay is connected, so the storefront can offer online payment (read-only here). */
   online_payment_ready: boolean;
 }
 
-const DEFAULTS: Omit<StoreSettings, 'configured' | 'currency_locked' | 'online_payment_ready'> = {
+type ReadOnly = 'configured' | 'currency_locked' | 'online_payment_ready' | 'external_orders_on';
+type ReviewTools = 'review_request_delay_days' | 'review_store_orders';
+
+const DEFAULTS: Omit<StoreSettings, ReadOnly | ReviewTools> = {
   currency: null, prices_include_tax: true, default_tax_rate_bps: null, reservation_minutes: 15, checkout_enabled: false,
   low_stock_default: 5, legal_name: null, gstin: null, address: null, state_code: null, document_prefix: 'RCPT',
   storefront_title: null, return_window_days: 7, checkout_template_name: null, checkout_template_language: null,
@@ -130,7 +141,7 @@ const DEFAULTS: Omit<StoreSettings, 'configured' | 'currency_locked' | 'online_p
   review_requests_enabled: false,
 };
 
-type SettingsRow = Omit<StoreSettings, 'configured' | 'currency_locked' | 'online_payment_ready'>;
+type SettingsRow = Omit<StoreSettings, ReadOnly | ReviewTools> & { review_request_delay_days: number; review_store_orders_since: Date | null };
 type RawSettingsRow = Omit<SettingsRow, 'cod_fee_minor'> & { cod_fee_minor: bigint | number };
 
 export async function loadSettingsRow(tx: TenantTransaction, accountId: string, lock = false): Promise<SettingsRow | null> {
@@ -138,16 +149,25 @@ export async function loadSettingsRow(tx: TenantTransaction, accountId: string, 
     ? await tx.$queryRaw<RawSettingsRow[]>`SELECT currency, prices_include_tax, default_tax_rate_bps, reservation_minutes, checkout_enabled,
         low_stock_default, legal_name, gstin, address, state_code, document_prefix, storefront_title, return_window_days,
         checkout_template_name, checkout_template_language, cod_enabled, cod_fee_minor, abandoned_cart_delay_minutes, cod_confirm_enabled,
-        review_requests_enabled
+        review_requests_enabled, review_request_delay_days, review_store_orders_since
       FROM commerce_settings WHERE account_id=${accountId}::uuid FOR UPDATE`
     : await tx.$queryRaw<RawSettingsRow[]>`SELECT currency, prices_include_tax, default_tax_rate_bps, reservation_minutes, checkout_enabled,
         low_stock_default, legal_name, gstin, address, state_code, document_prefix, storefront_title, return_window_days,
         checkout_template_name, checkout_template_language, cod_enabled, cod_fee_minor, abandoned_cart_delay_minutes, cod_confirm_enabled,
-        review_requests_enabled
+        review_requests_enabled, review_request_delay_days, review_store_orders_since
       FROM commerce_settings WHERE account_id=${accountId}::uuid`;
   const row = rows[0];
   return row ? { ...row, cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0 } : null;
 }
+
+/** The stored settings as the API shows them. */
+function settingsView(row: SettingsRow | null): Omit<StoreSettings, Exclude<ReadOnly, 'external_orders_on'>> {
+  if (!row) return { ...DEFAULTS, ...reviewToolsView(REVIEW_DELAY_DAYS.default, null) };
+  const { review_request_delay_days: days, review_store_orders_since: since, ...rest } = row;
+  return { ...rest, ...reviewToolsView(days, since) };
+}
+const reviewToolsView = (days: number, since: Date | null) => (reviewToolsEnabled()
+  ? { review_request_delay_days: days, review_store_orders: since !== null, external_orders_on: externalOrdersEnabled() } : {});
 
 /** The settings pricing needs, or null when the store has never been configured. */
 export async function loadPricingSettings(tx: TenantTransaction, accountId: string): Promise<(PricingSettings & SettingsRow) | null> {
@@ -196,13 +216,13 @@ export async function lockStoreCurrencyShared(tx: TenantTransaction, accountId: 
 export async function getStoreSettings(ctx: TenantContext): Promise<StoreSettings> {
   return withTenant(ctx, async (tx) => {
     const row = await loadSettingsRow(tx, ctx.accountId);
-    return { ...DEFAULTS, ...(row ?? {}), configured: !!row, currency_locked: await currencyInUse(tx, ctx.accountId),
+    return { ...settingsView(row), configured: !!row, currency_locked: await currencyInUse(tx, ctx.accountId),
       online_payment_ready: await onlinePaymentReady(tx, ctx.accountId) };
   });
 }
 
 /** The COD, reminder and confirmation fields are optional: a client that does not send them keeps the stored values. */
-export type StoreSettingsInput = Omit<StoreSettings, 'configured' | 'currency_locked' | 'online_payment_ready' | 'currency' | 'cod_enabled' | 'cod_fee_minor'
+export type StoreSettingsInput = Omit<StoreSettings, ReadOnly | 'currency' | 'cod_enabled' | 'cod_fee_minor'
     | 'abandoned_cart_delay_minutes' | 'cod_confirm_enabled' | 'review_requests_enabled'>
   & { currency: string; cod_enabled?: boolean; cod_fee_minor?: number; abandoned_cart_delay_minutes?: number | null; cod_confirm_enabled?: boolean;
     review_requests_enabled?: boolean };
@@ -238,6 +258,11 @@ export function parseStoreSettings(body: unknown): StoreSettingsInput {
   const codFee = b.cod_fee_minor === undefined ? undefined : int(b.cod_fee_minor, 0, MAX_MINOR, 'cod_fee_minor');
   if (b.cod_confirm_enabled !== undefined && typeof b.cod_confirm_enabled !== 'boolean') throw new StoreError('invalid', { field: 'cod_confirm_enabled' });
   if (b.review_requests_enabled !== undefined && typeof b.review_requests_enabled !== 'boolean') throw new StoreError('invalid', { field: 'review_requests_enabled' });
+  // With the switch off both are left alone, whatever is sent.
+  const tools = reviewToolsEnabled();
+  const reviewDays = !tools || b.review_request_delay_days === undefined ? undefined
+    : int(b.review_request_delay_days, REVIEW_DELAY_DAYS.min, REVIEW_DELAY_DAYS.max, 'review_request_delay_days');
+  if (tools && b.review_store_orders !== undefined && typeof b.review_store_orders !== 'boolean') throw new StoreError('invalid', { field: 'review_store_orders' });
   const abandonedDelay = b.abandoned_cart_delay_minutes === undefined || b.abandoned_cart_delay_minutes === null
     ? b.abandoned_cart_delay_minutes : int(b.abandoned_cart_delay_minutes, 30, 2880, 'abandoned_cart_delay_minutes');
   return {
@@ -261,6 +286,8 @@ export function parseStoreSettings(body: unknown): StoreSettingsInput {
     ...(abandonedDelay === undefined ? {} : { abandoned_cart_delay_minutes: abandonedDelay }),
     ...(b.cod_confirm_enabled === undefined ? {} : { cod_confirm_enabled: b.cod_confirm_enabled }),
     ...(b.review_requests_enabled === undefined ? {} : { review_requests_enabled: b.review_requests_enabled }),
+    ...(reviewDays === undefined ? {} : { review_request_delay_days: reviewDays }),
+    ...(tools && typeof b.review_store_orders === 'boolean' && { review_store_orders: b.review_store_orders }),
   };
 }
 
@@ -274,16 +301,23 @@ export async function saveStoreSettings(ctx: TenantContext & { userId: string },
     const abandonedDelay = input.abandoned_cart_delay_minutes === undefined ? current?.abandoned_cart_delay_minutes ?? null : input.abandoned_cart_delay_minutes;
     const codConfirm = input.cod_confirm_enabled ?? current?.cod_confirm_enabled ?? false;
     const reviewRequests = input.review_requests_enabled ?? current?.review_requests_enabled ?? false;
+    const reviewDays = input.review_request_delay_days ?? current?.review_request_delay_days ?? REVIEW_DELAY_DAYS.default;
+    // Asking buyers of store orders starts now whenever it was not running before, so an order that shipped earlier is never asked about.
+    const storeSince = current?.review_store_orders_since ?? null;
+    const askStoreBuyers = input.review_store_orders ?? storeSince !== null;
+    const keepSince = current?.review_requests_enabled && reviewRequests ? storeSince : null;
     // The fee is taxed at the store default rate: without one every COD quote would be refused.
     if (codEnabled && codFeeMinor > 0 && input.default_tax_rate_bps === null)
       throw new StoreError('tax_not_configured', { field: 'default_tax_rate_bps' });
     await tx.$executeRaw`INSERT INTO commerce_settings(account_id,currency,prices_include_tax,default_tax_rate_bps,reservation_minutes,
         checkout_enabled,low_stock_default,legal_name,gstin,address,state_code,document_prefix,storefront_title,return_window_days,
-        checkout_template_name,checkout_template_language,cod_enabled,cod_fee_minor,abandoned_cart_delay_minutes,cod_confirm_enabled,review_requests_enabled)
+        checkout_template_name,checkout_template_language,cod_enabled,cod_fee_minor,abandoned_cart_delay_minutes,cod_confirm_enabled,review_requests_enabled,
+        review_request_delay_days,review_store_orders_since)
       VALUES(${ctx.accountId}::uuid,${input.currency},${input.prices_include_tax},${input.default_tax_rate_bps},${input.reservation_minutes},
         ${input.checkout_enabled},${input.low_stock_default},${input.legal_name},${input.gstin},${input.address},${input.state_code},
         ${input.document_prefix},${input.storefront_title},${input.return_window_days},${input.checkout_template_name},
-        ${input.checkout_template_language},${codEnabled},${codFeeMinor},${abandonedDelay},${codConfirm},${reviewRequests})
+        ${input.checkout_template_language},${codEnabled},${codFeeMinor},${abandonedDelay},${codConfirm},${reviewRequests},
+        ${reviewDays},CASE WHEN ${askStoreBuyers}::boolean THEN COALESCE(${keepSince}::timestamptz, now()) END)
       ON CONFLICT (account_id) DO UPDATE SET currency=EXCLUDED.currency,prices_include_tax=EXCLUDED.prices_include_tax,
         default_tax_rate_bps=EXCLUDED.default_tax_rate_bps,reservation_minutes=EXCLUDED.reservation_minutes,
         checkout_enabled=EXCLUDED.checkout_enabled,low_stock_default=EXCLUDED.low_stock_default,legal_name=EXCLUDED.legal_name,
@@ -292,8 +326,10 @@ export async function saveStoreSettings(ctx: TenantContext & { userId: string },
         checkout_template_name=EXCLUDED.checkout_template_name,checkout_template_language=EXCLUDED.checkout_template_language,
         cod_enabled=EXCLUDED.cod_enabled,cod_fee_minor=EXCLUDED.cod_fee_minor,
         abandoned_cart_delay_minutes=EXCLUDED.abandoned_cart_delay_minutes,cod_confirm_enabled=EXCLUDED.cod_confirm_enabled,
-        review_requests_enabled=EXCLUDED.review_requests_enabled`;
-    const changed = Object.keys(input).filter((k) => !current || current[k as keyof SettingsRow] !== input[k as keyof StoreSettingsInput]);
+        review_requests_enabled=EXCLUDED.review_requests_enabled,review_request_delay_days=EXCLUDED.review_request_delay_days,
+        review_store_orders_since=EXCLUDED.review_store_orders_since`;
+    const before = current && { ...current, review_store_orders: storeSince !== null };
+    const changed = Object.keys(input).filter((k) => !before || before[k as keyof typeof before] !== input[k as keyof StoreSettingsInput]);
     // Checkout turned on (Bodhinox becomes the seller of record) or the store currency changed: push linked
     // variants' price and availability to the Meta catalogue (audit finding 20). Same transaction, ids only.
     if (input.checkout_enabled && (!current?.checkout_enabled || current.currency !== input.currency))
@@ -301,7 +337,7 @@ export async function saveStoreSettings(ctx: TenantContext & { userId: string },
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'commerce.settings_updated',${ctx.accountId},${JSON.stringify({ fields: changed })}::jsonb)`;
     const row = await loadSettingsRow(tx, ctx.accountId);
-    return { ...DEFAULTS, ...(row ?? {}), configured: true, currency_locked: locked, online_payment_ready: await onlinePaymentReady(tx, ctx.accountId) };
+    return { ...settingsView(row), configured: true, currency_locked: locked, online_payment_ready: await onlinePaymentReady(tx, ctx.accountId) };
   });
 }
 

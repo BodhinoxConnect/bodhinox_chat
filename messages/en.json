@@ -7734,12 +7734,16 @@
       "retry": "Try again",
       "notConfigured": "The Shopify app is not configured on this server yet. Ask your administrator to set it up.",
       "statusConnected": "Connected",
+      "reconnect": "Connect again",
+      "reconnectAlertTitle": "Connect your Shopify store again",
+      "reconnectHelp": "Shopify no longer accepts our access to this store. Connect the store again so that product imports and refunds keep working.",
       "statusUninstalled": "Uninstalled",
       "statusNotConnected": "Not connected",
       "connectedOn": "Connected on {date}",
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this store? The Bodhinox app is uninstalled from Shopify and every Shopify message stops.",
       "disconnected": "Store disconnected.",
+      "appLeft": "Shopify did not confirm that the Bodhinox app was removed from the disconnected store. If it is still listed in that store's Shopify admin, remove it there.",
       "domainLabel": "Store address",
       "connect": "Connect store",
       "optInOnly": "Marketing only to subscribed customers",
@@ -12875,6 +12879,7 @@
         "number_unavailable": "The WhatsApp number for this message is not connected.",
         "bot_paused": "Automated messages are paused in this chat.",
         "checkout_completed": "The customer completed the order, so no reminder was sent.",
+        "link_missing": "The store did not send a checkout link, so the message was not sent.",
         "contact_missing": "The contact was deleted.",
         "provider_rejected": "WhatsApp rejected the message.",
         "outcome_unknown": "We could not confirm whether the message was sent. Check the chat before sending again.",
@@ -14609,7 +14614,13 @@
       "reviewRequests": {
         "title": "Product reviews",
         "enabled": "Ask for a review after delivery",
-        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked."
+        "help": "Three days after an order is delivered, the customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "helpDays": "The customer gets one WhatsApp message asking them to rate the main product. Inside the 24-hour window they pick stars from a list; outside it you need an approved marketing template (below). Ratings wait for your approval in Commerce, Reviews. Customers who opted out are never asked.",
+        "days": "Days after delivery",
+        "daysHelp": "1 to 60. A new number counts for orders delivered after you save it.",
+        "storeOrders": "Also ask buyers of my Shopify or WooCommerce orders",
+        "storeOrdersHelp": "Only for orders shipped after you turn this on, and only buyers who agreed to marketing messages. The product is found by its SKU; without a match no message is sent. Shopify reports \"shipped\", not \"delivered\", so there the days count from shipping.",
+        "externalOrdersOff": "Orders from connected stores are not saved in this workspace, so their buyers are not asked."
       },
       "delivery": {
         "title": "Pickup and local delivery",
@@ -17976,7 +17987,37 @@
       "saveReply": "Save reply",
       "replySaved": "Reply saved",
       "cancel": "Cancel",
-      "noMatch": "No reviews match."
+      "noMatch": "No reviews match.",
+      "imported": "Imported",
+      "import": {
+        "title": "Import reviews",
+        "description": "Reviews from another app, as a CSV file. They wait for your approval before anyone sees them.",
+        "rules": "Columns: sku or handle (the product), stars (1 to 5) and date (like 2026-03-31) are needed; text and name are optional. Only the first letter of a name is kept. Email and phone columns are never saved. Up to 1 MB and 1,000 rows. When you split a large export into several files, two reviews without text that match in product, stars, date and first letter count as one.",
+        "result": "{added} added, {duplicates} already here, {skipped} left out.",
+        "errorsTitle": "Rows that were left out",
+        "importedOn": "Imported {date}",
+        "publish": "Publish {count}",
+        "published": "Reviews published: {count}",
+        "fields": {
+          "date": "Date",
+          "text": "Text"
+        },
+        "codes": {
+          "required": "Missing.",
+          "unknown_product": "No product with this SKU or handle.",
+          "stars": "Use a whole number from 1 to 5.",
+          "date": "Write the date like 2026-03-31. It cannot be in the future.",
+          "too_long": "Longer than 1,000 characters.",
+          "encoding": "Some letters cannot be read. Save the file as CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "The file is larger than 1 MB.",
+          "tooManyRows": "The file has more than 1,000 rows. Split it into smaller files.",
+          "empty": "The file has no reviews.",
+          "columns": "The first row needs the columns stars and date, and sku or handle.",
+          "failed": "The file could not be imported. Try again."
+        }
+      }
     },
     "locations": {
       "defaultName": "Main location",
@@ -30098,7 +30139,9 @@
       "count": "{count, plural, one {# review} other {# reviews}}",
       "customer": "Customer",
       "stars": "{rating} out of 5 stars",
-      "reply": "Reply from the shop"
+      "reply": "Reply from the shop",
+      "imported": "Imported review",
+      "someImported": "Includes reviews the shop imported."
     },
     "boughtTogether": "Often bought together",
     "addOne": "Add",

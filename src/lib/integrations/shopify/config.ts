@@ -8,13 +8,21 @@
  */
 
 export const DEFAULT_SHOPIFY_SCOPES = 'read_orders,read_checkouts,read_customers,read_fulfillments';
-/** Admin REST API version used for webhook registration. */
-export const SHOPIFY_API_VERSION = '2025-10';
+/** Admin API version of every call (all GraphQL). Webhook payloads use the version set in the Shopify app itself. */
+export const SHOPIFY_API_VERSION = '2026-10';
 
 export interface ShopifyConfig {
   apiKey: string;
   apiSecret: string;
   scopes: string[];
+}
+
+/**
+ * Asks Shopify for tokens that expire: for new connections, and in exchange for the lasting token of stores connected before.
+ * Off: no store is changed. Stores that already have an expiring token are renewed whatever this says (store.ts).
+ */
+export function shopifyExpiringTokensEnabled(): boolean {
+  return process.env.SHOPIFY_EXPIRING_TOKENS_ENABLED === 'true';
 }
 
 export function parseScopes(value: string | null | undefined): string[] {
