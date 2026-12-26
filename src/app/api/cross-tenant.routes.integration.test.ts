@@ -779,7 +779,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
   'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
   'crm_connections', 'crm_record_links', 'crm_sync_log', 'crm_backfill_runs', 'web_forms', 'web_form_drafts',
-  'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
+  'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'message_fallbacks', 'message_fallback_steps', 'order_message_fallbacks', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
@@ -814,6 +814,11 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     [a, `p15 sms ${tag}`, smsSender]);
   const smsMessage = await one("INSERT INTO sms_messages(account_id,template_id,source,intent_key,status) VALUES($1,$2,'test',$3,'accepted')", [a, smsTemplate, `sms:${randomUUID()}`]);
   await pool.query("INSERT INTO sms_opt_out_links(account_id,contact_id,code) VALUES($1,$2,$3)", [a, t.contactId, randomUUID().replaceAll('-', '').slice(0, 10)]);
+  // v2.3-d: a backup with its step and an order message's rule: no route may change another workspace's.
+  const fallback = await one(`INSERT INTO message_fallbacks(account_id,source_kind,source_key,source_id,contact_id,rule,state) VALUES($1,'campaign',$2,$3,$4,'{}','done')`,
+    [a, `broadcast:${t.broadcastId}:${randomUUID()}`, t.broadcastId, t.contactId]);
+  await pool.query("INSERT INTO message_fallback_steps(account_id,fallback_id,channel,state,sms_message_id) VALUES($1,$2,'sms','accepted',$3)", [a, fallback, smsMessage]);
+  await pool.query("INSERT INTO order_message_fallbacks(account_id,kind,rule) VALUES($1,'dispatched','{}')", [a]);
   // A stop kept for the number of a contact that is gone: no route may change another workspace's.
   await pool.query("INSERT INTO sms_kept_opt_outs(account_id,number_code,opted_out_at) VALUES($1,sha256($2::bytea),now())", [a, tag]);
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.

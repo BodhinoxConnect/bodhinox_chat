@@ -701,6 +701,27 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       granted: ["bodhinox_worker INSERT", "bodhinox_worker SELECT", "bodhinox_worker UPDATE"], deletes: false, resolves: ["bodhinox_worker"], narrow: true, valid: 2 }]);
   });
 
+  it("[TEN-01] covers the backup tables (v2.3-d): forced RLS, members read no values and write nothing, only admins write an order message's rule, keys and checks valid", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        (SELECT bool_and(pg_get_expr(COALESCE(p.polqual, p.polwithcheck), p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        ARRAY(SELECT p FROM unnest(ARRAY['INSERT','UPDATE','REFERENCES']) p WHERE has_any_column_privilege('bodhinox_app', c.oid, p)) ||
+          ARRAY(SELECT 'DELETE' WHERE has_table_privilege('bodhinox_app', c.oid, 'DELETE')) AS app_writes,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT has_column_privilege('bodhinox_app', c.oid, a.attnum, 'SELECT') ORDER BY 1) AS app_cannot_read,
+        has_any_column_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_any_column_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['message_fallbacks','message_fallback_steps','order_message_fallbacks']::regclass[]) ORDER BY 1`);
+    const all = { forced: true, scoped: true, others_read: false };
+    expect(rows).toEqual([
+      { name: "message_fallback_steps", ...all, policies: ["tenant_read", "worker_all"], app_writes: [], app_cannot_read: [], worker_inserts: true },
+      { name: "message_fallbacks", ...all, policies: ["tenant_read", "worker_all"], app_writes: [], app_cannot_read: ["rule", "values"], worker_inserts: true },
+      { name: "order_message_fallbacks", ...all, policies: ["admin_delete", "admin_insert", "admin_update", "tenant_read"], app_writes: ["INSERT", "UPDATE", "DELETE"], app_cannot_read: [], worker_inserts: false },
+    ]);
+    const valid = await pool.query(`SELECT conname::text AS name FROM pg_constraint WHERE convalidated AND conname IN ('message_fallbacks_contact_fkey','message_fallback_steps_sms_fkey',
+      'broadcasts_fallback_rule_check','broadcasts_fallback_max_check','commerce_event_rules_fallback_rule_check')`);
+    expect(valid.rows).toHaveLength(5);
+  });
+
   it("[TEN-01] covers the kept SMS opt-outs (v2.3-b): forced RLS, and no role reads, writes or runs anything of it; only the triggers on contacts do", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,

@@ -454,6 +454,9 @@ model broadcasts {
   channel String @default("whatsapp")
   /// 20270413100000: the DLT template of an SMS campaign (sms_templates; no FK, see the SQL).
   sms_template_id String? @db.Uuid
+  /// 20270414100100: the campaign's backup rule (lib/fallback/rule.ts), NULL = none, and the most backup SMS it may send.
+  fallback_rule Json? @db.JsonB
+  fallback_max Int?
   message_text String?
   paused_at DateTime? @db.Timestamptz(6)
   /// 20261123016500: first move into 'sending' and last move into 'sent'/'failed' (set by a trigger).
@@ -1732,6 +1735,8 @@ model commerce_event_rules {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270413100200: sends by SMS with this DLT template; NULL = WhatsApp (sms_templates; no FK, see the SQL).
   sms_template_id String? @db.Uuid
+  /// 20270414100200: the backup rule (lib/fallback/rule.ts); NULL = none.
+  fallback_rule Json? @db.JsonB
   followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
@@ -7480,4 +7485,64 @@ model sms_kept_opt_outs {
   number_code Bytes
   opted_out_at DateTime @db.Timestamptz(6)
   @@id([account_id, number_code])
+}
+
+/// v2.3-d (20270414100000_message_fallbacks): one row per source message that has, or may need, a backup on another channel. Ids and codes,
+/// and `values` (worker only, NULL once the backup ended). Members read, only the worker writes. Checks, forced RLS and the composite FKs
+/// (contacts, accounts) are owned by the SQL.
+model message_fallbacks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// campaign | flow | store_rule | order_message
+  source_kind String
+  source_key String
+  source_id String @db.Uuid
+  contact_id String @db.Uuid
+  provider_message_id String?
+  rule Json @db.JsonB
+  values Json? @db.JsonB
+  /// armed | waiting | running | done | stopped
+  state String
+  /// Meta's error code of the failure.
+  reason_code Int?
+  stop_reason String?
+  due_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, source_key])
+  @@index([account_id, source_kind, source_id], map: "message_fallbacks_source_idx")
+  @@index([account_id, contact_id], map: "message_fallbacks_contact_idx")
+  @@index([account_id, created_at], map: "message_fallbacks_created_idx")
+}
+
+/// v2.3-d (20270414100000): one channel tried for a backup, claimed before anything is sent. The state words are those of sms_messages.
+/// Composite FKs to message_fallbacks (cascade) and sms_messages (SET NULL) are owned by the SQL.
+model message_fallback_steps {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  fallback_id String @db.Uuid
+  position Int @default(0) @db.SmallInt
+  /// sms
+  channel String
+  state String @default("queued")
+  reason_code String?
+  sms_message_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([fallback_id, channel])
+  @@index([account_id, fallback_id], map: "message_fallback_steps_fallback_idx")
+}
+
+/// v2.3-d (20270414100300_order_message_fallbacks): the backup rule of one kind of order message (order_messages.kind). Members read, admins write.
+model order_message_fallbacks {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  kind String
+  rule Json @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, kind])
 }
