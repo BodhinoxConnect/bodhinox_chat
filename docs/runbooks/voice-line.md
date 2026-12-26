@@ -297,7 +297,7 @@ Every workspace has its own list, kept by number and not by contact. It is about
 
 | Refusal | Do |
 |---|---|
-| `invalid_phone` | Type the whole number with `+` and the country code, for example `+91 98765 43210`. Leave out `(0)`: a number from abroad with `(0)` is refused |
+| `invalid_phone` | Type the whole number with `+` and the country code, for example `+91 98765 43210`. No brackets: a number from abroad with `(0)` or `(020)` is refused |
 | `no_number` | The caller's number is hidden or too short, or it was a browser test. There is nothing to put on the list |
 | `list_busy` | The same call or number is being written at this moment. Try again |
 | `from_complaint` | Only our staff take this number off (below) |
@@ -339,7 +339,7 @@ A number that is on the list already is not listed twice. When its contact was e
 | Refusal | Do |
 |---|---|
 | `reason_has_number` | The reason holds the number or its last 8 digits, in whatever way they are written. Take them out |
-| `invalid_phone` | `+` and the country code first, without `(0)`, and all digits |
+| `invalid_phone` | `+` and the country code first, without brackets, and all digits |
 | `reason_required` | 10 to 500 characters |
 | `voice_complaint_closed` | Somebody closed it with another result, which stays |
 | `unknown_account`, `unknown_voice_complaint` | The workspace was erased meanwhile, or the complaint is not of this workspace. Load the page again |
