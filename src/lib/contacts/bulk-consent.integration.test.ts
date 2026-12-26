@@ -9,6 +9,7 @@ import { callRoute } from '@/test/tenancy/request-scope';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { applyConsentAllChannels } from './channel-consent';
 import { applyConsentKeyword } from './consent';
+import { importContactBatch } from './import';
 import { mergeContacts } from './merge';
 import { setWhatsAppConsent } from './whatsapp-consent';
 import { CHAT_DELETE_JOB, requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
@@ -136,6 +137,21 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
       expect(await optIn(again)).toEqual(KEPT);
     });
 
+    it('keeps one a file repeats, with its time and source; a file that says nothing about it changes nothing', async () => {
+      const { agent: member } = pair.a.users;
+      const [listed, silent] = [await optedOut(), await optedOut()];
+      const digits = async (id: string) => (await q<{ p: string }>('SELECT phone_normalized AS p FROM contacts WHERE id=$1', [id]))[0].p;
+      const out = async (id: string) => (await q('SELECT opted_out_at, opt_out_source FROM contacts WHERE id=$1', [id]))[0];
+      const first = await out(listed);
+      const rows = [{ phone: await digits(listed), optedOutAt: new Date().toISOString() }, { phone: await digits(silent), name: 'Asha Rao' }];
+      expect(await importContactBatch(member.context, { rows, updateExisting: true })).toMatchObject({ updated: 2 });
+      // The same file again has nothing left to change.
+      expect(await importContactBatch(member.context, { rows, updateExisting: true })).toMatchObject({ updated: 0 });
+      expect(await out(listed)).toEqual(first);
+      expect(await optIn(listed)).toEqual(KEPT);
+      expect(await optIn(silent)).toEqual(CLEARED);
+    });
+
     it.each(['clear', 'delete'] as const)('a STOP an older worker received stays known when its chat goes (%s)', async (action) => {
       const { accountId, users } = pair.a;
       const id = await optedOut();
@@ -237,6 +253,22 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
     expect(metadata).toEqual({ change: 'block', matched: 2001, changed: 2000, complete: false });
     expect((await bulk(users.agent, 'block', { search: 'Half' }, 2001)).body).toEqual({ matched: 2001, changed: 1 });
     await q("DELETE FROM contacts WHERE account_id=$1 AND company='Half'", [accountId]);
+  });
+
+  it('a finished run is answered as finished, also when its last audit row fails', async () => {
+    const id = await contact();
+    await q(`CREATE FUNCTION bulk_consent_test_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'bulk consent test'; END $$`);
+    await q(`CREATE TRIGGER bulk_consent_test_audit BEFORE INSERT ON audit_logs FOR EACH ROW
+      WHEN (NEW.action='contacts.bulk_consent_done' AND NEW.account_id='${pair.a.accountId}') EXECUTE FUNCTION bulk_consent_test_audit()`);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await bulk(pair.a.users.agent, 'block', { contactIds: [id] }, 1)).toMatchObject({ status: 200, body: { matched: 1, changed: 1 } });
+      expect(logged).toHaveBeenCalledWith('[bulk-consent] the end of a finished run was not audited');
+    } finally {
+      await q('DROP TRIGGER bulk_consent_test_audit ON audit_logs');
+      await q('DROP FUNCTION bulk_consent_test_audit()');
+      vi.restoreAllMocks();
+    }
   });
 
   it('blocks and unblocks like the contact page: consent stays, a waiting automation run ends', async () => {

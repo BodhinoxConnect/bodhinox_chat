@@ -404,7 +404,8 @@ async function bulkConsent(ctx: TenantContext, scope: BulkScope, type: ConsentAc
     await finish(false).catch(() => console.error('[bulk-consent] the end of a failed run was not audited'));
     throw error;
   }
-  await finish(true);
+  // Everything is done: a failed last row must not read as a failed run.
+  await finish(true).catch(() => console.error('[bulk-consent] the end of a finished run was not audited'));
   return { matched: ids.length, changed, ...(type === 'opt_in' ? { kept_opted_out: kept } : {}) };
 }
 

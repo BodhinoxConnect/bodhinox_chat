@@ -67,6 +67,7 @@ model contacts {
   opt_out_by_member_at DateTime? @db.Timestamptz(6)
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
+  /// Else, once a chat with older messages was cleared or deleted, the time of the newest of those (it says only that they wrote before).
   messages_removed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }

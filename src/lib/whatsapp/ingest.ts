@@ -118,10 +118,11 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     if (!existing.length) throw new Error("Inbound message identity could not be resolved");
     return { messageId: existing[0].id, inserted: false, isFirstInboundMessage: false };
   }
-  // S7c: what a new contact wrote first, for the segment rule. Never for a contact who wrote before, on any channel.
+  // S7c: what a new contact wrote first, for the segment rule. Never for a contact who wrote before, on any channel,
+  // also when that chat is gone (a website visitor's next chat counts as new).
   if (input.wasContactCreated && input.contentText?.trim())
     await tx.$executeRaw`UPDATE contacts SET first_message_text=left(${input.contentText}, ${FIRST_MESSAGE_CHARS}::int)
-      WHERE account_id=${input.accountId}::uuid AND id=${input.contactId}::uuid AND first_message_text IS NULL AND NOT EXISTS (
+      WHERE account_id=${input.accountId}::uuid AND id=${input.contactId}::uuid AND first_message_text IS NULL AND messages_removed_at IS NULL AND NOT EXISTS (
         SELECT 1 FROM messages m JOIN conversations v ON v.account_id=m.account_id AND v.id=m.conversation_id
         WHERE v.account_id=${input.accountId}::uuid AND v.contact_id=${input.contactId}::uuid AND m.sender_type='customer'
           AND m.id<>${inserted[0].id}::uuid)`;

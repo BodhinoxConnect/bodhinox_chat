@@ -77,10 +77,10 @@ async function message(conversationId: string, over: Record<string, unknown> = {
     [A, conversationId, over.sender ?? 'customer', SECRET, over.status ?? 'delivered', `wamid.${seed}.${++serial}`, over.media ?? null,
       over.payload ? JSON.stringify(over.payload) : null, over.minutesAgo ?? 60])) as { id: string; message_id: string };
 }
-const arrive = (c: { id: string; contactId: string }, text: string) => withTenant({ accountId: A, role: 'owner' }, (tx) => ingestInboundMessageTx(tx, {
+const arrive = (c: { id: string; contactId: string }, text: string, isNew = false) => withTenant({ accountId: A, role: 'owner' }, (tx) => ingestInboundMessageTx(tx, {
   accountId: A, userId: adminA, contactId: c.contactId, conversationId: c.id, metaMessageId: `wamid.${seed}.${++serial}`, contentType: 'text',
   contentText: text, mediaUrl: null, mediaType: null, interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(),
-  wasContactCreated: false, wasConversationCreated: false,
+  wasContactCreated: isNew, wasConversationCreated: isNew,
 }), getWorkerPrisma());
 const jobsOf = async (conversationId: string) => (await q(`SELECT id, payload, dedupe_key, run_at > now() AS later FROM jobs
   WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3 AND status='pending' ORDER BY created_at, id`, [A, CHAT_DELETE_JOB, conversationId])).rows;
@@ -327,6 +327,18 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     await requestChatDelete(asAdmin, other.id, action);
     await work(other.id);
     expect(await first(both.contactId)).toBeNull();
+  });
+
+  it.each([['this month', 0], ['an earlier month', 40]])('a website visitor whose chat of %s was deleted does not write a first message again (S7c)', async (_when, days) => {
+    const c = await chat();
+    await message(c.id, { minutesAgo: days * 1440 });
+    await requestChatDelete(asAdmin, c.id, 'delete');
+    await work(c.id);
+    // Only messages of this month keep the contact among the month's active contacts.
+    expect(await one("SELECT messages_removed_at >= date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' AS active FROM contacts WHERE id=$1", [c.contactId])).toEqual({ active: days === 0 });
+    const next = (await one("INSERT INTO conversations(account_id,user_id,contact_id,status) VALUES($1,$2,$3,'open') RETURNING id", [A, adminA, c.contactId])).id as string;
+    await arrive({ id: next, contactId: c.contactId }, 'Here again', true);
+    expect(await one('SELECT first_message_text AS t FROM contacts WHERE id=$1', [c.contactId])).toEqual({ t: null });
   });
 
   it('after a delete the contact can have a new chat', async () => {
