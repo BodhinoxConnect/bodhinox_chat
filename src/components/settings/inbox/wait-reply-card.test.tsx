@@ -98,6 +98,22 @@ describe('the holding reply card', () => {
     else expect(h.error).toHaveBeenCalledWith(code === 'wait_reply_incomplete' ? 'incomplete' : 'error');
   });
 
+  it('sends the text too after another admin cleared it meanwhile', async () => {
+    const card = await open({ stored: { wait_reply_text: 'My words', wait_reply_minutes: 15 } });
+    card.toggle('wait_reply_whatsapp_enabled');
+    const now = { ...inbox, ...DEFAULT_WAIT_REPLY, wait_reply_minutes: 15 };
+    h.authFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      const sent = init?.method === 'PUT' ? JSON.parse(init.body as string) : null;
+      return sent && !sent.wait_reply_text ? json({ code: 'wait_reply_incomplete' }, 400) : json({ settings: { ...now, ...sent }, wait_reply_available: true });
+    });
+    await card.save();
+    expect(h.error).toHaveBeenCalledWith('incomplete');
+    expect(card.field('wait-reply-text').value).toBe('My words');
+    await card.save();
+    expect(puts()[1]).toMatchObject({ wait_reply_whatsapp_enabled: true, wait_reply_text: 'My words' });
+    expect(h.draft.current!.dirty).toBe(false);
+  });
+
   it('can be read but not changed by other members, and leaves Instagram out where it is not used', async () => {
     h.instagram = false;
     const card = await open({ canEdit: false, stored: { wait_reply_text: 'Hello' } });

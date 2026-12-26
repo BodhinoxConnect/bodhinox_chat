@@ -98,6 +98,8 @@ export function WaitReplyCard({ canEdit }: { canEdit: boolean }) {
       toast.success(tCommon('assignment.saved'));
     } catch (error) {
       const code = error instanceof Error ? error.message : '';
+      // Another admin changed the settings meanwhile: with what is stored now, the next save sends the whole of what is on the screen.
+      if (code === 'wait_reply_incomplete') await readInboxSettings().then((answer) => setStored(storedOf(answer.settings))).catch(() => undefined);
       if (REFUSED[code]) refuse(REFUSED[code]);
       else toast.error(code === 'wait_reply_incomplete' ? t('incomplete') : tCommon('error'));
     } finally {
