@@ -7124,6 +7124,8 @@ model voice_settings {
   updated_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// ca2-d: names to hear and say correctly, [{ word, say }], at most 32 KB as text (src/lib/voice/words.ts).
+  words Json @db.JsonB @default("[]")
 }
 
 /// ca1-a: a phone number the AI answers. The app role updates label and agent_id only and cannot read sip_trunk_id (column grants: a

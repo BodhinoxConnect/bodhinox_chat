@@ -55,6 +55,10 @@ export const MIN_VOICE_RETENTION_DAYS = 7;
 export const MAX_VOICE_RETENTION_DAYS = 365;
 /** Characters, as the voice_agent_profiles.greeting CHECK counts them. */
 export const VOICE_GREETING_MAX = 300;
+/** The names of voice_settings.words (ca2-d), as docs/voice-internal/voice-internal-v1.md gives the limits. */
+export const VOICE_WORDS_MAX = 30;
+export const VOICE_WORD_MAX = 40;
+export const VOICE_SAY_MAX = 60;
 export const VOICE_FORMALITIES = ['polite', 'formal', 'casual'] as const;
 export type VoiceFormality = (typeof VOICE_FORMALITIES)[number];
 

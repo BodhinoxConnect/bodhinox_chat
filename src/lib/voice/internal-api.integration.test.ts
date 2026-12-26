@@ -413,6 +413,25 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       for (const hidden of [a.accountId, a.contactId, a.agentId, call.callId, phone, name, a.number, a.trunk]) expect(text).not.toContain(hidden);
       expect(text).not.toMatch(/api_?key|secret|password|p15-dummy|bvt_/i);
     });
+    it('brings only the names of the call\'s own workspace, and answers with a broken list too', async () => {
+      const words = [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स' } }];
+      const store = (t: VoiceTenant, value: unknown) => q('UPDATE voice_settings SET words = $2::jsonb WHERE account_id = $1', [t.accountId, JSON.stringify(value)]);
+      const heard = async () => {
+        const { status, body } = await postVoice('session', {}, (await grantCall(a)).token);
+        return [status, body.words];
+      };
+      try {
+        await store(b, [{ word: 'Other Workspace', say: {} }]);
+        expect(await heard()).toEqual([200, []]);
+        await store(a, words);
+        expect(await heard()).toEqual([200, words]);
+        await store(a, [5, { word: 'AI', say: {} }, ...words]);
+        expect(await heard()).toEqual([200, words]);
+        expect(lines.join('\n')).not.toMatch(/Asha Traders|Other Workspace|आशा/);
+      } finally {
+        for (const t of [a, b]) await store(t, []);
+      }
+    });
     it('refuses with the reason; a finish with session_refused then stores a missed call and frees the slot', async () => {
       const call = await grantCall(a);
       const refused = async (code: string) => expect(await postVoice('session', {}, call.token)).toMatchObject({ status: 409, body: { error: code } });

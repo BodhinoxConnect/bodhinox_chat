@@ -39,6 +39,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
   const audio = (id: string) => call(() => import('@/app/api/voice/calls/[id]/recording/route'), `/api/voice/calls/${id}/recording`, { id });
   const list = () => call(() => import('@/app/api/calls/route'), '/api/calls?include=voice');
   const settings = (body?: unknown) => call(() => import('@/app/api/voice/settings/route'), '/api/voice/settings', {}, body ? 'PUT' : 'GET', body);
+  const names = (body?: unknown) => call(() => import('@/app/api/voice/words/route'), '/api/voice/words', {}, body ? 'PUT' : 'GET', body);
   const lines = () => call(() => import('@/app/api/voice/lines/route'), '/api/voice/lines');
   const profile = () => call(() => import('@/app/api/voice/agents/[id]/profile/route'), `/api/voice/agents/${a.agentId}/profile`, { id: a.agentId });
   const newCall = async (conversation: string | null) => {
@@ -243,12 +244,16 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     expect((await settings()).status).toBe(200);
     expect(await settings(input)).toMatchObject({ status: 200, text: expect.stringContaining('"retention_days":30') });
     expect((await lines()).status).toBe(200);
+    const asha = { words: [{ word: 'Asha', say: {} }] };
+    expect((await names(asha)).status).toBe(200);
     expect(JSON.parse((await profile()).text).can_edit).toBe(true);
     for (const [access, restricted] of [[{ calls: 'agent', settings: 'admin', ai: 'admin' }, []], [{ calls: 'admin' }, ['voice.settings']]] as const) {
       await give('admin', access, [...restricted]);
       expect([(await settings()).status, (await settings({ ...input, retention_days: 60 })).status, (await lines()).status]).toEqual([403, 403, 403]);
+      expect([(await names()).status, (await names({ words: [] })).status]).toEqual([403, 403]);
       expect(JSON.parse((await profile()).text).can_edit).toBe(false);
     }
+    expect((await q<{ words: unknown }>('SELECT words FROM voice_settings WHERE account_id=$1', [a.accountId]))[0].words).toEqual(asha.words);
     expect((await q<{ d: number }>('SELECT retention_days AS d FROM voice_settings WHERE account_id=$1', [a.accountId]))[0].d).toBe(30);
   });
 });

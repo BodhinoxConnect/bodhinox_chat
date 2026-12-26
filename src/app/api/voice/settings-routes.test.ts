@@ -9,7 +9,7 @@ const LINE = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
-  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn() },
+  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -40,12 +40,14 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
 }));
 vi.mock('@/lib/voice/settings', () => h.lib);
+vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
 
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/route';
 import { PATCH as linePATCH } from './lines/[id]/route';
 import { GET as linesGET } from './lines/route';
 import { GET as settingsGET, PUT as settingsPUT } from './settings/route';
+import { GET as wordsGET, PUT as wordsPUT } from './words/route';
 
 const SETTINGS = { enabled: true, recording_mode: 'on', retention_days: 90, default_max_call_seconds: 300, consent_confirmed: true };
 const PROFILE = { enabled: true, language: 'hi-IN', switch_languages: ['en-IN'], voice_name: null, speed: 1, formality: 'polite', greeting: 'Namaste', max_call_seconds: null };
@@ -54,6 +56,8 @@ const request = (method: string, body?: unknown) =>
   new Request('http://localhost/api/voice/x', { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
 const saveSettings = (body: unknown = SETTINGS) => settingsPUT(request('PUT', body));
 const saveProfile = (body: unknown = PROFILE, id = AGENT) => profilePUT(request('PUT', body), params(id));
+const WORDS = { words: [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स' } }] };
+const saveWords = (body: unknown = WORDS) => wordsPUT(request('PUT', body));
 const saveLine = (body: unknown = { label: 'Desk' }, id = LINE) => linePATCH(request('PATCH', body), params(id));
 
 type Case = { name: string; run: () => Promise<Response>; role: 'agent' | 'admin'; changes: boolean; permission: string; lib: keyof typeof h.lib };
@@ -64,6 +68,8 @@ const routes: Case[] = [
   { name: 'profile PUT', run: () => saveProfile(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceProfile' },
   { name: 'lines GET', run: () => linesGET(request('GET')), role: 'admin', changes: false, permission: 'voice.settings', lib: 'listVoiceLines' },
   { name: 'line PATCH', run: () => saveLine(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'updateVoiceLine' },
+  { name: 'words GET', run: () => wordsGET(request('GET')), role: 'admin', changes: false, permission: 'voice.settings', lib: 'getVoiceWords' },
+  { name: 'words PUT', run: () => saveWords(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceWords' },
 ];
 const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
 
@@ -124,6 +130,27 @@ describe('bodies', () => {
     const response = await saveProfile(body);
     expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
     untouched();
+  });
+
+  it.each([
+    ['no list', {}], ['an unknown field', { ...WORDS, account_id: ACCOUNT }], ['an unknown field of a name', { words: [{ ...WORDS.words[0], id: 1 }] }],
+    ['a name without say', { words: [{ word: 'Asha' }] }], ['a language that is not offered', { words: [{ word: 'Asha', say: { 'ta-IN': 'ஆஷா' } }] }],
+    ['31 names', { words: Array.from({ length: 31 }, (_, i) => ({ word: `Name ${i}`, say: {} })) }],
+  ])('names refuse %s', async (_name, body) => {
+    const response = await saveWords(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it('says which name is wrong without repeating it, stores tidy names, and answers 409 before the settings exist', async () => {
+    const refused = await saveWords({ words: [...WORDS.words, { word: 'Asha AI', say: {} }] });
+    expect([refused.status, await refused.json()]).toEqual([400, { error: 'word_protected', code: 'word_protected', index: 1, field: 'word' }]);
+    untouched();
+    await saveWords({ words: [{ word: '  Asha ', say: { 'hi-IN': ' ' } }, { word: 'Ravi', say: {} }] });
+    expect(h.lib.saveVoiceWords.mock.calls[0][1]).toEqual([{ word: 'Asha', say: {} }, { word: 'Ravi', say: {} }]);
+    h.lib.saveVoiceWords.mockResolvedValueOnce(null);
+    const early = await saveWords();
+    expect([early.status, (await early.json()).code]).toEqual([409, 'voice_not_set_up']);
   });
 
   it('counts a greeting in characters, trims it, and stores an empty one as none', async () => {

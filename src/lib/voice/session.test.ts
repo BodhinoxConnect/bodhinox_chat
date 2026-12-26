@@ -101,6 +101,14 @@ describe('session', () => {
     tables.agent = { ...agent, language: 'ta-IN' };
     expect((await readSession(ref)).agent.language).toBe('en-IN');
   });
+  it('brings the names of the workspace; a broken list or none still answers the call', async () => {
+    expect((await readSession(ref)).words).toEqual([]);
+    const words = [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स' } }];
+    for (const [stored, sent] of [[words, words], [[{ word: 'AI', say: {} }, ...words, 5], words], ['x', []], [null, []]] as const) {
+      tables.settings = { enabled: true, recording_mode: 'on', retention_days: 90, default_max_call_seconds: 300, words: stored };
+      expect(await readSession(ref)).toMatchObject({ agent: { name: 'Asha' }, words: sent });
+    }
+  });
   it('asks for the agent\'s fields only with the capture switch, also on a call nobody has confirmed', async () => {
     tables.agent = { ...agent, capture_fields: ['city', 'name'] };
     expect((await readSession(ref)).capture_goals).toEqual([]);

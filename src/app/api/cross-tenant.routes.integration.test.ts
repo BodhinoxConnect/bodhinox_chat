@@ -1196,6 +1196,30 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
 
+  it('names for AI calls (ca2-d): A reads and saves only its own list, whatever B has stored', async () => {
+    const stored = async (accountId: string) => (await fixtureOwnerPool().query<{ words: unknown }>('SELECT words FROM voice_settings WHERE account_id=$1', [accountId])).rows[0]?.words;
+    const list = (word: string) => [{ word, say: {} }];
+    const saved = process.env.VOICE_AGENT_ENABLED;
+    try {
+      process.env.VOICE_AGENT_ENABLED = 'true';
+      for (const t of [a, b]) await fixtureOwnerPool().query(`INSERT INTO voice_settings(account_id,words) VALUES($1,$2::jsonb)
+        ON CONFLICT (account_id) DO UPDATE SET words=EXCLUDED.words`, [t.accountId, JSON.stringify(list(t === a ? 'Own name' : 'Their name'))]);
+      const mod = (await routeModules['/src/app/api/voice/words/route.ts']()) as unknown as Record<'GET' | 'PUT', (r: Request) => Promise<Response>>;
+      const send = async (as: 'owner' | 'agent' | 'viewer', method: 'GET' | 'PUT', body?: object) => {
+        const response = await callRoute(mod[method], await signedRequest(a.users[as], method, '/api/voice/words', body));
+        return [response.status, await response.json()];
+      };
+      expect(await send('owner', 'GET')).toEqual([200, { words: list('Own name') }]);
+      expect(await send('owner', 'PUT', { words: list('p15 name') })).toEqual([200, { words: list('p15 name') }]);
+      expect((await send('owner', 'PUT', { words: [], account_id: b.accountId }))[0]).toBe(400);
+      for (const as of ['agent', 'viewer'] as const) expect([(await send(as, 'GET'))[0], (await send(as, 'PUT', { words: [] }))[0]], as).toEqual([403, 403]);
+      expect([await stored(a.accountId), await stored(b.accountId)]).toEqual([list('p15 name'), list('Their name')]);
+    } finally {
+      if (saved === undefined) delete process.env.VOICE_AGENT_ENABLED;
+      else process.env.VOICE_AGENT_ENABLED = saved;
+    }
+  }, 60_000);
+
   it('call history (v2.0-d): no B call reaches A, the export needs an admin, and every route is 404 while the switch is off', async () => {
     const call = async (accountId: string, t: Ids) => String((await fixtureOwnerPool().query<{ id: string }>(
       `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,ended_at,last_event_at)

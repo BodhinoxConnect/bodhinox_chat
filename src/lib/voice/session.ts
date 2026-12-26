@@ -24,6 +24,7 @@ import { captureGoals, clip, wantedFields, type CaptureGoal } from './capture-fi
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
 import { readCallMemory, type CallMemory } from './memory';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
+import { storedWords, type VoiceWord } from './words';
 
 export const sessionSchema = z.strictObject({});
 export const knowledgeSchema = z.strictObject({
@@ -70,6 +71,8 @@ export interface VoiceSession {
   capture_goals: CaptureGoal[];
   /** ca2-c: the workspace's own date, YYYY-MM-DD, as the dated actions tell it. A phone call has no actions, and the model knows no date. */
   today: string;
+  /** ca2-d: names of the workspace to hear and say correctly. Never for the prompt. */
+  words: VoiceWord[];
 }
 
 /** What the caller hears first, word for word. Without a letter or digit in the workspace's name: the sentence without a name. */
@@ -115,7 +118,7 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
     const { call, token } = await lockOrRefuse(tx, ref, 'session');
     if (!voiceOn()) throw new VoiceRefusal(409, 'voice_off');
     if (call.status !== 'ringing' && call.status !== 'dialing' && call.status !== 'in_progress') throw new VoiceRefusal(409, 'call_closed');
-    const [stored] = await tx.$queryRaw<VoiceSettings[]>`SELECT enabled, recording_mode, retention_days, default_max_call_seconds
+    const [stored] = await tx.$queryRaw<(VoiceSettings & { words: unknown })[]>`SELECT enabled, recording_mode, retention_days, default_max_call_seconds, words
       FROM voice_settings WHERE account_id=${ref.accountId}::uuid`;
     const settings = voiceSettingsOrDefault(stored);
     if (!settings.enabled) throw new VoiceRefusal(409, 'line_off');
@@ -149,6 +152,7 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
       limits: { max_call_seconds: call.max_call_seconds, silence_seconds: SILENCE_SECONDS },
       knowledge_pack: pack, knowledge_cut: cut, actions, capture_goals: goals,
       today: localParts(new Date(), await workspaceTimezone(tx, ref.accountId)).date,
+      words: storedWords(stored?.words),
     };
     return { setup, remembered: known ? call.id : null };
   });

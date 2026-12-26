@@ -22,6 +22,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import {
   getVoiceProfile, getVoiceSettings, listVoiceLines, saveVoiceProfile, saveVoiceSettings, updateVoiceLine, type SettingsMember, type VoiceProfile, type VoiceSettingsInput,
 } from './settings';
+import { getVoiceWords, saveVoiceWords } from './words';
 
 const q = async <T = Record<string, unknown>>(sql: string, args: unknown[] = []) => (await fixtureOwnerPool().query(sql, args)).rows as T[];
 const as = (t: TenantFixture, role: FixtureRole = 'admin'): SettingsMember => ({ accountId: t.accountId, userId: t.users[role].userId, role });
@@ -63,6 +64,64 @@ describe.skipIf(!fixtureDatabaseUrls())('voice settings on PostgreSQL', { timeou
     if (a) await cleanupTenants([a.accountId, b.accountId]);
     await closeFixture();
     await disconnectDatabases();
+  });
+
+  describe('names to hear and say (ca2-d)', () => {
+    const words = [{ word: 'Asha Traders', say: { 'hi-IN': 'आशा ट्रेडर्स', 'te-IN': 'ఆశా ట్రేడర్స్' } }, { word: 'Mira', say: {} }];
+    const settingsRows = async (t: TenantFixture) => (await q<{ n: number }>('SELECT count(*)::int AS n FROM voice_settings WHERE account_id=$1', [t.accountId]))[0].n;
+
+    it('are read back as saved, never those of another workspace, and the audit row holds only their number', async () => {
+      for (const t of [a, b]) await saveVoiceSettings(as(t), input({ enabled: false }));
+      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      expect(await saveVoiceWords(as(a), words)).toEqual({ words });
+      expect(await getVoiceWords(as(a))).toEqual({ words });
+      expect(await getVoiceWords(as(b))).toEqual({ words: [] });
+      expect(await audits(a, 'voice.words.updated')).toEqual([{ user_id: a.users.admin.userId, resource_id: null, metadata: { entries: 2 } }]);
+      expect(await audits(b, 'voice.words.updated')).toEqual([]);
+      // The other settings stay, and saving those keeps the names.
+      await saveVoiceSettings(as(a), input({ enabled: false, retention_days: 30 }));
+      expect(await getVoiceWords(as(a))).toEqual({ words });
+      expect((await getVoiceSettings(as(a))).settings).not.toHaveProperty('words');
+      await saveVoiceWords(as(a), []);
+      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+    });
+
+    it('need settings first and make no row, need the plan, and a refusal writes no audit row', async () => {
+      expect(await saveVoiceWords(as(a), words)).toBeNull();
+      expect(await settingsRows(a)).toBe(0);
+      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      await saveVoiceSettings(as(a), input({ enabled: false }));
+      await plan(a, false);
+      await expect(saveVoiceWords(as(a), words)).rejects.toBeInstanceOf(PlanLimitError);
+      expect(await getVoiceWords(as(a))).toEqual({ words: [] });
+      expect(await audits(a, 'voice.words.updated')).toEqual([]);
+    });
+
+    it('are not written by an agent or a viewer, nor in another workspace, also straight at the database', async () => {
+      for (const t of [a, b]) await saveVoiceSettings(as(t), input({ enabled: false }));
+      for (const role of ['agent', 'viewer'] as const) expect(await saveVoiceWords(as(a, role), words)).toBeNull();
+      const taken = await withTenant(as(a), (tx) => tx.$executeRaw`UPDATE voice_settings SET words = '[{"word":"x","say":{}}]' WHERE account_id = ${b.accountId}::uuid`);
+      expect(taken).toBe(0);
+      for (const t of [a, b]) expect(await getVoiceWords(as(t))).toEqual({ words: [] });
+    });
+
+    it('stay a list of at most 32 KB, and a broken entry is left out alone', async () => {
+      await saveVoiceSettings(as(a), input({ enabled: false }));
+      const store = (value: string) => q('UPDATE voice_settings SET words = $2::jsonb WHERE account_id = $1', [a.accountId, value]);
+      for (const value of ['{}', 'null', '"x"', JSON.stringify(['x'.repeat(33_000)])]) await expect(store(value), value.slice(0, 9)).rejects.toMatchObject({ code: '23514' });
+      await store(JSON.stringify([5, { word: 'AI', say: {} }, words[0]]));
+      expect(await getVoiceWords(as(a))).toEqual({ words: [words[0]] });
+    });
+
+    it('go with the workspace', async () => {
+      const { a: gone, b: other } = await createTenantPair({ label: 'voicewords' });
+      await plan(gone, true);
+      await saveVoiceSettings(as(gone), input({ enabled: false }));
+      await saveVoiceWords(as(gone), words);
+      expect(await settingsRows(gone)).toBe(1);
+      await cleanupTenants([gone.accountId, other.accountId]);
+      expect(await settingsRows(gone)).toBe(0);
+    });
   });
 
   describe('workspace settings', () => {
