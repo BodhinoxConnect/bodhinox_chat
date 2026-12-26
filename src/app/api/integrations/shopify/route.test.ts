@@ -21,7 +21,7 @@ const row = (over: Record<string, unknown> = {}) => ({ shop_domain: 'demo.myshop
   marketing_opt_in_only: true, reconnect_required_at: null, ...over });
 beforeEach(() => {
   vi.resetAllMocks();
-  h.revoke.mockResolvedValue(true);
+  h.revoke.mockResolvedValue('ok');
   h.store = row();
 });
 
@@ -32,7 +32,9 @@ describe('DELETE /api/integrations/shopify', () => {
     expect(res.status).toBe(200);
     expect(h.revoke).toHaveBeenCalledWith({ shop: 'demo.myshopify.com', accessToken: 'test-access' });
     expect(h.stop).toHaveBeenCalledTimes(1);
-    expect(await res.text()).not.toContain('test-access');
+    const text = await res.text();
+    expect(text).not.toContain('test-access');
+    expect(JSON.parse(text).app_left).toBe(false);
   });
 
   it('still disconnects a store whose access was refused for good', async () => {
@@ -40,6 +42,23 @@ describe('DELETE /api/integrations/shopify', () => {
     h.store = row({ reconnect_required_at: new Date(1) });
     expect((await DELETE()).status).toBe(200);
     expect([h.revoke.mock.calls.length, h.stop.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('finishes here after a clear refusal by Shopify and says that the app may be left there', async () => {
+    h.token.mockRejectedValueOnce(new ShopifyTokenUnavailableError(true));
+    let res = await DELETE();
+    expect([res.status, (await res.json()).app_left, h.revoke.mock.calls.length, h.stop.mock.calls.length]).toEqual([200, true, 0, 1]);
+    h.token.mockResolvedValue({ shop: 'demo.myshopify.com', accessToken: 'test-access' });
+    for (const answer of ['closed', 'gone']) {
+      h.revoke.mockResolvedValueOnce(answer);
+      res = await DELETE();
+      expect([res.status, (await res.json()).app_left]).toEqual([200, true]);
+    }
+    // No clear answer, which includes a refusal of our own address: still connected.
+    h.stop.mockClear();
+    h.revoke.mockResolvedValueOnce('unclear');
+    expect((await DELETE()).status).toBe(502);
+    expect(h.stop).not.toHaveBeenCalled();
   });
 
   it('keeps the store connected when its access could not be renewed just now, and answers 404 without a store', async () => {

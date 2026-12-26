@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { requireIntegrationRoom } from '@/lib/billing/limits';
 import { stopSourceFollowupsTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -109,9 +110,12 @@ export async function setMarketingOptInOnly(tx: TenantTransaction, accountId: st
   return getShopifyStore(tx, accountId);
 }
 
-/** A usable token could not be had just now (Shopify gave no clear answer, or this service has no Shopify key). Nothing is lost: try later. */
+/**
+ * A usable token could not be had just now. Nothing is lost: try later. `refused`: Shopify clearly said no (the shop is closed, this service
+ * has a wrong key) without saying that the access is gone for good. Otherwise there was no clear answer, or no Shopify key here.
+ */
 export class ShopifyTokenUnavailableError extends Error {
-  constructor() {
+  constructor(public readonly refused = false) {
     super('Shopify access could not be renewed; try again');
     this.name = 'ShopifyTokenUnavailableError';
   }
@@ -137,6 +141,17 @@ const readToken = async (tx: TenantTransaction, accountId: string): Promise<Toke
   FROM shopify_stores WHERE account_id=${accountId}::uuid AND uninstalled_at IS NULL`)[0];
 const open = (row: TokenRow): ShopAccess => ({ shop: row.shop_domain, accessToken: decrypt(row.access_token_enc!) });
 
+/**
+ * Everybody who asks Shopify for a new token of `shop` (a renewal, an exchange, a new connection) holds this until the answer is saved:
+ * Shopify keeps one pair per app and shop, so two at once leave one side with a dead token. Named after the shop, not the row or the
+ * workspace. It ends with the transaction `tx` and blocks nobody else: webhooks and Disconnect work on the row while Shopify is slow.
+ * Waits at most 10 seconds, then the statement fails (55P03).
+ */
+export async function lockShopTokens(tx: TenantTransaction, shop: string): Promise<void> {
+  await tx.$executeRaw`SET LOCAL lock_timeout = '10s'`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`shopify-token:${shop}`}, 0))`;
+}
+
 /** What the stored token needs before it can be used. An exchange that was started is finished whoever asks and whatever the switch says. */
 function tokenStep(row: TokenRow, startExchange = false): 'use' | 'refresh' | 'exchange' {
   if (row.access_token_expires_at) return row.access_token_expires_at.getTime() > Date.now() + RENEW_MARGIN_MS ? 'use' : 'refresh';
@@ -159,7 +174,7 @@ export async function loadShopifyToken(
   if (!row?.access_token_enc || row.reconnect_required_at) return null;
   const step = tokenStep(row, Boolean(deps.exchange && shopifyExpiringTokensEnabled() && shopifyConfig()));
   if (step === 'use') return open(row);
-  let outcome: ShopAccess | null | 'unavailable';
+  let outcome: Outcome;
   try {
     // Saved before the request: if we stop in between, the next caller knows that the lasting token may be dead and asks again.
     if (step === 'exchange') await worker(async (tx) => {
@@ -168,61 +183,81 @@ export async function loadShopifyToken(
         AND uninstalled_at IS NULL AND access_token_expires_at IS NULL AND token_exchange_started_at IS NULL`;
     });
     outcome = await worker(async (tx) => {
-      await tx.$executeRaw`SET LOCAL lock_timeout = '10s'`;
-      await tx.$executeRaw`SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid FOR UPDATE`;
-      return renewLocked(tx, accountId, await readToken(tx, accountId), deps.fetchImpl);
+      await lockShopTokens(tx, row.shop_domain);
+      const now = await readToken(tx, accountId);
+      // Another shop was connected while we waited: its token is not ours to renew under this lock.
+      return now && now.id !== row.id ? storedToken(tx, accountId) : renewLocked(tx, accountId, now, deps.fetchImpl);
     });
   } catch (error) {
-    // Another process holds the row for longer than we wait.
+    // Another process holds the lock for longer than we wait.
     if (/55P03|lock timeout/i.test(error instanceof Error ? error.message : '')) throw new ShopifyTokenUnavailableError();
     throw error;
   }
-  if (outcome === 'unavailable') throw new ShopifyTokenUnavailableError();
+  if (outcome === 'unavailable' || outcome === 'refused') throw new ShopifyTokenUnavailableError(outcome === 'refused');
   return outcome;
 }
 
+type Outcome = ShopAccess | null | 'unavailable' | 'refused';
+
 /**
- * Renews or exchanges the token of the row this transaction has locked. Shopify is asked while the row stays locked, the one place where
- * that is right: two renewals at once leave one side with a dead token, and the answer must be saved before anybody else reads the row. At
- * most two requests of 8 seconds each. Shopify gives a working pair again when a request is repeated (a renewal token works until its
- * successor is used, an exchange for seven days), so a crash before the commit loses nothing.
+ * The token as it is stored now, or `otherwise` when it cannot be used any more. Read again on purpose: a disconnect or a new connection may
+ * have come while Shopify was asked, and that one counts.
  */
-async function renewLocked(tx: TenantTransaction, accountId: string, row: TokenRow | undefined, fetchImpl?: typeof fetch): Promise<ShopAccess | null | 'unavailable'> {
+async function storedToken(tx: TenantTransaction, accountId: string, otherwise: 'unavailable' | 'refused' = 'unavailable'): Promise<Outcome> {
+  const row = await readToken(tx, accountId);
+  if (!row?.access_token_enc || row.reconnect_required_at) return null;
+  const usable = row.access_token_expires_at ? row.access_token_expires_at.getTime() > Date.now() + 60_000 : !row.token_exchange_started_at;
+  return usable ? open(row) : otherwise;
+}
+
+/**
+ * Renews or exchanges the token of `row`. The transaction holds lockShopTokens, but the row itself stays free, so everything saved here is
+ * saved only while the store still has the token that was read. At most two requests of 8 seconds each. Shopify gives a working pair again
+ * when a request is repeated (a renewal token works until its successor is used, an exchange for seven days), so a crash before the commit
+ * loses nothing.
+ */
+async function renewLocked(tx: TenantTransaction, accountId: string, row: TokenRow | undefined, fetchImpl?: typeof fetch): Promise<Outcome> {
   if (!row?.access_token_enc || row.reconnect_required_at) return null;
   const step = tokenStep(row);
   if (step === 'use') return open(row);
-  const stillValid = () => (row.access_token_expires_at && row.access_token_expires_at.getTime() > Date.now() + 60_000 ? open(row) : 'unavailable');
   const config = shopifyConfig();
   if (!config) {
     console.error('[shopify] access not renewed: SHOPIFY_API_KEY or SHOPIFY_API_SECRET is missing');
-    return stillValid();
+    return storedToken(tx, accountId);
   }
   const sealed = step === 'refresh' ? row.refresh_token_enc : row.access_token_enc;
   if (!sealed) return requireReconnect(tx, accountId, row);
   const answer = await requestExpiringToken({ config, shop: row.shop_domain, kind: step, token: decrypt(sealed), fetchImpl });
   if (answer.kind === 'ok') {
-    await tx.$executeRaw`
+    const saved = await tx.$executeRaw`
       UPDATE shopify_stores SET access_token_enc=${encrypt(answer.accessToken)}, refresh_token_enc=${encrypt(answer.renewal.refreshToken)},
         access_token_expires_at=${answer.renewal.accessExpiresAt}, refresh_token_expires_at=${answer.renewal.refreshExpiresAt}
-      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`;
-    return { shop: row.shop_domain, accessToken: answer.accessToken };
+      WHERE ${sameToken(accountId, row)}`;
+    return saved ? { shop: row.shop_domain, accessToken: answer.accessToken } : storedToken(tx, accountId);
   }
-  if (answer.kind === 'unclear') return stillValid();
+  if (answer.kind === 'unclear') return storedToken(tx, accountId);
   console.error(`[shopify] access renewal refused: ${step} ${answer.code}`);
+  const refused = answer.code === 'http_403' ? 'unavailable' : 'refused';
   // Only invalid_grant is final. Any other refusal (a wrong key on this service, for example) says nothing about the store.
-  if (step === 'refresh') return answer.code === 'invalid_grant' ? requireReconnect(tx, accountId, row) : stillValid();
+  if (step === 'refresh') return answer.code === 'invalid_grant' ? requireReconnect(tx, accountId, row) : storedToken(tx, accountId, refused);
   // The exchange was refused. The lasting token is lost only if the shop refuses it too.
   const accepted = await tokenAccepted({ ...open(row), fetchImpl });
-  if (accepted) {
-    await tx.$executeRaw`UPDATE shopify_stores SET token_exchange_started_at=NULL WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`;
-    return open(row);
+  if (accepted === 'ok') {
+    await tx.$executeRaw`UPDATE shopify_stores SET token_exchange_started_at=NULL WHERE ${sameToken(accountId, row)}`;
+    return storedToken(tx, accountId);
   }
-  return accepted === false && answer.code === 'invalid_subject_token' ? requireReconnect(tx, accountId, row) : 'unavailable';
+  if (accepted === 'gone' && answer.code === 'invalid_subject_token') return requireReconnect(tx, accountId, row);
+  return storedToken(tx, accountId, accepted === 'unclear' ? 'unavailable' : refused);
 }
 
+/** The store is still connected with the very token that was read (its stored form is different after every write). */
+const sameToken = (accountId: string, row: TokenRow) =>
+  Prisma.sql`account_id=${accountId}::uuid AND id=${row.id}::uuid AND uninstalled_at IS NULL AND access_token_enc=${row.access_token_enc}`;
+
 /** The access is gone for good: the card asks to connect again and each admin is told once per install. */
-async function requireReconnect(tx: TenantTransaction, accountId: string, row: TokenRow): Promise<null> {
-  await tx.$executeRaw`UPDATE shopify_stores SET reconnect_required_at=now() WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid`;
+async function requireReconnect(tx: TenantTransaction, accountId: string, row: TokenRow): Promise<Outcome> {
+  const marked = await tx.$executeRaw`UPDATE shopify_stores SET reconnect_required_at=now() WHERE ${sameToken(accountId, row)}`;
+  if (!marked) return storedToken(tx, accountId);
   const t = getT('Settings.shopify');
   await createNotification(tx, {
     accountId, userIds: await workspaceAdmins(tx, accountId), event: 'automation_notice', title: t('reconnectAlertTitle'), body: t('reconnectHelp'),

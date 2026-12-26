@@ -16,11 +16,17 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { getShopifyStore, loadShopifyToken, saveShopifyStore, ShopifyTokenUnavailableError, stopShopifyStore } from './store';
+import { shopifyConfig } from './config';
+import { connectShopifyStore } from './connect';
+import { getShopifyStore, loadShopifyToken, saveShopifyStore, ShopifyStoreError, ShopifyTokenUnavailableError, stopShopifyStore } from './store';
 import { resetShopifyTokenUpkeepForTests, scheduleShopifyTokenUpkeep } from './token-upkeep';
+import { processShopifyWebhook } from './webhooks';
 
+const other = randomUUID(), otherId = randomUUID();
 const account = randomUUID(), adminId = randomUUID(), agentId = randomUUID();
 const asAdmin: TenantContext = { accountId: account, userId: adminId, role: 'owner' };
+const asOther: TenantContext = { accountId: other, userId: otherId, role: 'owner' };
+const seed = String(Date.now()).slice(-8);
 const shop = `tok-${String(Date.now()).slice(-8)}.myshopify.com`;
 const HOUR = 3_600_000;
 let owner: pg.Client;
@@ -41,6 +47,9 @@ class FakeShopify {
   /** A fixed answer to token requests, given without doing anything. */
   answer: (() => Response) | null = null;
   gate: Promise<void> | null = null;
+  /** A fixed answer to the read that tests a token. */
+  probe: (() => Response) | null = null;
+  revoked = 0;
 
   private json(): Response {
     return Response.json({ access_token: this.pair!.access, refresh_token: this.pair!.refresh, expires_in: 3600, refresh_token_expires_in: 7_776_000, scope: 'read_orders' });
@@ -51,18 +60,24 @@ class FakeShopify {
     return this.json();
   }
   readonly fetch = (async (url: string, init: RequestInit) => {
+    if (init.method === 'DELETE') { this.revoked++; this.lasting = this.pair = this.previous = null; return Response.json({}); }
     if (url.endsWith('/graphql.json')) {
       this.requests.push('probe');
+      if (this.probe) return this.probe();
       const token = (init.headers as Record<string, string>)['x-shopify-access-token'];
       return token === this.lasting || token === this.pair?.access ? Response.json({ data: { shop: { id: 'gid' } } }) : new Response('{}', { status: 401 });
     }
     const body = new URLSearchParams(String(init.body));
     const refresh = body.get('grant_type') === 'refresh_token';
-    this.requests.push(refresh ? 'refresh' : 'exchange');
+    this.requests.push(body.has('code') ? 'code' : refresh ? 'refresh' : 'exchange');
     if (this.gate) await this.gate;
     if (this.answer) return this.answer();
     let response: Response;
-    if (refresh) {
+    if (body.has('code')) {
+      response = this.next();
+      // A new connection retires every other renewal token at once.
+      this.previous = null;
+    } else if (refresh) {
       const used = body.get('refresh_token');
       if (used === this.pair?.refresh) response = this.next();
       else if (used && used === this.previous) response = this.json();
@@ -82,6 +97,20 @@ let shopify: FakeShopify;
 const load = () => loadShopifyToken(account, { fetchImpl: shopify.fetch });
 /** What the daily job does. */
 const exchange = () => loadShopifyToken(account, { exchange: true, fetchImpl: shopify.fetch });
+const connect = (ctx: TenantContext = asAdmin, to = shop) =>
+  connectShopifyStore(ctx, { config: { ...shopifyConfig()!, scopes: ['read_orders'] }, shop: to, code: 'test-code', fetchImpl: shopify.fetch });
+/** Shopify's next token answers wait until the returned function is called. */
+function holdShopify(): () => void {
+  let release = () => {};
+  shopify.gate = new Promise((resolve) => { release = resolve; });
+  return () => { shopify.gate = null; release(); };
+}
+/** Fails fast instead of waiting for a lock that a hanging request holds. */
+const soon = <T>(work: Promise<T>): Promise<T> =>
+  Promise.race([work, new Promise<never>((_, reject) => { setTimeout(() => reject(new Error('still waiting for Shopify')), 5_000); })]);
+/** `n` transactions wait for the shop's token lock. */
+const waiting = (n: number) => vi.waitFor(async () => expect((await owner.query(
+  "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND wait_event='advisory' AND query LIKE '%pg_advisory_xact_lock%'")).rows[0].n).toBe(n), { timeout: 8_000 });
 const token = (accessToken: string) => ({ shop, accessToken });
 /** A store with an expiring pair whose access token ends in `minutes`. */
 async function expiringStore(minutes: number) {
@@ -97,9 +126,9 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
   beforeAll(async () => {
     owner = new pg.Client({ connectionString: db!.owner });
     await owner.connect();
-    await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Tok', 'test-only-hash' FROM unnest($1::uuid[]) x", [[adminId, agentId]]);
-    await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Tok',$2)", [account, adminId]);
-    await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'agent')", [account, adminId, agentId]);
+    await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Tok', 'test-only-hash' FROM unnest($1::uuid[]) x", [[adminId, agentId, otherId]]);
+    await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Tok',$2),($3,'Tok 2',$4)", [account, adminId, other, otherId]);
+    await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'agent'),($4,$5,'owner')", [account, adminId, agentId, other, otherId]);
   });
   beforeEach(async () => {
     vi.stubEnv('SHOPIFY_API_KEY', 'fixture-key');
@@ -109,7 +138,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
     logged.length = 0;
     shopify = new FakeShopify();
     resetShopifyTokenUpkeepForTests();
-    await owner.query('DELETE FROM shopify_stores WHERE account_id=$1', [account]);
+    await owner.query('DELETE FROM shopify_stores WHERE account_id=ANY($1::uuid[])', [[account, other]]);
     await owner.query('DELETE FROM notifications WHERE account_id=$1', [account]);
     await owner.query('DELETE FROM jobs WHERE tenant_id=$1', [account]);
   });
@@ -122,8 +151,9 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
   afterAll(async () => {
     if (owner) {
       await owner.query('DELETE FROM jobs WHERE tenant_id=$1', [account]);
-      await owner.query('DELETE FROM accounts WHERE id=$1', [account]);
-      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminId, agentId]]);
+      await owner.query('DELETE FROM webhook_receipts WHERE dedupe_key LIKE $1', [`shopify:tok-${seed}-%`]);
+      await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[account, other]]);
+      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminId, agentId, otherId]]);
       await owner.end();
     }
     await disconnectDatabases();
@@ -171,13 +201,11 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
 
   it('two callers at once make one renewal and get the same token', async () => {
     await expiringStore(1);
-    let release = () => {};
-    shopify.gate = new Promise((resolve) => { release = resolve; });
+    const release = holdShopify();
     const both = [load(), load()];
     await vi.waitFor(() => expect(shopify.requests).toEqual(['refresh']));
-    // The second one waits for the row, not for Shopify.
-    await vi.waitFor(async () => expect((await owner.query(
-      "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%shopify_stores%FOR UPDATE%'")).rows[0].n).toBe(1), { timeout: 8_000 });
+    // The second one waits for the first, not for Shopify.
+    await waiting(1);
     release();
     expect(await Promise.all(both)).toEqual([token('access-1'), token('access-1')]);
     expect(shopify.requests).toEqual(['refresh']);
@@ -246,6 +274,155 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
     expect(await exchange()).toBeNull();
     expect((await row()).reconnect_required_at).toBeInstanceOf(Date);
     expect(await alerts()).toHaveLength(1);
+  });
+
+  it('webhooks go on while a renewal hangs', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    await expiringStore(1);
+    const release = holdShopify();
+    const renewal = load();
+    await vi.waitFor(() => expect(shopify.requests).toEqual(['refresh']));
+    try {
+      const deliver = (topic: string, body: Record<string, unknown>) => soon(processShopifyWebhook({ topic, shop, webhookId: `tok-${seed}-${topic.replace('/', '-')}`, body }));
+      expect(await deliver('orders/paid', { id: 1, name: '#1', currency: 'INR', total_price: '5.00' })).toBe('recorded');
+      expect(await deliver('checkouts/create', { token: 'ck1', phone: `+9193${seed}1` })).toBe('recorded');
+      expect(await deliver('refunds/create', { id: 5, order_id: 1 })).toBe('queued');
+    } finally { release(); }
+    expect(await renewal).toEqual(token('access-1'));
+  });
+
+  it('a disconnect during a renewal wins, whatever Shopify answers after it', async () => {
+    const answers: [string, (() => Response) | null][] = [['a new pair', null], ['a refusal', () => Response.json({ error: 'invalid_grant' }, { status: 401 })],
+      ['trouble', () => new Response('', { status: 503 })]];
+    for (const [name, answer] of answers) {
+      shopify = new FakeShopify();
+      shopify.answer = answer;
+      await expiringStore(4);
+      const release = holdShopify();
+      const renewal = load();
+      await vi.waitFor(() => expect(shopify.requests, name).toEqual(['refresh']));
+      try {
+        expect(await soon(processShopifyWebhook({ topic: 'app/uninstalled', shop, webhookId: `tok-${seed}-${name.replaceAll(' ', '-')}`, body: {} })), name).toBe('uninstalled');
+      } finally { release(); }
+      expect(await renewal, name).toBeNull();
+      expect(await row(), name).toMatchObject({ access_token_enc: null, refresh_token_enc: null, access_token_expires_at: null, reconnect_required_at: null });
+    }
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('connecting the same shop again waits for a renewal or exchange, and its pair is the one that stays', async () => {
+    for (const [start, ask, request] of [[() => expiringStore(1), load, 'refresh'], [lastingStore, exchange, 'exchange']] as const) {
+      shopify = new FakeShopify();
+      await start();
+      const release = holdShopify();
+      const renewal = ask();
+      await vi.waitFor(() => expect(shopify.requests).toEqual([request]));
+      const again = connect();
+      try { await waiting(1); } finally { release(); }
+      expect(await Promise.all([renewal, again])).toEqual([token('access-1'), 'access-2']);
+      expect(shopify.requests).toEqual([request, 'code']);
+      expect(decrypt((await row()).refresh_token_enc!)).toBe(shopify.pair!.refresh);
+      expect(await load()).toEqual(token('access-2'));
+    }
+  });
+
+  it('a renewal or exchange waits for a connection of the same shop, then uses its token', async () => {
+    for (const [start, ask] of [[() => expiringStore(1), load], [lastingStore, exchange]] as const) {
+      shopify = new FakeShopify();
+      await start();
+      const release = holdShopify();
+      const again = connect();
+      await vi.waitFor(() => expect(shopify.requests).toEqual(['code']));
+      const renewal = ask();
+      try { await waiting(1); } finally { release(); }
+      expect(await Promise.all([again, renewal])).toEqual(['access-1', token('access-1')]);
+      expect(shopify.requests).toEqual(['code']);
+      expect(decrypt((await row()).refresh_token_enc!)).toBe(shopify.pair!.refresh);
+    }
+  });
+
+  it('never writes an older answer over a token saved meanwhile without the lock (the release before this one)', async () => {
+    for (const answer of [null, () => Response.json({ error: 'invalid_grant' }, { status: 401 })]) {
+      shopify = new FakeShopify();
+      await expiringStore(1);
+      shopify.answer = answer;
+      const release = holdShopify();
+      const renewal = load();
+      await vi.waitFor(() => expect(shopify.requests).toEqual(['refresh']));
+      try {
+        await soon(withTenant(asAdmin, (tx) => saveShopifyStore(tx, account, { shop, accessToken: 'lasting-2', scopes: ['read_orders'] })));
+      } finally { release(); }
+      expect(await renewal).toEqual(token('lasting-2'));
+      expect(await row()).toMatchObject({ refresh_token_enc: null, access_token_expires_at: null, reconnect_required_at: null });
+    }
+    expect(await alerts()).toEqual([]);
+  });
+
+  it('gives up after ten seconds of waiting for another process, without asking Shopify', async () => {
+    await expiringStore(1);
+    await owner.query('BEGIN');
+    try {
+      await owner.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`shopify-token:${shop}`]);
+      const [renewal, connection] = await Promise.allSettled([load(), connect()]);
+      expect(renewal).toMatchObject({ status: 'rejected', reason: { name: 'ShopifyTokenUnavailableError', refused: false } });
+      expect(connection.status).toBe('rejected');
+    } finally { await owner.query('ROLLBACK'); }
+    expect(shopify.requests).toEqual([]);
+  });
+
+  it('tells a clear refusal from no answer, and connecting another shop finishes after either', async () => {
+    const cases: [() => Response, boolean][] = [[() => Response.json({ error: 'invalid_client' }, { status: 401 }), true], [() => new Response('', { status: 402 }), true],
+      [() => new Response('', { status: 503 }), false], [() => new Response('', { status: 403 }), false]];
+    for (const [answer, refused] of cases) {
+      await expiringStore(-10);
+      shopify.answer = answer;
+      await expect(load()).rejects.toMatchObject({ name: 'ShopifyTokenUnavailableError', refused });
+      expect((await row()).access_token_enc).not.toBeNull();
+    }
+    shopify.answer = null;
+    expect(await connect(asAdmin, `tok2-${seed}.myshopify.com`)).toBe('access-1');
+    expect(await withTenant(asAdmin, (tx) => getShopifyStore(tx, account))).toMatchObject({ shop_domain: `tok2-${seed}.myshopify.com`, uninstalled_at: null });
+    expect((await owner.query('SELECT uninstalled_at, access_token_enc FROM shopify_stores WHERE account_id=$1 AND shop_domain=$2', [account, shop])).rows)
+      .toEqual([{ uninstalled_at: expect.any(Date), access_token_enc: null }]);
+  });
+
+  it('keeps the token when Shopify refuses our address, and goes on once the address is allowed', async () => {
+    await lastingStore();
+    shopify.answer = () => Response.json({ error: 'invalid_subject_token' }, { status: 400 });
+    shopify.probe = () => Response.json({ errors: 'This request is not allowed.' }, { status: 403 });
+    await expect(exchange()).rejects.toMatchObject({ refused: false });
+    expect(await row()).toMatchObject({ access_token_enc: expect.any(String), reconnect_required_at: null });
+    expect(await alerts()).toEqual([]);
+    shopify.answer = shopify.probe = null;
+    expect(await load()).toEqual(token('access-1'));
+  });
+
+  it('keeps the existing connection when a second workspace is refused, also when both connect at once', async () => {
+    await expiringStore(60);
+    await expect(connect(asOther)).rejects.toMatchObject({ reason: 'connected_elsewhere' });
+    expect([shopify.requests, shopify.revoked]).toEqual([[], 0]);
+    expect(await load()).toEqual(token('access-0'));
+
+    await owner.query('DELETE FROM shopify_stores WHERE account_id=$1', [account]);
+    const release = holdShopify();
+    const first = connect();
+    await vi.waitFor(() => expect(shopify.requests).toEqual(['code']));
+    const second = connect(asOther).catch((error: unknown) => error);
+    try { await waiting(1); } finally { release(); }
+    expect(await first).toBe('access-1');
+    expect(await second).toBeInstanceOf(ShopifyStoreError);
+    expect([shopify.requests, shopify.revoked]).toEqual([['code'], 0]);
+    expect(await load()).toEqual(token('access-1'));
+  });
+
+  it('a shop connected again with fewer permissions keeps working, a new one is uninstalled again', async () => {
+    const strict = () => connectShopifyStore(asAdmin, { config: { ...shopifyConfig()!, scopes: ['read_orders', 'read_products'] }, shop, code: 'test-code', fetchImpl: shopify.fetch });
+    await expiringStore(1);
+    expect(await strict()).toBeNull();
+    expect([shopify.revoked, await load()]).toEqual([0, token('access-1')]);
+    await owner.query('DELETE FROM shopify_stores WHERE account_id=$1', [account]);
+    expect(await strict()).toBeNull();
+    expect([shopify.revoked, await row()]).toEqual([1, undefined]);
   });
 
   it('members cannot read the renewal token, and disconnecting or an older release writing the token removes it', async () => {

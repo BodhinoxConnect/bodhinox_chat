@@ -205,7 +205,7 @@ export async function exchangeCode(
 }
 
 const OFFLINE_TOKEN = 'urn:shopify:params:oauth:token-type:offline-access-token';
-/** The caller waits for the answer while it holds the store's row, so this stays short. */
+/** The caller waits for the answer while it holds the shop's token lock and a database connection, so this stays short. */
 const RENEWAL_TIMEOUT_MS = 8_000;
 
 export type RenewalAnswer =
@@ -235,12 +235,14 @@ export async function requestExpiringToken(
       redirect: 'error',
       signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
     });
-    if (response.status === 429 || response.status >= 500) return { kind: 'unclear' };
+    if (response.status === 408 || response.status === 429 || response.status >= 500) return { kind: 'unclear' };
     const body = (await response.json().catch(() => null)) as Record<string, unknown> | null;
     if (response.ok) {
       const answer = readGrant(body);
       return answer?.renewal ? { kind: 'ok', accessToken: answer.accessToken, renewal: answer.renewal } : { kind: 'unclear' };
     }
+    // A 403 may be about the caller's address, so it never passes for a refusal of the token.
+    if (response.status === 403) return { kind: 'refused', code: 'http_403' };
     return { kind: 'refused', code: typeof body?.error === 'string' && /^[a-z_]{1,40}$/.test(body.error) ? body.error : `http_${response.status}` };
   } catch {
     return { kind: 'unclear' };

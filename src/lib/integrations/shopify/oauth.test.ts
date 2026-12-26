@@ -175,7 +175,8 @@ describe('tokens that expire', () => {
     const ask = (response: () => Response | Promise<Response>) => requestExpiringToken({ config, shop, kind: 'refresh', token: 't', fetchImpl: as(answers(response)) });
     expect(await ask(() => Response.json({ error: 'invalid_grant' }, { status: 401 }))).toEqual({ kind: 'refused', code: 'invalid_grant' });
     expect(await ask(() => Response.json({ error: 'Token shpat_x is bad' }, { status: 400 }))).toEqual({ kind: 'refused', code: 'http_400' });
-    for (const unclear of [() => new Response('', { status: 503 }), () => new Response('', { status: 429 }), () => new Response('not json'),
+    expect(await ask(() => Response.json({ error: 'invalid_grant' }, { status: 403 }))).toEqual({ kind: 'refused', code: 'http_403' });
+    for (const unclear of [() => new Response('', { status: 503 }), () => new Response('', { status: 408 }), () => new Response('', { status: 429 }), () => new Response('not json'),
       () => Response.json({ access_token: 'only' }), () => Promise.reject(new TypeError('offline'))]) expect(await ask(unclear)).toEqual({ kind: 'unclear' });
   });
 });

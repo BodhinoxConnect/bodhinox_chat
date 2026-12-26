@@ -37,13 +37,13 @@ describe('[CAP-01] Shopify OAuth and Admin API contract (docs-derived)', () => {
     });
   });
 
-  it('reports topics Shopify refuses, and treats 401 on revoke as already revoked', async () => {
+  it('reports topics Shopify refuses, and tells an uninstall from a refused token on revoke', async () => {
     const refused = fixtureFetch([fx('admin-unauthorized')]);
     expect((await registerWebhooks({ shop: SHOP, accessToken: 'x', address: 'https://app.example.com/h', fetchImpl: asFetch(refused) })).failed).toEqual([...SHOPIFY_EVENT_TOPICS]);
     const revoke = fixtureFetch([fx('admin-revoke')]);
-    expect(await revokeAccess({ shop: SHOP, accessToken: 'x', fetchImpl: asFetch(revoke) })).toBe(true);
+    expect(await revokeAccess({ shop: SHOP, accessToken: 'x', fetchImpl: asFetch(revoke) })).toBe('ok');
     expect(revoke.calls[0]).toMatchObject({ method: 'DELETE', url: `https://${SHOP}/admin/api_permissions/current.json` });
-    expect(await revokeAccess({ shop: SHOP, accessToken: 'x', fetchImpl: asFetch(fixtureFetch([fx('admin-unauthorized')])) })).toBe(true);
+    expect(await revokeAccess({ shop: SHOP, accessToken: 'x', fetchImpl: asFetch(fixtureFetch([fx('admin-unauthorized')])) })).toBe('gone');
   });
 });
 

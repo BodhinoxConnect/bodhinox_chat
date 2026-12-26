@@ -71,30 +71,33 @@ export async function registerWebhooks(input: { shop: string; accessToken: strin
 }
 
 /**
- * Uninstalls the app from the store (revokes the token). A 401/404 means it is
- * already revoked. Returns false when Shopify could not be reached or refused.
+ * What an answer says about our access. `gone`: the shop refuses this token. `closed`: the shop itself is closed, frozen or not there.
+ * `unclear`: no answer, a server error, or a 403 that does not name the token. Shopify also answers 403 to a caller address that is not on
+ * the app's list, and that says nothing about the token.
  */
-export async function revokeAccess(input: { shop: string; accessToken: string; fetchImpl?: Fetch }): Promise<boolean> {
+export type AccessAnswer = 'ok' | 'gone' | 'closed' | 'unclear';
+
+async function accessAnswer(request: Promise<Response>): Promise<AccessAnswer> {
   try {
-    const response = await call(input.shop, input.accessToken, '/admin/api_permissions/current.json', { method: 'DELETE' }, input.fetchImpl);
-    return response.ok || response.status === 401 || response.status === 404;
+    const response = await request;
+    if (response.ok) return 'ok';
+    if (response.status === 401) return 'gone';
+    if (response.status === 403) return /non-expiring access tokens are no longer accepted/i.test(await response.text()) ? 'gone' : 'unclear';
+    return [402, 404, 423].includes(response.status) ? 'closed' : 'unclear';
   } catch {
-    return false;
+    return 'unclear';
   }
 }
 
-/** Whether the shop still accepts this token: a read that needs no permission. Null when Shopify gave no clear answer. */
-export async function tokenAccepted(input: { shop: string; accessToken: string; fetchImpl?: Fetch }): Promise<boolean | null> {
-  try {
-    const response = await call(input.shop, input.accessToken, `/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
-      method: 'POST', body: JSON.stringify({ query: '{ shop { id } }' }), signal: AbortSignal.timeout(8_000),
-    }, input.fetchImpl);
-    if (response.ok) return true;
-    return response.status === 401 || response.status === 403 ? false : null;
-  } catch {
-    return null;
-  }
-}
+/** Uninstalls the app from the store (revokes the token). Only `ok` means that Shopify did it now. */
+export const revokeAccess = (input: { shop: string; accessToken: string; fetchImpl?: Fetch }): Promise<AccessAnswer> =>
+  accessAnswer(call(input.shop, input.accessToken, '/admin/api_permissions/current.json', { method: 'DELETE' }, input.fetchImpl));
+
+/** Whether the shop still accepts this token: a read that needs no permission. */
+export const tokenAccepted = (input: { shop: string; accessToken: string; fetchImpl?: Fetch }): Promise<AccessAnswer> =>
+  accessAnswer(call(input.shop, input.accessToken, `/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+    method: 'POST', body: JSON.stringify({ query: '{ shop { id } }' }), signal: AbortSignal.timeout(8_000),
+  }, input.fetchImpl));
 
 export const SHOPIFY_ORDER_REFUND_QUERY =
   'query OrderRefund($id: ID!) { order(id: $id) { id currencyCode displayFinancialStatus totalRefundedSet { shopMoney { amount currencyCode } } } }';

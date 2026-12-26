@@ -7672,6 +7672,7 @@
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect this store? The Bodhinox app is uninstalled from Shopify and every Shopify message stops.",
       "disconnected": "Store disconnected.",
+      "appLeft": "Shopify did not confirm that the Bodhinox app was removed from the disconnected store. If it is still listed in that store's Shopify admin, remove it there.",
       "domainLabel": "Store address",
       "connect": "Connect store",
       "optInOnly": "Marketing only to subscribed customers",

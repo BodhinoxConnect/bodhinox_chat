@@ -114,12 +114,14 @@ export function ShopifyCard() {
 
   // The OAuth callback lands here with ?shopify=<outcome>.
   const outcome = searchParams.get("shopify");
+  const appLeft = searchParams.get("app_left") === "1";
   useEffect(() => {
     if (!outcome || !OUTCOMES.has(outcome)) return;
     if (outcome === "connected") toast.success(t("outcomes.connected"));
     else if (outcome === "webhooks_failed") toast.warning(t("outcomes.webhooks_failed"));
     else toast.error(t(`outcomes.${outcome}`));
-  }, [outcome, t]);
+    if (appLeft) toast.warning(t("appLeft"));
+  }, [outcome, appLeft, t]);
 
   const connect = async (domain: string) => {
     setBusy(true);
@@ -146,6 +148,7 @@ export function ShopifyCard() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(errorText(json.error));
       toast.success(t("disconnected"));
+      if (json.app_left === true) toast.warning(t("appLeft"));
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.generic"));

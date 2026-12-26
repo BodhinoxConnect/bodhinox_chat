@@ -7672,6 +7672,7 @@
       "disconnect": "Desconectar",
       "disconnectConfirm": "¿Desconectar esta tienda? La app de Bodhinox se desinstala de Shopify y se detienen todos los mensajes de Shopify.",
       "disconnected": "Tienda desconectada.",
+      "appLeft": "Shopify no confirmó que la app Bodhinox se haya eliminado de la tienda desconectada. Si todavía aparece en el panel de Shopify de esa tienda, elimínala allí.",
       "domainLabel": "Dirección de la tienda",
       "connect": "Conectar tienda",
       "optInOnly": "Marketing solo a clientes suscritos",
