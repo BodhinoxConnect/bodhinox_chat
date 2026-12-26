@@ -2908,6 +2908,7 @@
       "integrations": "Intégrations",
       "audit-log": "Journal d’audit",
       "webchat": "Chat du site",
+      "sms": "SMS",
       "assignment": "Attribution des discussions",
       "invoices": "Factures",
       "billing-details": "Informations de facturation",
@@ -3177,6 +3178,11 @@
     "rail": {
       "sections": {
         "inbox": "Boîte de réception"
+      }
+    },
+    "plan": {
+      "features": {
+        "sms": "SMS"
       }
     },
     "unsavedChanges": "Modifications non enregistrées",
@@ -3734,6 +3740,27 @@
       "provider_error": "La note vocale n’a pas pu être transcrite."
     }
   },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Retirer le rôle personnalisé",
+          "buttonNamed": "Retirer le rôle personnalisé de {name}",
+          "title": "Retirer le rôle personnalisé de {name} ?",
+          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
+          "reason": "Motif (au moins 10 caractères)",
+          "cancel": "Annuler",
+          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
+          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
+          "errors": {
+            "invalid": "Indiquez un motif de 10 à 500 caractères.",
+            "not_member": "Cette personne n’est plus dans l’espace de travail.",
+            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
+          }
+        }
+      }
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "Modifications non enregistrées",
@@ -4113,6 +4140,7 @@
       "campaign": "Message de campagne",
       "scheduled_reply": "Réponse planifiée",
       "instagram_comment": "Action sur un commentaire Instagram",
+      "sms": "SMS",
       "other": "Message",
       "crm": "Contact envoyé à votre CRM"
     },
@@ -4145,6 +4173,7 @@
       "whatsapp-numbers": "Numéros de téléphone",
       "instagram": "Instagram",
       "webchat": "Chat du site",
+      "sms": "SMS",
       "members": "Équipe",
       "invite": "Inviter un collègue",
       "inbox": "Horaires de travail",
@@ -5382,6 +5411,302 @@
       "body": "Ouvrez les réponses pour les consulter."
     }
   },
+  "Sms": {
+    "title": "SMS",
+    "description": "Envoyez des SMS depuis votre propre compte Exotel avec vos informations DLT approuvées. Le SMS sert uniquement à envoyer : un nom d’expéditeur DLT ne peut pas recevoir de réponses.",
+    "loadFailed": "Impossible de charger les paramètres SMS.",
+    "switchedOff": "L’envoi de SMS est désactivé pour le moment.",
+    "connection": {
+      "more": "Plus d’options pour Exotel",
+      "title": "Compte Exotel",
+      "connected": "Connecté",
+      "attention": "Action requise",
+      "footer": "Exotel facture chaque SMS à votre compte.",
+      "none": "Non connecté. Connectez votre compte Exotel pour envoyer des SMS.",
+      "keyRefused": "Exotel a refusé la clé enregistrée, aucun SMS n’est donc envoyé. Saisissez une nouvelle clé API et un nouveau jeton.",
+      "account": "Compte {account}",
+      "regions": {
+        "in": "Inde (Mumbai)",
+        "sg": "Singapour"
+      },
+      "lastSent": "dernier SMS {when}",
+      "neverSent": "aucun SMS envoyé pour le moment",
+      "lastRefusal": "Le dernier SMS a été refusé : {reason}",
+      "where": "Dans Exotel, ouvrez API Settings et copiez l’Account SID, la clé API et le jeton API. La clé est d’abord testée, stockée chiffrée et jamais réaffichée.",
+      "sid": "Account SID",
+      "region": "Région",
+      "regionHint": "Indiquée dans API Settings d’Exotel.",
+      "apiKey": "Clé API",
+      "apiToken": "Jeton API",
+      "entity": "ID d’entité DLT",
+      "entityHint": "Le numéro de votre entreprise sur le portail DLT.",
+      "entityError": "L’ID d’entité comporte de 10 à 25 chiffres.",
+      "limit": "SMS par jour, au maximum",
+      "limitHint": "Comptés à partir de minuit, heure de l’Inde.",
+      "limitError": "Saisissez un nombre entier de 1 à {max, number}.",
+      "connect": "Connecter",
+      "saveKey": "Enregistrer la nouvelle clé",
+      "replaceKey": "Remplacer la clé",
+      "cancel": "Annuler",
+      "save": "Enregistrer",
+      "connectedToast": "Exotel connecté",
+      "savedToast": "Enregistré",
+      "disconnect": "Déconnecter",
+      "disconnectTitle": "Déconnecter Exotel ?",
+      "disconnectText": "La clé est supprimée et aucun SMS n’est plus envoyé. Les expéditeurs, les modèles et la liste des SMS récents sont conservés.",
+      "disconnectedToast": "Exotel déconnecté"
+    },
+    "senders": {
+      "title": "Expéditeurs",
+      "footer": "Les noms d’expéditeur (en-têtes) approuvés sur le portail DLT.",
+      "add": "Ajouter un expéditeur",
+      "none": "Aucun expéditeur pour le moment.",
+      "header": "Nom d’expéditeur",
+      "headerHint": "Sans la terminaison ajoutée par l’opérateur : saisissez BODHNX, pas BODHNX-S.",
+      "headerError": "Utilisez 3 à 11 lettres ou chiffres, sans la terminaison.",
+      "use": "Utilisé pour",
+      "useHint": "Tel qu’approuvé sur le portail DLT.",
+      "uses": {
+        "service": "Messages de service",
+        "promotional": "Promotions"
+      },
+      "save": "Ajouter",
+      "cancel": "Annuler",
+      "archive": "Archiver",
+      "restore": "Restaurer",
+      "archived": "Archivé",
+      "moreFor": "Plus d’options pour {sender}",
+      "addedToast": "Expéditeur ajouté",
+      "archivedToast": "Expéditeur archivé",
+      "restoredToast": "L’expéditeur est de retour"
+    },
+    "templates": {
+      "title": "Modèles",
+      "footer": "Les textes approuvés sur le portail DLT.",
+      "readOnly": "Seul un administrateur peut modifier ces modèles.",
+      "add": "Ajouter un modèle",
+      "none": "Aucun modèle pour le moment. Ajoutez le premier texte approuvé sur le portail DLT.",
+      "noneAgent": "Aucun modèle pour le moment. Un administrateur peut en ajouter un.",
+      "senderFirst": "Ajoutez d’abord un expéditeur. Chaque modèle en a besoin.",
+      "tested": "Testé",
+      "notTested": "Non testé",
+      "archived": "Archivé",
+      "code": "Code",
+      "categories": {
+        "promotional": "Promotionnel",
+        "service_implicit": "Service",
+        "transactional": "Transactionnel"
+      },
+      "dltId": "ID DLT {id}",
+      "parts": "{count, plural, one {# partie SMS} other {# parties SMS}}",
+      "unused": "Inutilisé depuis {days} jours. Les opérateurs désactivent un modèle après 90 jours sans utilisation.",
+      "test": "Envoyer un test",
+      "testFor": "Envoyer un test : {name}",
+      "moreFor": "Plus d’options pour {name}",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "archiveTitle": "Archiver « {name} » ?",
+      "archiveText": "Plus rien ne sera envoyé avec ce modèle. Pour le réutiliser, il faut l’ajouter de nouveau.",
+      "archivedToast": "Modèle archivé"
+    },
+    "tags": {
+      "url": "Lien",
+      "numeric": "Nombre",
+      "cbn": "Numéro de téléphone",
+      "email": "Adresse e-mail",
+      "alphanumeric": "Texte",
+      "urlott": "Lien d’application"
+    },
+    "form": {
+      "newTitle": "Ajouter un modèle",
+      "editTitle": "Modifier le modèle",
+      "intro": "Recopiez les informations du portail DLT.",
+      "name": "Nom",
+      "nameHint": "Pour votre équipe uniquement.",
+      "body": "Texte approuvé",
+      "mustEqual": "Le texte doit être identique au texte approuvé sur le portail DLT.",
+      "marksHint": "Laissez les repères de variable tels quels, par exemple {mark}.",
+      "sizePlain": "{length, plural, one {# caractère} other {# caractères}}, {parts, plural, one {# partie SMS} other {# parties SMS}}. Un SMS contient 160 caractères, ou 153 par partie. Les vraies valeurs changent la longueur.",
+      "sizeUnicode": "{length, plural, one {# caractère} other {# caractères}}, {parts, plural, one {# partie SMS} other {# parties SMS}}. Avec des langues indiennes ou des emojis, un SMS contient 70 caractères, ou 67 par partie. Les vraies valeurs changent la longueur.",
+      "testAgain": "Le texte a changé : renvoyez un test après l’enregistrement.",
+      "variables": "Variables",
+      "variablesHint": "Dans l’ordre du texte. Les lettres, chiffres, espaces, - et _ sont autorisés dans un nom.",
+      "variableName": "Nom de la variable {number}",
+      "variableTag": "Balise DLT de la variable {number}",
+      "chooseTag": "Choisissez une balise",
+      "host": "Adresse de lien autorisée",
+      "hostHint": "Les liens de ce SMS ne peuvent mener qu’à ce site web. Saisissez-le sans https://.",
+      "dltId": "ID de modèle DLT",
+      "dltIdHint": "Le numéro du modèle sur le portail DLT.",
+      "category": "Catégorie",
+      "categoryHint": "Une offre dans un message de service le rend promotionnel. Les codes de connexion sont des messages de service.",
+      "sender": "Expéditeur",
+      "chooseSender": "Choisissez un expéditeur",
+      "noServiceSender": "Aucun expéditeur pour les messages de service. Ajoutez-en un d’abord.",
+      "noPromotionalSender": "Aucun expéditeur pour les promotions. Ajoutez-en un d’abord.",
+      "isCode": "Ce texte contient un code de connexion ou de commande",
+      "isCodeHint": "Le texte envoyé n’est alors pas conservé.",
+      "save": "Enregistrer",
+      "saved": "Modèle enregistré",
+      "problems": {
+        "required": "Remplissez ce champ.",
+        "broken_mark": "Un repère de variable dans le texte est incomplet ou porte une balise inconnue. Recopiez le texte depuis le portail DLT.",
+        "too_many": "{max, number} variables au maximum.",
+        "too_long": "{max, number} caractères au maximum.",
+        "variable_name": "Utilisez uniquement des lettres, chiffres, espaces, - et _.",
+        "variable_twice": "Une autre variable porte ce nom.",
+        "dlt_id": "L’ID de modèle comporte de 10 à 25 chiffres.",
+        "host": "Saisissez uniquement le site web, par exemple example.com."
+      }
+    },
+    "test": {
+      "title": "Envoyer un SMS de test",
+      "intro": "Modèle « {name} », expéditeur {sender}.",
+      "to": "Numéro de mobile",
+      "toHint": "Un numéro de mobile indien. Il n’est pas enregistré dans la liste.",
+      "hints": {
+        "url": "Un lien complet vers {host}, avec https://.",
+        "urlott": "Un lien complet vers {host}, avec https://.",
+        "numeric": "Chiffres uniquement, {max, number} au maximum.",
+        "cbn": "Un numéro de téléphone : 3 à 15 chiffres.",
+        "email": "Une adresse e-mail.",
+        "alphanumeric": "{max, number} caractères au maximum, sans lien ni numéro de téléphone."
+      },
+      "preview": "{parts, plural, one {Envoyé en # partie SMS :} other {Envoyé en # parties SMS :}}",
+      "previewWaiting": "Le texte, une fois toutes les variables remplies :",
+      "cost": "Il s’agit d’un vrai SMS. Exotel le facture à votre compte.",
+      "send": "Envoyer le SMS de test",
+      "again": "Envoyer un autre test",
+      "close": "Fermer",
+      "states": {
+        "queued": "En attente d’envoi",
+        "accepted": "Envoyé, pas encore distribué",
+        "delivered": "Distribués",
+        "failed": "Non distribué",
+        "skipped": "Non envoyé",
+        "unclear": "Incertain : il a peut-être été envoyé"
+      },
+      "stateTexts": {
+        "queued": "Cela prend quelques secondes.",
+        "accepted": "En attente de l’accusé de réception de l’opérateur.",
+        "failed": "Aucune raison n’a été donnée.",
+        "skipped": "Aucune raison n’a été donnée."
+      },
+      "unclearText": "Exotel n’a pas donné de réponse claire. Le SMS est peut-être déjà sur le téléphone.",
+      "doNotResend": "Ne renvoyez pas avant d’avoir vérifié.",
+      "openReview": "Ouvrir « À vérifier »",
+      "timeoutTitle": "Pas encore de résultat final",
+      "timeoutAccepted": "Le SMS a été envoyé, mais l’accusé de réception n’est pas arrivé. Regardez le téléphone, puis les SMS récents sur cette page.",
+      "timeoutQueued": "Le SMS attend encore d’être envoyé. Ne l’envoyez pas de nouveau : regardez les SMS récents sur cette page dans quelques minutes.",
+      "lostTitle": "Aucune réponse de Bodhinox",
+      "lostText": "Le test a peut-être été mis en file d’attente. Regardez les SMS récents sur cette page et le téléphone."
+    },
+    "recent": {
+      "title": "SMS récents",
+      "footer": "Les 50 plus récents.",
+      "refresh": "Actualiser",
+      "none": "Aucun SMS pour le moment.",
+      "unnamed": "Contact sans nom",
+      "openReview": "Vérifiez dans « À vérifier »",
+      "unknownReason": "Aucune raison n’a été donnée.",
+      "providerCode": "(code Exotel {code})",
+      "parts": "{count, plural, one {# partie} other {# parties}}",
+      "sources": {
+        "test": "Essai",
+        "campaign": "Campagne",
+        "flow": "Flux",
+        "store_rule": "Message de boutique",
+        "fallback": "À la place de WhatsApp",
+        "shop_code": "Code de connexion à la boutique"
+      },
+      "statuses": {
+        "queued": "En attente",
+        "accepted": "Envoyé",
+        "delivered": "Distribués",
+        "failed": "Échec",
+        "unclear": "Incertain",
+        "skipped": "Non envoyé"
+      }
+    },
+    "errors": {
+      "generic": "Un problème est survenu. Réessayez.",
+      "withVariable": "{variable} : {text}",
+      "plan_limit": "Votre forfait ou l’état de votre espace de travail ne le permet pas.",
+      "forbidden": "Vous n’êtes pas autorisé à le faire. Seul un administrateur le peut.",
+      "too_many": "Trop de tentatives. Attendez une minute.",
+      "invalid_request": "Le formulaire contient une erreur. Vérifiez chaque champ.",
+      "invalid_key": "Exotel n’accepte pas cet Account SID, cette clé ou ce jeton. Vérifiez-les ainsi que la région.",
+      "account_refused": "Exotel a refusé ce compte. Vérifiez dans Exotel qu’il est actif et peut utiliser l’API.",
+      "unreachable": "Exotel n’a pas répondu. Réessayez dans un instant.",
+      "unexpected_answer": "Exotel a donné une réponse inattendue. Réessayez plus tard.",
+      "not_connected": "Exotel n’est pas connecté.",
+      "key_invalid": "Exotel a refusé la clé enregistrée. Saisissez-en d’abord une nouvelle.",
+      "not_found": "Cet élément n’existe plus. Rechargez la page.",
+      "sender_exists": "Ce nom d’expéditeur est déjà dans la liste, peut-être archivé.",
+      "sender_in_use": "Un modèle utilise cet expéditeur. Archivez d’abord le modèle ou donnez-lui un autre expéditeur.",
+      "sender_unknown": "Cet expéditeur est archivé ou n’existe plus. Choisissez-en un autre.",
+      "sender_wrong_use": "Cet expéditeur ne convient pas à la catégorie. Les modèles promotionnels exigent un expéditeur promotionnel, tous les autres un expéditeur de service.",
+      "template_exists": "Un modèle avec cet ID DLT est déjà dans la liste.",
+      "invalid_body": "Le texte est vide, trop long ou contient un repère de variable incorrect.",
+      "variables_mismatch": "Les variables ne correspondent pas aux repères du texte.",
+      "url_host_required": "Saisissez l’adresse de lien autorisée.",
+      "invalid_phone": "Saisissez un numéro de mobile indien : 10 chiffres commençant par 6, 7, 8 ou 9.",
+      "template_archived": "Ce modèle est archivé."
+    },
+    "reasons": {
+      "missing_value": "Une valeur manque.",
+      "invalid_number_value": "Seuls les chiffres sont autorisés ici.",
+      "invalid_phone_value": "Ce n’est pas un numéro de téléphone de 3 à 15 chiffres.",
+      "invalid_email_value": "Ce n’est pas une adresse e-mail.",
+      "link_not_allowed": "Le lien ne mène pas à l’adresse de lien autorisée.",
+      "contact_details_in_value": "Un lien ou un numéro de téléphone n’est pas autorisé ici.",
+      "value_too_long": "La valeur est trop longue.",
+      "text_too_long": "Le texte avec ses valeurs est trop long.",
+      "invalid_value": "Une valeur contient des caractères impossibles à envoyer.",
+      "key_invalid": "Exotel a refusé la clé.",
+      "rate_limited": "Trop de SMS au même moment.",
+      "no_balance": "Le compte Exotel n’a plus de solde.",
+      "account_not_ready": "Le compte Exotel n’est pas prêt à envoyer des SMS.",
+      "rejected": "Exotel a refusé le SMS.",
+      "blocked": "Notre contrôle de sécurité a bloqué l’appel vers Exotel.",
+      "do_not_disturb": "La personne ne reçoit pas de SMS promotionnels (ne pas déranger).",
+      "opted_out": "La personne s’est désinscrite de ces SMS.",
+      "invalid_number": "Le numéro n’existe pas ou n’est pas valide.",
+      "phone_unreachable": "Le téléphone était éteint ou injoignable.",
+      "spam_blocked": "L’opérateur l’a bloqué comme spam.",
+      "sender_not_registered": "Le nom d’expéditeur n’est pas enregistré sur le portail DLT.",
+      "entity_not_registered": "L’ID d’entité DLT n’est pas enregistré ou pas lié à Exotel.",
+      "template_mismatch": "Le texte ou l’ID de modèle ne correspond pas au portail DLT.",
+      "dlt_blocked": "Le contrôle DLT de l’opérateur l’a refusé.",
+      "provider_failed": "L’opérateur n’a pas pu le distribuer.",
+      "sms_off": "L’envoi de SMS était désactivé.",
+      "workspace_paused": "L’espace de travail est suspendu.",
+      "not_in_plan": "Le forfait n’inclut pas les SMS.",
+      "not_connected": "Exotel n’était pas connecté.",
+      "template_archived": "Le modèle avait été archivé.",
+      "no_phone": "Ce contact n’a pas de numéro de mobile indien.",
+      "daily_limit": "La limite quotidienne était atteinte.",
+      "staging_refused": "Ce système de test ne peut pas envoyer à ce numéro.",
+      "outcome_unknown": "Pas de réponse claire d’Exotel. Le SMS est peut-être arrivé : ne renvoyez pas avant d’avoir vérifié.",
+      "number_removed": "Le numéro de test a été supprimé avec les données d’un contact.",
+      "internal_error": "Un problème est survenu de notre côté avant l’envoi."
+    }
+  },
+  "NoAccess": {
+    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
+    "profile": "Ouvrir votre profil"
+  },
+  "Api": {
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rôle introuvable",
+        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      }
+    },
+    "instagram": {
+      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
+    }
+  },
   "ChatTools": {
     "messageOptions": "Options du message",
     "star": "Ajouter une étoile",
@@ -5469,41 +5794,5 @@
       "unreadMark": "Marquée comme non lue pour vous",
       "starredEmpty": "Aucun message avec étoile pour l’instant"
     }
-  },
-  "Api": {
-    "instagram": {
-      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
-    },
-    "account": {
-      "members": {
-        "customRoleNotFound": "Rôle introuvable",
-        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
-      }
-    }
-  },
-  "Platform": {
-    "workspace": {
-      "team": {
-        "removeCustomRole": {
-          "button": "Retirer le rôle personnalisé",
-          "buttonNamed": "Retirer le rôle personnalisé de {name}",
-          "title": "Retirer le rôle personnalisé de {name} ?",
-          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
-          "reason": "Motif (au moins 10 caractères)",
-          "cancel": "Annuler",
-          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
-          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
-          "errors": {
-            "invalid": "Indiquez un motif de 10 à 500 caractères.",
-            "not_member": "Cette personne n’est plus dans l’espace de travail.",
-            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
-          }
-        }
-      }
-    }
-  },
-  "NoAccess": {
-    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
-    "profile": "Ouvrir votre profil"
   }
 }

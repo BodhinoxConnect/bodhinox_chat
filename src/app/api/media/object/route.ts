@@ -31,11 +31,11 @@ function forBucket(context: Context, bucket: string, mode: 'read' | 'write'): Co
 }
 // Library items, mirrored inbound customer media, retained or referenced objects and other members'
 // files keep the media library's rules here too (see assertDirectObjectChange).
-async function guardChange(context: Context, bucket: string, key: string) {
+async function guardChange(context: Context, bucket: string, key: string, mode: 'write' | 'delete') {
   authorizeObject(bucket, key, context, 'write');
   // A member's own avatar folder is already the only one they can write (authorizeObject).
   if (bucket === 'avatars') return;
-  await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, bucket, key, { userId: context.userId, role: context.role }));
+  await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, bucket, key, { userId: context.userId, role: context.role }, mode));
 }
 export async function GET(request: Request) {
   try {
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const context = forBucket(session, String(form.get('bucket')), 'write');
     if (context.role === 'viewer') throw new ForbiddenError('Uploads require an agent role');
     // inbound/ holds mirrored customer media, which the storage limit does not count; library/ belongs to /api/media/library.
-    await guardChange(context, String(form.get('bucket')), String(form.get('key')));
+    await guardChange(context, String(form.get('bucket')), String(form.get('key')), 'write');
     await putMedia(context, String(form.get('bucket')), String(form.get('key')), new Uint8Array(await file.arrayBuffer()), file.type, form.get('upsert') === 'true');
     return Response.json({ data: { path: String(form.get('key')) } }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return failure(error); }
@@ -70,7 +70,7 @@ export async function DELETE(request: Request) {
     if (typeof body.bucket !== 'string' || !Array.isArray(body.paths) || body.paths.length > 50 || body.paths.some((p: unknown) => typeof p !== 'string')) throw new Error('Invalid delete request');
     const context = forBucket(session, body.bucket, 'write');
     // Every path is checked before any is removed, so a refused path never leaves a partial delete behind.
-    for (const path of body.paths) await guardChange(context, body.bucket, path);
+    for (const path of body.paths) await guardChange(context, body.bucket, path, 'delete');
     for (const path of body.paths) await removeMedia(context, body.bucket, path);
     return Response.json({ data: { removed: body.paths.length } });
   } catch (error) { return failure(error); }

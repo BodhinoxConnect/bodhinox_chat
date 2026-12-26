@@ -37,7 +37,7 @@ describe('GET /api/account/plan', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
     const body = await res.json();
-    expect(Object.keys(body.features)).toEqual(FEATURES.filter((f) => !f.startsWith('web_chat') && f !== 'shop_unbranded' && !f.startsWith('link_page')));
+    expect(Object.keys(body.features)).toEqual(FEATURES.filter((f) => f !== 'sms' && !f.startsWith('web_chat') && f !== 'shop_unbranded' && !f.startsWith('link_page')));
     expect(Object.keys(body.limits)).toEqual(LIMITS.filter((k) => k !== 'web_widgets'));
     expect(Object.keys(body.usage)).toEqual(LIMITS.filter((k) => k !== 'web_widgets'));
     expect(body.overridden).toEqual({ features: [], limits: ['seats'] });

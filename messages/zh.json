@@ -2908,6 +2908,7 @@
       "integrations": "集成",
       "audit-log": "审计日志",
       "webchat": "网站聊天",
+      "sms": "SMS",
       "assignment": "对话分配",
       "invoices": "账单发票",
       "billing-details": "账单信息",
@@ -3177,6 +3178,11 @@
     "rail": {
       "sections": {
         "inbox": "收件箱"
+      }
+    },
+    "plan": {
+      "features": {
+        "sms": "SMS"
       }
     },
     "unsavedChanges": "未保存的更改",
@@ -3734,6 +3740,27 @@
       "provider_error": "这条语音无法转写。"
     }
   },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "移除自定义角色",
+          "buttonNamed": "移除 {name} 的自定义角色",
+          "title": "要移除 {name} 的自定义角色吗？",
+          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
+          "reason": "原因（至少 10 个字符）",
+          "cancel": "取消",
+          "done": "自定义角色已移除。该用户需要重新登录。",
+          "none": "此人没有自定义角色。未做任何更改。",
+          "errors": {
+            "invalid": "请输入 10 到 500 个字符的原因。",
+            "not_member": "此人已不在工作区中。",
+            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
+          }
+        }
+      }
+    }
+  },
   "SettingsRedesign": {
     "saveBar": {
       "label": "未保存的更改",
@@ -4113,6 +4140,7 @@
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
+      "sms": "SMS",
       "other": "消息",
       "crm": "联系人已发送到您的 CRM"
     },
@@ -4145,6 +4173,7 @@
       "whatsapp-numbers": "电话号码",
       "instagram": "Instagram",
       "webchat": "网站聊天",
+      "sms": "SMS",
       "members": "团队",
       "invite": "邀请同事",
       "inbox": "工作时间",
@@ -5382,6 +5411,302 @@
       "body": "打开回复即可查看答案。"
     }
   },
+  "Sms": {
+    "title": "SMS",
+    "description": "使用您自己的 Exotel 账户和已获批准的 DLT 信息发送 SMS。SMS 仅用于发送：DLT 发件人名称无法接收回复。",
+    "loadFailed": "无法加载 SMS 设置。",
+    "switchedOff": "SMS 目前已关闭。",
+    "connection": {
+      "more": "Exotel 的更多操作",
+      "title": "Exotel 账户",
+      "connected": "已连接",
+      "attention": "需要关注",
+      "footer": "Exotel 按每条 SMS 向您的账户收费。",
+      "none": "未连接。连接您的 Exotel 账户即可发送 SMS。",
+      "keyRefused": "Exotel 拒绝了已保存的密钥，因此不会发送任何 SMS。请输入新的 API 密钥和令牌。",
+      "account": "账户 {account}",
+      "regions": {
+        "in": "印度（孟买）",
+        "sg": "新加坡"
+      },
+      "lastSent": "上一条 SMS：{when}",
+      "neverSent": "尚未发送任何 SMS",
+      "lastRefusal": "上一条 SMS 被拒绝：{reason}",
+      "where": "在 Exotel 中打开 API Settings，复制 Account SID、API 密钥和 API 令牌。密钥会先经过测试，加密保存，之后不再显示。",
+      "sid": "Account SID",
+      "region": "区域",
+      "regionHint": "显示在 Exotel 的 API Settings 中。",
+      "apiKey": "API 密钥",
+      "apiToken": "API 令牌",
+      "entity": "DLT 实体 ID",
+      "entityHint": "您的企业在 DLT 门户上的编号。",
+      "entityError": "实体 ID 为 10 到 25 位数字。",
+      "limit": "每天最多 SMS 条数",
+      "limitHint": "按印度时间从午夜开始计算。",
+      "limitError": "请输入 1 到 {max, number} 之间的整数。",
+      "connect": "连接",
+      "saveKey": "保存新密钥",
+      "replaceKey": "更换密钥",
+      "cancel": "取消",
+      "save": "保存",
+      "connectedToast": "Exotel 已连接",
+      "savedToast": "已保存",
+      "disconnect": "断开连接",
+      "disconnectTitle": "要断开与 Exotel 的连接吗？",
+      "disconnectText": "密钥将被删除，之后不再发送任何 SMS。发件人、模板和最近的 SMS 列表会保留。",
+      "disconnectedToast": "Exotel 已断开连接"
+    },
+    "senders": {
+      "title": "发件人",
+      "footer": "在 DLT 门户上获批的发件人名称（报头）。",
+      "add": "添加发件人",
+      "none": "还没有发件人。",
+      "header": "发件人名称",
+      "headerHint": "不要包含运营商添加的后缀：请输入 BODHNX，而不是 BODHNX-S。",
+      "headerError": "请使用 3 到 11 个字母或数字，不含后缀。",
+      "use": "用途",
+      "useHint": "与 DLT 门户上批准的一致。",
+      "uses": {
+        "service": "服务消息",
+        "promotional": "促销"
+      },
+      "save": "添加",
+      "cancel": "取消",
+      "archive": "归档",
+      "restore": "恢复",
+      "archived": "已归档",
+      "moreFor": "{sender} 的更多操作",
+      "addedToast": "已添加发件人",
+      "archivedToast": "已归档发件人",
+      "restoredToast": "发件人已恢复"
+    },
+    "templates": {
+      "title": "模板",
+      "footer": "在 DLT 门户上获批的文本。",
+      "readOnly": "只有管理员可以更改这些模板。",
+      "add": "添加模板",
+      "none": "还没有模板。请添加第一个在 DLT 门户上获批的文本。",
+      "noneAgent": "还没有模板。管理员可以添加。",
+      "senderFirst": "请先添加发件人。每个模板都需要一个发件人。",
+      "tested": "已测试",
+      "notTested": "未测试",
+      "archived": "已归档",
+      "code": "代码",
+      "categories": {
+        "promotional": "促销类",
+        "service_implicit": "服务",
+        "transactional": "交易类"
+      },
+      "dltId": "DLT ID {id}",
+      "parts": "{count, plural, other {# 条 SMS 分段}}",
+      "unused": "已有 {days} 天未使用。运营商会停用 90 天未使用的模板。",
+      "test": "发送测试",
+      "testFor": "发送测试：{name}",
+      "moreFor": "{name} 的更多操作",
+      "edit": "编辑",
+      "archive": "归档",
+      "archiveTitle": "要归档“{name}”吗？",
+      "archiveText": "从现在起不会再用它发送任何内容。如需再次使用，必须重新添加。",
+      "archivedToast": "模板已归档"
+    },
+    "tags": {
+      "url": "链接",
+      "numeric": "数字",
+      "cbn": "电话号码",
+      "email": "电子邮件地址",
+      "alphanumeric": "文本",
+      "urlott": "应用链接"
+    },
+    "form": {
+      "newTitle": "添加模板",
+      "editTitle": "编辑模板",
+      "intro": "请从 DLT 门户复制这些信息。",
+      "name": "名称",
+      "nameHint": "仅供您的团队查看。",
+      "body": "获批文本",
+      "mustEqual": "文本必须与 DLT 门户上批准的文本完全一致。",
+      "marksHint": "请保持变量标记原样，例如 {mark}。",
+      "sizePlain": "{length, plural, other {# 个字符}}，{parts, plural, other {# 条 SMS 分段}}。一条 SMS 可容纳 160 个字符，分段时每段 153 个。实际值会改变长度。",
+      "sizeUnicode": "{length, plural, other {# 个字符}}，{parts, plural, other {# 条 SMS 分段}}。使用印度语言或表情符号时，一条 SMS 可容纳 70 个字符，分段时每段 67 个。实际值会改变长度。",
+      "testAgain": "文本已更改：保存后请重新发送测试。",
+      "variables": "变量",
+      "variablesHint": "按文本中的顺序排列。名称中可使用字母、数字、空格、- 和 _。",
+      "variableName": "变量 {number} 的名称",
+      "variableTag": "变量 {number} 的 DLT 标签",
+      "chooseTag": "选择标签",
+      "host": "允许的链接地址",
+      "hostHint": "此 SMS 中的链接只能指向该网站。输入时不要带 https://。",
+      "dltId": "DLT 模板 ID",
+      "dltIdHint": "该模板在 DLT 门户上的编号。",
+      "category": "类别",
+      "categoryHint": "服务消息中包含优惠内容即视为促销。登录验证码属于服务消息。",
+      "sender": "发件人",
+      "chooseSender": "选择发件人",
+      "noServiceSender": "还没有用于服务消息的发件人。请先添加。",
+      "noPromotionalSender": "还没有用于促销的发件人。请先添加。",
+      "isCode": "此文本包含登录码或订单码",
+      "isCodeHint": "这样发送的文本将不会保留。",
+      "save": "保存",
+      "saved": "模板已保存",
+      "problems": {
+        "required": "请填写此项。",
+        "broken_mark": "文本中有变量标记不完整或标签未知。请从 DLT 门户重新复制文本。",
+        "too_many": "最多可使用 {max, number} 个变量。",
+        "too_long": "最多可使用 {max, number} 个字符。",
+        "variable_name": "只能使用字母、数字、空格、- 和 _。",
+        "variable_twice": "另一个变量已使用此名称。",
+        "dlt_id": "模板 ID 为 10 到 25 位数字。",
+        "host": "只需输入网站，例如 example.com。"
+      }
+    },
+    "test": {
+      "title": "发送测试 SMS",
+      "intro": "模板“{name}”，发件人 {sender}。",
+      "to": "手机号码",
+      "toHint": "印度手机号码。不会保存到列表中。",
+      "hints": {
+        "url": "指向 {host} 的完整链接，包含 https://。",
+        "urlott": "指向 {host} 的完整链接，包含 https://。",
+        "numeric": "仅限数字，最多 {max, number} 位。",
+        "cbn": "电话号码：3 到 15 位数字。",
+        "email": "电子邮件地址。",
+        "alphanumeric": "最多 {max, number} 个字符，不含链接或电话号码。"
+      },
+      "preview": "{parts, plural, other {将分为 # 条 SMS 分段发送：}}",
+      "previewWaiting": "填写所有变量后的文本：",
+      "cost": "这是一条真实的 SMS。Exotel 会向您的账户收费。",
+      "send": "立即发送测试 SMS",
+      "again": "再发一次测试",
+      "close": "关闭",
+      "states": {
+        "queued": "等待发送",
+        "accepted": "已发送，尚未送达",
+        "delivered": "已送达",
+        "failed": "未送达",
+        "skipped": "未发送",
+        "unclear": "状态不明：可能已发送"
+      },
+      "stateTexts": {
+        "queued": "需要几秒钟。",
+        "accepted": "正在等待运营商的送达报告。",
+        "failed": "未提供原因。",
+        "skipped": "未提供原因。"
+      },
+      "unclearText": "Exotel 未给出明确答复。SMS 可能已经到达手机。",
+      "doNotResend": "核实之前请勿再次发送。",
+      "openReview": "打开“待核查”",
+      "timeoutTitle": "尚无最终结果",
+      "timeoutAccepted": "SMS 已发送，但尚未收到送达报告。请查看手机，稍后再查看本页的最近 SMS。",
+      "timeoutQueued": "SMS 仍在等待发送。请勿再次发送：几分钟后查看本页的最近 SMS。",
+      "lostTitle": "Bodhinox 没有响应",
+      "lostText": "测试可能已进入队列。请查看本页的最近 SMS 和手机。"
+    },
+    "recent": {
+      "title": "最近的 SMS",
+      "footer": "最新的 50 条。",
+      "refresh": "刷新",
+      "none": "还没有 SMS。",
+      "unnamed": "未命名联系人",
+      "openReview": "在“待核查”中查看",
+      "unknownReason": "未提供原因。",
+      "providerCode": "（Exotel 代码 {code}）",
+      "parts": "{count, plural, other {# 段}}",
+      "sources": {
+        "test": "测试",
+        "campaign": "营销活动",
+        "flow": "流程",
+        "store_rule": "店铺消息",
+        "fallback": "替代 WhatsApp",
+        "shop_code": "商店登录码"
+      },
+      "statuses": {
+        "queued": "等待中",
+        "accepted": "已发送",
+        "delivered": "已送达",
+        "failed": "失败",
+        "unclear": "状态不明",
+        "skipped": "未发送"
+      }
+    },
+    "errors": {
+      "generic": "出了点问题。请重试。",
+      "withVariable": "{variable}：{text}",
+      "plan_limit": "您的套餐或工作区状态不允许此操作。",
+      "forbidden": "您无权执行此操作。只有管理员可以。",
+      "too_many": "尝试次数过多。请等待一分钟。",
+      "invalid_request": "表单中有无效内容。请检查每一项。",
+      "invalid_key": "Exotel 不接受此 Account SID、密钥或令牌。请检查它们和区域。",
+      "account_refused": "Exotel 拒绝了此账户。请在 Exotel 中确认账户已启用并可使用 API。",
+      "unreachable": "Exotel 没有响应。请稍后再试。",
+      "unexpected_answer": "Exotel 返回了意外的答复。请以后再试。",
+      "not_connected": "Exotel 未连接。",
+      "key_invalid": "Exotel 拒绝了已保存的密钥。请先输入新密钥。",
+      "not_found": "此内容已不存在。请重新加载页面。",
+      "sender_exists": "此发件人名称已在列表中，可能已归档。",
+      "sender_in_use": "有模板正在使用此发件人。请先归档该模板或为其更换发件人。",
+      "sender_unknown": "此发件人已归档或不存在。请选择其他发件人。",
+      "sender_wrong_use": "此发件人与类别不符。促销类模板需要促销发件人，其他模板需要服务发件人。",
+      "template_exists": "列表中已有使用此 DLT ID 的模板。",
+      "invalid_body": "文本为空、过长或含有损坏的变量标记。",
+      "variables_mismatch": "变量与文本中的标记不一致。",
+      "url_host_required": "请输入允许的链接地址。",
+      "invalid_phone": "请输入印度手机号码：以 6、7、8 或 9 开头的 10 位数字。",
+      "template_archived": "此模板已归档。"
+    },
+    "reasons": {
+      "missing_value": "缺少一个值。",
+      "invalid_number_value": "此处只能填写数字。",
+      "invalid_phone_value": "这不是 3 到 15 位的电话号码。",
+      "invalid_email_value": "这不是电子邮件地址。",
+      "link_not_allowed": "链接未指向允许的链接地址。",
+      "contact_details_in_value": "此处不允许填写链接或电话号码。",
+      "value_too_long": "该值过长。",
+      "text_too_long": "填入值后的文本过长。",
+      "invalid_value": "某个值包含无法发送的字符。",
+      "key_invalid": "Exotel 拒绝了密钥。",
+      "rate_limited": "同一时间的 SMS 过多。",
+      "no_balance": "Exotel 账户余额不足。",
+      "account_not_ready": "Exotel 账户尚未准备好发送 SMS。",
+      "rejected": "Exotel 拒绝了该 SMS。",
+      "blocked": "我们的安全检查阻止了对 Exotel 的调用。",
+      "do_not_disturb": "对方不接收促销 SMS（请勿打扰）。",
+      "opted_out": "对方已退订此类 SMS。",
+      "invalid_number": "该号码不存在或无效。",
+      "phone_unreachable": "手机关机或无法接通。",
+      "spam_blocked": "运营商将其作为垃圾信息拦截。",
+      "sender_not_registered": "发件人名称未在 DLT 门户上注册。",
+      "entity_not_registered": "DLT 实体 ID 未注册或未与 Exotel 关联。",
+      "template_mismatch": "文本或模板 ID 与 DLT 门户不一致。",
+      "dlt_blocked": "运营商的 DLT 检查将其拒绝。",
+      "provider_failed": "运营商无法送达。",
+      "sms_off": "SMS 当时已关闭。",
+      "workspace_paused": "工作区已暂停。",
+      "not_in_plan": "套餐不包含 SMS。",
+      "not_connected": "当时未连接 Exotel。",
+      "template_archived": "模板当时已归档。",
+      "no_phone": "此联系人没有印度手机号码。",
+      "daily_limit": "已达到每日上限。",
+      "staging_refused": "此测试系统不能向该号码发送。",
+      "outcome_unknown": "Exotel 未给出明确答复。SMS 可能已送达：核实之前请勿再次发送。",
+      "number_removed": "测试号码已随某联系人的数据一并删除。",
+      "internal_error": "发送前我们这边出了问题。"
+    }
+  },
+  "NoAccess": {
+    "message": "您无权访问此页面。请咨询工作区所有者。",
+    "profile": "打开您的个人资料"
+  },
+  "Api": {
+    "account": {
+      "members": {
+        "customRoleNotFound": "未找到角色",
+        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      }
+    },
+    "instagram": {
+      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
+    }
+  },
   "ChatTools": {
     "messageOptions": "消息选项",
     "star": "加星标",
@@ -5469,41 +5794,5 @@
       "unreadMark": "已为你标为未读",
       "starredEmpty": "还没有星标消息"
     }
-  },
-  "Api": {
-    "instagram": {
-      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
-    },
-    "account": {
-      "members": {
-        "customRoleNotFound": "未找到角色",
-        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
-      }
-    }
-  },
-  "Platform": {
-    "workspace": {
-      "team": {
-        "removeCustomRole": {
-          "button": "移除自定义角色",
-          "buttonNamed": "移除 {name} 的自定义角色",
-          "title": "要移除 {name} 的自定义角色吗？",
-          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
-          "reason": "原因（至少 10 个字符）",
-          "cancel": "取消",
-          "done": "自定义角色已移除。该用户需要重新登录。",
-          "none": "此人没有自定义角色。未做任何更改。",
-          "errors": {
-            "invalid": "请输入 10 到 500 个字符的原因。",
-            "not_member": "此人已不在工作区中。",
-            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
-          }
-        }
-      }
-    }
-  },
-  "NoAccess": {
-    "message": "您无权访问此页面。请咨询工作区所有者。",
-    "profile": "打开您的个人资料"
   }
 }
