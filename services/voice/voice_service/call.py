@@ -575,10 +575,9 @@ class Call:
         # Before the answer, so the caller never waits in silence, also not after a failed transfer.
         made = await asyncio.gather(*(self._make_line(line, voice.name) for line in (first, last) if line))
         length = made[0]
-        if self._room.other_agent_present():
-            waited = True
-            if last:  # it came meanwhile, and after a wait there is no transfer
-                first, last, number, length = last, None, None, made[1]
+        if last and self._room.other_agent_present():
+            # It came meanwhile and is silent while it sees this one: speak at once, but without a transfer.
+            first, last, number, length = last, None, None, made[1]
         if waited and not await self._alone_in_time(ends_at, length or 0.0):
             return
         if length is None:

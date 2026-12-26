@@ -6,7 +6,7 @@ import logging
 import pytest
 from call_kit import MARKED_NUMBER, Kit
 from fakes import fast, now
-from fakes_app import Say, refuse
+from fakes_app import FakeApp, Say, refuse
 
 from voice_service.engine.base import EngineNotReady
 
@@ -199,6 +199,25 @@ async def test_after_a_crashed_agent_has_disappeared_the_message_is_heard_whole_
     assert ("message_no_time" in caplog.text) is not heard
     assert transfers(kit) == [], "the crashed agent may have tried one"
     check_end(kit, began)
+
+
+@pytest.mark.parametrize("fallback", [MESSAGE, FORWARD], ids=["message", "forward"])
+@pytest.mark.parametrize("status", ["ringing", "active"])
+@fast
+async def test_the_first_agent_speaks_when_a_second_one_joins_while_the_sound_is_made(app, fallback, status):
+    began, first, second = now(), refused(Kit(app), fallback), refused(Kit(FakeApp()), fallback)
+    first.start(**{"sip.callStatus": status})
+    await asyncio.sleep(0.2)
+    first.room.other_agent = second.room.other_agent = True  # each sees the other one
+    second.start(**{"sip.callStatus": status})
+    await first.over()
+    second.room.leave()  # the first one has ended the room
+    await second.over()
+    assert played(first) == [fallback["failed_text"] or fallback["text"]] and not second.room.answered
+    assert now() - began <= 15, "nobody waited"
+    for kit in (first, second):
+        assert transfers(kit) == []
+        check_end(kit, began)
 
 
 @fast
