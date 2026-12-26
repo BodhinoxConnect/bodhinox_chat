@@ -41,7 +41,7 @@ vi.mock('@/lib/billing/entitlements', async (original) => ({
 
 type Setting = 'all' | 'assigned_or_team' | 'assigned';
 const SETTINGS: Setting[] = ['all', 'assigned_or_team', 'assigned'];
-/** agent and mate are members of team one, which `lead` leads; far is in team two, which `otherLead` leads. */
+/** agent and mate are members of team one, which `lead` leads; far is in team two, which `otherLead` leads and `lead` is a plain member of. */
 type Who = 'owner' | 'admin' | 'viewer' | 'agent' | 'mate' | 'lead' | 'otherLead' | 'far';
 /** The chats, by who has them; `web` is a website chat of mate, `second` a chat of mate on the other number. */
 const CHATS = ['agent', 'mate', 'lead', 'far', 'nobody', 'web', 'second'] as const;
@@ -116,6 +116,12 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     const body = await (await callRoute(GET as never, request, { resource: 'conversations' })).json();
     return names(body.data.map((row: { id: string }) => row.id));
   }
+  async function api(who: Who, module: object, method: string, url: string, params = {}, body?: unknown) {
+    const request = await signedRequest(users[who], method, url, body);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    const response = await callRoute((module as Record<string, never>)[method], request, params);
+    return { status: response.status, text: await response.text() };
+  }
   /** Who is told that a new lead wrote, chat by chat. */
   async function alerted(): Promise<Record<string, Chat[]>> {
     await q("DELETE FROM notifications WHERE account_id=$1", [a]);
@@ -168,7 +174,7 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     }
     teamOne = await id("INSERT INTO teams(account_id,name) VALUES($1,'One')", [a]);
     teamTwo = await id("INSERT INTO teams(account_id,name) VALUES($1,'Two')", [a]);
-    for (const [team, who] of [[teamOne, 'lead'], [teamOne, 'agent'], [teamOne, 'mate'], [teamTwo, 'otherLead'], [teamTwo, 'far']] as const)
+    for (const [team, who] of [[teamOne, 'lead'], [teamOne, 'agent'], [teamOne, 'mate'], [teamTwo, 'otherLead'], [teamTwo, 'far'], [teamTwo, 'lead']] as const)
       await q('INSERT INTO team_members(account_id,team_id,user_id) VALUES($1,$2,$3)', [a, team, users[who].userId]);
     for (const user of Object.values(users))
       await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,'new_lead',true,false,false)", [a, user.userId]);
@@ -193,9 +199,10 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     const everything = [...CHATS];
     const expected: Record<Setting, Record<Who, Chat[]>> = {
       all: { owner: everything, admin: everything, viewer: everything, agent: everything, mate: everything, lead: everything, otherLead: everything, far: everything },
-      assigned_or_team: { owner: everything, admin: everything, viewer: ['nobody'], agent: TEAM_ONE, mate: TEAM_ONE, lead: TEAM_ONE, otherLead: ['far', 'nobody'], far: ['far', 'nobody'] },
+      assigned_or_team: { owner: everything, admin: everything, viewer: ['nobody'], agent: TEAM_ONE, mate: TEAM_ONE, lead: everything, otherLead: ['far', 'lead', 'nobody'], far: ['far', 'lead', 'nobody'] },
+      // A lead mark counts for its own team only: `lead` does not see the chats of team two.
       assigned: { owner: everything, admin: everything, viewer: ['nobody'], agent: ['agent', 'nobody'], mate: ['mate', 'nobody', 'second', 'web'], lead: TEAM_ONE,
-        otherLead: ['far', 'nobody'], far: ['far', 'nobody'] },
+        otherLead: ['far', 'lead', 'nobody'], far: ['far', 'nobody'] },
     };
     for (const value of SETTINGS) {
       await setting(value);
@@ -258,6 +265,10 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
   });
 
   it('gives members only their own figures in the stricter setting, a lead the team\'s, in every report that names members', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    for (const user of [...Object.values(users), null])
+      await q(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,accepted_at,ended_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','completed',$4,now(),now(),now(),now())`, [a, pair.a.whatsappConfigId, `wacid.lead.${randomUUID()}`, user?.userId ?? null]);
     const range = parseRange({ preset: '7d' }, 'UTC');
     const all = Object.values(users).map((user) => user.userId).sort();
     const of = (...who: Who[]) => who.map((name) => users[name].userId).sort();
@@ -277,6 +288,13 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
         expect((await get(team, `/api/analytics/team?preset=7d&member=${user.userId}`)).status, `${who} asks for a member`).toBe(found.includes(user.userId) ? 200 : 404);
       expect((await get(agents, '/api/analytics/agents?preset=7d')).body.agents.map((row: { userId: string }) => row.userId).sort()).toEqual(found);
       expect((await loadDashboardOperations(reader)).team.map((row) => row.id).sort()).toEqual(found);
+      const { GET: calls } = await import('@/app/api/analytics/calls/route');
+      const callsReport = (await get(calls, '/api/analytics/calls?preset=7d')).body;
+      expect(callsReport.agentsLocked).toBe(false);
+      // Every call counts in the totals; "answered by" names nobody the reader may not see, and no nameless rest.
+      expect(callsReport.calls.totals.answered).toBe(Object.keys(users).length + 1);
+      expect(callsReport.calls.agents.map((row: { userId: string | null }) => row.userId ?? 'nobody').sort())
+        .toEqual([...found, ...(found.length === all.length ? ['nobody'] : [])].sort());
       const [card] = await withTenant(reader, (tx) => runExplore({ tx, accountId: a, role: reader.role, range, filters: {} } as never,
         [{ id: 'c1', measures: ['chats.new'], group: 'member', split: null, channel: null, outlook: false, where: [] }] as never));
       const holders = of('agent', 'mate', 'lead', 'far');
@@ -296,9 +314,110 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     expect(await named('viewer')).toEqual(of('viewer'));
     expect(await named('agent')).toEqual(of('agent'));
     expect(await named('lead')).toEqual(of('lead', 'agent', 'mate'));
-    expect(await named('otherLead')).toEqual(of('otherLead', 'far'));
+    expect(await named('otherLead')).toEqual(of('otherLead', 'far', 'lead'));
     expect(await named('admin')).toEqual(all);
     expect(await named('owner')).toEqual(all);
+  });
+
+  it('gives the flow runs of a chat, and what is done to them, only with the chat', async () => {
+    const flow = randomUUID(), from = randomUUID(), to = randomUUID(), run = randomUUID();
+    const owner = users.owner.userId, { id: chat, contact } = chats.mate;
+    const nodes = JSON.stringify([{ node_key: 'ask', node_type: 'collect_input', config: { prompt_text: 'Name?', var_key: 'name' } }]);
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id) VALUES($1,$2,$3,'Runs','draft','keyword','{}','ask')", [flow, a, owner]);
+    for (const [version, number] of [[from, 1], [to, 2]] as const)
+      await q(`INSERT INTO flow_versions(id,account_id,flow_id,version,trigger_type,trigger_config,entry_node_id,fallback_policy,channel_scope,nodes)
+        VALUES($1,$2,$3,$4,'keyword','{}','ask','{}','whatsapp',$5)`, [version, a, flow, number, nodes]);
+    await q("UPDATE flows SET status='active',published_version_id=$2 WHERE id=$1", [flow, to]);
+    const params = { id: flow, runId: run }, runs = `/api/flows/${flow}/runs`;
+    const start = async (status: 'failed' | 'active') => {
+      await q('DELETE FROM flow_runs WHERE flow_id=$1', [flow]);
+      await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,flow_version_id,ended_at,end_reason,last_advanced_at,vars)
+        VALUES($1,$2,$3,$4,$5,$6,$7,'ask',$8,$9,$10,now() - interval '1 hour','{"name":"run secret"}')`,
+      [run, a, flow, owner, contact, chat, status, from, status === 'failed' ? new Date() : null, status === 'failed' ? 'send_text_failed' : null]);
+      if (status === 'failed') await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload) VALUES($1,$2,'error','ask','{"reason":"send_text_failed"}')`, [a, run]);
+    };
+    /** What each route lets the member do with the run. */
+    const reach = async (who: Who) => {
+      await start('failed');
+      const list = await api(who, await import('@/app/api/flows/[id]/runs/route'), 'GET', runs, params);
+      expect(list.status).toBe(200);
+      const one = await api(who, await import('@/app/api/flows/[id]/runs/[runId]/route'), 'GET', `${runs}/${run}`, params);
+      expect(list.text.includes('run secret')).toBe(one.text.includes('run secret'));
+      const replay = await api(who, await import('@/app/api/flows/[id]/runs/[runId]/replay/route'), 'POST', `${runs}/${run}/replay`, params, {});
+      await start('active');
+      const migrate = await api(who, await import('@/app/api/flows/[id]/runs/migrate/route'), 'POST', `${runs}/migrate`, params, { from_version_id: from });
+      const cancel = await api(who, await import('@/app/api/flows/[id]/runs/cancel/route'), 'POST', `${runs}/cancel`, params, { run_id: run });
+      return { read: list.text.includes('run secret'), one: one.status, replay: replay.status, migrated: JSON.parse(migrate.text).migrated, cancelled: JSON.parse(cancel.text).cancelled };
+    };
+    // Only an admin may replay a run at all.
+    const open = { read: true, one: 200, replay: 403, migrated: 1, cancelled: 1 }, closed = { read: false, one: 404, replay: 403, migrated: 0, cancelled: 0 };
+    for (const value of ['all', 'assigned_or_team'] as const) {
+      await setting(value);
+      expect(await reach('agent'), value).toEqual(open);
+    }
+    await setting('assigned');
+    for (const who of ['agent', 'otherLead'] as const) expect(await reach(who), who).toEqual(closed);
+    for (const who of ['mate', 'lead'] as const) expect(await reach(who), who).toEqual(open);
+    for (const who of ['admin', 'owner'] as const) expect(await reach(who), who).toEqual({ ...open, replay: 202 });
+  });
+
+  it('keeps the customer\'s message of a waiting automation to owners and admins in the stricter setting', async () => {
+    const waiting = pair.a.ids.automation_pending_executions;
+    const read = async (who: Who) => (await api(who, await import('@/app/api/crm/[resource]/route'), 'GET',
+      encodeQuery({ operation: 'select', resource: 'automation_pending_executions', projection: 'id,context', filters: [] }).url, { resource: 'automation-pending-executions' })).text;
+    await q(`UPDATE automation_pending_executions SET context='{"message_text":"customer secret"}' WHERE id=$1`, [waiting]);
+    for (const value of ['all', 'assigned_or_team'] as const) {
+      await setting(value);
+      expect(await read('agent'), value).toContain('customer secret');
+    }
+    await setting('assigned');
+    for (const who of ['agent', 'viewer', 'lead'] as const) expect(await read(who), who).not.toContain(waiting);
+    for (const who of ['admin', 'owner'] as const) expect(await read(who), who).toContain('customer secret');
+    // One that quotes nobody stays in the list.
+    await q(`UPDATE automation_pending_executions SET context='{}' WHERE id=$1`, [waiting]);
+    expect(await read('agent')).toContain(waiting);
+  });
+
+  it('opens a chat file kept at Meta only with the chat', async () => {
+    // A visible one goes on to Meta, which this test does not reach.
+    vi.stubGlobal('fetch', async () => { throw new Error('no outside call in this test'); });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const before = await q('SELECT id,media_url FROM messages WHERE account_id=$1', [a]);
+    try {
+      for (const name of CHATS) await q('UPDATE messages SET media_url=$2 WHERE conversation_id=$1', [chats[name].id, `/api/whatsapp/media/77${CHATS.indexOf(name)}`]);
+      const opened = async (who: Who) => {
+        const seen: Chat[] = [];
+        for (const [i, name] of CHATS.entries())
+          if ((await api(who, await import('@/app/api/whatsapp/media/[mediaId]/route'), 'GET', `/api/whatsapp/media/77${i}`, { mediaId: `77${i}` })).status !== 404) seen.push(name);
+        return seen.sort();
+      };
+      await setting('all');
+      expect(await opened('agent')).toEqual([...CHATS].sort());
+      await setting('assigned');
+      expect(await opened('agent')).toEqual(['agent', 'nobody']);
+      expect(await opened('lead')).toEqual([...TEAM_ONE].sort());
+      expect(await opened('admin')).toEqual([...CHATS].sort());
+    } finally {
+      for (const row of before) await q('UPDATE messages SET media_url=$2 WHERE id=$1', [row.id, row.media_url]);
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('a lead who sees masked numbers sees them masked in the chats of the team too', async () => {
+    await setting('assigned');
+    const numbers = async () => {
+      const list = await listInboxConversations(ctx('lead'), parseListQuery(new URLSearchParams()));
+      expect(names(list.conversations.map((row) => row.id))).toEqual([...TEAM_ONE].sort());
+      return JSON.stringify(list).match(/9100077\d{5}/g) ?? [];
+    };
+    expect((await numbers()).length).toBeGreaterThanOrEqual(TEAM_ONE.length);
+    await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [a, users.lead.userId]);
+    try {
+      expect(await numbers()).toEqual([]);
+    } finally {
+      await q('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2', [a, users.lead.userId]);
+    }
   });
 
   it('never reaches another workspace', async () => {
@@ -306,6 +425,7 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned') ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned'", [pair.b.accountId]);
     const seen = await withTenant({ accountId: pair.b.accountId, userId: users.lead.userId, role: 'agent' }, (tx) =>
       tx.$queryRawUnsafe<{ account_id: string }[]>(`SELECT c.account_id::text AS account_id FROM conversations c WHERE ${conversationVisibleSql('c')}`));
-    expect(seen.every((row) => row.account_id === pair.b.accountId)).toBe(true);
+    // Workspace B has one chat, unassigned: that one, and none of A's.
+    expect(seen.map((row) => row.account_id)).toEqual([pair.b.accountId]);
   });
 });

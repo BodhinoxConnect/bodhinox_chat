@@ -154,6 +154,10 @@ export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.accoun
 export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
   WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;
 
+/** SQL boolean: agents of this workspace see only their own and unassigned chats, leads their team's too (v3.2-b). Names no outer row. */
+export const OWN_CHATS_SETTING_SQL = `EXISTS (SELECT 1 FROM workspace_inbox_settings ocs
+  WHERE ocs.account_id = app_account_id() AND ocs.agent_visibility = 'assigned')`;
+
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
  * Agents and viewers never get a message hidden from the team; owners, admins and the worker (no role) do. Used only
@@ -243,12 +247,12 @@ export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_S
 
 /**
  * v3.2-a SQL boolean: the flow run row aliased `alias` may be read or changed by the member of the current tenant
- * transaction. A run quotes its chat, so a member with a custom role gets only the runs of the chats they may see, as
- * /api/crm does. Everyone else gets every run, as before.
+ * transaction. A run quotes its chat, so a member with a custom role, and everyone while agents see only their own chats
+ * (v3.2-b), gets only the runs of the chats they may see, as /api/crm does. Everyone else gets every run, as before.
  */
 export function flowRunVisibleSql(alias: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(NOT ${CUSTOM_MEMBER_SQL} OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+  return `(NOT (${CUSTOM_MEMBER_SQL} OR ${OWN_CHATS_SETTING_SQL}) OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */
