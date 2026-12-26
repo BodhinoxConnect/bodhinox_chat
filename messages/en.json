@@ -4243,7 +4243,8 @@
         "tapped": "Tapped “{reply}”",
         "savedAs": "Saved as {key}",
         "reason": "Reason: {reason}",
-        "next": "Next: {step}"
+        "next": "Next: {step}",
+        "backupSms": "WhatsApp refused this message. The backup SMS was started instead."
       },
       "emptyHint": "A run appears here each time someone starts this flow."
     },
@@ -19276,6 +19277,11 @@
       "deleteTitle": "Delete this file?",
       "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
       "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
+    },
+    "orderBackup": {
+      "title": "Backup SMS for order messages",
+      "help": "If WhatsApp cannot deliver an order message, the customer can get an SMS instead. Set it up for each message.",
+      "productName": "Product name"
     }
   },
   "Payments": {
@@ -34085,7 +34091,9 @@
         "failed": "{count, number} failed",
         "needs_review": "{count, plural, one {# needs} other {# need}} review",
         "not_sent": "{count, number} not sent"
-      }
+      },
+      "noTap": "The SMS has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
+      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out."
     },
     "title": "SMS",
     "description": "Send SMS from your own Exotel account with your approved DLT details. SMS only sends: a DLT sender name cannot receive replies.",
