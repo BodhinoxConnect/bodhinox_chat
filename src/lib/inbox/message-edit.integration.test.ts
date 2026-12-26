@@ -182,6 +182,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     await waEdit(a1, from, id, 'three', 30);
     const mark = (await row(id)).edited_by_customer_at;
     await waEdit(a1, from, id, 'two', 60);
+    expect((await row(id)).content_text).toBe('three');
     await waEdit(a1, from, id, 'three', 30);
     expect(await row(id)).toMatchObject({ content_text: 'three', edited_by_customer_at: mark });
     await waEdit(a1, from, id, 'four', 10);
