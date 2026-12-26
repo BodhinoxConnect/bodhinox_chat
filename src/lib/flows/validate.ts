@@ -149,6 +149,9 @@ export interface FlowValidationContext {
   smsSteps?: boolean;
   /** v2.3-b: given by the server where a flow goes live: the workspace's own SMS templates. A step that names any other is an error. */
   smsTemplates?: SmsTemplateLookup;
+  /** v2.3-b: true where a member who is not an admin makes a flow live: a promotional SMS without the stop link is then an error. Only an
+   * admin may answer for the approved text saying how to stop, as for a campaign. */
+  smsNeedsStopLink?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -247,8 +250,10 @@ export function validateFlowForActivation(
       issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
     if (n.node_type === "send_sms") {
       if (context.smsSteps === false) issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
-      for (const p of smsStepProblems(n.config, context.smsTemplates))
-        issues.push({ severity: p.severity, scope: "node", node_key: n.node_key, field: p.field, message: t(p.key, p.values) });
+      for (const p of smsStepProblems(n.config, context.smsTemplates)) {
+        const adminOnly = p.key === "smsNoStopLink" && context.smsNeedsStopLink === true;
+        issues.push({ severity: adminOnly ? "error" : p.severity, scope: "node", node_key: n.node_key, field: p.field, message: t(adminOnly ? "smsNoStopLinkAdmin" : p.key, p.values) });
+      }
     }
     if (context.extraSteps === false) {
       for (const field of [...returningRuleFields(n), ...(n.node_type === "collect_input" && n.config.skip_if_known === true ? ["skip_if_known"] : [])])

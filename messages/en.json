@@ -10413,6 +10413,7 @@
       "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
       "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
       "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
+      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
       "stepNotEnabled": "This step is not turned on for this workspace yet.",
       "settingNotEnabled": "This setting is not turned on for this workspace yet.",
@@ -12991,6 +12992,7 @@
       },
       "reasons": {
         "sms_no_phone": "The customer has no valid Indian mobile number.",
+        "sms_too_late": "The SMS waited too long, so it was not sent.",
         "sms_refused": "The SMS was not sent. See the reason in the SMS settings, under Recent SMS.",
         "no_rule": "No message is set up for this event.",
         "rule_disabled": "The message for this event is turned off.",
@@ -34212,6 +34214,8 @@
       "staging_refused": "This test system may not send to this number.",
       "outcome_unknown": "No clear answer from Exotel. The SMS may have arrived: do not send again until you have checked.",
       "number_removed": "The test number was deleted with the data of a contact.",
+      "waited_too_long": "It waited too long, so it was not sent.",
+      "notice_stopped": "The store notice was stopped before the SMS could go, for example because the order was placed or the rule was changed.",
       "internal_error": "Something went wrong on our side before it was sent.",
       "contact_blocked": "The contact is blocked.",
       "no_consent": "The person has not agreed to promotional SMS."

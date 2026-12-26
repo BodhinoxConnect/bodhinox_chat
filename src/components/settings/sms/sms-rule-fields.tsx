@@ -30,7 +30,7 @@ export function RuleChannel({ value, onChange, disabled }: { value: "whatsapp" |
 
 export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disabled, reminders }: {
   id: string; value: SmsRuleValue; onChange: (value: SmsRuleValue) => void; fields: readonly string[]; fieldLabel: (field: string) => string; disabled: boolean;
-  /** An abandoned checkout may have reminders 2 and 3, which go by WhatsApp only. */
+  /** An abandoned checkout: its reminders 2 and 3 go by WhatsApp only, and only a promotional template may be used. */
   reminders: boolean;
 }) {
   const t = useTranslations("Integrations.commerceRules.sms");
@@ -39,7 +39,7 @@ export function SmsRuleFields({ id, value, onChange, fields, fieldLabel, disable
   const { channels: admin } = useSmsRights();
   const { templates, retry } = useSmsTemplates();
 
-  const list = Array.isArray(templates) ? templates : [];
+  const list = Array.isArray(templates) ? templates.filter((x) => !reminders || x.category === "promotional") : [];
   const chosen = list.find((x) => x.id === value.smsTemplateId);
   const usable = list.some((x) => x.tested_at);
   const gone = Array.isArray(templates) && !!value.smsTemplateId && !chosen;

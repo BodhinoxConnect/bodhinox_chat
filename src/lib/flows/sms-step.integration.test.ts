@@ -12,10 +12,11 @@ import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { handleSmsSendJob } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { handleFlowTimer } from './engine';
 import { ALL_CAPABILITIES } from './node-registry';
-import { publishFlow } from './versions';
+import { inspectReplayable, replayFlowRun } from './replay';
+import { moveToDraft, publishFlow } from './versions';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 type Answer = { ok: true; status: number; body: string } | { ok: false; error: string };
@@ -76,8 +77,28 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
   const job = async (run: string) => (await q<{ status: string; run_at: Date; lane_key: string; payload: Record<string, unknown> }>(
     "SELECT j.status, j.run_at, j.lane_key, j.payload FROM jobs j JOIN sms_messages m ON j.dedupe_key='sms:'||m.id WHERE m.source_ref=$1", [run]))[0];
   const runJob = async (run: string, clock: string) => at(clock, async () => handleSmsSendJob(a.accountId, (await job(run)).payload, { attempts: 1, maxAttempts: 5 }));
-  const publish = (flowId: string, t = a) => withTenant({ accountId: t.accountId, userId: t.users.owner.userId, role: 'owner' }, (tx) =>
-    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users.owner.userId, caps: ALL_CAPABILITIES }));
+  const publish = (flowId: string, t = a, role: FixtureRole = 'owner') => withTenant({ accountId: t.accountId, userId: t.users[role].userId, role }, (tx) =>
+    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users[role].userId, role, caps: ALL_CAPABILITIES }));
+  /** Why a failed run may not be replayed ('replayed' when it was): an admin's Replay, and what a member sees on the run's page. */
+  const replay = async (flowId: string, run: string) => {
+    const seen = await withTenant({ accountId: a.accountId, userId: a.users.agent.userId, role: 'agent' }, (tx) => inspectReplayable(tx, a.accountId, flowId, run));
+    const done = await withTenant({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, (tx) =>
+      replayFlowRun(tx, { accountId: a.accountId, flowId, runId: run, userId: a.users.admin.userId })).then(() => 'replayed', (e: { reason?: string }) => e.reason ?? e);
+    expect(seen?.replayable).toEqual(done === 'replayed' ? { ok: true } : { ok: false, reason: done });
+    return done;
+  };
+  /** A live flow with a run about to do its SMS step on the published version. */
+  const live = async (config: Record<string, unknown>, columns: Record<string, unknown> = {}) => {
+    const flowId = await flow(config, { status: 'draft' });
+    const { version } = await publish(flowId);
+    const made = await waiting(flowId, columns);
+    await q('UPDATE flow_runs SET flow_version_id=$2 WHERE id=$1', [made.run, version.id]);
+    return { ...made, flowId };
+  };
+  const limitOfOne = async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,false,1260,540,1)', [a.accountId]);
+  };
   const hello = { name: { type: 'static', value: '{{contact.name}}' } };
 
   beforeAll(async () => {
@@ -85,6 +106,8 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     ({ a, b } = await createTenantPair({ label: 'v23bf' }));
   }, 120_000);
   beforeEach(async () => {
+    // Fixed here: a stop link with a port, as in CI's APP_URL, is refused.
+    vi.stubEnv('APP_URL', 'https://app.test');
     vi.stubEnv('SMS_ENABLED', 'true');
     vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
     vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
@@ -97,7 +120,7 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
       return reply();
     });
     const both = [[a.accountId, b.accountId]];
-    for (const table of ['flows', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
+    for (const table of ['flows', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'send_guard_settings', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
       await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, both);
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', both);
     await q("INSERT INTO sms_connections(account_id,provider,credentials_enc,account_sid,region,dlt_entity_id) VALUES($1,'exotel',$2,'acme1','in','1234567890123')",
@@ -156,6 +179,44 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     expect(await messages(run)).toMatchObject([{ status: 'accepted' }]);
   });
 
+  it('Replay never sends an SMS that may be out or still has its job: after "Send again", a late report or an error of our own', async () => {
+    reply = () => ({ ok: false, error: 'timeout' });
+    const id = await template(a);
+    const one = await live({ sms_template_id: id, values: hello });
+    await fire(one.run);
+    expect(await replay(one.flowId, one.run)).toBe('needs_reconciliation');
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    const [item] = (await listNeedsReview(admin, { kind: 'flow' })).items;
+    await resolveNeedsReview(admin, item.id, 'send_again');
+    expect(await replay(one.flowId, one.run)).toBe('needs_reconciliation');
+    reply = took;
+    const [again] = await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`]);
+    await handleSmsSendJob(a.accountId, again.payload, { attempts: 1, maxAttempts: 5 });
+    expect(await replay(one.flowId, one.run)).toBe('already_sent');
+    expect(sent).toHaveLength(2);
+
+    // "Send again", and then the report of the first attempt: it was delivered.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const two = await live({ sms_template_id: id, values: hello });
+    await fire(two.run);
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    await q("UPDATE sms_messages SET status='delivered' WHERE source_ref=$1", [two.run]);
+    expect(await replay(two.flowId, two.run)).toBe('already_sent');
+
+    // Our own error between the row and the call: no send record, but the job of the SMS still waits.
+    const three = await live({ sms_template_id: id, values: hello });
+    await fire(three.run);
+    await q('DELETE FROM outbound_intents WHERE account_id=$1', [a.accountId]);
+    await q("UPDATE sms_messages SET status='queued' WHERE source_ref=$1", [three.run]);
+    expect(await replay(three.flowId, three.run)).toBe('needs_reconciliation');
+
+    // A clear refusal can still be replayed.
+    reply = () => refusal(21211);
+    const four = await live({ sms_template_id: id, values: hello });
+    await fire(four.run);
+    expect(await replay(four.flowId, four.run)).toBe('replayed');
+  });
+
   it('"it was sent" in Needs review settles the SMS, and a delivery report takes it off the list', async () => {
     reply = () => ({ ok: false, error: 'timeout' });
     const flowId = await flow({ sms_template_id: await template(a), values: hello });
@@ -200,6 +261,71 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     expect(sent).toHaveLength(1);
   });
 
+  it('a waiting SMS that is refused later gives its place in the weekly limit back, one that may be out does not', async () => {
+    await limitOfOne();
+    const config = { sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } }, yes = { sms_opted_in_at: new Date('2027-01-01') };
+    const places = (contact: string) => q('SELECT 1 FROM send_guard_ledger WHERE account_id=$1 AND contact_id=$2', [a.accountId, contact]);
+    const held = await waiting(await flow(config), yes);
+    await fire(held.run, NIGHT);
+    expect(await places(held.contact.id)).toHaveLength(1);
+    await q('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [held.contact.id]);
+    await runJob(held.run, NEXT_NOON);
+    expect(await messages(held.run)).toMatchObject([{ status: 'skipped', reason_code: 'opted_out' }]);
+    expect(await places(held.contact.id)).toEqual([]);
+
+    const sentOne = await waiting(await flow(config), yes);
+    await fire(sentOne.run, NIGHT);
+    await runJob(sentOne.run, NEXT_NOON);
+    await runJob(sentOne.run, NEXT_NOON);
+    expect(await places(sentOne.contact.id)).toHaveLength(1);
+
+    // The first attempt was unclear; "Send again" is refused because the person pressed the stop link meanwhile.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const maybe = await waiting(await flow(config), yes);
+    await fire(maybe.run);
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    await q('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [maybe.contact.id]);
+    await runJob(maybe.run, NOON);
+    expect(await messages(maybe.run)).toMatchObject([{ status: 'skipped' }]);
+    expect(await places(maybe.contact.id)).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('an SMS that waited more than 48 hours is not sent any more, on or off', async () => {
+    const config = { sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } };
+    for (const on of ['true', '']) {
+      vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+      const { run } = await waiting(await flow(config), { sms_opted_in_at: new Date('2027-01-01') });
+      await fire(run, NIGHT);
+      await q("UPDATE sms_messages SET created_at=now() - interval '49 hours' WHERE source_ref=$1", [run]);
+      vi.stubEnv('SMS_CAMPAIGNS_ENABLED', on);
+      await runJob(run, NEXT_NOON);
+      expect(await messages(run)).toMatchObject([{ status: 'skipped', reason_code: 'waited_too_long' }]);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it('after "Send again" the 48 hours count from there, and then the SMS ends', async () => {
+    reply = () => ({ ok: false, error: 'timeout' });
+    const { run } = await waiting(await flow({ sms_template_id: await template(a), values: hello }));
+    await fire(run);
+    await q("UPDATE sms_messages SET created_at=now() - interval '5 days' WHERE source_ref=$1", [run]);
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
+    await expect(runJob(run, NOON)).rejects.toMatchObject({ name: 'JobHeldError' });
+    expect(await messages(run)).toMatchObject([{ status: 'unclear' }]);
+    await q('ALTER TABLE outbound_intents DISABLE TRIGGER set_updated_at');
+    try { await q("UPDATE outbound_intents SET updated_at=now() - interval '49 hours' WHERE account_id=$1", [a.accountId]); } finally { await q('ALTER TABLE outbound_intents ENABLE TRIGGER set_updated_at'); }
+    await runJob(run, NOON);
+    expect(await messages(run)).toMatchObject([{ status: 'skipped', reason_code: 'waited_too_long' }]);
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    reply = took;
+    await runJob(run, NOON);
+    expect(sent).toHaveLength(1);
+  });
+
   it('"too many calls" leaves the SMS to its own job', async () => {
     reply = () => answer(429, {});
     const { run } = await waiting(await flow({ sms_template_id: await template(a), values: hello, failure_next: 'other' }));
@@ -226,6 +352,27 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     expect(await messages(run)).toEqual([]);
     expect(sent).toEqual([]);
     await expect(publish(await flow({ sms_template_id: id, values: hello }, { status: 'draft' }))).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('a promotional SMS without the stop link goes live only by an admin', async () => {
+    const id = await template(a, { category: 'promotional' });
+    const without = () => flow({ sms_template_id: id, values: hello }, { status: 'draft' });
+    const refused = { code: 'invalid', detail: { issues: expect.arrayContaining([expect.objectContaining({ severity: 'error', node_key: 'sms', field: 'values' })]) } };
+    await expect(publish(await without(), a, 'agent')).rejects.toMatchObject(refused);
+    // A caller that does not say who publishes is no admin.
+    const unnamed = await without();
+    await expect(withTenant({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, (tx) =>
+      publishFlow(tx, { accountId: a.accountId, flowId: unnamed, userId: a.users.owner.userId, caps: ALL_CAPABILITIES }))).rejects.toMatchObject(refused);
+    await expect(publish(await without(), a, 'admin')).resolves.toBeTruthy();
+    // With the stop link, or a service SMS, an agent publishes as before.
+    await expect(publish(await flow({ sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } }, { status: 'draft' }), a, 'agent')).resolves.toBeTruthy();
+    await expect(publish(await flow({ sms_template_id: await template(a), values: hello }, { status: 'draft' }), a, 'agent')).resolves.toBeTruthy();
+    // A draft with test numbers runs for real phones too.
+    const testing = await flow({ sms_template_id: id, values: hello });
+    await q("UPDATE flows SET test_numbers='{919876500000}' WHERE id=$1", [testing]);
+    const toDraft = (role: FixtureRole) => withTenant({ accountId: a.accountId, userId: a.users[role].userId, role }, (tx) => moveToDraft(tx, { accountId: a.accountId, flowId: testing, userId: a.users[role].userId, role }));
+    await expect(toDraft('agent')).rejects.toMatchObject(refused);
+    await expect(toDraft('admin')).resolves.toBeTruthy();
   });
 
   it('a paused bot sends nothing', async () => {

@@ -114,11 +114,12 @@ export function parseCommerceRuleInput(body: unknown, opts: { wooCart: boolean }
 
 /**
  * Checks the SMS template of a rule and returns its name, which the rule keeps as template_name. The workspace's own, live, tested, not for
- * one-time codes, with a value for every variable. A rule that already has this template may always be switched off; a new choice needs the switch.
+ * one-time codes, with a value for every variable, and for an abandoned checkout a promotional one, so that the SMS consent and hours apply. A rule that already has this template may always be switched off; a new choice needs the switch.
  */
 export async function checkRuleSms(tx: TenantTransaction, accountId: string, source: CommerceSource, rule: { event: CommerceEventName; enabled: boolean; smsTemplateId: string; variableMap: Record<string, string> }): Promise<string> {
   const [row] = await tx.$queryRaw<{ name: string; variables: SmsVariable[]; url_host: string | null; usable: boolean; kept: boolean }[]>`
-    SELECT t.name, t.variables, t.url_host, t.archived_at IS NULL AND t.tested_at IS NOT NULL AND NOT t.is_code AS usable,
+    SELECT t.name, t.variables, t.url_host, t.archived_at IS NULL AND t.tested_at IS NOT NULL AND NOT t.is_code
+        AND (${rule.event}<>'checkout_abandoned' OR t.category='promotional') AS usable,
       EXISTS (SELECT 1 FROM commerce_event_rules r WHERE r.account_id=t.account_id AND r.source=${source} AND r.event=${rule.event} AND r.sms_template_id=t.id) AS kept
     FROM sms_templates t WHERE t.account_id=${accountId}::uuid AND t.id=${rule.smsTemplateId}::uuid`;
   if (!row) throw new CommerceRuleInputError('sms_template_invalid');

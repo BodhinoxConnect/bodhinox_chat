@@ -10413,6 +10413,7 @@
       "smsStopLinkHost": "El enlace de baja en \"{name}\" va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
       "smsValueDoesNotFit": "El valor de \"{name}\" no encaja en esta plantilla.",
       "smsNoStopLink": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o asegúrate de que el texto aprobado lo diga.",
+      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
       "sendLocationNeedsPoint": "Escribe la latitud (-90 a 90) y la longitud (-180 a 180) del lugar.",
       "stepNotEnabled": "Este paso aún no está activado para este espacio de trabajo.",
       "settingNotEnabled": "Este ajuste aún no está activado para este espacio de trabajo.",
@@ -12991,6 +12992,7 @@
       },
       "reasons": {
         "sms_no_phone": "El cliente no tiene un número de móvil indio válido.",
+        "sms_too_late": "El SMS esperó demasiado, así que no se envió.",
         "sms_refused": "No se envió el SMS. Consulta el motivo en la configuración de SMS, en SMS recientes.",
         "no_rule": "No hay ningún mensaje configurado para este evento.",
         "rule_disabled": "El mensaje de este evento está desactivado.",
@@ -34212,6 +34214,8 @@
       "staging_refused": "Este sistema de pruebas no puede enviar a este número.",
       "outcome_unknown": "No hubo una respuesta clara de Exotel. Puede que el SMS haya llegado: no vuelvas a enviarlo hasta que lo hayas comprobado.",
       "number_removed": "El número de prueba se eliminó junto con los datos de un contacto.",
+      "waited_too_long": "Esperó demasiado, así que no se envió.",
+      "notice_stopped": "El aviso de la tienda se detuvo antes de poder enviar el SMS, por ejemplo porque se hizo el pedido o se cambió la regla.",
       "internal_error": "Algo falló de nuestro lado antes de enviarlo.",
       "contact_blocked": "El contacto está bloqueado.",
       "no_consent": "La persona no ha aceptado recibir SMS promocionales."

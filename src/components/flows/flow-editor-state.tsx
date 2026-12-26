@@ -70,6 +70,7 @@ import type { ConversationChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
+import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { connectChannelIssues, issueId, nextIssueToReveal, revealOf, type IssueReveal } from "./go-live";
@@ -712,6 +713,8 @@ export function FlowEditorProvider({
   // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
+  // As the server decides when the flow goes live (smsNeedsStopLink).
+  const admin = useCan("edit-settings");
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -726,9 +729,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, extraSteps, smsSteps: smsCampaignsUiEnabled() },
+        { consentV2, sendFailurePath, extraSteps, smsSteps: smsCampaignsUiEnabled(), smsNeedsStopLink: !admin },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, extraSteps, admin],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
