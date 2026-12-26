@@ -2757,7 +2757,7 @@ No migration, job, dependency, build variable or outbound call. One new variable
 - **Behaviour change while the variable is unset:** none.
 - **Turning it on:** `SALES_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough.
 - **Check:** open **Analytics > More > Sales** as an owner, choose a period that covers all closed leads of a pipeline, and compare won, lost and win rate with **Leads** on the same pipeline. Then open it as an agent: only the agent's own won and lost leads.
-- **Known limits:** a lead counts for the person who has it now, not who had it when it was won. Stage history starts on 1 December 2026 and is kept 400 days; older leads are "Not known" in the stage figures (won and lost are not affected). A lead that was reopened loses its closing date and leaves the report.
+- **Known limits:** a lead counts for the person who has it now, not who had it when it was won. Stage history starts on 1 December 2026 and is kept 400 days; older leads are "Not known" in the stage figures (won and lost are not affected). So is a lead without a contact and without a recorded move, because erasing a contact also deletes the stage moves of its leads. Leads that were closed before `20261204000100_deal_closed_at` was deployed got the time of their last edit as closing date, so they can count in a later period than the one they were closed in. A lead that was reopened loses its closing date and leaves the report.
 - **Watch:** slow `GET /api/analytics/sales` answers (reports stop after 15 seconds).
 - **Turning it off / rollback:** unset it. Nothing is stored.
 

@@ -90,7 +90,7 @@ export function peopleOf(rows: ClosedRow[]): SalesPerson[] {
     .sort((a, b) => last(a.key) - last(b.key) || b.won - a.won || (a.name ?? '').localeCompare(b.name ?? ''));
 }
 
-export interface CreatedDeal { id: string; stage_id: string; status: BoardView; created_at: Date }
+export interface CreatedDeal { id: string; stage_id: string; status: BoardView; created_at: Date; has_contact: boolean }
 
 function median(values: number[]): number | null {
   if (!values.length) return null;
@@ -101,7 +101,8 @@ function median(values: number[]): number | null {
 /**
  * The deals' stages from their moves (oldest first per deal). The first stage has no event: it begins when the deal was
  * created and is the first move's "from", or the current stage. Not known: created before `since`, moves that do not
- * follow on each other up to the current stage, or a stage that belongs to another pipeline now.
+ * follow on each other up to the current stage, a stage that belongs to another pipeline now, or no move and no contact:
+ * erasing a contact deletes the moves of its leads, so "never moved" cannot be told from "erased".
  */
 export function stageFigures(deals: CreatedDeal[], moves: DealStageMove[], stages: { id: string; name: string }[],
   otherStages: ReadonlySet<string>, since: Date): { stages: StageFigures[]; unknown: number } {
@@ -117,7 +118,7 @@ export function stageFigures(deals: CreatedDeal[], moves: DealStageMove[], stage
     const own = byDeal.get(deal.id) ?? [];
     const visited = own.length ? [own[0].from_stage_id, ...own.map((m) => m.to_stage_id)] : [deal.stage_id];
     if (deal.created_at < since || visited.at(-1) !== deal.stage_id || own.some((m, i) => m.from_stage_id !== visited[i])
-      || visited.some((id) => id === null || otherStages.has(id))) {
+      || visited.some((id) => id === null || otherStages.has(id)) || (!own.length && !deal.has_contact)) {
       unknown += 1;
       continue;
     }
@@ -160,11 +161,11 @@ export async function salesReport(tx: TenantTransaction, input: {
   const within = (column: Prisma.Sql) =>
     Prisma.sql`${column} >= ${range.from.toISOString()}::timestamptz AND ${column} < ${range.to.toISOString()}::timestamptz`;
   const deals = await tx.$queryRaw<CreatedDeal[]>(Prisma.sql`
-    SELECT d.id::text AS id, d.stage_id::text AS stage_id, ${statusOf} AS status, d.created_at
+    SELECT d.id::text AS id, d.stage_id::text AS stage_id, ${statusOf} AS status, d.created_at, d.contact_id IS NOT NULL AS has_contact
     FROM deals d WHERE ${inPipeline} AND ${within(Prisma.sql`d.created_at`)} LIMIT ${limits.deals + 1}`);
-  if (deals.length > limits.deals) throw new AnalyticsRangeError('Too many deals for the sales report', 'range_too_long');
+  if (deals.length > limits.deals) throw new AnalyticsRangeError('Too many deals for the sales report', 'range_too_long', { pipelines, pipelineId });
   const moves = await dealStageMoves(tx, input.accountId, deals.map((d) => d.id), limits.moves + 1);
-  if (moves.length > limits.moves) throw new AnalyticsRangeError('Too many stage moves for the sales report', 'range_too_long');
+  if (moves.length > limits.moves) throw new AnalyticsRangeError('Too many stage moves for the sales report', 'range_too_long', { pipelines, pipelineId });
 
   const own = all ? Prisma.empty : Prisma.sql`AND d.assigned_to = (SELECT me.id FROM profiles me WHERE me.user_id=${input.userId}::uuid)`;
   const closed = await tx.$queryRaw<ClosedRow[]>(Prisma.sql`

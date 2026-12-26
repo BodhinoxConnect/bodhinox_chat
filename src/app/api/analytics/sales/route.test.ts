@@ -23,7 +23,7 @@ vi.mock('@/lib/analytics/sales', async () => {
   const { AnalyticsRangeError } = await import('@/lib/analytics/range');
   return { salesReport: async (_tx: unknown, input: unknown) => {
     h.inputs.push(input);
-    if (h.tooMany) throw new AnalyticsRangeError('Too many', 'range_too_long');
+    if (h.tooMany) throw new AnalyticsRangeError('Too many', 'range_too_long', { pipelines: [] });
     return { created: 0 };
   } };
 });
@@ -60,5 +60,6 @@ it('refuses a plan without advanced reports, and says when there are too many le
   expect(h.inputs).toEqual([]);
   Object.assign(h, { plan: true, tooMany: true });
   const response = await get();
-  expect([response.status, (await response.json()).code]).toEqual([400, 'range_too_long']);
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ code: 'range_too_long', pipelines: [] });
 });

@@ -44,8 +44,8 @@ test.beforeAll(async () => {
       (await q('INSERT INTO pipeline_stages(account_id,pipeline_id,name,position) VALUES($1,$2,$3,$4) RETURNING id', [accountA, main, name, i]))[0].id));
     const lead = async (status: string, owner: string | null, value: number, currency: string, stage = first) => {
       const id = randomUUID();
-      await q(`INSERT INTO deals(id,account_id,user_id,pipeline_id,stage_id,title,value,currency,status,assigned_to,created_at)
-        VALUES($1,$2,$3,$4,$5,'Sales spec',$6,$7,$8,$9,$10)`, [id, accountA, users.owner.id, main, stage, value, currency, status, owner, new Date(Date.now() - 3 * DAY)]);
+      await q(`INSERT INTO deals(id,account_id,user_id,pipeline_id,stage_id,title,value,currency,status,assigned_to,created_at,contact_id)
+        VALUES($1,$2,$3,$4,$5,'Sales spec',$6,$7,$8,$9,$10,$11)`, [id, accountA, users.owner.id, main, stage, value, currency, status, owner, new Date(Date.now() - 3 * DAY), fixtures().contact.id]);
       return id;
     };
     await lead('won', agent.id, 12_345_678, 'INR');
@@ -117,7 +117,7 @@ test('an admin sees everyone, at both widths, light and dark, and downloads the 
     return { name: file.suggestedFilename(), lines: fs.readFileSync(await file.path(), 'utf8').replace('\uFEFF', '').trim().split('\r\n') };
   };
   const people = await csv('Won by person');
-  expect(people.name).toMatch(/^sales-people-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
+  expect(people.name).toMatch(/^sales-people-sales-spec-homes-and-commerci-[0-9a-f]{8}-\d{4}-\d\d-\d\d-\d{4}-\d\d-\d\d\.csv$/);
   expect(people.lines).toEqual(['Member,Leads won,Value (INR),Value (USD),Leads lost,Win rate', `${LONG},2,12345678,2500,1,67%`, 'E2E admin,1,400,0,0,100%', 'Unassigned,0,0,0,1,0%']);
   const stages = await csv('Time in each stage');
   expect(stages.name).toMatch(/^sales-stages-/);
@@ -194,11 +194,19 @@ test('no data, too many leads and the keyboard', async ({ page }, testInfo) => {
   }
 
   // 20,000 leads are too many to add here, so the server's answer is given by the test.
-  await page.route('**/api/analytics/sales?*', (route) => route.fulfill({ status: 400, json: { error: 'Too many', code: 'range_too_long' } }));
+  await page.route('**/api/analytics/sales?*', (route) => route.fulfill({ status: 400, json: { error: 'Too many', code: 'range_too_long', pipelines: [{ id: randomUUID(), name: PIPELINE }, { id: randomUUID(), name: EMPTY }] } }));
   for (const [width, scheme] of looks) {
     await open(width, scheme);
     await expect(page.getByText('Too many leads for one report. Choose a shorter period.')).toBeVisible();
+    await expect(picker(page)).toContainText('Sales spec, homes');
     await noSideways(page);
     await page.screenshot({ path: testInfo.outputPath(`sales-too-many-${width}.png`) });
   }
+
+  // Any other refusal is the general error, not a matter of too many leads.
+  await page.unroute('**/api/analytics/sales?*');
+  await page.route('**/api/analytics/sales?*', (route) => route.fulfill({ status: 400, json: { error: 'Range is in the future' } }));
+  await page.reload();
+  await expect(page.getByText('This report could not be loaded.').first()).toBeVisible();
+  await expect(page.getByText('Too many leads for one report.')).toHaveCount(0);
 });

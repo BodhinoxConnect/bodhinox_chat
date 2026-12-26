@@ -9,6 +9,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dealStageMoves } from '@/lib/events/store';
 import { loadBoard, type BoardFilters } from '@/lib/pipelines/board';
 import { summarizeOverview } from '@/lib/pipelines/board-summary';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { setRouteHeader } from '@/lib/auth/route-header';
@@ -33,14 +34,15 @@ describe.skipIf(!fixtureDatabaseUrls())('sales report on PostgreSQL', { timeout:
   const profile = async (user: FixtureUser) => (await q<{ id: string }>('SELECT id FROM profiles WHERE user_id=$1', [user.userId]))[0].id;
 
   /** Without triggers: closed_at is otherwise always the moment of the insert. */
-  async function deal(input: { stage?: string; owner?: string | null; status?: string; value?: number; currency?: string | null; created?: Date; closed?: Date | null; pipeline?: string; account?: string; user?: string }) {
+  async function deal(input: { stage?: string; owner?: string | null; status?: string; value?: number; currency?: string | null; created?: Date; closed?: Date | null; pipeline?: string; account?: string; user?: string; contact?: string }) {
     const id = randomUUID(), client = await fixtureOwnerPool().connect();
     try {
       await client.query('BEGIN');
       await client.query('SET LOCAL session_replication_role = replica');
-      await client.query(`INSERT INTO deals(id,account_id,user_id,pipeline_id,stage_id,title,value,currency,status,assigned_to,created_at,closed_at)
-        VALUES($1,$2,$3,$4,$5,'Secret title',$6,$7,$8,$9,$10,$11)`, [id, input.account ?? a.accountId, input.user ?? a.users.owner.userId, input.pipeline ?? pipeline, input.stage ?? first,
-        input.value ?? 0, input.currency === undefined ? 'INR' : input.currency, input.status ?? 'open', input.owner ?? null, input.created ?? at(-5), input.closed ?? null]);
+      await client.query(`INSERT INTO deals(id,account_id,user_id,pipeline_id,stage_id,title,value,currency,status,assigned_to,created_at,closed_at,contact_id)
+        VALUES($1,$2,$3,$4,$5,'Secret title',$6,$7,$8,$9,$10,$11,$12)`, [id, input.account ?? a.accountId, input.user ?? a.users.owner.userId, input.pipeline ?? pipeline, input.stage ?? first,
+        input.value ?? 0, input.currency === undefined ? 'INR' : input.currency, input.status ?? 'open', input.owner ?? null, input.created ?? at(-5), input.closed ?? null,
+        input.contact ?? (input.account === b.accountId ? b : a).ids.contacts]);
       await client.query('COMMIT');
     } finally { client.release(); }
     return id;
@@ -152,12 +154,26 @@ describe.skipIf(!fixtureDatabaseUrls())('sales report on PostgreSQL', { timeout:
     expect(r.stages.every((s) => s.reached === 0)).toBe(true);
   });
 
+  it('counts the leads of an erased contact as not known, not as never moved', async () => {
+    const [{ id: contact }] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'To erase') RETURNING id",
+      [a.accountId, a.users.owner.userId, `1555${String(Date.now()).slice(-7)}`]);
+    const id = await deal({ contact });
+    await move(id, second, at(-4));
+    await move(id, third, at(-3));
+    const reached = (r: SalesReport) => [first, second, third].map((key) => stage(r, key)?.reached);
+    const before = await report(a.users.owner);
+    expect([before.created, before.unknown, reached(before)]).toEqual([1, 0, [1, 1, 1]]);
+    expect(await runContactErasure(a.accountId, { contactId: contact, requestedBy: a.users.owner.userId })).not.toBeNull();
+    const after = await report(a.users.owner);
+    expect([after.created, after.unknown, reached(after)]).toEqual([1, 1, [0, 0, 0]]);
+  });
+
   it('asks for a shorter time above the limits instead of cutting off', async () => {
     const id = await deal({});
     await deal({});
     await move(id, second, at(-4));
     await move(id, third, at(-3));
-    await expect(report(a.users.owner, -10, 0, pipeline, { deals: 1, moves: 9 })).rejects.toMatchObject({ code: 'range_too_long' });
+    await expect(report(a.users.owner, -10, 0, pipeline, { deals: 1, moves: 9 })).rejects.toMatchObject({ code: 'range_too_long', details: { pipelineId: pipeline, pipelines: expect.arrayContaining([{ id: pipeline, name: 'Sales' }]) } });
     await expect(report(a.users.owner, -10, 0, pipeline, { deals: 9, moves: 1 })).rejects.toMatchObject({ code: 'range_too_long' });
     expect((await report(a.users.owner, -10, 0, pipeline, { deals: 2, moves: 2 })).created).toBe(2);
   });
@@ -198,10 +214,10 @@ describe.skipIf(!fixtureDatabaseUrls())('sales report on PostgreSQL', { timeout:
 
   it('finds the moves by deal, not by reading all events, in a large workspace', async () => {
     const n = 20_000;
-    await q(`WITH d AS (INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,title,created_at) SELECT $1,$2,$3,$4,'Load',$5::timestamptz FROM generate_series(1,$6::int) RETURNING id)
+    await q(`WITH d AS (INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,title,created_at,contact_id) SELECT $1,$2,$3,$4,'Load',$5::timestamptz,$7::uuid FROM generate_series(1,$6::int) RETURNING id)
       INSERT INTO domain_events(account_id,type,subject_kind,subject_id,data,occurred_at)
       SELECT $1,'deal.stage_changed','deal',d.id,jsonb_build_object('from_stage_id',$4::text,'to_stage_id',$4::text),$5::timestamptz + interval '1 hour' FROM d, generate_series(1,3)`,
-    [a.accountId, a.users.owner.userId, pipeline, first, at(-5), n]);
+    [a.accountId, a.users.owner.userId, pipeline, first, at(-5), n, a.ids.contacts]);
     // The rest of the feed: other kinds of the same workspace.
     await q(`INSERT INTO domain_events(account_id,type,subject_kind,subject_id,data,occurred_at)
       SELECT $1,'order.created','order',gen_random_uuid(),'{}',now() - (i % 300) * interval '1 day' FROM generate_series(1,200000) i`, [a.accountId]);

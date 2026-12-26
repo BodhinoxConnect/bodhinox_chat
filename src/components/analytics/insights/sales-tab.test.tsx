@@ -93,9 +93,23 @@ describe('sales page', () => {
     const empty = render({ closed: { won: 0, lost: 0, value: [], winRate: null }, people: [], created: 0, unknown: 0 });
     expect(empty).toContain(t.peopleEmpty);
     expect(empty).toContain(t.funnelEmpty);
-    expect(render(null, { error: true, status: 400 })).toContain(t.tooMany);
     expect(render(null, { error: true, status: 402 })).toBe('<p>locked: advanced_reports</p>');
     expect(render(null, { error: true, status: 500 })).toContain(en.Analytics.loadFailed);
+  });
+
+  it('keeps the pipelines beside "too many leads", also when that is the first answer', () => {
+    const html = render(null, { error: true, status: 400, refusal: { code: 'range_too_long', pipelines: sales.pipelines, pipelineId: 'p1' } });
+    expect(html).toContain(t.tooMany);
+    expect(html).toContain(`aria-label="${t.pipeline}"`);
+    expect(html).not.toContain(t.peopleTitle);
+  });
+
+  it('shows the general error for any other refused request', () => {
+    for (const refusal of [{ error: 'Range is in the future' }, null]) {
+      const html = render(null, { error: true, status: 400, refusal });
+      expect(html).not.toContain(t.tooMany);
+      expect(html).toContain(en.Analytics.loadFailed);
+    }
   });
 
   it('offers the pipeline only when there is a choice', () => {
@@ -109,9 +123,9 @@ describe('sales page', () => {
     expect(h.clicks).toHaveLength(2);
     for (const click of h.clicks) click();
     expect(h.csv).toEqual([
-      ['sales people 2026-12-01 2026-12-26', [en.Analytics.insights.team.cols.member, t.won, 'Value (INR)', 'Value (USD)', t.lost, t.winRate],
+      ['sales people Retail p1 2026-12-01 2026-12-26', [en.Analytics.insights.team.cols.member, t.won, 'Value (INR)', 'Value (USD)', t.lost, t.winRate],
         [['Asha', 2, 1200, 70, 1, '67%'], ['Unassigned', 1, 200, 0, 0, '100%'], [t.former, 1, 100, 0, 1, '50%']]],
-      ['sales stages 2026-12-01 2026-12-26', [t.stage, t.reached, t.moved, t.timeSeconds, t.openHere, t.closedHere],
+      ['sales stages Retail p1 2026-12-01 2026-12-26', [t.stage, t.reached, t.moved, t.timeSeconds, t.openHere, t.closedHere],
         [['New', 8, 5, 7200, 2, 1], ['Offer', 3, 0, '', 3, 0], ['Deleted stage', 1, 1, 60, 0, 0], ['Not known', 2, '', '', '', '']]],
     ]);
     h.clicks = [];

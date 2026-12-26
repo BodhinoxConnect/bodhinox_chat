@@ -10,7 +10,7 @@ const T0 = Date.UTC(2027, 0, 10);
 const since = new Date(T0 - 24 * HOUR);
 const at = (hours: number) => new Date(T0 + hours * HOUR);
 const STAGES = [{ id: 'new', name: 'New' }, { id: 'offer', name: 'Offer' }, { id: 'deal', name: 'Deal' }];
-const deal = (id: string, stage_id: string, status: CreatedDeal['status'] = 'open', created_at = at(0)): CreatedDeal => ({ id, stage_id, status, created_at });
+const deal = (id: string, stage_id: string, status: CreatedDeal['status'] = 'open', created_at = at(0), has_contact = true): CreatedDeal => ({ id, stage_id, status, created_at, has_contact });
 const move = (deal_id: string, from: string | null, to: string, hours: number): DealStageMove => ({ deal_id, from_stage_id: from, to_stage_id: to, at: at(hours) });
 const run = (deals: CreatedDeal[], moves: DealStageMove[] = [], other: string[] = []) => {
   const { stages, unknown } = stageFigures(deals, moves, STAGES, new Set(other), since);
@@ -55,6 +55,9 @@ describe('stage figures', () => {
     expect(run([deal('1', 'deal')], [move('1', 'new', 'offer', 1)]).unknown).toBe(1);
     expect(run([deal('1', 'deal')], [move('1', 'new', 'offer', 1), move('1', 'new', 'deal', 2)]).unknown).toBe(1);
     expect(run([deal('1', 'offer')], [move('1', null, 'offer', 1)]).unknown).toBe(1);
+    // No contact: its moves may have been erased with it. A recorded move is still used.
+    expect(run([deal('1', 'offer', 'open', at(0), false)])).toEqual({ unknown: 1, stages: { new: none, offer: none, deal: none } });
+    expect(run([deal('1', 'offer', 'open', at(0), false)], [move('1', 'new', 'offer', 1)]).unknown).toBe(0);
     // It came from another pipeline.
     expect(run([deal('1', 'offer')], [move('1', 'elsewhere', 'offer', 1)], ['elsewhere']).unknown).toBe(1);
   });

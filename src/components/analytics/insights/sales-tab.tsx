@@ -43,14 +43,18 @@ export function SalesTab() {
   const [pipeline, setPipeline] = useState('');
   const report = useReport<SalesResponse>('sales', pipeline ? `${rangeQuery}&pipeline=${pipeline}` : rangeQuery, true, true);
   const range = report.data?.range;
+  const s = report.data?.sales;
+  // More leads than the report reads. A retry cannot help; a shorter time or another pipeline does, so the answer names them.
+  const tooMany = report.refusal?.code === 'range_too_long';
+  const answered = s?.pipelines ?? (tooMany ? report.refusal?.pipelines as SalesReport['pipelines'] | undefined : undefined);
+  // Kept while the next pipeline loads, so the picker stays where it is.
+  const [pipelines, setPipelines] = useState<SalesReport['pipelines']>([]);
+  if (answered && answered !== pipelines) setPipelines(answered);
   useEffect(() => {
     if (range) setShown({ range, previousRange: null });
   }, [range, setShown]);
 
   if (report.status === 402) return <FeatureLocked feature="advanced_reports" />;
-  // The only 400 this page can cause: more leads than the report reads. A retry cannot help, a shorter time does.
-  if (report.status === 400) return <div data-support-area="analytics.sales"><Block title={t('funnelTitle')}><Empty title={t('tooMany')} /></Block></div>;
-  const s = report.data?.sales;
   if (s && !s.pipelineId) return <div data-support-area="analytics.sales"><Block title={t('funnelTitle')}><Empty title={t('noPipeline')} text={t('noPipelineHint')} /></Block></div>;
 
   const n = (v: number) => format.number(v);
@@ -60,7 +64,8 @@ export function SalesTab() {
   const state = { loading: report.loading, refreshing: report.refreshing, error: report.error, onRetry };
   const personName = (p: SalesPerson) => (p.key === 'unassigned' ? t('unassigned') : p.key === 'former' ? t('former') : p.name || tt('unnamed'));
   const stageName = (r: StageFigures) => (r.key === 'deleted' ? t('deletedStage') : r.name ?? '');
-  const days = `${range?.startDay ?? ''} ${range?.endDay ?? ''}`;
+  // The id too: a name can have no letters a file name takes, and two pipelines can share one.
+  const file = `${s?.pipelines.find((p) => p.id === s.pipelineId)?.name.slice(0, 30) ?? ''} ${s?.pipelineId?.slice(0, 8) ?? ''} ${range?.startDay ?? ''} ${range?.endDay ?? ''}`;
 
   const stats: Metric[] = [
     { key: 'won', label: t('won'), value: s ? n(s.closed.won) : '–' },
@@ -82,7 +87,7 @@ export function SalesTab() {
     { key: 'lost', label: t('lost'), numeric: true, sort: (p) => p.lost, cell: (p) => n(p.lost) },
     { key: 'rate', label: t('winRate'), numeric: true, sort: (p) => p.winRate ?? -1, cell: (p) => rate(p.winRate) },
   ];
-  const exportPeople = () => downloadCsv(`sales people ${days}`, peopleColumns.map((c) => c.label),
+  const exportPeople = () => downloadCsv(`sales people ${file}`, peopleColumns.map((c) => c.label),
     people.map((p) => [personName(p), p.won, ...currencies.map((c) => worth(p, c)), p.lost, rate(p.winRate)]));
 
   const stages = s?.stages ?? [];
@@ -100,7 +105,7 @@ export function SalesTab() {
     { key: 'open', label: t('openHere'), numeric: true, sort: (r) => r.open, cell: (r) => n(r.open) },
     { key: 'closed', label: t('closedHere'), numeric: true, sort: (r) => r.closed, cell: (r) => n(r.closed) },
   ];
-  const exportStages = () => downloadCsv(`sales stages ${days}`,
+  const exportStages = () => downloadCsv(`sales stages ${file}`,
     [t('stage'), t('reached'), t('moved'), t('timeSeconds'), t('openHere'), t('closedHere')],
     [...stages.map((r) => [stageName(r), r.reached, r.moved, r.medianSeconds === null ? '' : Math.round(r.medianSeconds), r.open, r.closed]),
       ...(s?.unknown ? [[t('unknown'), s.unknown, '', '', '', '']] : [])]);
@@ -110,28 +115,30 @@ export function SalesTab() {
 
   return (
     <div className="space-y-7" data-support-area="analytics.sales">
-      {s && s.pipelines.length > 1 && (
+      {pipelines.length > 1 && (
         <div className="flex max-w-full items-center gap-2 text-sm text-muted-foreground">
           <span aria-hidden>{t('pipeline')}</span>
-          <OptionSelect fit aria-label={t('pipeline')} value={pipeline || (s.pipelineId ?? '')} onValueChange={setPipeline}
-            className={`${filterTrigger} min-w-0 text-foreground`} options={s.pipelines.map((p) => ({ value: p.id, label: p.name }))} />
+          <OptionSelect fit aria-label={t('pipeline')} value={pipeline || pipelines[0].id} onValueChange={setPipeline}
+            className={`${filterTrigger} min-w-0 text-foreground`} options={pipelines.map((p) => ({ value: p.id, label: p.name }))} />
         </div>
       )}
-      <MetricStrip items={stats} loading={report.loading} refreshing={report.refreshing} footer={s?.scope === 'own' ? t('own') : undefined} />
-      <PageGrid>
-        <Block title={t('peopleTitle')} sub={t('peopleSub')} flush={people.length > 0} height="h-48" {...state} tools={csvButton(exportPeople, people.length > 0)}>
-          {people.length ? <SortableTable key={currencies.join()} caption={t('peopleTitle')} columns={peopleColumns} rows={people} rowKey={(p) => p.key} initial={{ key: 'won', dir: -1 }} />
-            : <Empty title={t('peopleEmpty')} />}
-        </Block>
-        <Block picture title={t('funnelTitle')} sub={t('funnelSub')} height="h-64" {...state}>
-          {s?.created ? <FunnelSteps label={t('funnelTitle')} steps={steps} format={n} /> : <Empty title={t('funnelEmpty')} />}
-        </Block>
-        <Block title={t('timeTitle')} sub={t('timeSub')} flush={!!s?.created} height="h-48" {...state} tools={csvButton(exportStages, !!s?.created)}>
-          {s?.created ? <SortableTable caption={t('timeTitle')} columns={stageColumns} rows={stages} rowKey={(r) => r.key} initial={{ key: 'stage', dir: 1 }} />
-            : <Empty title={t('funnelEmpty')} />}
-          {!!s?.unknown && <p className="border-t border-separator px-4 py-3 text-xs text-muted-foreground">{t('unknownNote', { count: s.unknown })}</p>}
-        </Block>
-      </PageGrid>
+      {tooMany ? <Block title={t('funnelTitle')}><Empty title={t('tooMany')} /></Block> : <>
+        <MetricStrip items={stats} loading={report.loading} refreshing={report.refreshing} footer={s?.scope === 'own' ? t('own') : undefined} />
+        <PageGrid>
+          <Block title={t('peopleTitle')} sub={t('peopleSub')} flush={people.length > 0} height="h-48" {...state} tools={csvButton(exportPeople, people.length > 0)}>
+            {people.length ? <SortableTable key={currencies.join()} caption={t('peopleTitle')} columns={peopleColumns} rows={people} rowKey={(p) => p.key} initial={{ key: 'won', dir: -1 }} />
+              : <Empty title={t('peopleEmpty')} />}
+          </Block>
+          <Block picture title={t('funnelTitle')} sub={t('funnelSub')} height="h-64" {...state}>
+            {s?.created ? <FunnelSteps label={t('funnelTitle')} steps={steps} format={n} /> : <Empty title={t('funnelEmpty')} />}
+          </Block>
+          <Block title={t('timeTitle')} sub={t('timeSub')} flush={!!s?.created} height="h-48" {...state} tools={csvButton(exportStages, !!s?.created)}>
+            {s?.created ? <SortableTable caption={t('timeTitle')} columns={stageColumns} rows={stages} rowKey={(r) => r.key} initial={{ key: 'stage', dir: 1 }} />
+              : <Empty title={t('funnelEmpty')} />}
+            {!!s?.unknown && <p className="border-t border-separator px-4 py-3 text-xs text-muted-foreground">{t('unknownNote', { count: s.unknown })}</p>}
+          </Block>
+        </PageGrid>
+      </>}
     </div>
   );
 }
