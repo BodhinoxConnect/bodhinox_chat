@@ -226,10 +226,11 @@ class Compiler {
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
           AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
-    // A waiting automation keeps the customer's message in its context: not shown to a custom role without Manage in chats
-    // (v3.2-a), nor to agents and viewers while they see only their own chats (v3.2-b).
+    // A waiting automation keeps what the customer wrote in its context, as message_text or as answers in vars; one that
+    // began in a chat names it. Not shown to a custom role without Manage in chats (v3.2-a), nor to agents and viewers
+    // while they see only their own chats (v3.2-b).
     if (visibilityRestricted(chatRole) && resource.table === 'automation_pending_executions')
-      return `${tenant} AND (${this.context.roleFor ? '' : `NOT ${OWN_CHATS_SETTING_SQL} OR `}${alias}.context->>'message_text' IS NULL)`;
+      return `${tenant} AND (${this.context.roleFor ? '' : `NOT ${OWN_CHATS_SETTING_SQL} OR `}(${alias}.context->>'message_text' IS NULL AND ${alias}.context->>'conversation_id' IS NULL))`;
     // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
     // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
     if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())

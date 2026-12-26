@@ -365,14 +365,17 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     const waiting = pair.a.ids.automation_pending_executions;
     const read = async (who: Who) => (await api(who, await import('@/app/api/crm/[resource]/route'), 'GET',
       encodeQuery({ operation: 'select', resource: 'automation_pending_executions', projection: 'id,context', filters: [] }).url, { resource: 'automation-pending-executions' })).text;
-    await q(`UPDATE automation_pending_executions SET context='{"message_text":"customer secret"}' WHERE id=$1`, [waiting]);
-    for (const value of ['all', 'assigned_or_team'] as const) {
-      await setting(value);
-      expect(await read('agent'), value).toContain('customer secret');
+    // The message itself, or only the answers a flow collected in the chat.
+    for (const context of [{ message_text: 'customer secret' }, { conversation_id: chats.mate.id, vars: { name: 'customer secret' } }]) {
+      await q('UPDATE automation_pending_executions SET context=$2::jsonb WHERE id=$1', [waiting, JSON.stringify(context)]);
+      for (const value of ['all', 'assigned_or_team'] as const) {
+        await setting(value);
+        expect(await read('agent'), value).toContain('customer secret');
+      }
+      await setting('assigned');
+      for (const who of ['agent', 'viewer', 'lead'] as const) expect(await read(who), who).not.toContain(waiting);
+      for (const who of ['admin', 'owner'] as const) expect(await read(who), who).toContain('customer secret');
     }
-    await setting('assigned');
-    for (const who of ['agent', 'viewer', 'lead'] as const) expect(await read(who), who).not.toContain(waiting);
-    for (const who of ['admin', 'owner'] as const) expect(await read(who), who).toContain('customer secret');
     // One that quotes nobody stays in the list.
     await q(`UPDATE automation_pending_executions SET context='{}' WHERE id=$1`, [waiting]);
     expect(await read('agent')).toContain(waiting);
