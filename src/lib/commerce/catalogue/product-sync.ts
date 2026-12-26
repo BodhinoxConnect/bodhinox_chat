@@ -360,6 +360,8 @@ export interface ProductSyncView {
   /** WooCommerce: a key is stored. Never the key. */
   has_key: boolean;
   pause_code: string | null;
+  /** Shopify has to be connected again before anything can be read. */
+  reconnect: boolean;
   last_run: { status: string; error_code: string | null; at: string; created_count: number; updated_count: number; error_count: number; errors: RowError[] } | null;
   /** 'gone': the store no longer has the product, so it is a draft here. 'options': the store has options this product lacks, or the other way round. */
   notes: { kind: 'gone' | 'options'; product_id: string; name: string }[];
@@ -373,6 +375,7 @@ export async function productSyncStatus(tx: TenantTransaction, accountId: string
     SELECT y.id::text AS id, CASE WHEN y.woo_store_id IS NULL THEN 'shopify' ELSE 'woocommerce' END AS platform,
       COALESCE(y.shopify_store_id, y.woo_store_id)::text AS store_id, COALESCE(s.shop_domain, w.store_url) AS store,
       y.status, y.mode, y.sync_stock AS stock, y.has_key, y.pause_code,
+      (s.reconnect_required_at IS NOT NULL OR COALESCE(y.pause_code='scope_missing' AND y.woo_store_id IS NULL, false)) AS reconnect,
       (SELECT jsonb_build_object('status', i.status, 'error_code', i.error_code, 'at', COALESCE(i.completed_at, i.created_at),
           'created_count', i.created_count, 'updated_count', i.updated_count, 'error_count', i.error_count, 'errors', i.errors)
         FROM shop_platform_imports i WHERE i.account_id=y.account_id AND i.sync_id=y.id ORDER BY i.created_at DESC LIMIT 1) AS run
