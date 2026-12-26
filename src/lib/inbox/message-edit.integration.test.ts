@@ -35,8 +35,9 @@ let n = 0;
 const next = (prefix: string) => `${prefix}${seed}${String(++n).padStart(3, '0')}`;
 const q = async (sql: string, values: unknown[] = []) => (await owner.query(sql, values)).rows;
 const one = async (sql: string, values: unknown[] = []) => (await q(sql, values))[0];
-/** Seconds ago, as WhatsApp's clock gives it. */
-const ago = (seconds: number) => String(Math.floor(Date.now() / 1000) - seconds);
+/** Seconds before the start of this file, as WhatsApp's clock gives it: the same number gives the same time, so a repeat is one. */
+const START = Math.floor(Date.now() / 1000);
+const ago = (seconds: number) => String(START - seconds);
 
 interface Line { id: string; phoneNumberId: string }
 let a1: Line, a2: Line, b1: Line;
