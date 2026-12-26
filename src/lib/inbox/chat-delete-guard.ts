@@ -34,6 +34,18 @@ export async function chatDeletePending(tx: TenantTransaction, accountId: string
   return row?.found === true;
 }
 
+/**
+ * True while this chat waits to be deleted and holds nothing newer than the request. An automated message written now would
+ * keep it alive as a new chat (B01: payment reminders, order and payment flows). Asked before such a send or start.
+ */
+export async function chatBeingDeleted(tx: TenantTransaction, accountId: string, conversationId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM jobs j WHERE j.tenant_id=${accountId}::uuid AND j.type=${CHAT_DELETE_JOB}
+    AND j.status IN ('pending','running') AND j.payload->>'conversationId'=${conversationId} AND j.payload->>'action'='delete'
+    AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid
+      AND m.arrival_sequence > CASE WHEN j.type=${CHAT_DELETE_JOB} THEN (j.payload->>'cutoff')::bigint END)) AS found`;
+  return row?.found === true;
+}
+
 /** SQL: message `m` is one a waiting or running clear or delete of its chat removes. CASE: only this job's payload is read as a number. */
 export const messageBeingRemoved = () => Prisma.sql`EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.type=${CHAT_DELETE_JOB}
   AND j.status IN ('pending','running') AND j.payload->>'conversationId'=m.conversation_id::text

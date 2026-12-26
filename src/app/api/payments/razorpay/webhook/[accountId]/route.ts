@@ -5,7 +5,10 @@
 // https://<APP_URL>/api/payments/razorpay/webhook/<accountId>, the same secret,
 // events payment_link.paid / partially_paid / expired / cancelled and
 // refund.created / processed / failed. payment.* events carry no link id and
-// are acknowledged and ignored (design E16).
+// are acknowledged and ignored (design E16), except payment.failed while
+// PAYMENT_EVENT_TRIGGERS_ENABLED is on (backlog 348; the shop must tick it in
+// that dashboard too): a job checks ten minutes later whether the link is still
+// unpaid (src/lib/payments/payment-failed.ts).
 //
 // Nothing here settles money: the job re-reads the link and its payments (or
 // the payment's refunds) from Razorpay with the workspace's own keys first.
@@ -19,10 +22,11 @@ import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { claimWebhookReceipt } from '@/lib/commerce/webhook-receipts';
-import { PAYMENT_EVENT_JOB, statusForEvent } from '@/lib/payments/links';
+import { claimWebhookReceipt, markWebhookReceiptProcessed } from '@/lib/commerce/webhook-receipts';
+import { paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
+import { PAYMENT_EVENT_JOB, queueFailedPaymentCheckTx, statusForEvent } from '@/lib/payments/links';
 import { loadRazorpaySecrets, PaymentProviderError } from '@/lib/payments/providers';
-import { parsePaymentLinkEvent, parseRefundEvent, verifyWebhookSignature } from '@/lib/payments/razorpay';
+import { parsePaymentFailedEvent, parsePaymentLinkEvent, parseRefundEvent, verifyWebhookSignature } from '@/lib/payments/razorpay';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -73,6 +77,7 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
   try { body = JSON.parse(raw); } catch { return new Response('Invalid payload', { status: 400 }); }
   const linkEvent = parsePaymentLinkEvent(body);
   const refundEvent = linkEvent ? null : parseRefundEvent(body);
+  const failedEvent = paymentEventTriggersEnabled() ? parsePaymentFailedEvent(body) : null;
   // Ids, statuses and amounts only: no customer details.
   let payload: Record<string, unknown>;
   if (linkEvent && statusForEvent(linkEvent.event)) {
@@ -81,8 +86,10 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
   } else if (refundEvent) {
     payload = { accountId, event: refundEvent.event, refundId: refundEvent.refundId, paymentId: refundEvent.paymentId, status: refundEvent.status,
       amountMinor: refundEvent.amountMinor, currency: refundEvent.currency, providerAccountId: refundEvent.providerAccountId };
+  } else if (failedEvent) {
+    payload = { accountId, ...failedEvent };
   } else {
-    // Anything else (payment.*, an unhandled link event) is acknowledged and ignored.
+    // Anything else (another payment.*, an unhandled link event) is acknowledged and ignored.
     return NextResponse.json({ ok: true });
   }
 
@@ -98,6 +105,12 @@ export async function POST(request: Request, context: { params: Promise<{ accoun
         payload,
       });
       if (receipt.duplicate) return;
+      if (failedEvent) {
+        // Its delayed job is the durable record. Left open for ten minutes it would count as a stuck webhook in the health check.
+        await queueFailedPaymentCheckTx(tx, accountId, receipt.id);
+        await markWebhookReceiptProcessed(tx, receipt.id);
+        return;
+      }
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
         VALUES(${PAYMENT_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ receiptId: receipt.id })}::jsonb,${`payment-event:${receipt.id}`})
         ON CONFLICT(dedupe_key) DO NOTHING`;

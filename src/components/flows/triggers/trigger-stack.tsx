@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { SelectGroup, SelectItem, SelectLabel } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { isPaymentEventTrigger } from "@/lib/events/payment-events-flag";
 import { isEventTriggerType } from "@/lib/events/types";
 import {
   FLOW_TRIGGER_LIMITS,
@@ -83,7 +84,7 @@ export function triggerGroupOf(type: FlowTriggerType, scope: FlowChannelScope | 
   if (type.startsWith("ig_")) return "instagram";
   if (type.startsWith("appointment_")) return "appointments";
   if (type === "form_submitted" || type === "deal_stage_changed") return "leads";
-  if (type.startsWith("order_") && type !== "order_received" || type === "payment_received" || type === "cart_abandoned") return "orders";
+  if (type.startsWith("order_") && type !== "order_received" || type === "payment_received" || isPaymentEventTrigger(type) || type === "cart_abandoned") return "orders";
   if (type === "manual" || type === "contact_created" || type === "tag_added" || isEventTriggerType(type)) return "contact";
   // P3 row 10c: the Rules-into-Flows contact events and the schedule sit with the contact triggers.
   if (type === "tag_removed" || type === "field_changed" || type === "conversation_assigned" || type === "contact_date" || type === "schedule") return "contact";

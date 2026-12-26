@@ -30,6 +30,7 @@ import {
   templateSendNeeds,
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
+import { ONE_TIME_CODE_LIMITS, ONE_TIME_CODE_TOKEN, readOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { DatePicker } from '@/components/ui/date-picker';
 
 type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';
@@ -60,6 +61,10 @@ interface Step3Props {
   /** Location, offer end and coupon code: one value for every recipient. */
   sendExtras?: CampaignSendExtras;
   onSendExtrasChange?: (extras: CampaignSendExtras) => void;
+  /** One discount code per person (backlog 341), for admins. */
+  oneTimeCodesEnabled?: boolean;
+  /** The CSV sends once per row, which the server refuses together with one-time codes. */
+  duplicatesAllowed?: boolean;
   /** Fallback texts and the missing-value choice (v3.1-a); nothing new shows without it. */
   fallbackEnabled?: boolean;
   missingValues?: MissingValueMode;
@@ -109,6 +114,8 @@ export function Step3Personalize({
   headerMediaUrl,
   onHeaderMediaUrlChange,
   csvColumns = [],
+  oneTimeCodesEnabled = false,
+  duplicatesAllowed = false,
   trackedUrl = '',
   onTrackedUrlChange,
   utmEnabled = false,
@@ -134,6 +141,7 @@ export function Step3Personalize({
   const trimmedUtm: LinkTags = { source: utm.source?.trim(), medium: utm.medium?.trim(), campaign: utm.campaign?.trim() };
   const taggedUrl = utmEnabled ? applyUtm(trackedUrl.trim(), trimmedUtm) : '';
   const t = useTranslations('Broadcasts.wizard');
+  const tCode = useTranslations('Commerce.settings.marketing.cartSeries');
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
   // The workspace's custom fields, for mapping. The preview is the wizard's sticky phone.
@@ -259,6 +267,32 @@ export function Step3Personalize({
     const mapping = variables[key];
     return !!mapping && mapping.type !== 'static' && !mapping.fallback?.trim();
   });
+
+  // One code per person (backlog 341): a variable holds the token, and the copy code button always takes the person's own code.
+  const oneTimeCode = sendExtras.oneTimeCode;
+  const offerOneTimeCode = oneTimeCodesEnabled || !!oneTimeCode;
+  const oneTimeError = !!oneTimeCode && !readOneTimeCode(oneTimeCode);
+  const oneTimeDuplicates = !!oneTimeCode && duplicatesAllowed;
+  const isCodeVariable = (mapping: VariableMapping | undefined) => mapping?.type === 'static' && mapping.value === ONE_TIME_CODE_TOKEN;
+  const applyOneTimeCode = () => updateExtras({ oneTimeCode: oneTimeCode ?? { percent: 10, hours: 48 }, couponCode: undefined });
+
+  function changeType(key: string, type: string | null) {
+    if (type === 'one_time_code') {
+      updateVariable(key, { type: 'static', value: ONE_TIME_CODE_TOKEN, fallback: undefined });
+      applyOneTimeCode();
+      return;
+    }
+    updateVariable(key, { type: type as VariableType, value: '', fallback: undefined });
+    // The last place for the code went away.
+    if (oneTimeCode && !needs.couponButtons.length && !slots.some((slot) => slot.key !== key && isCodeVariable(variables[slot.key])))
+      updateExtras({ oneTimeCode: undefined });
+  }
+
+  function changeCouponKind(kind: string) {
+    if (kind === 'own') { applyOneTimeCode(); return; }
+    updateExtras({ oneTimeCode: undefined });
+    onUpdate(Object.fromEntries(Object.entries(variables).map(([key, mapping]) => [key, isCodeVariable(mapping) ? { ...mapping, value: '' } : mapping])));
+  }
 
   function updateVariable(key: string, patch: Partial<VariableMapping>) {
     const current = variables[key] ?? { type: 'static' as VariableType, value: '' };
@@ -405,7 +439,21 @@ export function Step3Personalize({
           )}
           {needs.couponButtons.map((b) => (
             <div key={b.index}>
-              <label htmlFor="campaign-coupon" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.couponCode', { text: b.text })}</label>
+              <label htmlFor={oneTimeCode ? undefined : 'campaign-coupon'} className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.couponCode', { text: b.text })}</label>
+              {offerOneTimeCode && (
+                <RadioGroup className="mb-2 gap-0" aria-label={t('personalize.couponCode', { text: b.text })} value={oneTimeCode ? 'own' : 'same'}
+                  onValueChange={(value) => changeCouponKind(String(value))}>
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+                    <RadioGroupItem value="same" />
+                    {t('personalize.couponSame')}
+                  </label>
+                  <label className="flex min-h-9 cursor-pointer items-center gap-2 text-sm text-foreground">
+                    <RadioGroupItem value="own" />
+                    {t('personalize.oneTimeCode')}
+                  </label>
+                </RadioGroup>
+              )}
+              {!oneTimeCode && (<>
               <Input
                 id="campaign-coupon"
                 value={sendExtras.couponCode ?? ''}
@@ -415,8 +463,34 @@ export function Step3Personalize({
                 className="border-border bg-muted text-foreground placeholder:text-muted-foreground"
               />
               <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.couponCodeDesc')}</p>
+              </>)}
             </div>
           ))}
+        </div>
+      )}
+
+      {oneTimeCode && (
+        <div className="space-y-3 rounded-xl border border-border p-4">
+          <div className="flex items-center gap-2">
+            <TicketPercent className="h-4 w-4 text-primary" />
+            <p className="text-sm font-medium text-foreground">{t('personalize.oneTimeCode')}</p>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {([['percent', tCode('percent'), ONE_TIME_CODE_LIMITS.percentMin, ONE_TIME_CODE_LIMITS.percentMax],
+              ['hours', tCode('validHours'), ONE_TIME_CODE_LIMITS.hoursMin, ONE_TIME_CODE_LIMITS.hoursMax]] as const).map(([field, text, min, max]) => (
+              <div key={field}>
+                <label htmlFor={`one-time-${field}`} className="mb-1.5 block text-xs font-medium text-muted-foreground">{text}</label>
+                <Input id={`one-time-${field}`} type="number" inputMode="numeric" min={min} max={max} value={oneTimeCode[field] || ''}
+                  aria-invalid={!readOneTimeCode({ percent: 1, hours: 1, [field]: oneTimeCode[field] }) || undefined}
+                  aria-describedby={oneTimeError ? 'one-time-error' : undefined}
+                  onChange={(e) => updateExtras({ oneTimeCode: { ...oneTimeCode, [field]: Number(e.target.value) || 0 } })}
+                  className="border-border bg-muted text-foreground" />
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t('personalize.oneTimeHint')}</p>
+          {oneTimeError && <p id="one-time-error" className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeLimits', ONE_TIME_CODE_LIMITS)}</p>}
+          {oneTimeDuplicates && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeDuplicates')}</p>}
         </div>
       )}
 
@@ -448,14 +522,8 @@ export function Step3Personalize({
                       {t('personalize.type')}
                     </label>
                     <Select
-                      value={mapping.type}
-                      onValueChange={(val) =>
-                        updateVariable(key, {
-                          type: val as VariableType,
-                          value: '',
-                          fallback: undefined,
-                        })
-                      }
+                      value={isCodeVariable(mapping) ? 'one_time_code' : mapping.type}
+                      onValueChange={(val) => changeType(key, val)}
                     >
                       <SelectTrigger className="w-full border-border bg-muted text-foreground">
                         <SelectValue />
@@ -469,11 +537,14 @@ export function Step3Personalize({
                         {csvColumns.length > 0 && (
                           <SelectItem value="csv_column">{t('personalize.typeCsv')}</SelectItem>
                         )}
+                        {(offerOneTimeCode || isCodeVariable(mapping)) && (
+                          <SelectItem value="one_time_code">{t('personalize.oneTimeCode')}</SelectItem>
+                        )}
                       </SelectContent>
                     </Select>
                   </div>
 
-                  <div>
+                  {!isCodeVariable(mapping) && <div>
                     <label className="mb-1.5 block text-xs font-medium text-muted-foreground">
                       {mapping.type === 'static' ? t('personalize.staticValue') : t('personalize.contactField')}
                     </label>
@@ -545,7 +616,7 @@ export function Step3Personalize({
                         </SelectContent>
                       </Select>
                     )}
-                  </div>
+                  </div>}
                 </div>
                 {fallbackEnabled && mapping.type !== 'static' && (
                   <div className="mt-3">
@@ -651,7 +722,7 @@ export function Step3Personalize({
         </Button>
         <Button
           onClick={onNext}
-          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError}
+          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError || oneTimeError || oneTimeDuplicates}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

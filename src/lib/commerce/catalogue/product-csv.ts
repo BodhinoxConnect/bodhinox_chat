@@ -105,7 +105,7 @@ const ALIASES: Record<string, Column> = {
   images: 'image_urls', image_url: 'image_urls', tracked: 'track_inventory', weight: 'weight_grams',
   cost_price: 'cost', cost_per_item: 'cost', ean: 'barcode', gtin: 'barcode', upc: 'barcode',
 };
-const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s-]+/g, '_');
+export const headerKey = (h: string) => h.trim().toLowerCase().replace(/[\s-]+/g, '_');
 
 export interface RawRow { rowNumber: number; cells: Partial<Record<Column, string>> }
 export interface ParsedFile { rows: RawRow[]; ignoredColumns: number }

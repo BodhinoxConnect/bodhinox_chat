@@ -8,12 +8,15 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendNeeds, templateSendRefusal, type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { unpaidSources } from './payment-groups';
+import { checkoutOpenTx } from '@/lib/commerce/coupons';
+import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
@@ -161,13 +164,16 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * The audience as `FROM … WHERE … ORDER BY` over `contacts c`. A CSV audience first upserts its
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
+ * `frozen` is what the campaign keeps in audience_filter beside the audience: with a segment of people who had not paid,
+ * which campaigns that was about, so each send checks again whether they paid (payment-groups).
  */
 export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp',
   /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
-  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
+  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql;frozen:{skipIfPaidSince?:string[]}}>{
   const {audience}=input;const accountId=scope.accountId;
   const conditions:Prisma.Sql[]=[Prisma.sql`c.account_id=${accountId}::uuid`];
   let from=Prisma.sql`contacts c`,order=Prisma.sql`c.id`;
+  const frozen:{skipIfPaidSince?:string[]}={};
   if(audience.type==='csv'){
     const {byPhone,sendRows}=csvSendRows(audience,mediaColumn);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
@@ -187,6 +193,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
       // Tags, lists or campaigns the segment names may have been deleted since it was saved.
       await assertFilterReferences(tx,accountId,filter);
       conditions.push(compileAudienceFilter(accountId,filter));
+      const unpaid=unpaidSources(filter);
+      if(unpaid)frozen.skipIfPaidSince=unpaid;
     }catch(error){if(error instanceof AudienceFilterError)invalid(error.message);throw error;}
   }else if(audience.type==='list'){
     const filter=listFilter(audience.listId!);
@@ -204,7 +212,7 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     conditions.push(Prisma.sql`EXISTS(SELECT 1 FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${f.fieldId}::uuid AND ${match})`);
   }
   conditions.push(...sendableConditions(accountId,audience,channel));
-  return {from,where:Prisma.join(conditions,' AND '),order};
+  return {from,where:Prisma.join(conditions,' AND '),order,frozen};
 }
 
 /**
@@ -342,6 +350,24 @@ function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:s
     if(fallbackOn&&v.fallback)return Prisma.sql`left(CASE WHEN ${isMissingSql(value)} THEN ${v.fallback}::text ELSE ${value} END,1025)`;
     return Prisma.sql`left(COALESCE(${value},''),1025)`;
   }))})`;
+}
+
+/**
+ * Backlog 341: whether a message (each version of an A/B test) carries one code per person. Refuses, never ignores: with the
+ * switch off, a code nothing in the message shows, or a place for the code without its percent and hours (people would get
+ * the placeholder itself).
+ */
+export function assertOneTimeCodes(versions:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:CampaignSendExtras}[]):boolean{
+  let used=false;
+  for(const {template,variables,extras} of versions){
+    const inText=Object.values(variables).some(v=>(v.type==='static'?v.value:v.fallback)?.includes(ONE_TIME_CODE_TOKEN));
+    if(!inText&&!extras.oneTimeCode)continue;
+    if(!oneTimeCodesEnabled())invalid('One-time codes are not available');
+    if(!extras.oneTimeCode)invalid('Set the percent and the hours of the one-time code');
+    if(!inText&&!templateSendNeeds(template).couponButtons.length)invalid('Nothing in this message shows the one-time code: use it in a variable or choose a template with a copy code button');
+    used=true;
+  }
+  return used;
 }
 
 /** The campaign this workspace already created for a client request id, if any. */
@@ -499,6 +525,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
+    if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
+      // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons): with a custom role, admins of the shop.
+      const shopRole=await memberAreaRole(tx,scope.accountId,scope.userId!,'shop');
+      if(!shopRole||!hasMinRole(shopRole,'admin'))throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
+      if(!(await checkoutOpenTx(tx,scope.accountId)))invalid('One-time codes need your shop checkout: turn it on in Commerce first');
+      // One code per row would give a person on several rows several codes.
+      if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');
+    }
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){
       if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');
@@ -507,7 +541,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
         invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
     }
-    const {from,where,order}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
+    const {from,where,order,frozen}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
     if(!matched)invalid('No contacts match this audience');
     if(matched>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
@@ -541,7 +575,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
         failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
         ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})

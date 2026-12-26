@@ -4,6 +4,7 @@
 
 import type { MessageTemplate } from '@/types';
 import type { TemplateDraftInput } from '@/components/templates/types';
+import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 import { cardVariableKey } from '@/lib/whatsapp/template-send-params';
 
 export type PreviewMapping = { type: string; value: string; fallback?: string };
@@ -31,7 +32,7 @@ function ownValue(mapping: PreviewMapping | undefined, sample: PreviewSample): s
   if (!mapping || !mapping.value) return '';
   switch (mapping.type) {
     case 'static':
-      return mapping.value;
+      return mapping.value.replaceAll(ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE);
     case 'field': {
       const c = sample.contact;
       if (!c) return '';

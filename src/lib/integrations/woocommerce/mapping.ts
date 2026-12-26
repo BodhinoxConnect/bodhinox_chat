@@ -48,6 +48,7 @@ export interface WooOrder {
   pricesIncludeTax: boolean | null;
   dateCreated: string | null;
   dateModified: string | null;
+  dateCompleted: string | null;
   lineItems: { name: string; sku: string; quantity: number; subtotal: string; total: string }[];
   /** The order's refunds so far (WooCommerce sends each total as a negative amount); null when the body does not list them. */
   refunds: { id: string; total: string }[] | null;
@@ -102,6 +103,7 @@ export function parseWooOrder(body: unknown): WooOrder | null {
     pricesIncludeTax: typeof o.prices_include_tax === 'boolean' ? o.prices_include_tax : null,
     dateCreated: str(o.date_created_gmt, 40) || null,
     dateModified: str(o.date_modified_gmt, 40) || null,
+    dateCompleted: str(o.date_completed_gmt, 40) || null,
     lineItems: items.map(obj).map((line) => ({
       name: str(line.name, 500), sku: str(line.sku, 100), quantity: Number(line.quantity),
       subtotal: str(line.subtotal, 40), total: str(line.total, 40),

@@ -26,6 +26,7 @@ import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import type { NudgeStatus } from './browse-reminder-config';
 import { dispatchCartMessage, pickConversation, rejectedByProvider, type CartSend, type ContactRow } from './cart-followup-jobs';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { findCouponTx, issueAutoCouponTx } from './coupons';
 import { loadTemplate, noticeTemplate, orderTemplateOutcome, worker } from './order-followup';
@@ -360,6 +361,8 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     const conversation = await pickConversation(tx, accountId, contactId, order.conversation_id);
     // Not a service message: an agent's takeover of the chat holds it back.
     if (conversation?.bot_paused) return skip('bot_paused');
+    // Staff deleted this chat and the job has not run yet: a message now would keep it alive.
+    if (conversation && await chatBeingDeleted(tx, accountId, conversation.id)) return skip('no_conversation');
     let config;
     try {
       if (conversation) assertWhatsAppConversation(conversation);

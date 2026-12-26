@@ -50,6 +50,7 @@ interface StoreDto {
   installed_at: string;
   uninstalled_at: string | null;
   marketing_opt_in_only: boolean;
+  reconnect_required: boolean;
 }
 interface RuleDto {
   event: EventName;
@@ -73,6 +74,8 @@ interface State {
   rules: RuleDto[];
   templates: TemplateDto[];
   fields: string[];
+  /** Backlog 329 a: the events a live flow answers too. */
+  flow_events?: string[];
 }
 
 const templateKey = (t: { name: string; language: string | null }) => `${t.name}::${t.language ?? ""}`;
@@ -113,20 +116,22 @@ export function ShopifyCard() {
 
   // The OAuth callback lands here with ?shopify=<outcome>.
   const outcome = searchParams.get("shopify");
+  const appLeft = searchParams.get("app_left") === "1";
   useEffect(() => {
     if (!outcome || !OUTCOMES.has(outcome)) return;
     if (outcome === "connected") toast.success(t("outcomes.connected"));
     else if (outcome === "webhooks_failed") toast.warning(t("outcomes.webhooks_failed"));
     else toast.error(t(`outcomes.${outcome}`));
-  }, [outcome, t]);
+    if (appLeft) toast.warning(t("appLeft"));
+  }, [outcome, appLeft, t]);
 
-  const connect = async () => {
+  const connect = async (domain: string) => {
     setBusy(true);
     try {
       const res = await authFetch("/api/integrations/shopify/install", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ shop }),
+        body: JSON.stringify({ shop: domain }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || typeof json.url !== "string") throw new Error(errorText(json.error));
@@ -145,6 +150,7 @@ export function ShopifyCard() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(errorText(json.error));
       toast.success(t("disconnected"));
+      if (json.app_left === true) toast.warning(t("appLeft"));
       await load();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("errors.generic"));
@@ -173,15 +179,17 @@ export function ShopifyCard() {
 
   const store = state?.store ?? null;
   const installed = !!store && !store.uninstalled_at;
+  const reconnect = installed && store.reconnect_required;
 
   return (
     <div className="space-y-6">
       <SettingsGroup
         actionAt="row"
         footer={t("description")}
-        action={state?.configured && !installed && canEdit ? (
-          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} {t("connect")}
+        action={state?.configured && (!installed || reconnect) && canEdit ? (
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connect(reconnect ? store.shop_domain : shop)}
+            disabled={busy || !(reconnect || shop.trim())}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />} {t(reconnect ? "reconnect" : "connect")}
           </Button>
         ) : undefined}
         more={[{ label: t("disconnect"), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !installed, onSelect: () => void disconnect() }]}
@@ -195,7 +203,7 @@ export function ShopifyCard() {
               <GroupedListRow
                 title={store.shop_domain}
                 subtitle={t("connectedOn", { date: formatWith(store.installed_at, { dateStyle: "medium" }) })}
-                trailing={<Badge variant="secondary">{t("statusConnected")}</Badge>}
+                trailing={<Badge variant={reconnect ? "destructive" : "secondary"}>{t(reconnect ? "statusNotConnected" : "statusConnected")}</Badge>}
               />
             ) : (
               <GroupedListRow
@@ -203,6 +211,7 @@ export function ShopifyCard() {
                 trailing={<Badge variant="outline">{store ? t("statusUninstalled") : t("statusNotConnected")}</Badge>}
               />
             )}
+            {reconnect && <SettingsBlock><p role="alert" className="text-sm text-foreground">{t("reconnectHelp")}</p></SettingsBlock>}
             {!installed && canEdit && (
               <SettingsRow label={t("domainLabel")} htmlFor="shopify-domain">
                 <Input id="shopify-domain" value={shop} onChange={(e) => setShop(e.target.value)} placeholder={t("domainPlaceholder")}
@@ -238,6 +247,7 @@ export function ShopifyCard() {
               initial={state.rules.find((r) => r.event === event) ?? emptyRule(event)}
               templates={state.templates}
               fields={state.fields}
+              flowAlsoOn={state.flow_events?.includes(event) ?? false}
               canEdit={canEdit && installed}
               errorText={errorText}
               onSaved={(rule) => setState((s) => s && { ...s, rules: [...s.rules.filter((r) => r.event !== rule.event), rule] })}
@@ -250,10 +260,11 @@ export function ShopifyCard() {
   );
 }
 
-function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }: {
+function RuleEditor({ initial, templates, fields, flowAlsoOn, canEdit, errorText, onSaved }: {
   initial: RuleDto;
   templates: TemplateDto[];
   fields: string[];
+  flowAlsoOn: boolean;
   canEdit: boolean;
   errorText: (code: unknown) => string;
   onSaved: (rule: RuleDto) => void;
@@ -309,6 +320,11 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
         control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
           aria-label={t("enableEvent", { event: eventName })} />}
       />
+      {flowAlsoOn && rule.enabled && (
+        <SettingsBlock>
+          <p role="status" className="rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300">{t("flowAlsoOn")}</p>
+        </SettingsBlock>
+      )}
       <SettingsRow label={t("number")} htmlFor={`${id}-number`}>
         <NumberSelect id={`${id}-number`} numbers={numbers} value={rule.whatsapp_config_id} disabled={disabled}
           onChange={(v) => setRule({ ...rule, whatsapp_config_id: v })} emptyLabel={t("defaultNumber")} />
