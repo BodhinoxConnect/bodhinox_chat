@@ -248,6 +248,7 @@ class SarvamLiveKitEngine:
         self._events: EngineEvents | None = None
         self._last_turns: EngineEvents | None = None  # also after stop(), until the session closed
         self._tap: PlayedTap | None = None
+        self._source: rtc.AudioSource | None = None  # the sound of play_line()
         self._sounds: dict[FixedLine, rtc.AudioFrame] = {}
         self._tasks: set[asyncio.Task[Any]] = set()
         self._lines: list[SpeechHandle] = []  # fixed lines being said; say() reports their turns
@@ -485,6 +486,35 @@ class SarvamLiveKitEngine:
             Turn("agent", line.text, segment[0], segment[1], line.language, not played, fixed=True)
         )
         return played
+
+    # ---- a caller whom no agent answers (ca3-b) ----
+
+    async def make_line(self, line: FixedLine, voice_name: str) -> float:
+        voice = self._voices[line.language] = pick_voice(voice_name, line.language)[0]
+        try:
+            if self._line_tts is None:
+                self._line_tts = self.make_tts(voice, 1.0)
+            frame = self._sounds[line] = await self._sound(line, LINE_TRY)
+        except EngineNotReady:
+            raise
+        except Exception as error:
+            raise EngineNotReady(self._code(error)) from None
+        return frame.duration
+
+    async def play_line(self, room: CallRoom, line: FixedLine) -> None:
+        """Only a sound track. An agent session would bring hearing and a model with it."""
+        frame = self._sounds[line]
+        if self._source is None:
+            live: rtc.Room = room.rtc_room  # type: ignore[attr-defined]
+            self._source = rtc.AudioSource(RATE, 1)
+            published = await live.local_participant.publish_track(
+                rtc.LocalAudioTrack.create_audio_track("message", self._source),
+                rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE),
+            )
+            await published.wait_for_subscription()  # or the phone misses the first words
+        for piece in pieces(frame):
+            await self._source.capture_frame(piece)
+        await self._source.wait_for_playout()
 
     def wrap_up(self) -> None:
         if self._agent:

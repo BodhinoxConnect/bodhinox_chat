@@ -4,9 +4,9 @@ The granted-before-answer rule: steps 1 to 7 sit in prepare(), which gives a Rea
 is the
 only place that subscribes to the caller or lets the engine publish, and it takes a ReadyCall. So no code path
 answers
-without the app's grant and a checked session. The one other place that lets the engine speak is the "sorry"
-sentence
-of a takeover, where the caller is on the line already.
+without the app's grant and a checked session. Two other places let the engine speak: the "sorry" sentence of
+a takeover, where the caller is on the line already, and _play_fallback(), which plays the words of the app's
+own refusal (ca3-b) without a model, hearing or recording.
 
 This file knows no LiveKit and no Sarvam: the room and the engine come in through engine/base.py.
 """
@@ -22,7 +22,17 @@ from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 from . import phrases, prompt, signing
-from .app_client import TOKEN_CODES, ActionReply, AppClient, AppError, Grant, NoReply, Refused, SessionInfo
+from .app_client import (
+    TOKEN_CODES,
+    ActionReply,
+    AppClient,
+    AppError,
+    Fallback,
+    Grant,
+    NoReply,
+    Refused,
+    SessionInfo,
+)
 from .ending import EndCallRule as _EndCallRule
 from .ending import end_room, keep_hanging_up
 from .engine.base import (
@@ -75,6 +85,13 @@ LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
 GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ended the call meanwhile
+# A refused call (ca3-b). The contract gives the fallback 45 s in all; the last 2 s are for ending the room.
+FALLBACK_SECONDS = 43.0
+FALLBACK_SOUND_SECONDS = 8.0  # to make the sound; the phone still rings
+TRANSFER_RING_SECONDS = 25.0
+TRANSFER_RING_LEAST = 5.0  # with less time left nobody could answer, so no transfer is tried
+TRANSFER_REPLY_SECONDS = 1.5  # LiveKit's answer after the ringing
+LAST_MESSAGE_SPARE = 1.5  # sound can take a little longer to play than its length
 # After these codes no action works in this call any more, or only the one that was asked for.
 NO_ACTIONS = frozenset(
     ("not_found", "not_confirmed", "call_closed", "voice_off", "line_off", "no_agent", "plan_off")
@@ -103,6 +120,7 @@ class Refusal:
     then: Literal["end_room", "leave"]
     end: CallEnd | None = None  # the `finish` to send. None: there is no token, or the table says none
     say_sorry: bool = False
+    fallback: Fallback | None = None  # what the caller hears or gets first
 
 
 @dataclass(frozen=True)
@@ -254,6 +272,7 @@ class Call:
         self._input_was_wrong = False
         self._answered_known = False
         self._room_closed = False
+        self._fallback_used = False
         self._hangup: asyncio.Task[None] | None = None
 
     # ---- the main function ----
@@ -341,7 +360,9 @@ class Call:
         except Refused as error:
             log_event("inbound_refused", level=logging.WARNING, status=error.code)
             # stale_attempt: a newer agent has this caller. Never delete its room.
-            return Refusal("inbound_refused", "leave" if error.code == "stale_attempt" else "end_room")
+            if error.code == "stale_attempt":
+                return Refusal("inbound_refused", "leave")
+            return Refusal("inbound_refused", "end_room", fallback=error.fallback)
         except NoReply as error:
             log_event("inbound_no_reply", level=logging.ERROR, status=error.code)
             return Refusal("inbound_no_reply", "end_room")
@@ -496,6 +517,8 @@ class Call:
         self.end = None if self._app.dead else refusal.end
         if refusal.say_sorry and self._settings and not self._app.dead:
             await self._sorry_after_takeover(self._settings)
+        if refusal.fallback:
+            await self._play_fallback(refusal.fallback)
         await self._close_room(refusal.then, guarded=refusal.end is None)
 
     async def _sorry_after_takeover(self, settings: CallSettings) -> None:
@@ -509,10 +532,84 @@ class Call:
         except Exception:  # noqa: S110 - no words then; the room is ended next
             pass
 
+    # ---- a refused call with a fallback (ca3-b) ----
+
+    async def _play_fallback(self, fallback: Fallback) -> None:
+        """The message or the forward, for 43 s at most. Whatever happens in it, the room is ended next."""
+        self._fallback_used = True
+        if not self._room.is_connected() or self._room.other_agent_present():
+            return
+        ends_at = asyncio.get_running_loop().time() + FALLBACK_SECONDS
+        steps = asyncio.create_task(self._fallback_steps(fallback, ends_at))
+        gone = asyncio.create_task(self._room.caller_gone())
+        try:
+            await asyncio.wait({steps, gone}, timeout=FALLBACK_SECONDS, return_when=asyncio.FIRST_COMPLETED)
+            if not steps.done():
+                log_event("fallback_cut", status="caller_gone" if gone.done() else "too_long")
+            elif error := steps.exception():
+                log_event("fallback_failed", level=logging.ERROR, error=error)
+        finally:
+            steps.cancel()
+            gone.cancel()
+            await asyncio.wait({steps, gone}, timeout=STOP_SECONDS)
+
+    async def _fallback_steps(self, fallback: Fallback, ends_at: float) -> None:
+        voice, known = pick_voice(fallback.voice, fallback.language)
+        if not known:
+            log_event("voice_unknown", level=logging.WARNING)
+        first = FixedLine("fallback", fallback.text, fallback.language)
+        number, last = fallback.transfer_to, None
+        if number and fallback.failed_text:
+            last = FixedLine("fallback_failed", fallback.failed_text, fallback.language)
+            # A caller already on the line was with an agent that crashed, maybe after its transfer.
+            if not self._room.can_transfer() or (self._caller and already_active(self._caller.attributes)):
+                log_event("transfer_not_possible", level=logging.WARNING)
+                first, last, number = last, None, None
+        # Before the answer, so the caller never waits in silence, also not after a failed transfer.
+        made = await asyncio.gather(*(self._make_line(line, voice.name) for line in (first, last) if line))
+        if made[0] is None:
+            return  # without a voice the call is not answered
+        self._room.subscribe_caller()
+        await self._engine.play_line(self._room, first)
+        if number and last:
+            # The message must fit in whole after the ringing: it ends with the emergency number.
+            spare = (made[1] or 0.0) + LAST_WORD_SECONDS + TRANSFER_REPLY_SECONDS + LAST_MESSAGE_SPARE
+            left = ends_at - asyncio.get_running_loop().time() - spare
+            if await self._transfer(number, min(TRANSFER_RING_SECONDS, left)):
+                return
+            if made[1] is None:
+                return
+            await self._engine.play_line(self._room, last)
+        await asyncio.sleep(LAST_WORD_SECONDS)
+        log_event("fallback_played")
+
+    async def _make_line(self, line: FixedLine, voice_name: str) -> float | None:
+        try:
+            async with asyncio.timeout(FALLBACK_SOUND_SECONDS):
+                return await self._engine.make_line(line, voice_name)
+        except Exception as error:
+            code = error.code if isinstance(error, EngineNotReady) else "engine_not_ready"
+            log_event("line_failed", level=logging.ERROR, status=code)
+            return None
+
+    async def _transfer(self, number: str, ring_seconds: float) -> bool:
+        """One try. False: the caller is still ours."""
+        if ring_seconds < TRANSFER_RING_LEAST:
+            log_event("transfer_no_time", level=logging.WARNING)
+            return False
+        try:
+            async with asyncio.timeout(ring_seconds + TRANSFER_REPLY_SECONDS):
+                await self._room.transfer_caller(number, ring_seconds)
+        except Exception as error:
+            log_event("transfer_failed", level=logging.WARNING, error=error)
+            return False
+        log_event("transferred")
+        return True
+
     # ---- step 8: the answer ----
 
     async def answer(self, ready: ReadyCall) -> None:
-        """The only place that subscribes to the caller and lets the engine publish. This answers the call."""
+        """The only place where an agent answers: it subscribes to the caller and lets the engine publish."""
         if not isinstance(ready, ReadyCall):
             raise TypeError("answer() needs a ReadyCall")
         settings = ready.settings
@@ -975,7 +1072,9 @@ class Call:
             )
         # With our own connection lost, or another agent in the room, the call may belong to a new agent.
         # Without a token: only leave. With one, the app is asked first, by a post that does no harm.
-        doubt = not self._room.is_connected() or self._room.other_agent_present()
+        # After a fallback the app has closed this call, so no new agent can get it.
+        lost = not self._room.is_connected() and not self._fallback_used
+        doubt = lost or self._room.other_agent_present()
         if then == "end_room" and doubt:
             if guarded or self._queue is None:
                 then = "leave"

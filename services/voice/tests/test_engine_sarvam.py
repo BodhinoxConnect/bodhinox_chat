@@ -1251,3 +1251,49 @@ async def test_the_tap_reports_only_what_was_played():
     assert finished == [NOW + 0.75], "when the sound stopped"
     assert tap.take() == (NOW, NOW + 0.75, True) and tap.take() is None
     assert len(sink.frames) == 2, "the sound itself goes on unchanged"
+
+
+# ---- a caller whom no agent answers (ca3-b) ----
+
+
+async def test_a_message_is_only_a_sound_track_without_a_session(caplog):
+    engine, room, published = Engine(), Room(), []
+
+    async def publish_track(track: Any, options: Any) -> Any:
+        published.append(options.source)
+        return SimpleNamespace(wait_for_subscription=lambda: asyncio.sleep(0))
+
+    room.rtc_room.local_participant = SimpleNamespace(publish_track=publish_track)
+    text = f"{MARKED}. Please call 112."
+    first, second = FixedLine("fallback", text, "te-IN"), FixedLine("fallback_failed", text, "te-IN")
+    voice = voices.default_voice("te-IN").name
+    assert await engine.make_line(first, voice) == await engine.make_line(second, voice) == 1.0
+    assert engine.lines.made == [(text, "te-IN", voice, 1)] * 2, "word for word"
+    assert published == []
+    began = asyncio.get_running_loop().time()
+    await engine.play_line(room, first)
+    await engine.play_line(room, second)
+    assert asyncio.get_running_loop().time() - began >= 1.8, "it waits until the sound was played"
+    assert published == [rtc.TrackSource.SOURCE_MICROPHONE], "one track for both"
+    assert engine._session is None and room.heard == room.played == []
+    await engine.stop()
+    assert MARKED not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "error, code",
+    [
+        (APIStatusError(MARKED, status_code=402), "provider_refused"),
+        (APIConnectionError(MARKED), "engine_not_ready"),
+        (None, "engine_not_ready"),
+    ],
+)
+async def test_a_message_that_cannot_be_made_is_not_ready(error, code):
+    engine = Engine()
+    engine.errors = [error] if error else []
+    made = engine.make_tts(voices.default_voice("en-IN"), 1.0)
+    made.empty = error is None
+    engine._line_tts = made
+    with pytest.raises(EngineNotReady) as caught:
+        await engine.make_line(FixedLine("fallback", MARKED, "en-IN"), "later")
+    assert caught.value.code == code and MARKED not in str(caught.value)

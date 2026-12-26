@@ -4,8 +4,21 @@ Answers inbound phone calls and the browser test call for Bodhinox Chat: Python 
 Agents 1.9.6 and Sarvam, run in LiveKit Cloud, Mumbai (`ap-south`). The app does not deploy this folder.
 
 It holds no database, storage, Plivo or Meta key: one shared secret for the app
-(`docs/voice-internal/voice-internal-v1.md`) and one Sarvam key. It never answers a call the app has not
-granted. There is no outbound calling.
+(`docs/voice-internal/voice-internal-v1.md`) and one Sarvam key. No agent answers a call the app
+has not granted. There is no outbound calling.
+
+## When no agent may answer
+
+A refusal of `inbound` can hold a `fallback`: a message, or a forward to a tested staff phone. `call.py` then plays
+the app's words (`_play_fallback`) without a model, hearing, recording or any post, and ends the room within 45 s.
+A refusal without a usable `fallback` ends the room unanswered.
+
+- The sound is made while the phone still rings. No sound: the call is not answered.
+- A forward is one `TransferSIPParticipant` to `sip:+<number>@<VOICE_SIP_TRANSFER_DOMAIN>`, 25 s of ringing or less
+  when the message after it would not fit into the 45 s. It has its own API client: the usual one repeats a
+  request after an error, and the staff phone could ring twice.
+- Without the setting, or when the caller was already on the line with a crashed agent, there is no transfer
+  and the caller hears `failed_text`.
 
 ## Actions during a call
 

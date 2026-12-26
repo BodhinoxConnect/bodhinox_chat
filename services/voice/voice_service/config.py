@@ -1,14 +1,19 @@
 """Settings from the environment. A missing or wrong one stops the process, so a bad deployment fails its
 health check."""
 
+import logging
 import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from .quiet_logs import log_event
+
 ENGINES = ("sarvam_livekit",)
 MIN_SECRET = 32
+_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+_HOST = re.compile(rf"(?=.{{1,253}}$)(?:{_LABEL}\.)+[a-z][a-z0-9-]*[a-z0-9]", re.IGNORECASE)
 
 
 class ConfigError(Exception):
@@ -23,6 +28,7 @@ class Config:
     agent_name: str
     engine: str = "sarvam_livekit"
     log_sip_headers: bool = False
+    sip_transfer_domain: str | None = None  # None: no call is ever forwarded
 
 
 def load_config(env: Mapping[str, str] = os.environ) -> Config:
@@ -48,7 +54,17 @@ def load_config(env: Mapping[str, str] = os.environ) -> Config:
         agent_name=agent_name,
         engine=engine,
         log_sip_headers=env.get("VOICE_LOG_SIP_HEADERS", "").strip() == "true",
+        sip_transfer_domain=_transfer_domain(env.get("VOICE_SIP_TRANSFER_DOMAIN", "").strip()),
     )
+
+
+def _transfer_domain(text: str) -> str | None:
+    """A wrong one only turns forwarding off: callers then hear the message, and other calls go on."""
+    if _HOST.fullmatch(text):
+        return text.lower()
+    if text:
+        log_event("transfer_domain_wrong", level=logging.ERROR)
+    return None
 
 
 def _https_origin(text: str) -> str:
