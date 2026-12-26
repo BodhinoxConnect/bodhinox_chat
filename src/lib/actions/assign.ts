@@ -1,4 +1,5 @@
 // Conversation assignment shared by rules (assign_conversation) and flows (assign_agent).
+import { openQuietChat } from '@/lib/inbox/quiet-chats';
 import type { DataClient } from '@/lib/data/types';
 import { canOwnConversations, nextRoundRobinAgent } from '@/lib/automations/round-robin';
 
@@ -36,5 +37,8 @@ export async function assignConversations(db: DataClient, input: {
     query = query.eq('id', input.scope.conversationId);
   }
   const { error } = await query;
+  // A04: a chat a quiet Instagram message kept closed opens for the person it now has.
+  if (!error && (!('contactId' in input.scope) || input.scope.channel === 'instagram'))
+    await openQuietChat(input.accountId, input.scope.conversationId ? { conversationId: input.scope.conversationId } : { contactId: (input.scope as { contactId: string }).contactId });
   return { error };
 }

@@ -171,6 +171,15 @@ it('names the failure summary card only while AUTOMATION_FAILURE_SUMMARY_ENABLED
   vi.unstubAllEnvs();
 });
 
+it('names the events whose in-app alert is always on only while INBOX_TEAM_TOOLS_ENABLED is exactly on (A03 236)', async () => {
+  for (const [value, expected] of [['', undefined], ['1', undefined], ['true', ['conversation_assigned']]] as const) {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', value);
+    for (const response of [await GET(), await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: false }] }))])
+      expect((await response.json()).in_app_fixed).toEqual(expected);
+  }
+  vi.unstubAllEnvs();
+});
+
 const readAndSave = async () => [await GET(), await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: false }] }))];
 
 it.each(['', '1', 'TRUE'])('neither reads nor names the message sound with MESSAGE_SOUND_ENABLED %j (v3.0-g)', async (value) => {

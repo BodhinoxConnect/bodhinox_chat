@@ -44,12 +44,14 @@ export function GoogleSignIn({ terms }: {
 } = {}) {
   const t = useTranslations('LoginPage.google');
   const tLogin = useTranslations('LoginPage');
+  const tSms = useTranslations('MfaPage.sms');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
-  // v1.4-q, v1.4-r: the second step is a code by email or on WhatsApp, which the callback sent (&sent=0: it could not).
+  // v1.4-q, v1.4-r, v2.3-c: the second step is a code by email, on WhatsApp or by SMS, which the callback sent (&sent=0: it could not, &limited=1: for a send limit).
   const method = searchParams.get('method');
-  const sentCode = pendingMfa && (method === 'email' || method === 'whatsapp');
+  const sentCode = pendingMfa && (method === 'email' || method === 'whatsapp' || method === 'sms');
   const [codeSent, setCodeSent] = useState(searchParams.get('sent') !== '0');
+  const [limited, setLimited] = useState(searchParams.get('limited') === '1');
   const errorCode = searchParams.get('error');
   const [configured, setConfigured] = useState(false);
   const [code, setCode] = useState('');
@@ -77,7 +79,7 @@ export function GoogleSignIn({ terms }: {
         body: JSON.stringify({ resend: true }),
       });
       const result = await response.json();
-      if (response.ok) setCodeSent(result.sent === true);
+      if (response.ok) { setCodeSent(result.sent === true); setLimited(result.limited === true); }
       else setMessage(result.error?.code === 'google_expired' ? t('mfaExpired') : (result.error?.message ?? t('failed')));
     } catch {
       setMessage(t('failed'));
@@ -123,8 +125,8 @@ export function GoogleSignIn({ terms }: {
           }
         }}
       >
-        <p className="text-sm">{sentCode ? tLogin(codeNoteKey(method, codeSent)) : t('mfaPrompt')}</p>
-        <Label htmlFor="google-mfa-code">{t('mfaLabel')}</Label>
+        <p className="text-sm">{sentCode ? tLogin(codeNoteKey(method, codeSent, limited)) : t('mfaPrompt')}</p>
+        <Label htmlFor="google-mfa-code">{pendingMfa && method === 'sms' ? tSms('codeOrRecovery') : t('mfaLabel')}</Label>
         <Input
           id="google-mfa-code"
           autoComplete="one-time-code"

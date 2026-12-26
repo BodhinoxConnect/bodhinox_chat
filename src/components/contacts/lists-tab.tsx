@@ -13,6 +13,7 @@ import { authFetch } from '@/lib/auth/client';
 import { fetchLists, type ListSummary } from '@/lib/audience/client';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -33,7 +34,7 @@ export function ListsTab() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
   const plan = usePlan();
-  const canExport = canEditSettings && planAllows(plan, 'contact_export');
+  const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
 
   const [lists, setLists] = useState<ListSummary[] | null>(null);
   const [failed, setFailed] = useState(false);

@@ -3,8 +3,10 @@
  * (ROUTE_AREAS in route-areas.ts). Pure. EVERY NEW PAGE NEEDS A RULE HERE: page-areas.test.ts fails for one without.
  *
  * own: open to every member. Home is one of them: it shows the workspace's name, plan and setup, and leaves out the
- * cards of a closed area, so there is always a start page.
+ * cards of a closed area, so there is always a start page. Only a role that opens nothing but Plan & billing starts there
+ * instead (billingOnly in member-access.ts).
  */
+import type { FeaturePermission } from './permissions';
 import type { RouteArea } from './route-areas';
 
 export type PageArea = Exclude<RouteArea, 'outside'>;
@@ -53,11 +55,14 @@ export const PAGE_AREAS: readonly (readonly [prefix: string, area: PageArea])[] 
 /** Settings sections (?tab=) that belong to an area. Every other section is the member's own or workspace administration. */
 const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
   workspace: 'settings',
+  // Currency, a row of General.
+  deals: 'settings',
   integrations: 'settings',
   whatsapp: 'channels',
   channels: 'channels',
   instagram: 'channels',
   webchat: 'channels',
+  sms: 'channels',
   inbox: 'chats',
   assignment: 'chats',
   media: 'chats',
@@ -81,6 +86,30 @@ const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
 };
 
 export const settingsArea = (section: string): PageArea => (Object.hasOwn(SETTINGS_AREAS, section) ? SETTINGS_AREAS[section] : 'own');
+
+/**
+ * Pages and settings sections that are nothing but a feature an owner can take away from a custom role (v3.2-b): without
+ * it their address says so, and links to them go away. A page that also shows something else hides its buttons instead
+ * (useFeature).
+ */
+const PAGE_FEATURES: Readonly<Record<string, readonly FeaturePermission[]>> = {
+  '/broadcasts/new': ['campaigns.send'],
+  '/broadcasts/new/sms': ['campaigns.send'],
+  '/commerce/orders/counter': ['commerce.checkout', 'commerce.record_payments'],
+  '/inbox/calls/permissions': ['calls.use'],
+};
+const SECTION_FEATURES: Readonly<Record<string, readonly FeaturePermission[]>> = {
+  ai: ['ai.settings'],
+  invoices: ['settings.billing'],
+  'billing-details': ['settings.billing'],
+};
+
+/** The features a page or a link needs, all of them. */
+export function featuresOfPage(href: string): readonly FeaturePermission[] {
+  const [path, query = ''] = href.split('#')[0].split('?');
+  const [from, key] = path === '/settings' ? [SECTION_FEATURES, new URLSearchParams(query).get('tab') ?? ''] : [PAGE_FEATURES, path];
+  return Object.hasOwn(from, key) ? from[key] : [];
+}
 
 const rules = PAGE_AREAS.map(([prefix, area]) => ({ prefix: prefix.split('/'), area }));
 

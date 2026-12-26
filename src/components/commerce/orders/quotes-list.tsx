@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { FileText } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -24,7 +25,8 @@ const TONE: Record<QuoteListItem["state"], Tone> = { open: "accent", ordered: "o
 export function QuotesList({ reloadKey, onNewQuote }: { reloadKey: number; onNewQuote?: () => void }) {
   const t = useTranslations("Commerce.orders.listing");
   const format = useFormatter();
-  const canAct = useCan("send-messages");
+  const canSend = useCan("send-messages");
+  const canAct = useFeature("commerce.checkout") && canSend;
   // Phones get grouped rows; the table starts at the sm breakpoint.
   const wide = useMatchMedia("(min-width: 640px)");
   const [attempt, setAttempt] = useState(0);

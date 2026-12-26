@@ -23,6 +23,7 @@ import { GroupedList } from '@/components/ui/grouped-list';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
@@ -52,6 +53,7 @@ interface Loaded { query: string; calls: CallListItem[]; cursor: string | null; 
 /** `inContacts`: shown inside the Contacts frame, whose own list leads back. */
 export function CallHistory({ inContacts = false }: { inContacts?: boolean }) {
   const { accountRole } = useAuth();
+  const mayExport = useFeature('contacts.export');
   const { timeZone } = useWorkspaceTime();
   const { data: channels } = useWorkspaceChannels();
   const { numbers } = useWhatsAppNumbers();
@@ -110,7 +112,7 @@ export function CallHistory({ inContacts = false }: { inContacts?: boolean }) {
       hasMore={!!current?.cursor}
       loadingMore={loadingMore}
       onMore={() => void loadMore()}
-      onExport={accountRole && hasMinRole(accountRole, 'admin') ? () => void exportCalls() : undefined}
+      onExport={mayExport && accountRole && hasMinRole(accountRole, 'admin') ? () => void exportCalls() : undefined}
       exporting={exporting}
       chatHref={(id) => conversationInboxPath('whatsapp', channels?.enabled ?? [], id)}
     />

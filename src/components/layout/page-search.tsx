@@ -118,7 +118,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
-  const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
+  const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => isOpen(entry.href) && atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
   const nothing = pages.length === 0 && records.length === 0 && creates.length === 0 && !server.loading && !server.error;
 
   useEffect(() => {

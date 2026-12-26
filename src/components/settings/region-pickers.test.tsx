@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   reload: vi.fn(),
   saveRegion: vi.fn(),
   toastError: vi.fn(),
+  readName: vi.fn(),
+  db: {} as object,
   cells: [] as unknown[],
   next: 0,
   ran: new Set<string>(),
@@ -47,10 +49,13 @@ vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 // Cards of their own under the form, tested apart.
 vi.mock('./add-workspace-card', () => ({ AddWorkspaceCard: () => null }));
 vi.mock('./email-test-card', () => ({ EmailTestCard: () => null }));
+vi.mock('./customer-name-group', () => ({ CustomerNameGroup: () => null }));
+vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
+vi.mock('@/hooks/use-customer-name', () => ({ useCustomerName: () => ({ reload: h.readName }) }));
 vi.mock('./deals-settings', () => ({ CurrencyRow: () => null }));
 vi.mock('./privacy/delete-workspace-card', () => ({ DeleteWorkspaceRow: () => null }));
 vi.mock('./privacy/account-cards', () => ({ LeaveWorkspaceRow: () => null }));
-vi.mock('@/lib/data/client', () => ({ createClient: () => ({}) }));
+vi.mock('@/lib/data/client', () => ({ createClient: () => h.db }));
 vi.mock('@/lib/auth/client', () => ({
   authFetch: async (url: string, init?: { method?: string; body?: string }) => {
     if (init?.method === 'PUT') {
@@ -150,4 +155,15 @@ it('Your profile: a failed save says so and keeps the page', async () => {
   expect(await h.save!()).toBe(false);
   expect(h.toastError).toHaveBeenCalledWith('regionFormatFailed');
   expect(h.reload).not.toHaveBeenCalled();
+});
+
+it('Your profile: after the name was saved, the name customers see is read again (A03, 235)', async () => {
+  h.db = { auth: { updateUser: async () => ({}) }, from: () => ({ update: () => ({ eq: async () => ({ error: null }) }) }) };
+  auth.refreshProfile.mockImplementation(async () => { expect(h.readName).not.toHaveBeenCalled(); });
+  await show(<ProfileForm />);
+  h.cells[h.cells.indexOf('A')] = 'Ravi';
+  draw(<ProfileForm />);
+  expect(await h.save!()).toBe(true);
+  expect(auth.refreshProfile).toHaveBeenCalledTimes(1);
+  expect(h.readName).toHaveBeenCalledTimes(1);
 });

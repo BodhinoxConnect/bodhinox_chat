@@ -1048,6 +1048,14 @@
         "default": null,
         "reference": null,
         "definition": "web_widget_id uuid"
+      },
+      {
+        "name": "close_reason_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "close_reason_id uuid"
       }
     ],
     "messages": [
@@ -1334,6 +1342,22 @@
         "default": null,
         "reference": null,
         "definition": "referred_product_retailer_id text"
+      },
+      {
+        "name": "played_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "played_at timestamptz"
+      },
+      {
+        "name": "sender_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sender_name text"
       }
     ],
     "whatsapp_config": [
@@ -4348,6 +4372,14 @@
           "onDelete": "SET NULL"
         },
         "definition": "instagram_account_id uuid"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz CONSTRAINT notifications_archived_read_check CHECK (archived_at IS NULL OR read_at IS NOT NULL)"
       }
     ],
     "webhook_endpoints": [
@@ -5016,6 +5048,26 @@
         "default": "NOW()",
         "reference": null,
         "definition": "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+      },
+      {
+        "name": "files",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "files jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT quick_replies_files_check CHECK (CASE WHEN jsonb_typeof(files) = 'array' THEN jsonb_array_length(files) <= 5 AND pg_column_size(files) <= 16384 ELSE false END)"
+      },
+      {
+        "name": "owner_user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "owner_user_id uuid"
       }
     ],
     "auth_users": [
@@ -7623,7 +7675,47 @@
         "nullable": false,
         "default": "'all'",
         "reference": null,
-        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team'))"
+        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team','assigned'))"
+      },
+      {
+        "name": "auto_resolve_after_minutes",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "auto_resolve_after_minutes integer CHECK (auto_resolve_after_minutes BETWEEN 10 AND 43200)"
+      },
+      {
+        "name": "close_reason_mode",
+        "type": "text",
+        "nullable": false,
+        "default": "'off'",
+        "reference": null,
+        "definition": "close_reason_mode text NOT NULL DEFAULT 'off' CHECK (close_reason_mode IN ('off','ask','compulsory'))"
+      },
+      {
+        "name": "instagram_quiet_messages",
+        "type": "text[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "instagram_quiet_messages text[] NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "route_to_contact_owner",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "route_to_contact_owner boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "show_agent_name",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "show_agent_name boolean NOT NULL DEFAULT false"
       }
     ],
     "routing_rules": [
@@ -7986,6 +8078,30 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "shared",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "shared boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "folder",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "folder text CONSTRAINT saved_filters_folder_check CHECK (folder IS NULL OR (folder = btrim(folder) AND char_length(folder) BETWEEN 1 AND 40))"
+      },
+      {
+        "name": "is_default",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_default boolean NOT NULL DEFAULT false CONSTRAINT saved_filters_default_shared_check CHECK (shared OR NOT is_default)"
       }
     ],
     "quick_reply_favourites": [
@@ -8734,6 +8850,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "is_lead",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_lead boolean NOT NULL DEFAULT false"
       }
     ],
     "role_permission_restrictions": [
@@ -18838,6 +18962,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "is_topic",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_topic boolean NOT NULL DEFAULT false"
       }
     ],
     "conversation_label_links": [
@@ -19774,6 +19906,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "close_reason_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "close_reason_id uuid"
       }
     ],
     "meta_ad_objects": [
@@ -20792,6 +20932,22 @@
         "default": null,
         "reference": null,
         "definition": "region_format text CONSTRAINT member_preferences_region_format_check CHECK (region_format IS NULL OR region_format ~ '^[a-z]{2,3}-[A-Z]{2}$')"
+      },
+      {
+        "name": "inbox_layout",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "inbox_layout jsonb CONSTRAINT member_preferences_inbox_layout_check CHECK (inbox_layout IS NULL OR (jsonb_typeof(inbox_layout) = 'object' AND pg_column_size(inbox_layout) <= 4096))"
+      },
+      {
+        "name": "customer_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "customer_name text"
       }
     ],
     "push_subscriptions": [
@@ -20948,6 +21104,14 @@
         "default": null,
         "reference": null,
         "definition": "outcome text CHECK (outcome IS NULL OR outcome IN ('sent', 'quiet', 'skipped', 'failed'))"
+      },
+      {
+        "name": "chat_count",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "chat_count integer"
       }
     ],
     "meta_ad_accounts": [
@@ -25828,6 +25992,200 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "template_member_state": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "user_id uuid NOT NULL"
+      },
+      {
+        "name": "template_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "message_templates",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "template_id uuid NOT NULL"
+      },
+      {
+        "name": "starred_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "starred_at timestamptz"
+      },
+      {
+        "name": "last_used_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_used_at timestamptz"
+      }
+    ],
+    "conversation_close_reasons": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "name text NOT NULL CHECK (char_length(btrim(name)) >= 1 AND char_length(name) <= 40)"
+      },
+      {
+        "name": "position",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "position integer NOT NULL DEFAULT 0 CHECK (position >= 0)"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "inbox_rules": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "name text NOT NULL CHECK (char_length(btrim(name)) >= 1 AND char_length(name) <= 120)"
+      },
+      {
+        "name": "position",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "position integer NOT NULL DEFAULT 0 CHECK (position >= 0)"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "conditions",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "conditions jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(conditions) = 'object')"
+      },
+      {
+        "name": "result",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "result text NOT NULL CHECK (result IN ('label', 'ignore'))"
+      },
+      {
+        "name": "label_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "label_id uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
     ]
   }

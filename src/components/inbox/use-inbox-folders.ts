@@ -159,8 +159,10 @@ export function useInboxFolders(scope: InboxScope, resyncToken: number, loadFail
       const rest = prev.filter((l) => !(l.conversation_id === conversationId && l.label_id === labelId));
       return on ? [...rest, { conversation_id: conversationId, label_id: labelId }] : rest;
     });
+    // A04 (198): the server took the chat's earlier topic away.
+    if (on && labels.some((label) => label.id === labelId && label.is_topic)) reloadLabels();
     return true;
-  }, []);
+  }, [labels, reloadLabels]);
 
   return { labels, links, favouriteIds, reminders, context, reloadLabels, setFavourite, setLabel };
 }

@@ -18,7 +18,7 @@ vi.mock('./forms/node-config-form', () => ({ FLOW_MEDIA_BUCKET: 'flow-media', ME
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }))
 
-import { FlowSettings, parseTestUsernames, persistTriggerNumber, TestModeFields } from './flow-settings'
+import { entryLimitHours, FlowSettings, parseTestUsernames, persistTriggerNumber, TestModeFields } from './flow-settings'
 
 const editor = (triggerNumber: string | null, channelScope = 'whatsapp', status = 'active') => ({
   // The loaded row still says "every number"; the editor holds what was saved since.
@@ -66,6 +66,43 @@ describe('flow trigger number', () => {
     h.fetch.mockRejectedValueOnce(new Error('offline'))
     expect(await persistTriggerNumber('flow-1', 'num-a', null, set)).toBe(false)
     expect(set.mock.calls).toEqual([['num-b'], ['num-a'], [null], ['num-a']])
+  })
+})
+
+describe('how often one person may enter (A05)', () => {
+  const html = (entry_limit?: unknown, over: Record<string, unknown> = { entryLimit: true }) => {
+    const base = editor(null)
+    h.numbers = []
+    h.editor = { ...base, state: { ...base.state, fallback_policy: { ...base.state.fallback_policy, ...(entry_limit === undefined ? {} : { entry_limit }) } }, ...over }
+    return renderToStaticMarkup(<FlowSettings />)
+  }
+
+  it('shows only while the server offers it', () => {
+    expect(html(48, {})).not.toContain('sectionEntry')
+    expect(html()).toContain('sectionEntry')
+    expect(html()).toContain('entryHelp')
+  })
+
+  it('shows whole days as days, other times as hours, and no number without a waiting time', () => {
+    expect(html(48)).toMatch(/max="365"[^>]*value="2"/)
+    expect(html(36)).toMatch(/max="8760"[^>]*value="36"/)
+    expect(html('once_ever')).not.toContain('entryTime')
+    expect(html()).not.toContain('entryTime')
+  })
+
+  it('says at the field that a stored limit is wrong', () => {
+    const wrong = html(0.5, { entryLimit: true, issues: [{ severity: 'error', scope: 'flow', field: 'fallback_policy.entry_limit', message: 'Wrong limit' }] })
+    expect(wrong).toContain('id="flow-entry-error"')
+    expect(wrong).toContain('Wrong limit')
+    expect(wrong).toMatch(/aria-invalid="true" aria-describedby="flow-entry-error flow-entry-help"/)
+  })
+
+  it('writes whole hours from 1 to 365 days only', () => {
+    expect(entryLimitHours(2, 'days')).toBe(48)
+    expect(entryLimitHours(1.4, 'hours')).toBe(1)
+    expect(entryLimitHours(0, 'hours')).toBe(1)
+    expect(entryLimitHours(400, 'days')).toBe(8760)
+    expect(entryLimitHours(99999, 'hours')).toBe(8760)
   })
 })
 

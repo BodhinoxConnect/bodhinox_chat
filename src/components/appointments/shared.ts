@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
+import { useAreaAccess } from '@/hooks/use-area';
+import { useFeature } from '@/hooks/use-feature';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { addDays, zonedWallToUtc } from '@/lib/appointments/time';
 import type { GoogleCalendarCardMode } from '@/lib/integrations/google-calendar/config';
@@ -112,6 +114,15 @@ export function abilitiesFor(role: AccountRole | null | undefined): Abilities {
   const settings = hasMinRole(role, 'admin');
   // The resolve route needs an admin who also holds appointments.manage.
   return { manage, settings, resolve: manage && hasMinRole(role, 'admin') };
+}
+
+/** The member's abilities in appointments, without the features taken away from their custom role (v3.2-b). */
+export function useAbilities(): Abilities {
+  const role = useAreaAccess().roleFor('appointments');
+  const manage = useFeature('appointments.manage');
+  const settings = useFeature('appointments.settings');
+  const all = abilitiesFor(role);
+  return { manage: all.manage && manage, settings: all.settings && settings, resolve: all.resolve && manage };
 }
 
 // ------------------------------------------------------------ shared configuration

@@ -1,5 +1,10 @@
 import { CURRENT_ZONE_NAMES } from '@/lib/appointments/time-zone-names';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { hasActiveReason } from '@/lib/inbox/close-reasons';
+import { AUTO_RESOLVE_MINUTES, CLOSE_REASON_MODES, type CloseReasonMode } from '@/lib/inbox/close-reasons-contract';
+import { QUIET_MESSAGE_KINDS, type QuietMessageKind } from '@/lib/inbox/inbox-rules-contract';
+import { closeToolsEnabled, inboxRulesEnabled } from '@/lib/inbox/resolve-flags';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
 import {
   AGENT_REPLY_PAUSE_LIMITS, AGENT_VISIBILITY_MODES, AUTO_ASSIGN_METHODS, AUTO_ASSIGN_MODES, DEFAULT_INBOX_BEHAVIOUR, HANDOFF_REMINDER_LIMITS,
@@ -25,7 +30,12 @@ import {
  * automatic assignment takes turns or picks the member with the fewest open chats, (v3.0-a) whether a member's
  * resolve gives the chat back to the bot and writes an AI summary note, (v3.0-c)
  * whether the away text goes to the customer or into a private note, and (v3.0-d) whether the
- * assignee becomes the owner of a contact without one. Every member reads
+ * assignee becomes the owner of a contact without one, and (A04, while
+ * INBOX_CLOSE_TOOLS_ENABLED is on) the auto-resolve time in minutes and whether
+ * a member is asked for a closing reason, and (A04, while INBOX_RULES_ENABLED is
+ * on) which Instagram messages without words open no chat, and (A03, while
+ * INBOX_TEAM_TOOLS_ENABLED is on) whether new chats go to the contact's owner
+ * first and whether customers see the member's name on WhatsApp text replies. Every member reads
  * them; admins write them as themselves (RLS admin write). A workspace without
  * a row uses DEFAULT_INBOX_SETTINGS.
  */
@@ -38,7 +48,9 @@ export type InboxSettingsErrorCode =
   | 'invalid_timezone' | 'invalid_working_hours' | 'invalid_away_message' | 'invalid_auto_resolve' | 'invalid_sla'
   | 'invalid_pause' | 'invalid_assignment' | 'invalid_visibility' | 'invalid_handoff_reminder'
   | 'invalid_read_receipts' | 'invalid_keep_deleted' | 'invalid_assignment_method'
-  | 'invalid_resolve_handback' | 'invalid_resolve_summary' | 'invalid_away_mode' | 'invalid_contact_owner_auto';
+  | 'invalid_resolve_handback' | 'invalid_resolve_summary' | 'invalid_away_mode' | 'invalid_contact_owner_auto'
+  | 'invalid_auto_resolve_minutes' | 'invalid_close_reason_mode' | 'close_reason_needed' | 'invalid_quiet_messages'
+  | 'invalid_route_to_contact_owner' | 'invalid_show_agent_name';
 
 export class InboxSettingsError extends Error {
   constructor(readonly code: InboxSettingsErrorCode) {
@@ -56,6 +68,15 @@ export interface WorkspaceInboxSettings extends InboxSettings, InboxBehaviourSet
   instagram_away_message_enabled: boolean;
   /** v3.0-c: saved by the working-hours card; acts only while WORKING_HOURS_V2_ENABLED is on. */
   away_reply_mode: AwayReplyMode;
+  /** A04, both only while INBOX_CLOSE_TOOLS_ENABLED is on: null = auto_resolve_after_hours counts. */
+  auto_resolve_after_minutes?: number | null;
+  close_reason_mode?: CloseReasonMode;
+  /** A04, only while INBOX_RULES_ENABLED is on: the kinds of Instagram messages without words that open no chat. */
+  instagram_quiet_messages?: QuietMessageKind[];
+  /** A03, only while INBOX_TEAM_TOOLS_ENABLED is on: new chats go to the contact's owner before the rules (owner-route.ts). */
+  route_to_contact_owner?: boolean;
+  /** A03, the same switch: WhatsApp text replies written by a member start with their name (customer-name.ts). */
+  show_agent_name?: boolean;
 }
 
 // Stage 5 settings and their defaults live in @/types (client-safe); 5D and 5E
@@ -66,14 +87,29 @@ export { DEFAULT_INBOX_BEHAVIOUR, type InboxBehaviourSettings };
  * A validated PUT body. The Instagram switch and the Stage 5 settings are
  * optional so older clients that do not send them leave them as they are.
  */
-export type InboxSettingsInput = InboxSettings & { instagram_away_message_enabled?: boolean; away_reply_mode?: AwayReplyMode } & Partial<InboxBehaviourSettings>;
+export type InboxSettingsInput = InboxSettings & Pick<WorkspaceInboxSettings, 'auto_resolve_after_minutes' | 'close_reason_mode' | 'instagram_quiet_messages' | 'route_to_contact_owner' | 'show_agent_name'>
+  & { instagram_away_message_enabled?: boolean; away_reply_mode?: AwayReplyMode } & Partial<InboxBehaviourSettings>;
 
 type SettingsRow = Omit<WorkspaceInboxSettings, 'working_hours' | 'auto_assign_mode' | 'agent_visibility' | 'auto_assign_method' | 'away_reply_mode'>
   & { working_hours: unknown; auto_assign_mode: string; agent_visibility: string; auto_assign_method: string; away_reply_mode: string };
 
-function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
-  if (!row) return { ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: false, away_reply_mode: 'customer', ...DEFAULT_INBOX_BEHAVIOUR };
+/** The stored minutes while the hours still belong to them; an older release changes the hours alone, and then those count. */
+const storedMinutes = (minutes: number | null | undefined, hours: number | null | undefined): number | null =>
+  minutes && hours === Math.ceil(minutes / 60) ? minutes : null;
+
+/** The settings only a switched-on part has. The worker's sweep reads the minutes here too (lifecycle.ts). */
+function switchedSettings(row: SettingsRow | undefined): Partial<WorkspaceInboxSettings> {
   return {
+    ...(closeToolsEnabled() ? { auto_resolve_after_minutes: storedMinutes(row?.auto_resolve_after_minutes, row?.auto_resolve_after_hours), close_reason_mode: row?.close_reason_mode ?? 'off' } : {}),
+    ...(inboxRulesEnabled() ? { instagram_quiet_messages: row?.instagram_quiet_messages ?? [] } : {}),
+    ...(teamToolsEnabled() ? { route_to_contact_owner: row?.route_to_contact_owner === true, show_agent_name: row?.show_agent_name === true } : {}),
+  };
+}
+
+function toSettings(row: SettingsRow | undefined): WorkspaceInboxSettings {
+  if (!row) return { ...switchedSettings(row), ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: false, away_reply_mode: 'customer', ...DEFAULT_INBOX_BEHAVIOUR };
+  return {
+    ...switchedSettings(row),
     timezone: row.timezone,
     working_hours: parseWorkingHours(row.working_hours) ?? {},
     away_message_enabled: row.away_message_enabled,
@@ -100,7 +136,8 @@ export async function readInboxSettings(tx: TenantTransaction, accountId: string
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT timezone,working_hours,away_message_enabled,away_message,
     auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
     agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-    keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner
+    keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner,
+    auto_resolve_after_minutes,close_reason_mode,instagram_quiet_messages,route_to_contact_owner,show_agent_name
     FROM workspace_inbox_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
@@ -162,12 +199,26 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
   if (awayMode !== undefined && !(AWAY_REPLY_MODES as readonly unknown[]).includes(awayMode)) throw new InboxSettingsError('invalid_away_mode');
   const contactOwner = input.auto_contact_owner;
   if (contactOwner !== undefined && typeof contactOwner !== 'boolean') throw new InboxSettingsError('invalid_contact_owner_auto');
+  // A04: while the switch is off both are ignored, whatever they hold.
+  const minutes = closeToolsEnabled() ? input.auto_resolve_after_minutes : undefined;
+  if (minutes !== undefined && minutes !== null && (!Number.isInteger(minutes)
+    || (minutes as number) < AUTO_RESOLVE_MINUTES.min || (minutes as number) > AUTO_RESOLVE_MINUTES.max))
+    throw new InboxSettingsError('invalid_auto_resolve_minutes');
+  const reasonMode = closeToolsEnabled() ? input.close_reason_mode : undefined;
+  if (reasonMode !== undefined && !(CLOSE_REASON_MODES as readonly unknown[]).includes(reasonMode)) throw new InboxSettingsError('invalid_close_reason_mode');
+  const quiet = inboxRulesEnabled() ? input.instagram_quiet_messages : undefined;
+  if (quiet !== undefined && (!Array.isArray(quiet) || !quiet.every((kind) => (QUIET_MESSAGE_KINDS as readonly unknown[]).includes(kind)))) throw new InboxSettingsError('invalid_quiet_messages');
+  const routeToOwner = teamToolsEnabled() ? input.route_to_contact_owner : undefined;
+  if (routeToOwner !== undefined && typeof routeToOwner !== 'boolean') throw new InboxSettingsError('invalid_route_to_contact_owner');
+  const showName = teamToolsEnabled() ? input.show_agent_name : undefined;
+  if (showName !== undefined && typeof showName !== 'boolean') throw new InboxSettingsError('invalid_show_agent_name');
   return {
     timezone: input.timezone,
     working_hours: workingHours,
     away_message_enabled: awayEnabled,
     away_message: awayMessage || null,
-    auto_resolve_after_hours: optionalInt(input.auto_resolve_after_hours, MAX_AUTO_RESOLVE_HOURS, 'invalid_auto_resolve'),
+    auto_resolve_after_hours: typeof minutes === 'number' && input.auto_resolve_after_hours === undefined ? Math.ceil(minutes / 60)
+      : optionalInt(input.auto_resolve_after_hours, MAX_AUTO_RESOLVE_HOURS, 'invalid_auto_resolve'),
     sla_first_response_minutes: optionalInt(input.sla_first_response_minutes, MAX_SLA_MINUTES, 'invalid_sla'),
     ...(instagramAway === undefined ? {} : { instagram_away_message_enabled: instagramAway }),
     ...(pause === undefined ? {} : { agent_reply_pause_minutes: pause as number | null }),
@@ -181,6 +232,11 @@ export function parseInboxSettingsInput(body: unknown): InboxSettingsInput {
     ...(summary === undefined ? {} : { resolve_summary_enabled: summary }),
     ...(awayMode === undefined ? {} : { away_reply_mode: awayMode as AwayReplyMode }),
     ...(contactOwner === undefined ? {} : { auto_contact_owner: contactOwner }),
+    ...(minutes === undefined ? {} : { auto_resolve_after_minutes: minutes as number | null }),
+    ...(reasonMode === undefined ? {} : { close_reason_mode: reasonMode as CloseReasonMode }),
+    ...(quiet === undefined ? {} : { instagram_quiet_messages: QUIET_MESSAGE_KINDS.filter((kind) => quiet.includes(kind)) }),
+    ...(routeToOwner === undefined ? {} : { route_to_contact_owner: routeToOwner }),
+    ...(showName === undefined ? {} : { show_agent_name: showName }),
   };
 }
 
@@ -200,6 +256,8 @@ async function storableTimeZone(tx: TenantTransaction, value: string): Promise<s
  * Replace the settings. An input without the Instagram switch keeps the stored
  * one, except that clearing the away text also turns it off (it has nothing to send).
  * An input without a Stage 5 setting keeps the stored one (a new row gets the default).
+ * A04: changed minutes also set the hours, rounded up, for older screens and for when the switch is off. Without changed
+ * minutes (older screens leave them out or send back what they read) changed hours count, and the minutes are cleared.
  */
 export async function saveInboxSettings(tenant: TenantContext, settings: InboxSettingsInput): Promise<WorkspaceInboxSettings> {
   const instagramAway = settings.instagram_away_message_enabled ?? null;
@@ -215,20 +273,35 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
   const summary = settings.resolve_summary_enabled ?? null;
   const awayMode = settings.away_reply_mode ?? null;
   const contactOwner = settings.auto_contact_owner ?? null;
+  const reasonMode = settings.close_reason_mode ?? null;
+  const quiet = settings.instagram_quiet_messages ?? null;
+  const routeToOwner = settings.route_to_contact_owner ?? null;
+  const showName = settings.show_agent_name ?? null;
   return withTenant(tenant, async (tx) => {
+    if (reasonMode === 'compulsory' && !await hasActiveReason(tx, tenant.accountId)) throw new InboxSettingsError('close_reason_needed');
+    const [row] = await tx.$queryRaw<{ minutes: number | null; hours: number | null; to_owner: boolean; show_name: boolean }[]>`SELECT auto_resolve_after_minutes AS minutes,
+        auto_resolve_after_hours AS hours,route_to_contact_owner AS to_owner,show_agent_name AS show_name FROM workspace_inbox_settings WHERE account_id=${tenant.accountId}::uuid FOR UPDATE`;
+    const stored = row && { hours: row.hours, minutes: storedMinutes(row.minutes, row.hours) };
+    const wanted = settings.auto_resolve_after_minutes;
+    const minutesChanged = wanted !== undefined && wanted !== (stored?.minutes ?? null);
+    const hours = minutesChanged && wanted ? Math.ceil(wanted / 60) : settings.auto_resolve_after_hours;
+    const minutes = minutesChanged ? wanted : hours === (stored?.hours ?? null) ? stored?.minutes ?? null : null;
     const timezone = await storableTimeZone(tx, settings.timezone);
     await tx.$executeRaw`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours,away_message_enabled,away_message,
         auto_resolve_after_hours,sla_first_response_minutes,instagram_away_message_enabled,
         agent_reply_pause_minutes,auto_assign_mode,agent_visibility,handoff_reminder_minutes,send_read_receipts,
-        keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner)
+        keep_customer_deleted_messages,auto_assign_method,resolve_handback_enabled,resolve_summary_enabled,away_reply_mode,auto_contact_owner,
+        auto_resolve_after_minutes,close_reason_mode,instagram_quiet_messages,route_to_contact_owner,show_agent_name)
       VALUES(${tenant.accountId}::uuid,${timezone},${JSON.stringify(settings.working_hours)}::jsonb,${settings.away_message_enabled},
-        ${settings.away_message},${settings.auto_resolve_after_hours},${settings.sla_first_response_minutes},
+        ${settings.away_message},${hours},${settings.sla_first_response_minutes},
         ${settings.away_message !== null && instagramAway === true},
         ${pause}::integer,COALESCE(${assign}::text,'rules'),COALESCE(${visibility}::text,'all'),
         COALESCE(${reminder}::integer,15),COALESCE(${readReceipts}::boolean,false),
         COALESCE(${keepDeleted}::boolean,false),COALESCE(${method}::text,'round_robin'),
         COALESCE(${handback}::boolean,true),COALESCE(${summary}::boolean,false),
-        COALESCE(${awayMode}::text,'customer'),COALESCE(${contactOwner}::boolean,false))
+        COALESCE(${awayMode}::text,'customer'),COALESCE(${contactOwner}::boolean,false),
+        ${minutes}::integer,COALESCE(${reasonMode}::text,'off'),COALESCE(${quiet}::text[],'{}'),COALESCE(${routeToOwner}::boolean,false),
+        COALESCE(${showName}::boolean,false))
       ON CONFLICT(account_id) DO UPDATE SET timezone=EXCLUDED.timezone,working_hours=EXCLUDED.working_hours,
         away_message_enabled=EXCLUDED.away_message_enabled,away_message=EXCLUDED.away_message,
         auto_resolve_after_hours=EXCLUDED.auto_resolve_after_hours,sla_first_response_minutes=EXCLUDED.sla_first_response_minutes,
@@ -245,7 +318,22 @@ export async function saveInboxSettings(tenant: TenantContext, settings: InboxSe
         resolve_handback_enabled=COALESCE(${handback}::boolean, workspace_inbox_settings.resolve_handback_enabled),
         resolve_summary_enabled=COALESCE(${summary}::boolean, workspace_inbox_settings.resolve_summary_enabled),
         away_reply_mode=COALESCE(${awayMode}::text, workspace_inbox_settings.away_reply_mode),
-        auto_contact_owner=COALESCE(${contactOwner}::boolean, workspace_inbox_settings.auto_contact_owner)`;
+        auto_contact_owner=COALESCE(${contactOwner}::boolean, workspace_inbox_settings.auto_contact_owner),
+        auto_resolve_after_minutes=EXCLUDED.auto_resolve_after_minutes,
+        close_reason_mode=COALESCE(${reasonMode}::text, workspace_inbox_settings.close_reason_mode),
+        instagram_quiet_messages=COALESCE(${quiet}::text[], workspace_inbox_settings.instagram_quiet_messages),
+        route_to_contact_owner=COALESCE(${routeToOwner}::boolean, workspace_inbox_settings.route_to_contact_owner),
+        show_agent_name=COALESCE(${showName}::boolean, workspace_inbox_settings.show_agent_name)`;
+    // It decides who sees and answers new customers, so a change is on record.
+    if (routeToOwner !== null && routeToOwner !== (row?.to_owner ?? false))
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${tenant.accountId}::uuid,${tenant.userId ?? null}::uuid,'inbox.contact_owner_routing',${tenant.accountId},
+          ${JSON.stringify({ enabled: routeToOwner })}::jsonb)`;
+    // It decides what every customer reads above a reply.
+    if (showName !== null && showName !== (row?.show_name ?? false))
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${tenant.accountId}::uuid,${tenant.userId ?? null}::uuid,'inbox.show_agent_name',${tenant.accountId},
+          ${JSON.stringify({ enabled: showName })}::jsonb)`;
     return readInboxSettings(tx, tenant.accountId);
   });
 }

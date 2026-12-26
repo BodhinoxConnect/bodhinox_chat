@@ -123,7 +123,7 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
-  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  /** v1.1-i: SMS consent (src/lib/sms/consent.ts) and privacy consent (website chat form). */
   sms_opted_in_at?: string | null;
   sms_opted_out_at?: string | null;
   privacy_consent_at?: string | null;
@@ -276,8 +276,11 @@ export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
 export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
 
-/** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
-export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
+/**
+ * workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. `assigned` (v3.2-b): own and
+ * unassigned chats, and for a team lead the chats of the teams they lead.
+ */
+export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team', 'assigned'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
 
 /** workspace_inbox_settings.agent_reply_pause_minutes bounds; NULL pauses until resumed (before Stage 5). */
@@ -337,9 +340,12 @@ export const INBOX_BEHAVIOUR_KEYS = [
 /**
  * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
- * 'note' and customers would get away messages again.
+ * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
+ * messages have cards of their own too, and the working hours card leaves them out as well. A03: so is sending
+ * new chats to the contact's owner, and so is showing customers the member's name.
  */
-export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
+export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'route_to_contact_owner', 'show_agent_name'] as const;
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
 export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
@@ -524,6 +530,8 @@ export interface Notification {
   /** In-app path the server chose (e.g. "/inbox?c=<id>"); followed only when it is a relative path. */
   link?: string | null;
   read_at?: string;
+  /** When the member archived it (A03, only while INBOX_FIND_TOOLS_ENABLED is on); an archived alert is always read. */
+  archived_at?: string | null;
   created_at: string;
 }
 
@@ -570,6 +578,10 @@ export interface Message {
   sent_at?: string | null;
   delivered_at?: string | null;
   read_at?: string | null;
+  /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
+  played_at?: string | null;
+  /** A03 (235): the member's name the customer saw above this WhatsApp text; content_text is without it. */
+  sender_name?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -840,8 +852,10 @@ export interface Broadcast {
   utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
-  /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
-  channel?: 'whatsapp' | 'instagram';
+  /** 'whatsapp' (approved template), 'instagram' (free text inside the 24-hour window) or 'sms' (DLT template, v2.3-b). */
+  channel?: 'whatsapp' | 'instagram' | 'sms';
+  /** The DLT template of an SMS campaign; its text as it was is in template_variables. */
+  sms_template_id?: string | null;
   /** The Instagram message ({first name} is replaced per recipient). */
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
@@ -1218,6 +1232,18 @@ export interface AutomationLog {
 
 export type QuickReplyKind = 'text' | 'interactive';
 
+/** A library file in a saved reply, as stored when it was added. */
+export interface QuickReplyFile {
+  id: string;
+  url: string;
+  kind: 'image' | 'video' | 'audio' | 'document';
+  filename: string;
+  content_type: string;
+  byte_size: number;
+  /** false: deleted from the library since. Absent otherwise. */
+  available?: false;
+}
+
 export interface QuickReply {
   id: string;
   /** Account tenancy key — shared across all members of the account. */
@@ -1230,6 +1256,10 @@ export interface QuickReply {
   content_text?: string | null;
   /** Set when `kind === 'interactive'`. */
   interactive_payload?: InteractiveMessagePayload | null;
+  /** At most 5, only when `kind === 'text'`. */
+  files?: QuickReplyFile[];
+  /** Set = private: only this member ever receives the row. Null = the whole team. */
+  owner_user_id?: string | null;
   created_at: string;
   updated_at: string;
 }

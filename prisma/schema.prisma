@@ -182,6 +182,8 @@ model conversations {
   spam_cleared_at DateTime? @db.Timestamptz(6)
   /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
   archived_at DateTime? @db.Timestamptz(6)
+  /// A04 (20270413210100): the reason a member closed the chat with; cleared on reopen (set_conversation_resolved_by). Composite FK to conversation_close_reasons owned by the SQL. Server-managed.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
@@ -189,6 +191,19 @@ model conversations {
   /// 20270227200000 (v2.1-i): the AFTER UPDATE trigger conversations_crm_chat_log (queue_crm_chat_log) queues crm.sync chat_log and ai_summary jobs; owned by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
+}
+
+/// A04 (20270413210000_conversation_close_reasons): why a member closed a chat. At most 20 active and 200 in all (trigger
+/// conversation_close_reasons_cap); archived, never deleted. Forced RLS: members read, admins write, the worker reads.
+model conversation_close_reasons {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  position Int @default(0)
+  archived_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  // The unique index conversation_close_reasons_name_key (account_id, lower(name)) is owned by the SQL.
 }
 
 /// Who handled which chat (20261119000000): assignments, resolves and reopens, written only by a trigger.
@@ -203,6 +218,8 @@ model conversation_handling_events {
   /// NULL: automatic (routing, the worker)
   actor_user_id String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210200): the closing reason of a 'resolved' row; kept after a reopen.
+  close_reason_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, conversation_id, created_at], map: "conversation_handling_events_conversation_idx")
 }
@@ -248,6 +265,10 @@ model messages {
   hidden_by String? @db.Uuid
   /// 20270319400000 (v3.0-h): Meta's product_retailer_id when the customer used "Message business" on a product; set only by src/lib/whatsapp/ingest.ts.
   referred_product_retailer_id String?
+  /// 20270412120000 (A02): when the customer first played a voice message; set only by src/lib/whatsapp/ingest.ts.
+  played_at DateTime? @db.Timestamptz(6)
+  /// 20270413221200 (A03): the member's name the customer saw above this WhatsApp text (content_text is without it); set only by src/lib/whatsapp/send-message.ts.
+  sender_name String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
@@ -448,8 +469,10 @@ model broadcasts {
   click_count Int @default(0)
   whatsapp_config_id String? @db.Uuid
   retry_request_id String? @db.Uuid
-  /// 20261121000200: 'whatsapp' (template) or 'instagram' (free text inside the 24-hour window).
+  /// 20261121000200: 'whatsapp' (template) or 'instagram' (free text inside the 24-hour window); 20270413100000 adds 'sms'.
   channel String @default("whatsapp")
+  /// 20270413100000: the DLT template of an SMS campaign (sms_templates; no FK, see the SQL).
+  sms_template_id String? @db.Uuid
   message_text String?
   paused_at DateTime? @db.Timestamptz(6)
   /// 20261123016500: first move into 'sending' and last move into 'sent'/'failed' (set by a trigger).
@@ -909,6 +932,8 @@ model notifications {
   dedupe_key String?
   link String?
   instagram_account_id String? @db.Uuid
+  /// 20270413200400 (A03): when the member archived the alert; an archived alert is always read.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -967,6 +992,29 @@ model api_request_log {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270411200000 (v3.2-e): one bulk contact update asked for through the public API. Worker role only. items (contact data)
+/// is null once the job is done or failed; errors holds row numbers and codes. 7 days.
+/// api_contact_jobs_open_idx (account_id) WHERE status IN ('queued','running') is built by the SQL.
+model api_contact_jobs {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  api_key_id String @db.Uuid
+  request_hash String
+  fingerprint String
+  status String @default("queued")
+  items Json? @db.JsonB
+  total Int
+  next_index Int @default(0)
+  updated_count Int @default(0)
+  unchanged_count Int @default(0)
+  errors Json @default("[]") @db.JsonB
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  finished_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, request_hash])
+  @@index([account_id, created_at(sort: Desc)], map: "api_contact_jobs_account_created_idx")
 }
 
 /// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
@@ -1115,6 +1163,11 @@ model quick_replies {
   interactive_payload Json? @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270412110000 (A02): at most 5 library files (src/lib/inbox/quick-reply-files.ts).
+  files Json @default("[]") @db.JsonB
+  /// 20270412110000 (A02): NULL = the whole team. Otherwise only this member sees it (restrictive policy own_or_shared, app and
+  /// worker roles). Composite FK to account_memberships, ON DELETE CASCADE.
+  owner_user_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -1205,11 +1258,11 @@ model auth_mfa_factors {
   last_used_step BigInt?
   recovery_hashes String[]  @default([])
   created_at DateTime @db.Timestamptz(6) @default(now())
-  /// v1.4-q: 'totp' or 'email' (empty secret).
+  /// 'totp', or a sent code (empty secret): 'email', 'whatsapp' (v1.4-r) or 'sms' (v2.3-c).
   kind String @default("totp")
   pending_secret_encrypted String?
   pending_created_at DateTime? @db.Timestamptz(6)
-  /// v1.4-r: the confirmed number of a 'whatsapp' factor, and the workspace it was confirmed through.
+  /// v1.4-r: the person's confirmed login phone, of a 'whatsapp' and (v2.3-c) an 'sms' factor, and the workspace it was confirmed through.
   whatsapp_phone String?
   whatsapp_account_id String? @db.Uuid
 }
@@ -1698,6 +1751,8 @@ model commerce_event_rules {
   variable_map Json @default("{}") @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270413100200: sends by SMS with this DLT template; NULL = WhatsApp (sms_templates; no FK, see the SQL).
+  sms_template_id String? @db.Uuid
   followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
@@ -1801,7 +1856,7 @@ model workspace_inbox_settings {
   agent_reply_pause_minutes Int?
   /// Stage 5 (20261118000600): 'off' | 'basic' | 'rules' (before Stage 5).
   auto_assign_mode String @default("rules")
-  /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'.
+  /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'; v3.2-b (20270412200100): | 'assigned'.
   agent_visibility String @default("all")
   /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
   handoff_reminder_minutes Int @default(15)
@@ -1821,6 +1876,16 @@ model workspace_inbox_settings {
   away_reply_mode String @default("customer")
   /// v3.0-d (20270320200100_auto_contact_owner): the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on).
   auto_contact_owner Boolean @default(false)
+  /// A04 (20270413210400): 10 to 43200; NULL = auto_resolve_after_hours counts (read only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  auto_resolve_after_minutes Int?
+  /// A04 (20270413210400): 'off' | 'ask' | 'compulsory', the closing reason (acts only while INBOX_CLOSE_TOOLS_ENABLED is on).
+  close_reason_mode String @default("off")
+  /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
+  instagram_quiet_messages String[] @default([])
+  /// A03 (20270413220000): new chats, and calls in a chat nobody has, go to the contact's owner first (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  route_to_contact_owner Boolean @default(false)
+  /// A03 (20270413221000): WhatsApp text replies written by a member start with that member's customer_name (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  show_agent_name Boolean @default(false)
 }
 
 model routing_rules {
@@ -1836,6 +1901,24 @@ model routing_rules {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
+}
+
+/// A04 (20270413211000_inbox_rules): what happens to an incoming message (at most 30 per workspace, trigger inbox_rules_cap). Forced RLS:
+/// admins read and write, the worker reads. The composite FK to conversation_labels (ON DELETE CASCADE) is owned by the SQL.
+model inbox_rules {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid")) @db.Uuid
+  name String
+  position Int @default(0)
+  enabled Boolean @default(false)
+  conditions Json @default("{}") @db.JsonB
+  /// 'label' (adds label_id) | 'ignore' (the chat stays closed and archived)
+  result String
+  label_id String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, label_id], map: "inbox_rules_label_idx")
 }
 
 model away_message_sends {
@@ -1903,6 +1986,10 @@ model member_preferences {
   alert_defaults_applied_at DateTime? @db.Timestamptz(6)
   /// A01 (20270410110300): the member's sort of the chat list (newest, oldest, waiting, open); NULL = newest.
   inbox_sort String?
+  /// A03 (20270413200300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
+  inbox_layout Json? @db.JsonB
+  /// A03 (20270413221100): the name customers see for this member, 1 to 40 characters (src/lib/inbox/customer-name.ts); NULL = the first word of the profile name.
+  customer_name String?
   @@id([account_id, user_id])
 }
 
@@ -1934,6 +2021,8 @@ model notification_push_queue {
   outcome String?
   /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
   conversation_id String? @db.Uuid
+  /// A03 (20270413220300): how many chats one assignment alert is about; NULL = one chat, or another alert.
+  chat_count Int?
   @@unique([account_id, id])
 }
 
@@ -1945,6 +2034,12 @@ model saved_filters {
   filters Json @db.JsonB @default("{}")
   position Int  @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270413200000 (A03): true = the whole team sees the view; policies: sharing needs agent, admins change shared ones.
+  shared Boolean @default(false)
+  /// 20270413200000 (A03): folder name, 1 to 40 characters; NULL = no folder.
+  folder String?
+  /// 20270413200000 (A03): the team default, at most one per workspace (partial unique index saved_filters_one_default); owner or admin only.
+  is_default Boolean @default(false)
   @@unique([account_id, id])
 }
 
@@ -2082,6 +2177,8 @@ model team_members {
   team_id String @db.Uuid
   user_id String @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// v3.2-b (20270412200000): a lead of the team; counts only while agent_visibility is 'assigned'.
+  is_lead Boolean @default(false)
   @@id([account_id, team_id, user_id])
   @@index([account_id, user_id], map: "team_members_user_idx")
 }
@@ -4245,6 +4342,8 @@ model conversation_labels {
   name String
   color String @default("gray")
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413210800): a chat has at most one topic (trigger conversation_label_links_one_topic). Set by admins.
+  is_topic Boolean @default(false)
   @@unique([account_id, id])
 }
 
@@ -4781,6 +4880,8 @@ model shop_storefronts {
   coming_soon_message String?
   /// v1.4-g: the admin hides the Bodhinox name; counts only with the plan feature shop_unbranded.
   hide_branding Boolean @default(false)
+  /// v2.3-c: the sms_templates row of buyers' codes by SMS; null: on WhatsApp (otp_template_id).
+  otp_sms_template_id String? @db.Uuid
 }
 
 /// v1.4-f a shop's own web address. Two partial unique indexes exist only in SQL: one live row per account (status <> 'removing')
@@ -6339,6 +6440,8 @@ model account_security_settings {
   require_mfa Boolean @default(false)
   require_mfa_from DateTime? @db.Timestamptz(6)
   mfa_allow_email Boolean @default(true)
+  /// v2.3-c: codes by SMS; counts only while mfa_allow_email is true.
+  mfa_allow_sms Boolean @default(true)
 }
 
 /// v1.4-s: the addresses a workspace's members may sign in from, written by its owner. entries: [{ range, label }].
@@ -6375,9 +6478,9 @@ model auth_mfa_challenges {
   attempts Int @default(0)
   expires_at DateTime @db.Timestamptz(6)
   consumed_at DateTime? @db.Timestamptz(6)
-  /// v1.4-r: keyed hash of the number a WhatsApp code went to.
+  /// v1.4-r: keyed hash of the number a WhatsApp or SMS code went to.
   target_hash String?
-  /// NULL while a WhatsApp code is being sent.
+  /// NULL while a WhatsApp or SMS code is being sent.
   delivery_unclear Boolean? @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@index([user_id, created_at(sort: Desc)], map: "auth_mfa_challenges_user_idx")
@@ -7315,4 +7418,133 @@ model cod_followup_settings {
   auto_cancel Boolean @default(false)
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// v2.3-a (20270412100000_sms_connections): a workspace's own SMS provider account. credentials_enc is readable by the worker role only; the
+/// app role writes nothing. Checks, forced RLS, grants and resolve_sms_connection(uuid) are owned by the SQL.
+model sms_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @unique @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// exotel
+  provider String
+  /// active | key_invalid
+  status String @default("active")
+  credentials_enc String
+  account_sid String
+  /// in | sg: the provider host is built from this
+  region String
+  dlt_entity_id String
+  daily_limit Int @default(1000)
+  last_error_code String?
+  last_sent_at DateTime? @db.Timestamptz(6)
+  /// 20270413100500: the earliest time the next bulk SMS may go out (lib/sms/pacing)
+  next_send_at DateTime? @db.Timestamptz(6)
+  connected_by String? @db.Uuid
+  connected_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+}
+
+/// v2.3-a: a DLT header without the operator's ending. Unique per workspace, whatever the case (sms_senders_header_key, SQL only).
+model sms_senders {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  header String
+  /// service | promotional
+  use String
+  archived_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+}
+
+/// v2.3-a: a DLT template as approved. variables is [{name, tag}] in body order. Archived, never deleted. SQL only: the composite FK to
+/// sms_senders and the unique DLT id among live templates.
+model sms_templates {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  body String
+  variables Json @default("[]")
+  dlt_template_id String
+  /// promotional | service_implicit | transactional
+  category String
+  is_code Boolean @default(false)
+  sender_id String @db.Uuid
+  url_host String?
+  tested_at DateTime? @db.Timestamptz(6)
+  archived_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, sender_id], map: "sms_templates_sender_idx")
+}
+
+/// v2.3-a: one SMS and how it ended; never a phone number, and no text for a test or a code. Written by the worker role (an admin may
+/// only mark an open one as sent). SQL only: the composite FKs to contacts, sms_connections and sms_templates.
+model sms_messages {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String? @db.Uuid
+  connection_id String? @db.Uuid
+  template_id String @db.Uuid
+  /// test | campaign | flow | store_rule | fallback | shop_code
+  source String
+  source_ref String? @db.Uuid
+  intent_key String
+  /// queued | accepted | delivered | failed | unclear | skipped
+  status String @default("queued")
+  reason_code String?
+  provider_code String?
+  provider_message_id String?
+  parts Int? @db.SmallInt
+  body String?
+  /// Let through to the provider (counts towards the daily limit); cleared when it refused.
+  dispatched_at DateTime? @db.Timestamptz(6)
+  accepted_at DateTime? @db.Timestamptz(6)
+  delivered_at DateTime? @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, intent_key])
+  @@index([account_id, created_at(sort: Desc)], map: "sms_messages_created_idx")
+  @@index([account_id, contact_id, created_at(sort: Desc)], map: "sms_messages_contact_idx")
+  @@index([account_id, source, source_ref], map: "sms_messages_source_idx")
+  @@index([account_id, connection_id], map: "sms_messages_connection_idx")
+}
+
+/// 20270412110200_template_member_state: the templates a member starred and last sent (A02, 232). Composite FKs to
+/// account_memberships and message_templates, both ON DELETE CASCADE; forced RLS, own rows only; the worker has no access.
+model template_member_state {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  template_id String @db.Uuid
+  starred_at DateTime? @db.Timestamptz(6)
+  last_used_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, user_id, template_id])
+  @@index([account_id, template_id], map: "template_member_state_template_idx")
+}
+
+/// v2.3-b (20270413100300_sms_opt_out_links): the code of a person's "stop promotional SMS" link (/u/<code>). Worker role only. Checks, forced
+/// RLS, the composite FK to contacts and resolve_sms_opt_out(text) are owned by the SQL.
+model sms_opt_out_links {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  code String @unique
+  used_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, contact_id], map: "sms_opt_out_links_contact_idx")
+}
+
+/// v2.3-b (20270413100700_sms_kept_opt_outs): an SMS opt-out that outlives its contact, by a one-way code of the number. No role has any right
+/// on it: only the triggers on contacts write and read it. Checks, forced RLS and the FK to accounts are owned by the SQL.
+model sms_kept_opt_outs {
+  account_id String @db.Uuid
+  number_code Bytes
+  opted_out_at DateTime @db.Timestamptz(6)
+  @@id([account_id, number_code])
 }

@@ -49,6 +49,8 @@ export interface PushEntry {
   event: string;
   /** The chat the entry is about, when there is one (previews only). */
   conversation_id?: string | null;
+  /** How many chats an assignment alert is about, when several. */
+  chat_count?: number | null;
   created_at: Date;
   /** Set once the entry was held by quiet hours (the time it was held until). */
   not_before?: Date | null;
@@ -138,7 +140,7 @@ async function previewsFor(accountId: string, userId: string, entryIds: string[]
     if (!live.size) return null;
     const pushes = await buildMemberPushes(accountId, userId, entryIds.map((id) => {
       const entry = entries.get(id)!;
-      return { id, conversationId: entry.conversation_id ?? null, event: entry.event, createdAt: entry.created_at };
+      return { id, conversationId: entry.conversation_id ?? null, event: entry.event, createdAt: entry.created_at, chatCount: entry.chat_count };
     }));
     return pushes && { pushes, live };
   } catch {
@@ -163,7 +165,7 @@ export async function sendNotificationPushes(
   // rest are claimed, together, so a crash between the two can never lose a held push.
   const { entries, plan } = await withTenant(tenant, async (tx) => {
     const rows = await tx.$queryRaw<PushEntry[]>`
-      SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.created_at, q.not_before,
+      SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.created_at, q.not_before, q.chat_count,
         COALESCE(q.conversation_id, n.conversation_id)::text AS conversation_id,
         (n.read_at IS NOT NULL) AS read,
         COALESCE(p.push, q.event = ANY(${[...PUSH_DEFAULT_ON_EVENTS]}::text[])) AS wants_push,

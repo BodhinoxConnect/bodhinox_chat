@@ -1,6 +1,7 @@
 // POST /api/public/store/<handle>/otp  { phone: "+91…", cart: [{ variantId, qty }] }
-// Sends a WhatsApp one-time code (the shop's approved authentication
-// template) for this cart. 200 { challengeId, expiresAt }. Durable limits per
+// Sends a one-time code for this cart, on WhatsApp (the shop's approved authentication
+// template) or by SMS (v2.3-c). 200 { challengeId, expiresAt, bySms? }; 400 invalid with
+// field phone for a number that SMS codes do not reach (only Indian mobiles). Durable limits per
 // IP and per number; the code itself is never stored or logged.
 
 import { startOtp } from '@/lib/commerce/public-shop';

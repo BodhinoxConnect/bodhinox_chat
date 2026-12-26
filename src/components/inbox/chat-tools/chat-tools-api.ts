@@ -3,6 +3,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { ChatFile, ChatFilesPage } from '@/lib/inbox/chat-files';
 import { isListSort, type ListSort } from '@/lib/inbox/inbox-filters';
 import { messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
+import { extrasRefusalOf, type ExtrasRefusal } from '@/lib/inbox/whatsapp-extras';
 import type { StarredMessage, StarredPage } from '@/lib/inbox/stars';
 import type { MediaKind } from '@/lib/inbox/media-library';
 import type { MediaGalleryItem } from '@/lib/media/gallery';
@@ -106,10 +107,12 @@ const FORWARD_CODES: Record<string, string> = {
   forward_target_unsupported: 'targetUnsupported',
 };
 
-/** Why a forward was refused: a key under ChatTools.forward, a reason of the failure catalogue, or the server's own words. */
-export function forwardRefusedBy(body: unknown, status: number): { key: string } | { reason: string } | { words: string } | null {
+/** Why a forward was refused: a sticker's own reason (Inbox.extras.refused), a key under ChatTools.forward, a reason of the failure catalogue, or the server's own words. */
+export function forwardRefusedBy(body: unknown, status: number): { extras: ExtrasRefusal } | { key: string } | { reason: string } | { words: string } | null {
   const { code } = (body ?? {}) as { code?: unknown };
   if (typeof code === 'string' && Object.prototype.hasOwnProperty.call(FORWARD_CODES, code)) return { key: FORWARD_CODES[code] };
+  const extras = extrasRefusalOf(body);
+  if (extras) return { extras };
   const fields = sendFailureFields(body, status);
   const reason = messageFailureReason({ status: 'failed', ...fields }, 'whatsapp');
   if (reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code') return { reason: reason.id };

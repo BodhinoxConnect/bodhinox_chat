@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { AlertSettingsError, instantAlertEmailEnabled, instantEmailApplies, parseAlertSettingsInput, URGENT_ALERT_EVENTS } from './alert-settings';
+import { AlertSettingsError, DEFAULT_INSTANT_EVENTS, instantAlertEmailEnabled, instantEmailApplies, parseAlertSettingsInput, URGENT_ALERT_EVENTS } from './alert-settings';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 // Any urgent event whose feature is hidden cannot be chosen.
@@ -41,5 +41,12 @@ describe('alert settings (v1.3-a)', () => {
     expect(await instantEmailApplies(none.tx, ACCOUNT, 'flow_failed')).toBe(true);
     expect(await instantEmailApplies(txWith([{ instant_events: ['usage_limit'] }]).tx, ACCOUNT, 'flow_failed')).toBe(false);
     expect(await instantEmailApplies(txWith([{ instant_events: [] }]).tx, ACCOUNT, 'usage_limit')).toBe(false);
+  });
+
+  it('sends assignments (A03 236) at once only where an admin chose them', async () => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+    expect(DEFAULT_INSTANT_EVENTS).toEqual(['number_quality', 'flow_failed', 'webhook_disabled', 'usage_limit', 'ai_key_failing', 'sla_breach', 'handoff_unassigned']);
+    expect(await instantEmailApplies(txWith([]).tx, ACCOUNT, 'conversation_assigned')).toBe(false);
+    expect(await instantEmailApplies(txWith([{ instant_events: ['conversation_assigned'] }]).tx, ACCOUNT, 'conversation_assigned')).toBe(true);
   });
 });

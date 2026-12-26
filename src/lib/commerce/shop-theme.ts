@@ -18,7 +18,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
 import { loadFormChoices, loadSectionPosts, type SectionForm, type SectionPost } from './shop-section-data';
-import { loadCategoryTree, loadOfferRules, loadPolicyFacts, loadSectionReviews, loadShopCod, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
+import { loadCategoryTree, loadOfferRules, loadPolicyFacts, loadSectionReviews, loadShopCod, newestFirst, shopCodeWays, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import type { ShopReviews } from './review-data';
 import type { OfferRule, ShopCod } from './shop-offers';
 import { UUID_PART } from './shop-paths';
@@ -77,19 +77,23 @@ export interface ThemeEditorView {
     offerRules?: OfferRule[];
     /** Whether the shop takes cash on delivery, and its fee. A product can still refuse it. */
     cod?: ShopCod;
-    /** Buyers can sign in: the WhatsApp number and the code message are set. */
+    /** Buyers can sign in: the way their code is sent is set up. */
     otp: boolean;
+    /** v2.3-c: that code comes by SMS, or (otpByBoth) by SMS or on WhatsApp, as in PublicShop.ordering. */
+    otpBySms?: true;
+    otpByBoth?: true;
   };
 }
 
 export interface Row {
   handle: string; template: string; theme: unknown; document: unknown; draft: unknown; draft_version: number;
-  published_at: Date | null; whatsapp_phone: string | null; otp: boolean;
+  published_at: Date | null; whatsapp_phone: string | null;
+  whatsapp_config_id: string | null; otp_template_id: string | null; otp_sms_template_id: string | null;
 }
 
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, template, theme, document, draft, draft_version, published_at, whatsapp_phone,
-      otp_template_id IS NOT NULL AND whatsapp_config_id IS NOT NULL AS otp
+      whatsapp_config_id::text AS whatsapp_config_id, otp_template_id::text AS otp_template_id, otp_sms_template_id::text AS otp_sms_template_id
     FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`, accountId);
   return rows[0] ?? null;
 }
@@ -141,6 +145,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
   return withTenant(ctx, async (tx) => {
     await requireFeature(tx, ctx.accountId, 'storefront');
     const row = await loadRow(tx, ctx.accountId);
+    const codes = row && await shopCodeWays(tx, ctx.accountId, row);
     const draft = row ? documentOf(row) : readShopDocument(null, { template: 'wellness', theme: {}, document: {} });
     const ids = draftMediaIds(draft);
     const media = ids.length ? await tx.$queryRaw<{ id: string; bucket: string; object_key: string }[]>`
@@ -190,7 +195,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       mediaUrls: Object.fromEntries(media.map((m) => [m.id, mediaObjectUrl(m.bucket, m.object_key)])),
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
-        whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
+        whatsappPhone: row?.whatsapp_phone ?? null, otp: !!codes && (codes.sms || codes.whatsapp), ...(codes?.sms && { otpBySms: true as const, ...(codes.whatsapp && { otpByBoth: true as const }) }), products, categories,
         tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews, forms, posts, offerRules: await loadOfferRules(tx, ctx.accountId), cod: await loadShopCod(tx, ctx.accountId),
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },

@@ -275,6 +275,9 @@ const SAMPLE_VALUES: Record<string, string> = {
   'contact.email': 'priya@example.com', 'vars.email': 'priya@example.com', 'vars.company': 'Acme Traders',
 };
 
+/** `text` with known placeholders swapped for plain sample values. */
+export const sampleText = (text: string) => text.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (whole, key: string) => SAMPLE_VALUES[key.toLowerCase()] ?? whole);
+
 /** `text` with known placeholders swapped for highlighted sample values. */
 export function withSamples(text: string): ReactNode {
   const parts = text.split(/(\{\{\s*[\w.]+\s*\}\})/g);
@@ -431,7 +434,7 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
     );
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
-  const empty = !m.text && !m.media && !m.template && !m.cards;
+  const empty = !m.text && !m.media && !m.template && !m.cards && !m.place;
   const muted = skin.muted;
   // WhatsApp: each reply button its own row under the bubble. Instagram: rows inside the grey card.
   const row = (enabled: boolean) => cn('flex w-full items-center justify-center gap-1.5 px-3 py-2 text-center text-sm font-medium transition-colors',
@@ -494,6 +497,8 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
                     <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
                   </div>
                 )}
+                {m.place && <PlaceMap className={skin.inset} />}
+                {m.sms && <p className={cn('mb-1 text-[11px] font-medium', muted)}>{t('sms')}</p>}
                 {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
                 {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header)}</p>}
                 {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
@@ -577,7 +582,7 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
   }
   const MediaIcon = m.media?.type === 'video' ? Video : m.media?.type === 'document' ? FileText : m.media?.type === 'audio' ? Music : ImageIcon;
   if (m.cards) return <CardsBubble message={m} active={active} onPickRow={onPickRow} t={t} />;
-  const empty = !m.text && !m.media && !m.template;
+  const empty = !m.text && !m.media && !m.template && !m.place;
   return (
     <div className="mr-auto flex max-w-[85%] flex-col gap-1">
       <div className={cn('text-foreground px-3 py-2 text-sm', instagram ? 'bg-muted rounded-2xl' : 'border-border bg-card rounded-lg rounded-tl-none border shadow-sm')}>
@@ -587,6 +592,8 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
             <span className="truncate">{m.media.filename || t(`media.${m.media.type === 'video' || m.media.type === 'document' || m.media.type === 'audio' ? m.media.type : 'image'}`)}</span>
           </div>
         )}
+        {m.place && <PlaceMap className="bg-muted text-muted-foreground" />}
+        {m.sms && <p className="text-muted-foreground mb-1 text-xs font-medium">{t('sms')}</p>}
         {m.template !== undefined && <p className="text-muted-foreground text-xs italic">{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
         {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{m.header}</p>}
         {m.publicReply && <PublicReplyLabel />}
@@ -630,6 +637,16 @@ export function Bubble({ message: m, active, listOpen, onToggleList, onPickButto
         </button>
       ))}
       {m.links?.map((label, i) => <LinkChip key={`link-${i}`} label={label} />)}
+    </div>
+  );
+}
+
+/** The map WhatsApp draws above a place's name and address (send_location); a plain area here, nothing is fetched. */
+function PlaceMap({ className }: { className?: string }) {
+  const tNodes = useTranslations('Flows.builder.nodes');
+  return (
+    <div role="img" aria-label={tNodes('send_location.label')} className={cn('mb-2 flex h-24 min-w-44 items-center justify-center rounded-lg', className)}>
+      <MapPin aria-hidden className="size-7 text-red-500" />
     </div>
   );
 }

@@ -854,6 +854,20 @@
       "draftWithAI": "Khaga um einen Entwurf bitten",
       "addCaption": "Bildunterschrift hinzufügen…",
       "removeAttachment": "Anhang entfernen",
+      "filesToSend": "Zu sendende Dateien",
+      "removeFile": "{name} entfernen",
+      "captionFor": "Beschriftung für {name}",
+      "addingFiles": "Dateien werden hinzugefügt: {count}",
+      "dropFiles": "Dateien hier ablegen, um sie hinzuzufügen",
+      "tooManyFiles": "Du kannst bis zu {max} Dateien auf einmal hinzufügen.",
+      "fileTypeNotAllowed": "Dieser Dateityp kann hier nicht gesendet werden.",
+      "fileNotAvailable": "Diese Datei ist nicht mehr verfügbar.",
+      "filesKept": "Noch nicht gesendete Dateien: {count}. Sie sind noch hier und können geprüft und erneut gesendet werden.",
+      "filesNotSent": "Nicht gesendete Dateien: {count}. Öffne den Chat und füge sie erneut hinzu.",
+      "filesStoppedAt": "Das Senden wurde bei {name} angehalten. Prüfe den Chat, bevor du die Datei erneut sendest.",
+      "linkPreview": "Linkvorschau",
+      "removeLinkPreview": "Linkvorschau entfernen",
+      "linkPreviewHint": "WhatsApp entscheidet, wie sie aussieht.",
       "moreActions": "Mehr",
       "interactiveMessage": "Interaktive Nachricht",
       "quickReplies": "Schnellantworten",
@@ -902,7 +916,8 @@
       "windowOpen": "Noch {time} im 24-Stunden-Fenster",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Schnellantworten (oder / eingeben)",
-      "quickReplyVariablesError": "Die benutzerdefinierten Felder dieses Kontakts konnten nicht geladen werden. Prüfen Sie den Text vor dem Senden."
+      "quickReplyVariablesError": "Die benutzerdefinierten Felder dieses Kontakts konnten nicht geladen werden. Prüfen Sie den Text vor dem Senden.",
+      "nameShown": "Kunden sehen Ihren Namen: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Foto",
@@ -938,6 +953,7 @@
         "sent": "Gesendet",
         "delivered": "Zugestellt",
         "read": "Gelesen",
+        "played": "Abgespielt",
         "failed": "Nicht zugestellt",
         "unknown": "Zustellung nicht bestätigt",
         "retrySent": "Gesendet nach {count, plural, one {# automatischem Versuch} other {# automatischen Versuchen}}",
@@ -949,7 +965,9 @@
         "sent": "Gesendet",
         "seen": "Gesehen"
       },
-      "deletedByCustomerKept": "Vom Kunden gelöscht"
+      "deletedByCustomerKept": "Vom Kunden gelöscht",
+      "sticker": "Sticker",
+      "sentAs": "Gesendet als <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} von {total}",
@@ -987,7 +1005,9 @@
       "template": "[Vorlage]",
       "message": "[Nachricht]",
       "cancelReply": "Antwort verwerfen",
-      "hidden": "Ausgeblendete Nachricht"
+      "hidden": "Ausgeblendete Nachricht",
+      "sticker": "[Sticker]",
+      "contactCard": "[Kontaktkarte]"
     },
     "templatePicker": {
       "allCategories": "Alle",
@@ -1026,7 +1046,9 @@
       "couponLabel": "Code für „{text}“",
       "couponHint": "Leer lassen, um den in der Vorlage gespeicherten Code zu verwenden.",
       "cardTitle": "Karte {n}",
-      "cardBodyVarLabel": "Karte {n}, Text {var}"
+      "cardBodyVarLabel": "Karte {n}, Text {var}",
+      "recentlyUsed": "Zuletzt verwendet",
+      "allTemplates": "Alle Vorlagen"
     },
     "sidebar": {
       "contactInfo": "Kontaktinfos",
@@ -1429,7 +1451,12 @@
         "violet": "Violett",
         "pink": "Rosa"
       },
-      "deleteAction": "Löschen"
+      "deleteAction": "Löschen",
+      "topic": "Thema",
+      "topicHint": "Ein Chat hat höchstens ein Thema. Ein neues ersetzt das alte.",
+      "topics": "Themen-Labels",
+      "topicSwitch": "{name} ist ein Thema",
+      "topicNew": "Als Thema verwenden"
     },
     "favourites": {
       "add": "Zu Favoriten hinzufügen",
@@ -1467,7 +1494,8 @@
       "reopenedAuto": "Wieder geöffnet, als der Kunde geschrieben hat",
       "showAll": "Alle {count} anzeigen",
       "showLess": "Weniger anzeigen",
-      "notFound": "Diesen Chat gibt es nicht mehr oder er ist für Sie nicht sichtbar."
+      "notFound": "Diesen Chat gibt es nicht mehr oder er ist für Sie nicht sichtbar.",
+      "reason": "Grund: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "Agent",
@@ -1651,6 +1679,31 @@
       "pointError": "Fügen Sie den vollständigen Google-Maps-Link ein oder einen Punkt wie 17.4126, 78.4482.",
       "nameNeeded": "Geben Sie dem Ort einen Namen, um ihn zu speichern.",
       "checkOnMap": "In Google Maps prüfen"
+    },
+    "extras": {
+      "contactCard": "Kontaktkarte",
+      "sticker": "Sticker",
+      "title": "Kontaktkarten senden",
+      "description": "Der Kunde kann sie speichern oder einen Chat beginnen.",
+      "savedContacts": "Gespeicherte Kontakte",
+      "typeCard": "Karte eingeben",
+      "chosen": "{count} von {max} Karten",
+      "addAnother": "Hinzufügen und weitere wählen",
+      "nameNeeded": "Geben Sie der Karte einen Namen.",
+      "phoneOrEmail": "Fügen Sie eine Telefonnummer oder eine E-Mail-Adresse hinzu.",
+      "phoneError": "Geben Sie die Nummer mit + und Ländervorwahl ein, zum Beispiel +91 98765 43210.",
+      "emailError": "Prüfen Sie die E-Mail-Adresse.",
+      "loadFailed": "Ihre Kontakte konnten nicht geladen werden. Versuchen Sie es erneut.",
+      "stickerNeedsWebp": "Dieser Browser kann aus einem Bild keinen Sticker machen. Wählen Sie eine WebP-Datei.",
+      "refused": {
+        "contacts_invalid": "Jede Karte braucht einen Namen und eine Telefonnummer mit Ländervorwahl oder eine E-Mail-Adresse. Sie können bis zu 5 senden.",
+        "contact_no_phone": "Dieser Kontakt hat keine Telefonnummer zum Teilen.",
+        "contact_not_found": "Dieser Kontakt ist nicht mehr verfügbar.",
+        "phone_masked": "Telefonnummern sind für Ihr Konto ausgeblendet, daher können Sie keine gespeicherten Kontakte teilen.",
+        "sticker_invalid": "Ein Sticker muss eine WebP-Datei sein.",
+        "sticker_too_large": "Der Sticker ist zu groß: höchstens 100 KB, animiert 500 KB.",
+        "internal": "Das Senden ist gerade nicht möglich, es wurde nichts gesendet. Versuchen Sie es gleich noch einmal."
+      }
     },
     "contactPanel": {
       "aiSummary": "Khaga-Zusammenfassung",
@@ -1857,6 +1910,15 @@
     "productInquiry": {
       "label": "Hat nach diesem Produkt gefragt",
       "notFound": "Produkt nicht gefunden"
+    },
+    "closeReason": {
+      "title": "Warum wird dieser Chat geschlossen?",
+      "titleMany": "Warum werden diese Chats geschlossen?",
+      "chats": "{count, plural, one {{shown} Chat} other {{shown} Chats}}",
+      "choose": "Grund auswählen",
+      "skip": "Ohne Grund schließen",
+      "archived": "Dieser Grund wird nicht mehr verwendet. Wähle einen anderen.",
+      "required": "Ein Grund ist jetzt erforderlich."
     }
   },
   "Contacts": {
@@ -2918,7 +2980,8 @@
       "shop-store": "Shop",
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",
-      "shop-other": "Sonstiges"
+      "shop-other": "Sonstiges",
+      "sms": "SMS"
     },
     "groups": {
       "account": "Konto",
@@ -3000,7 +3063,11 @@
       "twoStepCode": "Bestätigungscode",
       "twoStepCodeHint": "Aus Ihrer Authenticator-App oder ein Wiederherstellungscode.",
       "changePassword": "Passwort ändern",
-      "emailPending": "Prüfen Sie {email} auf einen Bestätigungslink. Ihre aktuelle E-Mail-Adresse bleibt aktiv, bis Sie bestätigen. Mit der Bestätigung werden alle Geräte abgemeldet."
+      "emailPending": "Prüfen Sie {email} auf einen Bestätigungslink. Ihre aktuelle E-Mail-Adresse bleibt aktiv, bis Sie bestätigen. Mit der Bestätigung werden alle Geräte abgemeldet.",
+      "customerName": "Name, den Kunden sehen",
+      "customerNameHint": "Steht über den WhatsApp-Textantworten, die Sie schreiben. Lassen Sie das Feld leer, um Ihren Vornamen zu verwenden.",
+      "customerNameOff": "Kunden sehen derzeit keine Namen. Ein Admin kann dies unter Chat-Zuweisung einschalten.",
+      "customerNameInvalid": "Verwenden Sie höchstens {max} Zeichen: Buchstaben, Leerzeichen, Punkte, Bindestriche und Apostrophe. Beginnen Sie mit einem Buchstaben und schreiben Sie keine Webadresse."
     },
     "appearance": {
       "title": "Darstellung",
@@ -3181,7 +3248,82 @@
     },
     "unsavedChanges": "Nicht gespeicherte Änderungen",
     "paneBack": "Zurück",
-    "paneForward": "Vorwärts"
+    "paneForward": "Vorwärts",
+    "plan": {
+      "features": {
+        "sms": "SMS"
+      }
+    },
+    "routingRules": {
+      "enabledLabel": "{name} ein- oder ausschalten",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "edit": "Regel bearbeiten",
+      "delete": "Regel löschen",
+      "add": "Regel hinzufügen",
+      "deleteConfirm": "Regel „{name}“ löschen?",
+      "deleted": "Regel gelöscht",
+      "saveFailed": "Die Regel konnte nicht gespeichert werden",
+      "saved": "Regel gespeichert",
+      "editTitle": "Regel bearbeiten",
+      "addTitle": "Regel hinzufügen",
+      "keywordsPlaceholder": "Erstattung, Rechnung, Preis",
+      "anyNumber": "Beliebige Nummer",
+      "hoursWithin": "Während der Arbeitszeit",
+      "hoursOutside": "Außerhalb der Arbeitszeit",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "channelWhatsapp": "WhatsApp",
+      "channelInstagram": "Instagram",
+      "fields": "Kontaktangaben",
+      "fieldLabel": "Kontaktfeld",
+      "opLabel": "Vergleich",
+      "field_name": "Name",
+      "field_email": "E-Mail",
+      "field_company": "Firma",
+      "field_city": "Stadt",
+      "field_phone": "Telefon",
+      "op_equals": "ist",
+      "op_not_equals": "ist nicht",
+      "op_contains": "enthält",
+      "op_starts_with": "beginnt mit",
+      "op_is_set": "ist ausgefüllt",
+      "op_is_not_set": "ist leer",
+      "fieldValue": "Wert",
+      "addField": "Bedingung hinzufügen",
+      "removeField": "Bedingung entfernen",
+      "deletedField": "Gelöschtes Feld",
+      "fieldsSummary": "{count, plural, one {# Kontaktbedingung} other {# Kontaktbedingungen}}",
+      "whichTitle": "Welche Chats?",
+      "whoAll": "Alle neuen Chats",
+      "sumNewChats": "Neue Chats",
+      "addCondition": "Nur Chats, die…",
+      "removeCondition": "{name} entfernen",
+      "cond": {
+        "keywords": "Ein Wort enthalten",
+        "tags": "Einen Kontakt-Tag haben",
+        "channel": "Aus einem Kanal kommen",
+        "number": "An eine Nummer gehen",
+        "hours": "Zu einer Zeit eingehen"
+      },
+      "nameOptional": "Name der Regel (optional)",
+      "sumMention": "enthalten {words}",
+      "sumTagged": "mit Tag {tags}",
+      "sumOn": "über {channel}",
+      "sumNumber": "an {number}",
+      "sumWithin": "während der Arbeitszeit",
+      "sumOutside": "außerhalb der Arbeitszeit",
+      "unnamedNumber": "Nummer {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "E-Mail-Adresse",
+      "emailHint": "Wir senden den Link auch an diese Adresse.",
+      "dialogDescEmail": "Erstellen Sie einen Link, der einmal funktioniert. Teilen Sie ihn selbst oder senden Sie ihn per E-Mail.",
+      "emailInvalid": "Geben Sie eine einzelne, richtige E-Mail-Adresse ein.",
+      "emailSent": "Die Einladung wurde an <bdi>{email}</bdi> gesendet.",
+      "emailNotSent": "Die E-Mail wurde nicht gesendet. Kopieren Sie den Link und teilen Sie ihn selbst.",
+      "emailLimit": "Die E-Mail wurde nicht gesendet, weil das Limit für Einladungs-E-Mails erreicht ist. Kopieren Sie den Link und teilen Sie ihn selbst."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
@@ -3295,6 +3437,16 @@
     "haveAccount": "Ich habe bereits ein Konto"
   },
   "Notifications": {
+    "archive": {
+      "action": "Archivieren",
+      "allRead": "Alle gelesenen archivieren",
+      "filter": "Archiviert",
+      "empty": "Keine archivierten Benachrichtigungen",
+      "older": "Ältere anzeigen",
+      "failed": "Die Benachrichtigung konnte nicht archiviert werden. Versuchen Sie es erneut.",
+      "allFailed": "Die gelesenen Benachrichtigungen konnten nicht archiviert werden. Versuchen Sie es erneut.",
+      "olderFailed": "Ältere Benachrichtigungen konnten nicht geladen werden. Versuchen Sie es erneut."
+    },
     "unreadCount": "{count} ungelesen",
     "expand": "Seite „Benachrichtigungen“ öffnen",
     "seeAll": "Alle Benachrichtigungen ansehen",
@@ -3483,13 +3635,16 @@
       "method_round_robin": "Der Reihe nach",
       "method_fewest_open": "Der Agent mit den wenigsten offenen Chats",
       "ownerAuto": "Zugewiesenen Agenten als Zuständigen des Kontakts festlegen",
-      "ownerAutoHint": "Nur wenn für den Kontakt noch niemand zuständig ist. Eine von Ihnen festgelegte Zuständigkeit wird nie ersetzt."
+      "ownerAutoHint": "Nur wenn für den Kontakt noch niemand zuständig ist. Eine von Ihnen festgelegte Zuständigkeit wird nie ersetzt.",
+      "routeToOwner": "Neue Chats an den Zuständigen des Kontakts geben",
+      "routeToOwnerHint": "KI und Bots antworten weiterhin zuerst. Ist der Zuständige abwesend oder hat er zu viele Chats, entscheiden Ihre anderen Einstellungen. Ist die automatische Zuweisung aus, gehen nur Anrufe zuerst an den Zuständigen."
     },
     "visibility": {
       "title": "Was Agenten sehen können",
       "description": "Admins und Inhaber sehen immer alle Unterhaltungen.",
       "all": "Alle Unterhaltungen",
       "assignedOrTeam": "Nur eigene, die des eigenen Teams und nicht zugewiesene Unterhaltungen",
+      "assigned": "Nur eigene und nicht zugewiesene Unterhaltungen",
       "save": "Speichern",
       "saved": "Sichtbarkeit gespeichert.",
       "saveFailed": "Speichern fehlgeschlagen. Versuchen Sie es erneut.",
@@ -3527,6 +3682,97 @@
       "keep": "Nachricht behalten und als gelöscht markieren",
       "save": "Speichern",
       "saved": "Einstellung für gelöschte Nachrichten gespeichert"
+    },
+    "closeReasons": {
+      "title": "Gründe zum Schließen",
+      "description": "Dein Team wählt, warum ein Chat geschlossen wird. Der Grund steht im Verlauf des Chats.",
+      "mode": "Nach einem Grund fragen",
+      "off": "Nicht fragen",
+      "ask": "Fragen, kann übersprungen werden",
+      "compulsory": "Immer erforderlich",
+      "compulsoryHint": "Handy-Apps ohne Update können keine Chats schließen, solange ein Grund erforderlich ist.",
+      "empty": "Noch keine Gründe.",
+      "name": "Neuer Grund",
+      "add": "Hinzufügen",
+      "rename": "Umbenennen",
+      "renameName": "Neuer Name für {name}",
+      "archive": "Archivieren",
+      "restore": "Zurückholen",
+      "restoreName": "{name} zurückholen",
+      "archived": "Archiviert ({count})",
+      "moveUp": "{name} nach oben",
+      "moveDown": "{name} nach unten",
+      "moved": "{name} ist jetzt Nummer {position}",
+      "more": "Weitere Aktionen für {name}",
+      "saved": "Gespeichert",
+      "loadFailed": "Die Gründe konnten nicht geladen werden.",
+      "errors": {
+        "invalid_name": "Gib einen Namen mit höchstens {max} Zeichen ein.",
+        "name_taken": "Dieser Name ist vergeben. Sieh auch bei den archivierten Gründen nach.",
+        "limit": "Höchstens {max} Gründe. Archiviere einen, um einen neuen hinzuzufügen.",
+        "last_reason": "Behalte mindestens einen Grund, solange er erforderlich ist.",
+        "invalid_order": "Die Liste hat sich geändert. Versuche es erneut.",
+        "not_found": "Diesen Grund gibt es nicht mehr.",
+        "close_reason_needed": "Füge zuerst einen Grund hinzu."
+      }
+    },
+    "closeTime": {
+      "label": "Ruhige Chats schließen nach",
+      "hint": "Nur Chats, in denen dein Team zuletzt geschrieben hat und keine geplante Antwort wartet. Es kann bis zu 5 Minuten länger dauern.",
+      "unit": "Einheit",
+      "minutes": "Minuten",
+      "hours": "Stunden",
+      "days": "Tage",
+      "off": "Aus",
+      "invalid": "Wähle 10 Minuten bis 30 Tage oder lass das Feld leer."
+    },
+    "quietMessages": {
+      "title": "Stille Instagram-Nachrichten",
+      "description": "Was du einschaltest, öffnet keinen Chat. Flows laufen weiter. Der Chat bleibt unter {closed}, bis der Kunde eine echte Nachricht schreibt.",
+      "story_mention": "Erwähnungen in einer Story",
+      "story_emoji": "Ein Emoji auf deine Story",
+      "shared_post": "Geteilte Beiträge und Reels",
+      "saved": "Gespeichert"
+    },
+    "rules": {
+      "title": "Posteingangsregeln",
+      "description": "Regeln fügen ein Label hinzu oder ignorieren einen Absender. Neue Regeln sind zuerst ausgeschaltet.",
+      "adminsOnly": "Nur Admins und Inhaber können diese Regeln verwalten.",
+      "loadFailed": "Die Posteingangsregeln konnten nicht geladen werden.",
+      "empty": "Noch keine Regeln.",
+      "sheetHint": "Für WhatsApp- und Instagram-Chats.",
+      "result": "Was passiert?",
+      "label": "Label hinzufügen",
+      "ignore": "Archivieren und ignorieren",
+      "pickLabel": "Label wählen",
+      "newLabel": "Neues Label",
+      "labelSummary": "Label: {name}",
+      "labelNote": "Passende Chats erhalten keine KI-Labels. Eine Regel entfernt nie ein Label und ändert nie das Thema.",
+      "wordsNote": "Ohne Wörter prüft eine Regel nur die erste Nachricht eines neuen oder wieder geöffneten Chats.",
+      "ignoreNote": "Keine Ungelesen-Markierung, kein Hinweis, keine Antwort. Stoppwörter, Bestellungen, Formulare, Tipps auf Buttons und Antworten auf Anzeigen kommen immer an. Ein offener Chat bleibt offen, bis er geschlossen wird.",
+      "ignoreWhere": "Ignorierte Chats sind unter {archived} oder unter {closed}, wenn du keine Ansicht {archived} hast.",
+      "messages": "Nachrichten",
+      "created": "Regel gespeichert. Schalte sie ein, wenn du bereit bist.",
+      "errors": {
+        "invalid_conditions": "Prüfe die Bedingungen der Regel.",
+        "unknown_label": "Dieses Label gibt es nicht mehr. Wähle ein anderes.",
+        "ignore_needs_sender": "Zum Ignorieren braucht es einen Kontakt-Tag oder eine Kontaktangabe mit einem dieser Vergleiche: {ops}.",
+        "unknown_tag": "Einen Tag gibt es nicht mehr. Entferne die Tag-Bedingung und füge sie neu hinzu.",
+        "unknown_number": "Diese WhatsApp-Nummer ist nicht mehr verbunden. Wähle eine andere.",
+        "unknown_field": "Ein Kontaktfeld gibt es nicht mehr. Entferne diese Bedingung.",
+        "conditions_masked": "Telefonnummern sind für dich verborgen. Du kannst daher keine Telefonbedingung setzen oder ändern.",
+        "limit": "Höchstens {max} Regeln.",
+        "not_found": "Diese Regel gibt es nicht mehr.",
+        "invalid_name": "Gib einen Namen mit höchstens {max} Zeichen ein.",
+        "invalid_order": "Die Liste hat sich geändert. Versuche es erneut.",
+        "invalid_label": "Dieses Label gibt es nicht mehr. Wähle ein anderes."
+      },
+      "more": "Weitere Aktionen für {name}"
+    },
+    "agentName": {
+      "title": "Name des Agenten",
+      "label": "Kunden den Namen des Agenten zeigen",
+      "description": "WhatsApp-Textantworten beginnen mit dem Namen des Mitglieds, das sie schreibt. Jedes Mitglied kann den Namen in seinem Profil wählen. Vorlagen, Dateien, Bots und KI-Antworten haben keinen Namen."
     }
   },
   "FormMessages": {
@@ -3619,6 +3865,11 @@
       "label": "Verpasste WhatsApp-Anrufe",
       "description": "Der WhatsApp-Anruf eines Kunden endete, bevor jemand geantwortet hat."
     },
+    "conversation_assigned": {
+      "label": "Mir zugewiesene Chats",
+      "description": "Eine andere Person, eine Regel oder eine Automatisierung weist Ihnen einen Chat zu.",
+      "alert": "{count, plural, one {Ihnen wurde ein Chat zugewiesen} other {Ihnen wurden # Chats zugewiesen}}"
+    },
     "new_message_any": {
       "label": "Jede neue Nachricht",
       "description": "Ein Kunde schreibt in einem Chat, der nicht oder Ihnen zugewiesen ist. Höchstens ein Hinweis pro Chat alle 5 Minuten."
@@ -3671,7 +3922,8 @@
     "inAppFor": "Benachrichtigungen in der App für {event}",
     "emailFor": "E-Mail-Übersicht für {event}",
     "emailUnavailable": "E-Mail-Übersichten sind nicht verfügbar, weil für diesen Workspace kein E-Mail-Versand eingerichtet ist.",
-    "digestHint": "Die E-Mail-Übersicht kommt höchstens alle 30 Minuten und enthält nur Titel und Links der Benachrichtigungen, nie Nachrichteninhalte."
+    "digestHint": "Die E-Mail-Übersicht kommt höchstens alle 30 Minuten und enthält nur Titel und Links der Benachrichtigungen, nie Nachrichteninhalte.",
+    "inAppAlways": "Die Benachrichtigung in der App ist immer an."
   },
   "InboxSearch": {
     "placeholder": "Nachrichten suchen",
@@ -3971,7 +4223,22 @@
       "search": "Schnellantworten suchen",
       "noMatch": "Keine Treffer",
       "noMatchHint": "Versuchen Sie ein anderes Wort.",
-      "clear": "Suche löschen"
+      "clear": "Suche löschen",
+      "audience": "Wer sie nutzen kann",
+      "audienceTeam": "Ganzes Team",
+      "audienceMe": "Nur ich",
+      "audienceTeamHint": "Alle im Team können sie nutzen. Sie lässt sich später nicht mehr privat machen.",
+      "audienceMeHint": "Nur du kannst sie sehen und nutzen. Du kannst sie später teilen.",
+      "files": "Dateien",
+      "filesHint": "Bis zu {max}. Jede Datei wird als eigene Nachricht gesendet.",
+      "addFile": "Datei hinzufügen",
+      "fileGone": "Nicht mehr verfügbar",
+      "fileUp": "{name} nach oben",
+      "fileDown": "{name} nach unten",
+      "fileMoved": "{name}: {position} von {count}",
+      "filesChanged": "Eine Datei ist nicht mehr in der Bibliothek. Entferne sie und speichere erneut.",
+      "fileCount": "Dateien: {count}",
+      "filesGone": "Dateien nicht mehr verfügbar"
     },
     "languages": {
       "en": "Englisch (English)",
@@ -4114,7 +4381,8 @@
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
       "other": "Nachricht",
-      "crm": "Kontakt an Ihr CRM gesendet"
+      "crm": "Kontakt an Ihr CRM gesendet",
+      "sms": "SMS"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
@@ -4191,7 +4459,14 @@
       "shop-store": "Shop",
       "shop-selling": "Verkauf",
       "shop-customers": "Kunden",
-      "shop-other": "Sonstiges"
+      "shop-other": "Sonstiges",
+      "sms": "SMS",
+      "inbox-rules": "Posteingangsregeln",
+      "close-reasons": "Gründe zum Schließen",
+      "quiet-messages": "Stille Instagram-Nachrichten",
+      "route-to-owner": "Neue Chats an den Zuständigen des Kontakts geben",
+      "agent-name": "Name des Agenten",
+      "customer-name": "Name, den Kunden sehen"
     }
   },
   "Workspaces": {
@@ -4464,7 +4739,9 @@
     "approveDeviceBody": "Jemand hat sich auf einem neuen Gerät mit dem richtigen Passwort bei Ihrem Bodhinox-Konto angemeldet. In diesem Arbeitsbereich müssen Sie das Gerät zuerst genehmigen.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, genehmigen Sie das Gerät innerhalb von 10 Minuten und melden Sie sich dann erneut an: {approveLink}\nWenn nicht, öffnen Sie diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
     "unknownDetail": "Unbekannt",
     "mfaCodeSubject": "Ihr Bodhinox-Anmeldecode",
-    "mfaCodeBody": "Ihr Bodhinox-Anmeldecode lautet {code}.\nEr funktioniert einmal und gilt 10 Minuten. Geben Sie ihn niemandem weiter, auch nicht unserem Team.\nWenn Sie ihn nicht angefordert haben, kennt vielleicht jemand Ihr Passwort: Ändern Sie es jetzt."
+    "mfaCodeBody": "Ihr Bodhinox-Anmeldecode lautet {code}.\nEr funktioniert einmal und gilt 10 Minuten. Geben Sie ihn niemandem weiter, auch nicht unserem Team.\nWenn Sie ihn nicht angefordert haben, kennt vielleicht jemand Ihr Passwort: Ändern Sie es jetzt.",
+    "inviteSubject": "Einladung zu „{workspace}“ auf Bodhinox Connect",
+    "inviteBody": "Sie sind eingeladen, dem Workspace „{workspace}“ auf Bodhinox Connect beizutreten.\nRolle: {role}\n\nÖffnen Sie diesen Link, um beizutreten: {link}\nDer Link funktioniert einmal, bis zum {until}. Jeder, der ihn hat, kann ihn verwenden. Leiten Sie diese E-Mail deshalb nicht weiter.\n\nWenn Sie diese Einladung nicht erwartet haben, ignorieren Sie diese E-Mail."
   },
   "MfaPage": {
     "title": "Kontosicherheit",
@@ -5478,7 +5755,13 @@
       "members": {
         "customRoleNotFound": "Rolle nicht gefunden",
         "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
+      },
+      "invitations": {
+        "emailInvalid": "Geben Sie eine gültige E-Mail-Adresse ein"
       }
+    },
+    "send": {
+      "tooLongWithName": "Kunden sehen Ihren Namen über dieser Nachricht, daher darf sie höchstens {max} Zeichen haben. Kürzen Sie sie und senden Sie sie erneut."
     }
   },
   "Platform": {
@@ -5505,5 +5788,402 @@
   "NoAccess": {
     "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
     "profile": "Ihr Profil öffnen"
+  },
+  "VoicePlayer": {
+    "player": "Player für Sprachnachrichten",
+    "note": "Sprachnachricht",
+    "play": "Sprachnachricht abspielen",
+    "pause": "Sprachnachricht anhalten",
+    "retry": "Erneut versuchen",
+    "position": "Position in der Sprachnachricht",
+    "positionOf": "{time} von {length}",
+    "speed": "Tempo: {speed}",
+    "close": "Player schließen",
+    "failed": "Diese Sprachnachricht konnte nicht abgespielt werden. Versuchen Sie es erneut.",
+    "offline": "Sie sind offline. Stellen Sie eine Internetverbindung her und versuchen Sie es erneut."
+  },
+  "Sms": {
+    "title": "SMS",
+    "description": "Senden Sie SMS über Ihr eigenes Exotel-Konto mit Ihren genehmigten DLT-Angaben. SMS dient nur zum Senden: Ein DLT-Absendername kann keine Antworten empfangen.",
+    "loadFailed": "Die SMS-Einstellungen konnten nicht geladen werden.",
+    "switchedOff": "SMS ist derzeit abgeschaltet.",
+    "connection": {
+      "more": "Mehr zu Exotel",
+      "title": "Exotel-Konto",
+      "connected": "Verbunden",
+      "attention": "Handlungsbedarf",
+      "footer": "Exotel berechnet Ihrem Konto jede SMS.",
+      "none": "Nicht verbunden. Verbinden Sie Ihr Exotel-Konto, um SMS zu senden.",
+      "keyRefused": "Exotel hat den gespeicherten Schlüssel abgelehnt, daher wird keine SMS gesendet. Geben Sie einen neuen API-Schlüssel und Token ein.",
+      "account": "Konto {account}",
+      "regions": {
+        "in": "Indien (Mumbai)",
+        "sg": "Singapur"
+      },
+      "lastSent": "letzte SMS {when}",
+      "neverSent": "noch keine SMS gesendet",
+      "lastRefusal": "Die letzte SMS wurde abgelehnt: {reason}",
+      "where": "Öffnen Sie in Exotel die API Settings und kopieren Sie Account SID, API-Schlüssel und API-Token. Der Schlüssel wird zuerst geprüft, verschlüsselt gespeichert und nie wieder angezeigt.",
+      "sid": "Account SID",
+      "region": "Region",
+      "regionHint": "Wird in den API Settings von Exotel angezeigt.",
+      "apiKey": "API-Schlüssel",
+      "apiToken": "API-Token",
+      "entity": "DLT-Entity-ID",
+      "entityHint": "Die Nummer Ihres Unternehmens im DLT-Portal.",
+      "entityError": "Die Entity-ID hat 10 bis 25 Ziffern.",
+      "limit": "SMS pro Tag, höchstens",
+      "limitHint": "Gezählt ab Mitternacht, indische Zeit.",
+      "limitError": "Geben Sie eine ganze Zahl von 1 bis {max, number} ein.",
+      "connect": "Verbinden",
+      "saveKey": "Neuen Schlüssel speichern",
+      "replaceKey": "Schlüssel ersetzen",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "connectedToast": "Exotel verbunden",
+      "savedToast": "Gespeichert",
+      "disconnect": "Trennen",
+      "disconnectTitle": "Exotel trennen?",
+      "disconnectText": "Der Schlüssel wird gelöscht und es werden keine SMS mehr gesendet. Absender, Vorlagen und die Liste der letzten SMS bleiben erhalten.",
+      "disconnectedToast": "Exotel getrennt"
+    },
+    "senders": {
+      "title": "Absender",
+      "footer": "Die im DLT-Portal genehmigten Absendernamen (Header).",
+      "add": "Absender hinzufügen",
+      "none": "Noch kein Absender.",
+      "header": "Absendername",
+      "headerHint": "Ohne die Endung, die der Netzbetreiber anhängt: Geben Sie BODHNX ein, nicht BODHNX-S.",
+      "headerError": "Verwenden Sie 3 bis 11 Buchstaben oder Ziffern, ohne die Endung.",
+      "use": "Verwendet für",
+      "useHint": "Wie im DLT-Portal genehmigt.",
+      "uses": {
+        "service": "Servicenachrichten",
+        "promotional": "Werbeaktionen"
+      },
+      "save": "Hinzufügen",
+      "cancel": "Abbrechen",
+      "archive": "Archivieren",
+      "restore": "Wiederherstellen",
+      "archived": "Archiviert",
+      "moreFor": "Mehr zu {sender}",
+      "addedToast": "Absender hinzugefügt",
+      "archivedToast": "Absender archiviert",
+      "restoredToast": "Absender ist wieder da"
+    },
+    "templates": {
+      "title": "Vorlagen",
+      "footer": "Die im DLT-Portal genehmigten Texte.",
+      "readOnly": "Nur ein Administrator kann diese Vorlagen ändern.",
+      "add": "Vorlage hinzufügen",
+      "none": "Noch keine Vorlage. Fügen Sie den ersten im DLT-Portal genehmigten Text hinzu.",
+      "noneAgent": "Noch keine Vorlage. Ein Administrator kann eine hinzufügen.",
+      "senderFirst": "Fügen Sie zuerst einen Absender hinzu. Jede Vorlage braucht einen.",
+      "tested": "Getestet",
+      "notTested": "Nicht getestet",
+      "archived": "Archiviert",
+      "code": "Code",
+      "categories": {
+        "promotional": "Werbung",
+        "service_implicit": "Service",
+        "transactional": "Transaktion"
+      },
+      "dltId": "DLT-ID {id}",
+      "parts": "{count, plural, one {# SMS-Teil} other {# SMS-Teile}}",
+      "unused": "Seit {days} Tagen nicht verwendet. Die Netzbetreiber schalten eine Vorlage nach 90 Tagen ohne Nutzung ab.",
+      "test": "Test senden",
+      "testFor": "Test senden: {name}",
+      "moreFor": "Mehr zu {name}",
+      "edit": "Bearbeiten",
+      "archive": "Archivieren",
+      "archiveTitle": "\"{name}\" archivieren?",
+      "archiveText": "Ab jetzt wird nichts mehr damit gesendet. Um sie wieder zu nutzen, müssen Sie sie erneut hinzufügen.",
+      "archivedToast": "Vorlage archiviert"
+    },
+    "tags": {
+      "url": "Link",
+      "numeric": "Zahl",
+      "cbn": "Telefonnummer",
+      "email": "E-Mail-Adresse",
+      "alphanumeric": "Text",
+      "urlott": "App-Link"
+    },
+    "form": {
+      "newTitle": "Vorlage hinzufügen",
+      "editTitle": "Vorlage bearbeiten",
+      "intro": "Übernehmen Sie die Angaben aus dem DLT-Portal.",
+      "name": "Name",
+      "nameHint": "Nur für Ihr Team.",
+      "body": "Genehmigter Text",
+      "mustEqual": "Der Text muss genau dem im DLT-Portal genehmigten Text entsprechen.",
+      "marksHint": "Lassen Sie die Variablenzeichen unverändert, zum Beispiel {mark}.",
+      "sizePlain": "{length, plural, one {# Zeichen} other {# Zeichen}}, {parts, plural, one {# SMS-Teil} other {# SMS-Teile}}. Eine SMS fasst 160 Zeichen, oder 153 je Teil. Die echten Werte verändern die Länge.",
+      "sizeUnicode": "{length, plural, one {# Zeichen} other {# Zeichen}}, {parts, plural, one {# SMS-Teil} other {# SMS-Teile}}. Mit indischen Sprachen oder Emojis fasst eine SMS 70 Zeichen, oder 67 je Teil. Die echten Werte verändern die Länge.",
+      "testAgain": "Der Text wurde geändert: Senden Sie nach dem Speichern erneut einen Test.",
+      "variables": "Variablen",
+      "variablesHint": "In der Reihenfolge des Textes. Im Namen sind Buchstaben, Ziffern, Leerzeichen, - und _ erlaubt.",
+      "variableName": "Name der Variablen {number}",
+      "variableTag": "DLT-Tag der Variablen {number}",
+      "chooseTag": "Tag wählen",
+      "host": "Erlaubte Link-Adresse",
+      "hostHint": "Links in dieser SMS dürfen nur zu dieser Website führen. Ohne https:// eingeben.",
+      "dltId": "DLT-Vorlagen-ID",
+      "dltIdHint": "Die Nummer der Vorlage im DLT-Portal.",
+      "category": "Kategorie",
+      "categoryHint": "Ein Angebot in einer Servicenachricht macht sie zu Werbung. Anmeldecodes sind Servicenachrichten.",
+      "sender": "Absender",
+      "chooseSender": "Absender wählen",
+      "noServiceSender": "Noch kein Absender für Servicenachrichten. Fügen Sie zuerst einen hinzu.",
+      "noPromotionalSender": "Noch kein Absender für Werbeaktionen. Fügen Sie zuerst einen hinzu.",
+      "isCode": "Dieser Text enthält einen Anmelde- oder Bestellcode",
+      "isCodeHint": "Der gesendete Text wird dann nicht aufbewahrt.",
+      "save": "Speichern",
+      "saved": "Vorlage gespeichert",
+      "problems": {
+        "required": "Bitte ausfüllen.",
+        "broken_mark": "Ein Variablenzeichen im Text ist unvollständig oder hat ein unbekanntes Tag. Kopieren Sie den Text erneut aus dem DLT-Portal.",
+        "too_many": "Höchstens {max, number} Variablen sind möglich.",
+        "too_long": "Höchstens {max, number} Zeichen sind möglich.",
+        "variable_name": "Verwenden Sie nur Buchstaben, Ziffern, Leerzeichen, - und _.",
+        "variable_twice": "Eine andere Variable hat diesen Namen.",
+        "dlt_id": "Die Vorlagen-ID hat 10 bis 25 Ziffern.",
+        "host": "Geben Sie nur die Website ein, zum Beispiel example.com."
+      }
+    },
+    "test": {
+      "title": "Test-SMS senden",
+      "intro": "Vorlage \"{name}\", Absender {sender}.",
+      "to": "Handynummer",
+      "toHint": "Eine indische Handynummer. Sie wird nicht in der Liste gespeichert.",
+      "hints": {
+        "url": "Ein vollständiger Link zu {host}, mit https://.",
+        "urlott": "Ein vollständiger Link zu {host}, mit https://.",
+        "numeric": "Nur Ziffern, höchstens {max, number}.",
+        "cbn": "Eine Telefonnummer: 3 bis 15 Ziffern.",
+        "email": "Eine E-Mail-Adresse.",
+        "alphanumeric": "Höchstens {max, number} Zeichen, ohne Link oder Telefonnummer."
+      },
+      "preview": "{parts, plural, one {Wird als # SMS-Teil gesendet:} other {Wird als # SMS-Teile gesendet:}}",
+      "previewWaiting": "Der Text, sobald jede Variable ausgefüllt ist:",
+      "cost": "Das ist eine echte SMS. Exotel berechnet sie Ihrem Konto.",
+      "send": "Test-SMS absenden",
+      "again": "Weiteren Test senden",
+      "close": "Schließen",
+      "states": {
+        "queued": "Wartet auf den Versand",
+        "accepted": "Gesendet, noch nicht zugestellt",
+        "delivered": "Zugestellt",
+        "failed": "Nicht zugestellt",
+        "skipped": "Nicht gesendet",
+        "unclear": "Unklar: möglicherweise gesendet"
+      },
+      "stateTexts": {
+        "queued": "Das dauert ein paar Sekunden.",
+        "accepted": "Wartet auf den Zustellbericht des Netzbetreibers.",
+        "failed": "Es wurde kein Grund angegeben.",
+        "skipped": "Es wurde kein Grund angegeben."
+      },
+      "unclearText": "Exotel hat keine klare Antwort gegeben. Die SMS ist vielleicht schon auf dem Telefon.",
+      "doNotResend": "Senden Sie nicht erneut, bevor Sie es geprüft haben.",
+      "openReview": "\"Prüfung erforderlich\" öffnen",
+      "timeoutTitle": "Noch kein Endergebnis",
+      "timeoutAccepted": "Die SMS wurde gesendet, aber der Zustellbericht ist nicht gekommen. Sehen Sie auf das Telefon und später bei den letzten SMS auf dieser Seite nach.",
+      "timeoutQueued": "Die SMS wartet noch auf den Versand. Senden Sie sie nicht erneut: Sehen Sie in einigen Minuten bei den letzten SMS auf dieser Seite nach.",
+      "lostTitle": "Keine Antwort von Bodhinox",
+      "lostText": "Der Test wurde vielleicht in die Warteschlange gestellt. Sehen Sie bei den letzten SMS auf dieser Seite und auf dem Telefon nach."
+    },
+    "recent": {
+      "title": "Letzte SMS",
+      "footer": "Die neuesten 50.",
+      "refresh": "Aktualisieren",
+      "none": "Noch keine SMS.",
+      "unnamed": "Unbenannter Kontakt",
+      "openReview": "Unter \"Prüfung erforderlich\" prüfen",
+      "unknownReason": "Es wurde kein Grund angegeben.",
+      "providerCode": "(Exotel-Code {code})",
+      "parts": "{count, plural, one {# Teil} other {# Teile}}",
+      "sources": {
+        "test": "Testlauf",
+        "campaign": "Kampagne",
+        "flow": "Flow",
+        "store_rule": "Shop-Nachricht",
+        "fallback": "Statt WhatsApp",
+        "shop_code": "Shop-Anmeldecode"
+      },
+      "statuses": {
+        "queued": "Wartend",
+        "accepted": "Gesendet",
+        "delivered": "Zugestellt",
+        "failed": "Fehlgeschlagen",
+        "unclear": "Unklar",
+        "skipped": "Nicht gesendet"
+      }
+    },
+    "errors": {
+      "generic": "Etwas ist schiefgelaufen. Versuchen Sie es erneut.",
+      "withVariable": "{variable}: {text}",
+      "plan_limit": "Ihr Tarif oder der Status Ihres Workspace erlaubt das nicht.",
+      "forbidden": "Sie dürfen das nicht. Nur ein Administrator kann das.",
+      "too_many": "Zu viele Versuche. Warten Sie eine Minute.",
+      "invalid_request": "Etwas im Formular ist ungültig. Prüfen Sie jedes Feld.",
+      "invalid_key": "Exotel akzeptiert diese Account SID, diesen Schlüssel oder Token nicht. Prüfen Sie sie und die Region.",
+      "account_refused": "Exotel hat dieses Konto abgelehnt. Prüfen Sie in Exotel, ob es aktiv ist und die API nutzen darf.",
+      "unreachable": "Exotel hat nicht geantwortet. Versuchen Sie es gleich noch einmal.",
+      "unexpected_answer": "Exotel hat eine unerwartete Antwort gegeben. Versuchen Sie es später erneut.",
+      "not_connected": "Exotel ist nicht verbunden.",
+      "key_invalid": "Exotel hat den gespeicherten Schlüssel abgelehnt. Geben Sie zuerst einen neuen ein.",
+      "not_found": "Das ist nicht mehr vorhanden. Laden Sie die Seite neu.",
+      "sender_exists": "Dieser Absendername steht schon in der Liste, vielleicht archiviert.",
+      "sender_in_use": "Eine Vorlage verwendet diesen Absender. Archivieren Sie zuerst die Vorlage oder geben Sie ihr einen anderen Absender.",
+      "sender_unknown": "Dieser Absender ist archiviert oder nicht mehr da. Wählen Sie einen anderen.",
+      "sender_wrong_use": "Dieser Absender passt nicht zur Kategorie. Werbevorlagen brauchen einen Werbeabsender, alle anderen einen Serviceabsender.",
+      "template_exists": "Eine Vorlage mit dieser DLT-ID steht schon in der Liste.",
+      "invalid_body": "Der Text ist leer, zu lang oder enthält ein fehlerhaftes Variablenzeichen.",
+      "variables_mismatch": "Die Variablen passen nicht zu den Zeichen im Text.",
+      "url_host_required": "Geben Sie die erlaubte Link-Adresse ein.",
+      "invalid_phone": "Geben Sie eine indische Handynummer ein: 10 Ziffern, beginnend mit 6, 7, 8 oder 9.",
+      "template_archived": "Diese Vorlage ist archiviert."
+    },
+    "reasons": {
+      "missing_value": "Ein Wert fehlt.",
+      "invalid_number_value": "Hier sind nur Ziffern erlaubt.",
+      "invalid_phone_value": "Das ist keine Telefonnummer mit 3 bis 15 Ziffern.",
+      "invalid_email_value": "Das ist keine E-Mail-Adresse.",
+      "link_not_allowed": "Der Link führt nicht zur erlaubten Link-Adresse.",
+      "contact_details_in_value": "Ein Link oder eine Telefonnummer ist hier nicht erlaubt.",
+      "value_too_long": "Der Wert ist zu lang.",
+      "text_too_long": "Der Text mit seinen Werten ist zu lang.",
+      "invalid_value": "Ein Wert enthält Zeichen, die nicht gesendet werden können.",
+      "key_invalid": "Exotel hat den Schlüssel abgelehnt.",
+      "rate_limited": "Zu viele SMS im selben Moment.",
+      "no_balance": "Das Exotel-Konto hat kein Guthaben.",
+      "account_not_ready": "Das Exotel-Konto ist noch nicht bereit, SMS zu senden.",
+      "rejected": "Exotel hat die SMS abgelehnt.",
+      "blocked": "Unsere Sicherheitsprüfung hat den Aufruf an Exotel gestoppt.",
+      "do_not_disturb": "Die Person empfängt keine Werbe-SMS (Do not disturb).",
+      "opted_out": "Die Person hat diese SMS abbestellt.",
+      "invalid_number": "Die Nummer existiert nicht oder ist ungültig.",
+      "phone_unreachable": "Das Telefon war aus oder nicht erreichbar.",
+      "spam_blocked": "Der Netzbetreiber hat sie als Spam blockiert.",
+      "sender_not_registered": "Der Absendername ist nicht im DLT-Portal registriert.",
+      "entity_not_registered": "Die DLT-Entity-ID ist nicht registriert oder nicht mit Exotel verknüpft.",
+      "template_mismatch": "Der Text oder die Vorlagen-ID stimmt nicht mit dem DLT-Portal überein.",
+      "dlt_blocked": "Die DLT-Prüfung des Netzbetreibers hat sie abgelehnt.",
+      "provider_failed": "Der Netzbetreiber konnte sie nicht zustellen.",
+      "sms_off": "SMS war abgeschaltet.",
+      "workspace_paused": "Der Workspace ist pausiert.",
+      "not_in_plan": "Der Tarif enthält keine SMS.",
+      "not_connected": "Exotel war nicht verbunden.",
+      "template_archived": "Die Vorlage wurde archiviert.",
+      "no_phone": "Für diesen Kontakt gibt es keine indische Handynummer.",
+      "daily_limit": "Das Tageslimit war erreicht.",
+      "staging_refused": "Dieses Testsystem darf nicht an diese Nummer senden.",
+      "outcome_unknown": "Keine klare Antwort von Exotel. Die SMS ist vielleicht angekommen: Senden Sie nicht erneut, bevor Sie es geprüft haben.",
+      "number_removed": "Die Testnummer wurde mit den Daten eines Kontakts gelöscht.",
+      "internal_error": "Vor dem Senden ist bei uns etwas schiefgelaufen."
+    }
+  },
+  "Validation": {
+    "inboxSettings": {
+      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels.",
+      "invalid_route_to_contact_owner": "Neue Chats an die für den Kontakt zuständige Person zu senden muss ein- oder ausgeschaltet sein.",
+      "invalid_show_agent_name": "Kunden den Namen des Teammitglieds zu zeigen muss ein- oder ausgeschaltet sein."
+    },
+    "routingRules": {
+      "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."
+    }
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Nur ich",
+      "onlyMeHint": "Niemand sonst sieht sie.",
+      "team": "Ganzes Team",
+      "teamHint": "Alle im Workspace können sie nutzen.",
+      "who": "Wer sie sehen kann",
+      "folder": "Ordner (optional)",
+      "folderPlaceholder": "z. B. Vertrieb",
+      "default": "Team-Standard",
+      "defaultHint": "Der Posteingang öffnet diese Ansicht für alle, die nichts anderes gewählt haben.",
+      "options": "Optionen für Ansicht {name}",
+      "newTitle": "Ansicht speichern",
+      "newDescription": "Speichert die Filter, die Sie gerade nutzen.",
+      "editTitle": "Optionen der Ansicht",
+      "editDescription": "Benennen Sie sie um, legen Sie sie in einen Ordner oder wählen Sie, wer sie sieht.",
+      "readOnly": "Jemand aus dem Team hat diese Ansicht geteilt. Sie können eine eigene Kopie speichern.",
+      "manageDescription": "Ihre Ansichten und die, die Ihr Team teilt.",
+      "copy": "Kopie speichern",
+      "copyName": "{name} (Kopie)",
+      "deleteShared": "„{name}“ wird für das ganze Team entfernt.",
+      "errors": {
+        "phone_search": "Diese Ansicht enthält eine Telefonnummer und kann deshalb nicht geteilt werden.",
+        "folder_invalid": "Ein Ordnername darf bis zu 40 Zeichen haben.",
+        "invalid_request": "Die Ansicht konnte nicht gespeichert werden. Prüfen Sie die Felder und versuchen Sie es erneut.",
+        "default_not_shared": "Teilen Sie die Ansicht zuerst mit dem ganzen Team.",
+        "share_forbidden": "Mit Ihrer Rolle können Sie keine Ansichten teilen.",
+        "view_forbidden": "Das kann nur, wer diese Ansicht erstellt hat.",
+        "default_forbidden": "Nur Admins können den Team-Standard ändern.",
+        "shared_limit": "Ihr Team hat schon 50 geteilte Ansichten. Löschen Sie zuerst eine."
+      }
+    },
+    "arrange": {
+      "title": "Posteingang anordnen",
+      "description": "Nur Sie sehen diese Änderungen, auf allen Ihren Geräten.",
+      "opensOn": "Posteingang öffnet mit",
+      "opensOnHint": "Ein Link zu einem Chat oder einem Filter öffnet immer diesen.",
+      "sections": "Bereiche im Menü",
+      "sectionsHint": "Ein ausgeblendeter Bereich fehlt nur im Menü. Seine Filter funktionieren weiter.",
+      "cardsTitle": "Karten neben dem Chat",
+      "moveUp": "{card} nach oben",
+      "moveDown": "{card} nach unten",
+      "moved": "{card}: Platz {place} von {total}",
+      "reset": "Zurücksetzen",
+      "failed": "Konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "counts": {
+      "open": "{open} offen",
+      "openOfLimit": "{open} von {limit} offen"
+    },
+    "search": {
+      "hint": "Suchen Sie nach Nachrichten, Personen, Notizen und Tickets oder einer Telefonnummer.",
+      "searching": "Personen, Notizen und Tickets werden gesucht…",
+      "people": "Personen",
+      "tickets": "Tickets",
+      "messages": "Nachrichten",
+      "failed": {
+        "error": "Personen, Notizen und Tickets konnten nicht durchsucht werden.",
+        "rate_limited": "Zu viele Suchen. Personen, Notizen und Tickets: Versuchen Sie es in einer Minute erneut.",
+        "timeout": "Die Suche nach Personen, Notizen und Tickets hat zu lange gedauert.",
+        "offline": "Sie sind offline. Personen, Notizen und Tickets wurden nicht durchsucht."
+      }
+    },
+    "shortcuts": {
+      "title": "Tastenkürzel",
+      "description": "Eine Taste für häufige Aktionen im offenen Chat. Beim Schreiben sind sie aus.",
+      "use": "Tastenkürzel verwenden",
+      "keys": {
+        "resolve": "Als gelöst markieren / Wieder öffnen",
+        "assign": "Zuweisungsmenü öffnen",
+        "assignMe": "Mir zuweisen",
+        "reply": "Antwort schreiben",
+        "preview": "Vorschau eines Chats aus der Liste",
+        "help": "Dieses Fenster zeigen"
+      }
+    },
+    "tabs": {
+      "label": "Offene Chats",
+      "open": "In Tab öffnen",
+      "close": "Tab {name} schließen",
+      "limit": "Sie können {count} Chats in Tabs haben. Schließen Sie zuerst einen.",
+      "unread": "Ungelesene Nachrichten"
+    },
+    "preview": {
+      "action": "Vorschau",
+      "description": "Die neuesten Nachrichten. Der Chat wird nicht als gelesen markiert.",
+      "messages": "Neueste Nachrichten",
+      "placeholder": "Antwort schreiben",
+      "sending": "Wird gesendet…",
+      "openChat": "Chat öffnen",
+      "tooLong": "Diese Nachricht ist zu lang."
+    }
   }
 }
