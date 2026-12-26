@@ -116,11 +116,18 @@ describe('Shopify OAuth callback store replacement', () => {
     h.granted = false;
     expect(await run()).toBe('missing_scopes');
     expect(h.calls).toEqual([LOCK, 'exchange', 'revoke:new-shop.myshopify.com']);
+    expect(h.registerWebhooks).not.toHaveBeenCalled();
     h.calls = [];
     h.holders = [MINE];
     h.previous = { shop: 'new-shop.myshopify.com', accessToken: 'shpat_current' };
     expect(await run()).toBe('missing_scopes');
     expect(h.calls).toEqual([LOCK, 'exchange', 'save']);
+    // Kept, so its events are subscribed too: Shopify removed them if the app was uninstalled meanwhile.
+    expect(h.registerWebhooks).toHaveBeenCalledExactlyOnceWith({
+      shop: 'new-shop.myshopify.com', accessToken: 'shpat_new', address: 'https://app.example.test/api/integrations/shopify/webhooks',
+    });
+    h.registerWebhooks.mockResolvedValueOnce({ failed: ['orders/create'] });
+    expect(await run()).toBe('missing_scopes');
   });
 
   it('connects the new shop although the old one refuses its access, and says that the app may be left there', async () => {

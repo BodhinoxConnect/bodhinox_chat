@@ -8,7 +8,7 @@
  */
 
 export const DEFAULT_SHOPIFY_SCOPES = 'read_orders,read_checkouts,read_customers,read_fulfillments';
-/** Admin API version of every REST and GraphQL call. Webhook payloads use the version set in the Shopify app itself. */
+/** Admin API version of every call (all GraphQL). Webhook payloads use the version set in the Shopify app itself. */
 export const SHOPIFY_API_VERSION = '2026-10';
 
 export interface ShopifyConfig {

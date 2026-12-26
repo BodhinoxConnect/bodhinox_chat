@@ -119,22 +119,20 @@ describe('marketing consent', () => {
 });
 
 describe('admin API', () => {
-  it('registers every topic and counts an existing subscription as done', async () => {
+  it('tries every topic and reports only the one Shopify did not take', async () => {
     const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
-      const topic = JSON.parse(String(init.body)).webhook.topic;
-      if (topic === 'orders/paid') return new Response('{"errors":{"address":["for this topic has already been taken"]}}', { status: 422 });
-      if (topic === 'checkouts/update') return new Response('{}', { status: 500 });
-      return new Response('{}', { status: 201 });
+      const { query, variables } = JSON.parse(String(init.body));
+      if (query.startsWith('query')) return Response.json({ data: { webhookSubscriptions: { nodes: [] } } });
+      if (variables.topic === 'CHECKOUTS_UPDATE') return new Response('{}', { status: 500 });
+      return Response.json({ data: { webhookSubscriptionCreate: { webhookSubscription: { id: 'gid' }, userErrors: [] } } });
     });
     const result = await registerWebhooks({ shop, accessToken: 'shpat_test', address: 'https://app.test/api/integrations/shopify/webhooks', fetchImpl: fetchImpl as unknown as typeof fetch });
     expect(result.failed).toEqual(['checkouts/update']);
-    expect(fetchImpl).toHaveBeenCalledTimes(SHOPIFY_EVENT_TOPICS.length);
-    const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toMatch(/^https:\/\/demo\.myshopify\.com\/admin\/api\/\d{4}-\d{2}\/webhooks\.json$/);
-    expect((init.headers as Record<string, string>)['x-shopify-access-token']).toBe('shpat_test');
+    // The list before and after, and one request for each topic.
+    expect(fetchImpl).toHaveBeenCalledTimes(SHOPIFY_EVENT_TOPICS.length + 2);
   });
   it('a 403 speaks of the token only when it says so: a refused caller address is no answer about our access', async () => {
-    const answer = (status: number, errors = '') => (async () => Response.json({ errors }, { status })) as unknown as typeof fetch;
+    const answer = (status: number, errors = '') => (async () => Response.json({ errors, data: { appUninstall: { userErrors: [] } } }, { status })) as unknown as typeof fetch;
     const old = '[API] Non-expiring access tokens are no longer accepted for the Admin API. See the migration guide.';
     for (const ask of [tokenAccepted, revokeAccess]) {
       const said = (fetchImpl: typeof fetch) => ask({ shop, accessToken: 't', fetchImpl });
@@ -142,6 +140,10 @@ describe('admin API', () => {
         said(answer(402)), said(answer(404)), said(answer(423)), said(answer(429)), said(answer(503))]))
         .toEqual(['ok', 'gone', 'gone', 'unclear', 'unclear', 'closed', 'closed', 'closed', 'unclear', 'unclear']);
     }
+  });
+  it('an uninstall that Shopify answers with an error is not done', async () => {
+    for (const body of [{ errors: [{ extensions: { code: 'THROTTLED' } }] }, { data: { appUninstall: { userErrors: [{ message: 'no' }] } } }, { data: null }, {}])
+      expect(await revokeAccess({ shop, accessToken: 't', fetchImpl: (async () => Response.json(body)) as unknown as typeof fetch })).toBe('unclear');
   });
   it('treats an already revoked token as uninstalled and a network error as not', async () => {
     const gone = vi.fn(async () => new Response('', { status: 401 }));

@@ -60,7 +60,10 @@ class FakeShopify {
     return this.json();
   }
   readonly fetch = (async (url: string, init: RequestInit) => {
-    if (init.method === 'DELETE') { this.revoked++; this.lasting = this.pair = this.previous = null; return Response.json({}); }
+    if (String(init.body).includes('appUninstall')) {
+      this.revoked++; this.lasting = this.pair = this.previous = null;
+      return Response.json({ data: { appUninstall: { userErrors: [] } } });
+    }
     if (url.endsWith('/graphql.json')) {
       this.requests.push('probe');
       if (this.probe) return this.probe();
@@ -319,7 +322,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
       await vi.waitFor(() => expect(shopify.requests).toEqual([request]));
       const again = connect();
       try { await waiting(1); } finally { release(); }
-      expect(await Promise.all([renewal, again])).toEqual([token('access-1'), 'access-2']);
+      expect(await Promise.all([renewal, again])).toEqual([token('access-1'), { accessToken: 'access-2', complete: true }]);
       expect(shopify.requests).toEqual([request, 'code']);
       expect(decrypt((await row()).refresh_token_enc!)).toBe(shopify.pair!.refresh);
       expect(await load()).toEqual(token('access-2'));
@@ -335,7 +338,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
       await vi.waitFor(() => expect(shopify.requests).toEqual(['code']));
       const renewal = ask();
       try { await waiting(1); } finally { release(); }
-      expect(await Promise.all([again, renewal])).toEqual(['access-1', token('access-1')]);
+      expect(await Promise.all([again, renewal])).toEqual([{ accessToken: 'access-1', complete: true }, token('access-1')]);
       expect(shopify.requests).toEqual(['code']);
       expect(decrypt((await row()).refresh_token_enc!)).toBe(shopify.pair!.refresh);
     }
@@ -380,7 +383,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
       expect((await row()).access_token_enc).not.toBeNull();
     }
     shopify.answer = null;
-    expect(await connect(asAdmin, `tok2-${seed}.myshopify.com`)).toBe('access-1');
+    expect(await connect(asAdmin, `tok2-${seed}.myshopify.com`)).toEqual({ accessToken: 'access-1', complete: true });
     expect(await withTenant(asAdmin, (tx) => getShopifyStore(tx, account))).toMatchObject({ shop_domain: `tok2-${seed}.myshopify.com`, uninstalled_at: null });
     expect((await owner.query('SELECT uninstalled_at, access_token_enc FROM shopify_stores WHERE account_id=$1 AND shop_domain=$2', [account, shop])).rows)
       .toEqual([{ uninstalled_at: expect.any(Date), access_token_enc: null }]);
@@ -409,7 +412,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
     await vi.waitFor(() => expect(shopify.requests).toEqual(['code']));
     const second = connect(asOther).catch((error: unknown) => error);
     try { await waiting(1); } finally { release(); }
-    expect(await first).toBe('access-1');
+    expect(await first).toEqual({ accessToken: 'access-1', complete: true });
     expect(await second).toBeInstanceOf(ShopifyStoreError);
     expect([shopify.requests, shopify.revoked]).toEqual([['code'], 0]);
     expect(await load()).toEqual(token('access-1'));
@@ -418,7 +421,7 @@ describe.skipIf(!db)('Shopify access that expires, on PostgreSQL', { timeout: 12
   it('a shop connected again with fewer permissions keeps working, a new one is uninstalled again', async () => {
     const strict = () => connectShopifyStore(asAdmin, { config: { ...shopifyConfig()!, scopes: ['read_orders', 'read_products'] }, shop, code: 'test-code', fetchImpl: shopify.fetch });
     await expiringStore(1);
-    expect(await strict()).toBeNull();
+    expect(await strict()).toEqual({ accessToken: 'access-1', complete: false });
     expect([shopify.revoked, await load()]).toEqual([0, token('access-1')]);
     await owner.query('DELETE FROM shopify_stores WHERE account_id=$1', [account]);
     expect(await strict()).toBeNull();

@@ -70,23 +70,25 @@ export async function GET(request: Request) {
     }
   }
 
-  let accessToken: string | null;
+  let connected: Awaited<ReturnType<typeof connectShopifyStore>>;
   try {
-    accessToken = await connectShopifyStore(tenantOf(ctx), { config, shop: verified.shop, code: verified.code });
+    connected = await connectShopifyStore(tenantOf(ctx), { config, shop: verified.shop, code: verified.code });
   } catch (error) {
     if (error instanceof ShopifyOAuthError) return back('exchange_failed');
     if (error instanceof ShopifyStoreError && error.reason === 'connected_elsewhere') return back('connected_elsewhere');
     console.error('Shopify store could not be saved', error instanceof Error ? error.name : 'unknown');
     return back('save_failed');
   }
-  if (!accessToken) return back('missing_scopes');
+  if (!connected) return back('missing_scopes');
   // Only once the new store is saved: uninstall the shop it replaced, so it stops sending events here.
   const appLeft = replaces && (!previous || (await revokeAccess(previous)) !== 'ok');
 
   const { failed } = await registerWebhooks({
     shop: verified.shop,
-    accessToken,
+    accessToken: connected.accessToken,
     address: `${appOrigin()}/api/integrations/shopify/webhooks`,
   });
+  // Saved with fewer permissions: the topics they allow are subscribed, and the person still hears what is missing.
+  if (!connected.complete) return back('missing_scopes', appLeft);
   return back(failed.length ? 'webhooks_failed' : 'connected', appLeft);
 }
