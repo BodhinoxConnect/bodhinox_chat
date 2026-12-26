@@ -20,6 +20,7 @@ import { voiceLinesEnabled, voiceWalletEnabled } from './flag';
 import { endReleaseItems, lockLineCheck, numberInUseAgain, openLineLeft } from './line-check';
 import { plivoNumbers } from './telephony/plivo';
 import type { NumberProvider } from './telephony/provider';
+import { voiceTermsRefusal } from './terms';
 import { rentGraceOver, takeRent } from './wallet/rent';
 
 /** In every audit row here: the operator command (line-cli.ts) is the only caller of these steps. */
@@ -141,7 +142,8 @@ export async function addRequestedVoiceLine(ctx: Ctx, input: { requestId: string
 export type VoiceLineStepCode = 'invalid_test_times' | 'line_not_found' | 'wrong_status' | 'no_trunk' | 'voice_off' | 'agent_not_ready'
   | 'no_unanswered_record' | 'answered_elsewhere' | 'calls_running' | 'rent_unpaid' | 'lines_off' | 'wallet_off' | 'provider_not_checked' | 'number_not_in_subaccount'
   | 'number_not_in_main_account' | 'workspace_closing'
-  | 'link_changed' | 'kyc_not_accepted' | 'not_connected' | 'no_fallback_test' | 'tests_before_trunk_change' | 'forward_number_changed' | 'forward_to_our_line';
+  | 'link_changed' | 'kyc_not_accepted' | 'not_connected' | 'no_fallback_test' | 'tests_before_trunk_change' | 'forward_number_changed' | 'forward_to_our_line'
+  | 'terms_not_ready' | 'terms_not_accepted' | 'sector_not_answered';
 
 /** Why a step was not taken. Never holds a number. */
 export class VoiceLineStepError extends Error {
@@ -201,9 +203,11 @@ async function confirmLink(tx: TenantTransaction, accountId: string, asked: Aske
 async function lockLine(tx: TenantTransaction, accountId: string, lineId: string) {
   await workspaceLock(tx, accountId);
   const [line] = await tx.$queryRaw<{ status: LineStatus; release_requested: boolean; phone_number: string; sip_trunk_id: string | null; rent_paid_to: string | null;
-    requested: boolean; forward_number: string | null; forward_allowed_number: string | null }[]>`
+    requested: boolean; not_regulated: boolean; forward_number: string | null; forward_allowed_number: string | null }[]>`
     SELECT status, release_requested_at IS NOT NULL AS release_requested, phone_number, sip_trunk_id, rent_paid_to::text, forward_number, forward_allowed_number,
-      EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id) AS requested FROM voice_lines
+      EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id) AS requested,
+      EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id AND r.not_regulated_at IS NOT NULL) AS not_regulated
+    FROM voice_lines
     WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;
   if (!line) throw new VoiceLineStepError('line_not_found');
   return line;
@@ -294,6 +298,9 @@ export interface VoiceLineActivation extends VoiceLineTests {
  * due, and without money comes back only within its days of grace. A line that pays needs both switches where this runs: with one off no price is
  * found, so it would go live unpaid, or get new days of grace.
  *
+ * A line that pays also needs, before any money is taken, that the owner has accepted the calling terms in the version that counts now, and that
+ * its request says the business is not in a regulated financial sector (ca3-d1). A new version stops no line that is active.
+ *
  * Returns what happened to the month: null for our own line, else 'paid', 'none' (not due, or no price) or 'unpaid' (within its days of grace); and
  * whether the owner has asked to give the number back.
  */
@@ -313,6 +320,10 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
     const pays = line.requested || line.rent_paid_to !== null;
     if (pays && !voiceLinesEnabled()) throw new VoiceLineStepError('lines_off');
     if (pays && !voiceWalletEnabled()) throw new VoiceLineStepError('wallet_off');
+    if (pays) {
+      const refusal = await voiceTermsRefusal(tx, accountId) ?? (line.not_regulated ? null : 'sector_not_answered');
+      if (refusal) throw new VoiceLineStepError(refusal);
+    }
     if (!line.sip_trunk_id) throw new VoiceLineStepError('no_trunk');
     await requireFeature(tx, accountId, 'voice_agent');
     const [settings] = await tx.$queryRaw<{ enabled: boolean }[]>`SELECT enabled FROM voice_settings WHERE account_id=${accountId}::uuid`;

@@ -10,7 +10,7 @@ import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma
 import { withTenant } from '@/lib/db/tenant';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
-import { inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { acceptTerms, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, VOICE_TEST_TERMS, type VoiceTenant } from '@/test/tenancy/voice';
 import { runVoiceLineCheck } from './line-check';
 import { setVoiceLineRelease } from './settings';
 import {
@@ -22,6 +22,10 @@ import { runVoiceStatus } from './provider-status';
 import { fakeProvider, type FakeProvider } from './telephony/fake-provider';
 import type { NumberProvider } from './telephony/provider';
 import { runVoiceRent } from './wallet/rent';
+
+// The text of the calling terms is not in the repo (ca3-d1).
+const terms = vi.hoisted(() => ({ text: '# Invented terms' as string | null }));
+vi.mock('./terms-text', () => ({ callingTermsText: () => terms.text }));
 
 const RENT = 5_000, STAFF = `onboard-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000);
@@ -55,16 +59,17 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
     q('SELECT crm_platform_voice_provider_link($1, $2, $3, $4, $5)', [t.accountId, sub, application, STAFF, REASON]);
   const kyc = (t: TenantFixture, status: string) => q('UPDATE voice_provider_accounts SET kyc_status = $2 WHERE account_id = $1', [t.accountId, status]);
   async function request(t: TenantFixture, ...steps: string[]) {
-    const [row] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at)
-      VALUES($1, 'Clinic desk', 'Test Traders', 'gst', now()) RETURNING id::text`, [t.accountId]);
+    const [row] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at, not_regulated_at)
+      VALUES($1, 'Clinic desk', 'Test Traders', 'gst', now(), now()) RETURNING id::text`, [t.accountId]);
     for (const step of steps) await q('UPDATE voice_line_requests SET status = $2 WHERE id = $1', [row.id, step]);
     return row.id;
   }
-  /** Linked, accepted, asked for, and its number rented in its own sub-account. */
+  /** Linked, accepted, asked for, the calling terms accepted, and its number rented in its own sub-account. */
   async function customer(fixture: TenantFixture): Promise<Customer> {
     const t = await setUpVoice(fixture), sub = newId('SA'), application = newId('CA'), number = newNumber();
     await link(t, sub, application);
     await kyc(t, 'accepted');
+    await acceptTerms(t);
     plivo.numbers.set(number, sub);
     return { t, sub, application, number, trunk: newTrunk(), requestId: await request(t, 'checking', 'approved') };
   }
@@ -116,8 +121,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
 
   beforeEach(async () => {
     plivo = fakeProvider();
+    terms.text = '# Invented terms';
     for (const [name, value] of Object.entries({
       VOICE_INTERNAL_SECRET: VOICE_TEST_SECRET, VOICE_INTERNAL_SECRET_NEXT: '', VOICE_AGENT_ENABLED: 'true', AI_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true',
+      VOICE_TERMS_VERSION: VOICE_TEST_TERMS,
       VOICE_MAX_LIVE_CALLS: '500', VOICE_MAX_LIVE_CALLS_PER_WORKSPACE: '500',
     })) vi.stubEnv(name, value);
     const pair = await createTenantPair({ label: 'voiceonboard' });
@@ -404,6 +411,55 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => activate(a, id), 'wrong_status');
     });
 
+    it('needs the calling terms, accepted by its owner in the version that counts now, and the answer about the sector, before any money is taken (ca3-d1)', async () => {
+      await prices();
+      await credit(a, 3 * RENT);
+      const id = await heard(a);
+      const sector = (at: string) => q(`UPDATE voice_line_requests SET not_regulated_at = ${at} WHERE id = $1`, [a.requestId]);
+      // refused() compares the ledger, the line and the audit too.
+      for (const version of ['', ' ', 'two words', 'x'.repeat(41)]) {
+        vi.stubEnv('VOICE_TERMS_VERSION', version);
+        await refused(() => activate(a, id), 'terms_not_ready');
+      }
+      vi.stubEnv('VOICE_TERMS_VERSION', VOICE_TEST_TERMS);
+      terms.text = null;
+      await refused(() => activate(a, id), 'terms_not_ready');
+      terms.text = '# Invented terms';
+      await q('DELETE FROM voice_terms_acceptances WHERE account_id = $1', [a.t.accountId]);
+      // The other workspace has accepted this version, and this one an older version.
+      await acceptTerms(a.t, 'test-0');
+      await refused(() => activate(a, id), 'terms_not_accepted');
+      await acceptTerms(a.t);
+      await sector('NULL');
+      await refused(() => activate(a, id), 'sector_not_answered');
+      await sector('now()');
+      expect(await activate(a, id)).toMatchObject({ rent: 'paid' });
+      expect(await rents(a)).toHaveLength(1);
+    });
+
+    it('a new version of the terms stops no active line: it takes calls and pays, and only the next activation needs the new acceptance (ca3-d1)', async () => {
+      plivo.applications.set(`${a.sub}/${a.application}`, 'accepted');
+      const id = await heard(a);
+      // Not charged yet: there is no price before the new version comes.
+      await activate(a, id);
+      await prices();
+      await credit(a, 3 * RENT);
+      for (const version of ['test-2', '']) {
+        vi.stubEnv('VOICE_TERMS_VERSION', version);
+        await runVoiceRent(a.t.accountId);
+        await runVoiceLineCheck(a.t.accountId, undefined, plivo);
+        expect((await line(id)).status).toBe('active');
+        expect(await rents(a)).toHaveLength(1);
+        expect(await ring(a)).toHaveProperty('token');
+      }
+      vi.stubEnv('VOICE_TERMS_VERSION', 'test-2');
+      await pauseVoiceLine({ accountId: a.t.accountId }, id);
+      await refused(() => activate(a, id), 'terms_not_accepted');
+      await acceptTerms(a.t, 'test-2');
+      await activate(a, id);
+      expect((await line(id)).status).toBe('active');
+    });
+
     it('is not activated where a switch is off: it would not pay, or an overdue one would get new days of grace', async () => {
       await prices();
       await credit(a, RENT);
@@ -420,6 +476,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       // One that already pays counts too when its request is gone.
       await q('DELETE FROM voice_line_requests WHERE account_id = $1', [a.t.accountId]);
       await each();
+      // Nor does it go live without its answer about the sector (ca3-d1).
+      await refused(() => activate(a, id), 'sector_not_answered');
+      const again = await request(a.t, 'checking', 'approved');
+      await q("UPDATE voice_line_requests SET status = 'connected', line_id = $2 WHERE id = $1", [again, id]);
       expect(await activate(a, id)).toMatchObject({ rent: 'paid' });
     });
 
@@ -697,6 +757,9 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await link(b.t, null, null);
       vi.stubEnv('VOICE_LINES_ENABLED', 'false');
       vi.stubEnv('VOICE_WALLET_ENABLED', 'false');
+      // Nor the calling terms (ca3-d1).
+      vi.stubEnv('VOICE_TERMS_VERSION', '');
+      await q('DELETE FROM voice_terms_acceptances WHERE account_id = $1', [b.t.accountId]);
       const { id } = await createVoiceLine(ctx, { label: 'Ours', phoneNumber: b.number, sipTrunkId: b.trunk });
       await record(id);
       await refused(() => connect(b, id), 'lines_off');

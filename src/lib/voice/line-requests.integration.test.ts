@@ -22,7 +22,7 @@ vi.mock('@/lib/rate-limit', async (original) => ({
 }));
 
 const RENT = 5000, STAFF = `lines-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
-const WANT = { label: 'Front desk', legal_name: 'Asha Traders Private Limited', document_type: 'gst', area: '022', emergency_ack: true };
+const WANT = { label: 'Front desk', legal_name: 'Asha Traders Private Limited', document_type: 'gst', area: '022', emergency_ack: true, not_regulated: true };
 const digits = (n: number) => Array.from({ length: n }, () => randomInt(10)).join('');
 const SUBACCOUNT = `SUB${digits(12)}`, COMPLIANCE = randomUUID(), REFERENCE = `REF-${digits(8)}`;
 const DAY = 86_400_000;
@@ -114,6 +114,7 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     const { request } = sent.find((r) => r.status === 201)!.json;
     expect(request).toEqual({ id: expect.any(String), status: 'submitted', stage: 'requested', label: WANT.label, legal_name: WANT.legal_name, document_type: 'gst', area: '022', reason_code: null, created_at: expect.any(String) });
     expect((await page()).request).toEqual(request);
+    expect(await q('SELECT not_regulated_at = created_at AS answered FROM voice_line_requests WHERE id = $1', [request.id])).toEqual([{ answered: true }]);
     expect((await page(b.users.admin)).request).toBeNull();
     const seen = async () => { const now = (await page()).request; return now && [now.status, now.stage, now.reason_code]; };
     await staff(request.id, 'checking');
@@ -191,6 +192,11 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
       { action: 'voice.line.requested', user_id: a.users.admin.userId, resource_id: id, metadata: { document_type: 'gst', area: '022' } },
       { action: 'voice.line.request_cancelled', user_id: expect.any(String), resource_id: id, metadata: { status_before: 'submitted' } }]));
     expect((await audits()).filter((row) => row.resource_id === id && row.action === 'voice.line.request_cancelled')).toHaveLength(1);
+  });
+
+  it('a business in a regulated financial sector, or one that does not say, is refused and nothing is stored (ca3-d1)', async () => {
+    for (const not_regulated of [false, null, 'true', undefined]) expect(await want(a.users.admin, { not_regulated })).toMatchObject({ status: 400, code: 'invalid' });
+    expect([(await rows(a))[0].requests, await audits()]).toEqual([null, []]);
   });
 
   it('a request needs the plan and room for one more line, and a refusal stores nothing', async () => {

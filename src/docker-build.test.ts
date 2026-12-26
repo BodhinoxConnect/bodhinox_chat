@@ -15,6 +15,11 @@ describe('Docker images can load prisma.config.ts', () => {
     for (const file of files) expect(beforeInstall).toContain(`COPY ${file} ./${file}`);
   });
 
+  // Without it `activate` would refuse every customer's phone line on the worker (src/lib/voice/terms-text.ts).
+  it('the worker image has the legal texts', () => {
+    expect(readFileSync('Dockerfile.worker', 'utf8')).toContain('COPY --chown=node:node content/legal ./content/legal');
+  });
+
   it('the imported files import nothing local themselves', () => {
     for (const file of files) expect(imports(file)).toEqual([]);
   });

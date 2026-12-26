@@ -216,6 +216,11 @@ describe('voice line command', () => {
     expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(no_unanswered_record)') });
     vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineStepError('answered_elsewhere'));
     expect(await cli(...ACTIVATE)).toMatchObject({ code: 1, out: '', err: expect.stringContaining('(answered_elsewhere)') });
+    for (const [code, says] of [['terms_not_ready', 'VOICE_TERMS_VERSION'], ['terms_not_accepted', 'the owner'], ['sector_not_answered', 'regulated financial sector']] as const) {
+      vi.mocked(activateVoiceLine).mockRejectedValueOnce(new VoiceLineStepError(code));
+      const { code: exit, err } = await cli(...ACTIVATE);
+      expect([exit, err], code).toEqual([1, expect.stringMatching(new RegExp(`^Refused \\(${code}\\): .*${says}.*Nothing was charged\\.$`))]);
+    }
     vi.mocked(createVoiceLine).mockRejectedValueOnce(new Error(`Raw query failed: Key (phone_number)=(${NUMBER}) at postgres://user:secret@db`));
     const failed = await cli(...ADD);
     expect(failed.code).toBe(1);

@@ -120,6 +120,8 @@ const nextConfig: NextConfig = {
   // disk and load HarfBuzz's WebAssembly at run time; trace both into the bundle.
   outputFileTracingIncludes: {
     "/api/analytics/**": ["./src/lib/analytics/fonts/*.ttf", "./node_modules/harfbuzzjs/dist/*.wasm"],
+    // Whether there are calling terms to accept (src/lib/voice/terms-text.ts).
+    "/api/voice/terms": ["./content/legal/*.md"],
   },
 
   // Dev-only: don't forward browser console output into .next/dev/logs.

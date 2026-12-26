@@ -22,7 +22,10 @@ import { voiceNotice } from '@/lib/voice/session';
 import { numberMonthPrice } from '@/lib/voice/wallet/price';
 
 export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed'
-  | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed' | 'too_many';
+  | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed' | 'too_many' | 'terms_changed'
+  | 'complaint_closed' | 'complaint_by_staff';
+
+const CONFLICTS: readonly VoiceSettingsErrorCode[] = ['request_open', 'request_closed', 'terms_changed', 'complaint_closed', 'complaint_by_staff'];
 
 /** A refusal the route may show: a code only. */
 export class VoiceSettingsError extends Error {
@@ -30,8 +33,7 @@ export class VoiceSettingsError extends Error {
   constructor(readonly code: VoiceSettingsErrorCode) {
     super(code);
     this.name = 'VoiceSettingsError';
-    this.status = code === 'not_found' ? 404 : code === 'request_open' || code === 'request_closed' ? 409
-      : code === 'too_many' ? 429 : 400;
+    this.status = code === 'not_found' ? 404 : CONFLICTS.includes(code) ? 409 : code === 'too_many' ? 429 : 400;
   }
 }
 
