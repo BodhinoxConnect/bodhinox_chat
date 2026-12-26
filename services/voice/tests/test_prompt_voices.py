@@ -16,6 +16,7 @@ from voice_service.call import SessionInvalid, read_session
 from voice_service.engine.base import LANGUAGES
 from voice_service.prompt import (
     ACTION_RULES,
+    HIDDEN,
     KNOWLEDGE_CUT_RULE,
     NO_EARLIER_CALLS,
     NOTHING_FOUND,
@@ -298,6 +299,20 @@ def test_only_an_agent_with_customer_facts_may_look_up_the_callers_own_data():
     assert sentence not in without and NO_EARLIER_CALLS in without
     assert NO_EARLIER_CALLS not in build_prompt(settings(actions=[facts], memory=MEMORY), "female")
     assert NO_EARLIER_CALLS not in build_prompt(settings(), "female")
+
+
+def test_what_was_hidden_is_explained_only_where_it_can_appear():
+    facts = {**ACTIONS[0], "name": "customer_facts", "choices": None}
+    assert HIDDEN in build_prompt(settings(actions=[facts]), "female")
+    assert HIDDEN in build_prompt(settings(memory=MEMORY), "female")
+    assert HIDDEN not in build_prompt(settings(actions=ACTIONS), "female")
+
+
+def test_a_choice_without_its_choices_is_asked_without_naming_any():
+    sentence = "ask openly and name no options"
+    assert sentence not in build_prompt(settings(capture_goals=GOALS), "female")
+    dropped = [*GOALS, {"kind": "choice", "label": "Branch", "choices": None}]
+    assert sentence in build_prompt(settings(capture_goals=dropped), "female")
 
 
 def test_a_full_date_is_worked_out_only_when_today_is_known():
