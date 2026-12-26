@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { loadUsageAlertSettings } from '@/lib/billing/usage-alert-settings';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { runMessageCostSync } from '@/lib/whatsapp/message-cost-sync';
 import { syncSpendHistory } from '@/lib/whatsapp/spend-sync';
@@ -47,6 +48,10 @@ const meta = {
   /** Questions with this text never end: every page names a next one. */
   endless: null as string | null,
   asked: [] as string[],
+  /** The field that carries the number. */
+  phoneField: 'phone_number',
+  /** Messages today grows by with every question. */
+  growth: 0,
 };
 
 function answer(url: string): Response {
@@ -56,14 +61,15 @@ function answer(url: string): Response {
   const start = Number(/\.start\((\d+)\)/.exec(url)![1]) * 1000, end = Number(/\.end\((\d+)\)/.exec(url)![1]) * 1000;
   const dims = /\.dimensions\(([A-Z_,]+)\)/.exec(url)![1].split(',');
   const points = new Map<string, Record<string, unknown> & { volume: number; cost?: number }>();
-  for (const s of meta.sent.filter((row) => row.waba === waba)) {
+  for (const sent of meta.sent.filter((row) => row.waba === waba)) {
+    const s = sent.day === today && meta.growth ? { ...sent, volume: sent.volume + meta.growth * meta.asked.length, cost: null } : sent;
     const from = Date.parse(`${s.day}T00:00:00Z`) - meta.offset * HOUR, to = from + DAY;
     if (to <= start || from >= end) continue;
     const a = meta.edge === 'cut' ? Math.max(from, start) : from, b = meta.edge === 'cut' ? Math.min(to, end) : to;
     // A cut day holds only a part of its messages; a today that is not over yet holds all there are.
     const part = b < to && to > NOW ? 1 : (b - a) / DAY;
     const point = { start: a / 1000, end: b / 1000, pricing_category: (s.category ?? 'marketing').toUpperCase(), pricing_type: (s.type ?? 'regular').toUpperCase(),
-      ...(dims.includes('COUNTRY') ? { country: s.country ?? 'IN' } : {}), ...(dims.includes('PHONE') ? { phone_number: s.phone } : {}) };
+      ...(dims.includes('COUNTRY') ? { country: s.country ?? 'IN' } : {}), ...(dims.includes('PHONE') ? { [meta.phoneField]: s.phone } : {}) };
     const key = JSON.stringify(point);
     const cost = s.cost === undefined ? s.volume : s.cost;
     const known = points.get(key);
@@ -121,7 +127,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     }
   });
   beforeEach(() => {
-    Object.assign(meta, { sent: [], currency: {}, offset: 5.5, edge: 'whole', refuse: null, endless: null, asked: [] });
+    Object.assign(meta, { sent: [], currency: {}, offset: 5.5, edge: 'whole', refuse: null, endless: null, asked: [], phoneField: 'phone_number', growth: 0 });
     vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', 'true');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('/next/') ? Response.json({ data: [], paging: { next: url } }) : answer(url))));
     vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -168,8 +174,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(before.card.totals).toEqual([{ currency: 'INR', billable: 500, cost: 400 }]);
     expect(before.wizard?.total).toBe(8);
     vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', 'true');
-    await sync(ws);
-    expect((await q('SELECT count(*)::int AS n FROM whatsapp_number_costs WHERE account_id=$1', [ws.id])).rows[0].n).toBe(5);
+    // Far enough back to read an old month too.
+    meta.sent.push({ waba, phone: '911000000002', day: ago(200), volume: 9000, cost: 90000 });
+    for (let i = 0; i < 6; i++) await sync(ws);
+    expect((await q('SELECT count(*)::int AS n FROM whatsapp_number_costs WHERE account_id=$1', [ws.id])).rows[0].n).toBe(6);
     const after = await present();
     expect(after.card.totals).toEqual(before.card.totals);
     expect(after.card.categories).toEqual(before.card.categories);
@@ -279,6 +287,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(add((await report(one)).totals).cost).toBe(10);
   });
 
+  it('touches nothing when Meta names the number in a field we do not know', async () => {
+    const waba = nextDigits(), one = await workspace('Field one'), two = await workspace('Field two');
+    await number(one, waba, '911000000021');
+    meta.sent.push({ waba, phone: '911000000021', day: ago(2), volume: 10, cost: 10 });
+    meta.phoneField = 'display_number';
+    // Alone: the figures by country come, the split by number is not claimed to be complete.
+    expect((await sync(one)).history).toEqual({ wabas: 1, skipped: 1 });
+    expect(await report(one)).toMatchObject({ totals: [{ cost: 10 }], numbersUnreadDays: 30, unreadDays: 0 });
+    // Shared: what the present card and the spend alert add up stays as it was, and the report shows none of it.
+    await number(two, waba, '911000000022', { split: true });
+    const card = () => as(one, 'owner', (tx) => messageCostSummary(tx, one.id, LAST_30()));
+    const before = await card();
+    expect(before.totals).toEqual([{ currency: 'INR', billable: 10, cost: 10 }]);
+    expect((await sync(one)).recent).toMatchObject({ skipped: 1, stored: 0 });
+    expect((await card()).totals).toEqual(before.totals);
+    expect(await report(one)).toMatchObject({ totals: [], unreadDays: 30 });
+  });
+
+  it('counts an account as shared when another workspace only has old figures of it', async () => {
+    const waba = nextDigits(), mine = await workspace('Newcomer'), gone = await workspace('Gone');
+    await number(mine, waba, '911000000023');
+    await q("INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency) VALUES($1,$2,$3,'marketing','regular','IN',7,7,'INR')", [gone.id, waba, ago(5)]);
+    meta.sent.push({ waba, phone: '911000000023', day: ago(1), volume: 1, cost: 1 }, { waba, phone: '911000000024', day: ago(5), volume: 7, cost: 7 });
+    await sync(mine);
+    expect(await report(mine)).toMatchObject({ ownNumbersOnly: true, totals: [{ billable: 1, cost: 1 }] });
+  });
+
+  it('never lets the numbers add up to more than the total while today goes on, and never shows less than nothing', async () => {
+    const ws = await workspace('Today'), waba = nextDigits();
+    const n = await number(ws, waba, '911000000025');
+    meta.offset = 0;
+    meta.sent.push({ waba, phone: '911000000025', day: today, volume: 10 });
+    meta.growth = 1;
+    await sync(ws);
+    const r = await report(ws);
+    const [own, rest] = [r.numbers.find((x) => x.id === n.id)!, r.numbers.find((x) => x.id === null)!];
+    expect(own.billable).toBeGreaterThan(10);
+    expect(rest.billable).toBeGreaterThan(0);
+    expect(own.billable + rest.billable).toBe(r.totals[0].billable);
+    // Meta took messages back between the two questions.
+    await q('UPDATE whatsapp_message_costs SET volume=1 WHERE account_id=$1', [ws.id]);
+    expect((await report(ws)).numbers.map((x) => x.id)).toEqual([n.id]);
+  });
+
   it('gives a number that moved between workspaces only the days after it came', async () => {
     const waba = nextDigits(), first = await workspace('First home'), second = await workspace('Second home');
     const { phoneId } = await number(first, waba, '911000000013', { status: 'disconnected' });
@@ -290,7 +342,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expectFits(r);
   });
 
-  it('marks a shared account incomplete when a number of ours cannot be recognised, instead of showing too little silently', async () => {
+  it('shows the days of a shared account as not read while a number of ours cannot be recognised, instead of too little', async () => {
     const waba = nextDigits(), one = await workspace('No digits'), two = await workspace('Neighbour');
     const mine = await number(one, waba, '911000000014');
     await number(two, waba, '911000000015', { split: true });
@@ -299,13 +351,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await sync(one);
     const r = await report(one);
     expect(r.totals).toEqual([]);
-    expect(r.incompleteDays).toContain(ago(1));
+    expect(r.unreadDays).toBe(30);
+    // Once the number's digits are known, its figures come.
+    await q("UPDATE whatsapp_config SET display_phone_number='911000000014' WHERE id=$1", [mine.id]);
+    await sync(one);
+    expect(await report(one)).toMatchObject({ unreadDays: 0, totals: [{ billable: 5, cost: 5 }] });
   });
 
   it('reads one older month per run, passes a month without messages, and never asks further back than a year', async () => {
     const ws = await workspace('History'), waba = nextDigits();
     await number(ws, waba, '911000000009');
-    meta.sent.push({ waba, phone: '911000000009', day: ago(200), volume: 3, cost: 3 }, { waba, phone: '911000000009', day: ago(364), volume: 2, cost: 2 }, { waba, phone: '911000000009', day: ago(400), volume: 1, cost: 1 });
+    meta.sent.push({ waba, phone: '911000000009', day: ago(200), volume: 3, cost: 3 }, { waba, phone: '911000000009', day: ago(363), volume: 2, cost: 2 }, { waba, phone: '911000000009', day: ago(400), volume: 1, cost: 1 });
     const oldest = async () => (await q('SELECT min(day)::text AS day FROM whatsapp_cost_reads WHERE account_id=$1', [ws.id])).rows[0].day;
     await sync(ws);
     expect(await oldest()).toBe(ago(65));
@@ -313,14 +369,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await sync(ws);
     expect(await oldest()).toBe(ago(95));
     for (let i = 0; i < 9; i++) await sync(ws);
-    expect(await oldest()).toBe(ago(364));
-    expect((await report(ws, YEAR())).totals).toEqual([{ currency: 'INR', billable: 5, free: 0, cost: 5, unpriced: 0 }]);
+    expect(await oldest()).toBe(ago(363));
+    const year = await report(ws, YEAR());
+    expect(year.totals).toEqual([{ currency: 'INR', billable: 5, free: 0, cost: 5, unpriced: 0 }]);
+    // Days Meta no longer gives stay named: they are missing, not empty.
+    expect(year.unreadDays).toBe(2);
     const starts = meta.asked.map((url) => Number(/\.start\((\d+)\)/.exec(url)![1]) * 1000);
-    expect(Math.min(...starts)).toBeGreaterThanOrEqual(NOW - 366 * DAY);
-    // The year is read: a run asks only for the last 35 days, by country and by number.
+    expect(Math.min(...starts)).toBeGreaterThan(NOW - 365 * DAY);
+    // The year is read: a run asks only for the last 35 days, by country and by number, and once more for the newest week.
     meta.asked = [];
     await sync(ws);
-    expect(meta.asked).toHaveLength(12);
+    expect(meta.asked).toHaveLength(13);
   });
 
   it('leaves the old figures and their time when Meta refuses, and goes on by country when only the question by number is refused', async () => {
@@ -392,6 +451,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     await q("INSERT INTO role_permission_restrictions(account_id,role,permission,created_by) VALUES($1,'admin','settings.billing',$2)", [ws.id, ws.owner]);
     expect((await report(ws, range, 'admin')).aiCredits).toBeNull();
     expect((await report(ws, range, 'owner')).aiCredits).not.toBeNull();
+  });
+
+  it('loses figures per number and days read after 25 months, and keeps the figures by country', async () => {
+    const ws = await workspace('Old'), waba = nextDigits();
+    const n = await number(ws, waba, '911000000020');
+    const left = (table: string) => q(`SELECT day FROM ${table} WHERE account_id=$1`, [ws.id]).then((r) => r.rows.length);
+    for (const age of ['24 months', '26 months']) {
+      await q("INSERT INTO whatsapp_cost_reads(account_id,waba_id,day,complete,numbers_complete,own_numbers_only) VALUES($1,$2,(now() - $3::interval)::date,true,true,false)", [ws.id, waba, age]);
+      await q("INSERT INTO whatsapp_number_costs(account_id,waba_id,whatsapp_config_id,day,category,pricing_type,volume) VALUES($1,$2,$3,(now() - $4::interval)::date,'marketing','regular',1)", [ws.id, waba, n.id, age]);
+      await q("INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume) VALUES($1,$2,(now() - $3::interval)::date,'marketing','regular','IN',1)", [ws.id, waba, age]);
+    }
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    expect((await runDataRetentionSweep()).numberCosts).toBeGreaterThanOrEqual(2);
+    expect([await left('whatsapp_number_costs'), await left('whatsapp_cost_reads'), await left('whatsapp_message_costs')]).toEqual([1, 1, 2]);
   });
 
   it('refuses a download with too many lines and an unknown split', async () => {

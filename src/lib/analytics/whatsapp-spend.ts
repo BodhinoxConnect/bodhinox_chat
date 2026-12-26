@@ -103,6 +103,8 @@ const numberRows = (accountId: string, range: AnalyticsRange) => Prisma.sql`
 type Raw = { currency: string | null; billable: number; free: number; cost: number | null; unpriced: number };
 const figures = (r: Raw): SpendFigures =>
   ({ currency: r.currency, billable: Number(r.billable), free: Number(r.free), cost: money(r.cost), unpriced: Number(r.unpriced) });
+const notBelowZero = (r: SpendFigures): SpendFigures => ({ ...r, billable: Math.max(0, r.billable), free: Math.max(0, r.free), unpriced: Math.max(0, r.unpriced),
+  cost: r.cost === null ? null : Math.max(0, r.cost) });
 const mostFirst = (a: SpendFigures, b: SpendFigures) =>
   (a.currency ?? '').localeCompare(b.currency ?? '') || (b.cost ?? 0) - (a.cost ?? 0) || b.billable - a.billable || b.free - a.free;
 
@@ -150,7 +152,9 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
     months: months.sort((a, b) => b.month.localeCompare(a.month) || mostFirst(a, b)),
     countries: of(5, (r) => ({ country: r.country! })),
     categories: of(6, (r) => ({ category: r.category! })),
-    numbers: numbers.map((r) => ({ ...figures(r), id: r.number, label: r.label }))
+    // What is left without a number can only fall below zero when Meta corrected a day between the two questions: nothing is left then.
+    numbers: numbers.map((r) => ({ ...(r.number === null ? notBelowZero(figures(r)) : figures(r)), id: r.number, label: r.label }))
+      .filter((r) => r.id !== null || r.billable || r.free || r.cost)
       .sort((a, b) => Number(a.id === null) - Number(b.id === null) || mostFirst(a, b)),
     incompleteDays: reads.cut,
     numbersIncompleteDays: reads.numbers_cut,

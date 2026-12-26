@@ -21627,7 +21627,7 @@
       "notKnown": "Sem dados",
       "unpriced": "{count, plural, one {# mensagem sem valor} many {# mensagens sem valor} other {# mensagens sem valor}}",
       "partner": "A Meta não informa valores para contas cobradas por meio de um parceiro. Só as mensagens são contadas.",
-      "unread": "{count, plural, one {# dia deste período ainda não foi lido.} many {# dias deste período ainda não foram lidos.} other {# dias deste período ainda não foram lidos.}} Os dias anteriores são adicionados mês a mês, até um ano atrás.",
+      "unread": "{count, plural, one {# dia deste período não tem números aqui.} many {# dias deste período não têm números aqui.} other {# dias deste período não têm números aqui.}} Os dias anteriores são adicionados mês a mês, até um ano atrás.",
       "cutOff": "A resposta da Meta foi cortada nestes dias, então os números estão baixos demais: {days}",
       "numbersCutOff": "A divisão por número está incompleta nestes dias: {days}",
       "numbersUnread": "{count, plural, one {# dia ainda não foi dividido por número.} many {# dias ainda não foram divididos por número.} other {# dias ainda não foram divididos por número.}} As mensagens estão em \"Sem número\".",

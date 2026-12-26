@@ -28,8 +28,8 @@ const HOUR_MS = 3_600_000;
 const SLICE_DAYS = 7;
 /** Days of the older month one run reads. */
 const HISTORY_RUN_DAYS = 30;
-/** The oldest day asked for. With the extra day before it that is Meta's limit of a year. */
-export const HISTORY_DAYS = 364;
+/** The oldest day asked for. With the extra day before it a question still begins less than a year ago, which is as far as Meta goes. */
+export const HISTORY_DAYS = 363;
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const midnight = (day: string) => Date.parse(`${day}T00:00:00Z`);
@@ -151,14 +151,24 @@ async function loadScope({ accountId, wabaId }: Account): Promise<Scope> {
   });
 }
 
-/** One week by country. A complete answer replaces its days, so a row Meta no longer reports is not added to the new ones. */
-async function syncCountries(account: Account, scope: Scope, slice: DaySlice): Promise<number> {
-  const { accountId, wabaId, token, now, apiBase } = account;
-  const dimensions = scope.shared ? 'PRICING_CATEGORY,PRICING_TYPE,COUNTRY,PHONE' : 'PRICING_CATEGORY,PRICING_TYPE,COUNTRY';
+/** Meta's answer for one week, checked before anything stored is touched. */
+async function readWeek({ wabaId, token, now, apiBase }: Account, scope: Scope, slice: DaySlice, dimensions: string) {
+  // On a shared account a number of ours that we could not recognise would be left out: ask again once its digits are known.
+  if (scope.shared && !scope.allKnown) throw new MetaReadError('own_number_unknown');
   const read = await readPricingPages(spendUrl(wabaId, slice, dimensions, now, apiBase), token, apiBase);
   const { points, clean } = spendPoints(read.pages, slice);
+  // Figures without any number, although asked for: Meta names the field in a way we do not know. Nothing may be replaced by that.
+  if (dimensions.includes('PHONE') && points.length && points.every((p) => !p.phone)) throw new MetaReadError('no_numbers');
+  return { points, currency: read.currency, complete: !read.cutOff && clean };
+}
+
+/** One week by country. A complete answer replaces its days, so a row Meta no longer reports is not added to the new ones. */
+async function syncCountries(account: Account, scope: Scope, slice: DaySlice): Promise<number> {
+  const { accountId, wabaId } = account;
+  const read = await readWeek(account, scope, slice, scope.shared ? 'PRICING_CATEGORY,PRICING_TYPE,COUNTRY,PHONE' : 'PRICING_CATEGORY,PRICING_TYPE,COUNTRY');
+  const { points } = read;
   const ours = scope.shared ? points.filter((p) => scope.numberOf(p) !== null) : points;
-  const complete = !read.cutOff && clean && (!scope.shared || (scope.allKnown && points.every((p) => p.phone !== '')));
+  const complete = read.complete && (!scope.shared || points.every((p) => p.phone !== ''));
   const rows: MessageCostRow[] = sumBy(ours, ({ day, category, pricingType, country }) => ({ day, category, pricingType, country }));
   await inWorkspace(accountId, async (tx) => {
     // A shared account's days may still hold the whole account's figures: they always go.
@@ -176,10 +186,10 @@ async function syncCountries(account: Account, scope: Scope, slice: DaySlice): P
 
 /** The same week by number. What Meta reports for a number that is not ours is not stored: the page shows it as "Without a number". */
 async function syncNumbers(account: Account, scope: Scope, slice: DaySlice): Promise<number> {
-  const { accountId, wabaId, token, now, apiBase } = account;
-  const read = await readPricingPages(spendUrl(wabaId, slice, 'PRICING_CATEGORY,PRICING_TYPE,PHONE', now, apiBase), token, apiBase);
-  const { points, clean } = spendPoints(read.pages, slice);
-  const complete = !read.cutOff && clean && scope.allKnown;
+  const { accountId, wabaId } = account;
+  const read = await readWeek(account, scope, slice, 'PRICING_CATEGORY,PRICING_TYPE,PHONE');
+  const { points } = read;
+  const complete = read.complete && scope.allKnown;
   const rows = sumBy(points, (p) => {
     const number = scope.numberOf(p);
     return number === null ? null : { day: p.day, category: p.category, pricing_type: p.pricingType, number };
@@ -241,7 +251,10 @@ export async function syncSpendHistory(accountId: string, options: { now?: numbe
           refused = err;
         }
       };
-      for (const slice of recentWeeks(account.now)) await byNumber(slice);
+      const recent = recentWeeks(account.now);
+      for (const slice of recent) await byNumber(slice);
+      // Today goes on while Meta is asked: the newest week by country once more, or its numbers could add up to more than the total.
+      if (!refused) await syncCountries(account, scope, recent[0]);
       const older = await nextOlderDays(account);
       for (const slice of older ? weeksOf(older.from, older.to) : []) {
         await syncCountries(account, scope, slice);
