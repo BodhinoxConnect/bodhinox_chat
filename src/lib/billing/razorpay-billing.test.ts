@@ -131,6 +131,43 @@ describe('RazorpayBilling calls', () => {
   });
 });
 
+describe('one-time orders', () => {
+  const notes = { kind: 'k', topup_id: REF };
+
+  it('creates an order in INR with our own id as its receipt, and never sends it twice', async () => {
+    const { rp, fetchMock } = provider(json(200, { id: 'order_A1', status: 'created' }));
+    expect(await rp.createOrder({ amountMinor: 59_000, reference: REF, notes })).toEqual({ outcome: 'ok', value: { id: 'order_A1' } });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect([url, init.method]).toEqual(['https://api.razorpay.com/v1/orders', 'POST']);
+    expect(JSON.parse(init.body as string)).toEqual({ amount: 59_000, currency: 'INR', receipt: REF, notes });
+    for (const answer of [json(502, {}), new TypeError('network'), json(200, { id: 'pay_A1' }), json(200, {})]) {
+      const unclear = provider(answer);
+      expect(await unclear.rp.createOrder({ amountMinor: 59_000, reference: REF, notes })).toEqual({ outcome: 'unknown' });
+      expect(unclear.fetchMock).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('lists the payments of an order without customer details; an unreadable list is unknown, never unpaid', async () => {
+    const { rp, fetchMock } = provider(json(200, { items: [{ id: 'pay_A1', status: 'failed', amount: 59_000, amount_refunded: 0, currency: 'INR', email: 'buyer@example.com' },
+      { id: 'pay_A2', status: 'captured', amount: 59_000, amount_refunded: 100, currency: 'INR' }, { id: 'pay_A3', status: 'refunded', amount: 59_000, amount_refunded: 59_000, currency: 'INR' }] }));
+    expect(await rp.orderPayments('order_A1')).toEqual({ outcome: 'ok', value: [
+      { id: 'pay_A1', captured: false, amountMinor: 59_000, refundedMinor: 0, currency: 'INR' },
+      { id: 'pay_A2', captured: true, amountMinor: 59_000, refundedMinor: 100, currency: 'INR' },
+      { id: 'pay_A3', captured: false, amountMinor: 59_000, refundedMinor: 59_000, currency: 'INR' }] });
+    expect((fetchMock.mock.calls[0] as unknown as [string])[0]).toBe('https://api.razorpay.com/v1/orders/order_A1/payments');
+    for (const answer of [json(200, {}), json(200, { items: [{ status: 'captured' }] }), json(200, { items: [null] }), json(500, {})])
+      expect(await provider(answer).rp.orderPayments('order_A1')).toEqual({ outcome: 'unknown' });
+  });
+
+  it('refuses bad input before any request', async () => {
+    const { rp, fetchMock } = provider();
+    for (const args of [{ amountMinor: 99, reference: REF, notes }, { amountMinor: 100.5, reference: REF, notes }, { amountMinor: 100, reference: 'free text', notes }])
+      expect((await rp.createOrder(args)).outcome).toBe('rejected');
+    expect((await rp.orderPayments('../payments')).outcome).toBe('rejected');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('webhooks', () => {
   const rp = new RazorpayBilling(config, vi.fn() as unknown as typeof fetch);
   it('verifies the HMAC of the raw body', () => {
