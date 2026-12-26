@@ -40,6 +40,15 @@ describe('sections', () => {
     expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsCustom', 'analyticsConversations', 'store', 'campaignResults', 'analyticsTeam', 'reports']);
   });
 
+  it('lists Spend under Analytics only for those who may see it (backlog 321)', () => {
+    const tabs = (spend?: boolean) => buildSections(['whatsapp'], { spend }).find((s) => s.id === 'analytics')!.tabs;
+    expect(tabs(false)).toEqual(tabs());
+    expect(tabs().map((t) => t.href)).not.toContain('/analytics/spend');
+    expect(tabs(true)).toContainEqual({ href: '/analytics/spend', labelKey: 'analyticsSpend', more: true });
+    expect(tabs(true).length).toBeLessThanOrEqual(MAX_TABS);
+    expect(featureForPath('/analytics/spend')).toBeNull();
+  });
+
   it('shows at most four tabs in a row, the rest under More', () => {
     for (const s of both) expect(s.tabs.filter((t) => !t.more).length, s.id).toBeLessThanOrEqual(4);
   });
