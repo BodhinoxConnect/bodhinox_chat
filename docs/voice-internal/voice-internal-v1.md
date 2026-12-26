@@ -192,9 +192,10 @@ A background look-up. The spoken reply never waits for it.
 One thing the agent does for the caller during the call. Offer the model only the tools that `session` listed. Knowledge search is not one of them: it stays on `knowledge`.
 
 - Request: `step` (1 to 64 of `[A-Za-z0-9_-]`) and `input` (an object, by the action's `input_schema`).
-- **`step` names one attempt to do one thing.** Make it when the model asks for the action, keep it for every retry of that request, and never use it again for another wish. The same step gives the first result again and does nothing twice, also when two requests arrive together. A repeated step ignores a changed `input`.
+- **`step` names one attempt to do one thing.** Make it when the model asks for the action, keep it for every retry of that request, and never use it again for another wish. The same step gives the first result again and does nothing twice, also when two requests arrive together. A finished step ignores a changed `input`; an unfinished one refuses it (409 `step_used`).
 - Ask only after the `answered` event was posted (`turns`). Before a change, the agent says what it will do and the caller agrees.
 - The app takes the contact, the workspace and the phone number from the call. No input can name them.
+- The descriptions of `list_slots` and `create_task` end with today's weekday, date and the workspace's time zone, as `session` was asked. Give the model the text as it is: it knows no date of its own.
 - Reply (200): `state`, `code`, `id` (the booking, task or deal, or null), `replayed` (true when the step was done before), `data` (an object or null).
 
 | `state` | What the agent says |
@@ -211,12 +212,14 @@ One thing the agent does for the caller during the call. Offer the model only th
 | `book_appointment` | `service_id`, `location_id`, `start_at` | `booked` | `service`, `start_at`, `local_date`, `local_time`, `timezone`, `status` |
 | `reschedule_appointment` | `appointment_id`, `start_at` | `rescheduled` | As above |
 | `cancel_appointment` | `appointment_id` | `cancelled` | As above |
-| `create_task` | `title`, `due_at` (optional) | `created` | |
+| `create_task` | `title`, `due_at` (optional) | `created` | `staff_can_reply` |
 | `add_tag` | `tag_id` | `tag_added`, `already_there` | |
 | `create_deal` | `stage_id`, `title` | `created`, `already_there` | |
 | `move_deal` | `stage_id` | `moved`, `already_there` | |
-| `send_whatsapp` | `text` (up to 1,000; links are removed) | `sent` | |
-| `hand_off` | `reason` | `handed_off`: a person will call or write back. The call itself is not transferred | |
+| `send_whatsapp` | `text` (up to 1,000; web addresses with http, `www.` or a path are removed, a bare `example.com` stays) | `sent` | |
+| `hand_off` | `reason` | `handed_off`: staff have it. The call itself is not transferred | `staff_can_reply` |
+
+**Promise a call back only when `staff_can_reply` is true.** It is false when the caller hid the number and has no chat: say that the team gets the message, and ask the caller to call again or to give a number.
 
 Times (`start_at`, `due_at`) are ISO 8601 with `Z` or an offset. For `start_at` send back exactly what `list_slots` gave. Names of tags, stages and pipelines are for the model only: never say them to a caller.
 
@@ -233,6 +236,8 @@ Times (`start_at`, `due_at`) are ISO 8601 with `Z` or an offset. For `start_at` 
 | `opted_out`, `blocked` | I cannot send you messages. Do not say why, and do not offer to turn them on |
 | `window_closed`, `no_chat` | I can only send it after you write to us on WhatsApp |
 | `staff_handling` | Our team is already with you in the chat |
+| `staff_not_told` | I cannot reach our team now. Please call again. Promise nothing |
+| `earlier_unclear` | An earlier message of this call may or may not have arrived; our team will check. Send no other one |
 | `text_not_allowed`, `not_sent`, `provider_refused`, `number_unavailable`, `workspace_suspended` | I could not send it |
 
 Any code not listed: "I cannot do that right now."
@@ -244,10 +249,10 @@ Any code not listed: "I cannot do that right now."
 | 409 `not_answered` | Post the `answered` event, then send the same step again |
 | 409 `not_confirmed` | Remove all actions. The phone company has not confirmed this call |
 | 409 `action_limit` | Remove this action. A call has at most 40 actions, 10 changes among them, and 3 WhatsApp messages |
-| 409 `step_used` | A mistake in the service: the step was used for another action |
+| 409 `step_used` | A mistake in the service: the step was used for another action, or is unfinished and came with another `input` |
 | 409 `call_closed`, `voice_off`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended` | Remove all actions. The call itself goes on |
 | 422 `invalid` | Tell the model that its input was wrong. It may try with a new step |
-| 503 `busy` | Send the same step again after 2, 4, then 8 seconds. An earlier request with it may still be working |
+| 503 `busy` | Send the same step again, the last time about 22 s after the first. An earlier request with it is still working. If its process died, the step is free 12 s after its last sign of life |
 
 - **No answer in 15 s, or any 5xx: send the same step again**, never a new one. If it still fails after 30 s, treat it as `uncertain`.
 - Never log `input` or `data`.
