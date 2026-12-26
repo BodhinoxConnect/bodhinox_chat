@@ -248,14 +248,17 @@ describe.skipIf(!db)('Shopify order starters on PostgreSQL', { timeout: 120_000 
     await q("UPDATE message_templates SET category='Marketing' WHERE account_id=$1", [A]);
     try {
       const says = (state: string) => ({ id: 1, sms_marketing_consent: { state, consent_updated_at: ago(1) } });
-      const [no, yes, unknown, made] = [await customer(), await customer(), await customer(), await customer()];
+      const [no, yes, strict, unknown, made] = [await customer(), await customer(), await customer(), await customer(), await customer()];
       await webhook('orders/create', no.id, { customer: says('unsubscribed') });
       await webhook('orders/create', yes.id, { customer: says('subscribed') });
+      // The store setting "only customers who said yes" (on by default) keeps no answer as a no.
+      await webhook('orders/create', strict.id);
+      await q('UPDATE shopify_stores SET marketing_opt_in_only=false WHERE account_id=$1', [A]);
       await webhook('orders/create', unknown.id);
       await webhook('orders/create', made.id);
       await q("UPDATE commerce_events SET created_contact_id=contact_id WHERE account_id=$1 AND contact_id=$2", [A, made.contact]);
       const sends = async (c: { contact: string }) => { sent = []; await dispatch(c.contact); return sent.length; };
-      expect([await sends(no), await sends(yes), await sends(unknown), await sends(made)]).toEqual([0, 1, 1, 0]);
+      expect([await sends(no), await sends(yes), await sends(strict), await sends(unknown), await sends(made)]).toEqual([0, 1, 0, 1, 0]);
       const [run] = await q('SELECT id, status, end_reason FROM flow_runs WHERE contact_id=$1', [no.contact]);
       expect(run).toMatchObject({ status: 'cancelled', end_reason: 'no_marketing_consent' });
       expect(await q("SELECT payload->>'detail' AS detail FROM flow_run_events WHERE flow_run_id=$1 AND payload->>'reason'='template_suppressed'", [run.id])).toEqual([{ detail: 'no_marketing_consent' }]);
@@ -264,6 +267,7 @@ describe.skipIf(!db)('Shopify order starters on PostgreSQL', { timeout: 120_000 
       await webhook('orders/fulfilled', no.id, { customer: says('unsubscribed'), fulfillment_status: 'fulfilled' });
       expect(await sends(no)).toBe(1);
     } finally {
+      await q('UPDATE shopify_stores SET marketing_opt_in_only=true WHERE account_id=$1', [A]);
       await q("UPDATE message_templates SET category='Utility' WHERE account_id=$1", [A]);
     }
   });
