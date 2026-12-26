@@ -71,6 +71,8 @@ export const internalFields: ReadonlySet<string> = new Set([
   'first_message_text',
   // S7a: which opt-outs an opt-in for many contacts may clear (bulk.ts).
   'opt_out_by_member_at',
+  // When a removed chat was last written in: a member may not have seen that chat.
+  'messages_removed_at',
 ]);
 /** Longest contacts.source (contacts_source_check). */
 const MAX_CONTACT_SOURCE = 60;
