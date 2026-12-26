@@ -30,8 +30,12 @@
 //   staff-written message. WhatsApp: text, only inside the 24-hour window when
 //   it goes out (otherwise skipped; a template is sent by hand).
 // The text is staff-written and is never logged.
+//
+// A04 (218), INBOX_SCHEDULE_TOOLS_ENABLED: a waiting reply can be paused (the worker claims only pending rows) and goes on at its time or
+// a new one; and a reply can repeat. This file makes, lists and changes repeats; scheduled-repeats.ts sends them, as bot messages.
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { Prisma } from '@prisma/client';
+import { dataError } from '@/lib/data/errors';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -56,7 +60,10 @@ import { instagramWindow, STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
+import { customerNameTextLimit, withCustomerName } from '@/lib/inbox/customer-name';
 import { getSessionWindow } from '@/lib/inbox/session';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
+import { customerNameIn } from '@/lib/settings/member-preferences';
 import {
   SCHEDULED_REPLY_LIMITS,
   type Channel,
@@ -67,6 +74,11 @@ import {
 import { SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { pauseForAgentReply } from './automation-pause';
 import { isWebchat } from '@/lib/webchat/channel-guard';
+import { addDays, localDay, workspaceTimezone } from '@/lib/analytics/range';
+import { isWeekend, nextRepeat, wallTimeOf, type WallTime } from './repeat-times';
+import { scheduleToolsEnabled } from './resolve-flags';
+import { isRepeatRule, REPEAT_MAX_DAYS, type RepeatRule, type RepeatStop } from './schedule-tools-contract';
+import { repeatStopFor } from './repeat-stops';
 export { SCHEDULED_REPLIES_JOB };
 export const SCHEDULED_REPLY_WRITE_LIMIT = { limit: 30, windowMs: 60_000 };
 /** A claimed reply whose worker vanished is taken again after this long (the intent still prevents a second send). */
@@ -82,10 +94,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Codes match Inbox.scheduled.errors.* (plus invalid_request); the client maps them to text. */
 export type ScheduledReplyErrorCode =
   | 'past' | 'tooFarWhatsapp' | 'tooFarInstagram' | 'windowClosed' | 'humanAgentOff' | 'empty'
-  | 'tooLongInstagram' | 'tooLong' | 'notFound' | 'notPending' | 'invalid_request';
+  | 'tooLongInstagram' | 'tooLong' | 'notFound' | 'notPending' | 'invalid_request'
+  // A04: going on after a pause, and repeats.
+  | 'notPaused' | 'newTimeNeeded' | 'repeatEndTooEarly' | 'repeatTooLong' | 'repeatWeekday' | 'repeatExists' | 'repeatEnded' | 'repeatNotPossible';
 
 export class ScheduledReplyError extends Error {
-  constructor(readonly code: ScheduledReplyErrorCode, readonly status: 400 | 404 | 409) {
+  /** `reason`: with repeatNotPossible, what is in the way. */
+  constructor(readonly code: ScheduledReplyErrorCode, readonly status: 400 | 404 | 409, readonly reason?: RepeatStop) {
     super(code);
     this.name = 'ScheduledReplyError';
   }
@@ -95,7 +110,7 @@ export const scheduledReplyHeaders = { 'Cache-Control': 'private, no-store' };
 
 export function scheduledReplyErrorResponse(error: unknown): NextResponse {
   if (error instanceof ScheduledReplyError)
-    return NextResponse.json({ error: error.code, code: error.code }, { status: error.status, headers: scheduledReplyHeaders });
+    return NextResponse.json({ error: error.code, code: error.code, ...(error.reason ? { reason: error.reason } : {}) }, { status: error.status, headers: scheduledReplyHeaders });
   if (error instanceof InstagramError)
     return NextResponse.json({ error: error.code, code: error.code }, { status: error.status, headers: scheduledReplyHeaders });
   // RLS refused the write (a viewer, or a session whose role changed).
@@ -103,6 +118,11 @@ export function scheduledReplyErrorResponse(error: unknown): NextResponse {
   if (code === '42501') return NextResponse.json({ error: 'forbidden', code: 'forbidden' }, { status: 403, headers: scheduledReplyHeaders });
   return toErrorResponse(error);
 }
+
+/** A second live repeat for the chat (the unique index scheduled_replies_one_repeat). */
+const repeatTaken = (error: unknown): never => {
+  throw dataError(error).code === '23505' ? new ScheduledReplyError('repeatExists', 409) : error;
+};
 
 type Member = TenantContext & { userId: string };
 function member(ctx: TenantContext): Member {
@@ -129,41 +149,70 @@ function parseContent(value: unknown): string {
   return content;
 }
 
-export function parseScheduleCreate(body: unknown, now: Date = new Date()): { conversationId: string; content: string; sendAt: Date } {
+export interface RepeatInput { rule: RepeatRule; until: string }
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isDay = (value: unknown): value is string => typeof value === 'string' && DAY.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+/** The `repeat` of a request; `whole` needs both parts. Undefined when absent, and while the switch is off. */
+function parseRepeat(value: unknown, whole: boolean): Partial<RepeatInput> | undefined {
+  if (value === undefined || value === null || !scheduleToolsEnabled()) return undefined;
+  if (typeof value !== 'object' || Array.isArray(value)) throw invalid();
+  const { rule, until, ...rest } = value as Record<string, unknown>;
+  if (Object.keys(rest).length || (rule === undefined && until === undefined) || (whole && (rule === undefined || until === undefined))) throw invalid();
+  if ((rule !== undefined && !isRepeatRule(rule)) || (until !== undefined && !isDay(until))) throw invalid();
+  return { ...(rule !== undefined ? { rule: rule as RepeatRule } : {}), ...(until !== undefined ? { until: until as string } : {}) };
+}
+
+export interface ScheduleCreate { conversationId: string; content: string; sendAt: Date; repeat?: RepeatInput }
+
+export function parseScheduleCreate(body: unknown, now: Date = new Date()): ScheduleCreate {
   const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
   if (!input || typeof input.conversation_id !== 'string' || !UUID.test(input.conversation_id)) throw invalid();
-  return { conversationId: input.conversation_id, content: parseContent(input.content), sendAt: parseSendAt(input.send_at, now) };
+  const repeat = parseRepeat(input.repeat, true) as RepeatInput | undefined;
+  return { conversationId: input.conversation_id, content: parseContent(input.content), sendAt: parseSendAt(input.send_at, now), ...(repeat ? { repeat } : {}) };
 }
 
 export type ScheduledReplyPatch =
-  | { kind: 'edit'; content?: string; sendAt?: Date }
+  | { kind: 'edit'; content?: string; sendAt?: Date; repeat?: Partial<RepeatInput> }
   | { kind: 'cancel' }
+  | { kind: 'pause' }
+  | { kind: 'resume'; sendAt?: Date }
   | { kind: 'reconcile'; outcome: 'sent' | 'failed' };
 
 export function parseScheduledReplyPatch(body: unknown, now: Date = new Date()): ScheduledReplyPatch {
   const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : null;
   if (!input) throw invalid();
   if (input.status === 'cancelled' && Object.keys(input).length === 1) return { kind: 'cancel' };
+  if (scheduleToolsEnabled() && 'status' in input) {
+    if (input.status === 'paused' && Object.keys(input).length === 1) return { kind: 'pause' };
+    if (input.status !== 'pending' || Object.keys(input).some((key) => key !== 'status' && key !== 'send_at')) throw invalid();
+    return { kind: 'resume', ...('send_at' in input ? { sendAt: parseSendAt(input.send_at, now) } : {}) };
+  }
   if ('reconcile' in input) {
     if ((input.reconcile !== 'sent' && input.reconcile !== 'failed') || Object.keys(input).length !== 1) throw invalid();
     return { kind: 'reconcile', outcome: input.reconcile };
   }
-  const edit: { kind: 'edit'; content?: string; sendAt?: Date } = { kind: 'edit' };
+  const edit: { kind: 'edit'; content?: string; sendAt?: Date; repeat?: Partial<RepeatInput> } = { kind: 'edit' };
   if ('content' in input) edit.content = parseContent(input.content);
   if ('send_at' in input) edit.sendAt = parseSendAt(input.send_at, now);
-  if (edit.content === undefined && edit.sendAt === undefined) throw invalid();
+  const repeat = parseRepeat(input.repeat, false);
+  if (repeat) edit.repeat = repeat;
+  if (edit.content === undefined && edit.sendAt === undefined && !edit.repeat) throw invalid();
   return edit;
 }
 
 // -------------------------------------------------------------- schedule
 
 const COLUMNS = Prisma.raw(`id::text AS id, conversation_id::text AS conversation_id, channel, created_by_user_id::text AS created_by_user_id,
-  content, send_at, status, attempts, message_id::text AS message_id, sent_at, reason_code, created_at, updated_at`);
-type Row = Omit<ScheduledReply, 'send_at' | 'sent_at' | 'created_at' | 'updated_at'> & {
+  content, send_at, status, attempts, message_id::text AS message_id, sent_at, reason_code, created_at, updated_at,
+  repeat_rule, repeat_until::text AS repeat_until, series_id::text AS series_id, skipped_in_row::int AS skipped_in_row`);
+type Row = Omit<ScheduledReply, 'send_at' | 'sent_at' | 'created_at' | 'updated_at' | 'repeat'> & {
   send_at: Date; sent_at: Date | null; created_at: Date; updated_at: Date;
+  repeat_rule: RepeatRule | null; repeat_until: string | null; series_id: string | null; skipped_in_row: number;
 };
-const toDto = (row: Row): ScheduledReply => ({
+const toDto = ({ repeat_rule, repeat_until, series_id, skipped_in_row, ...row }: Row): ScheduledReply => ({
   ...row,
+  ...(scheduleToolsEnabled() ? { repeat: repeat_rule && repeat_until && series_id ? { rule: repeat_rule, until: repeat_until, series_id, skipped_in_row } : null } : {}),
   send_at: row.send_at.toISOString(),
   sent_at: row.sent_at ? row.sent_at.toISOString() : null,
   created_at: row.created_at.toISOString(),
@@ -177,8 +226,9 @@ const workerTenant = <T>(accountId: string, work: (tx: TenantTransaction) => Pro
  * The limits that depend on the channel and the time. Throws a ScheduledReplyError
  * (or an InstagramError for a channel that cannot send at all); nothing is stored
  * by a refusal. `target` is the Instagram send target (read by the worker role).
+ * `repeat`: a message of a repeat needs no open window now; one whose window is closed at its time is skipped.
  */
-function assertSchedulable(channel: Channel, content: string, sendAt: Date, now: Date, target: InstagramTarget | null, createdAt: Date = now): void {
+function assertSchedulable(channel: Channel, content: string, sendAt: Date, now: Date, target: InstagramTarget | null, createdAt: Date = now, repeat = false): void {
   // The table caps send_at against the row's created_at, which an edit does not move.
   const ahead = sendAt.getTime() - Math.min(createdAt.getTime(), now.getTime());
   // The table allows 30 / 7 days from its own clock; stay a minute inside it.
@@ -190,6 +240,7 @@ function assertSchedulable(channel: Channel, content: string, sendAt: Date, now:
   if (utf8Bytes(content) > INSTAGRAM_LIMITS.textBytes) throw new ScheduledReplyError('tooLongInstagram', 400);
   const config = instagramConfig();
   if (!config || !target) throw new InstagramError('instagram_not_enabled');
+  if (repeat) return;
   // The window as it will be when the reply goes out (the customer may write again before then; send time re-checks).
   const at = instagramWindow({
     lastCustomerAt: target.lastCustomerAt, sender: 'staff', humanAgentEnabled: config.humanAgentEnabled,
@@ -218,12 +269,20 @@ async function instagramTargetFor(accountId: string, conversationId: string): Pr
   return workerTenant(accountId, (tx) => loadInstagramTarget(tx, accountId, conversationId));
 }
 
-export async function createScheduledReply(ctx: TenantContext, input: { conversationId: string; content: string; sendAt: Date },
-  now: Date = new Date()): Promise<ScheduledReply> {
+/** The last day against the first message and today, on the workspace's calendar; Monday to Friday cannot start on a weekend. */
+function assertRepeat(repeat: RepeatInput, wall: WallTime, timeZone: string, now: Date): void {
+  if (repeat.until < wall.date) throw new ScheduledReplyError('repeatEndTooEarly', 400);
+  if (repeat.until > addDays(localDay(now, timeZone), REPEAT_MAX_DAYS)) throw new ScheduledReplyError('repeatTooLong', 400);
+  if (repeat.rule === 'weekdays' && isWeekend(wall.date)) throw new ScheduledReplyError('repeatWeekday', 400);
+}
+const wallText = (wall: WallTime) => `${wall.date} ${wall.time}`;
+
+export async function createScheduledReply(ctx: TenantContext, input: ScheduleCreate, now: Date = new Date()): Promise<ScheduledReply> {
   const me = member(ctx);
   const channel = await conversationChannel(me, input.conversationId);
   const target = channel === 'instagram' ? await instagramTargetFor(me.accountId, input.conversationId) : null;
-  assertSchedulable(channel, input.content, input.sendAt, now, target);
+  assertSchedulable(channel, input.content, input.sendAt, now, target, now, !!input.repeat);
+  if (input.repeat) return createRepeat(me, channel, input, input.repeat, now);
   // The row commits before the caller is told "scheduled". The channel is stamped from the conversation
   // (a trigger refuses any other); created_at stays the database's.
   return withTenant(me, async (tx) => {
@@ -235,37 +294,114 @@ export async function createScheduledReply(ctx: TenantContext, input: { conversa
   });
 }
 
+/** The first message of a repeat. One live repeat for each chat: the unique index decides between two members at once. */
+async function createRepeat(me: Member, channel: Channel, input: ScheduleCreate, repeat: RepeatInput, now: Date): Promise<ScheduledReply> {
+  const { timeZone, stop } = await workerTenant(me.accountId, async (tx) => ({
+    timeZone: await workspaceTimezone(tx, me.accountId), stop: await repeatStopFor(tx, me.accountId, input.conversationId, me.userId) }));
+  const wall = wallTimeOf(input.sendAt, timeZone);
+  assertRepeat(repeat, wall, timeZone, now);
+  if (stop) throw new ScheduledReplyError('repeatNotPossible', 409, stop);
+  const [row] = await withTenant(me, (tx) => tx.$queryRaw<Row[]>(Prisma.sql`
+    INSERT INTO scheduled_replies(account_id, conversation_id, channel, created_by_user_id, content, send_at, repeat_rule, repeat_until, repeat_local_at, series_id)
+    VALUES(${me.accountId}::uuid, ${input.conversationId}::uuid, ${channel}, ${me.userId}::uuid, ${input.content}, ${input.sendAt},
+      ${repeat.rule}, ${repeat.until}::date, ${wallText(wall)}::timestamp, gen_random_uuid())
+    RETURNING ${COLUMNS}`)).catch(repeatTaken);
+  return toDto(row);
+}
+
 /** The conversation's scheduled replies that still matter (pending, sending, needing a check, or ended badly in the last week). */
 export async function listScheduledReplies(ctx: TenantContext, conversationId: string): Promise<ScheduledReply[]> {
   const me = member(ctx);
   if (!UUID.test(conversationId)) throw invalid();
+  const waiting = scheduleToolsEnabled() ? ['pending', 'paused', 'sending', 'unknown'] : ['pending', 'sending', 'unknown'];
   // Nothing for a conversation this member cannot see (agent visibility, per-channel access).
   const rows = await withTenant(me, (tx) => tx.$queryRaw<Row[]>(Prisma.sql`
     SELECT ${COLUMNS} FROM scheduled_replies
     WHERE account_id=${me.accountId}::uuid AND conversation_id=${conversationId}::uuid
       AND EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=scheduled_replies.account_id
         AND c.id=scheduled_replies.conversation_id AND ${conversationVisible('c')})
-      AND (status IN ('pending','sending','unknown') OR (status IN ('failed','skipped') AND updated_at > now() - interval '7 days'))
+      AND (status = ANY(${waiting}::text[]) OR (status IN ('failed','skipped') AND updated_at > now() - interval '7 days'))
     ORDER BY send_at, id LIMIT 100`));
   return rows.map(toDto);
 }
 
-async function loadOwnRow(me: Member, id: string): Promise<{ status: string; channel: Channel; conversation_id: string; content: string; send_at: Date; created_at?: Date }> {
-  const rows = await withTenant(me, (tx) => tx.$queryRaw<{ status: string; channel: Channel; conversation_id: string; content: string; send_at: Date; created_at?: Date }[]>`
-    SELECT r.status, r.channel, r.conversation_id::text AS conversation_id, r.content, r.send_at, r.created_at FROM scheduled_replies r
+interface OwnRow {
+  status: string; channel: Channel; conversation_id: string; content: string; send_at: Date; created_at?: Date;
+  created_by_user_id?: string | null; repeat_rule?: RepeatRule | null; repeat_until?: string | null; repeat_local_at?: string | null;
+}
+async function loadOwnRow(me: Member, id: string): Promise<OwnRow> {
+  const rows = await withTenant(me, (tx) => tx.$queryRaw<OwnRow[]>`
+    SELECT r.status, r.channel, r.conversation_id::text AS conversation_id, r.content, r.send_at, r.created_by_user_id::text AS created_by_user_id,
+      r.repeat_rule, r.repeat_until::text AS repeat_until, to_char(r.repeat_local_at,'YYYY-MM-DD HH24:MI') AS repeat_local_at, r.created_at FROM scheduled_replies r
     JOIN conversations c ON c.account_id=r.account_id AND c.id=r.conversation_id
     WHERE r.account_id=${me.accountId}::uuid AND r.id=${id}::uuid AND ${conversationVisible('c')}`);
   if (!rows.length) throw new ScheduledReplyError('notFound', 404);
   return rows[0];
 }
 
+/**
+ * Pause, go on, and every change of a repeat or of a paused reply (A04). The row must still be as it was read: a reply the worker
+ * took meanwhile, or another member paused or cancelled, is not touched, and only what this request changes is written.
+ */
+async function updateWithTools(me: Member, id: string, current: OwnRow, patch: Exclude<ScheduledReplyPatch, { kind: 'reconcile' }>, now: Date): Promise<ScheduledReply> {
+  if (patch.kind === 'resume' ? current.status !== 'paused' : patch.kind === 'pause' && current.status !== 'pending')
+    throw new ScheduledReplyError(patch.kind === 'resume' ? 'notPaused' : 'notPending', 409);
+  const status = patch.kind === 'cancel' ? 'cancelled' : patch.kind === 'pause' ? 'paused' : patch.kind === 'resume' ? 'pending' : current.status;
+  let content = current.content, sendAt = current.send_at;
+  let repeat = current.repeat_rule && current.repeat_until && current.repeat_local_at
+    ? { rule: current.repeat_rule, until: current.repeat_until, wall: { date: current.repeat_local_at.slice(0, 10), time: current.repeat_local_at.slice(11) } } : null;
+  if (patch.kind === 'edit' || patch.kind === 'resume') {
+    if (patch.kind === 'edit') content = patch.content ?? content;
+    sendAt = patch.sendAt ?? sendAt;
+    // A single message stays single.
+    if (patch.kind === 'edit' && patch.repeat && !repeat) throw invalid();
+    const over = patch.kind === 'resume' && sendAt.getTime() <= now.getTime() + PAST_SLACK_MS;
+    if (repeat) {
+      const maker = current.created_by_user_id;
+      const { timeZone, stop } = await workerTenant(me.accountId, async (tx) => ({ timeZone: await workspaceTimezone(tx, me.accountId),
+        stop: patch.kind !== 'resume' ? null : maker ? await repeatStopFor(tx, me.accountId, current.conversation_id, maker) : 'creator_left' as const }));
+      if (stop) throw new ScheduledReplyError('repeatNotPossible', 409, stop);
+      if (over) {
+        // Its times that passed during the pause are left out.
+        const next = nextRepeat({ rule: repeat.rule, until: repeat.until, last: repeat.wall }, timeZone, new Date(now.getTime() + PAST_SLACK_MS));
+        if (!next) throw new ScheduledReplyError('repeatEnded', 409);
+        sendAt = next.sendAt;
+        repeat = { ...repeat, wall: next.wall };
+      } else {
+        const wall = patch.sendAt ? wallTimeOf(patch.sendAt, timeZone) : repeat.wall;
+        repeat = { ...repeat, ...(patch.kind === 'edit' ? patch.repeat : {}), wall };
+        if (patch.sendAt || (patch.kind === 'edit' && patch.repeat)) assertRepeat(repeat, wall, timeZone, now);
+      }
+    } else if (over) throw new ScheduledReplyError('newTimeNeeded', 409);
+    const target = current.channel === 'instagram' ? await instagramTargetFor(me.accountId, current.conversation_id) : null;
+    // A repeat's rows are made one by one, so its time is measured from now.
+    assertSchedulable(current.channel, content, sendAt, now, target, repeat || !(current.created_at instanceof Date) ? now : current.created_at, !!repeat);
+  }
+  const rows = await withTenant(me, (tx) => tx.$queryRaw<Row[]>(Prisma.sql`
+    UPDATE scheduled_replies SET status=${status}
+      ${patch.kind === 'edit' && patch.content !== undefined ? Prisma.sql`, content=${content}` : Prisma.empty}
+      ${sendAt !== current.send_at ? Prisma.sql`, send_at=${sendAt}` : Prisma.empty}
+      ${repeat && sendAt !== current.send_at ? Prisma.sql`, repeat_local_at=${wallText(repeat.wall)}::timestamp` : Prisma.empty}
+      ${patch.kind === 'edit' && patch.repeat?.rule ? Prisma.sql`, repeat_rule=${patch.repeat.rule}` : Prisma.empty}
+      ${patch.kind === 'edit' && patch.repeat?.until ? Prisma.sql`, repeat_until=${patch.repeat.until}::date` : Prisma.empty}
+    WHERE account_id=${me.accountId}::uuid AND id=${id}::uuid AND status=${current.status}
+    RETURNING ${COLUMNS}`));
+  if (!rows.length) throw new ScheduledReplyError('notPending', 409);
+  return toDto(rows[0]);
+}
+
 /** Change the text or time, or cancel, while pending. The creator or an admin (RLS); anyone else gets not-found. */
-export async function updateScheduledReply(ctx: TenantContext, id: string, patch: Extract<ScheduledReplyPatch, { kind: 'edit' | 'cancel' }>,
+export async function updateScheduledReply(ctx: TenantContext, id: string, patch: Exclude<ScheduledReplyPatch, { kind: 'reconcile' }>,
   now: Date = new Date()): Promise<ScheduledReply> {
   const me = member(ctx);
   if (!UUID.test(id)) throw new ScheduledReplyError('notFound', 404);
   const current = await loadOwnRow(me, id);
-  if (current.status !== 'pending') throw new ScheduledReplyError('notPending', 409);
+  const tools = scheduleToolsEnabled();
+  // A repeat that waits while the switch is off can only be cancelled.
+  if (!tools && current.repeat_rule && patch.kind !== 'cancel') throw new ScheduledReplyError('notPending', 409);
+  if (current.status !== 'pending' && !(tools && current.status === 'paused')) throw new ScheduledReplyError('notPending', 409);
+  if (tools && (current.status === 'paused' || current.repeat_rule || patch.kind === 'pause' || patch.kind === 'resume' || (patch.kind === 'edit' && patch.repeat)))
+    return updateWithTools(me, id, current, patch, now);
   if (patch.kind === 'edit') {
     const content = patch.content ?? current.content;
     const sendAt = patch.sendAt ?? current.send_at;
@@ -319,6 +455,8 @@ interface Claimed {
   contactId: string;
   channel: Channel;
   content: string;
+  /** What WhatsApp shows above the text (A03, 235); null = nothing. */
+  senderName: string | null;
   messageRowId: string;
   userId: string | null;
   ctx: InstagramSendContext;
@@ -356,6 +494,21 @@ async function skip(tx: TenantTransaction, accountId: string, id: string, reason
   return { kind: 'ended' };
 }
 
+/**
+ * A03 (235): the name customers see above a WhatsApp text this member planned, by the rules of the send route, read when it goes
+ * out. A text too long with the name goes without it: nobody is there to shorten it. A reply claimed again keeps the first answer.
+ */
+async function scheduledSenderName(tx: TenantTransaction, accountId: string, row: DueRow): Promise<string | null> {
+  if (row.message_id) {
+    const [message] = await tx.$queryRaw<{ sender_name: string | null }[]>`SELECT sender_name FROM messages
+      WHERE account_id=${accountId}::uuid AND id=${row.message_id}::uuid`;
+    return message?.sender_name ?? null;
+  }
+  if (row.channel !== 'whatsapp' || !row.created_by_user_id || !teamToolsEnabled()) return null;
+  const { sent_name } = await customerNameIn(tx, accountId, row.created_by_user_id);
+  return row.content.length <= customerNameTextLimit(sent_name) ? sent_name : null;
+}
+
 /** Steps 1 of the header: no network call; either an end state or a claimed reply to send. */
 async function claimNext(accountId: string, now: Date): Promise<Claim> {
   const lease = new Date(now.getTime() - SCHEDULED_REPLY_LEASE_MS);
@@ -369,7 +522,7 @@ async function claimNext(accountId: string, now: Date): Promise<Claim> {
       FROM scheduled_replies s
       JOIN conversations c ON c.account_id=s.account_id AND c.id=s.conversation_id
       JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
-      WHERE s.account_id=${accountId}::uuid
+      WHERE s.account_id=${accountId}::uuid AND s.repeat_rule IS NULL
         AND ((s.status='pending' AND s.send_at <= ${now}) OR (s.status='sending' AND s.claimed_at < ${lease}))
       ORDER BY s.send_at, s.id LIMIT 1 FOR UPDATE OF s SKIP LOCKED`);
     if (!row) return { kind: 'none' };
@@ -411,11 +564,12 @@ async function claimNext(accountId: string, now: Date): Promise<Claim> {
     }
 
     // Claim: the lease starts now. The staff message row exists from here, so the thread shows it as sending.
+    const senderName = await scheduledSenderName(tx, accountId, row);
     let messageRowId = row.message_id;
     if (!messageRowId) {
       const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,
-          content_type,content_text,status)
-        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,'agent',${row.created_by_user_id}::uuid,'text',${row.content},'sending')
+          content_type,content_text,status,sender_name)
+        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,'agent',${row.created_by_user_id}::uuid,'text',${row.content},'sending',${senderName})
         RETURNING id::text AS id`;
       messageRowId = message.id;
     }
@@ -428,7 +582,7 @@ async function claimNext(accountId: string, now: Date): Promise<Claim> {
       kind: 'send',
       claimed: {
         id: row.id, accountId, conversationId: row.conversation_id, contactId: row.contact_id, channel,
-        content: row.content, messageRowId, userId: row.created_by_user_id, ctx, instagram,
+        content: row.content, senderName, messageRowId, userId: row.created_by_user_id, ctx, instagram,
         whatsapp: channel === 'whatsapp' ? { contact: { phone: row.phone, wa_user_id: row.wa_user_id } } : null,
       },
     };
@@ -448,12 +602,13 @@ async function prepareSend(c: Claimed): Promise<() => Promise<{ messageId: strin
   const target = resolveContactSendTarget(c.whatsapp!.contact);
   if (!target) throw new Error('No WhatsApp address');
   const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(databaseAdmin(), c.accountId, c.conversationId);
+  const text = c.senderName ? withCustomerName(c.senderName, c.content) : c.content;
   const variants = target.isPhone ? phoneVariants(target.target) : [target.target];
   return async () => {
     let lastError: unknown = null;
     for (const to of variants) {
       try {
-        const sent = await sendTextMessage({ phoneNumberId, accessToken, to, text: c.content });
+        const sent = await sendTextMessage({ phoneNumberId, accessToken, to, text });
         return { messageId: sent.messageId };
       } catch (error) {
         // "Recipient not allowed" was refused before delivery, so the next spelling is safe to try.

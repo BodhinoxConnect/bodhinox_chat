@@ -132,6 +132,76 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect(answers.find((a) => a.status === 409)!.code).toBe('role_limit');
   });
 
+  it('takes the lead mark from a member who stops being an agent, for good', async () => {
+    const [team] = await q("INSERT INTO teams(account_id,name) VALUES($1,'Desk') RETURNING id", [pair.a.accountId]);
+    const marked = async () => (await q('SELECT user_id::text AS u FROM team_members WHERE team_id=$1 AND is_lead', [team.id])).map((row) => row.u);
+    const lead = () => q('INSERT INTO team_members(account_id,team_id,user_id,is_lead) VALUES($1,$2,$3,true) ON CONFLICT (account_id,team_id,user_id) DO UPDATE SET is_lead=true', [pair.a.accountId, team.id, agent.userId]);
+    try {
+      for (const role of ['viewer', 'admin']) {
+        await lead();
+        expect((await patch(owner, agent.userId, { role })).status, role).toBe(200);
+        expect(await marked(), role).toEqual([]);
+        expect((await patch(owner, agent.userId, { role: 'agent' })).status).toBe(200);
+        expect(await marked(), role).toEqual([]);
+      }
+      // A custom role that uses chats keeps it; one without, or one that loses them in an edit, does not.
+      const desk = await made(owner, { name: 'Lead desk', access: { chats: 'agent' } });
+      await lead();
+      await assign(owner, agent, desk.id);
+      expect(await marked()).toEqual([agent.userId]);
+      // A change that is refused leaves the mark alone.
+      const based = await made(owner, { name: 'Admin desk', base_role: 'admin', access: { chats: 'viewer' } });
+      expect(await assign(admin, agent, based.id)).toMatchObject({ status: 403, code: 'owner_only' });
+      expect(await edit(owner, desk.id, { name: 'Lead desk', access: { chats: 'viewer' }, expected_updated_at: '2020-01-01T00:00:00.000Z' })).toMatchObject({ status: 409, code: 'role_changed' });
+      expect(await marked()).toEqual([agent.userId]);
+      expect((await edit(owner, desk.id, { name: 'Lead desk', access: { chats: 'viewer' } })).status).toBe(200);
+      expect(await marked()).toEqual([]);
+      await lead();
+      await assign(owner, agent, (await made(owner, { name: 'Looks', access: { chats: 'viewer' } })).id);
+      expect(await marked()).toEqual([]);
+      expect(await audits('team.updated')).toEqual(Array(4).fill({ user_id: owner.userId, resource_id: team.id, metadata: { leads_cleared: 1 } }));
+    } finally {
+      await q('DELETE FROM teams WHERE id=$1', [team.id]);
+    }
+  });
+
+  it('takes a lead mark that was left on a member who is no agent, before they are one again', async () => {
+    const [team] = await q("INSERT INTO teams(account_id,name) VALUES($1,'Left over') RETURNING id", [pair.a.accountId]);
+    const marks = async () => (await q('SELECT 1 FROM team_members WHERE team_id=$1 AND is_lead', [team.id])).length;
+    const leave = () => q('INSERT INTO team_members(account_id,team_id,user_id,is_lead) VALUES($1,$2,$3,true) ON CONFLICT (account_id,team_id,user_id) DO UPDATE SET is_lead=true', [pair.a.accountId, team.id, viewer.userId]);
+    try {
+      await leave();
+      expect((await patch(owner, viewer.userId, { role: 'agent' })).status).toBe(200);
+      expect(await stored(viewer)).toMatchObject({ role: 'agent' });
+      expect(await marks()).toBe(0);
+      // The same when an edit of their custom role makes them an agent.
+      const looks = await made(owner, { name: 'Looks on', access: { chats: 'viewer' } });
+      await assign(owner, viewer, looks.id);
+      await leave();
+      expect((await edit(owner, looks.id, { name: 'Looks on', access: { chats: 'agent' } })).status).toBe(200);
+      expect(await stored(viewer)).toMatchObject({ role: 'agent' });
+      expect(await marks()).toBe(0);
+    } finally {
+      await q('DELETE FROM teams WHERE id=$1', [team.id]);
+    }
+  });
+
+  it('refuses an edit of a role that someone changed after it was opened, and saves nothing of it', async () => {
+    const opened = await made(owner, { name: 'Two editors' });
+    const first = await edit(admin, opened.id, { name: 'First', expected_updated_at: opened.updated_at });
+    expect(first).toMatchObject({ status: 200, body: { role: { name: 'First' } } });
+    expect(await edit(owner, opened.id, { name: 'Second', expected_updated_at: opened.updated_at })).toMatchObject({ status: 409, code: 'role_changed' });
+    expect(await q('SELECT name FROM account_roles WHERE id=$1', [opened.id])).toEqual([{ name: 'First' }]);
+    // Two at the same moment: one wins.
+    const both = await Promise.all(['Left', 'Right'].map((name) => edit(owner, opened.id, { name, expected_updated_at: first.body.role.updated_at })));
+    expect(both.map((a) => a.status).sort()).toEqual([200, 409]);
+    // Giving the role to a member is no edit of it, and a caller that sends no time saves as before.
+    const { updated_at } = both.find((a) => a.status === 200)!.body.role;
+    await assign(owner, viewer, opened.id);
+    expect((await edit(owner, opened.id, { name: 'Third', expected_updated_at: updated_at })).status).toBe(200);
+    expect((await edit(owner, opened.id, { name: 'Fourth' })).status).toBe(200);
+  });
+
   it('gives a role: standing role, ended sessions, the count of keys, the name in the team', async () => {
     const role = await made(admin, { name: 'Night desk', access: { chats: 'agent' } });
     await q('UPDATE api_keys SET created_by=$2 WHERE account_id=$1', [pair.a.accountId, viewer.userId]);
@@ -152,7 +222,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
       expect(members.find((m) => m.user_id === admin.userId)!.custom_role).toBeNull();
     }
     expect(await drop(admin, role.id)).toMatchObject({ status: 409, code: 'role_in_use' });
-    expect((await patch(admin, viewer.userId, { role: 'viewer' })).status).toBe(200);
+    expect(await patch(admin, viewer.userId, { role: 'viewer' })).toMatchObject({ status: 200, body: { ok: true, active_api_keys: 1 } });
     expect(await stored(viewer)).toEqual({ role: 'viewer', custom_role_id: null });
     expect(await audits('membership.set')).toMatchObject([{ metadata: { newRole: 'viewer', oldCustomRole: { id: role.id } } }]);
     expect((await drop(admin, role.id)).status).toBe(200);
@@ -273,14 +343,20 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect(plain.features).toContain('campaigns.send');
     expect(plain.features).not.toContain('settings.billing');
     expect((await access(owner)).levels.billing).toBe('owner');
+    expect(plain).not.toHaveProperty('time_zone');
 
     await q("INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,'admin','contacts.export'),($1,'agent','campaigns.send')", [pair.a.accountId]);
     const role = await made(owner, { name: 'Billing', base_role: 'admin', access: { billing: 'admin', contacts: 'admin', chats: 'none' }, restricted: ['ai.insights'] });
     await assign(owner, agent, role.id);
     await assign(owner, viewer, (await made(owner, { access: { chats: 'none', contacts: 'none' } })).id);
+    await q(`INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,'Europe/Madrid')
+      ON CONFLICT (account_id) DO UPDATE SET timezone='Europe/Madrid'`, [pair.a.accountId]);
     vi.stubEnv('CUSTOM_ROLES_ENABLED', '');
     const limited = await access(agent);
     expect(limited).toMatchObject({ name: 'Billing', base_role: 'admin', role: 'viewer', custom_roles_enabled: false });
+    // The zone, and nothing else of the inbox settings, which chats at none closes.
+    expect(Object.keys(limited).sort()).toEqual(['base_role', 'custom_roles_enabled', 'features', 'levels', 'name', 'role', 'time_zone']);
+    expect(limited.time_zone).toBe('Europe/Madrid');
     expect(limited.levels).toMatchObject({ billing: 'admin', chats: 'none', deals: 'agent' });
     expect(limited.features).toEqual(expect.arrayContaining(['settings.billing', 'campaigns.send']));
     for (const closed of ['contacts.export', 'ai.assist', 'ai.insights', 'commerce.refunds']) expect(limited.features).not.toContain(closed);

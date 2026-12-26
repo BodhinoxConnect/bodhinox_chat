@@ -204,6 +204,11 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** A03 (202): invites sent by email, per workspace, beside adminAction per admin (src/lib/auth/invite-email.ts). */
+  inviteEmailHour: { limit: 20, windowMs: 3_600_000 },
+  inviteEmailDay: { limit: 50, windowMs: 86_400_000 },
+  /** To one address, from all workspaces together. */
+  inviteEmailRecipient: { limit: 3, windowMs: 86_400_000 },
   /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
   crmRefreshUser: { limit: 30, windowMs: 60_000 },
   crmRefreshAccount: { limit: 120, windowMs: 60_000 },
@@ -211,6 +216,8 @@ export const RATE_LIMITS = {
   inboxOpen: { limit: 60, windowMs: 60_000 },
   /** ie-c: saving a typed new number from New message (/api/inbox/new-number), per member. */
   inboxNewNumber: { limit: 20, windowMs: 10 * 60_000 },
+  /** A05: starting a flow, rule or sequence from the chat, per member; the window's list has a bucket of its own. */
+  memberStart: { limit: 30, windowMs: 60_000 },
   /** Campaign test sends (up to 3 real messages each), per user. */
   campaignTest: { limit: 10, windowMs: 60_000 },
   /** Flow API Request "Test request": each call reaches a third-party server. */
@@ -220,6 +227,12 @@ export const RATE_LIMITS = {
    *  automation firing on inbound events, while bounding a runaway
    *  script. Shared across every web server (database count). */
   publicApi: { limit: 120, windowMs: 60_000 },
+  /** v3.2-e: POST /api/v1/contacts/bulk, per API key, beside publicApi: each call can change 500 contacts. */
+  publicApiBulk: { limit: 10, windowMs: 60_000 },
+  /** v3.2-e: POST /api/v1/media, GET /api/v1/messages/{id}/media (a file of up to 16 MB is held in memory) and DELETE /api/v1/media/{id}, each per API key, beside publicApi. */
+  publicApiMedia: { limit: 30, windowMs: 60_000 },
+  /** v3.2-e: GET /api/v1/segments/{id} and /{id}/contacts together, per API key, beside publicApi: each evaluates a filter over the workspace's contacts. */
+  publicApiSegment: { limit: 60, windowMs: 60_000 },
   /** AI draft-reply generation, per user. 20/min is generous for an
    *  agent clicking "Draft with AI" while working a thread, and bounds
    *  spend on the account's own LLM key against an accidental

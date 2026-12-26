@@ -165,7 +165,9 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
         WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot'))
       + ${removedOutboundMessages(accountId)}
       + (SELECT count(*) FROM broadcast_recipients r, month
-        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start))::bigint AS n`;
+        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start
+          -- An SMS goes through the customer's own provider account and is not a message of the plan (v2.3-b).
+          AND NOT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='sms')))::bigint AS n`;
   return Number(row?.n ?? 0);
 }
 
@@ -298,6 +300,11 @@ export interface StorageReservation {
   bytes: number;
 }
 
+/** One writer per stored object, until this transaction ends. */
+export async function lockMediaKey(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:media:${bucket}:${objectKey}`}))`;
+}
+
 /**
  * Checks the plan's storage (when `enforce`) and records the object's bytes in
  * the same locked transaction, BEFORE the object-store put. A concurrent upload
@@ -311,7 +318,7 @@ export async function reserveStorage(tx: TenantTransaction, input: {
 }): Promise<StorageReservation> {
   const { accountId, bucket, objectKey, bytes } = input;
   // One writer per key: a concurrent upload of the same key waits and then sees this row.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:media:${bucket}:${objectKey}`}))`;
+  await lockMediaKey(tx, accountId, bucket, objectKey);
   const [row] = await tx.$queryRaw<{ id: string; byte_size: bigint; deleted: boolean }[]>`
     SELECT id::text, byte_size, deleted_at IS NOT NULL AS deleted FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey}`;

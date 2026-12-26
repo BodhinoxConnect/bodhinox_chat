@@ -39,7 +39,8 @@ export async function GET(request: Request) {
   const param = new URL(request.url).searchParams.get('channel');
   const channel = param === null ? null : parseAutomationChannel(param);
   if (param !== null && !channel) return invalidChannelRefusal();
-  const db = await createClient();
+  const db = await createClient().catch(toErrorResponse);
+  if (db instanceof Response) return db;
   const {
     data: { user },
   } = await db.auth.getUser();

@@ -548,7 +548,7 @@ export async function runDueSequences(accountId: string, now: Date = new Date())
     let outcome: 'started' | 'unavailable' | 'conflict';
     try {
       outcome = (await startFlowById({
-        accountId, userId: job.flowUserId, contactId: job.contactId, conversationId: job.conversationId, flowId: job.flowId,
+        accountId, userId: job.flowUserId, contactId: job.contactId, conversationId: job.conversationId, flowId: job.flowId, entryLimit: false,
         message: { kind: 'text', text: '', meta_message_id: `sequence.${job.sendId}` },
       })).outcome;
     } catch (error) {

@@ -508,3 +508,31 @@ describe('a tap on an AI message (v1.5-d)', () => {
     expect(h.resume.mock.calls.map((c) => [c[0].reserveMenuTextForAi, c[0].context.interactive_reply_id])).toEqual([[false, 'order'], [false, 'qr_token'], [false, 'ai:b1']]);
   });
 });
+
+it("runs only the new contact, first message and ad automations for a card that is a customer's first message (A02)", async () => {
+  h.automations.mockResolvedValue(false);
+  const adReferral = { id, sourceType: 'ad' as const, sourceId: '1201', headline: null, sourceUrl: null };
+  const card = { ...input, interactiveReplyId: null, contentText: null, contactCard: true as const };
+  await processInboundActions({ ...card, adReferral });
+  expect(h.automations.mock.calls.map((call) => [call[0].triggerType, call[0].context.message_text])).toEqual([['ad_click', ''], ['first_inbound_message', ''], ['new_contact_created', '']]);
+  expect(h.automations.mock.calls[0][0].context.ad_id).toBe('1201');
+  for (const started of [h.explicit, h.flow, h.resume, h.ai, h.mediaSkip, h.away]) expect(started).not.toHaveBeenCalled();
+  expect(h.consentUpdates).toEqual([]);
+  // A retried job repeats none of them; a blocked contact starts none.
+  await processInboundActions({ ...card, adReferral });
+  expect(h.automations).toHaveBeenCalledTimes(3);
+  h.stages.clear(); h.automations.mockClear();
+  h.contact = { blocked_at: '2026-12-01T00:00:00Z' };
+  await processInboundActions(card);
+  expect(h.automations).not.toHaveBeenCalled();
+});
+
+it('gives a later contact card to the team only: no keyword, flow, automation, AI or away message (A02)', async () => {
+  await processInboundActions({ ...input, interactiveReplyId: null, contentText: null, contactCard: true, adReferral: undefined, wasContactCreated: false, isFirstInboundMessage: false });
+  for (const started of [h.explicit, h.flow, h.resume, h.automations, h.ai, h.mediaSkip, h.away]) expect(started).not.toHaveBeenCalled();
+  expect(h.consentUpdates).toEqual([]);
+  expect(h.lifecycle).toHaveBeenCalledTimes(1);
+  expect(h.alerts).toHaveBeenCalledTimes(1);
+  expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.objectContaining({ content_type: 'interactive', content_text: null }));
+  await expect(processInboundActions({ ...input, contactCard: 'yes' as never })).rejects.toThrow('Invalid message actions contract');
+});

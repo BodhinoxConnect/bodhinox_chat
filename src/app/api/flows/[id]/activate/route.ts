@@ -52,7 +52,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const tenant = tenantOf(caller);
     // Publishing, and ending customers' runs, are per-feature permissions a workspace may turn off for a role.
     if (status === 'active' || cancelActive) await requirePermission(tenant, 'flows.publish');
-    const args = { accountId: caller.accountId, flowId: id, userId: caller.userId };
+    const args = { accountId: caller.accountId, flowId: id, userId: caller.userId, role: caller.role };
 
     if (status === 'active') {
       // Capabilities are read on the worker connection, so they never depend on the caller's role.

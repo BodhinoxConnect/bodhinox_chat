@@ -1,5 +1,6 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
+import { scheduleToolsEnabled } from './resolve-flags';
 
 /**
  * Worker scheduling for reminders and scheduled replies (Stage 4, 4D). Called
@@ -7,8 +8,9 @@ import { enqueueTenantJobs } from '@/lib/jobs/queue';
  * chosen, so it asks the worker-only SECURITY DEFINER functions which
  * workspaces have something due (ids only), then offers one job per workspace
  * and 30-second slot (deduplicated). The jobs themselves run inside the
- * workspace's tenant scope: runDueReminders (reminders.ts) and
- * runScheduledReplies (scheduled-replies.ts). Nothing here reads content.
+ * workspace's tenant scope: runDueReminders (reminders.ts), and
+ * runScheduledReplies (scheduled-replies.ts) followed by runScheduledRepeats
+ * (scheduled-repeats.ts, A04). Nothing here reads content.
  */
 export const REMINDERS_JOB = 'inbox.reminders_due';
 export const SCHEDULED_REPLIES_JOB = 'inbox.scheduled_replies_due';
@@ -20,8 +22,11 @@ export async function scheduleFollowUpSweeps(now: number = Date.now()): Promise<
   const slot = Math.floor(now / SLOT_MS);
   const reminders = await prisma.$queryRaw<{ account_id: string }[]>`SELECT * FROM crm_due_conversation_reminder_accounts()`;
   const replies = await prisma.$queryRaw<{ account_id: string }[]>`SELECT * FROM crm_due_scheduled_reply_accounts()`;
+  // A04: workspaces with a repeat that is due or must end. A waiting repeat queues nothing while the switch is off.
+  const repeats = scheduleToolsEnabled() ? await prisma.$queryRaw<{ account_id: string }[]>`SELECT * FROM crm_due_scheduled_repeat_accounts()` : [];
+  const replyAccounts = [...new Set([...replies, ...repeats].map(({ account_id }) => account_id))];
   // One statement per job type for every workspace (same dedupe keys as one insert per workspace).
   await enqueueTenantJobs(REMINDERS_JOB, {}, reminders.map(({ account_id }) => ({ tenantId: account_id, dedupeKey: `inbox-reminders:${account_id}:${slot}` })), 2);
-  await enqueueTenantJobs(SCHEDULED_REPLIES_JOB, {}, replies.map(({ account_id }) => ({ tenantId: account_id, dedupeKey: `inbox-scheduled:${account_id}:${slot}` })), 2);
-  return reminders.length + replies.length;
+  await enqueueTenantJobs(SCHEDULED_REPLIES_JOB, {}, replyAccounts.map((account_id) => ({ tenantId: account_id, dedupeKey: `inbox-scheduled:${account_id}:${slot}` })), 2);
+  return reminders.length + replyAccounts.length;
 }

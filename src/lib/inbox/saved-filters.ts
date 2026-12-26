@@ -64,6 +64,9 @@ export const MAX_SAVED_FILTERS = 50;
 export const MAX_SAVED_FILTER_NAME = 80;
 export const MAX_SAVED_FILTER_TAGS = 50;
 export const MAX_SAVED_FILTER_TEXT = 200;
+/** A03: shared views in one workspace, and the length of a folder name. */
+export const MAX_SHARED_VIEWS = 50;
+export const MAX_VIEW_FOLDER = 40;
 
 /** One saved view as the API returns it. */
 export interface SavedFilter {
@@ -72,6 +75,15 @@ export interface SavedFilter {
   filters: InboxFilters;
   position: number;
   created_at: string;
+  /** A03: the keys below are present only while INBOX_FIND_TOOLS_ENABLED is on. Shared with the whole team. */
+  shared?: boolean;
+  folder?: string | null;
+  /** The team default (always a shared view, at most one). */
+  is_default?: boolean;
+  /** Saved by the member who asks. */
+  mine?: boolean;
+  /** The member may rename, change or delete it. Its maker (`mine`) may always unshare or delete it, except the team default. */
+  can_edit?: boolean;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -169,6 +181,14 @@ export function parseSavedFilterName(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const name = value.trim();
   return name.length >= 1 && name.length <= MAX_SAVED_FILTER_NAME ? name : null;
+}
+
+/** A trimmed folder name of 1..40 characters, null for no folder, undefined when it is not valid. */
+export function parseViewFolder(value: unknown): string | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== 'string') return undefined;
+  const folder = value.replace(/[\s\p{Cc}]+/gu, ' ').trim();
+  return folder.length <= MAX_VIEW_FOLDER ? folder || null : undefined;
 }
 
 /** True when the filter set narrows nothing. */

@@ -23,8 +23,11 @@ export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 
  */
 export const MISSING_VALUE_SKIP_CODE = -4701;
 export const MEDIA_LINK_SKIP_CODE = -4702;
+/** The SMS provider, the operator or our own check before the call refused this person's SMS (v2.3-b): final for the campaign. */
+export const SMS_PROVIDER_REFUSED_CODE = -4703;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
-export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE]);
+export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE,
+  SMS_PROVIDER_REFUSED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */

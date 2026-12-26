@@ -9,6 +9,7 @@ interface CapturedBody {
   video?: Record<string, unknown>;
   document?: Record<string, unknown>;
   audio?: Record<string, unknown>;
+  sticker?: Record<string, unknown>;
 }
 let captured: CapturedBody | null = null;
 
@@ -36,6 +37,19 @@ describe("sendMediaMessage — payload shape", () => {
   });
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it("sends a sticker as a link only, and voice only for audio and only when true (A02)", async () => {
+    await sendMediaMessage({ ...BASE, kind: "sticker", caption: "no", filename: "x.webp", voice: true });
+    expect(captured?.sticker).toEqual({ link: BASE.link });
+    await sendMediaMessage({ ...BASE, kind: "audio", voice: true });
+    expect(captured?.audio).toEqual({ link: BASE.link, voice: true });
+    for (const voice of [undefined, false]) {
+      await sendMediaMessage({ ...BASE, kind: "audio", voice });
+      expect(captured?.audio).toEqual({ link: BASE.link });
+    }
+    await sendMediaMessage({ ...BASE, kind: "image", voice: true });
+    expect(captured?.image).toEqual({ link: BASE.link });
   });
 
   it("sends image with a caption and no filename", async () => {

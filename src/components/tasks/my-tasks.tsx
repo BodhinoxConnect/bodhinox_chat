@@ -20,7 +20,10 @@ import { InlineError } from '@/components/ui/inline-error';
 import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { TASK_STATUSES, type TaskStatus } from '@/lib/appointments/types';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -39,6 +42,10 @@ export function MyTasks() {
   const linkedId = useSearchParams().get('task');
   const { user, accountRole } = useAuth();
   const canWrite = !!accountRole && hasMinRole(accountRole, 'agent');
+  // A task of an appointment changes through the appointment route: a custom role needs its level there too.
+  const canBook = useCan('send-messages', 'appointments');
+  const mayBook = useFeature('appointments.manage') && canBook;
+  const { isOpen } = useAreaAccess();
   const { timeZone, formatDate } = useWorkspaceTime();
   const members = useMembers();
   const [scope, setScope] = useState<Scope>('mine');
@@ -96,14 +103,15 @@ export function MyTasks() {
       task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
       task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: safeName(task.contact_name) || t('links.contact') },
       task.appointment_id && { href: `/appointments?id=${task.appointment_id}`, label: t('links.appointment') },
-    ].filter((link) => !!link);
+    ].filter((link) => !!link).filter((link) => isOpen(link.href));
+    const canChange = canWrite && (!task.appointment_id || mayBook);
     const linked = task.id === linkedId;
     return (
       <li key={task.id} data-testid="task-row" aria-current={linked || undefined}
         ref={linked ? (node) => node?.scrollIntoView?.({ block: 'nearest' }) : undefined}
         className={cn('flex items-start gap-3 p-3 max-sm:px-4', linked && 'bg-primary/10')}>
         {/* Like Reminders: the circle marks it done. */}
-        {canWrite && task.status !== 'cancelled' && (
+        {canChange && task.status !== 'cancelled' && (
           <TaskCheck label={t(task.status === 'open' ? 'markDone' : 'reopen')} done={task.status !== 'open'}
             onClick={() => void changeStatus(task, task.status === 'open' ? 'done' : 'open')} />
         )}
@@ -126,7 +134,7 @@ export function MyTasks() {
             ))}
           </p>
         </div>
-        {canWrite && (
+        {canChange && (
           <div className="-my-1 shrink-0">
             {task.status === 'open' ? (
               <MoreMenu actions={[

@@ -23,7 +23,10 @@ import type { InboundFormPayload } from "./inbound-structured";
 import { asOrderMessagePayload, orderFlowVars, type OrderMessagePayload } from "@/lib/commerce/order-format";
 import { sendOrderConfirmation } from "@/lib/commerce/order-confirmation";
 import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
+import { applyLabelRules } from "@/lib/inbox/inbox-rules";
+import { inQuietTurn, quietChatOpened } from "@/lib/inbox/quiet-chats";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
+import { queueWaitReply } from "@/lib/inbox/wait-reply-queue";
 import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
 import { handleBookingCode } from "@/lib/appointments/inbound";
@@ -66,7 +69,7 @@ function validatePayload(input: InboundActionsPayload): void {
     (input.interactiveReplyId!==null && typeof input.interactiveReplyId!=="string") ||
     (input.contextMetaId!==undefined && (typeof input.contextMetaId!=="string" || input.contextMetaId.length>256)) ||
     (input.templateQuickReply!==undefined && input.templateQuickReply!==true) ||
-    (input.spam!==undefined && input.spam!==true))) throw new Error("Invalid message actions contract");
+    [input.spam,input.contactCard,input.ignored,input.quiet,input.opened].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
   if (input.kind==="message" && input.adReferral!==undefined && !validAdReferral(input.adReferral)) throw new Error("Invalid message actions contract");
   if (input.kind==="status" && !["sent","delivered","read","failed"].includes(input.status)) throw new Error("Invalid status actions contract");
 }
@@ -122,7 +125,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const contactId=stored.contactId??input.contactId;
       if(contactId!==input.contactId) console.info("[inbound-actions] contact_rebound",{accountId:input.accountId,
         conversationId:input.conversationId,messageId:input.messageId});
-      await processInstagramActions(db,{...input,contactId},stage);
+      const run=()=>processInstagramActions(db,{...input,contactId},stage);
+      await (input.quiet ? inQuietTurn(run) : run());
       return;
     }
     if(stored.channel==="webchat") {
@@ -133,7 +137,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // spam-a: a chat in Spam now, or when this message arrived, starts nothing: no bot, routing, alert, webhook or AI.
     // STOP/START (with its one confirmation), a submitted form and the customer's own order (its confirmation, and the Yes or
     // Cancel on the cash-on-delivery question) are still recorded and answered.
-    const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
+    // A04: the same for a message an inbox rule ignores (never one of those).
+    const spam=(spamProtectionEnabled()&&(stored.spam||input.spam===true))||input.ignored===true;
     // v3.2-d: read only while WEBHOOK_SOURCE_ENABLED is on and an endpoint will receive the webhook. The text goes in only when it can name a tracked link.
     const source=()=>messageWebhookSource({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
       metaMessageId:input.metaMessageId,linkText:chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId ? input.contentText??null : null});
@@ -237,7 +242,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const reminderTap=!holdCode&&input.interactiveReplyId&&parseReminderActionId(input.interactiveReplyId)
         ? await handleReminderAction({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("appointment_reminder_reply",send)) : {handled:false};
-      const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review
+      // A02: a contact card is only for the team. It still gets routing and alerts, and as a new customer's first message the
+      // automations for a new contact, a first message and an ad; never a keyword, flow, waiting reply, away message or AI.
+      if(input.contactCard) await runAutomations(input,"",arrivalTriggers(input),stage);
+      const aiDeferred=!input.contactCard&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review
         ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order)) : false;
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
@@ -247,10 +255,15 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
         contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
+      await labelByRules(input,text);
+      // A04 237: the holding reply looks again after the workspace's minutes. Local, once per message; before the away message,
+      // whose unclear send would stop the job.
+      await queueWaitReply(input.accountId,input.messageId);
       // Out of hours and nobody automatic answered: the away message, once per window.
-      if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+      if(!input.contactCard&&!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
+    if(keyword&&!contact?.blocked_at&&!spam) await labelByRules(input,text);
     const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
     if(keyword!=="opt_out"&&!contact?.blocked_at&&!spam&&tagId&&linkContact)
       await stage("chat_link_tag",()=>tagFromChatLink(db,{...input,contactId:linkContact},tagId));
@@ -277,6 +290,17 @@ export async function processInboundActions(input: InboundActionsPayload, assert
 function alertTeam(input:MessageInput) {
   return notifyInboundAlerts({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
     messageId:input.messageId,isFirstInboundMessage:input.isFirstInboundMessage===true});
+}
+
+/** A04: labels from the workspace's inbox rules, once the bots had their turn. Local and idempotent, so it needs no stage
+ * checkpoint; before the away message, whose unclear send would stop the job. Never throws: a label holds nothing else back. */
+async function labelByRules(input:MessageInput,text:string): Promise<void> {
+  try {
+    await applyLabelRules({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+      messageId:input.messageId,text,opened:input.opened===true||input.quiet===true});
+  } catch(error) {
+    console.error("[inbound-actions] label_rules_failed",{accountId:input.accountId,category:error instanceof Error ? error.name : "Error",code:(error as {code?:string}|null)?.code});
+  }
 }
 
 /**
@@ -369,16 +393,17 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     }
     // A menu set to "answer with AI" keeps its run and hands this question over (consumed, outcome 'ai_fallback'). With the
     // AI switched off that call hands the chat to a person instead of leaving the visitor without an answer.
+    let aiDeferred=false;
     if(aiFallback||(!consumed&&webchatAiEnabled())) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
-      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+      if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
         ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-      }));
+      })))==="deferred";
       else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
     }
     await applyInboundLifecycle({accountId:input.accountId,
-      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -401,9 +426,11 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
  * Instagram ids, never a phone number. Still skipped because they are
  * WhatsApp-only: campaign reply credit, WhatsApp forms, cart orders and their
  * confirmation, and BOOK codes.
+ * A04: a message an inbox rule ignores runs nothing but the consent words. A quiet one runs flows and automations; the chat
+ * stays closed, without routing, alert, labels or away message, unless one of them handed it over or assigned somebody.
  */
 async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
-  if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
+  if(input.wasConversationCreated&&!input.ignored) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
   },...webhookSourceOptions(null,{channel:"instagram"})));
   const text=input.contentText??"";
@@ -418,6 +445,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   const planned=await planIncludes(input.accountId,"instagram");
   if(keyword&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
   else if(keyword) await recordInstagramConsent(input,keyword==="opt_out" ? "opted_out" : "opted_in");
+  if(input.ignored) return;
   const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at,instagram_opted_out_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(contactError) throw new Error("Contact consent lookup failed");
@@ -427,11 +455,15 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   // after the keyword check, so START always works. All still reach the
   // message.received webhook.
   const unsubscribed=Boolean((contact as {instagram_opted_out_at?:string|null}|null)?.instagram_opted_out_at);
+  const open=async()=>!input.quiet||await quietChatOpened(input.accountId,input.conversationId);
   if(!keyword&&!contact?.blocked_at&&(unsubscribed||!planned)) {
     // Lifecycle and routing still run, so a person sees and answers the message.
-    await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-      contactId:input.contactId,messageId:input.messageId,text});
-    await alertTeam(input);
+    if(await open()) {
+      await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
+        contactId:input.contactId,messageId:input.messageId,text});
+      await alertTeam(input);
+      await labelByRules(input,text);
+    }
   } else if(!keyword&&!contact?.blocked_at) {
     // Read before the stage claims its checkpoint: a failed read sends nothing, so the job retries.
     const message=await flowMessage(db,input,text);
@@ -453,18 +485,22 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
     })))==="deferred";
     else if((aiFallback||unanswered)&&await voiceFollowUpStage(input,stage,aiFallback)) transcribing=true;
-    else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
+    else if((aiFallback||unanswered)&&!input.quiet&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
-    const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-      contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
-    // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
-    await alertTeam(input);
-    // Out of hours and nobody automatic answered: the away message, once per window.
-    if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
-      userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
-  }
+    if(await open()) {
+      const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
+        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : aiDeferred ? {aiTurn:"deferred" as const} : {})});
+      // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
+      await alertTeam(input);
+      await labelByRules(input,text);
+      await queueWaitReply(input.accountId,input.messageId);
+      // Out of hours and nobody automatic answered: the away message, once per window.
+      if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+        userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
+    }
+  } else if(keyword&&!contact?.blocked_at) await labelByRules(input,text);
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
@@ -511,7 +547,7 @@ async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeywo
   });
   const flowId=keyword==="opt_out" ? consent.opt_out_flow_id : consent.opt_in_flow_id;
   if(flowId) await stage(`consent_flow:${keyword}`,()=>startFlowById({accountId:input.accountId,flowId,userId:input.userId,
-    contactId:input.contactId,conversationId:input.conversationId,
+    contactId:input.contactId,conversationId:input.conversationId,entryLimit:false,
     message:{kind:"text",text:input.contentText??"",meta_message_id:input.metaMessageId}}));
 }
 
@@ -569,6 +605,7 @@ async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
  * Marks the contact's latest open campaign send as replied, but only one sent
  * from the number this message came in on, within the reply window. Campaigns
  * from before numbers were recorded (NULL) count as the default number's.
+ * Instagram and SMS campaigns have no number either; a WhatsApp message is no answer to them.
  */
 async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
   const {data:conversation,error:conversationError}=await db.from("conversations").select("whatsapp_config_id")
@@ -586,7 +623,7 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
   const latest=async(match:(q:ReturnType<Db["from"]>)=>ReturnType<Db["from"]>)=>{
     const {data,error}=await match(db.from("broadcast_recipients")
       .select("id,sent_at,broadcasts!inner(account_id)").eq("contact_id",input.contactId)
-      .eq("broadcasts.account_id",input.accountId).in("status",OPEN_RECIPIENT).gte("sent_at",since))
+      .eq("broadcasts.account_id",input.accountId).eq("broadcasts.channel","whatsapp").in("status",OPEN_RECIPIENT).gte("sent_at",since))
       .order("sent_at",{ascending:false}).limit(1);
     if(error) throw new Error("Broadcast reply lookup failed");
     return (data as Array<{id:string;sent_at:string|null}>|null)?.[0]??null;
@@ -718,6 +755,33 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
   return row?.content_type==="template"&&row.template_name ? row.template_name : undefined;
 }
 
+type MessageTrigger="new_contact_created"|"first_inbound_message"|"new_message_received"|"keyword_match"|"interactive_reply"|"ad_click";
+
+const adReferral=(input:MessageInput)=>input.adReferral?.sourceType==="ad" ? input.adReferral : undefined;
+
+/** The triggers of who wrote and where from, whatever the message says. A click-to-WhatsApp ad runs ahead of the first-message trigger. */
+function arrivalTriggers(input:MessageInput): MessageTrigger[] {
+  return [...(adReferral(input) ? ["ad_click" as const] : []),...(input.isFirstInboundMessage ? ["first_inbound_message" as const] : []),
+    ...(input.wasContactCreated ? ["new_contact_created" as const] : [])];
+}
+
+/** Each trigger in its own stage; true when an automation matched. */
+async function runAutomations(input:MessageInput,text:string,triggers:MessageTrigger[],stage:Stage): Promise<boolean> {
+  const ad=adReferral(input);
+  let automationMatched=false;
+  for(const triggerType of triggers) {
+    const matched=await stage(`automation:${triggerType}`,()=>runAutomationsForTrigger({
+      accountId:input.accountId,channel:"whatsapp",triggerType,contactId:input.contactId,
+      context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined,
+        ...(triggerType==="ad_click"&&ad ? {ad_id:ad.sourceId??""} : {})},
+    }));
+    // Older completed stages persisted null; their dispatch decision is
+    // unknown, so do not introduce a second responder during replay.
+    automationMatched=automationMatched||matched!==false;
+  }
+  return automationMatched;
+}
+
 /** Quick-reply actions, flows, automations and the AI fallback, in that order. */
 /** 'deferred' when the AI answers later in its burst job; 'transcribing' when a voice note's follow-up job decides (v1.5-b). */
 async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<false|"deferred"|"transcribing"> {
@@ -739,29 +803,15 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
       accountId:input.accountId,contactId:input.contactId,channel:"whatsapp",reserveMenuTextForAi:input.contentType==="text"||aiTap,context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:aiTap ? undefined : input.interactiveReplyId??undefined},
     }));
     const consumed=flow.consumed||replied;
-    const triggers: Array<"new_contact_created"|"first_inbound_message"|"new_message_received"|"keyword_match"|"interactive_reply"|"ad_click">=[];
+    const triggers: MessageTrigger[]=[];
     if(!consumed) {
       // A form summary is not typed text, so it never matches keywords.
       triggers.push("new_message_received",...(isForm ? [] : ["keyword_match" as const]));
       if(input.interactiveReplyId) triggers.push("interactive_reply");
     }
     const aiFallback=flow.outcome==="ai_fallback"||replied==="ai_fallback";
-    if(!explicit.handled&&!aiFallback&&input.wasContactCreated) triggers.unshift("new_contact_created");
-    if(!explicit.handled&&!aiFallback&&input.isFirstInboundMessage) triggers.unshift("first_inbound_message");
-    // A click-to-WhatsApp ad message runs its own stage, ahead of the first-message trigger.
-    const ad=input.adReferral?.sourceType==="ad" ? input.adReferral : undefined;
-    if(!explicit.handled&&!aiFallback&&ad) triggers.unshift("ad_click");
-    let automationMatched=false;
-    for(const triggerType of triggers) {
-      const matched=await stage(`automation:${triggerType}`,()=>runAutomationsForTrigger({
-      accountId:input.accountId,channel:"whatsapp",triggerType,contactId:input.contactId,
-      context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined,
-        ...(triggerType==="ad_click"&&ad ? {ad_id:ad.sourceId??""} : {})},
-      }));
-      // Older completed stages persisted null; their dispatch decision is
-      // unknown, so do not introduce a second responder during replay.
-      automationMatched=automationMatched||matched!==false;
-    }
+    if(!explicit.handled&&!aiFallback) triggers.unshift(...arrivalTriggers(input));
+    const automationMatched=await runAutomations(input,text,triggers,stage);
     // The AI waits a few seconds for the rest of a burst ("deferred"): its job then answers once,
     // and takes over the away message for this inbound.
     if((aiFallback||(!consumed&&!automationMatched))&&(aiTap||(!input.interactiveReplyId&&input.contentType==="text"))&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({

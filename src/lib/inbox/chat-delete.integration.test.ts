@@ -323,8 +323,10 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
   it('keeps a file that another message, the library or a template still uses', async () => {
     const c = await chat(), other = await chat();
     const shared = await file('library-copy/shared.png'), card = await file('card.png'), library = await file('library/logo.png', true),
-      template = await file('header.png'), alone = await file('alone.png'), inCard = await file('in-card.png');
-    for (const f of [shared, card, library, template, alone]) await message(c.id, { sender: 'agent', media: f.url });
+      template = await file('header.png'), alone = await file('alone.png'), inCard = await file('in-card.png'), api = await file('api/price-list.png');
+    // Uploaded through the public API: the workspace sends it by its id until it deletes it there.
+    await q("UPDATE media_objects SET original_name='price-list.png' WHERE account_id=$1 AND object_key=$2", [A, api.key]);
+    for (const f of [shared, card, library, template, alone, api]) await message(c.id, { sender: 'agent', media: f.url });
     await message(c.id, { sender: 'agent', payload: { header: { image: { link: inCard.url } } } });
     // The same file twice in this chat is no reason to keep it.
     await message(c.id, { sender: 'agent', media: alone.url });
@@ -400,14 +402,14 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
     await q("DELETE FROM jobs WHERE tenant_id=$1 AND type=$2", [A, CHAT_DELETE_JOB]);
 
-    // The merge is under way (held at the contact's row) when an admin asks to clear the chat it moves messages into.
+    // The merge is under way (held at the contacts' rows, which it locks before the merge function, for the SMS stop) when an admin asks to clear the chat it moves messages into.
     const holder = new pg.Client({ connectionString: ownerUrl });
     await holder.connect();
     try {
       await holder.query('BEGIN');
       await holder.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [keep.contactId]);
       const merging = mergeContacts(asAdmin, keep.contactId, other.contactId);
-      await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%crm_merge_contacts%' AND pid<>pg_backend_pid()"), { timeout: 10_000 }).toBe(1);
+      await expect.poll(() => count("pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%FROM contacts%ORDER BY id FOR UPDATE%' AND pid<>pg_backend_pid()"), { timeout: 10_000 }).toBe(1);
       await expect(requestChatDelete(asAdmin, keep.id, 'clear')).rejects.toMatchObject({ code: 'chat_busy', status: 409 });
       await holder.query('COMMIT');
       expect(await merging).toMatchObject({ combinedConversations: 1 });
@@ -642,7 +644,7 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       const c = await chat();
       const m = await message(c.id);
       const reply = await one("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status,claimed_at) VALUES($1,$2,'whatsapp',$3,'Later',now(),'unknown',now()) RETURNING id", [A, c.id, adminA]);
-      const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`, `scheduled-reply:${reply.id}`];
+      const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`, `scheduled-reply:${reply.id}`, `wait-reply:${m.id}`];
       const ids: string[] = [];
       for (const key of keys) ids.push((await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown') RETURNING id", [A, `${A}:${key}`])).id);
       const listed = async () => {

@@ -122,7 +122,7 @@ describe('Instagram inbound pipeline', () => {
     h.ai.mockResolvedValueOnce('deferred');
     await processInboundActions(message());
     expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
-    expect(h.lifecycle).toHaveBeenCalledTimes(1);
+    expect(h.lifecycle.mock.calls).toEqual([[expect.objectContaining({ aiTurn: 'deferred' })]]);
     expect(h.calls).not.toContain('away_message');
     // A re-leased job reads the stored "deferred" outcome and still leaves the away message to the burst job.
     h.calls = [];
@@ -250,7 +250,9 @@ describe('Instagram inbound pipeline', () => {
     expect(h.flowSend).toHaveBeenCalledWith({ account_id: ID, conversation_id: ID }, `consent:${ID}:opt_out`,
       { kind: 'text', args: expect.objectContaining({ conversationId: ID, contactId: ID, text: 'You will not get automated messages here.' }) });
     expect(h.startFlow).toHaveBeenCalledTimes(1);
-    expect(h.startFlow).toHaveBeenCalledWith(expect.objectContaining({ accountId: ID, flowId: FLOW, contactId: ID, conversationId: ID }));
+    expect(h.startFlow).toHaveBeenCalledWith(expect.objectContaining({ accountId: ID, flowId: FLOW, contactId: ID, conversationId: ID,
+      // A05: the flow after STOP or START always runs, whatever its entry limit.
+      entryLimit: false }));
     for (const fn of [h.flow, h.automations, h.ai]) expect(fn).not.toHaveBeenCalled();
   });
 

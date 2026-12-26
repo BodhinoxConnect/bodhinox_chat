@@ -9,8 +9,12 @@
  * The app's own presence heartbeat (every 30 s, presence-heartbeat.tsx) renews the same column, so it counts too: a visible
  * tab that heartbeats but does not poll for calls (loaded before the calling build, or in the 5-minute recheck after calling
  * was off) makes the call switch between ringing for its member alone and for everyone until that tab is reloaded.
+ *
+ * A03 (233), with INBOX_TEAM_TOOLS_ENABLED and the workspace setting route_to_contact_owner: while nobody has the chat, the
+ * owner of the calling contact takes the assignee's place, with the same checks. A call assigns nothing.
  */
 import { Prisma } from '@prisma/client';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { RING_ACK_SECONDS } from './limits';
 
 /** Presence older than this does not count as online (the app heartbeats well inside it). */
@@ -54,12 +58,22 @@ export function redirectReadySql(callAlias: string): Prisma.Sql {
 }
 
 /**
- * SQL boolean: the conversation's assignee (column `${alias}.assigned_agent_id`) may take calls on the call's
- * number (`${callAlias}.whatsapp_config_id`) and is online. Aliases are code constants, never input.
+ * SQL uuid: the member a call rings first: the conversation's assignee (column `${alias}.assigned_agent_id`), else the owner of
+ * the call's contact where the workspace sends new chats to owners (A03). Aliases are code constants, never input.
  */
-export function assigneeReadySql(alias: string, callAlias: string): Prisma.Sql {
-  const conv = Prisma.raw(alias);
+export function firstRingSql(alias: string, callAlias: string): Prisma.Sql {
+  const assignee = Prisma.raw(`${alias}.assigned_agent_id`);
+  if (!teamToolsEnabled()) return Prisma.sql`${assignee}`;
   const call = Prisma.raw(callAlias);
-  return Prisma.sql`(${conv}.assigned_agent_id IS NOT NULL
-    AND ${eligibleMemberSql(Prisma.sql`${conv}.assigned_agent_id`, callAlias, { online: true, ackSince: Prisma.sql`${call}.started_at` })})`;
+  return Prisma.sql`COALESCE(${assignee}, (SELECT fr_ct.owner_id FROM contacts fr_ct
+    JOIN workspace_inbox_settings fr_s ON fr_s.account_id = fr_ct.account_id AND fr_s.route_to_contact_owner
+    WHERE fr_ct.account_id = ${call}.account_id AND fr_ct.id = ${call}.contact_id))`;
+}
+
+/** SQL boolean: that member (firstRingSql) may take calls on the call's number (`${callAlias}.whatsapp_config_id`) and is online. */
+export function assigneeReadySql(alias: string, callAlias: string): Prisma.Sql {
+  const call = Prisma.raw(callAlias);
+  const member = firstRingSql(alias, callAlias);
+  return Prisma.sql`(${member} IS NOT NULL
+    AND ${eligibleMemberSql(member, callAlias, { online: true, ackSince: Prisma.sql`${call}.started_at` })})`;
 }

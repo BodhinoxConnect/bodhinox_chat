@@ -6,10 +6,10 @@
  * with "mark resolved" for blocked or uncertain sends. Every change sends the
  * version it was based on; a 409 asks the user to reload instead of guessing.
  */
+import { AreaLink } from '@/components/auth/area-link';
 import { TaskCheck } from '@/components/tasks/task-check';
 import { formatMoney } from '@/lib/format/money';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -274,9 +274,9 @@ export function AppointmentSheet({
                     ? (<>
                       {a.contact_name || '—'}
                       <span className="mt-0.5 flex flex-wrap gap-x-3">
-                        <Link className="text-primary hover:underline" href={`/contacts/${a.contact_id}`}>{t('links.openContact')}</Link>
+                        <AreaLink hide className="text-primary hover:underline" href={`/contacts/${a.contact_id}`}>{t('links.openContact')}</AreaLink>
                         {a.conversation_id && (
-                          <Link className="text-primary hover:underline" href={`/inbox?c=${a.conversation_id}`}>{t('links.openChat')}</Link>
+                          <AreaLink hide className="text-primary hover:underline" href={`/inbox?c=${a.conversation_id}`}>{t('links.openChat')}</AreaLink>
                         )}
                       </span>
                     </>)
