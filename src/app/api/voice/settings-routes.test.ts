@@ -358,10 +358,11 @@ describe('bodies', () => {
     expect(h.steps).toEqual(['role:admin', 'voice.settings', `voice:line-dnc-read:${USER}`]);
     expect(h.lib.listDncEntries.mock.calls[0]).toEqual([{ accountId: ACCOUNT, userId: USER, role: 'admin' }, 3]);
     for (const page of ['-1', '1.5', '', '10000', 'x']) expect((await dnc(`?page=${page}`)).status, page).toBe(400);
+    h.lib.addCallToDnc.mockResolvedValue('listed_contact');
     for (const [body, permission, lib, value] of [[{ call_id: LINE }, 'voice.use', 'addCallToDnc', LINE], [{ phone: ' +91 98000 00001 ' }, 'voice.settings', 'addPhoneToDnc', '+91 98000 00001']] as const) {
       h.steps = [];
       const response = await listNumber(body);
-      expect([response.status, await response.json(), response.headers.get('cache-control')]).toEqual([200, { do_not_call: 'listed' }, 'private, no-store']);
+      expect([response.status, await response.json(), response.headers.get('cache-control')]).toEqual([200, { do_not_call: 'call_id' in body ? 'listed_contact' : 'listed' }, 'private, no-store']);
       expect(h.steps).toEqual(['role:agent', 'mutation', `voice:line-dnc:${USER}`, permission]);
       expect(h.lib[lib].mock.calls).toEqual([[{ accountId: ACCOUNT, userId: USER, role: 'admin' }, value]]);
       h.lib[lib].mockClear();

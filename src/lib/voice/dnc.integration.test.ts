@@ -7,7 +7,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { answered, claimedCall, finish, grantCall, postVoice, privateIn, q, resetVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
-import { dncNumber } from './dnc';
+import { dncNumber, typedDncNumber } from './dnc';
 import { sweepVoiceData } from './retention';
 
 const NUMBER = '919000012345', OTHER = '919811100022';
@@ -26,6 +26,12 @@ const waitsForRow = () => vi.waitFor(async () => {
 it('one form for one number, and none for what cannot be phoned back', () => {
   expect(['919000012345', '9109000012345', '00919000012345', '4930123456'].map(dncNumber)).toEqual([NUMBER, NUMBER, NUMBER, '4930123456']);
   expect([null, '', '12345', '139', '123456', '09000012345', '0', '1234567890123456', '+919000012345', 'x'].map(dncNumber).filter(Boolean)).toEqual([]);
+});
+
+it('a typed number has its country code; a digit too many or too few is refused unless the caller asks otherwise', () => {
+  expect(['+91 90000-12345', '0091 9000012345', '+91 (0) 90000 12345', '+65 9123 4567', '+49 30 123456'].map((typed) => typedDncNumber(typed))).toEqual([NUMBER, NUMBER, NUMBER, '6591234567', '4930123456']);
+  expect(['90000 12345', NUMBER, '09000012345', '+', '+12345', '+91 90000 1234', '+91 90000 123456', 'x'].map((typed) => typedDncNumber(typed)).filter(Boolean)).toEqual([]);
+  expect(['+91 90000 1234', '90000 12345'].map((typed) => typedDncNumber(typed, false))).toEqual(['91900001234', null]);
 });
 
 describe.skipIf(!fixtureDatabaseUrls())('a wish for no more calls, in a call (ca3-d1)', { timeout: 120_000 }, () => {
@@ -191,6 +197,16 @@ describe.skipIf(!fixtureDatabaseUrls())('a wish for no more calls, in a call (ca
     await q('UPDATE contacts SET phone = $2 WHERE id = $1', [person, `+${OTHER}`]);
     await post(broken.token, [], [wish('voice', { key: 'opt_out:2' })]);
     expect((await entries(a)).map((row) => row.phone_number)).toEqual([NUMBER, OTHER]);
+  });
+
+  it('the contact lost its number after session had said "number": one line in the log says so, once, and never for a hidden number', async () => {
+    const person = await contact(`+${NUMBER}`, a, 'known@example.invalid'), known = await call(), hidden = await call(a, null);
+    expect([(await session(known.token)).opt_out, (await session(hidden.token)).opt_out]).toEqual(['number', 'hidden']);
+    await q("UPDATE contacts SET phone = '' WHERE id = $1", [person]);
+    for (const { token } of [known, known, hidden]) expect((await post(token, [], [wish()])).status).toBe(200);
+    expect(await entries(a)).toEqual([]);
+    const noted = lines.filter((line) => line.includes('opt_out_no_number'));
+    expect(noted.map((line) => JSON.parse(line)[1])).toEqual([{ route: 'turns', code: 'opt_out_no_number', account: expect.any(String) }]);
   });
 
   it('a contact deleted or merged away during the call: the number is listed all the same, and a merge changes no entry', async () => {

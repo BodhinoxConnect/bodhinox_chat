@@ -23,7 +23,7 @@ import { numberMonthPrice } from '@/lib/voice/wallet/price';
 
 export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed'
   | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed' | 'too_many' | 'terms_changed'
-  | 'complaint_closed' | 'complaint_by_staff' | 'no_number' | 'list_busy' | 'from_complaint' | 'country_code_required' | 'invalid_number';
+  | 'complaint_closed' | 'complaint_by_staff' | 'no_number' | 'list_busy' | 'from_complaint' | 'invalid_phone';
 
 const CONFLICTS: readonly VoiceSettingsErrorCode[] = ['request_open', 'request_closed', 'terms_changed', 'complaint_closed', 'complaint_by_staff',
   'no_number', 'list_busy', 'from_complaint'];

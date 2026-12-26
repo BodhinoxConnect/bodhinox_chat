@@ -9,7 +9,7 @@ import { can } from '@/lib/auth/permissions';
 import { dataError } from '@/lib/data/errors';
 import { withTenant } from '@/lib/db/tenant';
 import { voiceCallVisibleSql } from './call-list';
-import { listNumberOfCall } from './dnc-list';
+import { listNumberOfCall, type ListedNumber } from './dnc-list';
 import { audit, VoiceSettingsError, type SettingsMember } from './settings';
 
 export const COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
@@ -35,8 +35,8 @@ export interface ComplaintView extends ComplaintInput {
 export interface ComplaintPage { items: ComplaintView[]; total: number; page: number; page_size: number }
 export interface RecordedComplaint {
   complaint: ComplaintView;
-  /** For an unwanted call that was named: its number is on the do-not-call list now (or was already), or there is none to put there. Else null. */
-  do_not_call: 'listed' | 'no_number' | null;
+  /** For an unwanted call that was named: what became of its number, now or before. Else null. */
+  do_not_call: ListedNumber | null;
 }
 
 type Row = Omit<ComplaintView, 'created_at' | 'closed_at'> & { created_at: Date; closed_at: Date | null };
@@ -67,7 +67,7 @@ export const recordComplaint = (ctx: SettingsMember, { kind, source, call_id }: 
     // Deleted since we looked.
     .catch((error: unknown) => { throw call_id !== null && dataError(error).code === '23503' ? new VoiceSettingsError('not_found') : error; });
   await audit(tx, ctx, 'voice.complaint.recorded', row.id, { kind, source, call_id });
-  const do_not_call = kind !== 'unwanted_call' || call_id === null ? null : await listNumberOfCall(tx, ctx, call_id) ? 'listed' : 'no_number';
+  const do_not_call = kind !== 'unwanted_call' || call_id === null ? null : await listNumberOfCall(tx, ctx, call_id);
   return { complaint: view(row), do_not_call };
 });
 

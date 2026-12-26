@@ -71,7 +71,8 @@ describe.skipIf(!fixtureDatabaseUrls())('complaints about AI calls on PostgreSQL
     const one = await complain(unknown), two = await complain(known, { source: 'operator' });
     expect(one).toEqual({ status: 201, body: { do_not_call: 'listed',
       complaint: { id: expect.any(String), kind: 'unwanted_call', source: 'caller', by_staff: false, call_id: unknown, created_at: expect.any(String), closed_at: null, result: null } } });
-    expect([two.status, two.body.do_not_call]).toEqual([201, 'listed']);
+    // The number the contact has now, which may not be the one that called.
+    expect([two.status, two.body.do_not_call]).toEqual([201, 'listed_contact']);
     const row = { kind: 'unwanted_call', by_staff: false, created_by: by, closed: false, result: null };
     expect(await stored()).toEqual([{ ...row, source: 'caller', call_id: unknown }, { ...row, source: 'operator', call_id: known }]);
     const entry = { source: 'staff', created_by: by, removed: false };
@@ -198,14 +199,15 @@ describe.skipIf(!fixtureDatabaseUrls())('complaints about AI calls on PostgreSQL
 
   it('gives pages of 25, the open ones first, then the newest, each once', async () => {
     await q(`INSERT INTO voice_complaints(account_id, kind, source, created_by, created_at, closed_at, result)
-      SELECT $1, 'other', 'other', $2, now() - make_interval(hours => n / 2), CASE WHEN n % 2 = 0 THEN now() END, CASE WHEN n % 2 = 0 THEN 'solved' END FROM generate_series(1, 56) n`, [a.accountId, a.users.admin.userId]);
+      SELECT $1, 'other', 'other', $2, now() - make_interval(hours => n / 4), CASE WHEN n % 2 = 0 THEN now() END, CASE WHEN n % 2 = 0 THEN 'solved' END FROM generate_series(1, 56) n`, [a.accountId, a.users.admin.userId]);
     const pages = [];
     for (const page of [0, 1, 2, 3]) pages.push((await ask(a.users.admin, 'GET', `?page=${page}`)).body);
     expect(pages.map((page) => [page.items.length, page.total, page.page, page.page_size])).toEqual([[25, 56, 0, 25], [25, 56, 1, 25], [6, 56, 2, 25], [0, 56, 3, 25]]);
     const all = pages.flatMap((page) => page.items) as { id: string; created_at: string; closed_at: string | null }[];
     expect(new Set(all.map((item) => item.id)).size).toBe(56);
     expect(all.map((item) => item.closed_at === null)).toEqual([...Array(28).fill(true), ...Array(28).fill(false)]);
-    for (const part of [all.slice(0, 28), all.slice(28)]) expect(part.map((item) => item.created_at)).toEqual(part.map((item) => item.created_at).sort().reverse());
+    // Rows of one moment have an order too, or a page could repeat one.
+    for (const part of [all.slice(0, 28), all.slice(28)]) expect(part).toEqual([...part].sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id)));
     expect((await ask(b.users.admin, 'GET')).body).toEqual({ items: [], total: 0, page: 0, page_size: 25 });
   });
 

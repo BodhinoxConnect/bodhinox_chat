@@ -9,13 +9,18 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { displayPhone } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
-import { impossibleNumber, parseImportPhone } from '@/lib/whatsapp/phone-utils';
 import { voiceCallVisibleSql } from './call-list';
-import { dncNumber, numberOfCall } from './dnc';
+import { numberOfCall, typedDncNumber } from './dnc';
 import { hasSqlState } from './inbound';
 import { audit, VoiceSettingsError, type SettingsMember } from './settings';
 
 export const DNC_PAGE_SIZE = 25;
+
+/**
+ * What to say after adding the number of a call. `listed_contact`: it is the number the contact has now, as the call page shows it; a known caller's
+ * own number is not kept with the call, so it is another one when the contact was changed since. `no_number`: there is none to put there.
+ */
+export type ListedNumber = 'listed' | 'listed_contact' | 'no_number';
 
 export interface DncEntryView {
   id: string;
@@ -57,41 +62,41 @@ async function addEntry(tx: TenantTransaction, ctx: SettingsMember, number: stri
 }
 
 /**
- * Puts the caller's number of a call on the list. The caller has checked that the member may see the call. False: a hidden number, one that the
- * list cannot hold, or a browser test. True also when it is on the list already.
+ * Puts the caller's number of a call on the list. The caller has checked that the member may see the call. `no_number`: a hidden number, one that the
+ * list cannot hold, or a browser test. The other two also when it is on the list already. A contact saved without the country code is listed as saved.
  */
-export async function listNumberOfCall(tx: TenantTransaction, ctx: SettingsMember, callId: string): Promise<boolean> {
-  const number = await numberOfCall(tx, { id: callId, account_id: ctx.accountId });
-  if (number !== null) await addEntry(tx, ctx, number, callId);
-  return number !== null;
+export async function listNumberOfCall(tx: TenantTransaction, ctx: SettingsMember, callId: string): Promise<ListedNumber> {
+  const found = await numberOfCall(tx, { id: callId, account_id: ctx.accountId });
+  if (!found) return 'no_number';
+  await addEntry(tx, ctx, found.number, callId);
+  return found.ofContact ? 'listed_contact' : 'listed';
 }
 
 /** `not_found`: the call is not one this member may see. `no_number`: see listNumberOfCall. `list_busy`: ask again. */
-export async function addCallToDnc(ctx: SettingsMember, callId: string): Promise<void> {
+export async function addCallToDnc(ctx: SettingsMember, callId: string): Promise<Exclude<ListedNumber, 'no_number'>> {
   const add = () => withTenant(ctx, async (tx) => {
     const [call] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls c WHERE c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid AND ${VISIBLE}`;
     if (!call) throw new VoiceSettingsError('not_found');
     // The insert takes the number first and the call second; a wish in this call takes them the other way round, and the app role cannot lock a
     // call. So this one gives way, before PostgreSQL looks for a deadlock (after 1 s) and could end the post of the call instead.
     await tx.$executeRaw`SET LOCAL lock_timeout = '500ms'`;
-    if (!await listNumberOfCall(tx, ctx, callId)) throw new VoiceSettingsError('no_number');
+    const listed = await listNumberOfCall(tx, ctx, callId);
+    if (listed === 'no_number') throw new VoiceSettingsError('no_number');
+    return listed;
   });
   const waited = (error: unknown) => hasSqlState(error, '55P03');
   try {
-    await add().catch((error: unknown) => { if (waited(error)) return add(); throw error; });
+    return await add().catch((error: unknown) => { if (waited(error)) return add(); throw error; });
   } catch (error) {
     // 23503: deleted since we looked.
     throw waited(error) ? new VoiceSettingsError('list_busy') : hasSqlState(error, '23503') ? new VoiceSettingsError('not_found') : error;
   }
 }
 
-/**
- * A typed number, with + or 00 and its country code: 98765 43210 alone would be stored as somebody else's number. `country_code_required`,
- * `invalid_number`.
- */
+/** `invalid_phone`: not a number typed with its country code (typedDncNumber). */
 export async function addPhoneToDnc(ctx: SettingsMember, phone: string): Promise<void> {
-  const number = dncNumber(parseImportPhone(phone));
-  if (number === null || impossibleNumber(number)) throw new VoiceSettingsError(/^['\s().-]*(\+|00)/.test(phone) ? 'invalid_number' : 'country_code_required');
+  const number = typedDncNumber(phone);
+  if (number === null) throw new VoiceSettingsError('invalid_phone');
   await withTenant(ctx, (tx) => addEntry(tx, ctx, number, null));
 }
 

@@ -114,13 +114,16 @@ export async function storeTurns(ref: TokenRef, body: TurnsBody): Promise<{ stor
     const event = reported ? events.optOut : null;
     const words = voiceLinesEnabled() && body.turns.some((turn) => turn.speaker === 'caller' && turns.fresh.has(turn.seq) && callerOptsOut(turn.content));
     const listed = event || words ? await listCaller(tx, call, event?.code ?? 'voice', !words && !event?.stored) : false;
+    // The caller hears that the number is on the list, but the contact lost it since `session` said so (offerOptOut leaves no note for a hidden one).
+    const unlisted = event !== null && listed === null && await optOutOffered(tx, call);
     await renewSlot(tx, ref.tokenId);
     const stored = turns.stored + events.stored;
-    return { stored, duplicates: body.turns.length + body.events.length - stored, conflicts: turns.conflicts, dropped: events.dropped, listed };
+    return { stored, duplicates: body.turns.length + body.events.length - stored, conflicts: turns.conflicts, dropped: events.dropped, listed, unlisted };
   });
   if (result.conflicts) logVoice({ route: 'turns', code: 'turn_conflict', accountId: ref.accountId });
   if (result.dropped) logVoice({ route: 'turns', code: 'event_limit', accountId: ref.accountId });
   if (result.listed) logVoice({ route: 'turns', code: 'opt_out_listed' });
+  if (result.unlisted) logVoice({ route: 'turns', code: 'opt_out_no_number', accountId: ref.accountId });
   return { stored: result.stored, duplicates: result.duplicates };
 }
 

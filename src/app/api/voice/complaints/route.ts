@@ -1,7 +1,8 @@
 // ca3-d1 complaints about AI calls. 404 unless VOICE_AGENT_ENABLED and VOICE_LINES_ENABLED are on. Admin with voice.settings.
 // GET ?page= -> { items, total, page, page_size } (ComplaintPage), the open ones first, then the newest. 400 'invalid' for a bad page.
-// POST { kind, source, call_id?: a call or null } -> 201 { complaint, do_not_call: 'listed' | 'no_number' | null }. Codes only, no words. An
-// 'unwanted_call' with a call also puts that caller's number on the do-not-call list; 'no_number' for a hidden number or a browser test.
+// POST { kind, source, call_id?: a call or null } -> 201 { complaint, do_not_call: 'listed' | 'listed_contact' | 'no_number' | null }. Codes only, no words. An
+// 'unwanted_call' with a call also puts that caller's number on the do-not-call list; 'listed_contact': the number their contact has now;
+// 'no_number': a hidden number or a browser test.
 // 404 for a call the member may not see; 400 'invalid'. Audited: voice.complaint.recorded, voice.dnc.added.
 import { z } from 'zod';
 

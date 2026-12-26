@@ -120,6 +120,27 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     expect((await detail(extra, 'DELETE')).status).toBe(200);
   });
 
+  it('puts no number on the do-not-call list from a call the role may not see, by itself or with a complaint (ca3-d1)', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const listed = (call_id: string) => call(() => import('@/app/api/voice/dnc/route'), '/api/voice/dnc', {}, 'POST', { call_id });
+    const complain = (call_id: string) => call(() => import('@/app/api/voice/complaints/route'), '/api/voice/complaints', {}, 'POST', { kind: 'unwanted_call', source: 'caller', call_id });
+    const stored = async () => (await q<{ n: number }>(`SELECT (SELECT count(*) FROM voice_dnc_entries WHERE account_id=$1)::int
+      + (SELECT count(*) FROM voice_complaints WHERE account_id=$1)::int AS n`, [a.accountId]))[0].n;
+    try {
+      await give('admin', { calls: 'admin', chats: 'none', contacts: 'none' });
+      for (const id of [chatCall, unknownCall]) for (const ask of [listed, complain]) expect(await ask(id)).toMatchObject({ status: 404 });
+      await give('admin', { calls: 'admin', chats: 'agent', contacts: 'none' });
+      for (const ask of [listed, complain]) expect(await ask(unknownCall)).toMatchObject({ status: 404 });
+      expect(await stored()).toBe(0);
+      // The same requests from a role that sees every chat.
+      await give('admin', { calls: 'admin', chats: 'admin', contacts: 'admin' });
+      expect([(await listed(unknownCall)).status, (await complain(unknownCall)).status, await stored()]).toEqual([200, 201, 2]);
+    } finally {
+      vi.stubEnv('VOICE_LINES_ENABLED', '');
+      for (const table of ['voice_dnc_entries', 'voice_complaints']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [a.accountId]);
+    }
+  });
+
   it('gives the chat, the timeline and the numbers the same calls, by the level of calls and of chats (ca2-e)', async () => {
     const [{ id: phoneCall }] = await q<{ id: string }>(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
       VALUES($1,'pstn','inbound','completed',$2,$3,300,now(),now(),now()) RETURNING id::text`, [a.accountId, a.contactId, `app_${randomUUID()}`]);

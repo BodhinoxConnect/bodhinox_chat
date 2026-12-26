@@ -1,10 +1,10 @@
 // ca3-d1 the numbers this workspace must not phone. 404 unless VOICE_AGENT_ENABLED and VOICE_LINES_ENABLED are on.
 // GET ?page= -> { items, total, page, page_size } (DncPage), the newest first. Admin with voice.settings; numbers through the phone mask. 400
 // 'invalid' for a bad page.
-// POST -> { do_not_call: 'listed' }, the same when the number is on the list already, seen or not. One of:
-//   { call_id }: agent with voice.use, the caller's number of a call they may see, never one from the browser. 404; 409 'no_number' for a hidden
-//     number or a browser test, 'list_busy': ask again.
-//   { phone }: admin with voice.settings. 400 'country_code_required' without + or 00, 'invalid_number'.
+// POST -> { do_not_call: 'listed' | 'listed_contact' }, the same when the number is on the list already, seen or not. One of:
+//   { call_id }: agent with voice.use, the caller's number of a call they may see, never one from the browser. 'listed_contact': the number
+//     their contact has now. 404; 409 'no_number' for a hidden number or a browser test, 'list_busy': ask again.
+//   { phone }: admin with voice.settings. 400 'invalid_phone': not a number with + or 00 and its country code.
 // 400 'invalid' for any other body. Audited without the number: voice.dnc.added.
 import { z } from 'zod';
 
@@ -32,7 +32,7 @@ export const POST = (request: Request) => voiceRoute(request,
     if (!parsed.success) return json({ error: 'invalid', code: 'invalid' }, 400);
     // The role too: voice.settings is never an agent's.
     await requirePermission(member, 'call_id' in parsed.data ? 'voice.use' : 'voice.settings');
-    if ('call_id' in parsed.data) await addCallToDnc(member, parsed.data.call_id);
-    else await addPhoneToDnc(member, parsed.data.phone);
+    if ('call_id' in parsed.data) return json({ do_not_call: await addCallToDnc(member, parsed.data.call_id) });
+    await addPhoneToDnc(member, parsed.data.phone);
     return json({ do_not_call: 'listed' });
   });

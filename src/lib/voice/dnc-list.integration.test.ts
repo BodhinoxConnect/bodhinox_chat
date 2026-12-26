@@ -20,7 +20,7 @@ import { voiceCallDetail } from './review';
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
 const CALLER = '919800000001', CONTACT = '919800000002', OTHER = '919800000003';
-const LISTED = { status: 200, body: { do_not_call: 'listed' } };
+const LISTED = { status: 200, body: { do_not_call: 'listed' } }, OF_CONTACT = { status: 200, body: { do_not_call: 'listed_contact' } };
 const refused = (status: number, code: string) => ({ status, body: { error: code, code } });
 const NOT_FOUND = refused(404, 'not_found');
 type Entry = { phone_number: string; source: string; call_id: string | null; created_by: string | null; removed: boolean; hidden: boolean };
@@ -113,7 +113,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
 
   it('an agent adds the number of a call they may see, and learns nothing else: no list, no number, no entry id', async () => {
     const id = await newCall({ contact: true }), agent = a.users.agent;
-    expect(await add({ call_id: id.toUpperCase() }, agent)).toEqual(LISTED);
+    expect(await add({ call_id: id.toUpperCase() }, agent)).toEqual(OF_CONTACT);
     expect(await entries()).toEqual([staff(CONTACT, { call_id: id, created_by: agent.userId })]);
     // The agent may not read the entry, so the row names the call.
     expect(await audits()).toEqual([{ user_id: agent.userId, action: 'voice.dnc.added', resource_id: null, metadata: { source: 'staff', call_id: id } }]);
@@ -140,6 +140,20 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
     expect((await voiceCallDetail(member(a.users.admin, 'admin'), id)).do_not_call).toBeNull();
   });
 
+  it('a known caller: the number the contact has now goes on the list, and the answer says it is that one', async () => {
+    const person = await newContact(`+${CALLER}`), id = await newCall({ contact: person });
+    await q('UPDATE contacts SET phone = $2 WHERE id = $1', [person, `+${OTHER}`]);
+    expect(await add({ call_id: id })).toEqual(OF_CONTACT);
+    expect((await entries()).map((row) => row.phone_number)).toEqual([OTHER]);
+  });
+
+  it('no country is guessed: a contact saved without the country code is listed as saved, and a number abroad with ten digits is whole', async () => {
+    expect(await add({ call_id: await newCall({ contact: await newContact('9800000004') }) })).toEqual(OF_CONTACT);
+    expect(await add({ call_id: await newCall({ phone: '6591234567' }) })).toEqual(LISTED);
+    expect(await add({ phone: '+65 9123 4568' })).toEqual(LISTED);
+    expect((await entries()).map((row) => row.phone_number)).toEqual(['9800000004', '6591234567', '6591234568']);
+  });
+
   it('an admin types a number in, with its country code, and every spelling is one number', async () => {
     for (const phone of [`+${CALLER}`, ' +91 98000-00001 ', '0091 9800000001', '+91 (0) 98000 00001']) expect(await add({ phone }), phone).toEqual(LISTED);
     expect(await add({ phone: '+1 (202) 555-0123' })).toEqual(LISTED);
@@ -149,14 +163,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
     expect(JSON.stringify(trail)).not.toMatch(/98000|202555/);
   });
 
-  it.each([
-    ['98000 00001', 'country_code_required'], ['09800000001', 'country_code_required'], [CALLER, 'country_code_required'], ['call me', 'country_code_required'],
-    ['+91 98000', 'invalid_number'], ['+91 98000 0000', 'invalid_number'], ['+91 98000 000011', 'invalid_number'], ['+', 'invalid_number'], ['+0 98000 00001', 'invalid_number'],
-    ['+91 98000 0000x', 'invalid_number'], ['+1234567890123456', 'invalid_number'], ['+1 123 555 0123', 'invalid_number'], ['000', 'invalid_number'],
-  ])('refuses "%s": %s', async (phone, code) => {
-    expect(await add({ phone })).toEqual(refused(400, code));
-    expect([await entries(), await audits()]).toEqual([[], []]);
-  });
+  it.each(['98000 00001', '09800000001', CALLER, 'call me', '+91 98000', '+91 98000 0000', '+91 98000 000011', '+', '+0 98000 00001', '+91 98000 0000x', '+1234567890123456', '+1 123 555 0123', '000', "'+919800000001"])(
+    'refuses "%s" as typed: no country code, or not a phone number', async (phone) => {
+      expect(await add({ phone })).toEqual(refused(400, 'invalid_phone'));
+      expect([await entries(), await audits()]).toEqual([[], []]);
+    });
 
   it('takes a call or a number and nothing else, never a number beside a call', async () => {
     const id = await newCall({ phone: CALLER });
@@ -170,12 +181,12 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
     const hidden = await newEntry(CALLER, { hidden: true }), complaint = await newEntry(OTHER, { source: 'complaint' }), first = await newEntry(CONTACT);
     const before = await entries(), calls = [await newCall({ phone: CALLER }), await newCall({ phone: OTHER }), await newCall({ contact: true })];
     for (const phone of [CALLER, OTHER, CONTACT]) expect(await add({ phone: `+${phone}` })).toEqual(LISTED);
-    for (const call_id of calls) expect(await add({ call_id })).toEqual(LISTED);
+    expect([await add({ call_id: calls[0] }), await add({ call_id: calls[1] }), await add({ call_id: calls[2] })]).toEqual([LISTED, LISTED, OF_CONTACT]);
     expect([await entries(), await audits()]).toEqual([before, []]);
     expect((await list()).items.map((item: { id: string }) => item.id).sort()).toEqual([complaint, first].sort());
     expect(await remove(hidden)).toEqual(NOT_FOUND);
     expect(await remove(first)).toEqual({ status: 200, body: { ok: true } });
-    expect(await add({ call_id: calls[2] })).toEqual(LISTED);
+    expect(await add({ call_id: calls[2] })).toEqual(OF_CONTACT);
     expect((await entries()).filter((row) => row.phone_number === CONTACT).map((row) => row.removed)).toEqual([true, false]);
   });
 
@@ -200,13 +211,14 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
 
   it('gives pages of 25, the newest first, each once', async () => {
     await q(`INSERT INTO voice_dnc_entries(account_id, phone_number, source, created_at)
-      SELECT $1, '91980000' || (1000 + n), 'staff', now() - make_interval(mins => n / 2) FROM generate_series(1, 55) n`, [a.accountId]);
+      SELECT $1, '91980000' || (1000 + n), 'staff', now() - make_interval(mins => n / 4) FROM generate_series(1, 55) n`, [a.accountId]);
     const pages = await Promise.all([0, 1, 2, 3].map(async (page) => (await ask(a.users.admin, 'GET', `?page=${page}`)).body));
     expect(pages.map((page) => [page.items.length, page.total, page.page])).toEqual([[25, 55, 0], [25, 55, 1], [5, 55, 2], [0, 55, 3]]);
     const all = pages.flatMap((page) => page.items) as { id: string; created_at: string }[];
     expect(new Set(all.map((item) => item.id)).size).toBe(55);
-    expect(all.map((item) => item.created_at)).toEqual(all.map((item) => item.created_at).sort().reverse());
-    expect(all[0]).toEqual({ id: expect.any(String), phone_number: '919800001001', source: 'staff', call_id: null, created_at: expect.any(String) });
+    // Rows of one moment have an order too, or a page could repeat one.
+    expect(all).toEqual([...all].sort((x, y) => y.created_at.localeCompare(x.created_at) || y.id.localeCompare(x.id)));
+    expect(all[0]).toEqual({ id: expect.any(String), phone_number: expect.stringMatching(/^91980000100[1-3]$/), source: 'staff', call_id: null, created_at: expect.any(String) });
   });
 
   it('two workspaces: the same number in both, and nothing of the other can be seen, added from or taken off', async () => {
