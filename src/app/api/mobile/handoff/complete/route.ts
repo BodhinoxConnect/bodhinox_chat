@@ -1,10 +1,13 @@
 // POST /api/mobile/handoff/complete — the hand-off page only (/m/handoff/<code>), in two steps:
 //   { step: 'start', purpose, code }          the button: spends the code, sets the hand-off cookies (15 minutes) -> { csrf }
-//   { step: 'finish', purpose, accessToken }  with the cookie and x-csrf-token: connects Meta ads -> { ok: true }
+//   { step: 'finish', purpose, ... }          with the cookie and x-csrf-token: connects -> { ok: true, pin? }
+//       meta_ads:         accessToken
+//       whatsapp_signup:  code, waba_id, phone_number_id, pin?; or config_id, pin after pinMismatch / pinLocked
+//       pin in the answer: the two-step PIN the server just set on the number, for the page to show once.
 // The proxy lets this exact path through without looking at a website sign-in, and nothing here reads one: the member and
-// the workspace always come from the stored hand-off. Answers carry fixed codes only.
+// the workspace always come from the stored hand-off.
 // 404 handoff_disabled; 410 / 401 handoff_ended (also a wrong CSRF value); 403 wrong Origin, not an admin, demo_workspace,
-// ip_not_allowed; 402 not_available; 400, 409, 429, 502, 503 as POST /api/meta-ads/connect.
+// ip_not_allowed; 402 not_available; the rest as POST /api/meta-ads/connect and POST /api/whatsapp/embedded-signup.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -23,15 +26,20 @@ import {
   actorOfCode, actorOfCookie, finishHandoff, handoffCookieName, handoffCsrf, setHandoffCookies, spendCode,
 } from '@/lib/mobile/handoff';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { embeddedSignupAnswer, embeddedSignupLimit, embeddedSignupRefusal } from '@/lib/whatsapp/embedded-signup-request';
 
 export const runtime = 'nodejs';
 /** Per address, before any look-up. A code has 256 bits, so this only bounds the work. */
 const IP_LIMIT = { limit: 60, windowMs: 15 * 60_000 };
 const HEADERS = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
-const purpose = z.literal('meta_ads');
-const Body = z.discriminatedUnion('step', [
-  z.object({ step: z.literal('start'), purpose, code: z.string().max(100) }).strict(),
-  z.object({ step: z.literal('finish'), purpose, accessToken: z.string().trim().min(1).max(4096) }).strict(),
+const finish = z.literal('finish'), whatsapp = z.literal('whatsapp_signup');
+/** Checked in full by embeddedSignupAnswer. */
+const field = z.string().max(2048);
+const Body = z.union([
+  z.object({ step: z.literal('start'), purpose: z.enum(['meta_ads', 'whatsapp_signup']), code: z.string().max(100) }).strict(),
+  z.object({ step: finish, purpose: z.literal('meta_ads'), accessToken: z.string().trim().min(1).max(4096) }).strict(),
+  z.object({ step: finish, purpose: whatsapp, code: field, waba_id: field, phone_number_id: field, pin: field.optional() }).strict(),
+  z.object({ step: finish, purpose: whatsapp, config_id: field, pin: field }).strict(),
 ]);
 
 const refuse = (error: string, status: number) => NextResponse.json({ error }, { status, headers: HEADERS });
@@ -57,10 +65,11 @@ export async function POST(request: Request) {
     }
     if (!(await ipAllowedForSession(handoff.accountId, requestIp(request)))) return refuse('ip_not_allowed', 403);
 
-    if (!metaAdsConfig()) return notEnabledResponse();
+    const ads = body.purpose === 'meta_ads';
+    if (ads && !metaAdsConfig()) return notEnabledResponse();
     const actor = actorOf(handoff);
     // Also before the code is spent, so nobody signs in at Facebook for nothing.
-    const refused = await metaAdsConnectRefusal(actor);
+    const refused = await (ads ? metaAdsConnectRefusal(actor) : embeddedSignupRefusal(actor));
     if (refused) return refused;
 
     if (body.step === 'start') {
@@ -70,11 +79,18 @@ export async function POST(request: Request) {
       setHandoffCookies(response, value);
       return response;
     }
-    const limited = await metaAdsConnectLimit(actor);
+    const limited = await (ads ? metaAdsConnectLimit(actor) : embeddedSignupLimit(actor));
     if (limited) return limited;
-    await startConnection(actor, body.accessToken);
-    await finishHandoff(handoff);
-    const response = NextResponse.json({ ok: true }, { headers: HEADERS });
+    let pin: string | null = null;
+    if (body.purpose === 'meta_ads') await startConnection(actor, body.accessToken);
+    else {
+      const answer = await embeddedSignupAnswer(actor, body);
+      if (!answer.ok) return answer;
+      ({ pin } = await answer.json() as { pin: string | null });
+    }
+    // Connected, and a PIN can be shown only now: failing to close the hand-off must not hide either.
+    await finishHandoff(handoff).catch((error: unknown) => console.error('[mobile-handoff] not closed', error instanceof Error ? error.name : 'unknown'));
+    const response = NextResponse.json({ ok: true, ...(pin ? { pin } : {}) }, { headers: HEADERS });
     setHandoffCookies(response, '');
     return response;
   } catch (error) {

@@ -33538,6 +33538,28 @@
       "rateLimited": "Demasiados intentos. Espera un rato e inténtalo de nuevo.",
       "unclear": "No llegó ninguna respuesta, así que tus anuncios quizá ya estén conectados. Vuelve a la aplicación y compruébalo antes de intentarlo de nuevo.",
       "generic": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "whatsapp": {
+      "title": "Conectar un número de WhatsApp",
+      "body": "Esto conecta tu número de WhatsApp con el espacio de trabajo {workspace}.",
+      "pinLabel": "PIN de dos pasos del número",
+      "pinHelp": "Solo si el número ya tiene uno: 6 dígitos. Si lo dejas vacío, configuramos un PIN nuevo y te lo mostramos una sola vez.",
+      "pinInvalid": "El PIN debe tener exactamente 6 dígitos.",
+      "pinRetry": "El número está guardado, así que no necesitas Facebook otra vez. Si no conoces el PIN, restablécelo en WhatsApp Manager.",
+      "finish": "Terminar la conexión",
+      "newPin": "Guarda este PIN de dos pasos de tu número",
+      "newPinHelp": "Lo acabamos de configurar y solo lo mostramos esta vez. Anótalo antes de cerrar esta página: lo necesitarás para trasladar el número más adelante.",
+      "errors": {
+        "notAvailable": "No se puede conectar un número de WhatsApp en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+        "numberLimit": "Este espacio de trabajo no puede tener más números de WhatsApp. Cierra esta página y vuelve a la aplicación.",
+        "notAdmin": "Solo un administrador de este espacio de trabajo puede conectar un número de WhatsApp.",
+        "noNumber": "Facebook no nos dio acceso a ningún número. Completa todos los pasos en la ventana de Facebook e inténtalo de nuevo.",
+        "bizApp": "Este número se usa en la app WhatsApp Business y no se puede conectar aquí. Usa un número que no esté en esa app.",
+        "linkedElsewhere": "Este número o su cuenta de WhatsApp Business ya está conectado en otro espacio de trabajo.",
+        "pinMismatch": "Este número ya tiene su propio PIN de dos pasos. Introduce ese PIN para terminar.",
+        "pinLocked": "Demasiados PIN incorrectos. Espera un rato y luego introduce el correcto.",
+        "unclear": "No llegó ninguna respuesta, así que el número quizá ya esté conectado. Vuelve a la aplicación y compruébalo antes de intentarlo de nuevo."
+      }
     }
   }
 }

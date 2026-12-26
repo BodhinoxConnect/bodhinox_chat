@@ -14,6 +14,7 @@ import type { AuthContext } from '@/lib/auth/session';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
+import { embeddedSignupConfigured } from '@/lib/whatsapp/embedded-signup-connect';
 import { HANDOFF_PAGE_PATH, mobileHandoffEnabled } from './config';
 
 export const HANDOFF_PURPOSES = ['meta_ads', 'whatsapp_signup', 'integration'] as const;
@@ -26,9 +27,11 @@ export const HANDOFF_COOKIE_SECONDS = 15 * 60;
 /** randomToken(): 256 bits, base64url. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 
-/** Whether this server can finish `purpose` at all. The other purposes have no page yet. */
+/** Whether this server can finish `purpose` at all: the settings the website's own connect needs. Integrations have no page yet. */
 export function handoffLive(purpose: HandoffPurpose): boolean {
-  return mobileHandoffEnabled() && purpose === 'meta_ads' && metaAdsConfig() !== null;
+  if (!mobileHandoffEnabled()) return false;
+  if (purpose === 'meta_ads') return metaAdsConfig() !== null;
+  return purpose === 'whatsapp_signup' && embeddedSignupConfigured();
 }
 
 export interface HandoffActor {

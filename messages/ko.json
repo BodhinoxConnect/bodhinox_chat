@@ -33538,6 +33538,28 @@
       "rateLimited": "시도 횟수가 너무 많습니다. 잠시 후 다시 시도하세요.",
       "unclear": "응답을 받지 못했습니다. 광고가 이미 연결되었을 수 있습니다. 다시 시도하기 전에 앱으로 돌아가서 확인하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요."
+    },
+    "whatsapp": {
+      "title": "WhatsApp 번호 연결",
+      "body": "WhatsApp 번호를 {workspace} 워크스페이스에 연결합니다.",
+      "pinLabel": "번호의 2단계 PIN",
+      "pinHelp": "번호에 이미 PIN이 있는 경우에만 6자리로 입력하세요. 비워 두면 새 PIN을 설정하고 한 번만 보여 드립니다.",
+      "pinInvalid": "PIN은 정확히 6자리 숫자여야 합니다.",
+      "pinRetry": "번호가 저장되었으므로 Facebook에 다시 로그인할 필요가 없습니다. PIN을 모르면 WhatsApp Manager에서 재설정하세요.",
+      "finish": "연결 완료하기",
+      "newPin": "번호의 2단계 PIN을 저장하세요",
+      "newPinHelp": "방금 설정한 PIN이며 지금 한 번만 표시됩니다. 이 페이지를 닫기 전에 적어 두세요. 나중에 번호를 옮길 때 필요합니다.",
+      "errors": {
+        "notAvailable": "이 워크스페이스에서는 WhatsApp 번호를 연결할 수 없습니다. 이 페이지를 닫고 앱으로 돌아가세요.",
+        "numberLimit": "이 워크스페이스에는 WhatsApp 번호를 더 추가할 수 없습니다. 이 페이지를 닫고 앱으로 돌아가세요.",
+        "notAdmin": "이 워크스페이스의 관리자만 WhatsApp 번호를 연결할 수 있습니다.",
+        "noNumber": "Facebook에서 번호에 대한 액세스 권한을 받지 못했습니다. Facebook 창에서 모든 단계를 마친 후 다시 시도하세요.",
+        "bizApp": "이 번호는 WhatsApp Business 앱에서 사용 중이므로 여기에서 연결할 수 없습니다. 그 앱에서 사용하지 않는 번호를 사용하세요.",
+        "linkedElsewhere": "이 번호 또는 해당 WhatsApp Business 계정이 이미 다른 워크스페이스에 연결되어 있습니다.",
+        "pinMismatch": "이 번호에는 이미 2단계 PIN이 있습니다. 완료하려면 그 PIN을 입력하세요.",
+        "pinLocked": "잘못된 PIN을 너무 많이 입력했습니다. 잠시 후 올바른 PIN을 입력하세요.",
+        "unclear": "응답을 받지 못했습니다. 번호가 이미 연결되었을 수 있습니다. 다시 시도하기 전에 앱으로 돌아가서 확인하세요."
+      }
     }
   }
 }

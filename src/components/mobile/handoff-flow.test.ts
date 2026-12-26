@@ -1,14 +1,16 @@
 // The hand-off page's button: several presses and windows, one finish, and what is said when an answer is refused or lost.
 import { describe, expect, it, vi } from 'vitest';
-import { handoffProblem, metaAdsFlow, type HandoffState } from './meta-ads-flow';
+import { handoffFlow, handoffProblem, type HandoffLogin, type HandoffState } from './handoff-flow';
 
 /** A page with Facebook windows the test answers by hand, in any order. */
 function setup({ csrf = 'held' as string | null, answer = async (): Promise<Response> => Response.json({ ok: true }) } = {}) {
   const windows: { signIn: (token: string | null) => void; fail: () => void }[] = [];
   const states: HandoffState[] = [];
   const post = vi.fn<(body: Record<string, string>, csrf: string | null) => Promise<Response>>(async (body) => (body.step === 'start' ? Response.json({ csrf: 'fresh' }) : answer()));
-  const press = metaAdsFlow({ code: 'the-code', csrf, post, show: (state) => { states.push(state); },
-    login: () => new Promise((resolve, reject) => { windows.push({ signIn: resolve, fail: () => reject(new Error('sdk')) }); }) });
+  const { press } = handoffFlow({ purpose: 'meta_ads', code: 'the-code', csrf, post, show: (state) => { states.push(state); },
+    login: () => new Promise((resolve, reject) => {
+      windows.push({ signIn: (token) => resolve(token ? { accessToken: token } : 'cancelled'), fail: () => reject(new Error('sdk')) });
+    }) });
   const finishes = () => post.mock.calls.filter(([body]) => body.step === 'finish');
   return { press, windows, post, finishes, last: () => states.at(-1) };
 }
@@ -102,6 +104,90 @@ describe('the button', () => {
     await s.press();
     expect(s.last()).toEqual({ step: 'ready', problem: 'generic' });
     expect(s.windows).toEqual([]);
+  });
+});
+
+describe('a WhatsApp number', () => {
+  const signup = { code: 'c1', waba_id: '555', phone_number_id: '777' };
+  const mismatch = () => Response.json({ error: 'text', code: 'pinMismatch', step: 'register', config_id: 'row' }, { status: 400 });
+  /** One press per given window result; the answers come in order. */
+  function page(answers: (() => Response)[], login: HandoffLogin = signup) {
+    const states: HandoffState[] = [], pins: string[] = [];
+    const post = vi.fn<(body: Record<string, string>, csrf: string | null) => Promise<Response>>(async () => answers.shift()!());
+    const flow = handoffFlow({ purpose: 'whatsapp_signup', code: 'the-code', csrf: 'held', post, login: async () => login,
+      show: (state) => { states.push(state); }, showPin: (pin) => { pins.push(pin); } });
+    return { ...flow, pins, sent: () => post.mock.calls.map(([body]) => body), last: () => states.at(-1) };
+  }
+  const finish = { step: 'finish', purpose: 'whatsapp_signup' };
+
+  it('finishes with the number and the typed PIN, and shows a PIN the server set', async () => {
+    const p = page([() => Response.json({ ok: true, pin: '012345' })]);
+    await p.press('');
+    expect(p.sent()).toEqual([{ ...finish, ...signup }]);
+    expect(p.pins).toEqual(['012345']);
+    expect(p.last()).toEqual({ step: 'done' });
+
+    const typed = page([() => Response.json({ ok: true })]);
+    await typed.press('246810');
+    expect(typed.sent()).toEqual([{ ...finish, ...signup, pin: '246810' }]);
+    expect(typed.pins).toEqual([]);
+  });
+
+  it('asks for the PIN after pinMismatch or pinLocked and retries the saved number, without a new sign-up', async () => {
+    const p = page([mismatch,
+      () => Response.json({ code: 'pinLocked', config_id: 'row' }, { status: 429 }),
+      () => Response.json({ error: 'slow down' }, { status: 429 }),
+      () => Response.json({ ok: true })]);
+    await p.press();
+    expect(p.last()).toEqual({ step: 'pin', problem: 'pinMismatch' });
+    await p.sendPin('111111');
+    expect(p.last()).toEqual({ step: 'pin', problem: 'pinLocked' });
+    // Any other refusal keeps the PIN box: the number is still saved.
+    await p.sendPin('222222');
+    expect(p.last()).toEqual({ step: 'pin', problem: 'rateLimited' });
+    await p.sendPin('333333');
+    expect(p.last()).toEqual({ step: 'done' });
+    expect(p.sent().slice(1)).toEqual(['111111', '222222', '333333'].map((pin) => ({ ...finish, config_id: 'row', pin })));
+  });
+
+  it('starts again when the saved number is gone, and sends no PIN without one', async () => {
+    const p = page([mismatch, () => Response.json({ code: 'notFound' }, { status: 404 })]);
+    await p.sendPin('111111');
+    expect(p.sent()).toEqual([]);
+    await p.press();
+    await p.sendPin('111111');
+    expect(p.last()).toEqual({ step: 'ready', problem: 'generic' });
+  });
+
+  it('shows a PIN that comes with a refusal, and says to check the app when an answer is lost', async () => {
+    const p = page([() => Response.json({ code: 'saveFailed', pin: '999999' }, { status: 500 }), () => { throw new TypeError('network'); }]);
+    await p.press();
+    expect(p.pins).toEqual(['999999']);
+    expect(p.last()).toEqual({ step: 'ready', problem: 'generic' });
+    await p.press();
+    expect(p.last()).toEqual({ step: 'ready', problem: 'unclear' });
+  });
+
+  it('sends nothing when the window gave no number', async () => {
+    for (const reason of ['noNumber', 'bizApp', 'cancelled'] as const) {
+      const p = page([], reason);
+      await p.press();
+      expect(p.last()).toEqual({ step: 'ready', problem: reason });
+      expect(p.sent()).toEqual([]);
+    }
+  });
+
+  it('maps its refusals', () => {
+    const problem = (status: number, body: Record<string, string>) => handoffProblem('finish', status, body, 'whatsapp_signup');
+    expect(problem(402, { error: 'not_available' })).toBe('numberLimit');
+    expect(problem(403, { error: 'text', code: 'demo_workspace' })).toBe('notAvailable');
+    expect(problem(503, { code: 'notConfigured' })).toBe('notAvailable');
+    expect(problem(409, { code: 'numberLinkedElsewhere' })).toBe('linkedElsewhere');
+    expect(problem(409, { code: 'wabaLinkedElsewhere' })).toBe('linkedElsewhere');
+    expect(problem(400, { code: 'wabaMismatch' })).toBe('noNumber');
+    expect(problem(502, { code: 'registerFailed' })).toBe('generic');
+    expect(problem(502, {})).toBe('unclear');
+    expect(problem(401, { error: 'handoff_ended' })).toBe('ended');
   });
 });
 

@@ -33538,6 +33538,28 @@
       "rateLimited": "Too many tries. Wait a while, then try again.",
       "unclear": "No answer arrived, so your ads may already be connected. Go back to the app and check before you try again.",
       "generic": "Something went wrong. Try again."
+    },
+    "whatsapp": {
+      "title": "Connect a WhatsApp number",
+      "body": "This connects your WhatsApp number to the workspace {workspace}.",
+      "pinLabel": "Two-step PIN of the number",
+      "pinHelp": "Only if the number already has one: 6 digits. If you leave this empty, we set a new PIN and show it to you once.",
+      "pinInvalid": "The PIN must be exactly 6 digits.",
+      "pinRetry": "The number is saved, so you do not need Facebook again. If you do not know the PIN, reset it in WhatsApp Manager.",
+      "finish": "Finish connecting",
+      "newPin": "Save this two-step PIN of your number",
+      "newPinHelp": "We just set it and show it only this once. Write it down before you close this page: you need it to move the number later.",
+      "errors": {
+        "notAvailable": "A WhatsApp number cannot be connected for this workspace. Close this page and go back to the app.",
+        "numberLimit": "This workspace cannot have more WhatsApp numbers. Close this page and go back to the app.",
+        "notAdmin": "Only an admin of this workspace can connect a WhatsApp number.",
+        "noNumber": "Facebook did not give us access to a number. Finish every step in the Facebook window and try again.",
+        "bizApp": "This number is used in the WhatsApp Business app and cannot be connected here. Use a number that is not in that app.",
+        "linkedElsewhere": "This number or its WhatsApp Business Account is already connected in another workspace.",
+        "pinMismatch": "This number already has its own two-step PIN. Enter that PIN to finish.",
+        "pinLocked": "Too many wrong PINs. Wait a while, then enter the right one.",
+        "unclear": "No answer arrived, so the number may already be connected. Go back to the app and check before you try again."
+      }
     }
   }
 }
