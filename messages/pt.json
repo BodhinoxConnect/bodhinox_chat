@@ -34240,7 +34240,128 @@
       "refusedAgentOff": "O agente está desativado ou não atende chamadas.",
       "save": "Salvar linha",
       "saved": "Linha salva",
-      "saveFailed": "Não foi possível salvar a linha. Tente novamente."
+      "saveFailed": "Não foi possível salvar a linha. Tente novamente.",
+      "stages": {
+        "requested": "Solicitado",
+        "needs_customer": "Precisamos de algo seu",
+        "checking": "Em verificação",
+        "connecting": "Sendo conectado",
+        "rejected": "Não aceito",
+        "live": "Ativo",
+        "paused": "Pausado",
+        "unpaid": "Não pago",
+        "giving_back": "Sendo devolvido",
+        "given_back": "Devolvido"
+      },
+      "about": {
+        "connecting": "Nossa equipe está conectando e testando este número. Ainda não o passe para quem vai ligar.",
+        "paused": "Este número foi pausado pela nossa equipe. A IA não o atende agora. Não o passe para novas pessoas até que esteja ativo."
+      },
+      "notAnswered": "A IA não consegue atender as chamadas para este número.",
+      "notEmergency": "Estes números não são linhas de emergência. Mantenha outro telefone para chamadas de emergência ao 112.",
+      "close": "Fechar",
+      "former": "Números que não estão mais em uso",
+      "fallback": {
+        "title": "Quando nenhum agente de IA pode atender",
+        "message": "Reproduzir uma mensagem",
+        "messageHint": "Quem liga ouve que ninguém pode atender a chamada agora. A chamada aparece na sua lista de chamadas como perdida.",
+        "forward": "Tocar em um telefone da equipe",
+        "forwardHint": "Quem liga ainda pode ouvir a mensagem: quando o telefone não atende, o saldo de chamadas acabou, um limite é atingido ou o preço mensal continua sem pagamento.",
+        "phone": "Telefone da equipe",
+        "untested": "Ainda não testado: quem liga ouve a mensagem. Nossa equipe testa um número novo primeiro.",
+        "tested": "Testado: nossa equipe conseguiu chegar a este telefone pelo seu número.",
+        "phoneHint": "10 dígitos, começando com 6 a 9.",
+        "stored": "Telefone da equipe salvo, não usado agora:",
+        "remove": "Remover este telefone",
+        "removing": "O telefone da equipe é removido quando você salvar a linha."
+      },
+      "rent": {
+        "next": "Próximo pagamento: {date}. {amount} por mês do seu saldo de chamadas (sem GST).",
+        "unpaid": "O preço mensal está sem pagamento desde {date}. Adicione dinheiro ao seu saldo de chamadas: {amount} por mês (sem GST). 7 dias depois dessa data, quem liga ouve a mensagem em vez da IA até que seja pago.",
+        "rules": "O preço mensal de um número é descontado do seu saldo de chamadas. Os limites de chamadas por dia e por mês não o contam. Se continuar sem pagamento, quem liga ouve a mensagem em vez da IA."
+      },
+      "errors": {
+        "invalid": "Verifique o nome. Ele precisa de uma letra ou um dígito, e nenhum caractere oculto.",
+        "invalid_forward_number": "Este número não pode ser usado. Digite outro telefone da equipe.",
+        "forward_number_required": "Digite um telefone da equipe ou escolha a mensagem.",
+        "too_many": "O telefone da equipe foi alterado vezes demais. Tente novamente em uma hora."
+      },
+      "problems": {
+        "forbidden": "Você não tem permissão para fazer isso. Recarregue a página e tente novamente.",
+        "not_found": "Isto não está mais aqui. Recarregue a página.",
+        "slow_down": "Tentativas demais. Espere um minuto e tente novamente.",
+        "failed": "Não deu certo. Verifique sua conexão e tente novamente."
+      },
+      "request": {
+        "title": "Obtenha um número de telefone",
+        "askAgain": "Pedir novamente",
+        "intro": "Conte-nos sobre a sua empresa. Depois, nossa equipe entra em contato para pedir o documento e conecta o número.",
+        "price": "Um número custa {amount} por mês do seu saldo de chamadas (sem GST). O primeiro mês é descontado quando o número é ativado, então adicione dinheiro antes disso.",
+        "label": "Nome para este número",
+        "legalName": "Nome da empresa como está no documento",
+        "document": "Documento que você pode apresentar",
+        "documents": {
+          "gst": "Certificado de GST",
+          "udyam": "Certificado Udyam",
+          "cin": "Registro da empresa (CIN)"
+        },
+        "area": "Área",
+        "areas": {
+          "any": "Qualquer área",
+          "022": "Mumbai (022)",
+          "080": "Bengaluru (080)"
+        },
+        "areaHint": "Não podemos prometer um número desta área.",
+        "ack": "Este número só recebe chamadas e depende da internet. Não é uma linha de emergência. Mantenha outro telefone para chamadas de emergência ao 112.",
+        "required": "Preencha este campo.",
+        "ackRequired": "Leia isto e marque a caixa para continuar.",
+        "send": "Enviar solicitação",
+        "sent": "Solicitação enviada",
+        "asked": "Pedido em {date}.",
+        "gaveName": "Nome da empresa que você informou:",
+        "cancel": "Retirar a solicitação",
+        "cancelTitle": "Retirar esta solicitação?",
+        "cancelBody": "Nossa equipe para de trabalhar nela. Você pode pedir novamente.",
+        "cancelled": "Solicitação retirada",
+        "progress": {
+          "submitted": "Recebemos sua solicitação. Nossa equipe entrará em contato para pedir o documento.",
+          "checking": "Nossa equipe está trabalhando na sua solicitação. Se precisarmos do seu documento ou de mais alguma coisa, entraremos em contato.",
+          "needs_customer": "Não podemos continuar sem a sua ajuda. Nossa equipe entrará em contato. Para mudar o nome ou a área, retire a solicitação e peça novamente.",
+          "approved": "Seu documento foi aceito. Nossa equipe está conectando seu número.",
+          "rejected": "Não pudemos aceitar esta solicitação."
+        },
+        "reasons": {
+          "document_missing": "Não temos o seu documento.",
+          "document_unreadable": "Não é possível ler o seu documento. É necessária uma cópia nítida e completa.",
+          "document_not_accepted": "Seu documento não foi aceito. É necessário um documento válido.",
+          "name_mismatch": "O nome da empresa que você informou não é o mesmo que está no documento. Os dois precisam ser iguais.",
+          "details_missing": "Faltam alguns dados da sua empresa.",
+          "area_not_available": "Não há número livre na área que você escolheu.",
+          "not_possible": "Não podemos conectar um número para esta empresa.",
+          "other": "Nossa equipe entrará em contato e explicará."
+        },
+        "errors": {
+          "request_open": "Já existe uma solicitação aberta para este espaço de trabalho.",
+          "too_many": "Solicitações demais em 24 horas. Tente novamente mais tarde.",
+          "plan_required": "Seu plano não inclui chamadas telefônicas com IA ou não comporta mais um número.",
+          "invalid": "Verifique os dois nomes. Cada um precisa de uma letra ou um dígito, e nenhum caractere oculto.",
+          "request_closed": "Esta solicitação já está encerrada. Não é mais possível retirá-la."
+        }
+      },
+      "release": {
+        "title": "Devolver este número",
+        "warning": "Você não poderá recuperar este número depois. Nada muda até que nossa equipe o encerre, e até lá você ainda pode mantê-lo.",
+        "rent": "O preço mensal é cobrado até lá, e o que já foi pago não é devolvido.",
+        "last4": "Últimos 4 dígitos deste número",
+        "confirm": "Devolver",
+        "asked": "O proprietário pediu em {date} para devolver este número. Nada muda até que nossa equipe o encerre. Depois disso, você não poderá recuperá-lo.",
+        "keep": "Manter este número",
+        "kept": "Você mantém este número",
+        "sent": "Vamos devolver este número",
+        "ownerOnly": "Somente o proprietário do espaço de trabalho pode devolver este número.",
+        "ownerOnlyKeep": "Somente o proprietário do espaço de trabalho pode manter este número.",
+        "last4_mismatch": "Estes não são os últimos 4 dígitos deste número."
+      }
     },
     "words": {
       "title": "Nomes para ouvir e dizer corretamente",
