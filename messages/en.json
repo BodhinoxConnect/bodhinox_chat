@@ -5613,6 +5613,7 @@
         "discountCodeNeedsName": "Name the code with letters, numbers and _, starting with a letter",
         "discountCodeNeedsShop": "Turn on your shop checkout in Commerce first, so customers can use the code",
         "discountCodeMayEnd": "This code works for {hours} hours, but the flow can wait longer before the step that uses it ({key}). Give the code more hours, or wait less.",
+        "discountCodeMayBeEmpty": "The code can be empty when step {key} runs, for example when the customer already used theirs. Before that step, add a condition that checks {name} is present.",
         "title": "Perform these actions",
         "add": "Action",
         "empty": "Add at least one action.",

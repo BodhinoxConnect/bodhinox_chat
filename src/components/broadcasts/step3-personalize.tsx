@@ -481,14 +481,15 @@ export function Step3Personalize({
               <div key={field}>
                 <label htmlFor={`one-time-${field}`} className="mb-1.5 block text-xs font-medium text-muted-foreground">{text}</label>
                 <Input id={`one-time-${field}`} type="number" inputMode="numeric" min={min} max={max} value={oneTimeCode[field] || ''}
-                  aria-invalid={oneTimeError || undefined}
+                  aria-invalid={!readOneTimeCode({ percent: 1, hours: 1, [field]: oneTimeCode[field] }) || undefined}
+                  aria-describedby={oneTimeError ? 'one-time-error' : undefined}
                   onChange={(e) => updateExtras({ oneTimeCode: { ...oneTimeCode, [field]: Number(e.target.value) || 0 } })}
                   className="border-border bg-muted text-foreground" />
               </div>
             ))}
           </div>
           <p className="text-xs text-muted-foreground">{t('personalize.oneTimeHint')}</p>
-          {oneTimeError && <p className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeLimits', ONE_TIME_CODE_LIMITS)}</p>}
+          {oneTimeError && <p id="one-time-error" className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeLimits', ONE_TIME_CODE_LIMITS)}</p>}
           {oneTimeDuplicates && <p role="alert" className="text-xs text-amber-700 dark:text-amber-400">{t('personalize.oneTimeDuplicates')}</p>}
         </div>
       )}

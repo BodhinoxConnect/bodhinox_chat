@@ -5613,6 +5613,7 @@
         "discountCodeNeedsName": "Da al código un nombre con letras, números y _, que empiece por una letra",
         "discountCodeNeedsShop": "Activa primero el pago de tu tienda en Comercio para que los clientes puedan usar el código",
         "discountCodeMayEnd": "Este código funciona durante {hours} horas, pero el flujo puede esperar más antes del paso que lo usa ({key}). Da más horas al código o acorta la espera.",
+        "discountCodeMayBeEmpty": "El código puede estar vacío cuando se ejecuta el paso {key}, por ejemplo si el cliente ya usó el suyo. Antes de ese paso, añade una condición que compruebe que {name} está presente.",
         "title": "Realizar estas acciones",
         "add": "Acción",
         "empty": "Añade al menos una acción.",

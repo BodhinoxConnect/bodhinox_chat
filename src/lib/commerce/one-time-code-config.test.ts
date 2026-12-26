@@ -8,7 +8,7 @@ import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled, readOneTimeCode, withOneTimeC
 
 afterEach(() => vi.unstubAllEnvs());
 const code = { type: 'create_discount_code', percent: 10, hours: 48, var_key: 'gift' };
-const nodes = (action: object, text = '{{vars.gift}}') => [
+const nodes = (action: object, text = '{{vars.gift|SALE}}') => [
   { node_key: 'start', node_type: 'start', config: { next_node_key: 'act' } },
   { node_key: 'act', node_type: 'actions', config: { actions: [action], next_node_key: 'say' } },
   { node_key: 'say', node_type: 'send_message', config: { text, next_node_key: 'end' } },
@@ -79,6 +79,38 @@ describe('one-time codes (backlog 341)', () => {
     expect(waits([ask({ timeout_minutes: 60, after_timeout: 'w0' })])).toEqual(['warning']);
     // Nothing after the wait shows the code.
     expect(waits([days(3)], { ...code, var_key: 'other' })).toEqual([]);
+  });
+
+  it('warns when a message can show the code empty and no condition checks it', () => {
+    const say = (text: string, next = 'end') => ({ type: 'send_message', text, next_node_key: next });
+    const warned = (steps: Record<string, Record<string, unknown>>, first: string, context: FlowValidationContext = { oneTimeCodes: true }) => {
+      const list = [...nodes(code).filter((n) => n.node_key !== 'say').map((n) => (n.node_key === 'act' ? { ...n, config: { ...n.config, next_node_key: first } } : n)),
+        ...Object.entries(steps).map(([node_key, { type, ...config }]) => ({ node_key, node_type: type, config }))] as Parameters<typeof validateFlowForActivation>[1];
+      return validateFlowForActivation({ name: 'F', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start' } as Parameters<typeof validateFlowForActivation>[0], list, context)
+        .filter((i) => i.message.includes('can be empty')).map((i) => [i.severity, i.node_key, i.message.includes('gift is present')]);
+    };
+    const warning = [['warning', 'act', true]];
+    const rule = (operator: string, subject_key = 'gift') => ({ subject: 'var', subject_key, operator });
+    const check = (rules: object[], yes: string, no: string, match = 'all') => ({ type: 'condition', match, rules, true_next: yes, false_next: no });
+    const yours = { yours: say('Your code: {{vars.gift}}'), sorry: say('Come back soon') };
+    expect(warned(yours, 'yours')).toEqual(warning);
+    expect(warned({ ...yours, wait: { type: 'smart_delay', mode: 'duration', amount: 1, unit: 'hours', next_node_key: 'yours' } }, 'wait')).toEqual(warning);
+    expect(warned({ tpl: { type: 'send_template', template_name: 'x', body_params: ['{{vars.gift}}'], next_node_key: 'end' } }, 'tpl')).toEqual(warning);
+    // Guarded: present on the way to it, absent on the other side, and the single rule of an older flow.
+    expect(warned({ ...yours, c: check([rule('present')], 'yours', 'sorry') }, 'c')).toEqual([]);
+    expect(warned({ ...yours, c: check([rule('absent')], 'sorry', 'yours') }, 'c')).toEqual([]);
+    expect(warned({ ...yours, c: { type: 'condition', ...rule('present'), true_next: 'yours', false_next: 'sorry' } }, 'c')).toEqual([]);
+    // Not a guard: the wrong side, another variable, one of several "any" rules, or a second way around the condition.
+    expect(warned({ ...yours, c: check([rule('present')], 'sorry', 'yours') }, 'c')).toEqual(warning);
+    expect(warned({ ...yours, c: check([rule('present', 'size')], 'yours', 'sorry') }, 'c')).toEqual(warning);
+    expect(warned({ ...yours, c: check([rule('present'), rule('present', 'size')], 'yours', 'sorry', 'any') }, 'c')).toEqual(warning);
+    expect(warned({ ...yours, c: check([rule('present')], 'yours', 'sorry'), sorry: say('Hm', 'yours') }, 'c')).toEqual(warning);
+    // Not shown, shown with its own text for an empty value, or replaced by a fixed text first.
+    expect(warned({ hi: say('Hi {{vars.gifts}}') }, 'hi')).toEqual([]);
+    expect(warned({ hi: say('Use {{vars.gift|SALE}}') }, 'hi')).toEqual([]);
+    expect(warned({ ...yours, set: { type: 'set_attribute', target: 'var', key: 'gift', value: 'SALE', next_node_key: 'yours' } }, 'set')).toEqual([]);
+    // The switch is off: only the error about the action, as before.
+    expect(warned(yours, 'yours', {})).toEqual([]);
   });
 
   it('shows the action in the picker only when it may be used', () => {
