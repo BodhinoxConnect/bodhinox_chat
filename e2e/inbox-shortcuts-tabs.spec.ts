@@ -48,20 +48,23 @@ const tab = (page: Page, id: string) => page.locator(`[data-chat-tab="${id}"]`);
 const preview = (page: Page) => page.locator('[data-chat-preview]');
 const header = (page: Page, name: string) => page.locator('[data-thread-channel]').getByRole('button', { name, exact: true });
 const { resolve, reopen } = en.Inbox.messageThread;
+/** The two ways a chat is saved: the plain save, and closing on the server (A04, INBOX_CLOSE_TOOLS_ENABLED). */
+const SAVES = /\/api\/(crm\/conversations\?|conversations\/[^/]+\/resolve$)/;
 /** Keeps the saves of chats waiting until `release`; `count` says how many were asked. */
 const holdSaves = async (page: Page) => {
   let release = () => {};
   const held = new Promise<void>((done) => { release = done; });
   const saves: string[] = [];
-  await page.route('**/api/crm/conversations?**', async (route) => {
-    if (route.request().method() !== 'PATCH') return route.fallback();
-    saves.push(route.request().postData() ?? '');
+  await page.route(SAVES, async (route) => {
+    const closes = route.request().url().endsWith('/resolve');
+    if (!closes && route.request().method() !== 'PATCH') return route.fallback();
+    saves.push(closes ? '{"status":"closed"}' : route.request().postData() ?? '');
     // Done on the server at once; only the answer waits.
     const response = await route.fetch();
     await held;
     await route.fulfill({ response });
   });
-  return { saves, release, stop: () => page.unroute('**/api/crm/conversations?**') };
+  return { saves, release, stop: () => page.unroute(SAVES) };
 };
 /** The focus on nothing: where a key press goes after a click on empty space. */
 const letGo = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -473,7 +476,7 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await expect.poll(() => hold.saves.length).toBe(1);
     await row(page, next).click();
     await expect(page).toHaveURL(new RegExp(`c=${next}`));
-    const answered = page.waitForResponse((r) => r.request().method() === 'PATCH');
+    const answered = page.waitForResponse((r) => r.request().method() !== 'GET' && SAVES.test(r.url()));
     hold.release();
     await answered;
     await page.waitForTimeout(500);
