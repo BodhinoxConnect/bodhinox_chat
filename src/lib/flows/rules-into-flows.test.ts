@@ -33,6 +33,12 @@ describe('the AUTOMATION_RULES_INTO_FLOWS_ENABLED flag', () => {
       expect(flowTriggerGatedOff(type, { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' })).toBe(false);
     }
     for (const type of ['keyword', 'tag_added', 'order_received', 'contact_created']) expect(flowTriggerGatedOff(type, {})).toBe(false);
+    // Backlog 348: the payment triggers follow their own switch.
+    for (const type of ['payment_failed', 'refund_completed']) {
+      expect(flowTriggerGatedOff(type, { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' })).toBe(true);
+      expect(flowTriggerGatedOff(type, { PAYMENT_EVENT_TRIGGERS_ENABLED: 'true' })).toBe(false);
+    }
+    expect(flowTriggerGatedOff('payment_received', {})).toBe(false);
   });
 
   it('with the flag off: nothing is queued, handled, swept or started (no database touched)', async () => {

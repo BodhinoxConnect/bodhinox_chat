@@ -31,6 +31,8 @@ const KNOWN_EVENTS = new Set([
   // v3.1-f: nobody answered the COD question (why it was only tagged is the detail), the automatic cancel here or in WooCommerce,
   // and an answer that came after it.
   "cod_unconfirmed", "cod_auto_cancelled", "cod_auto_cancel_requested", "cod_late_answer", "store_cancel_saved", "store_cancel_failed",
+  // B02 329 c: an admin asked Shopify to cancel a duplicate order, and how it ended (a refusal's reason is the detail).
+  "shopify_cancel_requested", "shopify_cancel_refused", "shopify_cancel_done", "shopify_cancel_not_done", "shopify_cancel_unclear",
   // Checkout, payments and refunds.
   "priced", "reserved", "released", "expired",
   "tender_applied", "tender_returned", "payment_captured", "payment_recorded",
@@ -43,6 +45,7 @@ const KNOWN_EVENTS = new Set([
 const DETAIL_TEXTS: Record<string, string> = {
   store_answer_failed: "storeAnswerReasons", store_answer_saved: "storeAnswerReasons",
   store_cancel_failed: "storeAnswerReasons", store_cancel_saved: "storeAnswerReasons",
+  shopify_cancel_requested: "shopifyCancelReasons", shopify_cancel_refused: "shopifyCancelReasons",
   cod_unconfirmed: "codFollowupReasons", cod_late_answer: "lateAnswers",
 };
 

@@ -37,13 +37,16 @@ import { aiReplyEdges, aiReplyIssues, aiReplyMaxTurns, aiReplyWaits } from "./ai
 import { conversionEdges, conversionIssues } from "./conversion-node";
 import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-validation";
 import { parseDateInput } from "./input-formats";
+import { conditionRules } from "./conditions";
+import { maxWaitMs } from "./nodes/smart-delay";
+import { readOneTimeCode } from "@/lib/flows/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
-import { nodeAvailableOn, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
-import { dormantOrderSource, eventFilterProblems } from "@/lib/events/trigger-filters";
-import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, isCombinableTrigger, isEventRunTrigger, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
-import { buyButtonIssues, consentStepIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
+import { dormantOrderSource, eventFilterProblems, eventTriggerVars } from "@/lib/events/trigger-filters";
+import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionNodeConfig, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
+import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
@@ -67,7 +70,7 @@ export interface ValidationIssue {
   field?: string;
   message: string;
   /** A machine-readable reason for the Phase 12 publish checks. */
-  code?: "capabilityUnavailable" | "crossFlowLoop";
+  code?: "capabilityUnavailable" | "crossFlowLoop" | "shopifyMessageAlsoOn";
   /** With code 'capabilityUnavailable': the workspace capability the node needs. */
   capability?: string;
 }
@@ -135,10 +138,16 @@ export interface FlowValidationContext {
   dateCalendarReady?: boolean;
   /** v1.1-i: CONSENT_STATUS_V2_ENABLED, given by the server and the builder. Without it a WhatsApp "Record consent" action is an error. */
   consentV2?: boolean;
+  /** Backlog 341: ONE_TIME_CODES_ENABLED, given by the server and the builder. Without it a "Create discount code" action is an error. */
+  oneTimeCodes?: boolean;
   /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
+  /** Backlog 339: INSTAGRAM_ORDER_FLOWS_ENABLED, given by the server and the builder. Without it an order or payment trigger on Instagram is an error. */
+  instagramOrders?: boolean;
+  /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
+  shopifyMessages?: readonly string[];
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -225,7 +234,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, oneTimeCodes: context.oneTimeCodes }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
@@ -235,7 +244,9 @@ export function validateFlowForActivation(
   }
   issues.push(...emailConsentIssues(nodes, flow.channel_scope === "instagram"));
   issues.push(...consentStepIssues(nodes, outgoingEdges));
-  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes));
+  issues.push(...discountCodeWaitIssues(nodes, runTimeoutHours));
+  if (context.oneTimeCodes) issues.push(...discountCodeBlankIssues(nodes));
+  issues.push(...channelScopeIssues(flow.channel_scope, flow.trigger_type, nodes, { instagramOrders: context.instagramOrders }));
   if (flow.channel_scope === "webchat") issues.push(...webchatIssues(flow, nodes));
   issues.push(...igFlowIssues(flow, nodes, outgoingEdges));
   issues.push(...eventFlowIssues(flow, nodes));
@@ -256,7 +267,10 @@ export function validateFlowForActivation(
         ancestors.add(key);
         backwards.push(...(predecessors.get(key) ?? []));
       }
-      const available = new Set<string>();
+      // A step's own code is made before its later actions run.
+      const available = new Set<string>(discountCodeVars(node.config));
+      // The event that started the run brings its own ({{vars.event_order_number}}).
+      if (isEventTriggerType(flow.trigger_type)) for (const name of eventTriggerVars(flow.trigger_type)) available.add(name);
       const visited = new Set<string>();
       const pending = [flow.entry_node_id];
       while (pending.length) {
@@ -322,12 +336,19 @@ export function validateFlowForActivation(
   // Provider-gated steps (Phase 12): unpublishable until the workspace has the provider.
   if (context.caps) {
     for (const n of nodes) {
+      issues.push(...discountCodeIssues(n, context.caps.couponCheckout ?? context.caps.commerce));
       const capability = nodeCapabilityBlock(n.node_type, context.caps);
       if (capability) {
         issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", code: "capabilityUnavailable", capability,
           message: t("capabilityUnavailable", { key: n.node_key, capability }) });
       }
     }
+  }
+
+  // The Shopify message in Settings and this flow both send for the same order (they do not know of each other): warn, never block.
+  const messageEvent = flow.trigger_type === "order_shipped" ? "order_fulfilled" : flow.trigger_type;
+  if (messageEvent.startsWith("order_") && flow.trigger_config?.source === "shopify" && context.shopifyMessages?.includes(messageEvent)) {
+    issues.push({ severity: "warning", scope: "trigger", field: "trigger_config.source", code: "shopifyMessageAlsoOn", message: t("shopifyMessageAlsoOn") });
   }
 
   // A Connect Flow chain through other live flows back to this one, with no customer input on the way.
@@ -548,11 +569,12 @@ export function channelScopeIssues(
   scope: FlowChannelScope | null | undefined,
   triggerType: FlowInput["trigger_type"],
   nodes: NodeInput[],
+  opts: FlowTriggerOptions = {},
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   for (const channel of scopeChannels(scope)) {
     const instagram = channel === "instagram";
-    if (!triggerAvailableOn(triggerType, channel)) {
+    if (!triggerAvailableOn(triggerType, channel, opts)) {
       issues.push({ severity: "error", scope: "trigger", field: "trigger_type",
         message: instagram ? tChannel("triggerUnavailable") : tSection("triggerUnavailable", { channel: tNames(channel) }) });
     }
@@ -1652,6 +1674,10 @@ function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
 }
 
 function stepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
+  return [...ownStepVars(node, forms), ...discountCodeVars(node.config)];
+}
+
+function ownStepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const cfg = node.config;
   if (node.node_type === "set_attribute") return cfg.target === "var" && typeof cfg.key === "string" ? [cfg.key] : [];
   if (node.node_type === "api_request") {
@@ -1687,6 +1713,100 @@ function portIssues(node: NodeInput, knownKeys: Set<string>, field: string, need
     return [{ severity: "error", scope: "node", node_key: node.node_key, field, message: t(missing, { key: String(key) }) }];
   }
   return [];
+}
+
+/** The longest a step can hold a run before the next one, in ms: Infinity when a field or a date decides. */
+function longestHoldMs(node: NodeInput, runTimeoutHours: number): number {
+  if (node.node_type === "smart_delay") return maxWaitMs(node.config) ?? Infinity;
+  if (!waitsForReply(node)) return 0;
+  const { timeout_minutes: minutes, expire_after_hours: hours } = node.config as { timeout_minutes?: unknown; expire_after_hours?: unknown };
+  return (typeof minutes === "number" && minutes > 0 ? minutes / 60 : typeof hours === "number" && hours > 0 ? hours : runTimeoutHours) * 3_600_000;
+}
+
+/** The usable "Create discount code" actions of a step. */
+function discountCodeActions(node: NodeInput): { hours: number; var_key: string }[] {
+  return [node.config.actions, node.config.on_success_actions].flatMap((list) => (Array.isArray(list) ? list : []))
+    .filter((a) => a?.type === "create_discount_code" && readOneTimeCode(a) && typeof a.var_key === "string");
+}
+
+/**
+ * Backlog 341: a warning when the flow can wait longer than a discount code lives before a step that uses its variable.
+ * Not followed: a connected flow, a copy of the code in another variable, and a send held back by quiet hours.
+ */
+function discountCodeWaitIssues(nodes: NodeInput[], runTimeoutHours = resolveFallbackPolicy({}).on_timeout_hours): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const byKey = new Map(nodes.map((n) => [n.node_key, n]));
+  for (const maker of nodes) {
+    const codes = discountCodeActions(maker);
+    if (!codes.length) continue;
+    // The longest wait from the code to the moment each later step runs. Still growing after every step was passed once: a loop.
+    const wait = new Map<string, number>([[maker.node_key, 0]]);
+    for (let round = 0, grew = true; grew; round += 1) {
+      grew = false;
+      for (const [key, before] of [...wait]) {
+        const node = byKey.get(key);
+        if (!node) continue;
+        const after = before + (node === maker ? 0 : longestHoldMs(node, runTimeoutHours));
+        for (const next of outgoingEdges(node)) {
+          const target = byKey.get(next);
+          if (!target || target === maker) continue;
+          const total = after + (Number((target.config as NodeTiming).delay_seconds) || 0) * 1000;
+          if (total <= (wait.get(next) ?? -1)) continue;
+          wait.set(next, round > nodes.length ? Infinity : total);
+          grew = true;
+        }
+      }
+    }
+    for (const code of codes) {
+      const uses = new RegExp(`\\{\\{\\s*vars\\.${code.var_key.replace(/\W/g, "")}(?![a-zA-Z0-9_])`);
+      const late = nodes.find((n) => n !== maker && (wait.get(n.node_key) ?? 0) > code.hours * 3_600_000 && uses.test(JSON.stringify(n.config)));
+      if (late) issues.push({ severity: "warning", scope: "node", node_key: maker.node_key, field: maker.node_type === "actions" ? "actions" : "on_success_actions",
+        message: getT("Flows.nodes.actions")("discountCodeMayEnd", { hours: code.hours, key: late.node_key }) });
+    }
+  }
+  return issues;
+}
+
+/** Steps whose texts the customer never sees. */
+const INTERNAL_STEPS: ReadonlySet<string> = new Set<FlowNodeType>(["start", "condition", "set_tag", "set_attribute", "api_request", "connect_flow", "assign_agent", "actions",
+  "randomizer", "smart_delay", "google_sheets", "conversion_event", "handoff", "end"]);
+
+/** The next steps that can still run with this variable empty: a "present" or "absent" test of it, or a fixed text saved in it, rules that out. */
+function edgesWithBlank(node: NodeInput, varKey: string): string[] {
+  const cfg = node.config;
+  if (node.node_type === "set_attribute" && cfg.target === "var" && cfg.key === varKey
+    && typeof cfg.value === "string" && cfg.value.trim() && !cfg.value.includes("{{")) return [];
+  if (node.node_type !== "condition") return outgoingEdges(node);
+  const rules = conditionRules(cfg as unknown as ConditionNodeConfig), any = cfg.match === "any";
+  const tests = (operator: string) => (rule: ConditionRule) => rule?.subject === "var" && rule.subject_key === varKey && rule.operator === operator;
+  // An empty variable never leads to "yes" when each way there needs it present, and never to "no" when absent alone gives "yes".
+  const notYes = any ? rules.every(tests("present")) : rules.some(tests("present"));
+  const notNo = any ? rules.some(tests("absent")) : rules.every(tests("absent"));
+  return [notYes ? "" : cfg.true_next, notNo ? "" : cfg.false_next].filter((key): key is string => typeof key === "string" && key !== "");
+}
+
+/**
+ * Backlog 341: a warning when a message can show a discount code's variable empty: the code was already used, or the shop's
+ * checkout is off, and the flow goes on without one. A text with its own "If empty, use" value is fine. Not followed: a
+ * connected flow, and a copy of the code in another variable.
+ */
+function discountCodeBlankIssues(nodes: NodeInput[]): ValidationIssue[] {
+  const byKey = new Map(nodes.map((n) => [n.node_key, n]));
+  return nodes.flatMap((maker) => discountCodeActions(maker).flatMap(({ var_key }): ValidationIssue[] => {
+    const shown = new RegExp(`\\{\\{\\s*vars\\.${var_key.replace(/\W/g, "")}\\s*(?:\\|\\s*)?\\}\\}`);
+    const seen = new Set<string>([maker.node_key]);
+    const pending = outgoingEdges(maker);
+    for (let key = pending.shift(); key !== undefined; key = pending.shift()) {
+      const node = byKey.get(key);
+      if (!node || seen.has(key)) continue;
+      seen.add(key);
+      if (!INTERNAL_STEPS.has(node.node_type) && shown.test(JSON.stringify(node.config)))
+        return [{ severity: "warning", scope: "node", node_key: maker.node_key, field: maker.node_type === "actions" ? "actions" : "on_success_actions",
+          message: getT("Flows.nodes.actions")("discountCodeMayBeEmpty", { key, name: var_key }) }];
+      pending.push(...edgesWithBlank(node, var_key));
+    }
+    return [];
+  }));
 }
 
 /** The Failed path of a message step (v1.3-f). An unconnected port is fine: the run then fails as before. */

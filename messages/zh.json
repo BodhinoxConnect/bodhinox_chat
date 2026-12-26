@@ -2246,7 +2246,11 @@
         "not_received": "未收到",
         "read_not_replied": "已读但未回复",
         "delivered_not_read": "已送达但未读",
-        "clicked": "点击了其中的链接"
+        "clicked": "点击了其中的链接",
+        "paid": "收到后已付款",
+        "payment_pending": "收到后未完成付款",
+        "payment_failed": "收到后付款失败",
+        "did_not_buy": "收到了但未购买"
       },
       "olderCampaign": "（较早的营销活动）",
       "adIdsLabel": "广告 ID",
@@ -2634,6 +2638,8 @@
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
         "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "notCounted": "暂时无法统计人数，请稍后再试。",
+        "agentsOnly": "只有客服及以上角色可以查看此分群。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",
@@ -2785,6 +2791,8 @@
         "order_returned": "已收到退货",
         "payment_received": "已收到付款",
         "payment_received_amount": "已支付 {amount}",
+        "payment_failed": "付款失败",
+        "refund_completed": "退款已完成",
         "form_submitted": "填写了表单",
         "deal_stage_changed": "线索已移动",
         "deal_stage_changed_named": "线索已移至 {stage}",
@@ -2876,6 +2884,29 @@
       "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
       "topCategories": "热门类别",
       "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
+    }
+  },
+  "Broadcasts": {
+    "detail": {
+      "payments": {
+        "title": "此活动之后的付款",
+        "hint": "只有连接了店铺订单，才能看到在 Bodhinox 之外完成的付款。",
+        "note": "每个人最多属于一个分组。为 7 天之后下的订单付款、没有订单而付款，或在之后的其他活动后购买的人，不属于任何分组；货到付款订单尚未发货的人和没有收到消息的人也一样。因此各项数字之和可能小于总数。",
+        "groups": {
+          "paid": "已付款",
+          "payment_pending": "待付款",
+          "payment_failed": "付款失败",
+          "did_not_buy": "未购买"
+        },
+        "about": {
+          "paid": "在此活动后 7 天内下单并已付款。",
+          "payment_pending": "在此活动后 7 天内有在线订单或付款链接，但尚未付款或已过期。",
+          "payment_failed": "尝试为此活动带来的订单或付款链接付款，但付款失败。",
+          "did_not_buy": "收到了此活动，但没有付款，没有开始在线付款，也没有下货到付款订单。"
+        },
+        "showList": "{group}：{count}，显示列表",
+        "empty": "目前此分组中没有人。"
+      }
     }
   },
   "Settings": {
@@ -3181,7 +3212,16 @@
     },
     "unsavedChanges": "未保存的更改",
     "paneBack": "后退",
-    "paneForward": "前进"
+    "paneForward": "前进",
+    "shopify": {
+      "cancelTitle": "取消重复订单",
+      "cancelHelp": "管理员可以在订单页面取消 Shopify 中未付款的重复订单。Shopify 会请你允许此操作。没有它，其他功能照常工作。",
+      "cancelAllow": "允许",
+      "cancelAllowed": "已允许",
+      "outcomes": {
+        "cancel_not_allowed": "店铺已连接，但 Shopify 没有允许取消订单。"
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",
@@ -4114,12 +4154,17 @@
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
       "other": "消息",
-      "crm": "联系人已发送到您的 CRM"
+      "crm": "联系人已发送到您的 CRM",
+      "shopify_cancel": "在 Shopify 中取消订单"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
       "stuck_sending": "发送未完成"
-    }
+    },
+    "openOrder": "打开订单",
+    "wasCancelled": "已取消",
+    "notCancelled": "未取消",
+    "doneSaved": "已保存"
   },
   "SettingsSearch": {
     "label": "搜索设置",
@@ -4538,6 +4583,39 @@
           "barcode": "条形码"
         },
         "moreColumns": "另有：cost（仅团队可见）和 barcode。"
+      },
+      "sync": {
+        "title": "保持商品同步",
+        "help": "每小时读取变更，每晚读取一次全部内容，最多 5,000 个商品。新商品以草稿形式到达。",
+        "on": "已开启",
+        "paused": "已暂停",
+        "off": "已关闭",
+        "mode": "更新内容",
+        "modePrices": "价格和库存",
+        "modeEverything": "全部",
+        "pricesHelp": "名称、文字和照片保持您在此处填写的内容。",
+        "everythingHelp": "还会替换您在此处修改过的名称、文字和照片。",
+        "stock": "更新库存",
+        "stockHelp": "单向，从店铺到此处。此处的销售不会回传。",
+        "stockWarning": "您在此处的结账已开启。店铺不知道此处的销售，因此采用其库存可能会把同一件商品卖出两次。",
+        "keyHelp": "粘贴 WooCommerce 的只读 REST API 密钥（设置、高级、REST API）。",
+        "keyStored": "已保存一个密钥。仅在需要替换时填写。",
+        "keepKey": "加密保留此密钥，直到关闭同步或断开店铺连接。",
+        "turnOn": "开启",
+        "turnOff": "关闭",
+        "save": "保存",
+        "saved": "同步设置已保存。",
+        "reconnect": "重新连接 Shopify",
+        "lastRun": "上次读取 {when}：新增 {created}，更新 {updated}，问题 {problems}。",
+        "never": "首次读取将在几分钟内开始。",
+        "gone": "店铺中已不再出售：",
+        "options": "选项与店铺不同：",
+        "error_currency_mismatch": "该店铺使用的货币与您在此处的商店不同，因此无法使用其价格。两者需要使用相同的货币。",
+        "error_currency_unreadable": "店铺没有说明使用哪种货币，因此未做任何更改。对于 WooCommerce，请使用管理员或店铺经理的密钥。",
+        "error_too_many_changes": "自上次读取以来，店铺中有超过 50,000 个商品发生了变化。关闭再打开同步会从头读取店铺。",
+        "whatsapp": "要在 WhatsApp 中显示商品，请发布该商品并开启 Meta 目录同步。",
+        "alertTitle": "商品同步已暂停",
+        "alertBody": "{store} 的商品不再更新。请打开目录查看原因并重新开启同步。"
       },
       "form": {
         "photos": {
@@ -5293,6 +5371,50 @@
       "deleteTitle": "删除此文件？",
       "deleteBody": "它将从媒体库中移除。如果消息或其他功能仍在使用，文件会保留。",
       "deleteUsedBody": "您的商店正在使用此文件。它将从媒体库移除，在您替换之前商店仍会显示它。"
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "可能重复",
+        "text": "与订单 {ref} 的客户、商品和总额相同，且在其后 24 小时内下单。请先比较两个订单。",
+        "open": "打开订单 {ref}",
+        "textNames": "与订单 {ref} 的客户、总额和商品名称相同，且在其后 24 小时内下单。没有 SKU 的商品可能尺码或颜色不同。请先比较两个订单。"
+      },
+      "shopifyCancel": {
+        "button": "在 Shopify 中取消",
+        "title": "在 Shopify 中取消订单 {ref}？",
+        "body": "此操作无法撤销。Shopify 会把商品放回库存。如果你为已取消的订单发送 WhatsApp 消息，客户会收到。",
+        "email": "Shopify 同时给客户发送电子邮件",
+        "requested": "已请求 Shopify 取消此订单。Shopify 确认后，这里会更新。",
+        "unclear": "Shopify 没有给出明确答复。我们会检查订单是否已取消，并显示在历史记录中。",
+        "failed": "订单未取消：{reason}。"
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "已请求在 Shopify 中取消",
+          "shopify_cancel_refused": "未在 Shopify 中取消",
+          "shopify_cancel_done": "Shopify 已取消订单",
+          "shopify_cancel_not_done": "Shopify 没有取消订单",
+          "shopify_cancel_unclear": "不清楚 Shopify 是否已取消订单。请在 Shopify 中查看"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify 会给客户发送电子邮件",
+          "cancel_pending": "已经向 Shopify 提出请求",
+          "not_duplicate": "另一个订单已不再有效，所以此订单不再是重复订单",
+          "not_connected": "店铺未连接",
+          "no_permission": "Shopify 尚未允许。管理员可以在 Shopify 设置中允许",
+          "already_cancelled": "该订单已在 Shopify 中取消",
+          "already_shipped": "该订单已发货或正在准备",
+          "already_paid": "该订单已付款、部分付款或有冻结的款项",
+          "order_not_found": "Shopify 找不到该订单",
+          "store_refused": "Shopify 拒绝了请求。请在 Shopify 中打开订单查看原因",
+          "shopify_unreachable": "无法连接 Shopify。请重试",
+          "kept": "因为保留此订单，另一个订单已被取消",
+          "other_cancel_pending": "这些订单中的另一个取消操作尚未在 Shopify 中完成。请在完成后重试",
+          "edited": "其中一个订单在 Shopify 中被编辑过，两者可能不同",
+          "payment_pending": "其中一个订单可能仍有在线付款正在处理。此处只能取消货到付款或其他手动付款的订单",
+          "no_sku": "没有 SKU 的商品可能尺码或颜色不同"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -5300,7 +5422,9 @@
       "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
     },
     "reviews": {
-      "reply": "店铺回复"
+      "reply": "店铺回复",
+      "imported": "导入的评价",
+      "someImported": "包含店铺导入的评价。"
     },
     "wishlist": {
       "title": "已收藏的商品",

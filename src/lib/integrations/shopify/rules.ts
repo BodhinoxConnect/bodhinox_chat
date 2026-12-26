@@ -54,6 +54,16 @@ export async function listShopifyRules(tx: TenantTransaction, accountId: string)
   return rows.map((r) => ({ ...r, variable_map: isVariableMap(r.variable_map) ? r.variable_map : {} }));
 }
 
+/** The rule events a live flow with Shopify as its order source answers too (backlog 329 a): that customer gets both messages. */
+export async function listShopifyFlowEvents(tx: TenantTransaction, accountId: string): Promise<CommerceEventName[]> {
+  const rows = await tx.$queryRaw<{ event: CommerceEventName }[]>`
+    SELECT DISTINCT CASE v.trigger_type WHEN 'order_shipped' THEN 'order_fulfilled' ELSE v.trigger_type END AS event
+    FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id
+    WHERE f.account_id=${accountId}::uuid AND f.status='active' AND v.trigger_config->>'source'='shopify'
+      AND v.trigger_type IN ('order_created','order_paid','order_shipped')`;
+  return rows.map((r) => r.event);
+}
+
 /** Approved templates a rule can send, with how many body variables each has. */
 export async function listRuleTemplates(tx: TenantTransaction, accountId: string): Promise<RuleTemplateDto[]> {
   const rows = await tx.$queryRaw<{ name: string; language: string | null; category: string; waba_id: string | null; body_text: string }[]>`

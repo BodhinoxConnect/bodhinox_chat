@@ -2,7 +2,8 @@
 //   Orders, newest first (agents and above; viewers get 403). payment: paid | waiting | refunded | partly_refunded | cod;
 //   cash_due=1: cash still to collect (lib/commerce/orders CASH_DUE). Every filter runs in SQL in the caller's workspace.
 //   200 { orders: OrderListItem[], next_cursor: string | null, total: number | null (first page only) }; 400 { error } for a bad filter.
-// POST /api/commerce/orders { contact_id, lines: [{ variant_id, qty }], note?, client_request_id }
+// POST /api/commerce/orders { contact_id, conversation_id?, lines: [{ variant_id, qty }], note?, client_request_id }
+//   conversation_id: the inbox chat it was made in (the customer's own, visible to the caller, else 404); used while INSTAGRAM_ORDER_FLOWS_ENABLED is on.
 //   A manual order (agents and above with commerce.checkout). Every price comes from the catalogue on the
 //   server; a price or total in the body is refused (400). 201 { order } (200 for a replay of the same
 //   client_request_id). 404 contact_not_found; 409 store_not_configured, a pricing refusal (variant_unavailable,

@@ -596,6 +596,8 @@ model broadcast_recipients {
   header_media_checked_at DateTime? @db.Timestamptz(6)
   /// 20270321200200: how often that link was opened without an answer.
   header_media_tries Int @db.SmallInt @default(0)
+  /// 20270410160000: this person's one-time discount code (lib/broadcasts/one-time-codes), saved before the send.
+  coupon_code String?
   @@unique([account_id, id])
 }
 
@@ -779,6 +781,7 @@ model flow_runs {
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   // 20270410120100: the partial index flow_runs_prompt_message_idx (WHERE last_prompt_message_id IS NOT NULL) is owned by the SQL.
+  @@index([account_id, contact_id], map: "flow_runs_contact_idx")
   @@unique([account_id, id])
 }
 
@@ -1681,6 +1684,8 @@ model payment_links {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   appointment_id String? @db.Uuid
   provider_key_id String?
+  /// 20270410125000: when a payment attempt was confirmed as failed; set once per link by the worker.
+  last_failed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "payment_links_account_created_idx")
 }
@@ -1751,6 +1756,12 @@ model shopify_stores {
   created_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270309200000: the webhook topic list this store was last subscribed to (shopify/resubscribe.ts). Worker only.
   webhook_topics_version Int @db.SmallInt @default(1)
+  /// 20270410121000: tokens that expire (shopify/store.ts). The app role reads reconnect_required_at only.
+  refresh_token_enc String?
+  access_token_expires_at DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  token_exchange_started_at DateTime? @db.Timestamptz(6)
+  reconnect_required_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, shop_domain], map: "shopify_stores_account_shop_key")
   @@index([shop_domain], map: "shopify_stores_domain_idx")
@@ -2828,6 +2839,10 @@ model commerce_settings {
   abandoned_cart_delay_minutes Int?
   cod_confirm_enabled Boolean @default(false)
   review_requests_enabled Boolean @default(false)
+  /// Backlog 335: days after delivery (1..60) until the review request.
+  review_request_delay_days Int @default(3) @db.SmallInt
+  /// Backlog 335: null = buyers of store orders are not asked; else only about orders shipped after this moment.
+  review_store_orders_since DateTime? @db.Timestamptz(6)
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -4108,6 +4123,8 @@ model payment_nudge_settings {
   reminder_gap2_minutes Int?
   reminder_template_name String?
   reminder_template_language String?
+  /// Backlog 352: when "Also on Instagram" was turned on; null = off.
+  reminders_instagram_enabled_at DateTime? @db.Timestamptz(6)
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -4809,7 +4826,8 @@ model shop_reviews {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   product_id String @db.Uuid
-  order_id String @db.Uuid
+  /// Null for an imported review only (shop_reviews_source_check).
+  order_id String? @db.Uuid
   contact_id String? @db.Uuid
   rating Int @db.SmallInt
   body String?
@@ -4827,6 +4845,10 @@ model shop_reviews {
   /// The shop's public answer.
   reply String?
   replied_at DateTime? @db.Timestamptz(6)
+  /// Backlog 335: "order" or "import". import_key is unique per workspace where set (partial index in SQL).
+  source String @default("order")
+  import_key String?
+  import_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, order_id, product_id])
 }
@@ -5111,8 +5133,62 @@ model shop_platform_imports {
   created_at DateTime @db.Timestamptz(6) @default(now())
   started_at DateTime? @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
+  /// Backlog 333: 'manual' | 'automatic' (a run of the product sync `sync_id`; `since` empty = it reads everything).
+  trigger String @default("manual")
+  sync_id String? @db.Uuid
+  since DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "shop_platform_imports_account_idx")
+}
+
+/// Backlog 333 (20270410200000_shop_product_sync): one connected store that keeps its products in sync. Exactly one of the two store ids.
+/// credentials_enc (the read-only WooCommerce key, encrypted) is never readable by the app role; checks tie it to the admin's agreement
+/// and to a sync that is not off.
+model shop_product_sync {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  shopify_store_id String? @db.Uuid
+  woo_store_id String? @db.Uuid
+  /// 'on' | 'paused' | 'off'
+  status String @default("on")
+  /// 'prices' | 'everything'
+  mode String @default("prices")
+  sync_stock Boolean @default(false)
+  credentials_enc String?
+  /// Generated: credentials_enc IS NOT NULL.
+  has_key Boolean @default(dbgenerated())
+  key_agreed_at DateTime? @db.Timestamptz(6)
+  key_agreed_by String? @db.Uuid
+  turned_on_by String @db.Uuid
+  settings_at DateTime @db.Timestamptz(6) @default(now())
+  next_run_at DateTime @db.Timestamptz(6) @default(now())
+  changes_read_until DateTime? @db.Timestamptz(6)
+  last_full_at DateTime? @db.Timestamptz(6)
+  failure_count Int @default(0)
+  pause_code String?
+  paused_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, shopify_store_id])
+  @@unique([account_id, woo_store_id])
+}
+
+/// Backlog 333: which variant of the store is which variant here (backlog 340 reads the Shopify variant id). variant_id empty: the store
+/// has this option, this shop does not. gone_at: the store no longer has it. One live source per variant and store (partial index in SQL).
+model shop_variant_sources {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  sync_id String @db.Uuid
+  source_product_id String
+  source_variant_id String
+  variant_id String? @db.Uuid
+  content_hash String?
+  last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  gone_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([sync_id, source_variant_id])
+  @@index([sync_id, source_product_id], map: "shop_variant_sources_product_idx")
+  @@index([account_id, variant_id], map: "shop_variant_sources_variant_idx")
 }
 
 /// Store plan Phase 4 (20261129030000_meta_catalogue_full_sync): the workspace's opt-in to full Meta catalogue sync and
