@@ -341,6 +341,13 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
   }, getWorkerPrisma());
 }
 
+/** What a completed stage of this message recorded, or undefined while it has none: for a job that ends without asking the stage again. */
+export async function completedInboundStage<T>(accountId: string, messageId: string, stage: string): Promise<{ result: T } | undefined> {
+  const rows = await withTenant({ accountId, role: "owner" }, tx => tx.$queryRaw<{ context: { result: T } }[]>`SELECT context FROM inbound_action_steps
+    WHERE account_id=${accountId}::uuid AND message_id=${messageId}::uuid AND stage=${stage} AND status='completed'`, getWorkerPrisma());
+  return rows[0]?.context;
+}
+
 /**
  * Completed results replay; interrupted stages require reconciliation before another external
  * action. A stage that throws NotDispatchedError (it failed before anything could be sent) has its

@@ -88,6 +88,9 @@ export function InviteMemberDialog({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CreatedInvite | null>(null);
 
+  /** The window's turn: an answer that comes after it was closed belongs to an earlier one and changes nothing here. */
+  const turn = useRef(0);
+
   function reset() {
     setRole('agent');
     setExpiry('7');
@@ -100,6 +103,8 @@ export function InviteMemberDialog({
 
   /** Done and Cancel. Without email they keep the last invite until the window is closed another way, as before. */
   function close() {
+    turn.current += 1;
+    setSubmitting(false);
     if (emailAvailable) reset();
     onOpenChange(false);
   }
@@ -117,6 +122,8 @@ export function InviteMemberDialog({
       return;
     }
     const sendTo = emailAvailable ? email.trim() : '';
+    const mine = turn.current;
+    const late = () => turn.current !== mine;
     setSubmitting(true);
     try {
       const res = await authFetch('/api/account/invitations', {
@@ -132,6 +139,7 @@ export function InviteMemberDialog({
 
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
+        if (late()) return;
         // Nothing was made: the form stays, at the address.
         if (payload.code === 'invalid_email') {
           setEmailInvalid(true);
@@ -148,6 +156,9 @@ export function InviteMemberDialog({
         email?: { sent: boolean; code?: string };
       };
 
+      // Made all the same, so the list behind the window shows it.
+      if (late()) return onCreated();
+
       setResult({
         url: data.url,
         role,
@@ -162,10 +173,11 @@ export function InviteMemberDialog({
       });
       onCreated();
     } catch (err) {
+      if (late()) return;
       console.error('[InviteMemberDialog] create error:', err);
       toast.error(t('networkError'));
     } finally {
-      setSubmitting(false);
+      if (!late()) setSubmitting(false);
     }
   }
 
@@ -199,7 +211,10 @@ export function InviteMemberDialog({
         // Reset state when the dialog closes — both for cancel and
         // for dismissal after a successful create. The plaintext URL
         // is intentionally NOT preserved across opens.
-        if (!next) reset();
+        if (!next) {
+          turn.current += 1;
+          reset();
+        }
         onOpenChange(next);
       }}
     >

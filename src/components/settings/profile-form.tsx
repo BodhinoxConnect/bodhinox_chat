@@ -7,6 +7,8 @@ import { Camera, CircleAlert, Mail, SlidersHorizontal, Trash2, Upload, UserRound
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { useCustomerName } from '@/hooks/use-customer-name';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -52,6 +54,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
   const { user, profile, refreshProfile, accountRole, access } = useAuth();
+  // A03 (235): without a name of their own customers see the first name of this profile.
+  const { reload: reloadCustomerName } = useCustomerName(useCan('send-messages', 'chats'));
   const tRoles = useTranslations('Settings.roles');
   // The two-step code row shows only when two-step verification is on (as on Privacy & access).
   const mfa = useMfaState();
@@ -263,6 +267,7 @@ export function ProfileForm() {
           toast.error(t('emailChangeFailed', { message: emailError.message }));
           setSaving(false);
           await refreshProfile();
+          reloadCustomerName();
           return false;
         }
         emailSent = true;
@@ -276,6 +281,7 @@ export function ProfileForm() {
       setPreviewUrl(null);
       setRemoveAvatar(false);
       await refreshProfile();
+      reloadCustomerName();
 
       toast.success(
         emailSent ? t('profileSavedEmailCheck') : t('profileSaved')

@@ -23,6 +23,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const answer = (sent_name: string | null) => ({ customer_name: sent_name, fallback_name: 'Asha', shown: true, sent_name, text_limit: 4096 });
 /** The name a screen reads now; '' while it has none. */
 const Probe = ({ wanted }: { wanted: boolean }) => useCustomerName(wanted).data?.sent_name ?? '';
+const Failed = () => String(useCustomerName(true).failed);
 const seen = (wanted = true) => html(<Probe wanted={wanted} />);
 
 beforeEach(() => {
@@ -68,6 +69,29 @@ describe('the shared copy of the name', () => {
     late(json(answer('Asha')));
     await reading;
     expect(seen()).toBe('Ravi');
+  });
+  it('tries a failed read once more, then says that it failed until one works', async () => {
+    vi.useFakeTimers();
+    try {
+      const read = async (force = false) => { const reading = loadCustomerName('acc:u', force); await vi.runAllTimersAsync(); await reading; };
+      h.authFetch.mockRejectedValueOnce(new Error('offline')).mockImplementation(async () => json(answer('Asha')));
+      await read();
+      expect(h.authFetch).toHaveBeenCalledTimes(2);
+      expect([seen(), html(<Failed />)]).toEqual(['Asha', 'false']);
+      forgetCustomerName();
+      h.authFetch.mockReset().mockImplementation(async () => json({}, 500));
+      await read();
+      expect(h.authFetch).toHaveBeenCalledTimes(2);
+      expect([seen(), html(<Failed />)]).toEqual(['', 'true']);
+      h.channels.data = {};
+      expect(html(<Failed />)).toBe('false');
+      h.channels.data = { teamTools: true };
+      h.authFetch.mockImplementation(async () => json(answer('Asha')));
+      await read(true);
+      expect([seen(), html(<Failed />)]).toEqual(['Asha', 'false']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('sends null for an empty name, and fails with the server\'s code', async () => {
     h.authFetch.mockResolvedValueOnce(json(answer(null)));
