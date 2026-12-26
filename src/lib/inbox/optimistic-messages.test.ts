@@ -50,6 +50,14 @@ describe('applyRealtimeInsert', () => {
     expect(ids(applyRealtimeInsert([temp], row))).toEqual(['row-1']);
   });
 
+  it('replaces sending contact cards with the stored row, whose numbers the server read again (A02)', () => {
+    const cards = (phone: object) => ({ contacts: [{ name: 'Asha', phones: [phone] }] }) as never;
+    const temp = msg('temp-1', { content_type: 'interactive', content_text: 'Asha', status: 'sending', interactive_payload: cards({ phone: '+9198' }) });
+    const row = msg('row-1', { content_type: 'interactive', content_text: 'Asha', interactive_payload: cards({ phone: '+9198', wa_id: '9198' }), created_at: temp.created_at });
+    expect(ids(applyRealtimeInsert([temp], row))).toEqual(['row-1']);
+    expect(ids(applyRealtimeInsert([temp], { ...row, content_text: 'Ravi' }))).toEqual(['temp-1', 'row-1']);
+  });
+
   it("holds back Instagram's echo of a reply still sending, so it is not shown twice", () => {
     const temp = msg('temp-1', { content_text: 'how are you', status: 'sending' });
     expect(applyRealtimeInsert([temp], echo('row-echo', 'how are you'))).toEqual([temp]);
