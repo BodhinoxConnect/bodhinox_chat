@@ -12,6 +12,7 @@ import { publishProduct, upsertProduct, upsertVariant } from './products';
 import { handlePlatformImportJob, platformStatus, queuePlatformImport, type PlatformDeps, type PlatformResponse } from './platform-import-job';
 import { productSyncStatus, saveProductSync, type ProductSyncInput } from './product-sync';
 import { scheduleProductSyncs } from './product-sync-schedule';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 
 // Backlog 333 on PostgreSQL with the network mocked: what the sync may change, what it may hide, one run at a time, when it pauses,
 // where the WooCommerce key is, and that nothing crosses a workspace.
@@ -256,6 +257,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     expect(await lastRun()).toMatchObject({ status: 'done', error_code: 'product_limit', products_seen: 5000 });
     expect(many.asked).toEqual([]);
     await allThere();
+  });
+
+  it('a full run that a crash cut in two still counts as one: nothing seen before the crash is hidden or asked about', async () => {
+    await owned(1); await owned(3);
+    const store = [oil(1), oil(2), oil(3)];
+    await save(on());
+    await run(shopify(store).deps);
+    await makeDue(); await scheduleProductSyncs(Date.now(), true);
+    const { id } = await lastRun();
+    const dying = shopify(store, { page: (body, after) => { if (after) throw new Error('worker crashed'); return body; } });
+    await expect(handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, dying.deps)).rejects.toThrow('worker crashed');
+    const again = shopify(store);
+    await handlePlatformImportJob(accountA, { importId: id }, attempt, () => {}, again.deps);
+    expect(await lastRun()).toMatchObject({ id, status: 'done', products_seen: 3 });
+    // Only the second page was read again.
+    expect([again.queries.length, again.asked]).toEqual([1, []]);
+    expect([(await here(1)).status, (await here(3)).status]).toEqual(['published', 'published']);
+  });
+
+  it('pauses when the person who turned it on was removed', async () => {
+    await save(on());
+    await q('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [accountA, adminA]);
+    try {
+      expect(await run(shopify([oil(1)]).deps)).toMatchObject({ status: 'failed', error_code: 'not_allowed' });
+      expect(await syncRow()).toMatchObject({ status: 'paused', pause_code: 'not_allowed' });
+    } finally {
+      await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin')", [accountA, adminA]);
+    }
+  });
+
+  it('the nightly clean-up deletes its old runs, never an import by hand, also with the switch off', async () => {
+    await save(on());
+    await run(shopify([oil(1)]).deps);
+    await run(shopify([oil(1)]).deps);
+    const recent = (await lastRun()).id;
+    await q(`INSERT INTO shop_platform_imports(account_id,requested_by,platform,source_url,status) VALUES($1,$2,'shopify',$3,'done')`, [accountA, adminA, shopA]);
+    await q("UPDATE shop_platform_imports SET created_at=now()-interval '15 days' WHERE account_id=$1 AND id<>$2", [accountA, recent]);
+    delete process.env.PRODUCT_SYNC_ENABLED;
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    expect((await runDataRetentionSweep()).productSyncRuns).toBeGreaterThanOrEqual(1);
+    expect(await q('SELECT trigger, id=$2 AS recent FROM shop_platform_imports WHERE account_id=$1 ORDER BY 1', [accountA, recent])).toEqual([{ trigger: 'automatic', recent: true }, { trigger: 'manual', recent: false }]);
   });
 
   it('a product the shop deleted and made again is followed on, not hidden', async () => {
