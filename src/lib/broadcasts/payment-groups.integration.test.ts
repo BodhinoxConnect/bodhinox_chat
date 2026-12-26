@@ -22,9 +22,10 @@ import { withTenant } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import { segmentRecipients } from '@/lib/jobs/scheduled-audience';
 import {
-  cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair,
+  cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { broadcastIntentKey, deliverBroadcast } from '@/lib/whatsapp/broadcast-core';
 import { planBroadcastResume } from '@/lib/whatsapp/broadcast-resume';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -87,7 +88,9 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
   const counts = (broadcastId: string, side: Side = 'a') => withTenant(owner(side), (tx) => paymentGroupCounts(tx, pair[side].accountId, broadcastId));
   const get = async (user: FixtureUser, broadcastId: string, query = '') => {
     const { GET } = await import('@/app/api/broadcasts/[id]/payment-groups/route');
-    return callRoute(GET, await signedRequest(user, 'GET', `/api/broadcasts/${broadcastId}/payment-groups${query}`), { id: broadcastId });
+    const request = await signedRequest(user, 'GET', `/api/broadcasts/${broadcastId}/payment-groups${query}`);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    return callRoute(GET, request, { id: broadcastId });
   };
 
   beforeAll(async () => {
@@ -109,6 +112,27 @@ describe.skipIf(!fixtureDatabaseUrls())('payment groups of a campaign on Postgre
     if (pair) await cleanupTenants([pair.a.accountId, pair.b.accountId]);
     await closeFixture();
     await disconnectDatabases();
+  });
+
+  it('goes by the campaigns level of a custom role, with masked numbers for a role without contacts', async () => {
+    const { agent } = pair.a.users;
+    const id = await campaign();
+    await reach(id, await contact(), 3);
+    const status = async (access: Record<string, string>) => {
+      await setCustomRole(agent, { base: 'agent', access });
+      return (await get(agent, id)).status;
+    };
+    try {
+      expect(await status({ campaigns: 'none', shop: 'agent', contacts: 'agent' })).toBe(403);
+      expect(await status({ campaigns: 'viewer', shop: 'agent', contacts: 'agent' })).toBe(403);
+      expect(await status({ campaigns: 'agent', chats: 'none', contacts: 'agent' })).toBe(200);
+      const open = (await (await get(agent, id, '?group=did_not_buy')).json()).contacts[0].phone;
+      expect(open).toMatch(/^\+?\d+$/);
+      expect(await status({ campaigns: 'agent', chats: 'none', contacts: 'none' })).toBe(200);
+      const masked = (await (await get(agent, id, '?group=did_not_buy')).json()).contacts[0].phone;
+      expect(masked).not.toBe(open);
+      expect(masked).not.toMatch(/^\+?\d+$/);
+    } finally { await setCustomRole(agent, null); }
   });
 
   it('puts each person in the one group that fits, or in none', async () => {

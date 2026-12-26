@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { Prisma } from '@prisma/client';
 import { requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -72,6 +73,8 @@ export async function POST(
   if (!FLOW_ID.test(id)) return NextResponse.json({ error: t('common.notFound') }, { status: 404 });
 
   const { accountId, userId } = caller;
+  const shopRole = areaRole(caller, 'shop');
+  const shopAdmin = !!shopRole && hasMinRole(shopRole, 'admin');
   // Secret workspace values are admin-only (see PUT /api/flows/[id]): a
   // copy would hand a non-admin a new, editable step that sends the secret.
   const secrets = hasMinRole(caller.role, 'admin') ? null : await secretAttributeKeys(accountId);
@@ -88,8 +91,8 @@ export async function POST(
       if (secrets?.size && nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config as Record<string, unknown>, secrets))) {
         throw new SecretNeedsAdmin();
       }
-      // Backlog 341: only admins create coupons, so only they may copy a step that makes discount codes.
-      if (!hasMinRole(caller.role, 'admin') && nodes.some((n) => makesDiscountCodes(n.config))) throw new DiscountCodeNeedsAdmin();
+      // Backlog 341: only admins (with a custom role: of the shop) create coupons, so only they may copy a step that makes discount codes.
+      if (!shopAdmin && nodes.some((n) => makesDiscountCodes(n.config))) throw new DiscountCodeNeedsAdmin();
 
       // The asked-for channel, else the source's; never a new 'any'.
       const source = flow.channel_scope === 'instagram' || flow.channel_scope === 'webchat' ? flow.channel_scope : 'whatsapp';

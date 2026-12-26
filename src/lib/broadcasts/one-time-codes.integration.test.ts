@@ -16,7 +16,7 @@ import { compileSelect } from '@/lib/repositories/query';
 import { handleJob } from '@/lib/jobs/handlers';
 import { broadcastIntentKey } from '@/lib/whatsapp/broadcast-core';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { reconcileBroadcastRecipients } from './reconcile';
 import { chooseAbWinner } from './ab-winner';
@@ -331,6 +331,21 @@ describe.skipIf(!fixtureDatabaseUrls())('one-time codes in a campaign on Postgre
     expect(await create(ids, { variables: { '1': { type: 'static', value: 'SAVE20' } }, sendExtras: undefined }, pair.a.users.agent.context)).toBeTruthy();
     for (const source of ['campaign', 'flow'] as const) await expect(withTenant({ accountId: pair.a.accountId, role: 'owner' }, (tx) =>
       issueAutoCouponTx(tx, pair.a.accountId, { source, percentBps: 5100, hours: 24 }), getWorkerPrisma())).rejects.toThrow('limits');
+  });
+
+  it('goes by the shop level of a custom role: admins of the shop only', async () => {
+    const { agent } = pair.a.users;
+    const { GET } = await import('@/app/api/broadcasts/personalise/route');
+    const offered = async () => (await callRoute(GET, await signedRequest(agent, 'GET', '/api/broadcasts/personalise'), {})).json();
+    const ids = await people(1);
+    try {
+      await setCustomRole(agent, { base: 'admin', access: { campaigns: 'admin', shop: 'agent' } });
+      expect(await offered()).not.toHaveProperty('one_time_codes');
+      await expect(create(ids, {}, agent.context)).rejects.toThrow('Only an admin');
+      await setCustomRole(agent, { base: 'admin', access: { campaigns: 'agent', shop: 'admin' } });
+      expect(await offered()).toMatchObject({ one_time_codes: true });
+      expect(await create(ids, {}, agent.context)).toBeTruthy();
+    } finally { await setCustomRole(agent, null); }
   });
 
   it('finishes a campaign made before the switch was turned off', async () => {

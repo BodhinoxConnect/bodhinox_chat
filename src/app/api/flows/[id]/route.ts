@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
@@ -265,18 +266,21 @@ export async function PUT(
   // Secret workspace values are admin-only. A non-admin may keep an admin's
   // API step that uses one, but not add or change one: that step could send
   // the secret anywhere.
-  if (body.nodes !== undefined && !hasMinRole(role, 'admin')) {
-    const secrets = await secretAttributeKeys(accountId);
-    // Backlog 341: the same rule for a step that makes discount codes, because only admins create coupons.
-    const discounts = body.nodes.some((n) => makesDiscountCodes(n.config));
-    if (secrets.size || discounts) {
+  // Backlog 341: the same rule for a step that makes discount codes, because only admins create coupons (with a custom role: of the shop).
+  const shopRole = areaRole(ctx, 'shop');
+  const isAdmin = hasMinRole(role, 'admin');
+  const shopAdmin = !!shopRole && hasMinRole(shopRole, 'admin');
+  if (body.nodes !== undefined && !(isAdmin && shopAdmin)) {
+    const secrets = isAdmin ? null : await secretAttributeKeys(accountId);
+    const discounts = !shopAdmin && body.nodes.some((n) => makesDiscountCodes(n.config));
+    if (secrets?.size || discounts) {
       const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,config').eq('flow_id', id);
       if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
       const kept = new Set((before ?? []).map((n: { node_key: string; config: unknown }) => `${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
-      const changed = body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
+      const changed = !!secrets && body.nodes.some((n) => n.node_type === 'api_request' && apiNodeUsesSecrets(n.config, secrets) &&
         !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`));
       if (changed) return NextResponse.json({ error: t('flows.secretNeedsAdmin') }, { status: 403 });
-      if (body.nodes.some((n) => makesDiscountCodes(n.config) && !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`)))
+      if (discounts && body.nodes.some((n) => makesDiscountCodes(n.config) && !kept.has(`${JSON.stringify([n.node_key, canonicalJson(n.config)])}`)))
         return NextResponse.json({ error: t('flows.discountCodeNeedsAdmin'), code: 'discount_code_needs_admin' }, { status: 403 });
     }
   }

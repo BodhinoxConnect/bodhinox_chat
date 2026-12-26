@@ -2,6 +2,7 @@
 // switch is off, which is how the wizard knows to show nothing new. Reads no workspace data.
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
@@ -20,9 +21,10 @@ export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('Campaigns require an agent role');
+    const shopRole = areaRole(session, 'shop');
     return NextResponse.json({ fallback_values: fallbackValues, media_per_person: mediaPerPerson,
-      // Only admins create coupons, so only they are offered one-time codes.
-      ...(oneTimeCodes && hasMinRole(session.role, 'admin') ? { one_time_codes: true } : {}) }, { headers });
+      // Only admins (with a custom role: of the shop) create coupons, so only they are offered one-time codes.
+      ...(oneTimeCodes && shopRole && hasMinRole(shopRole, 'admin') ? { one_time_codes: true } : {}) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }

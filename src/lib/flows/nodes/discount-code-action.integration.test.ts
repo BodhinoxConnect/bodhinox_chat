@@ -9,8 +9,9 @@ import { startFlowById } from '@/lib/flows/engine';
 import type { FlowAction, FlowRunRow } from '@/lib/flows/types';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { executeQuery } from '@/lib/repositories/crm';
 import { validateQuery } from '@/lib/data/contracts';
 import { endRun } from '@/lib/flows/engine/control';
@@ -221,8 +222,13 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
     const nodes = (action: unknown, text = 'Hello') => [{ node_key: 'start', node_type: 'start', config: { next_node_key: 'act' }, position_x: 0, position_y: 0 },
       { node_key: 'act', node_type: 'actions', config: { actions: [action], next_node_key: 'say' }, position_x: 0, position_y: 0 },
       { node_key: 'say', node_type: 'send_message', config: { text, next_node_key: '' }, position_x: 0, position_y: 0 }];
-    const save = async (user: FixtureUser, list: unknown) => (await callRoute(PUT, await signedRequest(user, 'PUT', `/api/flows/${id}`, { nodes: list }), { id })).status;
-    const copy = async (user: FixtureUser) => (await callRoute(POST, await signedRequest(user, 'POST', `/api/flows/${id}/duplicate`, {}), { id })).status;
+    const ask = async (user: FixtureUser, method: string, path: string, body: object) => {
+      const request = await signedRequest(user, method, path, body);
+      setRouteHeader(request.headers, path);
+      return request;
+    };
+    const save = async (user: FixtureUser, list: unknown) => (await callRoute(PUT, await ask(user, 'PUT', `/api/flows/${id}`, { nodes: list }), { id })).status;
+    const copy = async (user: FixtureUser) => (await callRoute(POST, await ask(user, 'POST', `/api/flows/${id}/duplicate`, {}), { id })).status;
     expect(await save(a.users.agent, nodes(CODE))).toBe(403);
     expect(await save(a.users.owner, nodes(CODE))).toBe(200);
     expect(await save(a.users.agent, nodes(CODE, 'Hello there'))).toBe(200);
@@ -230,5 +236,15 @@ describe.skipIf(!fixtureDatabaseUrls())('"Create discount code" flow action (bac
     expect(await copy(a.users.agent)).toBe(403);
     expect(await copy(a.users.owner)).toBeLessThan(300);
     expect(await save(b.users.owner, nodes(CODE))).toBe(404);
+    // With a custom role: admins of the shop, whatever their level in automation.
+    try {
+      await setCustomRole(a.users.agent, { base: 'admin', access: { automation: 'admin', shop: 'agent' } });
+      expect(await save(a.users.agent, nodes({ ...CODE, percent: 50 }))).toBe(403);
+      expect(await copy(a.users.agent)).toBe(403);
+      expect(await save(a.users.agent, nodes(CODE, 'Hi'))).toBe(200);
+      await setCustomRole(a.users.agent, { base: 'admin', access: { automation: 'agent', shop: 'admin' } });
+      expect(await save(a.users.agent, nodes({ ...CODE, percent: 50 }))).toBe(200);
+      expect(await copy(a.users.agent)).toBeLessThan(300);
+    } finally { await setCustomRole(a.users.agent, null); }
   });
 });

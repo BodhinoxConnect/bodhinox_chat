@@ -526,8 +526,9 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
     if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
-      // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons).
-      if(membership[0].role==='agent')throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
+      // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons): with a custom role, admins of the shop.
+      const shopRole=await memberAreaRole(tx,scope.accountId,scope.userId!,'shop');
+      if(!shopRole||!hasMinRole(shopRole,'admin'))throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
       if(!(await checkoutOpenTx(tx,scope.accountId)))invalid('One-time codes need your shop checkout: turn it on in Commerce first');
       // One code per row would give a person on several rows several codes.
       if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');

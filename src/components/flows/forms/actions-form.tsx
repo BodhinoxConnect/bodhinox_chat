@@ -144,8 +144,8 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
 }) {
   const t = useTranslations("Flows.nodes.actions");
   const { channelScope, oneTimeCodes } = useFlowEditor();
-  // Only admins create coupons; the server refuses anyone else.
-  const canCreateSettings = useCan("edit-settings");
+  // Only admins (with a custom role: of the shop) create coupons; the server refuses anyone else.
+  const canCreateCoupons = useCan("edit-settings", "shop");
   const whatsapp = channelScope === "whatsapp";
   const recordConsent = useConsentV2() && whatsapp;
   const typeLabel = (action: { type: FlowActionType; channel?: string }) =>
@@ -183,7 +183,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey 
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("pickerTitle")}</DialogTitle></DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateSettings).map(({ group, types }) => (
+            {actionPickerGroups(channelScope === "instagram", recordConsent, undefined, oneTimeCodes && canCreateCoupons).map(({ group, types }) => (
               <section key={group}>
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
