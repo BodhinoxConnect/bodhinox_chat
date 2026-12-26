@@ -858,8 +858,9 @@ class Call:
         acted = Acted(
             prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data, reply.id),
             self._tools_after(name, reply, wrong),
+            done=reply.state in ("done", "simulated"),
         )
-        if name not in READS and reply.state in ("done", "simulated"):
+        if name not in READS and acted.done:
             self._last_change[name in UNSPOKEN] = (key, acted)
         return acted
 

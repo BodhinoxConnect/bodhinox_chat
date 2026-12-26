@@ -401,6 +401,30 @@ async def test_wrong_input_may_be_corrected_once_without_the_caller(app):
 
 
 @fast
+async def test_wrong_input_of_an_internal_action_costs_no_correction_of_a_spoken_one(app):
+    kit = await acting_call(app)
+    app.next["actions/add_tag"] = [refuse(422, "invalid")]
+    app.next[BOOK] = [refuse(422, "invalid")]
+    assert (await act(kit, "add_tag", {})).tools == ()
+    assert (await act(kit)).tools == ("book_appointment",)
+    await hang_up(kit)
+
+
+@pytest.mark.parametrize(
+    ("state", "done"), [("done", True), ("simulated", True), ("refused", False), ("uncertain", False)]
+)
+def test_only_done_and_simulated_let_a_goodbye_follow(app, state, done):
+    @fast
+    async def run():
+        kit = await acting_call(app)
+        app.action_results["book_appointment"] = {"state": state, "code": "x"}
+        assert (await act(kit)).done is done
+        await hang_up(kit)
+
+    run()
+
+
+@fast
 async def test_a_time_that_is_gone_lets_the_model_look_for_others_at_once(app):
     kit = await acting_call(app)
     app.action_results["book_appointment"] = {"state": "refused", "code": "slot_unavailable"}

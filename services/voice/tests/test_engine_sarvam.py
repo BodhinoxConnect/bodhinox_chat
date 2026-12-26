@@ -846,11 +846,17 @@ async def test_the_end_of_the_engine_does_not_cancel_an_action():
     assert len(events.journal) == 1
 
 
-@pytest.mark.parametrize("caller_speaks", [False, True])
-async def test_end_call_waits_until_the_caller_has_heard_the_result(caller_speaks):
+@pytest.mark.parametrize(
+    ("done", "caller_speaks", "goodbyes"), [(True, False, 1), (True, True, 0), (False, False, 0)]
+)
+@pytest.mark.parametrize("ends_after", [0.0, 0.1])  # while the action runs, or while its result is told
+async def test_end_call_waits_for_the_result_and_follows_only_when_it_is_done(
+    done, caller_speaks, goodbyes, ends_after
+):
     engine, events, _ = await started(settings(actions=ACTIONS))
-    events.action = running(Acted("the note"), 0.05)
+    events.action = running(Acted("the note", done=done), 0.05)
     await tool(engine, "book_appointment")(raw_arguments={})
+    await asyncio.sleep(ends_after)
     with pytest.raises(StopResponse):
         await tool(engine, "end_call")()
     await asyncio.sleep(0.1)
@@ -860,7 +866,7 @@ async def test_end_call_waits_until_the_caller_has_heard_the_result(caller_speak
                             speech_timestamp=NOW, created_at=NOW)  # fmt: skip
     engine.session.replies[0]._done.set()
     await asyncio.sleep(0.02)
-    assert events.journal.count("end_requested") == (0 if caller_speaks else 1)
+    assert events.journal.count("end_requested") == goodbyes
 
 
 async def test_end_call_does_not_wait_for_an_internal_action_or_a_stuck_answer(monkeypatch):
@@ -871,7 +877,7 @@ async def test_end_call_does_not_wait_for_an_internal_action_or_a_stuck_answer(m
     with pytest.raises(StopResponse):
         await tool(engine, "end_call")()
     assert events.journal.count("end_requested") == 1
-    events.action = running(Acted("the note"))
+    events.action = running(Acted("the note", done=True))
     await tool(engine, "book_appointment")(raw_arguments={})
     with pytest.raises(StopResponse):
         await tool(engine, "end_call")()

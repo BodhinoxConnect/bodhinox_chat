@@ -87,6 +87,7 @@ class Acted:
 
     text: str = field(repr=False)
     tools: tuple[str, ...] = ()
+    done: bool = False  # done or simulated: a goodbye that waited for it may follow
 
 
 @dataclass(frozen=True)

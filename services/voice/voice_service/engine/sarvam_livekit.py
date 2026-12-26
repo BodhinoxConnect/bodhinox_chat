@@ -209,6 +209,7 @@ class SarvamLiveKitEngine:
         self._speaking = False
         self._telling: set[asyncio.Task[Any]] = set()  # actions whose result the caller has not heard yet
         self._caller_starts = 0  # how often the caller began to speak
+        self._not_done = 0  # told results that leave something open, such as a refusal
         self._reply_ms: list[int] = []
         self._stop_ms: list[int] = []
         self._usage: Any = None
@@ -536,14 +537,15 @@ class SarvamLiveKitEngine:
                 with suppress(TimeoutError):
                     async with asyncio.timeout(TELL_SECONDS):
                         await handle.wait_for_playout()
+            self._not_done += not acted.done  # after the words, so a goodbye asked for meanwhile sees it
 
     async def _end_after_results(self) -> None:
-        """The model ended the call while an action ran. The caller hears the result first; whoever speaks
-        meanwhile is not done yet, as with the goodbye itself."""
-        before = self._caller_starts
+        """The model ended the call while an action ran. The caller hears the result first. When the caller
+        speaks meanwhile, or the action was not done, the call goes on; the silence rule may end it."""
+        before = (self._caller_starts, self._not_done)
         while self._telling:
             await asyncio.wait(set(self._telling))
-        if self._events and self._caller_starts == before:
+        if self._events and (self._caller_starts, self._not_done) == before:
             self._events.end_requested()
 
     def _reply(self, instructions: str, tools: tuple[str, ...] = ()) -> SpeechHandle | None:
