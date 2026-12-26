@@ -31626,7 +31626,7 @@
       },
       "campaign_price_no_phone": {
         "title": "No phone number shared",
-        "advice": "Meta does not send this template to people who have not shared their phone number. Use another template for them."
+        "advice": "Meta does not send this template to people who have not shared their phone number. If it has a maximum price at Meta, remove that and use Retry failed. Or use another template for them."
       },
       "campaign_price_country": {
         "title": "Maximum price not possible in this country",

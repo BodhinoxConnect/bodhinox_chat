@@ -60,7 +60,7 @@ import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
-import { campaignPriceRefusalsEnabled, priceRefusal, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
+import { campaignPriceRefusalsEnabled, priceRefusal, priceRefusedBefore, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -75,7 +75,6 @@ import {
   finalRecipientMessage,
   haltReasonFor,
   MAX_PRICE_ROUTE_CODE,
-  PRICE_ROUTE_CODE,
   templateUnavailable,
   type CampaignHaltReason,
 } from '@/lib/whatsapp/send-refusals';
@@ -545,9 +544,8 @@ export async function deliverBroadcast(
   // v1.4-e: marketing templates may take Meta's marketing route; the number's state is read once per pass.
   const marketingCache: MarketingRouteCache = {};
   let routeMarked = false;
-  // Backlog 95: the versions whose last phone number was refused with 131061 although it took the marketing route.
-  const priceRefusals = !!options && campaignPriceRefusalsEnabled();
-  const priceRefused = new Set<string | null | undefined>();
+  // Backlog 95: per version, whether this pass last saw a phone number refused with 131061 (true) or accepted (false).
+  const priceRefused = new Map<string | null | undefined, boolean>();
   const sendTemplate = (args: SendTemplateMessageArgs, category: string | null | undefined): Promise<MetaSendResult> => options
     ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache })
     : sendTemplateMessage(args);
@@ -788,16 +786,15 @@ export async function deliverBroadcast(
         if (halted) break;
         // Backlog 95: Meta's answers about a maximum price are about this person or about everyone. A MetaApiError here is a
         // definite refusal: dispatchOnce turns an unclear one into UncertainDispatchError.
-        if (options && priceRefusals && error instanceof MetaApiError) {
+        if (options && error instanceof MetaApiError && campaignPriceRefusalsEnabled()) {
           const noPhone = isBusinessScopedUserId(variant);
-          price = priceRefusal(error.code, {
-            noPhone,
-            routeOpen: error.code === MAX_PRICE_ROUTE_CODE && await marketingRouteOpen({ accountId: options.accountId, phoneNumberId: plan.phoneNumberId,
-              category: templateRow?.category, templateName, language: templateLanguage, cache: marketingCache }),
-            refusedBefore: priceRefused.has(recipient.versionId),
-          });
+          const routeOpen = error.code === MAX_PRICE_ROUTE_CODE && await marketingRouteOpen({ accountId: options.accountId, phoneNumberId: plan.phoneNumberId,
+            category: templateRow?.category, templateName, language: templateLanguage, cache: marketingCache });
+          price = priceRefusal(error.code, { noPhone, routeOpen,
+            refusedBefore: routeOpen && !noPhone && (priceRefused.get(recipient.versionId) ?? await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => priceRefusedBefore(tx, options.accountId,
+              { broadcastId: plan.broadcastId, recipientId: recipient.recipientRowId, late: false }), getWorkerPrisma())) });
           if (price?.pause) halted = 'max_price';
-          else if (price?.code === PRICE_ROUTE_CODE) priceRefused.add(recipient.versionId);
+          else if (routeOpen && !noPhone) priceRefused.set(recipient.versionId, true);
           if (price) break;
         }
         // Only a "recipient not allowed" error is worth another variant.
@@ -826,7 +823,7 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
-      priceRefused.delete(recipient.versionId);
+      priceRefused.set(recipient.versionId, false);
       if (options && sendRoute && !routeMarked) {
         routeMarked = true;
         await markBroadcastRoute(options.accountId, plan.broadcastId);

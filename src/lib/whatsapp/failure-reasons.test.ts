@@ -109,7 +109,7 @@ describe('failure-reason catalogue', () => {
 
   it("names Meta's answers about a maximum price, in every language (backlog 95)", () => {
     const ids = [-131061, -131062, -131065, -131066].map((code) => failureReasonFor(code));
-    expect(ids.map((reason) => [reason.id, reason.retry])).toEqual([['campaign_price_route', 'later'], ['campaign_price_no_phone', 'never'],
+    expect(ids.map((reason) => [reason.id, reason.retry])).toEqual([['campaign_price_route', 'later'], ['campaign_price_no_phone', 'later'],
       ['campaign_price_country', 'never'], ['campaign_price_not_delivered', 'never']]);
     // Rows from before the switch, and chat messages, keep their text.
     expect([131061, 131062, 131065, 131066].map((code) => failureReasonFor(code).id)).toEqual(['unlisted_code', 'unlisted_code', 'unlisted_code', 'marketing_not_delivered']);

@@ -55,7 +55,7 @@ describe('Meta send refusals', () => {
       expect(priceRefusalMessage(code)).toBeNull();
       expect(priceRefusalMessage(-code)).toContain(`(${code})`);
     }
-    expect([-131061, -131062, -131065, -131066].map((code) => FINAL_RECIPIENT_CODES.has(code))).toEqual([false, true, true, true]);
+    expect([-131061, -131062, -131065, -131066].map((code) => FINAL_RECIPIENT_CODES.has(code))).toEqual([false, false, true, true]);
     for (const code of [0, -4701, -131049]) expect(priceRefusalMessage(code)).toBeNull();
   });
 

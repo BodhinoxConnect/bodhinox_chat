@@ -4492,7 +4492,7 @@
       },
       "campaign_price_no_phone": {
         "title": "Numéro de téléphone non partagé",
-        "advice": "Meta n’envoie pas ce modèle aux personnes qui n’ont pas partagé leur numéro de téléphone. Utilisez un autre modèle pour elles."
+        "advice": "Meta n’envoie pas ce modèle aux personnes qui n’ont pas partagé leur numéro de téléphone. S’il a un prix maximum chez Meta, supprimez-le et réessayez les échecs. Ou utilisez un autre modèle pour elles."
       },
       "campaign_price_country": {
         "title": "Prix maximum impossible dans ce pays",

@@ -31626,7 +31626,7 @@
       },
       "campaign_price_no_phone": {
         "title": "No compartió su número de teléfono",
-        "advice": "Meta no envía esta plantilla a personas que no han compartido su número de teléfono. Usa otra plantilla para ellas."
+        "advice": "Meta no envía esta plantilla a personas que no han compartido su número de teléfono. Si tiene un precio máximo en Meta, quítalo y reintenta los fallidos. O usa otra plantilla para ellas."
       },
       "campaign_price_country": {
         "title": "Precio máximo no disponible en este país",

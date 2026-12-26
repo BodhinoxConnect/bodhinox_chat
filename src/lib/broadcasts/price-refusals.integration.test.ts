@@ -142,7 +142,7 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     expect(await campaign(id)).toEqual(['sent', null]);
   });
 
-  it('on the route, a person without a phone number fails for good and does not stop the campaign, also as the first one', async () => {
+  it('on the route, a person without a phone number fails and does not stop the campaign, also as the first one; Retry failed reaches them once the price is gone', async () => {
     // Real Meta: only the normal route refuses.
     answer = (call) => (call.route === 'messages' ? refuse(131061) : accept());
     const { id, targets } = await create(['user', 'phone', 'user', 'phone']);
@@ -152,12 +152,11 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     expect((await people(id))[0].error_message).toMatch(/has not shared a phone number/);
     expect(await campaign(id)).toEqual(['sent', null]);
     expect(await alerts(id)).toEqual([]);
-    // Not offered and not tried again.
-    calls.length = 0;
-    expect((await press(id, 'failed')).resuming).toBe(0);
-    await pass(id, { scope: 'failed', retryId: randomUUID() });
-    expect(calls).toEqual([]);
-    expect(accepted).toEqual([targets[1], targets[3]]);
+    // The maximum price was removed at Meta.
+    answer = accept;
+    expect((await pressAndRun(id, 'failed')).resuming).toBe(2);
+    expect(await states(id)).toEqual(['sent', 'sent', 'sent', 'sent']);
+    expect(accepted).toEqual([targets[1], targets[3], targets[0], targets[2]]);
   });
 
   it('off the route, a person without a phone number as the first one pauses the campaign instead of being lost', async () => {
@@ -220,7 +219,47 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     expect(await campaign(id)).toEqual(['sent', null]);
   });
 
-  it('no phone number, country, price or quality: this person only, a clear reason, not tried again', async () => {
+  it('people without a phone number before the first phone number are not lost when Meta then refuses the template on the route', async () => {
+    answer = (call) => (call.route === 'messages' ? refuse(131061) : refuse(134101));
+    const { id, targets } = await create(['user', 'user', 'phone', 'user']);
+    await pass(id);
+    expect(await states(id)).toEqual(['failed -131062', 'failed -131062', 'pending', 'pending']);
+    expect(await campaign(id)).toEqual(['paused', 'max_price']);
+    answer = accept;
+    await pressAndRun(id, 'pending');
+    await pressAndRun(id, 'failed');
+    expect([...accepted].sort()).toEqual([...targets].sort());
+  });
+
+  it('two in a row also counts across passes, for an API campaign that adds one person per request; Resume starts anew', async () => {
+    let bad = true;
+    answer = () => (bad ? refuse(131061) : accept());
+    const { id } = await create(['phone', 'phone', 'phone', 'phone', 'phone', 'phone', 'phone']);
+    const ids = (await people(id)).map((r) => r.id);
+    await q("UPDATE broadcasts SET kind='api' WHERE id=$1", [id]);
+    await q("UPDATE broadcast_recipients SET status='held' WHERE broadcast_id=$1", [id]);
+    const next = async (i: number) => { await q("UPDATE broadcast_recipients SET status='pending' WHERE id=$1", [ids[i]]); await pass(id); };
+    await next(0);
+    // Someone is reached in between: the count starts again. The next pass comes at least a second later in real life.
+    bad = false;
+    await new Promise((done) => setTimeout(done, 1100));
+    await next(1);
+    bad = true;
+    await new Promise((done) => setTimeout(done, 1100));
+    await next(2);
+    expect((await campaign(id))[0]).not.toBe('paused');
+    await next(3);
+    expect(await campaign(id)).toEqual(['paused', 'max_price']);
+    expect((await states(id)).slice(0, 4)).toEqual(['failed -131061', 'sent', 'failed -131061', 'pending']);
+    // One person at a time cannot block it: after Resume the first refusal is again about that person.
+    await pressAndRun(id, 'pending');
+    expect((await states(id))[3]).toBe('failed -131061');
+    expect((await campaign(id))[0]).not.toBe('paused');
+    await next(4);
+    expect(await campaign(id)).toEqual(['paused', 'max_price']);
+  });
+
+  it('no phone number, country, price or quality: this person only, a clear reason, the last two not tried again', async () => {
     // The other way a failed person is stored.
     vi.stubEnv('CAMPAIGN_FAILURE_TAG_ENABLED', 'true');
     const { id, targets } = await create(['user', 'phone', 'phone', 'phone']);
@@ -233,9 +272,9 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     expect(texts[2]).toMatch(/price or the quality/);
     expect(await campaign(id)).toEqual(['sent', null]);
     calls.length = 0;
-    expect((await press(id, 'failed')).resuming).toBe(0);
+    expect((await press(id, 'failed')).resuming).toBe(1);
     await pass(id, { scope: 'failed', retryId: randomUUID() });
-    expect(calls).toEqual([]);
+    expect(calls.map((c) => c.to)).toEqual([targets[0]]);
   });
 
   it('an unclear send goes to Needs review whatever code it carries, and is never sent again', async () => {
@@ -316,7 +355,21 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
       expect(await states(id)).toEqual(['sent', 'sent', 'sent']);
     });
 
-    it('on the route: a person without a phone number fails for good, the campaign goes on', async () => {
+    it('sent before the last Resume: the person fails, the campaign is not paused again; sent after it, it is', async () => {
+      await route(false);
+      const { id, rows } = await underWay(['phone', 'phone', 'phone']);
+      await later(rows[0].whatsapp_message_id, 'failed', 131061);
+      expect(await campaign(id)).toEqual(['paused', 'max_price']);
+      await press(id, 'pending');
+      await later(rows[1].whatsapp_message_id, 'failed', 131061);
+      expect(await campaign(id)).toEqual(['sending', null]);
+      expect(await states(id)).toEqual(['failed -131061', 'failed -131061', 'sent', 'pending']);
+      await q("UPDATE broadcast_recipients SET sent_at=now() + interval '1 second' WHERE id=$1", [rows[2].id]);
+      await later(rows[2].whatsapp_message_id, 'failed', 131061);
+      expect(await campaign(id)).toEqual(['paused', 'max_price']);
+    });
+
+    it('on the route: a person without a phone number fails, the campaign goes on', async () => {
       const { id, rows } = await underWay(['user', 'phone']);
       await later(rows[0].whatsapp_message_id, 'failed', 131061);
       expect(await campaign(id)).toEqual(['sending', null]);

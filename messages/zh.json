@@ -4492,7 +4492,7 @@
       },
       "campaign_price_no_phone": {
         "title": "未分享电话号码",
-        "advice": "Meta 不会把此模板发送给未分享电话号码的人。请为他们使用其他模板。"
+        "advice": "Meta 不会把此模板发送给未分享电话号码的人。如果该模板在 Meta 设置了最高价格，请移除后重试失败的联系人。或为他们使用其他模板。"
       },
       "campaign_price_country": {
         "title": "该国家/地区不支持最高价格",

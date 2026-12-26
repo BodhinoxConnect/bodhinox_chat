@@ -4492,7 +4492,7 @@
       },
       "campaign_price_no_phone": {
         "title": "Keine Telefonnummer geteilt",
-        "advice": "Meta sendet diese Vorlage nicht an Personen, die ihre Telefonnummer nicht geteilt haben. Verwenden Sie für sie eine andere Vorlage."
+        "advice": "Meta sendet diese Vorlage nicht an Personen, die ihre Telefonnummer nicht geteilt haben. Hat sie bei Meta einen Höchstpreis, entfernen Sie ihn und versuchen Sie es für die Fehlgeschlagenen erneut. Oder verwenden Sie für sie eine andere Vorlage."
       },
       "campaign_price_country": {
         "title": "Höchstpreis in diesem Land nicht möglich",

@@ -29,8 +29,8 @@ export const ALREADY_PAID_SKIP_MESSAGE = 'Already paid or ordered';
 /**
  * Backlog 95 (lib/broadcasts/price-refusals): Meta's answers about a maximum price, stored on a campaign's person as the
  * negative of Meta's code and only while CAMPAIGN_PRICE_REFUSALS_ENABLED is on. So a row written with it off, which has
- * Meta's own code, is retried as before, and the web needs no switch. PRICE_ROUTE_CODE alone may be retried: it is
- * about the route, not about the person.
+ * Meta's own code, is retried as before, and the web needs no switch. PRICE_ROUTE_CODE and
+ * PRICE_NO_PHONE_CODE may be retried: once the maximum price is removed at Meta, both people can be reached.
  */
 export const MAX_PRICE_ROUTE_CODE = 131061;
 export const PRICE_ROUTE_CODE = -131061;
@@ -39,7 +39,7 @@ export const PRICE_COUNTRY_CODE = -131065;
 export const PRICE_NOT_DELIVERED_CODE = -131066;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE,
-  PRICE_NO_PHONE_CODE, PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE]);
+  PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */
@@ -61,7 +61,7 @@ export function priceRefusalMessage(code: number): string | null {
   if (code === PRICE_ROUTE_CODE)
     return 'Not sent: this template has a maximum price set at Meta, and Meta refuses such a template on the normal route (131061).';
   if (code === PRICE_NO_PHONE_CODE)
-    return 'Not sent: this person has not shared a phone number, and Meta does not send this template without one (131062). Not retried in this campaign.';
+    return 'Not sent: this person has not shared a phone number, and Meta does not send this template without one (131062).';
   if (code === PRICE_COUNTRY_CODE)
     return "Not sent: Meta does not send templates with a maximum price to this person's country (131065). Not retried in this campaign.";
   if (code === PRICE_NOT_DELIVERED_CODE)

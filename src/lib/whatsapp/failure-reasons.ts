@@ -107,7 +107,7 @@ export const FAILURE_REASONS: Record<FailureReasonId, FailureReason> = {
   campaign_media_link: r('campaign_media_link', 'media', 'never'),
   campaign_already_paid: r('campaign_already_paid', 'our_side', 'never'),
   campaign_price_route: r('campaign_price_route', 'template', 'later', 'open_whatsapp_manager'),
-  campaign_price_no_phone: r('campaign_price_no_phone', 'recipient', 'never'),
+  campaign_price_no_phone: r('campaign_price_no_phone', 'recipient', 'later'),
   campaign_price_country: r('campaign_price_country', 'template', 'never'),
   campaign_price_not_delivered: r('campaign_price_not_delivered', 'meta_limit', 'never'),
 };

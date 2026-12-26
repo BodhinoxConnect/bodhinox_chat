@@ -31626,7 +31626,7 @@
       },
       "campaign_price_no_phone": {
         "title": "Não compartilhou o número de telefone",
-        "advice": "A Meta não envia este modelo a pessoas que não compartilharam o número de telefone. Use outro modelo para elas."
+        "advice": "A Meta não envia este modelo a pessoas que não compartilharam o número de telefone. Se ele tem um preço máximo na Meta, remova-o e tente os que falharam de novo. Ou use outro modelo para elas."
       },
       "campaign_price_country": {
         "title": "Preço máximo indisponível neste país",
