@@ -72,7 +72,7 @@ import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
 import { useChatClosing } from '@/components/inbox/close-reason-dialog';
-import { archiveConversation, closesOnServer, leavesArchiveList, resolveWithFollowUps, saveConversation } from '@/components/inbox/resolve-api';
+import { archiveConversation, closeConversation, leavesArchiveList, saveConversation } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
@@ -1240,16 +1240,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
       if (action === 'close') {
         await closing.close({ name: rowName(conversation, tList), back: `button[data-conversation-id="${conversation.id}"]` }, async (reasonId) => {
-          const patch = reasonId || closesOnServer(features) ? await resolveWithFollowUps(conversation.id, reasonId) : null;
-          if (patch && !patch.ok && patch.result !== 'failed') return patch.result;
-          if (patch ? !patch.ok : !(await saveConversation(conversation.id, { status: 'closed' }))) {
-            toast.error(tRow('failed'));
-            return 'failed';
+          const answer = await closeConversation(conversation.id, reasonId, features);
+          if (!answer.ok) {
+            if (answer.result === 'failed') toast.error(tRow('failed'));
+            return answer.result;
           }
           handleStatusChange(conversation.id, 'closed');
-          const handedBack = patch?.ok === true && patch.handedBack;
-          if (handedBack) handleConversationPatch(conversation.id, patch.conversation);
-          toast.success(handedBack ? tResolve('handedBack') : tRow('closed'));
+          if (answer.handedBack) handleConversationPatch(conversation.id, answer.conversation);
+          toast.success(answer.handedBack ? tResolve('handedBack') : tRow('closed'));
           return 'done';
         });
         return;
@@ -1526,6 +1524,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               channel={conversationChannel(activeConversation)}
               onAccount={activeConversation}
               folders={folders}
+              topics={features?.inbox_rules === true}
               onCollapse={handleToggleContactPanel}
               change={panelChange}
               handlingKey={`${activeConversation?.assigned_agent_id ?? ''}:${activeConversation?.status ?? ''}`}

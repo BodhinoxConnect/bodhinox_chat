@@ -49,13 +49,15 @@ function TopicMark({ label }: { label: string }) {
 interface LabelPickerProps {
   conversationId: string;
   folders: InboxFolders;
+  /** A04 (198): a label can be a topic here. */
+  topicsOn?: boolean;
   /** Agents and above apply and create labels. */
   canEdit: boolean;
   /** Only owners and admins delete a label (decision D3). */
   canDelete: boolean;
 }
 
-export function LabelPicker({ conversationId, folders, canEdit, canDelete }: LabelPickerProps) {
+export function LabelPicker({ conversationId, folders, topicsOn = false, canEdit, canDelete }: LabelPickerProps) {
   const t = useTranslations('Inbox.labels');
   const tSidebar = useTranslations('Inbox.sidebar');
   const confirm = useConfirm();
@@ -66,8 +68,8 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
   const [color, setColor] = useState<LabelColor>('blue');
   const [topic, setTopic] = useState(false);
   const [busy, setBusy] = useState(false);
-  // A04 (198): the labels carry is_topic only while the server offers topics; admins set it.
-  const topics = canDelete && folders.labels.some((label) => label.is_topic !== undefined);
+  // Admins set what is a topic.
+  const topics = canDelete && topicsOn;
   const applied = folders.context.labelsByConversation?.get(conversationId) ?? new Set<string>();
   const atLimit = folders.labels.length >= STAGE5_LIMITS.labelsPerWorkspace;
 
@@ -228,7 +230,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
           <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={managing} onClick={() => setManaging((v) => !v)}>
             {t('manage')}
           </Button>
-          {managing && topics && (
+          {managing && topics && folders.labels.length > 0 && (
             <fieldset className="min-w-0 space-y-1" disabled={busy}>
               <legend className="text-xs font-medium">{t('topics')}</legend>
               <p className="text-muted-foreground text-xs">{t('topicHint')}</p>

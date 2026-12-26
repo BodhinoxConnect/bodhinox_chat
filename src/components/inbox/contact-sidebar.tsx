@@ -83,6 +83,8 @@ interface ContactSidebarProps {
   onAccount?: { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
   /** Stage 5: labels and favourites of the open conversation (hidden without them). */
   folders?: InboxFolders;
+  /** A04 (198): labels can be topics here (features.inbox_rules). */
+  topics?: boolean;
   /** The open conversation's pause flag, for the Automation section (remounts the control when it changes). */
   botPaused?: boolean;
   pauseKey?: string;
@@ -100,6 +102,7 @@ export function ContactSidebar({
   conversationId,
   onAccount = null,
   folders,
+  topics = false,
   botPaused = false,
   pauseKey,
   lastMessageAt = null,
@@ -578,7 +581,7 @@ export function ContactSidebar({
                 </div>
               </details>
               {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} canDelete={canEditSettings} />
+                <LabelPicker conversationId={conversationId} folders={folders} topicsOn={topics} canEdit={canSendMessages} canDelete={canEditSettings} />
               )}
               </Fragment>
               <Fragment key="details">
