@@ -398,8 +398,13 @@ export async function runVoiceStatus(payload: Record<string, unknown>, assertLea
   if (lines.length === 0) { await finish(db, receipt.id, 'no_line'); return; }
   if (lines.length > 1) { await finish(db, receipt.id, 'ambiguous'); return; }
   const [line] = lines;
-  // The app stores no row for a call to a line that is not active yet.
-  if (line.line_status === 'pending') { await finish(db, receipt.id, 'not_active', { lineId: line.line_id }); return; }
+  // The app stores no row for a call to a line that was never connected. One that has calls is pending only because it got another trunk (lines.ts): the
+  // report may be about a call from before that, which is confirmed and charged like any other.
+  if (line.line_status === 'pending') {
+    const calls = await withTenant({ accountId: line.account_id, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls
+      WHERE account_id = ${line.account_id}::uuid AND line_id = ${line.line_id}::uuid LIMIT 1`, db);
+    if (!calls.length) { await finish(db, receipt.id, 'not_active', { lineId: line.line_id }); return; }
+  }
   if (receipt.row_expected === null) {
     const expected = rowExpected(factsOf(receipt), line.line_status, voiceAgentEnabled() && aiDeploymentEnabled());
     await db.$executeRaw`UPDATE voice_webhook_receipts SET line_id = ${line.line_id}::uuid, row_expected = ${expected}::boolean
