@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Plus, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { useDirection } from "@/components/app-direction";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,10 @@ import { numberLabel, useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers
 
 export interface Tag { id: string; name: string }
 export interface CustomField { id: string; field_name: string }
+
+/** The arrow between a rule's conditions and what it does, in the reading direction (Arabic reads to the left). */
+export const useRuleArrow = () => (useDirection() === "rtl" ? "←" : "→");
+
 type HoursChoice = "any" | "within" | "outside";
 type ChannelChoice = "whatsapp" | "instagram" | "webchat";
 

@@ -33,7 +33,7 @@ import {
 import { useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
-import { describeConditions, RuleConditionsFields, toggleIn, useRuleConditions, type CustomField, type Tag } from "./rule-conditions";
+import { describeConditions, RuleConditionsFields, toggleIn, useRuleArrow, useRuleConditions, type CustomField, type Tag } from "./rule-conditions";
 
 interface Member { user_id: string; full_name: string; email: string | null; role: string }
 interface Team { id: string; name: string }
@@ -57,6 +57,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.routingRules");
   const confirm = useConfirm();
   const { numbers } = useWhatsAppNumbers();
+  const arrow = useRuleArrow();
   const [rules, setRules] = useState<RoutingRule[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [tags, setTags] = useState<Tag[]>([]);
@@ -172,7 +173,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium break-words text-foreground">{i + 1}. {rule.name}</p>
                     <p className="text-xs break-words text-muted-foreground">
-                      {describeConditions(rule.conditions, tags, numbers, t)} → {assigneeSummary(rule.assign_to)}
+                      {describeConditions(rule.conditions, tags, numbers, t)} {arrow} {assigneeSummary(rule.assign_to)}
                       {rule.reassign_after_minutes ? ` · ${t("reassignSummary", { minutes: rule.reassign_after_minutes })}` : ""}
                     </p>
                   </div>
@@ -221,6 +222,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
   onSaved: (rule: RoutingRule) => void;
 }) {
   const t = useTranslations("Settings.routingRules");
+  const arrow = useRuleArrow();
   const [name, setName] = useState(rule?.name ?? "");
   const editor = useRuleConditions(rule?.conditions, numbers.length);
   const { conditions } = editor;
@@ -235,7 +237,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
   const assignTo: AssignTo = mode === "member" ? { mode, user_id: assignees[0] ?? "" }
     : mode === "team" ? { mode, team_id: teamId } : { mode, user_ids: assignees };
   const ready = mode === "team" ? Boolean(teamId) : assignees.length > 0;
-  const sentence = `${describeConditions(conditions, tags, numbers, t)} → ${ready ? describeAssignee(assignTo) : t("nobodyYet")}`;
+  const sentence = `${describeConditions(conditions, tags, numbers, t)} ${arrow} ${ready ? describeAssignee(assignTo) : t("nobodyYet")}`;
 
   const save = async () => {
     setSaving(true);

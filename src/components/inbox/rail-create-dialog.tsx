@@ -2,7 +2,7 @@
 
 // "New label" / "New tag" from the inbox rail: a name and a colour, nothing else. A saved view takes a name only.
 // `toggle` adds one switch under the colours (a label that is a topic). The caller does the write (the labels route, or the tags resource) and says whether it worked.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bookmark, Check, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,8 @@ export function RailCreateDialog({
   const [colour, setColour] = useState(defaultColour);
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Not autoFocus: that takes the focus before the window notes who opened it, so closing would not give it back to that button.
+  const field = useRef<HTMLInputElement>(null);
   const close = (next: boolean) => {
     if (!next) {
       setName('');
@@ -72,7 +74,7 @@ export function RailCreateDialog({
   const swatch = (c: RailColour) => c.hex;
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent showCloseButton={false} className="gap-0 overflow-hidden! p-0 sm:max-w-sm">
+      <DialogContent showCloseButton={false} initialFocus={field} className="gap-0 overflow-hidden! p-0 sm:max-w-sm">
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{nameLabel}</DialogDescription>
         <form
@@ -94,7 +96,7 @@ export function RailCreateDialog({
               <Bookmark aria-hidden className="text-primary size-4 shrink-0" />
             )}
             <input
-              autoFocus
+              ref={field}
               value={name}
               onChange={(event) => setName(event.target.value)}
               maxLength={maxLength}
@@ -135,7 +137,7 @@ export function RailCreateDialog({
                 {toggle.label}
                 <span className="text-muted-foreground block text-xs">{toggle.hint}</span>
               </span>
-              <Switch checked={on} onCheckedChange={setOn} aria-label={toggle.label} />
+              <Switch checked={on} onCheckedChange={setOn} aria-label={toggle.label} className="data-[unchecked]:bg-foreground/20" />
             </label>
           )}
           <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">

@@ -3,7 +3,7 @@
 // Settings › Chat assignment (A04, 206 and 238): rules that add a label to a chat, or archive and ignore a sender's messages.
 // The conditions are those of the routing rules, without website chat. Admins and owners only (/api/inbox/rules), because a rule
 // can hold a phone number. Nothing renders until the server says INBOX_RULES_ENABLED is on (inbox_rules_available).
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -28,7 +28,7 @@ import type { RoutingConditions } from '@/lib/inbox/routing-contract';
 import { LABEL_COLORS, STAGE5_LIMITS, type LabelColor } from '@/types';
 import { useWhatsAppNumbers } from '../numbers/use-whatsapp-numbers';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '../settings-row';
-import { describeConditions, RuleConditionsFields, useRuleConditions, type CustomField, type Tag } from './rule-conditions';
+import { describeConditions, RuleConditionsFields, useRuleArrow, useRuleConditions, type CustomField, type Tag } from './rule-conditions';
 import { callInbox, readInboxSettings } from './save-inbox-setting';
 
 const ENDPOINT = '/api/inbox/rules';
@@ -54,12 +54,21 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
   const tRule = useTranslations('Settings.routingRules');
   const confirm = useConfirm();
   const { numbers } = useWhatsAppNumbers();
+  const arrow = useRuleArrow();
   const [available, setAvailable] = useState(false);
   const [rules, setRules] = useState<InboxRule[] | null>(null);
   const [choices, setChoices] = useState<Choices>({ tags: [], customFields: [], labels: [] });
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<InboxRule | 'new' | null>(null);
+  // A deleted rule takes its menu button, and with it the keyboard focus, away: "Add rule" gets it.
+  const box = useRef<HTMLDivElement>(null);
+  const focusAdd = useRef(false);
+  useEffect(() => {
+    if (busy || !focusAdd.current) return;
+    focusAdd.current = false;
+    box.current?.querySelector<HTMLElement>('[data-focus="add"]')?.focus();
+  }, [busy]);
 
   const load = useCallback(async () => {
     try {
@@ -119,21 +128,22 @@ export function InboxRulesCard({ canEdit }: { canEdit: boolean }) {
     await run(async () => {
       await callInbox(`${ENDPOINT}/${rule.id}`, 'DELETE');
       setRules((list) => list && list.filter((r) => r.id !== rule.id));
+      focusAdd.current = true;
       toast.success(tRule('deleted'));
     });
   };
 
   /** "New chats · mention refund → Label: Refund". A label rule with words looks at every message, not only at new chats. */
   const summary = (conditions: RoutingConditions, result: InboxRuleResult, labelId: string) =>
-    `${describeConditions(conditions, choices.tags, numbers, tRule, result === 'label' && conditions.keywords_any?.length ? t('messages') : undefined)} → ${
+    `${describeConditions(conditions, choices.tags, numbers, tRule, result === 'label' && conditions.keywords_any?.length ? t('messages') : undefined)} ${arrow} ${
       result === 'ignore' ? t('ignore') : t('labelSummary', { name: choices.labels.find((l) => l.id === labelId)?.name ?? '?' })}`;
 
   if (!available) return null;
   return (
-    <div id="inbox-rules" className="scroll-mt-4">
+    <div id="inbox-rules" ref={box} className="scroll-mt-4">
       <SettingsGroup title={t('title')} footer={t('description')}
         action={canEdit && rules && !loadFailed && rules.length < MAX_INBOX_RULES ? (
-          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => setEditing('new')}>
+          <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" data-focus="add" disabled={busy} onClick={() => setEditing('new')}>
             <Plus className="size-3.5" aria-hidden /> {tRule('add')}
           </Button>
         ) : undefined}>
@@ -199,13 +209,14 @@ function InboxRuleSheet({ rule, choices, numbers, summary, opNames, onLabelCreat
   // The inbox's own names of the two views, so the text always matches them.
   const views = { archived: useTranslations('InboxResolve')('view'), closed: useTranslations('Inbox.conversationList')('filterClosed') };
   const editor = useRuleConditions(rule?.conditions, numbers.length, false);
+  const arrow = useRuleArrow();
   const [name, setName] = useState(rule?.name ?? '');
   const [result, setResult] = useState<InboxRuleResult>(rule?.result ?? 'label');
   const [labelId, setLabelId] = useState(rule?.label_id ?? '');
   const [creating, setCreating] = useState(false);
   const [saving, setSaving] = useState(false);
   const label = choices.labels.find((l) => l.id === labelId);
-  const sentence = result === 'label' && !label ? `${summary(editor.conditions, 'label', '').split(' → ')[0]} → ${t('pickLabel')}` : summary(editor.conditions, result, labelId);
+  const sentence = result === 'label' && !label ? `${summary(editor.conditions, 'label', '').split(` ${arrow} `)[0]} ${arrow} ${t('pickLabel')}` : summary(editor.conditions, result, labelId);
   const missesSender = result === 'ignore' && !namesSenders(editor.conditions);
 
   const save = async () => {

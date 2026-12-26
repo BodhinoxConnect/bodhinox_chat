@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 
 import { Switch } from '@/components/ui/switch';
 import { QUIET_MESSAGE_KINDS, type QuietMessageKind } from '@/lib/inbox/inbox-rules-contract';
-import { SettingsGroup, SettingsRow } from '../settings-row';
+import { SettingsGroup, SettingsSwitchRow } from '../settings-row';
 import { readInboxSettings, saveInboxSetting } from './save-inbox-setting';
 
 /** The stored kinds with one of them turned on or off. */
@@ -27,9 +27,9 @@ export function QuietMessagesView({ kinds, canEdit, saving, onChange }: {
       <SettingsGroup title={t('title')} footer={canEdit ? undefined : tCommon('readOnly')}>
         <p className="px-4 py-3 text-xs text-muted-foreground">{t('description', { closed: tList('filterClosed') })}</p>
         {QUIET_MESSAGE_KINDS.map((kind) => (
-          <SettingsRow key={kind} label={t(kind)} htmlFor={`quiet-${kind}`}>
+          <SettingsSwitchRow key={kind} title={<label htmlFor={`quiet-${kind}`}>{t(kind)}</label>} control={
             <Switch id={`quiet-${kind}`} checked={kinds.includes(kind)} disabled={!canEdit || saving} onCheckedChange={(on) => onChange(kind, on)} />
-          </SettingsRow>
+          } />
         ))}
       </SettingsGroup>
     </div>

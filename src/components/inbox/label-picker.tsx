@@ -81,7 +81,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
   async function createLabel(event: React.FormEvent) {
     event.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) return;
+    if (!trimmed || busy) return;
     setBusy(true);
     try {
       const res = await authFetch('/api/inbox/labels', {
@@ -229,14 +229,14 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
             {t('manage')}
           </Button>
           {managing && topics && (
-            <fieldset className="space-y-1" disabled={busy}>
+            <fieldset className="min-w-0 space-y-1" disabled={busy}>
               <legend className="text-xs font-medium">{t('topics')}</legend>
               <p className="text-muted-foreground text-xs">{t('topicHint')}</p>
               {folders.labels.map((label) => (
                 <label key={label.id} className="flex min-h-9 cursor-pointer items-center gap-2 text-xs">
                   <LabelDot color={label.color} />
-                  <span className="min-w-0 flex-1 truncate">{label.name}</span>
-                  <Switch checked={label.is_topic === true} disabled={busy} aria-label={t('topicSwitch', { name: label.name })}
+                  <span className="min-w-0 flex-1 break-words">{label.name}</span>
+                  <Switch className="data-[unchecked]:bg-foreground/20" checked={label.is_topic === true} disabled={busy} aria-label={t('topicSwitch', { name: label.name })}
                     onCheckedChange={(on) => void changeTopic(label.id, on)} />
                 </label>
               ))}
@@ -250,7 +250,9 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
                 onChange={(event) => setName(event.target.value)}
                 placeholder={t('name')}
                 aria-label={t('name')}
-                disabled={busy || atLimit}
+                // Not turned off while saving: that would drop the focus out of the panel.
+                readOnly={busy}
+                disabled={atLimit}
                 className="h-8 text-xs"
               />
               <fieldset className="flex flex-wrap gap-1.5" disabled={busy || atLimit}>
@@ -275,7 +277,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
               {topics && (
                 <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs">
                   <span className="min-w-0 flex-1">{t('topicNew')}</span>
-                  <Switch checked={topic} disabled={busy || atLimit} onCheckedChange={setTopic} aria-label={t('topicNew')} />
+                  <Switch className="data-[unchecked]:bg-foreground/20" checked={topic} disabled={busy || atLimit} onCheckedChange={setTopic} aria-label={t('topicNew')} />
                 </label>
               )}
               <Button type="submit" size="sm" className="h-7 gap-1 text-xs" disabled={busy || atLimit || !name.trim()}>

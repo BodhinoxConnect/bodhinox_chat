@@ -159,10 +159,16 @@ test.describe('closing, rules and quiet messages settings', () => {
     await expect(save).toBeDisabled();
     await sheet.getByRole('button', { name: rules.newLabel }).click();
     const labelWindow = page.getByRole('dialog', { name: rules.newLabel });
+    // Closed, the focus is back in the form, not behind it.
+    await expect(labelWindow.getByRole('textbox', { name: labels.name })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(sheet.getByRole('button', { name: rules.newLabel })).toBeFocused();
+    await page.keyboard.press('Enter');
     await labelWindow.getByRole('textbox', { name: labels.name }).fill('A04 Refund');
     await labelWindow.getByRole('switch', { name: labels.topic }).click();
     await labelWindow.getByRole('button', { name: labels.add }).click();
     await expect(labelWindow).toHaveCount(0);
+    await expect(sheet.getByRole('button', { name: rules.newLabel })).toBeFocused();
     await expect(sheet.getByRole('status').first()).toHaveText(`${rules.messages} · mention refund → ${fill(rules.labelSummary, { name: 'A04 Refund' })}`);
     await expect(sheet.getByText(rules.labelNote)).toBeVisible();
     await sheet.getByLabel(rule.nameOptional).fill('Refunds');
@@ -197,6 +203,7 @@ test.describe('closing, rules and quiet messages settings', () => {
     await page.getByRole('menuitem', { name: rule.delete }).click();
     await confirmInApp(page, rule.delete);
     await expect(card.getByRole('listitem')).toHaveCount(1);
+    await expect(card.getByRole('button', { name: rule.add })).toBeFocused();
   });
 
   test('quiet kinds are off at first and kept by a card opened earlier', async ({ page, context }) => {
@@ -241,6 +248,11 @@ test.describe('closing, rules and quiet messages settings', () => {
     await pick('A04 Payment').click();
     await expect(pick('A04 Payment')).toHaveAttribute('aria-pressed', 'true');
     await expect(pick('A04 Delivery')).toHaveAttribute('aria-pressed', 'false');
+    const field = panel.getByRole('textbox', { name: labels.name });
+    await field.fill('A04 Other');
+    await field.press('Enter');
+    await expect(pick('A04 Other')).toHaveAttribute('aria-pressed', 'true');
+    await expect(field).toBeFocused();
   });
 
   test('an agent reads the cards and cannot change them', async ({ page }) => {
