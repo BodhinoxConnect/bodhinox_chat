@@ -18,6 +18,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { stripBidi } from '@/lib/ui/bidi';
 import { VOICE_LINE_REASONS, type PlatformVoiceLine, type PlatformVoiceLineRequest, type PlatformVoiceLines, type PlatformVoiceProvider,
   type VoiceLineStaffStep } from '@/types/platform';
 import { indiaDay } from '../../_components/console-model';
@@ -38,7 +39,8 @@ const KYC_TONE: Record<PlatformVoiceProvider['kycStatus'], Tone> = { unknown: 'n
   suspended: 'red', expired: 'red' };
 const LINE_TONE: Record<PlatformVoiceLine['status'], Tone> = { pending: 'neutral', active: 'green', paused: 'amber' };
 
-type Workspace = Pick<PlatformVoiceLine, 'accountId' | 'accountName' | 'provider'>;
+/** legalName: only a request has it. */
+type Workspace = Pick<PlatformVoiceLine, 'accountId' | 'accountName' | 'provider'> & { legalName?: string };
 export type LineAction = { action: VoiceLineStaffStep; request: PlatformVoiceLineRequest } | { action: 'link'; workspace: Workspace }
   | { action: 'declare' | 'withdraw'; line: PlatformVoiceLine };
 
@@ -108,7 +110,7 @@ export function LinesView({ data, onAction }: { data: PlatformVoiceLines; onActi
         <section className="flex flex-col gap-3" aria-labelledby="voice-line-closed">
           <h2 id="voice-line-closed" className="text-title-3 text-foreground">{t('closed')}</h2>
           <ConsoleTable label={t('closed')} testId="voice-lines-closed">
-            <thead><tr><Th>{t('columns.workspace')}</Th><Th>{t('columns.label')}</Th><Th>{t('columns.state')}</Th><Th>{t('columns.closed')}</Th></tr></thead>
+            <thead><tr><Th>{t('columns.workspace')}</Th><Th>{t('columns.label')}</Th><Th>{t('columns.state')}</Th><Th>{t('columns.closed')}</Th><Th>{t('labels.subaccount')}</Th></tr></thead>
             <tbody>
               {closed.map((request) => (
                 <Tr key={request.id}>
@@ -121,6 +123,16 @@ export function LinesView({ data, onAction }: { data: PlatformVoiceLines; onActi
                     </span>
                   </Td>
                   <Td className="text-muted-foreground whitespace-nowrap"><ConsoleDate value={request.closedAt} /></Td>
+                  <Td>
+                    {/* The only way to undo a wrong link of a workspace that has no open request and no line: its ids stay taken until then. */}
+                    {request.provider ? (
+                      <span className="flex flex-col items-start gap-1.5">
+                        <Code>{request.provider.subaccountId}</Code>
+                        <Button type="button" size="sm" variant="outline" aria-label={buttonName(t('actions.changeLink'), request.accountName, request.label)}
+                          onClick={() => onAction({ action: 'link', workspace: request })}>{t('actions.changeLink')}</Button>
+                      </span>
+                    ) : <span className="text-muted-foreground">{t('notLinked')}</span>}
+                  </Td>
                 </Tr>
               ))}
             </tbody>
@@ -130,6 +142,9 @@ export function LinesView({ data, onAction }: { data: PlatformVoiceLines; onActi
     </>
   );
 }
+
+/** The same button stands on many cards: what a screen reader hears says which one it is. The visible words come first. */
+const buttonName = (text: string, ...about: string[]) => stripBidi(`${text}: ${about.join(', ')}`);
 
 /** Words for a reason code; a code this page does not know yet is shown as it is. */
 function useReasonText() {
@@ -164,7 +179,14 @@ function RequestCard({ request, onAction }: { request: PlatformVoiceLineRequest;
   const providerFacts = useProviderFacts();
   const { status, provider } = request;
   const reasonMissing = status === 'needs_customer' && !request.reasonCode;
-  const next = status === 'checking' && !provider?.complianceId ? 'checkingNotLinked' : status;
+  // The request's own state can be behind what Plivo says now: a number is rented only for an application that is accepted.
+  const kyc = provider?.kycStatus;
+  const next = status !== 'checking' && status !== 'approved' ? status : !provider?.complianceId ? 'checkingNotLinked'
+    : status === 'approved' ? (kyc === 'accepted' ? status : 'notAccepted')
+      : kyc === 'draft' || kyc === 'suspended' || kyc === 'expired' || provider.lastError === 'not_found' ? 'notAccepted' : status;
+  const stepText = (step: VoiceLineStaffStep) =>
+    t(`actions.${status !== 'needs_customer' ? step : step === 'checking' ? 'recheck' : step === 'needs_customer' ? 'setReason' : step}`);
+  const linkText = t(provider ? 'actions.changeLink' : 'actions.link');
   return (
     <li className={CARD} data-testid="voice-line-request">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -185,11 +207,11 @@ function RequestCard({ request, onAction }: { request: PlatformVoiceLineRequest;
       <div className="border-border flex flex-wrap gap-2 border-t pt-3">
         {STEPS[status].map((step) => (
           <Button key={step} type="button" variant={step === 'rejected' ? 'destructive' : step === 'checking' || reasonMissing ? 'default' : 'outline'}
-            onClick={() => onAction({ action: step, request })}>
-            {t(`actions.${status !== 'needs_customer' ? step : step === 'checking' ? 'recheck' : step === 'needs_customer' ? 'setReason' : step}`)}
+            aria-label={buttonName(stepText(step), request.accountName, request.label)} onClick={() => onAction({ action: step, request })}>
+            {stepText(step)}
           </Button>
         ))}
-        <Button type="button" variant="outline" onClick={() => onAction({ action: 'link', workspace: request })}>{t(provider ? 'actions.changeLink' : 'actions.link')}</Button>
+        <Button type="button" variant="outline" aria-label={buttonName(linkText, request.accountName, request.label)} onClick={() => onAction({ action: 'link', workspace: request })}>{linkText}</Button>
       </div>
     </li>
   );
@@ -200,6 +222,8 @@ function LineCard({ line, onAction }: { line: PlatformVoiceLine; onAction: (acti
   const canDeclare = usePlatformCan('voice_declaration');
   const providerFacts = useProviderFacts();
   const { declaration, provider } = line;
+  const linkText = t(provider ? 'actions.changeLink' : 'actions.link');
+  const name = (text: string) => buttonName(text, line.accountName, t('numberEnds', { digits: line.last4 }));
   return (
     <li className={CARD} data-testid="voice-line">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -214,7 +238,7 @@ function LineCard({ line, onAction }: { line: PlatformVoiceLine; onAction: (acti
         [t('labels.number'), t('numberEnds', { digits: line.last4 })],
         [t('labels.fallback'), t(`fallback.${line.fallback === 'forward' && !line.forwardAllowed ? 'forwardNotTested' : line.fallback}`)],
         // A day without a time: noon keeps it the same day in every time zone of the reader.
-        [t('labels.nextRent'), line.rentPaidTo ? <ConsoleDate key="r" value={`${line.rentPaidTo}T12:00:00`} /> : t('noRent')],
+        [t('labels.nextRent'), line.rentPaidTo && !line.deletedAt ? <ConsoleDate key="r" value={`${line.rentPaidTo}T12:00:00`} /> : t('noRent')],
         [t('labels.created'), <ConsoleDate key="d" value={line.createdAt} />],
         [t('labels.declaration'), declaration ? (
           <span key="l">{t('declared')} <ConsoleDate value={`${declaration.declaredOn}T12:00:00`} />, <Bdi>{declaration.reference}</Bdi>, <Ltr>{declaration.recordedByEmail}</Ltr></span>
@@ -222,10 +246,10 @@ function LineCard({ line, onAction }: { line: PlatformVoiceLine; onAction: (acti
         ...providerFacts(provider),
       ]} />
       <div className="border-border flex flex-wrap gap-2 border-t pt-3">
-        <Button type="button" variant="outline" onClick={() => onAction({ action: 'link', workspace: line })}>{t(provider ? 'actions.changeLink' : 'actions.link')}</Button>
-        {canDeclare && (declaration ? <Button type="button" variant="destructive" onClick={() => onAction({ action: 'withdraw', line })}>{t('actions.withdraw')}</Button>
+        <Button type="button" variant="outline" aria-label={name(linkText)} onClick={() => onAction({ action: 'link', workspace: line })}>{linkText}</Button>
+        {canDeclare && (declaration ? <Button type="button" variant="destructive" aria-label={name(t('actions.withdraw'))} onClick={() => onAction({ action: 'withdraw', line })}>{t('actions.withdraw')}</Button>
           // A removed line can only lose its declaration.
-          : !line.deletedAt && <Button type="button" variant="outline" onClick={() => onAction({ action: 'declare', line })}>{t('actions.declare')}</Button>)}
+          : !line.deletedAt && <Button type="button" variant="outline" aria-label={name(t('actions.declare'))} onClick={() => onAction({ action: 'declare', line })}>{t('actions.declare')}</Button>)}
       </div>
     </li>
   );
@@ -272,6 +296,7 @@ export function LineDialog({ action, results, onClose }: {
   const saved = useRef(false);
   const kind = action.action;
   const undo = !fields.subaccount.trim();
+  const ids = [fields.subaccount.trim(), fields.application.trim()].filter(Boolean).join(', ');
   // An id that is already there is replaced or taken away; only adding the missing application is not a change of the link.
   const replaces = !!provider && (fields.subaccount.trim() !== provider.subaccountId || (!!provider.complianceId && fields.application.trim() !== provider.complianceId));
   // The link belongs to the workspace, not to the one request or line it was opened from.
@@ -283,11 +308,13 @@ export function LineDialog({ action, results, onClose }: {
     setBusy(true);
     setSent(true);
     setError(null);
+    // After a link: what is linked now, because the page may have shown an older one.
+    const done = kind !== 'link' ? t(`saved.${kind}`) : undo ? t('saved.undo') : t('saved.link', { ids });
     try {
       const { path, body } = lineRequest(action, fields);
       const answer = await platformApi<{ changed?: boolean }>(path, { body });
       saved.current = true;
-      onClose({ sent: true, message: t(answer.changed === false ? 'unchanged' : `saved.${kind}`) });
+      onClose({ sent: true, message: answer.changed === false ? t('unchanged') : done });
     } catch (e) {
       setError(errorText(e, ERRORS, (code) => t(`errors.${code}`)));
       setBusy(false);
@@ -307,6 +334,12 @@ export function LineDialog({ action, results, onClose }: {
               <p className="text-callout text-foreground font-medium break-words" data-testid="voice-line-about">
                 <Bdi>{about.accountName}</Bdi>{about.label && <>, <Bdi>{about.label}</Bdi></>}{'line' in action && <>, {t('numberEnds', { digits: action.line.last4 })}</>}
               </p>
+              {kind === 'link' && 'workspace' in action && action.workspace.legalName && (
+                <p className="text-callout text-muted-foreground break-words">{t('labels.legalName')}: <Bdi>{action.workspace.legalName}</Bdi></p>
+              )}
+              {kind === 'rejected' && 'request' in action && action.request.status === 'approved' && (
+                <p className="text-callout text-amber-700 dark:text-amber-300">{t('rejectApproved')}</p>
+              )}
             </DialogHeader>
             <LineFieldset action={action} fields={fields} onChange={(change) => setFields({ ...fields, ...change })} />
             {error && <StatusMessage tone="error">{error}</StatusMessage>}
@@ -322,9 +355,10 @@ export function LineDialog({ action, results, onClose }: {
       <ConfirmDialog open={asking} onOpenChange={setAsking} destructive title={t(undo ? 'confirmLink.undoTitle' : 'confirmLink.title')}
         body={(
           <div className="flex flex-col gap-2">
+            <p className="text-foreground font-medium"><Bdi>{about.accountName}</Bdi></p>
             <p>{t(undo ? 'confirmLink.undoBody' : 'confirmLink.body')}</p>
             <p>{t('confirmLink.old')}: <Code>{[provider?.subaccountId, provider?.complianceId].filter(Boolean).join(', ')}</Code></p>
-            {!undo && <p>{t('confirmLink.new')}: <Code>{[fields.subaccount.trim(), fields.application.trim()].filter(Boolean).join(', ')}</Code></p>}
+            {!undo && <p>{t('confirmLink.new')}: <Code>{ids}</Code></p>}
           </div>
         )}
         confirmLabel={t(undo ? 'confirmLink.undo' : 'confirmLink.confirm')} onConfirm={send} />

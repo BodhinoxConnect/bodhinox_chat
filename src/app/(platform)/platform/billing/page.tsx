@@ -121,12 +121,13 @@ const LINE_KINDS: readonly string[] = ['line_left', 'line_rent_unpaid', 'line_pr
 /** What staff do about a phone number. The worker writes to_do into a line_left item and corrects it only with its next check. */
 function LineToDo({ item }: { item: PlatformReconciliationItem }) {
   const t = useTranslations('Platform.billing.lineItems');
-  const { to_do: toDo, reason } = item.detail;
+  const { to_do: toDo, reason, ended_at: endedAt } = item.detail;
   return (
     <div className="flex flex-col gap-1.5" data-testid="line-to-do">
       <p className="text-callout text-foreground font-medium">
         {item.kind === 'line_left' ? (typeof toDo === 'string' ? toDo : t('toDo.left'))
-          : t(item.kind === 'line_rent_unpaid' ? 'toDo.rent' : reason === 'kyc' ? 'toDo.kyc' : 'toDo.number')}
+          // The number is right again, or somewhere else, and then a newer item is about that.
+          : t(item.kind === 'line_provider_mismatch' && endedAt ? 'toDo.over' : item.kind === 'line_rent_unpaid' ? 'toDo.rent' : reason === 'kyc' ? 'toDo.kyc' : 'toDo.number')}
       </p>
       {item.kind === 'line_left' && <p className="text-footnote text-amber-700 dark:text-amber-300">{t('checkFirst')}</p>}
     </div>

@@ -73,6 +73,10 @@ describe('items about phone numbers (ca3-b)', () => {
     expect(moved).toContain('Plivo does not show this number in the sub-account linked');
     expect(moved).toContain('In our main account');
     expect(page('line_provider_mismatch', { reason: 'number', found: 'SAOTHER001' })).toContain('SAOTHER001');
+    const over = page('line_provider_mismatch', { reason: 'number', found: 'main_account', ended_at: '2026-12-22T09:00:00.000Z' });
+    expect(over).toContain('This is over. Nothing to do: resolve this item.');
+    expect(over).not.toContain('Check the number and the link');
+    expect(moved).not.toContain('This is over.');
     expect(page('line_rent_unpaid')).toContain('A number that was given back cannot be got back.');
   });
 });

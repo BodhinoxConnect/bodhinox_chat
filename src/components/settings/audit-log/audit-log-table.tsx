@@ -327,7 +327,7 @@ export function categoryFor(action: string): (typeof AUDIT_CHIPS)[number] {
     ["channels", ["channels.", "whatsapp", "instagram.", "webchat.", "templates.", "template."]],
     ["security", ["auth.", "support.", "mfa.", "session", "api_key", "security."]],
     ["integrations", ["integrations.", "webhook", "shopify", "woocommerce", "razorpay", "payments.", "zoom", "meta_ads", "ads.", "google"]],
-    ["settings", ["settings.", "workspace.", "account.", "inbox.", "quick_repl", "tags.", "custom_fields.", "audit_log.", "voice."]],
+    ["settings", ["settings.", "workspace.", "account.", "inbox.", "quick_repl", "tags.", "custom_fields.", "audit_log.", "voice.", "voice_line."]],
   ];
   for (const [category, prefixes] of rules) if (prefixes.some((p) => action.startsWith(p))) return category;
   return "";

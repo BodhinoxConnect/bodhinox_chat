@@ -16,7 +16,9 @@ vi.mock('react', async (original) => {
     return [h.cells[at], (next: unknown) => { h.cells![at] = next; }];
   };
   const useRef = (initial: unknown) => (h.cells ? h.cells[cell(() => ({ current: initial }))] : react.useRef(initial));
-  return { ...react, default: { ...react, useState, useRef }, useState, useRef };
+  // Only the role is read from a context here: none, so no part of the page that needs one is drawn.
+  const useContext = (context: Parameters<typeof react.useContext>[0]) => (h.cells ? null : react.useContext(context));
+  return { ...react, default: { ...react, useState, useRef, useContext }, useState, useRef, useContext };
 });
 vi.mock('next-intl', async (original) => {
   const intl = await original<typeof import('next-intl')>();
@@ -32,6 +34,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { PlatformRole } from '@/lib/platform/permissions';
 import type { PlatformVoiceLine, PlatformVoiceLineRequest, PlatformVoiceLines, PlatformVoiceProvider } from '@/types/platform';
 import { PlatformRoleProvider } from '../../_components/platform-role';
+import { Button } from '@/components/ui/button';
 import { LineDialog, LineFieldset, LinesView, STEPS, type LineAction } from './lines-section';
 import { PriceForm } from './price-section';
 
@@ -63,8 +66,35 @@ describe('the list', () => {
     for (const status of ['connected', 'rejected', 'cancelled'] as const) expect(STEPS[status]).toEqual([]);
     expect(view({ requests: [request({ provider: null })] })).toContain('Without both ids Plivo cannot be asked.');
     expect(view({ requests: [request()] })).toContain('Plivo is asked every hour.');
+    const accepted = { ...PROVIDER, kycStatus: 'accepted' } as const;
+    expect(view({ requests: [request({ status: 'approved', provider: accepted })] })).toContain('Next: rent the number');
     expect(view({ requests: [request({ status: 'needs_customer' })] })).toContain(TEXTS.reasonMissing);
     expect(view({ requests: [request({ status: 'needs_customer', reasonCode: 'name_mismatch' })] })).toContain(TEXTS.reasons.name_mismatch);
+  });
+
+  it('never says to rent a number, or that nothing is to do, while Plivo has not accepted the application', () => {
+    const next = (status: 'checking' | 'approved', over: Partial<PlatformVoiceProvider> | null) => view({ requests: [request({ status, provider: over && { ...PROVIDER, ...over } })] });
+    for (const html of [...(['unknown', 'draft', 'submitted', 'rejected', 'suspended', 'expired'] as const).map((kycStatus) => next('approved', { kycStatus })),
+      ...(['draft', 'suspended', 'expired'] as const).map((kycStatus) => next('checking', { kycStatus })), next('checking', { kycStatus: 'unknown', lastError: 'not_found' })]) {
+      expect(html).toContain('It is not accepted. Do not rent a number yet.');
+      expect(html).not.toContain('Next: rent the number');
+      expect(html).not.toContain('Next: nothing');
+    }
+    for (const provider of [null, { complianceId: null }]) expect(next('approved', provider)).toContain('Without both ids Plivo cannot be asked. Do not rent a number yet.');
+  });
+
+  it('a wrong link can be undone after the request is closed', () => {
+    const wrong = request({ status: 'rejected', reasonCode: 'not_possible', closedAt: '2026-12-22T09:00:00.000Z' });
+    const html = view({ requests: [wrong, request({ id: 'r2', status: 'cancelled', closedAt: '2026-12-22T09:00:00.000Z', provider: null })] });
+    expect(html).toContain('SATEST0001');
+    expect(buttons(html)).toEqual([TEXTS.actions.changeLink]);
+    expect(html).toContain(`aria-label="${TEXTS.actions.changeLink}: Acme, Front desk"`);
+    const onAction = vi.fn();
+    h.cells = [];
+    h.at = 0;
+    const button = [...elements(LinesView({ data: { linesOn: true, requests: [wrong], lines: [] }, onAction }))].find((e) => e.type === Button)!;
+    (button.props.onClick as () => void)();
+    expect(onAction).toHaveBeenCalledWith({ action: 'link', workspace: wrong });
   });
 
   it('shows the state at Plivo with its last error, the last 4 digits, and the switch that is off', () => {
@@ -73,6 +103,10 @@ describe('the list', () => {
       expect(html).toContain(text);
     expect(view({ lines: [line({ fallback: 'forward' })] })).toContain('not tested: callers hear the message');
     expect(view({ lines: [line({ deletedAt: '2026-12-22T09:00:00.000Z' })] })).toContain(TEXTS.removed);
+    // Rent ends with the removal, whatever day was paid for.
+    expect(view({ lines: [line({ deletedAt: '2026-12-22T09:00:00.000Z' })] })).not.toContain('Jan 15, 2027');
+    expect(view({ lines: [line({ rentPaidTo: null })] })).toContain(TEXTS.noRent);
+    expect(view({ lines: [line()] })).toContain(`aria-label="${TEXTS.actions.changeLink}: Acme, Ends in 0042"`);
   });
 
   it('only a super admin can record or withdraw a declaration; support sees it; a removed line can only lose its own', () => {
@@ -115,10 +149,12 @@ function mount(component: () => ReactNode) {
     const all = [...elements(component())];
     const find = (type: unknown) => all.find((e) => e.type === type)!.props as Record<string, (value?: unknown) => unknown> & Record<string, unknown>;
     return { all, submit: () => find('form').onSubmit({ preventDefault() {} }), fill: (change: object) => find(LineFieldset).onChange(change),
-      ask: find(ConfirmDialog) as unknown as { open: boolean; title: string; onConfirm: () => Promise<void> },
+      get ask() { return find(ConfirmDialog) as unknown as { open: boolean; title: string; body: ReactNode; onConfirm: () => Promise<void> }; },
       blocked: () => all.find((e) => e.props.type === 'submit')!.props.disabled };
   };
 }
+/** The plain texts among the elements. */
+const words = (all: ReactElement<Record<string, unknown>>[]) => all.map((e) => e.props.children).filter((text) => typeof text === 'string');
 const dialog = (action: LineAction) => mount(() => LineDialog({ action, results: { current: null }, onClose }));
 
 beforeEach(() => { h.fetch.mockReset(); onClose.mockReset(); h.fetch.mockImplementation(async () => answer(200, { changed: true })); });
@@ -146,8 +182,10 @@ describe('the forms', () => {
     first().submit();
     await settled();
     expect(sent()[0]).toEqual({ path: '/api/platform/voice/lines', action: 'link', accountId: ACCOUNT, subaccountId: 'SATEST0002', complianceId: null, reason: REASON });
+    expect(onClose).toHaveBeenLastCalledWith({ sent: true, message: 'The link is saved. Linked now: SATEST0002.' });
 
-    const change = dialog({ action: 'link', workspace: line() });
+    const change = dialog({ action: 'link', workspace: request() });
+    expect(words(change().all)).toContain('Test Traders');
     change().fill({ reason: REASON });
     expect(change().blocked()).toBe(true); // the same ids as now
     change().fill({ subaccount: 'SATEST0003' });
@@ -155,6 +193,7 @@ describe('the forms', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
     expect(change().ask).toMatchObject({ open: true, title: TEXTS.confirmLink.title });
     const asked = change().ask;
+    expect(words([...elements(asked.body)])).toEqual(expect.arrayContaining(['Acme', 'SATEST0001, CATEST0001', 'SATEST0003, CATEST0001']));
     await Promise.all([asked.onConfirm(), asked.onConfirm()]);
     expect(sent().slice(1)).toEqual([expect.objectContaining({ subaccountId: 'SATEST0003', complianceId: 'CATEST0001' })]);
 
@@ -166,6 +205,13 @@ describe('the forms', () => {
     expect(undo().ask.title).toBe(TEXTS.confirmLink.undoTitle);
     await undo().ask.onConfirm();
     expect(sent()[2]).toMatchObject({ subaccountId: null, complianceId: null });
+    expect(onClose).toHaveBeenLastCalledWith({ sent: true, message: TEXTS.saved.undo });
+  });
+
+  it('rejecting an approved request says that a number may already be rented', () => {
+    const shown = (status: 'approved' | 'checking') => words(dialog({ action: 'rejected', request: request({ status }) })().all);
+    expect(shown('approved')).toContain(TEXTS.rejectApproved);
+    expect(shown('checking')).not.toContain(TEXTS.rejectApproved);
   });
 
   it('a declaration goes to its own address, and withdrawing sends no date', async () => {
@@ -216,5 +262,16 @@ describe('the forms', () => {
     await Promise.all([onConfirm(), onConfirm()]);
     expect(sent()).toEqual([{ path: '/api/platform/voice/lines/number-price', paise: 605, validFrom: null, reason: REASON }]);
     expect(onTried.mock.calls).toEqual([[true]]);
+
+    const minute = mount(() => PriceForm({ item: 'price', onTried }));
+    const typeMinute = (label: string, value: string) => (minute().all.find((e) => e.props.id === `voice-price-${label}`)!.props.onChange as (value: string) => void)(value);
+    typeMinute('amount', '6.05');
+    typeMinute('reason', REASON);
+    const drawn = minute();
+    drawn.submit();
+    drawn.submit();
+    await vi.waitFor(() => expect(onTried).toHaveBeenCalledTimes(2));
+    expect(sent().slice(1)).toEqual([{ path: '/api/platform/voice/price', paise: 605, validFrom: null, reason: REASON }]);
+    expect(minute().all.some((e) => e.type === ConfirmDialog)).toBe(false);
   });
 });

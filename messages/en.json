@@ -25330,7 +25330,8 @@
           "left": "Check in Plivo's console whether this number is still rented, and by whom.",
           "rent": "This number has not been paid for a long time. Speak with the customer, then decide whether to keep it or to give it back. A number that was given back cannot be got back.",
           "kyc": "Plivo no longer accepts the approval of this workspace. Look at the application in Plivo's console and speak with the customer. Incoming calls go on.",
-          "number": "Plivo does not show this number in the sub-account linked to this workspace. Check the number and the link in Plivo's console. Incoming calls go on."
+          "number": "Plivo does not show this number in the sub-account linked to this workspace. Check the number and the link in Plivo's console. Incoming calls go on.",
+          "over": "This is over. Nothing to do: resolve this item."
         },
         "places": {
           "expected": "In the linked sub-account",
@@ -26907,7 +26908,7 @@
           "title": "Set the rent to {price} a month?",
           "from": "It starts on",
           "now": "It starts at once.",
-          "body": "It applies to every line of every workspace from that moment. The next month of each line is charged at this price."
+          "body": "It applies to every line of every workspace. Each month of a line that begins after that is charged at this price. Months already paid stay as they are."
         },
         "columns": {
           "price": "Per month",
@@ -26923,7 +26924,7 @@
         "errors": {
           "invalid": "Check the amount, the day and the reason.",
           "reason_required": "Give a reason of at least 10 characters.",
-          "invalid_voice_price": "This price is zero or too high.",
+          "invalid_voice_price": "This price is zero or above the limit of ₹1,000 a month.",
           "voice_price_in_past": "A price cannot start in the past. Choose a later day, or leave the day empty to start at once.",
           "rate_limited": "Too many changes. Wait a minute and try again.",
           "failed": "Could not set the price. Look at the list before you try again."
@@ -26954,9 +26955,10 @@
         "next": {
           "submitted": "Next: ask the customer for the document, outside this app. Create the sub-account and the application at Plivo, link both ids here, then start checking.",
           "checking": "Next: nothing. Plivo is asked every hour. When it accepts the application, the request becomes Approved by itself.",
-          "checkingNotLinked": "Next: link the sub-account and the application. Without both ids Plivo cannot be asked.",
+          "checkingNotLinked": "Next: link the sub-account and the application. Without both ids Plivo cannot be asked. Do not rent a number yet.",
           "needs_customer": "Next: solve it with the customer. Send the application again at Plivo, or link a new one, before you go back to checking. Otherwise the next check returns the request to this step.",
-          "approved": "Next: rent the number for this sub-account at Plivo, set up the trunk, and add the line with the operator command."
+          "approved": "Next: rent the number for this sub-account at Plivo, set up the trunk, and add the line with the operator command.",
+          "notAccepted": "Next: look at the application in Plivo's console. It is not accepted. Do not rent a number yet."
         },
         "reasonMissing": "Plivo refused the application. Choose the reason that the customer reads.",
         "lineStatus": {
@@ -27076,8 +27078,8 @@
         "confirmLink": {
           "title": "Change the link of this workspace?",
           "undoTitle": "Undo the link of this workspace?",
-          "body": "What is known about the approval is forgotten, and Plivo is asked again. All numbers of this workspace are then compared with the new sub-account.",
-          "undoBody": "What is known about the approval is forgotten. Until a new link is set, no number can be added for this workspace.",
+          "body": "What is known about the approval is forgotten, and Plivo is asked again. All numbers of this workspace are then compared with the new sub-account. This can take up to a day.",
+          "undoBody": "What is known about the approval is forgotten. Until a new link is set, no number can be added for this workspace. Numbers this workspace already has stay connected and are no longer compared with Plivo. Check them first.",
           "confirm": "Change link",
           "undo": "Undo link",
           "old": "Now",
@@ -27097,9 +27099,10 @@
           "checking": "The request is in checking.",
           "needs_customer": "The customer now sees the reason.",
           "rejected": "The request is rejected.",
-          "link": "The link is saved.",
+          "link": "The link is saved. Linked now: {ids}.",
           "declare": "The declaration is recorded.",
-          "withdraw": "The declaration is withdrawn."
+          "withdraw": "The declaration is withdrawn.",
+          "undo": "The link is undone."
         },
         "unchanged": "Nothing was changed: it was already like this.",
         "errors": {
@@ -27111,14 +27114,15 @@
           "invalid_voice_line_request": "This step needs a reason that the customer reads.",
           "voice_line_request_move": "This step is not possible any more, because the request has moved on. Close this window to see its state now.",
           "invalid_provider_id": "One of the ids does not look like an id of Plivo. Copy it again from Plivo's console. An application needs a sub-account.",
-          "provider_id_in_use": "One of the ids already belongs to another workspace. Check in Plivo's console whose it is.",
+          "provider_id_in_use": "One of the ids is already linked to another workspace here. Look for it on this page, also under Closed requests, and undo that link first.",
           "unknown_voice_line": "This line does not exist any more, or it was removed.",
           "invalid_voice_declaration": "Check the day and the reference. The day cannot be in the future.",
           "voice_declaration_exists": "This line already has a declaration. Withdraw it first if it is wrong.",
           "unknown_voice_declaration": "There is no declaration to withdraw. Someone may have withdrawn it already.",
           "try_again": "Someone else changed this at the same moment. Nothing was saved. Try again.",
           "failed": "It is not sure whether this was saved. Close this window and look at the list before you try again."
-        }
+        },
+        "rejectApproved": "This request was approved, so a number may already be rented for it at Plivo. Look there first: a rented number costs money until it is given back."
       }
     },
     "shopDomains": {
