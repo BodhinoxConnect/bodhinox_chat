@@ -9,6 +9,7 @@ import {
   maskIdentityRow,
   maskMarkers,
   maskNotificationRow,
+  maskContactCards,
   maskRealtimePayload,
   maskTemplateParams,
   PHONE_MASK_MARKER,
@@ -92,6 +93,24 @@ describe('notification text', () => {
     const message = { table: 'messages', eventType: 'INSERT', new: { content_text: 'call 9876543210' }, old: {} };
     // Customer message content is not rewritten (documented limit); only contact number fields are.
     expect(maskRealtimePayload(message, true)).toEqual(message);
+  });
+});
+
+describe('contact cards (A02)', () => {
+  const card = { name: 'Asha', phones: [{ phone: '+919876543210', wa_id: '919876543210' }], emails: ['a@b.co'] };
+  const message = { id: 'm1', content_text: 'Asha', interactive_payload: { contacts: [card, null, { name: 'x', phones: 'bad' }] } };
+  it('masks the numbers in any row that carries the message, and nothing else', () => {
+    const masked = { name: 'Asha', phones: [{ phone: '+91 98•••••210' }], emails: ['a@b.co'] };
+    expect(maskContactCards({ id: 'c1', messages: [message] })).toEqual({ id: 'c1', messages: [{ ...message, interactive_payload: { contacts: [masked, null, { name: 'x', phones: 'bad' }] } }] });
+    expect(JSON.stringify(maskContactCards({ interactive_payload: { contacts: [{ ...card, name: '+919876543210' }] } }))).not.toContain('9876543210');
+    expect(message.interactive_payload.contacts[0]).toBe(card);
+    const other = { interactive_payload: { kind: 'buttons', body: '+919876543210' }, contacts: [card] };
+    expect(maskContactCards(other)).toEqual(other);
+  });
+  it('masks them in realtime events, for a masked member only', () => {
+    const event = { table: 'messages', eventType: 'INSERT', new: message, old: null };
+    expect(JSON.stringify(maskRealtimePayload(event, true))).not.toContain('9876543210');
+    expect(maskRealtimePayload(event, false)).toBe(event);
   });
 });
 
