@@ -23603,7 +23603,7 @@
         "topup_not_credited": "टॉप-अप का भुगतान हुआ पर जोड़ा नहीं गया",
         "topup_refund_unrecorded": "Razorpay का रिफ़ंड बैलेंस से नहीं काटा गया",
         "topup_dispute": "टॉप-अप पेमेंट पर विवाद",
-        "line_left": "Plivo पर वापस किया जाने वाला फ़ोन नंबर",
+        "line_left": "Plivo पर जाँचने या वापस करने वाला फ़ोन नंबर",
         "line_rent_unpaid": "लंबे समय से बिना भुगतान वाला फ़ोन नंबर",
         "line_provider_mismatch": "Plivo पर फ़ोन नंबर या उसकी मंज़ूरी सही नहीं"
       },

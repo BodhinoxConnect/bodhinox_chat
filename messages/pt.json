@@ -25297,7 +25297,7 @@
         "topup_not_credited": "Recarga paga mas não adicionada",
         "topup_refund_unrecorded": "Reembolso no Razorpay não descontado do saldo",
         "topup_dispute": "Pagamento de recarga contestado",
-        "line_left": "Número de telefone a devolver na Plivo",
+        "line_left": "Número de telefone a verificar ou devolver na Plivo",
         "line_rent_unpaid": "Número de telefone sem pagamento há muito tempo",
         "line_provider_mismatch": "Número de telefone ou sua aprovação incorretos na Plivo"
       },

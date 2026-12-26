@@ -4,9 +4,10 @@
  *
  * - The application's state is kept. Accepted: a request in 'checking' becomes 'approved'. Rejected: it becomes 'needs_customer', and staff
  *   choose the reason.
- * - A removed number the phone company no longer has gets provider_released_at. Only its clear "not there" counts, never an error.
- * - Staff items: line_left (`<line>:removed` 3 days after the removal, `<line>:closing` while the workspace is being deleted) and
- *   line_provider_mismatch, once per change. Calls go on in every case.
+ * - A removed number the phone company does not show opens a staff item (`<line>:not_found`). Only when staff have resolved it, so looked
+ *   there themselves, and the phone company still does not show the number, does the line get provider_released_at. Until then it is ours.
+ * - Staff items: line_left (also `<line>:removed` 3 days after the removal, and `<line>:closing:<time of the deletion request>` while the
+ *   workspace is being deleted) and line_provider_mismatch, once per change. Calls go on in every case.
  *
  * The phone company is asked outside any transaction, so staff can link other ids meanwhile: an answer is kept only while the ids are
  * still the ones that were asked. With VOICE_LINES_ENABLED off, or without credentials, nothing is asked and nothing changes. An error
@@ -20,6 +21,9 @@ import { voiceLinesEnabled } from './flag';
 import type { ProviderCheckError } from './provider-check';
 import { plivoNumbers } from './telephony/plivo';
 import type { NumberProvider } from './telephony/provider';
+
+/** What a run learned about one number. 'unreadable': an answer in a form we do not know. */
+type Answer = { subaccountId: string | null } | 'not_ours' | 'unreadable';
 
 export const VOICE_LINE_CHECK_JOB = 'voice.line_check';
 const HOUR_MS = 3_600_000, DAY_MS = 24 * HOUR_MS;
@@ -51,25 +55,68 @@ export function resetVoiceLineCheckScheduleForTests(): void {
 }
 
 interface Linked { subaccount_id: string | null; compliance_id: string | null; kyc_status: string }
-interface CheckedLine { id: string; phone_number: string; sip_trunk_id: string | null; deleted_at: Date | null; number_in_use: boolean }
+interface CheckedLine { id: string; phone_number: string; sip_trunk_id: string | null; deleted_at: Date | null; number_in_use: boolean; used_elsewhere: boolean }
 
 const linkedIds = async (tx: TenantTransaction, accountId: string): Promise<Linked | undefined> => (await tx.$queryRaw<Linked[]>`
   SELECT subaccount_id, compliance_id, kyc_status FROM voice_provider_accounts WHERE account_id = ${accountId}::uuid`)[0];
 
-/** The lines the phone company may still have. In any order, so that a run without enough time does not always leave out the same ones. */
+/**
+ * The lines the phone company may still have. In any order, so that a run without enough time does not always leave out the same ones.
+ * used_elsewhere: a live line of another workspace has the number now. It never says which one.
+ */
 const linesToCheck = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<CheckedLine[]>`
   SELECT l.id::text, l.phone_number, l.sip_trunk_id, l.deleted_at, EXISTS (SELECT 1 FROM voice_lines n
-      WHERE n.account_id = l.account_id AND n.phone_number = l.phone_number AND n.deleted_at IS NULL) AS number_in_use
+      WHERE n.account_id = l.account_id AND n.phone_number = l.phone_number AND n.deleted_at IS NULL) AS number_in_use,
+    EXISTS (SELECT 1 FROM crm_voice_line_for_provider(l.phone_number, now()) o WHERE o.account_id <> l.account_id) AS used_elsewhere
   FROM voice_lines l WHERE l.account_id = ${accountId}::uuid AND (l.deleted_at IS NULL OR l.provider_released_at IS NULL)
   ORDER BY random()`;
 
-/** The staff item for a number that must be given back at the phone company. The reason is in its key: an early one must not swallow the last. */
-export function openLineLeft(tx: TenantTransaction, accountId: string, line: Pick<CheckedLine, 'id' | 'phone_number' | 'sip_trunk_id'>,
-  subaccountId: string | null, reason: 'closing' | 'removed' | 'purged'): Promise<boolean> {
+/** What staff read in an item: where the number is, and what to do. Fixed English words, as the rest of an item's detail. */
+const TO_DO = {
+  expected: 'Still rented. Give the number back in the Plivo console.',
+  elsewhere: 'Do NOT give this number back before you know who uses it: it is not in the sub-account linked to this workspace, or another workspace uses it.',
+  not_found: 'Plivo does not show this number. Check in the Plivo console that it is really not rented any more, then resolve the item with the reason not_found. Until then it counts as ours.',
+  unreadable: 'We could not read the answer of Plivo. Check in the Plivo console whether the number is still rented, and by whom.',
+  not_read: 'Plivo was not read. Check in the Plivo console whether the number is still rented, and by whom.',
+};
+
+/**
+ * The staff item for a number that may have to be given back at the phone company. `key` begins with the reason and makes the item unique: an
+ * early one must not swallow the last. While the item is open, a later answer replaces the place in it.
+ */
+export async function openLineLeft(tx: TenantTransaction, accountId: string, line: Pick<CheckedLine, 'id' | 'phone_number' | 'sip_trunk_id' | 'used_elsewhere'>,
+  subaccountId: string | null, key: 'removed' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}`, answer?: Answer): Promise<boolean> {
+  const held = typeof answer === 'object' ? answer.subaccountId : null;
+  const place = !answer ? 'not_read' : answer === 'unreadable' ? answer : answer === 'not_ours' ? 'not_found'
+    : held === subaccountId ? 'expected' : held === null ? 'main_account' : 'other_subaccount';
+  const toDo = place === 'other_subaccount' || place === 'main_account' || (line.used_elsewhere && place !== 'not_found') ? 'elsewhere' : place;
   // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
-  return openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef: `${line.id}:${reason}`, detail: {
-    reason, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id, last4: line.phone_number.slice(-4) } });
+  const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: TO_DO[toDo], place, found_subaccount_id: held,
+    used_by_another_workspace: line.used_elsewhere, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id,
+    last4: line.phone_number.slice(-4) };
+  if (await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef, detail })) return true;
+  if (answer) await tx.$executeRaw`UPDATE billing_reconciliation_items SET detail = detail || ${JSON.stringify(detail)}::jsonb
+    WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND source_ref = ${sourceRef} AND status = 'open'`;
+  return false;
 }
+
+/** The phone company does not show a removed number. True when staff have confirmed it; else they are asked to, once. */
+async function confirmedGone(tx: TenantTransaction, accountId: string, line: CheckedLine, subaccountId: string | null, now: Date): Promise<boolean> {
+  const [known] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM billing_reconciliation_items
+    WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND detail->>'line_id' = ${line.id} AND detail->>'reason' = 'not_found'
+      AND detail->>'ended_at' IS NULL`;
+  if (known) return known.status === 'resolved';
+  // The plain key is taken when the number was gone before and came back: that confirmation no longer counts.
+  if (!(await openLineLeft(tx, accountId, line, subaccountId, 'not_found', 'not_ours')))
+    await openLineLeft(tx, accountId, line, subaccountId, `not_found:${now.toISOString()}`, 'not_ours');
+  return false;
+}
+
+/** The phone company shows a removed number (again): what staff confirmed about its absence is over. */
+const notGone = (tx: TenantTransaction, accountId: string, lineId: string, now: Date) => tx.$executeRaw`UPDATE billing_reconciliation_items
+  SET detail = detail || jsonb_build_object('ended_at', ${now.toISOString()}::text, 'to_do', 'Plivo shows this number again. Resolving this item changes nothing.')
+  WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND detail->>'line_id' = ${lineId} AND detail->>'reason' = 'not_found'
+    AND detail->>'ended_at' IS NULL`;
 
 /**
  * One item per change. `found`: where the number is instead, null when it is where it should be. An item stays the current one until the
@@ -101,14 +148,15 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
   let error: ProviderCheckError | null = null;
   const kyc = asked?.subaccount_id && asked.compliance_id ? await provider.kyc(asked.subaccount_id, asked.compliance_id) : null;
   if (kyc && typeof kyc === 'object' && 'error' in kyc) error = kyc.error;
-  const places = new Map<string, { subaccountId: string | null } | 'not_ours'>();
+  const answers = new Map<string, Answer>();
   for (const line of toAsk) {
     // One odd reply says nothing about the next number; any other error would only repeat itself.
     if ((error && error !== 'bad_reply') || Date.now() - startedMs >= RUN_BUDGET_MS) break;
     assertLease();
     const place = await provider.number(line.phone_number);
     if (typeof place === 'object' && 'error' in place) error = place.error;
-    else places.set(line.id, place);
+    if (place === 'not_ours' || 'subaccountId' in place) answers.set(line.id, place);
+    else if (place.error === 'bad_reply') answers.set(line.id, 'unreadable');
   }
   if (error) console.warn(`[voice lines] ${error}`);
   assertLease();
@@ -117,7 +165,8 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
     // The workspace first, as a purge and the staff functions do.
     const [account] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM accounts WHERE id = ${accountId}::uuid FOR KEY SHARE`;
     if (!account) return;
-    // Also makes two runs of one workspace wait for each other.
+    // Two runs of one workspace wait for each other, also without a row in voice_provider_accounts.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`voice-line-check:${accountId}`}, 0))`;
     await tx.$queryRaw`SELECT 1 FROM voice_provider_accounts WHERE account_id = ${accountId}::uuid FOR UPDATE`;
     const linked = await linkedIds(tx, accountId);
 
@@ -136,26 +185,32 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
           detail: { reason: 'kyc', workspace_id: accountId, kyc_status: status } });
     }
 
-    const [lifecycle] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM account_lifecycle WHERE account_id = ${accountId}::uuid`;
+    // Staff linked another sub-account meanwhile: nothing that was asked for the old one counts. The next run asks again.
+    if ((linked?.subaccount_id ?? null) !== (asked?.subaccount_id ?? null)) answers.clear();
+    const subaccountId = linked?.subaccount_id ?? null;
+    const [closing] = await tx.$queryRaw<{ since: Date }[]>`SELECT deletion_requested_at AS since FROM account_lifecycle
+      WHERE account_id = ${accountId}::uuid AND status = 'closing'`;
     for (const line of await linesToCheck(tx, accountId)) {
-      const place = places.get(line.id);
-      if (line.deleted_at && place === 'not_ours') {
-        await tx.$executeRaw`UPDATE voice_lines SET provider_released_at = ${now}::timestamptz
+      const answer = answers.get(line.id);
+      if (line.deleted_at && answer === 'not_ours' && await confirmedGone(tx, accountId, line, subaccountId, now)) {
+        const changed = await tx.$executeRaw`UPDATE voice_lines SET provider_released_at = ${now}::timestamptz
           WHERE account_id = ${accountId}::uuid AND id = ${line.id}::uuid AND deleted_at IS NOT NULL AND provider_released_at IS NULL`;
-        await tx.$executeRaw`INSERT INTO audit_logs(account_id, action, resource_id, metadata)
+        if (changed === 1) await tx.$executeRaw`INSERT INTO audit_logs(account_id, action, resource_id, metadata)
           VALUES(${accountId}::uuid, 'voice.line.provider_released', ${line.id}, '{"via":"line_check"}'::jsonb)`;
         continue;
       }
-      // The workspace is being deleted: every number not given back yet, whatever the phone company answered.
-      if (lifecycle?.status === 'closing') await openLineLeft(tx, accountId, line, linked?.subaccount_id ?? null, 'closing');
-      if (!place) continue;
+      // The workspace is being deleted: every number not given back yet, whatever the phone company answered. A deletion that was cancelled
+      // and asked for again is a new one.
+      if (closing) await openLineLeft(tx, accountId, line, subaccountId, `closing:${closing.since.toISOString()}`, answer);
+      if (!answer || (answer === 'not_ours' && line.deleted_at)) continue;
       if (line.deleted_at) {
-        // Added again as a new line: rented on purpose.
+        if (answer !== 'unreadable') await notGone(tx, accountId, line.id, now);
+        // In use here again as a new line: rented on purpose. An unreadable answer has a key of its own, so that a clear one later still counts.
         if (!line.number_in_use && now.getTime() - line.deleted_at.getTime() >= LEFT_AFTER_MS)
-          await openLineLeft(tx, accountId, line, linked?.subaccount_id ?? null, 'removed');
-      } else if (linked?.subaccount_id) {
-        const found = place === 'not_ours' ? place : place.subaccountId ?? 'main_account';
-        await noteNumberPlace(tx, accountId, line.id, found === linked.subaccount_id ? null : found, now);
+          await openLineLeft(tx, accountId, line, subaccountId, answer === 'unreadable' ? 'removed:unreadable' : 'removed', answer);
+      } else if (subaccountId && answer !== 'unreadable') {
+        const found = answer === 'not_ours' ? answer : answer.subaccountId ?? 'main_account';
+        await noteNumberPlace(tx, accountId, line.id, found === subaccountId ? null : found, now);
       }
     }
   }, db);
