@@ -34161,7 +34161,7 @@
       "items": {
         "customer_facts": {
           "name": "Look up the caller",
-          "hint": "Reads the caller’s orders, appointments and matching products."
+          "hint": "Reads the caller’s orders, appointments and matching products, and short summaries of earlier AI calls."
         },
         "list_slots": {
           "name": "Find free times",

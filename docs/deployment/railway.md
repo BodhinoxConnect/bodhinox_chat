@@ -876,6 +876,14 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Watch:** Needs review for a WhatsApp text whose answer was lost, and for a **Step of an AI call** that did not finish: a process stopped in between and the voice service did not ask again. Staff do it by hand and close it.
 - **Rollback:** unset the variable. An older release does not know the booking source `voice` by name (it shows a missing label on that booking), refuses no booking and keeps working. It does not delete the action rows when their days are over (they still go with the call). **Do not delete single AI calls while rolled back:** an older release does not first untie the task of a known caller, so that task would go with the call. Never drop the table while rows are in use.
 
+### AI calling: earlier calls and what to ask for (ca2-c), off by default
+
+- **What ships:** three optional fields in the reply of `session`: `memory` (short summaries of the caller's earlier AI calls), `capture_goals` (the fields the agent should ask for) and `today` (the workspace's date, on every call, without a switch). No migration, job, provider, secret or variable is new.
+- **Order:** none. An older voice service ignores them, and a newer one works without them. A change of the spoken rules needs a deploy of the voice service.
+- **Switches:** `memory` needs `VOICE_ACTIONS_ENABLED` and the action "Look up the caller" on the agent, `capture_goals` needs `VOICE_CAPTURE_ENABLED`, both on Bodhinox-Web. Phone calls get no `memory` yet, for the reason they have no actions.
+- **Watch:** the web log line `voice_memory` with `timeout` or `failed`: that call was answered without its earlier calls. It holds no words of a call.
+- **Rollback:** unset the switch, or go back to the older release: nothing is stored.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.

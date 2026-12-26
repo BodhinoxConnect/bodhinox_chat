@@ -34161,7 +34161,7 @@
       "items": {
         "customer_facts": {
           "name": "Consultar dados de quem ligou",
-          "hint": "Lê os pedidos, os agendamentos e os produtos relacionados de quem ligou."
+          "hint": "Lê os pedidos, os agendamentos e os produtos relacionados de quem ligou, e resumos curtos de ligações anteriores com a IA."
         },
         "list_slots": {
           "name": "Encontrar horários livres",

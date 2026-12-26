@@ -6035,7 +6035,7 @@
       "items": {
         "customer_facts": {
           "name": "Consulter les informations de l’appelant",
-          "hint": "Lit les commandes, les rendez-vous et les produits correspondants de l’appelant."
+          "hint": "Lit les commandes, les rendez-vous et les produits correspondants de l’appelant, ainsi que de courts résumés de ses appels précédents avec l’IA."
         },
         "list_slots": {
           "name": "Trouver des horaires libres",

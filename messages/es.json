@@ -34161,7 +34161,7 @@
       "items": {
         "customer_facts": {
           "name": "Consultar datos de quien llama",
-          "hint": "Lee los pedidos, las citas y los productos relacionados de quien llama."
+          "hint": "Lee los pedidos, las citas y los productos relacionados de quien llama, y resúmenes breves de llamadas anteriores con la IA."
         },
         "list_slots": {
           "name": "Buscar horarios libres",

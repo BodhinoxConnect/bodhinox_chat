@@ -6035,7 +6035,7 @@
       "items": {
         "customer_facts": {
           "name": "Angaben zum Anrufer nachsehen",
-          "hint": "Liest Bestellungen, Termine und passende Produkte des Anrufers."
+          "hint": "Liest Bestellungen, Termine und passende Produkte des Anrufers sowie kurze Zusammenfassungen früherer KI-Anrufe."
         },
         "list_slots": {
           "name": "Freie Zeiten finden",
