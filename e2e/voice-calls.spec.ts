@@ -355,7 +355,7 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
       [workspace.accountId, id]);
     return id;
   });
-  const viewed = () => withDb(async (db) => (await db.query("SELECT 1 FROM audit_logs WHERE account_id=$1 AND action='voice.capture.viewed'", [workspace.accountId])).rowCount ?? 0);
+  const viewed = (only = '') => withDb(async (db) => (await db.query(`SELECT 1 FROM audit_logs WHERE account_id=$1 AND action='voice.capture.viewed' ${only}`, [workspace.accountId])).rowCount ?? 0);
   const city = () => withDb(async (db) => (await db.query<{ city: string }>('SELECT city FROM contacts WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)', [callId])).rows[0].city);
 
   await login(page, workspace.owner);
@@ -375,7 +375,8 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
   await section.locator('summary').click();
   const row = section.locator('[data-captured-field]').filter({ has: page.getByRole('heading', { name: 'City', exact: true }) });
   await expect(row.locator('[data-capture-value]')).toHaveText('Pune', { timeout: 60_000 });
-  expect(await viewed()).toBeGreaterThan(before);
+  // One row per member in 5 minutes: an earlier test may have written it.
+  expect(await viewed("AND resource_id='waiting' AND created_at > now() - interval '5 minutes'")).toBeGreaterThan(0);
   await row.locator('[data-capture-action="approve"]').click();
   await expect(row).toHaveAttribute('data-capture-state', 'approved', { timeout: 40_000 });
   await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '2');
@@ -386,6 +387,9 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
   await section.locator('[data-captured-field]').filter({ has: page.getByRole('heading', { name: label, exact: true }) }).locator('[data-capture-action="approve"]').click();
   await expect(details).toContainText('Lake View', { timeout: 40_000 });
 
+  // On this width the panel is a dialog over the chat.
+  await page.keyboard.press('Escape');
+  await expect(section).toHaveCount(0);
   await card.locator('[data-voice-call-open]').click();
   await expect(page).toHaveURL(new RegExp(`/inbox/calls/ai/${callId}$`), { timeout: 60_000 });
   await expect(page.locator('[data-voice-call-result]')).toHaveText('Answered', { timeout: 60_000 });
