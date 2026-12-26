@@ -92,7 +92,9 @@ test('the wizard: a time where each person is, what it means for whom, and the c
   }).map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
 
   // With the number's own daily limit, whose note stands in the same step.
-  await pickOption(page, page.locator('#broadcast-send-from'), 'Other time shop');
+  // Another number and back, so that the page asks for the limit.
+  await page.locator('#broadcast-send-from').click();
+  await page.getByRole('option', { name: /Other time shop/ }).first().click();
   await db('INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,2)', [fixtures().accountA, numberId]);
   await pickOption(page, page.locator('#broadcast-send-from'), NUMBER);
   const field = page.getByTestId('campaign-send-time');
