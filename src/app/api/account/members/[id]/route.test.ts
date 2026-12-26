@@ -79,8 +79,10 @@ describe('PATCH mask_phone_numbers', () => {
     expect(h.updates).toHaveLength(0);
   });
 
-  it('still changes roles through the RPC', async () => {
-    expect((await patch({ role: 'viewer' })).status).toBe(200);
+  it('still changes roles through the RPC, and counts the keys the member made', async () => {
+    const res = await patch({ role: 'viewer' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, active_api_keys: 2 });
     expect(h.rpc).toHaveBeenCalledWith('set_member_role', { p_user_id: MEMBER, p_new_role: 'viewer' });
   });
 

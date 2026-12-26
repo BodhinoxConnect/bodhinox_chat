@@ -318,6 +318,18 @@ describe('Team members', () => {
     expect(h.pushed).toEqual(['/settings?tab=api']);
   });
 
+  it('says that API keys keep working after a change to a built-in role too, and nothing without keys', async () => {
+    const page = await show(false);
+    for (const [next, keys] of [['viewer', 0], ['admin', 1]] as const) {
+      h.answers['PATCH /api/account/members/u1'] = () => Response.json({ ok: true, active_api_keys: keys });
+      (find(page(), 'Select')!.props.onValueChange as (v: string) => void)(next);
+      await settle();
+      expect(h.calls.at(-1)).toMatchObject({ method: 'PATCH', body: { role: next } });
+      expect(h.warnings).toHaveLength(keys);
+    }
+    expect(h.warnings[0][0]).toBe('Asha made 1 API key. It keeps working with the new role. Delete what is no longer needed.');
+  });
+
   it('keeps the old role and shows the reason when the server refuses', async () => {
     const page = await show(true);
     h.answers['PATCH /api/account/members/u1'] = () => Response.json({ error: 'Role not found', code: 'role_not_found' }, { status: 404 });

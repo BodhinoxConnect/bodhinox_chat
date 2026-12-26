@@ -202,7 +202,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
       expect(members.find((m) => m.user_id === admin.userId)!.custom_role).toBeNull();
     }
     expect(await drop(admin, role.id)).toMatchObject({ status: 409, code: 'role_in_use' });
-    expect((await patch(admin, viewer.userId, { role: 'viewer' })).status).toBe(200);
+    expect(await patch(admin, viewer.userId, { role: 'viewer' })).toMatchObject({ status: 200, body: { ok: true, active_api_keys: 1 } });
     expect(await stored(viewer)).toEqual({ role: 'viewer', custom_role_id: null });
     expect(await audits('membership.set')).toMatchObject([{ metadata: { newRole: 'viewer', oldCustomRole: { id: role.id } } }]);
     expect((await drop(admin, role.id)).status).toBe(200);

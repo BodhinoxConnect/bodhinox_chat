@@ -222,6 +222,16 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
     void loadCustomRoles();
   }, [loadCustomRoles]);
 
+  /** Stays until it is closed: the member's API keys are the one thing the new role does not limit. */
+  function warnAboutKeys(name: string, count: unknown) {
+    if (typeof count !== 'number' || count < 1) return;
+    toast.warning(t('keysKeepWorking', { name, count }), {
+      duration: Infinity,
+      closeButton: true,
+      action: { label: t('openApiKeys'), onClick: () => router.push('/settings?tab=api') },
+    });
+  }
+
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
     // A plain role also ends a custom one, so the same standing role is a change then.
     if (member.role === nextRole && !member.custom_role) return;
@@ -255,7 +265,10 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
         toast.error(payload.error || t('updateRoleFailed'));
         return;
       }
-      toast.success(t('updatedToast', { name: member.full_name || t('unnamed'), role: tRoles(nextRole) }));
+      const name = member.full_name || t('unnamed');
+      toast.success(t('updatedToast', { name, role: tRoles(nextRole) }));
+      const saved = await res.json().catch(() => null);
+      warnAboutKeys(name, saved?.active_api_keys);
     } catch (err) {
       // Same revert on network failure.
       setMembers((prev) =>
@@ -296,13 +309,7 @@ export function MembersTab({ customRolesOn = false, inviteOpen, onInviteOpenChan
         ),
       );
       toast.success(t('updatedToast', { name, role: next.name }));
-      if (payload.active_api_keys > 0)
-        // Stays until it is closed: the keys are the one thing the new role does not limit.
-        toast.warning(t('keysKeepWorking', { name, count: payload.active_api_keys }), {
-          duration: Infinity,
-          closeButton: true,
-          action: { label: t('openApiKeys'), onClick: () => router.push('/settings?tab=api') },
-        });
+      warnAboutKeys(name, payload.active_api_keys);
     } catch (err) {
       console.error('[MembersTab] custom role error:', err);
       toast.error(t('networkError'));
