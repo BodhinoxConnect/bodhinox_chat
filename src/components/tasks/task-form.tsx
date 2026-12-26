@@ -36,6 +36,8 @@ export interface LeadTaskDto {
   deal_title: string | null;
   conversation_id: string | null;
   appointment_id: string | null;
+  /** The AI call it was made in, when this member may open it. */
+  voice_call_id?: string | null;
 }
 
 /** The message (in Tasks.errors) for a failed call. */

@@ -24,12 +24,18 @@ CREATE TABLE voice_action_runs (
   state text NOT NULL CHECK (state IN ('started', 'done', 'refused', 'uncertain', 'simulated')),
   code text NOT NULL CHECK (code ~ '^[a-z0-9_]{1,60}$'),
   ref_id uuid,
+  -- While 'started': the request that works on it has until then. Past it, or null, the next request with the step finishes it.
+  busy_until timestamptz,
+  -- What was asked, as a fingerprint: only the same request may finish an unfinished step.
+  input_hash text CHECK (input_hash ~ '^[0-9a-f]{64}$'),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (account_id, id),
   CONSTRAINT voice_action_runs_call_step_key UNIQUE (account_id, call_id, step),
   FOREIGN KEY (account_id, call_id) REFERENCES voice_calls (account_id, id) ON DELETE CASCADE
 );
+-- Needs review lists the unfinished ones.
+CREATE INDEX voice_action_runs_started_idx ON voice_action_runs (account_id, created_at) WHERE state = 'started';
 ALTER TABLE voice_action_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE voice_action_runs FORCE ROW LEVEL SECURITY;
 REVOKE ALL ON voice_action_runs FROM PUBLIC;

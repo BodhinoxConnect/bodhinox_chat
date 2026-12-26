@@ -12,6 +12,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { AppointmentFieldError, isUuid } from '@/lib/appointments/config';
 import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
+import { voiceCallVisibleSql } from '@/lib/voice/call-list';
 import {
   AppointmentError, SYSTEM_TASK_KINDS, TASK_KINDS, TASK_STATUSES, type SystemTaskKind, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
@@ -28,6 +29,8 @@ export interface TaskRow {
   created_by: string | null;
   created_at: Date;
   updated_at: Date;
+  /** Lists only (ca2-b): the AI call it was made in, for a member who may open that call. */
+  voice_call_id?: string | null;
 }
 
 /** A task as /api/tasks answers it. */
@@ -58,6 +61,9 @@ export const taskVisibleSql = (userSql: string, roleSql: string) => `(CASE
       OR COALESCE(tasks.assigned_to = ${userSql}, false) OR COALESCE(tasks.created_by = ${userSql}, false)
     ELSE true END)`;
 const VISIBLE = taskVisibleSql(SESSION_USER_SQL, SESSION_ROLE_SQL);
+/** ca2-b: an unknown caller's number is on the call only, so staff need the way there. Null when this member may not open the call. */
+const VOICE_CALL = `(SELECT vc.id::text FROM voice_calls vc WHERE vc.account_id=tasks.account_id AND vc.id=tasks.voice_call_id
+    AND ${voiceCallVisibleSql('vc')}) AS voice_call_id`;
 export const MAX_TASKS_PAGE = 200;
 export const MAX_TASK_NOTE = 2000;
 
@@ -110,7 +116,7 @@ export async function listTasks(tx: TenantTransaction, accountId: string, filter
   const appointment = filter.appointmentId && isUuid(filter.appointmentId) ? filter.appointmentId : null;
   const assignee = filter.assignedTo && isUuid(filter.assignedTo) ? filter.assignedTo : null;
   const limit = pageSize(filter.limit);
-  return tx.$queryRawUnsafe<TaskRow[]>(`SELECT ${COLUMNS} FROM tasks WHERE account_id=$1::uuid
+  return tx.$queryRawUnsafe<TaskRow[]>(`SELECT ${COLUMNS}, ${VOICE_CALL} FROM tasks WHERE account_id=$1::uuid
       AND ($2::text IS NULL OR status=$2) AND ($3::uuid IS NULL OR appointment_id=$3::uuid) AND ($4::uuid IS NULL OR assigned_to=$4::uuid) AND ${VISIBLE}
     ORDER BY (status='open') DESC, due_at NULLS LAST, created_at DESC LIMIT ${limit}`, accountId, status, appointment, assignee);
 }
@@ -136,7 +142,7 @@ export async function listLeadTasks(tx: TenantTransaction, accountId: string, fi
   // A malformed id matches nothing; it never widens the list.
   if (ids.some((value) => value !== undefined && !isUuid(value))) return [];
   const rows = await tx.$queryRawUnsafe<LeadTaskListRow[]>(`SELECT ${LEAD_COLUMNS.split(', ').map((c) => `tasks.${c}`).join(', ')},
-      lead_contact.name AS contact_name, lead_deal.title AS deal_title
+      ${VOICE_CALL}, lead_contact.name AS contact_name, lead_deal.title AS deal_title
     FROM tasks
     LEFT JOIN contacts lead_contact ON lead_contact.account_id=tasks.account_id AND lead_contact.id=tasks.contact_id
     LEFT JOIN deals lead_deal ON lead_deal.account_id=tasks.account_id AND lead_deal.id=tasks.deal_id
@@ -206,7 +212,8 @@ export async function createLeadTask(tx: TenantTransaction, accountId: string, u
   return row;
 }
 
-export async function createTask(tx: TenantTransaction, accountId: string, userId: string | null, raw: unknown): Promise<TaskRow> {
+/** `voiceCallId` (ca2-b) comes from our own code only, never from a request's body. */
+export async function createTask(tx: TenantTransaction, accountId: string, userId: string | null, raw: unknown, voiceCallId: string | null = null): Promise<TaskRow> {
   const b = body(raw);
   const kind = b.kind === undefined ? 'manual' : b.kind;
   if (!(TASK_KINDS as readonly unknown[]).includes(kind)) throw new AppointmentFieldError('kind');
@@ -219,9 +226,9 @@ export async function createTask(tx: TenantTransaction, accountId: string, userI
     if (!appt) throw new AppointmentFieldError('appointment_id');
     contactId = appt.contact_id;
   }
-  const [row] = await tx.$queryRawUnsafe<TaskRow[]>(`INSERT INTO tasks(contact_id,appointment_id,kind,title,due_at,assigned_to,created_by)
-    VALUES($1::uuid,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid) RETURNING ${COLUMNS}`,
-    contactId, appointmentId, kind, title(b), b.due_at === undefined ? null : optDate(b, 'due_at'), optId(b, 'assigned_to'), userId)
+  const [row] = await tx.$queryRawUnsafe<TaskRow[]>(`INSERT INTO tasks(contact_id,appointment_id,kind,title,due_at,assigned_to,created_by,voice_call_id)
+    VALUES($1::uuid,$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid) RETURNING ${COLUMNS}`,
+    contactId, appointmentId, kind, title(b), b.due_at === undefined ? null : optDate(b, 'due_at'), optId(b, 'assigned_to'), userId, voiceCallId)
     .catch((e) => dbError(e, 'assigned_to'));
   return row;
 }

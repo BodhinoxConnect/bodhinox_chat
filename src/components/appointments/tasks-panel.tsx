@@ -5,6 +5,7 @@ import { ListChecks, Plus, X } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -14,6 +15,7 @@ import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Input } from '@/components/ui/input';
 import { MoreMenu } from '@/components/ui/page-header';
 import { TaskCheck } from '@/components/tasks/task-check';
+import { useAreaAccess } from '@/hooks/use-area';
 import type { TaskKind, TaskStatus } from '@/lib/appointments/types';
 import { TASK_STATUSES } from '@/lib/appointments/types';
 import { apiRequest, dueAtFromDay, formatDueDate, memberLabel, useFailureText, useMembers } from './shared';
@@ -22,12 +24,16 @@ import { DatePicker } from '@/components/ui/date-picker';
 export interface TaskDto {
   id: string; kind: TaskKind; title: string; due_at: string | null; assigned_to: string | null; status: TaskStatus;
   appointment_id: string | null;
+  /** The AI call it was made in, when this member may open it. */
+  voice_call_id?: string | null;
 }
 
 export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolean; onOpenAppointment: (id: string) => void }) {
   const t = useTranslations('Appointments');
   const tTasks = useTranslations('Tasks');
   const ui = useTranslations('UiKit');
+  const tReview = useTranslations('NeedsReview');
+  const { isOpen } = useAreaAccess();
   const locale = useLocale();
   const failureText = useFailureText();
   const members = useMembers();
@@ -95,6 +101,9 @@ export function TasksPanel({ canManage, onOpenAppointment }: { canManage: boolea
               <p className="text-xs text-muted-foreground">
                 {[task.kind !== 'manual' && t(`tasks.kinds.${task.kind}`), task.due_at && formatDueDate(task.due_at, locale), name(task.assigned_to)].filter(Boolean).join(' · ')}
               </p>
+              {task.voice_call_id && isOpen(`/inbox/calls/ai/${task.voice_call_id}`) && (
+                <Link href={`/inbox/calls/ai/${task.voice_call_id}`} className="text-xs text-primary hover:underline">{tReview('openCall')}</Link>
+              )}
             </div>
             {canManage && task.status === 'open' && (
               <MoreMenu actions={[{ label: t('tasks.cancel'), icon: X, destructive: true, onSelect: () => void update(task.id, { status: 'cancelled' }) }]} />

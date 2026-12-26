@@ -50,6 +50,10 @@ describe('MyTasks', () => {
       .toEqual([['/inbox?c=c1', 'Chat'], ['/pipelines?deal=d1', 'Villa'], ['/contacts?contact=p1', 'Contact']]);
   });
 
+  it('leads to the AI call of an unknown caller', () => {
+    expect(rows(render([task({ voice_call_id: 'v1' })]))[0]).toMatch(/href="\/inbox\/calls\/ai\/v1"[^>]*>Open call</);
+  });
+
   it('a task of an appointment has no Edit', () => {
     const [lead, appointment] = rows(render([task({}), task({ id: 't2', kind: 'rebook', appointment_id: 'a1' })])).map(buttons);
     expect(lead).toEqual(['', 'Edit task', 'Cancel task']);

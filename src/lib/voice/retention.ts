@@ -32,7 +32,7 @@ export async function sweepVoiceData(accountId: string): Promise<number> {
   return words + await deleteAudio(accountId, days);
 }
 
-/** Turns, events, summaries, captured fields and action runs of calls past `days`, and the number of a caller who is no contact. */
+/** Turns, events, summaries, captured fields, action runs and an unknown caller's tasks of calls past `days`, and the number of a caller who is no contact. */
 async function deleteOldWords(accountId: string, days: number): Promise<number> {
   let removed = 0;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -45,7 +45,8 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
             OR EXISTS (SELECT 1 FROM voice_call_events e WHERE e.account_id = c.account_id AND e.call_id = c.id)
             OR EXISTS (SELECT 1 FROM voice_call_summaries s WHERE s.account_id = c.account_id AND s.call_id = c.id)
             OR EXISTS (SELECT 1 FROM voice_captured_fields f WHERE f.account_id = c.account_id AND f.call_id = c.id)
-            OR EXISTS (SELECT 1 FROM voice_action_runs r WHERE r.account_id = c.account_id AND r.call_id = c.id))
+            OR EXISTS (SELECT 1 FROM voice_action_runs r WHERE r.account_id = c.account_id AND r.call_id = c.id)
+            OR EXISTS (SELECT 1 FROM tasks k WHERE k.account_id = c.account_id AND k.voice_call_id = c.id AND k.contact_id IS NULL))
         ORDER BY c.started_at LIMIT ${BATCH} FOR UPDATE OF c SKIP LOCKED`;
       if (!calls.length) return { calls: 0, rows: 0 };
       const ids = calls.map((call) => call.id);
@@ -57,7 +58,9 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
       const summaries = await tx.$executeRaw`DELETE FROM voice_call_summaries WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
       const fields = await tx.$executeRaw`DELETE FROM voice_captured_fields WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
       const actions = await tx.$executeRaw`DELETE FROM voice_action_runs WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
-      return { calls: calls.length, rows: turns + events + numbers + summaries + fields + actions };
+      // An unknown caller's task holds their words, and without the number above nobody can call back or find it for an erasure.
+      const tasks = await tx.$executeRaw`DELETE FROM tasks WHERE account_id = ${accountId}::uuid AND contact_id IS NULL AND voice_call_id = ANY(${ids}::uuid[])`;
+      return { calls: calls.length, rows: turns + events + numbers + summaries + fields + actions + tasks };
     });
     removed += batch.rows;
     if (batch.calls < BATCH) break;

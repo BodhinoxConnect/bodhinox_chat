@@ -80,6 +80,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleteVoiceCall on PostgreS
     expect(await audits()).toHaveLength(1);
   });
 
+  it('takes an unknown caller\'s task along, and leaves a known caller\'s (ca2-b)', async () => {
+    const id = await call();
+    const [{ id: person }] = await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Caller') RETURNING id", [A, ownerA, PHONE]);
+    await q("INSERT INTO tasks(account_id,kind,title,contact_id,voice_call_id) VALUES($1,'manual','unknown',NULL,$2),($1,'manual','known',$3,$2)", [A, id, person]);
+    await deleteVoiceCall(admin, id);
+    expect(await q('SELECT title, voice_call_id FROM tasks WHERE account_id=$1', [A])).toEqual([{ title: 'known', voice_call_id: null }]);
+    await q('DELETE FROM contacts WHERE id=$1', [person]);
+    await q('DELETE FROM audit_logs WHERE account_id=$1', [A]);
+  });
+
   it('refuses an agent, an admin whose permission was taken away, another workspace and a bad id', async () => {
     const id = await call(), before = (await audits()).length;
     await expect(deleteVoiceCall({ accountId: A, userId: agentA, role: 'agent' }, id)).rejects.toBeInstanceOf(ForbiddenError);

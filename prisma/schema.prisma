@@ -2792,6 +2792,8 @@ model tasks {
   about_chat Boolean @default(false)
   /// v1.3-i: on a deal_closing task, the close date it is for (due_at may be changed). Unique per deal: partial index tasks_deal_closing_key.
   closing_date DateTime? @db.Date
+  /// ca2-b: the AI call it was made in; the task goes with the call.
+  voice_call_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")
@@ -2800,6 +2802,7 @@ model tasks {
   @@index([account_id, deal_id], map: "tasks_deal_idx")
   @@index([account_id, conversation_id], map: "tasks_conversation_idx")
   @@index([account_id, message_id], map: "tasks_message_idx")
+  @@index([account_id, voice_call_id], map: "tasks_voice_call_idx")
 }
 
 // Phase 8: commerce, customer payments and the product journey (prisma/migrations/20261107*).
@@ -7303,8 +7306,12 @@ model voice_action_runs {
   code String
   /// The booking, task or deal; no key.
   ref_id String? @db.Uuid
+  busy_until DateTime? @db.Timestamptz(6)
+  input_hash String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// Partial in SQL: WHERE state = 'started'.
+  @@index([account_id, created_at], map: "voice_action_runs_started_idx")
   @@unique([account_id, id])
   @@unique([account_id, call_id, step], map: "voice_action_runs_call_step_key")
 }

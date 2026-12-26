@@ -20,6 +20,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { TASK_STATUSES, type TaskStatus } from '@/lib/appointments/types';
@@ -35,6 +36,8 @@ type Scope = (typeof SCOPES)[number];
 
 export function MyTasks() {
   const t = useTranslations('Tasks');
+  const tReview = useTranslations('NeedsReview');
+  const { isOpen } = useAreaAccess();
   const locale = useLocale();
   const linkedId = useSearchParams().get('task');
   const { user, accountRole } = useAuth();
@@ -96,6 +99,8 @@ export function MyTasks() {
       task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
       task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: safeName(task.contact_name) || t('links.contact') },
       task.appointment_id && { href: `/appointments?id=${task.appointment_id}`, label: t('links.appointment') },
+      // For an unknown caller this is the way to the number.
+      task.voice_call_id && isOpen(`/inbox/calls/ai/${task.voice_call_id}`) && { href: `/inbox/calls/ai/${task.voice_call_id}`, label: tReview('openCall') },
     ].filter((link) => !!link);
     const linked = task.id === linkedId;
     return (

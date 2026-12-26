@@ -37,6 +37,8 @@ export async function deleteVoiceCall(ctx: TenantContext & { userId: string }, c
     if (!call) throw new VoiceCallDeleteError('not_found', 404);
     if (!call.ended || talking.length) throw new VoiceCallDeleteError('call_running', 409);
     await noteRemovedCalls(tx, Prisma.sql`c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid`);
+    // ca2-b: a task of a known caller is work of its own. An unknown caller's goes with the call: it holds their words, and no way to them is left.
+    await tx.$executeRaw`UPDATE tasks SET voice_call_id = NULL WHERE account_id = ${ctx.accountId}::uuid AND voice_call_id = ${callId}::uuid AND contact_id IS NOT NULL`;
     await tx.$executeRaw`DELETE FROM voice_calls WHERE account_id = ${ctx.accountId}::uuid AND id = ${callId}::uuid`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, 'voice.call.deleted', ${callId.toLowerCase()}, '{}'::jsonb)`;

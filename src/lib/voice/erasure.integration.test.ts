@@ -37,6 +37,8 @@ async function call(o: { account?: string; contactId?: string; phone?: string; l
   await q('INSERT INTO voice_call_metrics(account_id,call_id) VALUES($1,$2)', [account, id]);
   return id;
 }
+const task = async (o: { callId?: string; contactId?: string }) => (await q("INSERT INTO tasks(account_id,kind,title,contact_id,voice_call_id) VALUES($1,'manual','private wish',$2,$3) RETURNING id", [A, o.contactId ?? null, o.callId ?? null]))[0].id as string;
+const tasksLeft = async () => (await q('SELECT id FROM tasks WHERE account_id=$1', [A])).map((r) => r.id as string).sort();
 const left = async (ids: string[]) => (await q('SELECT id FROM voice_calls WHERE id=ANY($1::uuid[])', [ids])).map((r) => r.id as string).sort();
 const erase = (contactId: string) => runContactErasure(A, { contactId, requestedBy: ownerA }, randomUUID());
 
@@ -59,7 +61,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI calls and contact erasure on Postgr
   });
   afterEach(async () => {
     store.deleted.length = 0;
-    for (const table of ['voice_calls', 'voice_call_recordings', 'contacts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [[A, B]]);
+    for (const table of ['tasks', 'voice_calls', 'voice_call_recordings', 'contacts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [[A, B]]);
   });
 
   it('removes linked calls and unlinked ones with either form of the number, and nothing of anybody else', async () => {
@@ -80,6 +82,46 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI calls and contact erasure on Postgr
     const unknown = [await call({ phone: PHONE }), await call({ phone: PHONE })];
     expect(await erase(await contact(A, ownerA, `+${PHONE}`))).toMatchObject({ voiceCalls: 2 });
     expect(await left(unknown)).toEqual([]);
+  });
+
+  it('erases the tasks of an unknown caller, which only their call leads to, and no other task (ca2-b)', async () => {
+    const theirs = await call({ phone: PHONE }), someone = await call({ phone: OTHER });
+    await task({ callId: theirs });
+    const kept = [await task({ callId: someone }), await task({})];
+    expect(await erase(await contact(A, ownerA, PHONE))).toMatchObject({ voiceCalls: 1, tasks: 1 });
+    expect(await tasksLeft()).toEqual([...kept].sort());
+  });
+
+  it('erases a task that an action writes while the erasure runs (ca2-b)', async () => {
+    const person = await contact(A, ownerA, PHONE), linked = await call({ contactId: person, live: true }), unknown = await call({ phone: PHONE, live: true });
+    await q('BEGIN');
+    // The locks of a running action (actions/run.ts): the contact and the call.
+    await q('SELECT 1 FROM contacts WHERE id=$1 FOR KEY SHARE', [person]);
+    await q('SELECT 1 FROM voice_calls WHERE id=ANY($1::uuid[]) FOR UPDATE', [[linked, unknown]]);
+    const erased = erase(person);
+    const other = new pg.Client({ connectionString: ownerUrl });
+    await other.connect();
+    try {
+      await vi.waitFor(async () => {
+        expect((await other.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")).rowCount).toBeGreaterThan(0);
+      }, { timeout: 10_000, interval: 50 });
+      await task({ contactId: person, callId: linked });
+      await task({ callId: unknown });
+    } finally {
+      await other.end();
+      await q('COMMIT');
+    }
+    expect(await erased).toMatchObject({ voiceCalls: 2 });
+    expect(await tasksLeft()).toEqual([]);
+  });
+
+  it('retention removes an unknown caller\'s task with the number, also while it is open, and keeps a known caller\'s (ca2-b)', async () => {
+    const person = await contact(A, ownerA, OTHER), old = [await call({ phone: PHONE }), await call({ contactId: person })], fresh = await call({ phone: PHONE });
+    await q("UPDATE voice_calls SET started_at=now()-interval '400 days', answered_at=now()-interval '400 days', ended_at=now()-interval '400 days' WHERE id=ANY($1::uuid[])", [old]);
+    await task({ callId: old[0] });
+    const kept = [await task({ callId: old[1], contactId: person }), await task({ callId: fresh })];
+    await sweepVoiceData(A);
+    expect(await tasksLeft()).toEqual([...kept].sort());
   });
 
   it('never deletes the call of another number that only looks like a trunk-0 form', async () => {
