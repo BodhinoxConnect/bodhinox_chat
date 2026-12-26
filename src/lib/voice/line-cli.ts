@@ -186,7 +186,7 @@ async function run(argv: string[], write: (line: string) => void): Promise<void>
       return;
     case 'pause':
       await pauseVoiceLine({ accountId }, id('line'));
-      await print(voiceLinesEnabled() ? 'Paused. The agent takes no new calls: callers hear the message, or the tested staff phone rings. In a workspace that is suspended or being deleted they are only refused. Running calls go on.'
+      await print(voiceLinesEnabled() ? 'Paused. The agent takes no new calls: callers hear the message, or the tested staff phone rings. When an admin has suspended the workspace, or it is being deleted, they hear nothing: the call is not answered. Running calls go on.'
         : 'Paused. New calls are refused; running calls go on.');
       return;
     case 'remove':

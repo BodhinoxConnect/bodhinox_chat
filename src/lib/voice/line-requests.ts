@@ -9,7 +9,7 @@ import { Prisma } from '@prisma/client';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { requireItemRoom } from '@/lib/billing/limits';
 import { withTenant } from '@/lib/db/tenant';
-import { audit, lineStage, VoiceSettingsError, type SettingsMember, type VoiceLineStage } from './settings';
+import { audit, lineStage, tellStaff, VoiceSettingsError, type SettingsMember, type VoiceLineStage } from './settings';
 
 export const LINE_DOCUMENTS = ['gst', 'udyam', 'cin'] as const;
 export const LINE_AREAS = ['022', '080'] as const;
@@ -81,4 +81,6 @@ export const cancelLineRequest = (ctx: SettingsMember, requestId: string): Promi
   if (row.closed) throw new VoiceSettingsError('request_closed');
   await tx.$executeRaw`UPDATE voice_line_requests SET cancelled_at = now() WHERE account_id = ${ctx.accountId}::uuid AND id = ${requestId}::uuid`;
   await audit(tx, ctx, 'voice.line.request_cancelled', requestId, { status_before: row.status });
+  // A number may be rented for it already.
+  if (row.status === 'approved') await tellStaff(tx, ctx.accountId);
 });

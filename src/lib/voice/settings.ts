@@ -374,6 +374,17 @@ export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
 }
 
 /**
+ * Staff get their item for a wish from the worker's line check (line-check.ts): the app role cannot write one. One run an hour, just after the hour, so
+ * a change of mind within it is no item and nobody can make us ask the phone company again and again. In the transaction of the wish.
+ */
+export const tellStaff = (tx: TenantTransaction, accountId: string) => {
+  const slot = Math.floor(Date.now() / 3_600_000);
+  return tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, run_at, max_attempts)
+    VALUES('voice.line_check', ${accountId}::uuid, '{}'::jsonb, ${`voice-line-check:${accountId}:w${slot}`}, ${new Date((slot + 1) * 3_600_000 + 60_000)}, 5)
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+};
+
+/**
  * ca3-b: asks us to give the number back, with its last 4 digits as the proof that this line is meant, or takes that back (null). The line
  * works on until we act. Owner only: the route asks for the role, and a trigger refuses anyone else. Asking twice changes nothing.
  */
@@ -391,6 +402,7 @@ export async function setVoiceLineRelease(ctx: SettingsMember, lineId: string, l
           release_requested_by = CASE WHEN ${wanted}::boolean THEN ${userId}::uuid END
         WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid`;
       await audit(tx, ctx, wanted ? 'voice.line.release_requested' : 'voice.line.release_cancelled', lineId, {});
+      await tellStaff(tx, accountId);
     }
     const [line] = await readLines(tx, accountId, lineId);
     return line;
