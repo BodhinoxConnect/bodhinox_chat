@@ -242,7 +242,8 @@ class Call:
         self._look_ups: deque[float] = deque()
         self._actions: set[str] = set()  # the names that may still be used
         self._acting: dict[tuple[str, str], asyncio.Task[Acted]] = {}  # by name and input
-        self._last_change: tuple[tuple[str, str], Acted] | None = None  # the newest change that was done
+        # The newest change that was done, apart for spoken and for internal ones (True).
+        self._last_change: dict[bool, tuple[tuple[str, str], Acted]] = {}
         self._input_was_wrong = False
         self._answered_known = False
         self._room_closed = False
@@ -810,16 +811,21 @@ class Call:
             return Acted(prompt.action_note(name, "not_done", "not_available"))
         key = (name, json.dumps(values, sort_keys=True))
         if key in self._acting:
-            return Acted(prompt.SAME_RUNNING)
+            return Acted(prompt.not_started(name, prompt.SAME_RUNNING))
         if name not in READS:
-            if any(other not in READS for other, _ in self._acting):
-                return Acted(prompt.OTHER_RUNNING)
-            if self._last_change and self._last_change[0] == key:
+            # An internal change and one for the caller never wait for each other.
+            internal = name in UNSPOKEN
+            if any(other not in READS and (other in UNSPOKEN) == internal for other, _ in self._acting):
+                return Acted(prompt.not_started(name, prompt.OTHER_RUNNING))
+            last = self._last_change.get(internal)
+            if last and last[0] == key:
                 # An interrupted model asks for the same thing twice.
-                return Acted(prompt.DONE_BEFORE + self._last_change[1].text)
+                return Acted(prompt.DONE_BEFORE + last[1].text)
         task = self._acting[key] = asyncio.create_task(self._act(key, name, values))
-        if self._silence and name not in UNSPOKEN:
-            self._silence.busy("action", True)
+        if name not in UNSPOKEN:
+            self._end_rule.caller_speaks()  # a goodbye that is just being said does not end the call now
+            if self._silence:
+                self._silence.busy("action", True)
         task.add_done_callback(lambda _: self._action_over(key))
         return task
 
@@ -850,16 +856,18 @@ class Call:
             self._engine.remove_actions(gone)
         wrong = reply.state == "not_done" and reply.error in ("invalid", "too_large")
         acted = Acted(
-            prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data),
+            prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data, reply.id),
             self._tools_after(name, reply, wrong),
         )
         if name not in READS and reply.state in ("done", "simulated"):
-            self._last_change = (key, acted)
+            self._last_change[name in UNSPOKEN] = (key, acted)
         return acted
 
     def _tools_after(self, name: str, reply: ActionReply, wrong: bool) -> tuple[str, ...]:
         """What the model may do before the caller speaks again: look for other times, or once correct its
         input. Never more, so it cannot go in circles or change something without a yes."""
+        if name in UNSPOKEN:
+            return ()  # no reply follows it
         again, self._input_was_wrong = wrong and not self._input_was_wrong, wrong
         if again:
             return (name,)

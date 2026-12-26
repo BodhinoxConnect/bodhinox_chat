@@ -127,6 +127,7 @@ class FakeSession:
         self.share = 1.0  # how much of the next sentence plays
         self.clock = NOW
         self.closed = False
+        self.replies: list[FakeHandle] = []  # each plays until the test sets its _done
 
     def on(self, name: str, handler: Any) -> None:
         self.handlers[name] = handler
@@ -161,8 +162,10 @@ class FakeSession:
     async def interrupt(self, *, force: bool = False) -> None:
         self.journal.append(("interrupt", force))
 
-    def generate_reply(self, **options: Any) -> None:
+    def generate_reply(self, **options: Any) -> FakeHandle:
         self.journal.append(("generate_reply", options))
+        self.replies.append(FakeHandle())
+        return self.replies[-1]
 
     async def aclose(self) -> None:
         self.closed = True
@@ -841,6 +844,50 @@ async def test_the_end_of_the_engine_does_not_cancel_an_action():
     with pytest.raises(StopResponse):
         await tool(engine, "book_appointment")(raw_arguments={})
     assert len(events.journal) == 1
+
+
+@pytest.mark.parametrize("caller_speaks", [False, True])
+async def test_end_call_waits_until_the_caller_has_heard_the_result(caller_speaks):
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.05)
+    await tool(engine, "book_appointment")(raw_arguments={})
+    with pytest.raises(StopResponse):
+        await tool(engine, "end_call")()
+    await asyncio.sleep(0.1)
+    assert len(engine.session.replies) == 1 and "end_requested" not in events.journal, "still being told"
+    if caller_speaks:
+        engine.session.emit("user_state_changed", old_state="listening", new_state="speaking",
+                            speech_timestamp=NOW, created_at=NOW)  # fmt: skip
+    engine.session.replies[0]._done.set()
+    await asyncio.sleep(0.02)
+    assert events.journal.count("end_requested") == (0 if caller_speaks else 1)
+
+
+async def test_end_call_does_not_wait_for_an_internal_action_or_a_stuck_answer(monkeypatch):
+    monkeypatch.setattr(sarvam_livekit, "TELL_SECONDS", 0.05)
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.05)
+    await tool(engine, "add_tag")(raw_arguments={})
+    with pytest.raises(StopResponse):
+        await tool(engine, "end_call")()
+    assert events.journal.count("end_requested") == 1
+    events.action = running(Acted("the note"))
+    await tool(engine, "book_appointment")(raw_arguments={})
+    with pytest.raises(StopResponse):
+        await tool(engine, "end_call")()
+    await asyncio.sleep(0.15)
+    assert events.journal.count("end_requested") == 2, "the words never finished"
+
+
+async def test_a_hang_up_while_the_goodbye_waits_asks_for_nothing():
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.05)
+    await tool(engine, "book_appointment")(raw_arguments={})
+    with pytest.raises(StopResponse):
+        await tool(engine, "end_call")()
+    await engine.stop()
+    await asyncio.sleep(0.1)
+    assert "end_requested" not in events.journal
 
 
 async def test_a_removed_action_is_no_tool_any_more():

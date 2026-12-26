@@ -109,6 +109,7 @@ class ActionReply:
     code: str
     data: dict[str, Any] | None = field(default=None, repr=False)
     error: str | None = None
+    id: str | None = field(default=None, repr=False)  # the booking, task or deal
 
 
 @dataclass(frozen=True)
@@ -438,7 +439,10 @@ def _action_reply(data: Mapping[str, Any]) -> ActionReply:
     state, code, found = data.get("state"), data.get("code"), data.get("data")
     if state not in _ACTION_STATES or not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,60}", code):
         raise NoReply("bad_reply", 200)
-    return ActionReply(state, code, found if isinstance(found, dict) else None)
+    ref = data.get("id")
+    return ActionReply(
+        state, code, found if isinstance(found, dict) else None, id=ref if isinstance(ref, str) else None
+    )
 
 
 def _actions(data: Mapping[str, Any]) -> tuple[Action, ...]:
@@ -458,7 +462,10 @@ def _actions(data: Mapping[str, Any]) -> tuple[Action, ...]:
         except (KeyError, TypeError):
             unreadable += 1
             continue
-        if _ACTION_NAME.fullmatch(action.name) and action.name not in _OWN_TOOLS:
+        schema = action.input_schema
+        # The provider refuses a whole request for one tool whose input is not an object.
+        is_object = schema.get("type") == "object" and isinstance(schema.get("properties", {}), dict)
+        if is_object and _ACTION_NAME.fullmatch(action.name) and action.name not in _OWN_TOOLS:
             found[action.name] = action
         else:
             unreadable += 1

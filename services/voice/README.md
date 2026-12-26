@@ -16,7 +16,8 @@ prompt, tools and requests are those of a call without actions. This service has
   decides what may start and which tools go after an error; `prompt.py` holds the words for each result.
 - The tool answers at once, as `look_up` does, and the result comes later as a note in the conversation. So
   an interruption cannot cancel an action. While it runs the agent says every 6 s that it takes longer.
-- One change at a time. The same request again while it runs, or right after it was done, sends nothing.
+- When the model ends the call while an action runs, the goodbye waits until the result was told.
+- One change at a time; internal ones (tags, deals) are counted apart. The same request again while it runs, or right after it was done, sends nothing.
   After `uncertain` that action is taken away for the rest of the call.
 - A change that still runs when the call ends is finished before `finish` is sent, for at most 45 s.
 - That the agent repeats the details and gets a yes is a rule in the prompt. Code does not check it.

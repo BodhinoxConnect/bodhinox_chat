@@ -72,6 +72,7 @@ OPENER_TRY = APIConnectOptions(max_retry=0, timeout=3.5)  # inside the 4 s the c
 LINE_TRY = APIConnectOptions(max_retry=1, retry_interval=0.2, timeout=4.0)
 CHECKING = "checking"
 STILL_WORKING_EVERY = 6.0  # a caller never waits longer for an action without a word
+TELL_SECONDS = 20.0  # a goodbye waits at most this long for the words about a result
 
 _PARTS: dict[str, Part] = {"stt_error": "stt", "llm_error": "llm", "tts_error": "tts"}
 
@@ -206,6 +207,8 @@ class SarvamLiveKitEngine:
         self._caller_to: float | None = None
         self._cut_at: float | None = None
         self._speaking = False
+        self._telling: set[asyncio.Task[Any]] = set()  # actions whose result the caller has not heard yet
+        self._caller_starts = 0  # how often the caller began to speak
         self._reply_ms: list[int] = []
         self._stop_ms: list[int] = []
         self._usage: Any = None
@@ -463,7 +466,9 @@ class SarvamLiveKitEngine:
             return CHECKING  # at once, so the reply never waits
 
         async def end_call() -> None:
-            if self._events:
+            if self._telling:
+                self._spawn(self._end_after_results())
+            elif self._events:
                 self._events.end_requested()
             raise StopResponse()  # the model says nothing more; code speaks the goodbye
 
@@ -501,8 +506,12 @@ class SarvamLiveKitEngine:
             if isinstance(work, Acted):
                 return work.text
             # At once, so an interruption finds no running tool that it could cancel.
-            self._spawn(self._acted(action.name, work))
-            return UNSPOKEN_STARTED if action.name in UNSPOKEN else ACTION_STARTED
+            telling = self._spawn(self._acted(action.name, work))
+            if action.name in UNSPOKEN:
+                return UNSPOKEN_STARTED
+            self._telling.add(telling)
+            telling.add_done_callback(self._telling.discard)
+            return ACTION_STARTED
 
         schema = {key: value for key, value in action.input_schema.items() if key != "$schema"}
         return function_tool(
@@ -522,13 +531,27 @@ class SarvamLiveKitEngine:
         history.add_message(role="system", content=acted.text)
         await agent.update_chat_ctx(history)
         if name not in UNSPOKEN:
-            self._reply(ACTION_TELL, acted.tools)
+            handle = self._reply(ACTION_TELL, acted.tools)
+            if handle:
+                with suppress(TimeoutError):
+                    async with asyncio.timeout(TELL_SECONDS):
+                        await handle.wait_for_playout()
 
-    def _reply(self, instructions: str, tools: tuple[str, ...] = ()) -> None:
+    async def _end_after_results(self) -> None:
+        """The model ended the call while an action ran. The caller hears the result first; whoever speaks
+        meanwhile is not done yet, as with the goodbye itself."""
+        before = self._caller_starts
+        while self._telling:
+            await asyncio.wait(set(self._telling))
+        if self._events and self._caller_starts == before:
+            self._events.end_requested()
+
+    def _reply(self, instructions: str, tools: tuple[str, ...] = ()) -> SpeechHandle | None:
         options: dict[str, Any] = {"tools": list(tools)} if tools else {"tool_choice": "none"}
         if self._session:
             with suppress(RuntimeError):  # the session is closing
-                self._session.generate_reply(instructions=instructions, **options)
+                return self._session.generate_reply(instructions=instructions, **options)
+        return None
 
     def remove_actions(self, names: Set[str]) -> None:
         if self._agent:
@@ -540,6 +563,7 @@ class SarvamLiveKitEngine:
         at = event.speech_timestamp or event.created_at
         speaking = event.new_state == "speaking"
         if speaking:
+            self._caller_starts += 1
             self._caller_from = self._caller_from or at
             if self._speaking:
                 self._cut_at = at  # the newest: after a cough the sentence went on
@@ -641,10 +665,11 @@ class SarvamLiveKitEngine:
                 tokens_out = (tokens_out or 0) + part.output_tokens
         return Usage(seconds, characters, tokens_in, tokens_out, tuple(self._reply_ms), tuple(self._stop_ms))
 
-    def _spawn(self, work: Coroutine[Any, Any, Any]) -> None:
+    def _spawn(self, work: Coroutine[Any, Any, Any]) -> asyncio.Task[Any]:
         task = asyncio.ensure_future(work)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
+        return task
 
 
 async def _frames(frame: rtc.AudioFrame) -> AsyncIterator[rtc.AudioFrame]:

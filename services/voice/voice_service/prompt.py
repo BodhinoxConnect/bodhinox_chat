@@ -106,8 +106,11 @@ OTHER_RUNNING = (
     "Not started: another action is still running. Nothing of this was done. Wait for the result of the "
     "other one, then ask the caller whether this is still wanted."
 )
+NOT_MENTIONED = " This is internal: do not mention it to the caller."
+UNSPOKEN_OTHER = "Not started: another internal action is still running. You may use the tool again later."
 DONE_BEFORE = "The same was asked for a moment ago, and it was not done again. Its result was:\n"
 
+_BOOKINGS = frozenset({"book_appointment", "reschedule_appointment", "cancel_appointment"})
 _CANNOT = "Say that you cannot do that right now."
 _OFFER_STAFF = "Say that you cannot do that by phone. Offer to hand it to the team, if you have hand_off."
 _NO_MESSAGES = "Say that you cannot send them messages. Do not say why and do not offer to turn them on."
@@ -151,8 +154,22 @@ def _as_data(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c")
 
 
-def action_note(name: str, state: str, code: str, data: dict[str, Any] | None = None) -> str:
-    """What the model is told when an action has ended. Only `done` lets it say that it is done."""
+def not_started(name: str, text: str) -> str:
+    """SAME_RUNNING or OTHER_RUNNING. For an internal action the caller is never asked or told."""
+    if name not in UNSPOKEN:
+        return text
+    return (UNSPOKEN_OTHER if text == OTHER_RUNNING else text) + NOT_MENTIONED
+
+
+def action_note(
+    name: str, state: str, code: str, data: dict[str, Any] | None = None, ref: str | None = None
+) -> str:
+    """What the model is told when an action has ended. Only `done` lets it say that it is done.
+
+    `ref`: the id in the reply. For a booking the model needs it to move or cancel that booking later.
+    """
+    if ref is not None and name in _BOOKINGS:
+        data = {**(data or {}), "appointment_id": ref}
     start = f"Note about the action {name}: "
     if name in UNSPOKEN:
         result = {
@@ -160,7 +177,7 @@ def action_note(name: str, state: str, code: str, data: dict[str, Any] | None = 
             "simulated": "this call is a test, so nothing was changed.",
             "uncertain": "nobody knows whether it was done. Never try it again in this call.",
         }.get(state, "it is NOT done.")
-        return f"{start}{result} This is internal: do not mention it to the caller."
+        return f"{start}{result}{NOT_MENTIONED}"
     if state == "done" and name in READS:
         text = "this is what was found. Use it to answer the caller."
         if code == "nothing_found":

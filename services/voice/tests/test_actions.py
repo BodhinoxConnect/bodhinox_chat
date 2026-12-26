@@ -18,6 +18,7 @@ from voice_service.prompt import (
     DONE_BEFORE,
     OTHER_RUNNING,
     SAME_RUNNING,
+    UNSPOKEN_OTHER,
     action_note,
     build_prompt,
 )
@@ -158,9 +159,11 @@ def test_an_action_that_cannot_be_read_costs_only_itself(caplog):
         {**good, "name": "end_call"},
         {**good, "choices": 1},
     ]
+    for schema in ({}, {"type": "array"}, {"anyOf": []}, {"type": "object", "properties": []}):
+        bad.append({**good, "input_schema": schema})
     info = _session_info({**SESSION, "actions": [*bad, good]})
     assert [action.name for action in info.actions] == ["list_slots"]
-    assert "code=action_unreadable" in caplog.text and "count=5" in caplog.text
+    assert "code=action_unreadable" in caplog.text and "count=9" in caplog.text
 
 
 def test_the_prompt_has_the_choices_once_and_as_information():
@@ -256,6 +259,63 @@ async def test_the_same_wish_again_sends_nothing(app):
     done = await work
     assert await act(kit) == Acted(DONE_BEFORE + done.text)
     assert len(app.bodies(BOOK)) == 1
+    await hang_up(kit)
+
+
+@pytest.mark.parametrize("names", [("add_tag", "book_appointment"), ("book_appointment", "add_tag")])
+def test_an_internal_change_and_a_spoken_one_do_not_block_each_other(app, names):
+    @fast
+    async def run():
+        kit = await acting_call(app)
+        for name in names:
+            slow = {"state": "done", "code": "done", "data": None}
+            app.next[f"actions/{name}"] = [Say(200, slow, after=5)]
+        works = [kit.engine.events.act(name, {"tag_id": "tag-1"}) for name in names]
+        assert not any(isinstance(work, Acted) for work in works)
+        turned_away = kit.engine.events.act("add_tag", {"tag_id": "tag-2"})
+        assert turned_away.text.startswith(UNSPOKEN_OTHER) and "do not mention it" in turned_away.text
+        assert "ask the caller" not in turned_away.text
+        assert "do not mention it" in kit.engine.events.act("add_tag", {"tag_id": "tag-1"}).text
+        assert kit.engine.events.act("send_whatsapp", {"text": "x"}) == Acted(OTHER_RUNNING)
+        await asyncio.gather(*works)
+        assert [len(app.bodies(f"actions/{name}")) for name in names] == [1, 1]
+        await hang_up(kit)
+
+    run()
+
+
+@fast
+async def test_an_internal_change_does_not_make_a_message_go_out_twice(app):
+    kit = await acting_call(app)
+    first = await act(kit, "send_whatsapp", {"text": "x"})
+    await act(kit, "add_tag", {"tag_id": "tag-1"})
+    assert await act(kit, "send_whatsapp", {"text": "x"}) == Acted(DONE_BEFORE + first.text)
+    assert "do not mention it" in (await act(kit, "add_tag", {"tag_id": "tag-1"})).text
+    assert len(app.bodies("actions/send_whatsapp")) == len(app.bodies("actions/add_tag")) == 1
+    await hang_up(kit)
+
+
+@fast
+async def test_the_id_of_a_booking_comes_back_so_that_it_can_be_moved(app):
+    kit = await acting_call(app)
+    app.action_results["book_appointment"] = {"code": "booked", "id": "booking-1", "data": BOOKED}
+    app.action_results["send_whatsapp"] = {"code": "sent", "id": "message-1"}
+    assert '"appointment_id": "booking-1"' in (await act(kit)).text
+    assert "message-1" not in (await act(kit, "send_whatsapp", {"text": "x"})).text
+    app.action_results["book_appointment"] = {"code": "booked", "id": "booking-2", "data": None}
+    assert '"appointment_id": "booking-2"' in (await act(kit)).text
+    await hang_up(kit)
+
+
+@fast
+async def test_an_action_that_starts_during_the_goodbye_keeps_the_call(app):
+    kit = await acting_call(app)
+    await kit.engine.caller_says("bye")
+    kit.engine.events.end_requested()
+    await asyncio.sleep(0.5)
+    await act(kit)
+    await asyncio.sleep(3)
+    assert kit.said()[-1] == "goodbye" and not kit.task.done()
     await hang_up(kit)
 
 
