@@ -41,7 +41,7 @@ import { CAMPAIGN_LIMITS } from './create-campaign';
 import { broadcastChannel, knownChannel } from './instagram';
 import { cancelRemainingBroadcast, pauseBroadcast } from './pause';
 import { cancelScheduledBroadcast, lockBroadcastDelivery, rescheduleBroadcast, startScheduledNow, unlockBroadcastDelivery } from './schedule';
-import { createSmsBroadcast, deliverSmsBroadcast } from './sms';
+import { createSmsBroadcast, deliverSmsBroadcast, SMS_REPORT_STOP_AFTER } from './sms';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const NOON = '12:00:00';
@@ -567,6 +567,35 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
       expect(sent.length).toBe(7);
       expect((await row(id)).status).not.toBe('paused');
     }
+  });
+
+  it('twenty delivery reports in a row with the same DLT refusal stop the campaign, although the provider takes every SMS; a resume starts the count again', async () => {
+    await people(SMS_REPORT_STOP_AFTER + 4, {});
+    const id = await campaign(ids.service);
+    const busyAt = (at: number) => (_to: string, n: number) => (n === at ? answer(429, {}) : took());
+    reply = busyAt(SMS_REPORT_STOP_AFTER + 2);
+    await run(id);
+    const refuse = (index: number, reason = 'template_mismatch') => report(id, 'failed', { reason, providerCode: '23070' }, index);
+    for (let i = 0; i < SMS_REPORT_STOP_AFTER - 1; i++) await refuse(i);
+    // One about the person neither counts nor breaks the row; nineteen are not enough.
+    await refuse(SMS_REPORT_STOP_AFTER, 'do_not_disturb');
+    reply = busyAt(sent.length + 1);
+    await run(id);
+    expect((await row(id)).status).toBe('sending');
+    await refuse(SMS_REPORT_STOP_AFTER - 1);
+    const before = sent.length;
+    reply = took;
+    await run(id);
+    expect(sent.length).toBe(before);
+    expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: SMS_REPORT_STOP_AFTER + 1 });
+    expect((await statuses(id)).filter((s) => s === 'pending').length).toBe(3);
+    expect(await waiting(id)).toEqual([]);
+    expect((await notices(id))[0].body).toContain('does not match the approved DLT template');
+    expect((await resume(id)).body).toMatchObject({ resuming: 3 });
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 3 });
+    // Two were refused with "too many calls" on the way; nobody got two.
+    expect(sent.length).toBe(SMS_REPORT_STOP_AFTER + 4 + 2);
   });
 
   it('a pause that is not about our own switch tells the admins, also when it has no reason of its own', async () => {

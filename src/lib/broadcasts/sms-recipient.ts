@@ -12,6 +12,8 @@ export const SMS_PAUSE_REASONS: Partial<Record<SmsReasonCode, SmsPauseReason>> =
   template_archived: 'template_unavailable', sender_not_registered: 'template_unavailable', entity_not_registered: 'template_unavailable',
   sms_off: null, workspace_paused: null, not_in_plan: null, blocked: null,
 };
+/** Refusals of the campaign's own template, sender or DLT registration, never of the person. */
+export const SMS_CAMPAIGN_FAULTS: readonly SmsReasonCode[] = ['template_mismatch', 'dlt_blocked', 'sender_not_registered', 'entity_not_registered'];
 const waits = (reason: SmsReasonCode | null) => reason === 'daily_limit' || (!!reason && Object.hasOwn(SMS_PAUSE_REASONS, reason));
 
 /** broadcast_recipients.error_message, for a person who did not get the SMS. */

@@ -52,7 +52,7 @@ import {
 } from './create-campaign';
 import { claimBroadcastStart } from './schedule';
 import { requeueForSendWindow } from './send-window';
-import { SMS_PAUSE_REASONS, settleSmsRecipient, type SmsPauseReason } from './sms-recipient';
+import { SMS_CAMPAIGN_FAULTS, SMS_PAUSE_REASONS, settleSmsRecipient, type SmsPauseReason } from './sms-recipient';
 
 /** People sent to per worker pass at most; the time budget usually ends it earlier. */
 export const SMS_PASS_MAX = 1000;
@@ -61,6 +61,8 @@ export const SMS_STOP_AFTER = 5;
 /** Refusals about this one person: any number of them in a row says nothing about the next. */
 const ABOUT_THE_PERSON: readonly SmsReasonCode[] = ['do_not_disturb', 'opted_out', 'invalid_number', 'phone_unreachable'];
 interface Streak { code: SmsReasonCode; n: number }
+/** The provider can take an SMS that the operator refuses later, by delivery report. So many newest reports in a row with the same refusal stop the campaign. */
+export const SMS_REPORT_STOP_AFTER = 20;
 /** broadcasts.template_variables: the template as it was when the campaign was made. '$' cannot be part of a variable's name. */
 export const SMS_TEMPLATE_KEY = '$template';
 
@@ -268,6 +270,8 @@ export interface SmsPassResult {
   halted: { code: SmsReasonCode | 'template_changed' | 'template_untested'; reason: SmsPauseReason } | null;
   /** The bad answers in a row at the end of the pass. The next pass goes on counting: with a timeout each, five do not fit in one. */
   streak: Streak | null;
+  /** Reports count for SMS sent from here on (the database's time): the start of the campaign or its last resume. */
+  since: string;
 }
 
 /** 00:00 tomorrow, India time: when today's limit starts again (sendSms counts by the same day). */
@@ -289,8 +293,9 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
   pace?: (intervalMs: number) => Promise<void>;
   /** From the pass before this one. */
   streak?: Streak | null;
+  since?: string | null;
 }): Promise<SmsPassResult> {
-  const { campaign, rows, pending } = await smsWorkerTx(accountId, async (tx) => {
+  const { campaign, rows, pending, since, refused } = await smsWorkerTx(accountId, async (tx) => {
     const [campaign] = await tx.$queryRaw<(Template & { stored: Record<string, SmsMapping> & { [SMS_TEMPLATE_KEY]: StoredTemplate }; provider: SmsProvider | null })[]>`
       SELECT b.template_variables AS stored, t.id::text AS id, t.body, t.variables, t.url_host, t.category, t.is_code, t.tested_at IS NOT NULL AS tested, t.archived_at IS NOT NULL AS archived,
         (SELECT s.provider FROM sms_connections s WHERE s.account_id=b.account_id) AS provider
@@ -298,10 +303,19 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
       WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='sms'`;
     const people = Prisma.sql`FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending' AND outcome_uncertain_at IS NULL`;
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${people}`;
-    return { campaign, pending: n, rows: await tx.$queryRaw<{ id: string; retry_generation: number }[]>`SELECT id::text AS id, retry_generation ${people} ORDER BY created_at, id LIMIT ${SMS_PASS_MAX}` };
+    const [{ since }] = await tx.$queryRaw<{ since: string }[]>`SELECT COALESCE(${options.since ?? null}::text, to_jsonb(now()) #>> '{}') AS since`;
+    // The newest reports, without refusals that are about one person only.
+    const reports = await tx.$queryRaw<{ code: SmsReasonCode | null }[]>`SELECT CASE WHEN status='failed' THEN reason_code END AS code FROM sms_messages
+      WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid AND provider_message_id IS NOT NULL AND status IN ('delivered', 'failed')
+        AND dispatched_at >= ${since}::timestamptz AND (status='delivered' OR reason_code <> ALL(${[...ABOUT_THE_PERSON]}::text[]))
+      ORDER BY settled_at DESC, id LIMIT ${SMS_REPORT_STOP_AFTER}`;
+    const code = reports[0]?.code ?? null;
+    const refused = code && SMS_CAMPAIGN_FAULTS.includes(code) && reports.length === SMS_REPORT_STOP_AFTER && reports.every((r) => r.code === code) ? code : null;
+    return { campaign, since, refused, pending: n, rows: await tx.$queryRaw<{ id: string; retry_generation: number }[]>`SELECT id::text AS id, retry_generation ${people} ORDER BY created_at, id LIMIT ${SMS_PASS_MAX}` };
   });
-  const result: SmsPassResult = { sent: 0, failed: 0, remaining: pending, stopped: false, throttled: false, heldUntil: null, halted: null, streak: options.streak ?? null };
+  const result: SmsPassResult = { sent: 0, failed: 0, remaining: pending, stopped: false, throttled: false, heldUntil: null, halted: null, streak: options.streak ?? null, since };
   if (!campaign || !rows.length) return result;
+  if (refused) return { ...result, halted: { code: refused, reason: SMS_PAUSE_REASONS[refused] ?? null } };
   const template = campaign.stored[SMS_TEMPLATE_KEY];
   if (!campaign.id || campaign.archived) return { ...result, halted: { code: 'template_archived', reason: 'template_unavailable' } };
   if (!campaign.tested) return { ...result, halted: { code: 'template_untested', reason: 'template_unavailable' } };
@@ -407,6 +421,8 @@ const PAUSE_TEXT: Record<Exclude<SmsPauseReason, null>, string> = {
 /** For a pause without a pause_reason of its own (broadcasts_pause_reason_check has none for these). */
 const PAUSE_CODE_TEXT: Partial<Record<string, string>> = {
   outcome_unknown: `The SMS provider gave no clear answer for ${SMS_STOP_AFTER} people in a row. Check those people on the campaign page, then resume it.`,
+  template_mismatch: 'The operator refuses its SMS: the text does not match the approved DLT template. Correct the template, then resume the campaign.',
+  dlt_blocked: 'The operator refuses its SMS because of the DLT registration. Correct it with your operator, then resume the campaign.',
   not_in_plan: 'Your plan does not include SMS.',
   blocked: 'The address of the SMS provider cannot be used at the moment.',
   internal_error: 'Something went wrong on our side.',
@@ -449,6 +465,8 @@ function storedStreak(value: unknown): Streak | null {
   return typeof code === 'string' && Number.isInteger(n) && n! > 0 ? { code, n: n! } : null;
 }
 
+const storedSince = (value: unknown): string | null => (typeof value === 'string' && !Number.isNaN(Date.parse(value)) ? value : null);
+
 /** One broadcast.dispatch job of an SMS campaign, under the delivery lock. */
 export async function runSmsBroadcastPass(accountId: string, broadcastId: string, job: { id: string; payload: Record<string, unknown> },
   options: { assertLease: () => void; shouldStop: () => Promise<boolean>; deadline: number }): Promise<void> {
@@ -457,8 +475,8 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
   if (!(await claimBroadcastStart(accountId, broadcastId))) return;
   if (job.payload.scope !== 'pending' && typeof job.payload.retryId === 'string') await reopenFailedSmsPeople(accountId, broadcastId, job.payload.retryId);
   const throttles = Number.isInteger(job.payload.throttles) ? job.payload.throttles as number : 0;
-  const pass = await deliverSmsBroadcast(accountId, broadcastId, { ...options, streak: storedStreak(job.payload.streak) });
-  const payload = { broadcastId, scope: 'pending', ...(pass.streak ? { streak: { ...pass.streak } } : {}) };
+  const pass = await deliverSmsBroadcast(accountId, broadcastId, { ...options, streak: storedStreak(job.payload.streak), since: storedSince(job.payload.since) });
+  const payload = { broadcastId, scope: 'pending', since: pass.since, ...(pass.streak ? { streak: { ...pass.streak } } : {}) };
   if (pass.halted) return pauseSmsCampaign(accountId, broadcastId, pass.halted.code, pass.halted.reason);
   if (pass.stopped) { await requeueForSendWindow(accountId, broadcastId, payload, job.id); return; }
   if (pass.heldUntil) return queueCampaignWakeUp({ accountId, broadcastId, scope: 'pending', payload, jobId: job.id, until: pass.heldUntil, held: [] });
