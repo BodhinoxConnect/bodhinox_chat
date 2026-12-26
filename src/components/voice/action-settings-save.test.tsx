@@ -40,8 +40,10 @@ function form(): Props[] {
 const saveButton = () => form().find((props) => 'data-action-save' in props);
 const option = (name: string) => form().find((props) => props['data-action-option'] === name)!;
 const toggle = (name: string, on: boolean) => (option(name).onCheckedChange as (on: boolean) => void)(on);
+const loader = () => form().find((props) => 'onLoad' in props) as { busy: boolean; onLoad: () => Promise<boolean> } | undefined;
+const submit = () => (form().find((props) => 'data-action-settings' in props)!.onSubmit as (e: object) => void)({ preventDefault: () => {} });
 async function save() {
-  (form().find((props) => 'data-action-settings' in props)!.onSubmit as (e: object) => void)({ preventDefault: () => {} });
+  submit();
   await vi.waitFor(() => expect(h.success.mock.calls.length + h.error.mock.calls.length).toBe(1));
 }
 const answer = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
@@ -90,13 +92,36 @@ it('keeps the unsaved choices when the server did not save them', async () => {
 
 it('never overwrites a list somebody else saved: a second press still sends the version it was made from', async () => {
   for (const at of [0, 2]) {
-    h.error.mockClear();
     h.authFetch.mockResolvedValueOnce(answer(409, { code: 'changed_elsewhere' })).mockResolvedValueOnce(answer(200, page(['hand_off'], true, 'v2')));
     if (!at) toggle('add_tag', true);
-    await save();
+    submit();
+    await vi.waitFor(() => expect(h.authFetch).toHaveBeenCalledTimes(at + 2));
+    await vi.waitFor(() => expect(loader()?.busy).toBe(false));
     expect(h.authFetch.mock.calls[at][1]).toMatchObject({ body: '{"actions":["add_tag"],"version":"v1"}' });
     expect(option('add_tag').checked).toBe(true);
   }
+  expect(h.error).not.toHaveBeenCalled();
+  // The stored list comes only with the button; a failed read changes nothing.
+  h.authFetch.mockResolvedValueOnce(answer(500));
+  expect(await loader()!.onLoad()).toBe(false);
+  expect(h.error).toHaveBeenCalledWith('loadFailed');
+  expect(option('add_tag').checked).toBe(true);
+  h.authFetch.mockResolvedValueOnce(answer(200, page(['hand_off'], true, 'v2')));
+  expect(await loader()!.onLoad()).toBe(true);
+  expect(['add_tag', 'hand_off'].map((name) => option(name).checked)).toEqual([false, true]);
+  expect(loader()).toBeUndefined();
+  expect(saveButton()!.disabled).toBe(true);
+});
+
+it('rescues a save whose reply and second read were lost: the next save finds its own choices stored', async () => {
+  h.authFetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(answer(500));
+  toggle('add_tag', true);
+  await save();
+  h.error.mockClear();
+  h.authFetch.mockResolvedValueOnce(answer(409, { code: 'changed_elsewhere' })).mockResolvedValueOnce(answer(200, page(['add_tag'], true, 'v2')));
+  await save();
+  expect(h.success).toHaveBeenCalledWith('saved');
+  expect(loader()).toBeUndefined();
 });
 
 it('shows the stored choices, read only, when the member lost the role', async () => {

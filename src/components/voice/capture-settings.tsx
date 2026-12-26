@@ -15,6 +15,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { CaptureSettingsPage } from '@/lib/voice/captures';
 import { useCan } from '@/hooks/use-can';
 import { useFieldName } from './captured-field-row';
+import { ChangedElsewhere } from './changed-elsewhere';
 
 /** MAX_CAPTURE_FIELDS of lib/voice/captures.ts, which is server code; the test compares the two. */
 export const MAX_FIELDS = 20;
@@ -57,10 +58,27 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
   const [fields, setFields] = useState(initial.capture.fields);
   const [autoWrite, setAutoWrite] = useState(initial.capture.auto_write);
   const [busy, setBusy] = useState(false);
+  const [changed, setChanged] = useState(false);
   const locked = busy || !page.can_edit;
   // Turning it on lets calls write to contacts, so the server asks for Use on contacts; anyone who may edit can turn it off.
   const mayWrite = useCan('send-messages', 'contacts');
   const saved = autoWrite === page.capture.auto_write && [...fields].sort().join() === [...page.capture.fields].sort().join();
+
+  function show(stored: CaptureSettingsPage) {
+    setPage(stored);
+    setFields(stored.capture.fields);
+    setAutoWrite(stored.capture.auto_write);
+    setChanged(false);
+  }
+
+  async function load() {
+    setBusy(true);
+    const stored = await fetchCaptureSettings(authFetch, agentId);
+    setBusy(false);
+    if (typeof stored === 'object') show(stored);
+    else toast.error(t('loadFailed'));
+    return typeof stored === 'object';
+  }
 
   async function save() {
     setBusy(true);
@@ -72,20 +90,19 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
     const fresh = body?.code === 'invalid_field' ? await fetchCaptureSettings(authFetch, agentId) : null;
     setBusy(false);
     if (response?.ok && body?.capture) {
-      setPage(body);
-      setFields(body.capture.fields);
-      setAutoWrite(body.capture.auto_write);
+      show(body);
       toast.success(t('saved'));
     } else if (fresh && typeof fresh === 'object') {
       // The version of the refused save stays: somebody else's list is not to be overwritten unseen.
       setPage({ ...fresh, version: page.version });
       setFields(keepChoices(fields, fresh.options));
       toast.error(t('fieldsChanged'));
-    } else toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t('saveFailed'));
+    } else if (body?.code === 'changed_elsewhere') setChanged(true);
+    else toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t('saveFailed'));
   }
 
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!locked) void save(); }} data-capture-settings>
+    <form tabIndex={-1} aria-label={t('title')} className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!locked) void save(); }} data-capture-settings>
       <fieldset className="border-border min-w-0 rounded-xl border p-3.5" aria-describedby="capture-fields-hint">
         <legend className="text-muted-foreground px-1.5 text-xs font-semibold">{t('title')}</legend>
         <p id="capture-fields-hint" className="text-muted-foreground text-xs">{t('hint', { max: MAX_FIELDS })}</p>
@@ -108,6 +125,7 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
         </div>
         <Switch checked={autoWrite} disabled={locked || (!mayWrite && !page.capture.auto_write)} aria-labelledby="capture-auto-label" aria-describedby="capture-auto-hint" onCheckedChange={setAutoWrite} data-capture-auto />
       </div>
+      {changed && <ChangedElsewhere busy={busy} onLoad={load} />}
       {page.can_edit && (
         <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy || saved} data-capture-save>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('save')}

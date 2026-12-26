@@ -12,6 +12,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { ActionSettingsPage } from '@/lib/voice/actions/settings';
+import { ChangedElsewhere } from './changed-elsewhere';
 
 /** 'hidden': the feature is off. */
 export async function fetchActionSettings(fetcher: (url: string, init?: RequestInit) => Promise<Response>, agentId: string): Promise<ActionSettingsPage | 'hidden' | 'failed'> {
@@ -50,7 +51,23 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
   const locked = busy || !page.can_edit;
   // After a lost reply and a failed read nobody knows what the server holds: Save stays possible, whatever is chosen.
   const [unsure, setUnsure] = useState(false);
+  const [changed, setChanged] = useState(false);
   const saved = !unsure && same(actions, page.actions);
+
+  async function load() {
+    setBusy(true);
+    const stored = await fetchActionSettings(authFetch, agentId);
+    setBusy(false);
+    if (typeof stored !== 'object') {
+      toast.error(t('loadFailed'));
+      return false;
+    }
+    setPage(stored);
+    setActions(stored.actions);
+    setUnsure(false);
+    setChanged(false);
+    return true;
+  }
 
   async function save() {
     setBusy(true);
@@ -70,12 +87,16 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
       // Choices that can no longer be saved go; other unsaved choices stay.
       if (done || !now.can_edit) setActions(now.actions);
     }
-    if (now && same(now.actions, actions)) toast.success(t('saved'));
-    else toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t(response?.status === 403 ? 'notAllowed' : 'saveFailed'));
+    const stored = now !== null && same(now.actions, actions);
+    // Choices of a member who may no longer edit were replaced above, so there is nothing to load.
+    const elsewhere = !stored && body?.code === 'changed_elsewhere' && now?.can_edit !== false;
+    setChanged(elsewhere);
+    if (stored) toast.success(t('saved'));
+    else if (!elsewhere) toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t(response?.status === 403 ? 'notAllowed' : 'saveFailed'));
   }
 
   return (
-    <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!locked) void save(); }} aria-labelledby="call-actions-title" data-action-settings>
+    <form tabIndex={-1} className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!locked) void save(); }} aria-labelledby="call-actions-title" data-action-settings>
       <div className="space-y-1">
         <h3 id="call-actions-title" className="text-sm font-medium">{t('title')}</h3>
         <p className="text-muted-foreground text-xs">{t('intro')}</p>
@@ -105,6 +126,7 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
           })}
         </fieldset>
       ))}
+      {changed && <ChangedElsewhere busy={busy} onLoad={load} />}
       {page.can_edit && (
         <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy || saved} data-action-save>
           {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}{t('save')}

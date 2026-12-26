@@ -15,9 +15,14 @@ import { Label } from '@/components/ui/label';
 import { authFetch } from '@/lib/auth/client';
 import { VOICE_LANGUAGES, VOICE_SAY_MAX, VOICE_WORD_MAX, VOICE_WORDS_MAX } from '@/lib/voice/config';
 import type { VoiceWord, VoiceWordProblem, VoiceWordsPage } from '@/lib/voice/words';
+import { ChangedElsewhere } from './changed-elsewhere';
 
 const URL = '/api/voice/words';
 const ADD = 'voice-words-add';
+const LOAD = 'voice-words-load';
+
+const fetchWords = (): Promise<VoiceWordsPage | null> =>
+  authFetch(URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() as Promise<VoiceWordsPage> : null)).catch(() => null);
 
 export function VoiceWords() {
   const t = useTranslations('Voice.words');
@@ -25,8 +30,7 @@ export function VoiceWords() {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    void authFetch(URL, { cache: 'no-store' }).then((r) => (r.ok ? r.json() as Promise<VoiceWordsPage> : null)).catch(() => null)
-      .then((body) => { if (live) setPage(body ?? 'failed'); });
+    void fetchWords().then((body) => { if (live) setPage(body ?? 'failed'); });
     return () => { live = false; };
   }, [attempt]);
   return (
@@ -61,6 +65,7 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
   const [error, setError] = useState<{ id: string; code: VoiceWordProblem['code'] } | null>(null);
   // A new object each time, so the same field can take the focus twice.
   const [focus, setFocus] = useState<{ id: string } | null>(null);
+  const [changed, setChanged] = useState(false);
   useEffect(() => { if (focus) document.getElementById(focus.id)?.focus(); }, [focus]);
 
   function change(next: Row[]) {
@@ -73,6 +78,22 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
     setFocus({ id: fieldId(key, 'word') });
   }
 
+  function show(page: VoiceWordsPage) {
+    setStored(page);
+    change(rowsOf(page.words));
+    setChanged(false);
+  }
+  async function load() {
+    setBusy(true);
+    const page = await fetchWords();
+    setBusy(false);
+    if (page) {
+      show(page);
+      setFocus({ id: ADD });
+    } else toast.error(t('loadFailed'));
+    return page !== null;
+  }
+
   async function save() {
     setBusy(true);
     setError(null);
@@ -81,13 +102,15 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
     setBusy(false);
     const wrong = reply?.index === undefined ? undefined : rows[reply.index];
     if (response?.ok && reply?.words && reply.version) {
-      setStored({ words: reply.words, version: reply.version });
-      setRows(rowsOf(reply.words));
+      show({ words: reply.words, version: reply.version });
       toast.success(t('saved'));
     } else if (wrong && reply?.field) {
       const id = fieldId(wrong.key, reply.field);
       setError({ id, code: reply.code as VoiceWordProblem['code'] });
       setFocus({ id });
+    } else if (reply?.code === 'changed_elsewhere') {
+      setChanged(true);
+      setFocus({ id: LOAD });
     } else toast.error(reply?.code === 'plan_required' ? tSettings('planRequired') : reply?.code === 'voice_not_set_up' ? t('notSetUp') : t('saveFailed'));
   }
 
@@ -130,6 +153,7 @@ export function VoiceWordsForm({ initial }: { initial: VoiceWordsPage }) {
           </div>
         </SettingsBlock>
       ))}
+      {changed && <SettingsBlock><ChangedElsewhere id={LOAD} busy={busy} onLoad={load} /></SettingsBlock>}
       <SettingsBlock className="flex flex-wrap items-center gap-3">
         <Button id={ADD} type="button" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy || rows.length >= VOICE_WORDS_MAX} onClick={add}>
           <Plus aria-hidden />{t('add')}

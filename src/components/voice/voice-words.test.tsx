@@ -111,7 +111,49 @@ it.each([['word', 'word_protected', 40], ['te-IN', 'say_invalid', 60]])('shows a
   expect(byId(id)['aria-invalid']).toBeUndefined();
 });
 
-it.each([[402, { code: 'plan_required' }, 'planRequired'], [409, { code: 'voice_not_set_up' }, 'notSetUp'], [409, { code: 'changed_elsewhere' }, 'saveFailed'], [500, {}, 'saveFailed'], [0, {}, 'saveFailed']])(
+const typed = () => byId('voice-word-0-word').value;
+const loader = () => form().find((props) => 'onLoad' in props) as { onLoad: () => Promise<boolean> } | undefined;
+
+it('when somebody else saved, keeps what was typed until the stored names are loaded, and saves on those', async () => {
+  type('voice-word-0-word', 'Asha');
+  expect(loader()).toBeUndefined();
+  for (let i = 0; i < 2; i++) {
+    answer(409, { code: 'changed_elsewhere' });
+    await draft().save();
+    expect(sent().version).toBe('v1');
+    expect(typed()).toBe('Asha');
+  }
+  expect(h.error).not.toHaveBeenCalled();
+  expect(h.focused).toEqual(['voice-words-load', 'voice-words-load']);
+  // A failed read changes nothing.
+  answer(500, {});
+  expect(await loader()!.onLoad()).toBe(false);
+  expect(h.error).toHaveBeenCalledWith('loadFailed');
+  expect(typed()).toBe('Asha');
+  answer(200, { words: [{ word: 'Mira', say: {} }], version: 'v2' });
+  expect(await loader()!.onLoad()).toBe(true);
+  expect(typed()).toBe('Mira');
+  expect(loader()).toBeUndefined();
+  expect(draft()).toMatchObject({ dirty: false, saving: false });
+  type('voice-word-0-word', 'Mira B');
+  answer(200, { words: [{ word: 'Mira B', say: {} }], version: 'v3' });
+  await draft().save();
+  expect(sent()).toMatchObject({ version: 'v2' });
+});
+
+it('rescues a save whose reply was lost: the next one is refused, and loading shows the names that were stored', async () => {
+  type('voice-word-0-word', 'Asha');
+  h.authFetch.mockRejectedValueOnce(new Error('offline'));
+  await draft().save();
+  answer(409, { code: 'changed_elsewhere' });
+  await draft().save();
+  answer(200, { words: [{ word: 'Asha', say: {} }], version: 'v2' });
+  await loader()!.onLoad();
+  expect(typed()).toBe('Asha');
+  expect(draft().dirty).toBe(false);
+});
+
+it.each([[402, { code: 'plan_required' }, 'planRequired'], [409, { code: 'voice_not_set_up' }, 'notSetUp'], [500, {}, 'saveFailed'], [0, {}, 'saveFailed']])(
   'after %s says why and keeps the names unsaved', async (status, body, text) => {
     type('voice-word-0-word', 'Asha');
     if (status) answer(status, body); else h.authFetch.mockRejectedValueOnce(new Error('offline'));
