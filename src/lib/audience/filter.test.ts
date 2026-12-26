@@ -35,9 +35,19 @@ describe('parseAudienceFilter', () => {
     const sql = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_none', listIds: [tag] }] }));
     expect(sql.sql).toContain('NOT EXISTS(SELECT 1 FROM contact_list_members m WHERE m.account_id=');
     expect(sql.values).toContain(JSON.stringify([tag]));
+    // The members are compared with the ids directly: behind a subquery a small list in a large workspace takes minutes (v3.2-e).
+    expect(sql.sql).toMatch(/m\.list_id = ANY\(\?::uuid\[\]\)/);
+    expect(sql.values).toContainEqual([tag]);
     // Only "not in" needs the check that every named list is filled (v3.1-b).
     expect(sql.sql).toContain('l.freeze_state IS NOT NULL');
     expect(compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'list', op: 'in_any', listIds: [tag] }] })).sql).not.toContain('freeze_state');
+  });
+
+  it.each(['has_any', 'has_none'])('compares the tags with the ids directly: %s (v3.2-e)', (op) => {
+    const sql = compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'tags', op, tagIds: [tag] }] }));
+    expect(sql.sql).toMatch(/t\.tag_id = ANY\(\?::uuid\[\]\)/);
+    expect(sql.sql).not.toContain('jsonb_array_elements_text');
+    expect(sql.values).toContainEqual([tag]);
   });
 
   it('compiles consent on record to a fixed condition and its opposite (v1.1-i)', () => {
