@@ -7,6 +7,7 @@ import en from '../../../messages/en.json';
 
 const h = vi.hoisted(() => ({ data: null as object | null, isAdmin: false, isAgent: true, closed: '' }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not_found'); } }));
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/hooks/use-can', () => ({ useCan: (action: string, area?: string) => area === 'calls' && (action === 'send-messages' ? h.isAgent : h.isAdmin) }));
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: (href: string) => !h.closed || !href.startsWith(h.closed) }) }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.data }) }));

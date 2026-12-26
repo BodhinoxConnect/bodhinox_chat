@@ -19984,6 +19984,18 @@
       "addon_renewal_failed": {
         "title": "An add-on could not be renewed",
         "body": "One of your add-ons could not be renewed for the new billing period. Nothing you already use is removed, but new additions beyond your plan are paused until you buy it again in Settings → Plan & usage."
+      },
+      "voice_balance_low": {
+        "title": "Calling balance is low",
+        "body": "Your calling balance is low. Add money so that calls keep being answered."
+      },
+      "voice_balance_empty": {
+        "title": "Calling balance is used up",
+        "body": "Your calling balance is used up. New calls are not answered until you add money."
+      },
+      "voice_cap_reached": {
+        "title": "Spending limit for calls reached",
+        "body": "A call was not answered because your spending limit for the day or month was reached. Raise the limit to answer calls again now."
       }
     },
     "downgrade": {
@@ -34258,6 +34270,64 @@
       "talk": "Talk time",
       "none": "No AI phone calls in the last 30 days.",
       "failed": "The numbers of the last 30 days could not be loaded."
+    },
+    "wallet": {
+      "title": "Calling balance",
+      "about": "Pays for AI phone calls. All amounts are without GST.",
+      "loadFailed": "The calling balance could not be loaded.",
+      "free": "Free now",
+      "minutes": "Enough for about {count} min of calls",
+      "held": "In use by current calls: {amount}",
+      "price": "Price per minute: {price} + GST",
+      "off": "Calls are not charged at the moment. This money stays in your balance.",
+      "low": "Your calling balance is low. Add money so that calls keep being answered.",
+      "empty": "Your calling balance is used up. New calls are not answered until you add money.",
+      "open": "Open the balance",
+      "onDelete": "{amount} is left in your calling balance. Ask support for a refund before the workspace is deleted.",
+      "add": {
+        "title": "Add money",
+        "amount": "Amount in rupees, without GST",
+        "hint": "Whole rupees, from {min} to {max}.",
+        "credit": "Added to your balance",
+        "gst": "GST ({percent}%)",
+        "total": "To pay",
+        "pay": "Pay {amount}",
+        "confirming": "Payment received. We are confirming it.",
+        "later": "This takes longer than usual. The money appears here once the payment is confirmed.",
+        "added": "The money is in your balance.",
+        "details": "Billing details",
+        "errors": {
+          "profile_required": "Add your billing details first. The invoice needs them.",
+          "outside_india": "Money can only be added with a billing address in India.",
+          "workspace_suspended": "This workspace is suspended, so no money can be added.",
+          "not_configured": "Payments are not set up yet.",
+          "too_many": "Too many tries. Wait a minute and try again.",
+          "window": "The payment window could not be opened. Nothing was paid.",
+          "failed": "The payment could not be started. Nothing was paid. Try again."
+        }
+      },
+      "limits": {
+        "day": "Limit per day",
+        "month": "Limit per month",
+        "hint": "In rupees, without GST. Empty: no limit. It stops new calls only.",
+        "invalid": "Enter whole rupees, or leave it empty.",
+        "saved": "Limits saved",
+        "failed": "The limits could not be saved.",
+        "longest": "Set the longest call"
+      },
+      "history": {
+        "title": "History",
+        "empty": "No payments or calls yet.",
+        "more": "Show more",
+        "failed": "The history could not be loaded.",
+        "kinds": {
+          "topup": "Money added",
+          "call": "Call",
+          "credit": "Free credit",
+          "refund": "Refund",
+          "correction": "Correction"
+        }
+      }
     }
   }
 }

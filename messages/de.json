@@ -5762,7 +5762,9 @@
         "service_never_joined": "Die KI ist dem Anruf nicht beigetreten.",
         "test_cancelled": "Der Test wurde vor Beginn abgebrochen.",
         "dispatch_failed": "Der Testanruf konnte nicht gestartet werden.",
-        "technical": "Der Anruf wurde aus technischen Gründen beendet."
+        "technical": "Der Anruf wurde aus technischen Gründen beendet.",
+        "no_balance": "Das Anrufguthaben war zu niedrig, deshalb wurde der Anruf nicht angenommen.",
+        "spend_cap": "Das Ausgabenlimit war erreicht, deshalb wurde der Anruf nicht angenommen."
       },
       "noReview": "Sie haben keine Berechtigung, diesen Anruf anzuhören oder zu lesen.",
       "pastKeeping": "Aufnahmen und Transkripte, die älter als die Aufbewahrungsdauer sind, werden entfernt.",
@@ -6127,6 +6129,64 @@
       "talk": "Gesprächszeit",
       "none": "Keine KI-Telefonanrufe in den letzten 30 Tagen.",
       "failed": "Die Zahlen der letzten 30 Tage konnten nicht geladen werden."
+    },
+    "wallet": {
+      "title": "Anrufguthaben",
+      "about": "Bezahlt KI-Telefonanrufe. Alle Beträge sind ohne GST.",
+      "loadFailed": "Das Anrufguthaben konnte nicht geladen werden.",
+      "free": "Jetzt verfügbar",
+      "minutes": "Reicht für etwa {count} Min. Anrufe",
+      "held": "Von laufenden Anrufen belegt: {amount}",
+      "price": "Preis pro Minute: {price} + GST",
+      "off": "Anrufe werden zurzeit nicht berechnet. Dieses Geld bleibt in Ihrem Guthaben.",
+      "low": "Ihr Anrufguthaben ist niedrig. Laden Sie Geld auf, damit Anrufe weiter angenommen werden.",
+      "empty": "Ihr Anrufguthaben ist aufgebraucht. Neue Anrufe werden erst angenommen, wenn Sie Geld aufladen.",
+      "open": "Guthaben öffnen",
+      "onDelete": "In Ihrem Anrufguthaben sind noch {amount}. Bitten Sie den Support um eine Erstattung, bevor der Workspace gelöscht wird.",
+      "add": {
+        "title": "Geld aufladen",
+        "amount": "Betrag in Rupien, ohne GST",
+        "hint": "Ganze Rupien, von {min} bis {max}.",
+        "credit": "Kommt in Ihr Guthaben",
+        "gst": "GST ({percent}%)",
+        "total": "Zu zahlen",
+        "pay": "{amount} zahlen",
+        "confirming": "Zahlung erhalten. Wir bestätigen sie gerade.",
+        "later": "Das dauert länger als sonst. Das Geld erscheint hier, sobald die Zahlung bestätigt ist.",
+        "added": "Das Geld ist in Ihrem Guthaben.",
+        "details": "Rechnungsdaten",
+        "errors": {
+          "profile_required": "Geben Sie zuerst Ihre Rechnungsdaten ein. Die Rechnung braucht sie.",
+          "outside_india": "Geld kann nur mit einer Rechnungsadresse in Indien aufgeladen werden.",
+          "workspace_suspended": "Dieser Workspace ist gesperrt, deshalb kann kein Geld aufgeladen werden.",
+          "not_configured": "Zahlungen sind noch nicht eingerichtet.",
+          "too_many": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut.",
+          "window": "Das Zahlungsfenster konnte nicht geöffnet werden. Es wurde nichts bezahlt.",
+          "failed": "Die Zahlung konnte nicht gestartet werden. Es wurde nichts bezahlt. Versuchen Sie es erneut."
+        }
+      },
+      "limits": {
+        "day": "Limit pro Tag",
+        "month": "Limit pro Monat",
+        "hint": "In Rupien, ohne GST. Leer: kein Limit. Es stoppt nur neue Anrufe.",
+        "invalid": "Geben Sie ganze Rupien ein oder lassen Sie das Feld leer.",
+        "saved": "Limits gespeichert",
+        "failed": "Die Limits konnten nicht gespeichert werden.",
+        "longest": "Längste Anrufdauer festlegen"
+      },
+      "history": {
+        "title": "Verlauf",
+        "empty": "Noch keine Zahlungen oder Anrufe.",
+        "more": "Mehr anzeigen",
+        "failed": "Der Verlauf konnte nicht geladen werden.",
+        "kinds": {
+          "topup": "Geld aufgeladen",
+          "call": "Anruf",
+          "credit": "Gratisguthaben",
+          "refund": "Erstattung",
+          "correction": "Korrektur"
+        }
+      }
     }
   },
   "Api": {
@@ -6149,6 +6209,22 @@
       "logAllCalls": "Anrufe protokollieren",
       "logAllCallsText": "Jeder angenommene oder verpasste WhatsApp-Anruf und KI-Telefonanruf wird bei der verknüpften Person im CRM eingetragen: Richtung, Ergebnis, Zeit und Dauer. Kein Audio und kein Transkript.",
       "allCallLinksText": "Fügt einen Link zum Chat oder zum KI-Anruf in Bodhinox hinzu, wo angemeldete Teammitglieder die Aufnahme abspielen können."
+    }
+  },
+  "Billing": {
+    "notices": {
+      "voice_balance_low": {
+        "title": "Anrufguthaben ist niedrig",
+        "body": "Ihr Anrufguthaben ist niedrig. Laden Sie Geld auf, damit Anrufe weiter angenommen werden."
+      },
+      "voice_balance_empty": {
+        "title": "Anrufguthaben ist aufgebraucht",
+        "body": "Ihr Anrufguthaben ist aufgebraucht. Neue Anrufe werden erst angenommen, wenn Sie Geld aufladen."
+      },
+      "voice_cap_reached": {
+        "title": "Ausgabenlimit für Anrufe erreicht",
+        "body": "Ein Anruf wurde nicht angenommen, weil Ihr Ausgabenlimit für den Tag oder Monat erreicht ist. Erhöhen Sie das Limit, um jetzt wieder Anrufe anzunehmen."
+      }
     }
   }
 }

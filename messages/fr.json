@@ -5762,7 +5762,9 @@
         "service_never_joined": "L’IA n’a pas rejoint l’appel.",
         "test_cancelled": "Le test a été annulé avant de commencer.",
         "dispatch_failed": "L’appel de test n’a pas pu démarrer.",
-        "technical": "L’appel s’est terminé pour une raison technique."
+        "technical": "L’appel s’est terminé pour une raison technique.",
+        "no_balance": "Le solde d’appels était trop bas, donc l’appel n’a pas été pris.",
+        "spend_cap": "La limite de dépenses était atteinte, donc l’appel n’a pas été pris."
       },
       "noReview": "Vous n’avez pas l’autorisation d’écouter ni de lire cet appel.",
       "pastKeeping": "Les enregistrements et transcriptions plus anciens que la durée de conservation sont supprimés.",
@@ -6127,6 +6129,64 @@
       "talk": "Temps de conversation",
       "none": "Aucun appel téléphonique IA au cours des 30 derniers jours.",
       "failed": "Impossible de charger les chiffres des 30 derniers jours."
+    },
+    "wallet": {
+      "title": "Solde d’appels",
+      "about": "Paie les appels téléphoniques IA. Tous les montants sont hors GST.",
+      "loadFailed": "Impossible de charger le solde d’appels.",
+      "free": "Disponible maintenant",
+      "minutes": "Suffisant pour environ {count} min d’appels",
+      "held": "Utilisé par les appels en cours : {amount}",
+      "price": "Prix par minute : {price} + GST",
+      "off": "Les appels ne sont pas facturés pour le moment. Cet argent reste dans votre solde.",
+      "low": "Votre solde d’appels est bas. Ajoutez de l’argent pour que les appels continuent d’être pris.",
+      "empty": "Votre solde d’appels est épuisé. Les nouveaux appels ne sont pas pris tant que vous n’ajoutez pas d’argent.",
+      "open": "Ouvrir le solde",
+      "onDelete": "Il reste {amount} dans votre solde d’appels. Demandez un remboursement au support avant la suppression de l’espace de travail.",
+      "add": {
+        "title": "Ajouter de l’argent",
+        "amount": "Montant en roupies, hors GST",
+        "hint": "Roupies entières, de {min} à {max}.",
+        "credit": "Ajouté à votre solde",
+        "gst": "GST ({percent}%)",
+        "total": "À payer",
+        "pay": "Payer {amount}",
+        "confirming": "Paiement reçu. Nous le confirmons.",
+        "later": "Cela prend plus de temps que d’habitude. L’argent apparaîtra ici dès que le paiement sera confirmé.",
+        "added": "L’argent est dans votre solde.",
+        "details": "Informations de facturation",
+        "errors": {
+          "profile_required": "Ajoutez d’abord vos informations de facturation. La facture en a besoin.",
+          "outside_india": "Il faut une adresse de facturation en Inde pour ajouter de l’argent.",
+          "workspace_suspended": "Cet espace de travail est suspendu, donc aucun argent ne peut être ajouté.",
+          "not_configured": "Les paiements ne sont pas encore configurés.",
+          "too_many": "Trop d’essais. Attendez une minute et réessayez.",
+          "window": "Impossible d’ouvrir la fenêtre de paiement. Rien n’a été payé.",
+          "failed": "Impossible de lancer le paiement. Rien n’a été payé. Réessayez."
+        }
+      },
+      "limits": {
+        "day": "Limite par jour",
+        "month": "Limite par mois",
+        "hint": "En roupies, hors GST. Vide : aucune limite. Elle n’arrête que les nouveaux appels.",
+        "invalid": "Saisissez des roupies entières ou laissez vide.",
+        "saved": "Limites enregistrées",
+        "failed": "Impossible d’enregistrer les limites.",
+        "longest": "Définir la durée maximale d’un appel"
+      },
+      "history": {
+        "title": "Historique",
+        "empty": "Aucun paiement ni appel pour l’instant.",
+        "more": "Afficher plus",
+        "failed": "Impossible de charger l’historique.",
+        "kinds": {
+          "topup": "Argent ajouté",
+          "call": "Appel",
+          "credit": "Crédit gratuit",
+          "refund": "Remboursement",
+          "correction": "Correction"
+        }
+      }
     }
   },
   "Api": {
@@ -6149,6 +6209,22 @@
       "logAllCalls": "Consigner les appels",
       "logAllCallsText": "Chaque appel WhatsApp et chaque appel téléphonique IA, répondu ou manqué, est ajouté à la personne liée dans le CRM : sens, résultat, heure et durée. Ni audio ni transcription.",
       "allCallLinksText": "Ajoute un lien vers la discussion ou l’appel IA dans Bodhinox, où les membres de l’équipe connectés peuvent écouter l’enregistrement."
+    }
+  },
+  "Billing": {
+    "notices": {
+      "voice_balance_low": {
+        "title": "Le solde d’appels est bas",
+        "body": "Votre solde d’appels est bas. Ajoutez de l’argent pour que les appels continuent d’être pris."
+      },
+      "voice_balance_empty": {
+        "title": "Le solde d’appels est épuisé",
+        "body": "Votre solde d’appels est épuisé. Les nouveaux appels ne sont pas pris tant que vous n’ajoutez pas d’argent."
+      },
+      "voice_cap_reached": {
+        "title": "Limite de dépenses d’appels atteinte",
+        "body": "Un appel n’a pas été pris car votre limite de dépenses du jour ou du mois est atteinte. Augmentez la limite pour reprendre les appels maintenant."
+      }
     }
   }
 }

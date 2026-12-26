@@ -12,7 +12,9 @@ import { PageHeader } from '@/components/ui/page-header';
 import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import type { WalletView } from '@/lib/voice/wallet/view';
 import { VoiceStats } from './voice-stats';
+import { useWallet, WalletWarning } from './wallet-warning';
 
 const LINKS = [
   { id: 'agents', href: '/agents?tab=agents', icon: Sparkles },
@@ -27,18 +29,23 @@ export function CallingHome({ captures }: { captures: boolean }) {
   const isAdmin = useCan('edit-settings', 'calls');
   // The list is for agents and up who may view contacts, as its route is.
   const mayDecide = useCan('send-messages', 'calls');
+  // For who manages billing; the route also checks the permission.
+  const wallet = useWallet(useCan('edit-settings', 'billing'));
   const { isOpen } = useAreaAccess();
   if (!channels) return null;
   if (!voiceCallsShown(channels)) notFound();
-  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} stats={mayDecide} isOpen={isOpen} />;
+  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} stats={mayDecide} balance={wallet?.level ?? null} isOpen={isOpen} />;
 }
 
 /** The phone lines and settings are shown to admins only, as in Settings. A page closed by a custom role is left out. */
-export function CallingLinks({ isAdmin, captures, stats, isOpen }: { isAdmin: boolean; captures: boolean; stats: boolean; isOpen: (href: string) => boolean }) {
+export function CallingLinks({ isAdmin, captures, stats, balance, isOpen }: {
+  isAdmin: boolean; captures: boolean; stats: boolean; balance: WalletView['level']; isOpen: (href: string) => boolean;
+}) {
   const t = useTranslations('Voice.home');
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6" data-support-area="calling-agent.page">
       <PageHeader title={t('title')} />
+      <WalletWarning level={balance} link />
       {stats && <VoiceStats isAdmin={isAdmin} />}
       <ul className="border-border/60 bg-card divide-border/60 divide-y overflow-hidden rounded-2xl border">
         {LINKS.filter((link) => (isAdmin || link.id !== 'settings') && (captures || link.id !== 'captures') && isOpen(link.href)).map(({ id, href, icon: Icon }) => (

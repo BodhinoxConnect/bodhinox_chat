@@ -5762,7 +5762,9 @@
         "service_never_joined": "AI 未加入通话。",
         "test_cancelled": "测试在开始前已取消。",
         "dispatch_failed": "无法发起测试通话。",
-        "technical": "通话因技术原因结束。"
+        "technical": "通话因技术原因结束。",
+        "no_balance": "通话余额不足，因此未接听来电。",
+        "spend_cap": "已达到消费限额，因此未接听来电。"
       },
       "noReview": "您无权收听或查看此通话。",
       "pastKeeping": "超过保存期限的录音和通话文字记录会被删除。",
@@ -6127,6 +6129,64 @@
       "talk": "通话时长",
       "none": "最近 30 天没有 AI 电话。",
       "failed": "无法加载最近 30 天的数据。"
+    },
+    "wallet": {
+      "title": "通话余额",
+      "about": "用于支付 AI 电话通话。所有金额均不含 GST。",
+      "loadFailed": "无法加载通话余额。",
+      "free": "当前可用",
+      "minutes": "大约够 {count} 分钟通话",
+      "held": "当前通话占用：{amount}",
+      "price": "每分钟价格：{price} + GST",
+      "off": "目前通话不收费。这笔钱会留在您的余额中。",
+      "low": "您的通话余额不足。请充值，以便继续接听来电。",
+      "empty": "您的通话余额已用完。充值之前不会接听新来电。",
+      "open": "打开余额",
+      "onDelete": "您的通话余额还剩 {amount}。请在工作区删除之前向客服申请退款。",
+      "add": {
+        "title": "充值",
+        "amount": "金额（卢比，不含 GST）",
+        "hint": "整数卢比，从 {min} 到 {max}。",
+        "credit": "计入余额",
+        "gst": "GST ({percent}%)",
+        "total": "应付",
+        "pay": "支付 {amount}",
+        "confirming": "已收到付款，正在确认。",
+        "later": "所需时间比平时长。付款确认后，金额会显示在这里。",
+        "added": "金额已计入您的余额。",
+        "details": "账单信息",
+        "errors": {
+          "profile_required": "请先填写账单信息，开具发票需要这些信息。",
+          "outside_india": "只有账单地址在印度才能充值。",
+          "workspace_suspended": "此工作区已被暂停，无法充值。",
+          "not_configured": "付款功能尚未设置。",
+          "too_many": "尝试次数过多。请等一分钟再试。",
+          "window": "无法打开付款窗口。没有产生任何付款。",
+          "failed": "无法开始付款。没有产生任何付款。请重试。"
+        }
+      },
+      "limits": {
+        "day": "每日限额",
+        "month": "每月限额",
+        "hint": "单位为卢比，不含 GST。留空表示不限。只会阻止新通话。",
+        "invalid": "请输入整数卢比，或留空。",
+        "saved": "限额已保存",
+        "failed": "无法保存限额。",
+        "longest": "设置最长通话时间"
+      },
+      "history": {
+        "title": "记录",
+        "empty": "还没有付款或通话。",
+        "more": "显示更多",
+        "failed": "无法加载记录。",
+        "kinds": {
+          "topup": "已充值",
+          "call": "通话",
+          "credit": "赠送额度",
+          "refund": "退款",
+          "correction": "更正"
+        }
+      }
     }
   },
   "Api": {
@@ -6149,6 +6209,22 @@
       "logAllCalls": "记录通话",
       "logAllCallsText": "每个已接或未接的 WhatsApp 通话和 AI 电话都会添加到 CRM 中关联的联系人：方向、结果、时间和时长。不含音频或文字记录。",
       "allCallLinksText": "添加指向 Bodhinox 中聊天或 AI 通话的链接，已登录的团队成员可以在那里播放录音。"
+    }
+  },
+  "Billing": {
+    "notices": {
+      "voice_balance_low": {
+        "title": "通话余额不足",
+        "body": "您的通话余额不足。请充值，以便继续接听来电。"
+      },
+      "voice_balance_empty": {
+        "title": "通话余额已用完",
+        "body": "您的通话余额已用完。充值之前不会接听新来电。"
+      },
+      "voice_cap_reached": {
+        "title": "已达到通话消费限额",
+        "body": "由于达到了每日或每月消费限额，有一个来电未接听。提高限额即可立即恢复接听。"
+      }
     }
   }
 }

@@ -19984,6 +19984,18 @@
       "addon_renewal_failed": {
         "title": "No se pudo renovar un complemento",
         "body": "Uno de tus complementos no se pudo renovar para el nuevo periodo de facturación. No se elimina nada de lo que ya usas, pero las nuevas incorporaciones por encima de tu plan quedan en pausa hasta que lo vuelvas a comprar en Configuración → Plan y uso."
+      },
+      "voice_balance_low": {
+        "title": "El saldo de llamadas es bajo",
+        "body": "Tu saldo de llamadas es bajo. Añade dinero para que se sigan contestando las llamadas."
+      },
+      "voice_balance_empty": {
+        "title": "El saldo de llamadas se ha agotado",
+        "body": "Tu saldo de llamadas se ha agotado. No se contestan llamadas nuevas hasta que añadas dinero."
+      },
+      "voice_cap_reached": {
+        "title": "Límite de gasto en llamadas alcanzado",
+        "body": "Una llamada no se contestó porque se alcanzó tu límite de gasto del día o del mes. Sube el límite para volver a contestar llamadas ahora."
       }
     },
     "downgrade": {
@@ -33891,7 +33903,9 @@
         "service_never_joined": "La IA no se unió a la llamada.",
         "test_cancelled": "La prueba se canceló antes de empezar.",
         "dispatch_failed": "No se pudo iniciar la llamada de prueba.",
-        "technical": "La llamada terminó por un motivo técnico."
+        "technical": "La llamada terminó por un motivo técnico.",
+        "no_balance": "El saldo de llamadas era demasiado bajo, así que la llamada no se contestó.",
+        "spend_cap": "Se alcanzó el límite de gasto, así que la llamada no se contestó."
       },
       "noReview": "No tienes permiso para escuchar ni leer esta llamada.",
       "pastKeeping": "Las grabaciones y transcripciones que superan el tiempo de conservación se eliminan.",
@@ -34256,6 +34270,64 @@
       "talk": "Tiempo de conversación",
       "none": "No hay llamadas telefónicas de IA en los últimos 30 días.",
       "failed": "No se pudieron cargar los números de los últimos 30 días."
+    },
+    "wallet": {
+      "title": "Saldo de llamadas",
+      "about": "Paga las llamadas telefónicas de IA. Todos los importes son sin GST.",
+      "loadFailed": "No se pudo cargar el saldo de llamadas.",
+      "free": "Disponible ahora",
+      "minutes": "Alcanza para unos {count} min de llamadas",
+      "held": "En uso por las llamadas actuales: {amount}",
+      "price": "Precio por minuto: {price} + GST",
+      "off": "Por ahora no se cobran las llamadas. Este dinero sigue en tu saldo.",
+      "low": "Tu saldo de llamadas es bajo. Añade dinero para que se sigan contestando las llamadas.",
+      "empty": "Tu saldo de llamadas se ha agotado. No se contestan llamadas nuevas hasta que añadas dinero.",
+      "open": "Abrir el saldo",
+      "onDelete": "Quedan {amount} en tu saldo de llamadas. Pide un reembolso a soporte antes de que se elimine el espacio de trabajo.",
+      "add": {
+        "title": "Añadir dinero",
+        "amount": "Importe en rupias, sin GST",
+        "hint": "Rupias enteras, de {min} a {max}.",
+        "credit": "Se añade a tu saldo",
+        "gst": "GST ({percent}%)",
+        "total": "A pagar",
+        "pay": "Pagar {amount}",
+        "confirming": "Pago recibido. Lo estamos confirmando.",
+        "later": "Tarda más de lo normal. El dinero aparecerá aquí cuando se confirme el pago.",
+        "added": "El dinero está en tu saldo.",
+        "details": "Datos de facturación",
+        "errors": {
+          "profile_required": "Primero añade tus datos de facturación. La factura los necesita.",
+          "outside_india": "Solo se puede añadir dinero con una dirección de facturación en India.",
+          "workspace_suspended": "Este espacio de trabajo está suspendido, así que no se puede añadir dinero.",
+          "not_configured": "Los pagos aún no están configurados.",
+          "too_many": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
+          "window": "No se pudo abrir la ventana de pago. No se pagó nada.",
+          "failed": "No se pudo iniciar el pago. No se pagó nada. Inténtalo de nuevo."
+        }
+      },
+      "limits": {
+        "day": "Límite por día",
+        "month": "Límite por mes",
+        "hint": "En rupias, sin GST. Vacío: sin límite. Solo detiene las llamadas nuevas.",
+        "invalid": "Escribe rupias enteras o déjalo vacío.",
+        "saved": "Límites guardados",
+        "failed": "No se pudieron guardar los límites.",
+        "longest": "Fijar la duración máxima de una llamada"
+      },
+      "history": {
+        "title": "Historial",
+        "empty": "Aún no hay pagos ni llamadas.",
+        "more": "Mostrar más",
+        "failed": "No se pudo cargar el historial.",
+        "kinds": {
+          "topup": "Dinero añadido",
+          "call": "Llamada",
+          "credit": "Crédito gratuito",
+          "refund": "Reembolso",
+          "correction": "Corrección"
+        }
+      }
     }
   }
 }

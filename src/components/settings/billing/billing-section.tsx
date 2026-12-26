@@ -30,6 +30,7 @@ import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
 import { UsageAlertsCard } from './usage-alerts-card';
+import { WalletCard } from './wallet-card';
 import { SettingsBlock, SettingsGroup, SettingsLoading, SettingsSwitchRow } from '../settings-row';
 
 const POLL_MS = 3_000;
@@ -233,7 +234,13 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
   if (!overview.configured)
     return view === 'plan'
       // Without platform billing the plan card still names the workspace's plan.
-      ? <SubscriptionCard planId={plan?.planId} planName={plan?.planName ?? null} features={features} overview={null} note={t('notConfigured')} />
+      // Money that is left in the calling balance is shown all the same.
+      ? (
+        <div className="space-y-6">
+          <SubscriptionCard planId={plan?.planId} planName={plan?.planName ?? null} features={features} overview={null} note={t('notConfigured')} />
+          {overview.can_manage && <WalletCard />}
+        </div>
+      )
       : (
         <SettingsGroup testId="billing-unavailable">
           <SettingsBlock className="py-4 text-sm text-muted-foreground">{t('notConfigured')}</SettingsBlock>
@@ -294,6 +301,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
       )}
       {overview.can_manage && (
         <>
+          <WalletCard />
           <UsageAlertsCard />
           <AddOnsCard onChanged={() => { invalidatePlan(); void load(); }} />
           <DowngradeDialog open={downgradeOpen} onOpenChange={setDowngradeOpen} onSaved={() => { if (overview) void checkDowngrade(overview); }} />

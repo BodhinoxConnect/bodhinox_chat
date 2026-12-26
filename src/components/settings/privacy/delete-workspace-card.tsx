@@ -10,6 +10,8 @@ import { Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useWallet } from '@/components/voice/wallet-warning';
+import { formatMoney } from '@/lib/format/money';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
 import { SettingsBlock, SettingsGroup, SettingsRow, SettingsSheetFooter } from '../settings-row';
@@ -38,6 +40,7 @@ export function DeleteWorkspaceRow({
   onChange: (next: LifecycleState) => void;
 }) {
   const t = useTranslations('Settings.privacy.deleteWorkspace');
+  const tWallet = useTranslations('Voice.wallet');
   const format = useFormatter();
   const errorText = useActionError();
   const mfa = useMfaState();
@@ -48,6 +51,7 @@ export function DeleteWorkspaceRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const wallet = useWallet(open);
 
   const closing = lifecycle?.status === 'closing';
 
@@ -125,6 +129,9 @@ export function DeleteWorkspaceRow({
               <li>{t('effects.grace')}</li>
               <li>{t('effects.billing')}</li>
               <li>{t('effects.export')}</li>
+              {wallet && wallet.balance_paise > 0 ? (
+                <li data-delete-balance className="font-medium text-foreground">{tWallet('onDelete', { amount: formatMoney(wallet.balance_paise, 'INR') })}</li>
+              ) : null}
             </ul>
             <SettingsGroup>
               <SettingsRow label={t('typeName', { name: workspaceName })} htmlFor="delete-workspace-name">
