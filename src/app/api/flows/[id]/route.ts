@@ -4,6 +4,8 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
+import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff } from '@/lib/flows/extra-steps-flag';
+import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
@@ -15,9 +17,10 @@ import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { gateWithinLimit } from '@/lib/billing/limits';
 import { requirePermission } from '@/lib/auth/permissions';
-import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
+import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, smsTemplatesFor, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
 
@@ -83,6 +86,8 @@ function parseTestNumbers(raw: unknown): string[] | null {
 const builderSwitches = () => ({
   ...(flowSendFailurePathEnabled() ? { send_failure_path: true } : {}),
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
+  ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
+  ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
 });
 
 /**
@@ -110,6 +115,10 @@ const builderSwitches = () => ({
  *
  * v1.3-f: GET and PUT add `send_failure_path: true` while
  * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
+ * A05: and `extra_steps: true` while FLOW_EXTRA_STEPS_ENABLED is on; off, PUT refuses a new map pin step (400
+ * step_not_enabled) and keeps the ones the draft already has.
+ * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
+ * (400 entry_limit_invalid) whatever the switch says.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in
@@ -154,7 +163,8 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
-  const guard = await requireOwnership(id);
+  const guard = await requireOwnership(id).catch(toErrorResponse);
+  if (guard instanceof Response) return guard;
   if (!guard.ok) return NextResponse.json(guard.body, { status: guard.status });
   const { db } = guard;
 
@@ -255,6 +265,10 @@ export async function PUT(
   }
   const canvasNotes = body.canvas_notes === undefined ? undefined : parseCanvasNotes(body.canvas_notes);
   if (canvasNotes === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
+  // A05: how often one person may enter; the key is left out when there is no limit.
+  if (body.fallback_policy?.entry_limit !== undefined && !validEntryLimit(body.fallback_policy.entry_limit)) {
+    return NextResponse.json({ error: getT('Validation.flows')('entryLimitInvalid', { days: FLOW_ENTRY_LIMIT_MAX_HOURS / 24 }), code: 'entry_limit_invalid' }, { status: 400 });
+  }
   const baseUpdatedAt = body.base_updated_at === undefined || body.base_updated_at === null ? undefined : parseBaseUpdatedAt(body.base_updated_at);
   if (baseUpdatedAt === null) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 });
 
@@ -300,6 +314,15 @@ export async function PUT(
   if (body.trigger_type !== undefined && body.trigger_type !== (current as FlowRow | null)?.trigger_type && flowTriggerGatedOff(body.trigger_type)) {
     return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
   }
+  // A05: a step that is not available yet cannot be added; one the draft already has may stay (a live flow keeps it).
+  const gatedSteps = Array.isArray(body.nodes) ? body.nodes.filter((n) => flowStepGatedOff(n?.node_type)) : [];
+  if (gatedSteps.length) {
+    const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,node_type').eq('flow_id', id);
+    if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
+    if (gatedSteps.some((n) => !(before ?? []).some((b: { node_key: string; node_type: string }) => b.node_key === n.node_key && b.node_type === n.node_type))) {
+      return NextResponse.json({ error: getT('Validation.flows')('stepNotEnabled'), code: 'step_not_enabled' }, { status: 400 });
+    }
+  }
   // New test numbers start a draft running on real phones: that publishes flow behaviour
   // too, so it needs 'flows.publish' like /activate.
   const storedNumbers = (current as FlowRow | null)?.test_numbers ?? [];
@@ -324,6 +347,7 @@ export async function PUT(
       : { data: body.nodes, error: null };
     if (existing.error) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
     const flow = current as FlowRow;
+    const smsTemplates = await withTenant(tenantOf(ctx), (tx) => smsTemplatesFor(tx, ctx.accountId, (existing.data ?? []) as FlowNodeRow[]));
     const issues = validateFlowForActivation({
       name: body.name !== undefined ? body.name.trim() : flow.name,
       trigger_type: body.trigger_type ?? flow.trigger_type,
@@ -333,7 +357,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled() });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

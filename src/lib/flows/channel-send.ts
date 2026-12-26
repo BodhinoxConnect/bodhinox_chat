@@ -61,12 +61,14 @@ import { databaseAdmin } from './admin-client';
 import {
   engineSendInteractiveButtons,
   engineSendInteractiveList,
+  engineSendLocation,
   engineSendMedia,
   engineSendText,
 } from './meta-send';
 
 type TextArgs = Parameters<typeof engineSendText>[0];
 type MediaArgs = Parameters<typeof engineSendMedia>[0];
+type LocationArgs = Parameters<typeof engineSendLocation>[0];
 type ButtonsArgs = Parameters<typeof engineSendInteractiveButtons>[0];
 type ListArgs = Parameters<typeof engineSendInteractiveList>[0];
 
@@ -85,13 +87,15 @@ interface InstagramOnlyArgs { accountId: string; conversationId: string }
 export type FlowSend =
   | { kind: 'text'; args: TextArgs }
   | { kind: 'media'; args: MediaArgs }
+  // A05: a map pin, WhatsApp only. Instagram and website chat refuse it before any intent.
+  | { kind: 'location'; args: LocationArgs }
   | { kind: 'buttons'; args: ButtonsArgs }
   | { kind: 'list'; args: ListArgs }
   | { kind: 'payment_link'; args: TextArgs & { message: string; url: string } }
   | { kind: 'cards'; args: InstagramOnlyArgs & { cards: IgGenericCard[] } }
   | { kind: 'button_template'; args: InstagramOnlyArgs & { text: string; buttons: IgTemplateButton[] } };
 
-type WhatsAppSend = Extract<FlowSend, { kind: 'text' | 'media' | 'buttons' | 'list' | 'payment_link' }>;
+type WhatsAppSend = Extract<FlowSend, { kind: 'text' | 'media' | 'location' | 'buttons' | 'list' | 'payment_link' }>;
 
 /** `whatsapp_message_id` keeps the engine's existing field name; on Instagram it is the Meta mid. */
 export interface FlowSendResult {
@@ -136,6 +140,7 @@ function whatsappSend(send: WhatsAppSend): Promise<FlowSendResult> {
     case 'text':
     case 'payment_link': return engineSendText(send.args);
     case 'media': return engineSendMedia(send.args);
+    case 'location': return engineSendLocation(send.args);
     case 'buttons': return engineSendInteractiveButtons(send.args);
     case 'list': return engineSendInteractiveList(send.args);
   }
@@ -153,7 +158,7 @@ export async function flowSend(run: RunRef, key: string, send: FlowSend): Promis
     if (send.kind === 'cards' || send.kind === 'button_template') throw new ChannelUnavailableError('interactive');
     // A single provider message is retried a bounded number of times after a rate-limit refusal (Batch D);
     // interactive sends with media go as two messages (prelude, then the interactive) and are never retried.
-    const singleMessage = send.kind === 'text' || send.kind === 'payment_link' || send.kind === 'media'
+    const singleMessage = send.kind === 'text' || send.kind === 'payment_link' || send.kind === 'media' || send.kind === 'location'
       || ((send.kind === 'buttons' || send.kind === 'list') && !send.args.media);
     if (singleMessage && run.conversation_id) {
       const conversationId = run.conversation_id;
@@ -238,6 +243,7 @@ async function prepare(target: InstagramTarget, send: FlowSend, ctx: InstagramSe
         preview: text,
       };
     }
+    case 'location': throw new ChannelUnavailableError('interactive');
     case 'media': {
       const { kind, caption, filename } = send.args;
       const type = MEDIA_TYPES[kind];

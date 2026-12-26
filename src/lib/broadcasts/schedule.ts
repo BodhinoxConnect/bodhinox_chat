@@ -259,7 +259,7 @@ export function planSendNow(input: {
  * campaign whose job already ran without starting it (held while the workspace
  * was suspended) gets that job queued again; one whose job row is gone gets a
  * new one under the same dedupe key when nothing the old job carried would be
- * lost (Instagram, or a template without header media). Refused while the job
+ * lost (Instagram, SMS, or a template without header media). Refused while the job
  * is running, while the workspace is held, or when it is not scheduled.
  */
 export async function startScheduledNow(scope: TenantContext, broadcastId: string): Promise<void> {
@@ -284,7 +284,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
     const jobStatus = job?.status ?? null;
     let canRebuildJob = false;
     if (jobStatus === null) {
-      if (rows[0].channel === 'instagram') canRebuildJob = true;
+      if (rows[0].channel === 'instagram' || rows[0].channel === 'sms') canRebuildJob = true;
       else {
         // The old job may have carried header media chosen at creation; only a template without media can be rebuilt.
         const [template] = await tx.$queryRaw<{ header_type: string | null }[]>`

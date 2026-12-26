@@ -7,10 +7,10 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
-import type { TenantContext } from '@/lib/db/tenant';
+import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { BulkConversationError, MAX_BULK_IDS, bulkConversationAction } from './bulk-actions';
 import { ConversationActionError } from './conversation-actions';
-import { listInboxConversations, matchInboxConversations, type ListRow } from './conversation-list';
+import { listInboxConversations, matchInboxConversations, matchingConversationIds, type ListRow } from './conversation-list';
 import { listQueryParams, parseListQuery, type InboxListQuery } from './inbox-filters';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -110,6 +110,16 @@ describe.skipIf(!ownerUrl || !appUrl)('inbox list paging and bulk actions on Pos
     const { rows } = await allPages(asOwner, query(), 100);
     expect(rows.some((row) => idsB.includes(row.id))).toBe(false);
     expect((rows[0].contact as { name: string }).name).toMatch(/^Contact /);
+  });
+
+  it('reads the list without JIT compilation, in its own transaction only', async () => {
+    const jit = (read: boolean) => withTenant(asAgent, async (tx) => {
+      if (read) await matchingConversationIds(tx, asAgent, query(), 1);
+      return (await tx.$queryRaw<{ jit: string }[]>`SELECT current_setting('jit') AS jit`)[0].jit;
+    });
+    const before = await jit(false);
+    expect(await jit(true)).toBe('off');
+    expect(await jit(false)).toBe(before);
   });
 
   it('pages a filter (Open includes legacy pending rows) and counts it in SQL', async () => {

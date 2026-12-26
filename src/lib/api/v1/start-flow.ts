@@ -151,7 +151,7 @@ export async function handleApiStartFlowJob(accountId: string, payload: Record<s
   // Imported lazily: the engine's module graph is large.
   const { startFlowById } = await import('@/lib/flows/engine');
   const result = await startFlowById({
-    accountId, userId: flow[0].user_id, contactId, conversationId, flowId,
+    accountId, userId: flow[0].user_id, contactId, conversationId, flowId, entryLimit: true,
     // The synthetic start event, written on the run: what startedRunStatus looks for.
     message: { kind: 'text', text: '', meta_message_id: startId },
   });

@@ -299,12 +299,21 @@ describe('hide messages switch (v2.4-j)', () => {
   });
 });
 
+describe('composer tools switch (A02)', () => {
+  it('adds composerTools only while INBOX_COMPOSER_TOOLS_ENABLED is exactly true', async () => {
+    for (const value of [undefined, '', '1', 'TRUE', ' true']) {
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_COMPOSER_TOOLS_ENABLED: value })).not.toHaveProperty('composerTools');
+    }
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INBOX_COMPOSER_TOOLS_ENABLED: 'true' })).toMatchObject({ composerTools: true });
+  });
+});
+
 describe('chat tools switches (A01)', () => {
-  it.each([['INBOX_CHAT_TOOLS_ENABLED', 'chatTools'], ['INBOX_FORWARD_ENABLED', 'forwardMessages']])('%s alone adds %s, only when exactly true', async (name, key) => {
+  it.each([['INBOX_CHAT_TOOLS_ENABLED', 'chatTools'], ['INBOX_FORWARD_ENABLED', 'forwardMessages'], ['INBOX_FIND_TOOLS_ENABLED', 'findTools']])('%s alone adds %s, only when exactly true', async (name, key) => {
     for (const env of [{}, { [name]: '1' }, { [name]: 'TRUE' }])
       expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty(key);
     const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' });
-    expect(['chatTools', 'forwardMessages'].filter((k) => k in on)).toEqual([key]);
+    expect(['chatTools', 'forwardMessages', 'findTools'].filter((k) => k in on)).toEqual([key]);
   });
 });
 
@@ -314,5 +323,13 @@ describe('comment catch-up switch (v2.4-a)', () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { IG_COMMENT_CATCHUP_ENABLED: 'true' })).not.toHaveProperty('commentCatchup');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: '1' })).not.toHaveProperty('commentCatchup');
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toMatchObject({ commentCatchup: true });
+  });
+});
+
+describe('WhatsApp extras and customer typing switches (A02)', () => {
+  it.each([['INBOX_WHATSAPP_EXTRAS_ENABLED', 'whatsappExtras'], ['INBOX_CUSTOMER_TYPING_ENABLED', 'customerTyping']])('%s adds %s only while it is exactly true', async (name, key) => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    for (const value of ['', '1', 'TRUE', ' true']) expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: value })).toEqual(off);
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' })).toEqual({ ...off, [key]: true });
   });
 });

@@ -56,7 +56,9 @@
     "sendNewCode": "Enviar un código nuevo",
     "ipNotAllowed": "Este espacio de trabajo solo se puede abrir desde direcciones IP aprobadas. Conéctate desde una red aprobada o consulta al propietario del espacio de trabajo.",
     "whatsappCodeSent": "Enviamos un código de 6 dígitos a tu WhatsApp. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
+    "smsCodeSent": "Enviamos un código de 6 dígitos a tu teléfono por SMS. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
     "codeNotDelivered": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto.",
+    "codeLimited": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde.",
     "scene": {
       "headline": "Convierte los chats de WhatsApp e Instagram en ventas",
       "business": "Blossom Studio",
@@ -854,6 +856,20 @@
       "draftWithAI": "Pedir a Khaga un borrador",
       "addCaption": "Agregar una descripción…",
       "removeAttachment": "Quitar adjunto",
+      "filesToSend": "Archivos para enviar",
+      "removeFile": "Quitar {name}",
+      "captionFor": "Descripción de {name}",
+      "addingFiles": "Añadiendo archivos: {count}",
+      "dropFiles": "Suelta los archivos aquí para añadirlos",
+      "tooManyFiles": "Puedes añadir hasta {max} archivos a la vez.",
+      "fileTypeNotAllowed": "Este tipo de archivo no se puede enviar aquí.",
+      "fileNotAvailable": "Este archivo ya no está disponible.",
+      "filesKept": "Archivos aún sin enviar: {count}. Siguen aquí para que los revises y los envíes de nuevo.",
+      "filesNotSent": "Archivos no enviados: {count}. Abre ese chat y vuelve a añadirlos.",
+      "filesStoppedAt": "El envío se detuvo en {name}. Revisa el chat antes de volver a enviarlo.",
+      "linkPreview": "Vista previa del enlace",
+      "removeLinkPreview": "Quitar la vista previa del enlace",
+      "linkPreviewHint": "WhatsApp decide cómo se ve.",
       "moreActions": "Más",
       "interactiveMessage": "Mensaje interactivo",
       "quickReplies": "Respuestas rápidas",
@@ -938,6 +954,7 @@
         "sent": "Enviado",
         "delivered": "Entregado",
         "read": "Leído",
+        "played": "Reproducido",
         "failed": "No entregado",
         "unknown": "Entrega no confirmada",
         "retrySent": "Enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
@@ -949,7 +966,8 @@
         "sent": "Enviado",
         "seen": "Visto"
       },
-      "deletedByCustomerKept": "Eliminado por el cliente"
+      "deletedByCustomerKept": "Eliminado por el cliente",
+      "sticker": "Sticker"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -987,7 +1005,9 @@
       "template": "[Plantilla]",
       "message": "[Mensaje]",
       "cancelReply": "Cancelar respuesta",
-      "hidden": "Mensaje oculto"
+      "hidden": "Mensaje oculto",
+      "sticker": "[Sticker]",
+      "contactCard": "[Tarjeta de contacto]"
     },
     "templatePicker": {
       "allCategories": "Todas",
@@ -1026,7 +1046,9 @@
       "couponLabel": "Código para \"{text}\"",
       "couponHint": "Déjalo vacío para usar el código guardado en la plantilla.",
       "cardTitle": "Tarjeta {n}",
-      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}"
+      "cardBodyVarLabel": "Tarjeta {n}, cuerpo {var}",
+      "recentlyUsed": "Usadas recientemente",
+      "allTemplates": "Todas las plantillas"
     },
     "sidebar": {
       "contactInfo": "Información del contacto",
@@ -1651,6 +1673,31 @@
       "pointError": "Pega el enlace completo de Google Maps o un punto como 17.4126, 78.4482.",
       "nameNeeded": "Ponle un nombre al lugar para guardarlo.",
       "checkOnMap": "Comprobar en Google Maps"
+    },
+    "extras": {
+      "contactCard": "Tarjeta de contacto",
+      "sticker": "Sticker",
+      "title": "Enviar tarjetas de contacto",
+      "description": "El cliente puede guardarlas o iniciar un chat.",
+      "savedContacts": "Contactos guardados",
+      "typeCard": "Escribir una tarjeta",
+      "chosen": "{count} de {max} tarjetas",
+      "addAnother": "Añadir y elegir más",
+      "nameNeeded": "Ponle un nombre a la tarjeta.",
+      "phoneOrEmail": "Añade un número de teléfono o un correo.",
+      "phoneError": "Escribe el número con + y el código de país, por ejemplo +91 98765 43210.",
+      "emailError": "Revisa el correo electrónico.",
+      "loadFailed": "No se pudieron cargar tus contactos. Inténtalo de nuevo.",
+      "stickerNeedsWebp": "Este navegador no puede convertir una imagen en sticker. Elige un archivo WebP.",
+      "refused": {
+        "contacts_invalid": "Cada tarjeta necesita un nombre y un número de teléfono con código de país, o un correo. Puedes enviar hasta 5.",
+        "contact_no_phone": "Este contacto no tiene número de teléfono para compartir.",
+        "contact_not_found": "Este contacto ya no está disponible.",
+        "phone_masked": "Los números de teléfono están ocultos para tu cuenta, así que no puedes compartir contactos guardados.",
+        "sticker_invalid": "Un sticker debe ser un archivo WebP.",
+        "sticker_too_large": "El sticker es demasiado grande: máximo 100 KB, o 500 KB si es animado.",
+        "internal": "No se pudo enviar ahora y no salió nada. Inténtalo de nuevo en un momento."
+      }
     },
     "contactPanel": {
       "aiSummary": "Resumen de Khaga",
@@ -2330,7 +2377,11 @@
       "addAnother": "Añadir otro",
       "typeId": "Escribir un ID",
       "removeItem": "Quitar {name}",
-      "nameHint": "Ponle un nombre para guardarlo."
+      "nameHint": "Ponle un nombre para guardarlo.",
+      "campaignOpsSms": {
+        "received": "se le envió",
+        "not_received": "no se le envió"
+      }
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2554,6 +2605,16 @@
           "optedInOn": "Aceptó recibir mensajes el {date}",
           "noRecord": "Recibe mensajes. No hay consentimiento registrado.",
           "subscribed": "Suscrito a los mensajes",
+          "smsName": "SMS promocionales",
+          "smsUnknown": "No se sabe, así que no se envía ninguno",
+          "smsRefused": "No quiere SMS",
+          "smsOptedOutOn": "Se dio de baja el {date}. Se puede volver a dar de alta {days} días después.",
+          "smsAskTitle": "¿Activar los SMS promocionales para {name}?",
+          "smsAskText": "Regístralo solo si aceptó recibir tus SMS promocionales. El cambio se guarda con tu nombre.",
+          "smsStopTitle": "¿Detener los SMS promocionales para {name}?",
+          "smsStopText": "Ya no recibirá SMS promocionales, y nadie podrá volver a activarlos durante {days} días.",
+          "smsStopYes": "Sí, detener",
+          "smsLocked": "Esta persona se dio de baja hace menos de {days} días, así que aún no se pueden activar los SMS.",
           "askTitle": "¿Activar los mensajes de WhatsApp para {name}?",
           "askText": "Registra el consentimiento solo si aceptó recibir tus mensajes. El cambio se guarda con tu nombre.",
           "yesAgreed": "Sí, lo aceptó",
@@ -3045,7 +3106,8 @@
       "launch": {
         "broadcast": "Campaña",
         "csv": "Desde un archivo CSV",
-        "api": "Campaña por API"
+        "api": "Campaña por API",
+        "sms": "Campaña de SMS"
       }
     },
     "status": {
@@ -3097,7 +3159,8 @@
         "delivered": "Entregados",
         "read": "Leídos",
         "replied": "Respondidos",
-        "failed": "Fallidos"
+        "failed": "Fallidos",
+        "notReceived": "No enviado"
       },
       "toastFailedDelete": "Error al eliminar: {error}",
       "toastDeleted": "Campaña eliminada",
@@ -3698,6 +3761,7 @@
       "schedulePlaceholder": "Expresión cron o HH:mm",
       "active": "Activa",
       "activeAria": "Activa",
+      "liveLocked": "Tu rol no puede guardar cambios mientras esta automatización está activada. Puedes desactivarla para guardar, pero no podrás volver a activarla tú. O pídeselo al propietario del espacio de trabajo.",
       "save": "Guardar",
       "saveDraft": "Guardar borrador",
       "untitled": "Automatización sin título",
@@ -4016,7 +4080,13 @@
       "sectionReplies": "Respuestas fuera del guion",
       "helpReprompt": "Vuelve a enviar el menú y espera una elección.",
       "helpHandoff": "Pasa el chat a tu equipo en la bandeja de entrada.",
-      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan."
+      "helpIgnore": "Deja pasar el mensaje para que otras automatizaciones o tu equipo lo respondan.",
+      "sectionEntry": "Cuántas veces puede entrar una persona",
+      "entryNone": "Sin límite",
+      "entryOnce": "Una sola vez",
+      "entryWait": "Una vez en un tiempo definido",
+      "entryTime": "Tiempo de espera",
+      "entryHelp": "El tiempo cuenta desde la última vez que esta persona inició el flujo. Las ejecuciones anteriores también cuentan. Una elección clara no tiene límite: cuando alguien del equipo inicia el flujo o un cliente toca un botón que lo inicia."
     },
     "list": {
       "title": "Flujos",
@@ -4165,6 +4235,9 @@
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
     "builder": {
+      "smsForm": {
+        "sampleProblem": "Con la persona de ejemplo, este valor no encaja: {reason} Quienes tengan un valor así no reciben el SMS."
+      },
       "basic": {
         "stepsNav": "Pasos",
         "startingStep": "Paso inicial",
@@ -4545,6 +4618,14 @@
           "label": "Enviar archivo",
           "blurb": "Envía una imagen, video o documento"
         },
+        "send_location": {
+          "label": "Enviar ubicación",
+          "blurb": "Envía un lugar en el mapa"
+        },
+        "send_sms": {
+          "label": "Enviar SMS",
+          "blurb": "Envía una plantilla de SMS aprobada a su número de teléfono"
+        },
         "collect_input": {
           "label": "Capturar respuesta",
           "blurb": "Hace una pregunta y guarda la respuesta"
@@ -4720,6 +4801,7 @@
         "branchFalse": "La condición no se cumple",
         "branchFallback": "Cualquier otro resultado",
         "template": "Plantilla: {name}",
+        "sms": "Por SMS",
         "templateUnset": "Plantilla (sin elegir)",
         "emptyMessage": "(mensaje vacío)",
         "listFallback": "Opciones",
@@ -4756,7 +4838,8 @@
           "actions": "Ejecuta las acciones de este paso",
           "randomizer": "Elige un camino al azar",
           "smart_delay": "Espera y luego continúa",
-          "google_sheets": "Trabaja con una fila de Google Sheets"
+          "google_sheets": "Trabaja con una fila de Google Sheets",
+          "known_answer": "No se pregunta: la respuesta ya se conoce"
         },
         "simulate": {
           "shareMedia": "Simular: el cliente envía un archivo",
@@ -5772,7 +5855,8 @@
         "last_interaction_at": "Última interacción",
         "window_open_until": "Ventana de mensajes abierta hasta",
         "subscribed": "Suscrito en este canal",
-        "contact_id": "ID del contacto"
+        "contact_id": "ID del contacto",
+        "returning": "Cliente nuevo o que vuelve"
       },
       "inSegment": "está en el segmento",
       "notInSegment": "no está en el segmento",
@@ -5788,7 +5872,10 @@
         "is_verified": "Cuenta verificada",
         "follower_count": "Número de seguidores",
         "in_window": "Ventana de mensajes abierta"
-      }
+      },
+      "returningYes": "Cliente que vuelve",
+      "returningNo": "Cliente nuevo",
+      "returningHelp": "Que vuelve significa que te escribió, en cualquier chat, más de 24 horas antes de que empezara este flujo. Un cliente cuyo chat se vació cuenta como nuevo."
     },
     "variables": {
       "insert": "Insertar una variable",
@@ -5806,7 +5893,10 @@
       "none": "No guardar",
       "contactField": "Campo del contacto",
       "customField": "Campo personalizado",
-      "conflictNote": "Si otro contacto ya tiene este teléfono o correo, la respuesta se guarda solo en el flujo."
+      "conflictNote": "Si otro contacto ya tiene este teléfono o correo, la respuesta se guarda solo en el flujo.",
+      "skipKnown": "Omitir si ya sabemos la respuesta",
+      "skipKnownHelp": "La pregunta no se hace si ya hay una respuesta válida guardada ahí; el flujo sigue con ella. Si el flujo vuelve a esta pregunta, se hace. Las acciones después de la respuesta no se ejecutan cuando se omite.",
+      "skipKnownName": "El nombre guardado puede ser solo el del perfil del cliente, no uno que te haya dado."
     },
     "testUsernames": {
       "label": "Usuarios de prueba",
@@ -6130,6 +6220,8 @@
       "issueIntent": "La coincidencia por significado no está disponible en el chat del sitio web. Usa palabras.",
       "issueWhen": "Elige qué chats nuevos inician este flujo.",
       "issueCaption": "En el chat del sitio web, un PDF se muestra con el nombre del archivo, así que este texto no se ve. Envíalo como un mensaje aparte.",
+      "issueKnownAnswer": "En el chat del sitio web no se puede omitir una pregunta porque la respuesta ya se conoce. Desactiva ese ajuste.",
+      "issueReturning": "\"Cliente que vuelve\" no funciona en el chat del sitio web. Usa otra condición.",
       "issueTextTooLong": "Los mensajes del chat del sitio web tienen un límite de {max} caracteres. Acorta este.",
       "issueMediaType": "El chat del sitio web solo puede enviar una imagen (PNG, JPEG, WebP o GIF) o un PDF. Elige otro archivo.",
       "issueLinkButtons": "El chat del sitio web no tiene botones de enlace. Quítalos y pon el enlace en el texto.",
@@ -6233,8 +6325,11 @@
         "menu": "Teléfono de acceso",
         "title": "Teléfono de acceso de {name}",
         "description": "Permite que {name} reciba códigos de inicio de sesión por WhatsApp. Nada cambia hasta que confirme el número.",
+        "descriptionSms": "Permite que {name} reciba códigos de inicio de sesión por SMS. Nada cambia hasta que confirme el número.",
+        "descriptionBoth": "Permite que {name} reciba códigos de inicio de sesión por WhatsApp o por SMS. Nada cambia hasta que confirme el número.",
         "phone": "Número de teléfono",
         "hint": "Incluye el código de país, por ejemplo +91…",
+        "hintSms": "Incluye el código de país, por ejemplo +91…. Los códigos por SMS solo funcionan con números de móvil de la India.",
         "codeCovers": "Un código sirve para los teléfonos de inicio de sesión de otros miembros que configures en los próximos 5 minutos. Deja el código vacío para ellos.",
         "status": "Estado",
         "status_none": "Sin definir",
@@ -6255,7 +6350,11 @@
       "setAway": "Marcar como ausente",
       "statusSaved": "Estado de {name} cambiado",
       "statusFailed": "No se pudo cambiar el estado",
-      "busyCount": "{count} ocupado(s)"
+      "busyCount": "{count} ocupado(s)",
+      "customRoles": "Roles personalizados",
+      "customRolesFailed": "No se pudieron cargar los roles personalizados. Recarga la página para intentarlo de nuevo.",
+      "keysKeepWorking": "{name} creó {count, plural, one {# clave de API. Sigue funcionando} other {# claves de API. Siguen funcionando}} con el nuevo rol. Elimina lo que ya no se necesite.",
+      "openApiKeys": "Claves de API"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -6826,6 +6925,7 @@
       "integrations": "Integraciones",
       "audit-log": "Registro de auditoría",
       "webchat": "Chat web",
+      "sms": "SMS",
       "assignment": "Asignación de chats",
       "invoices": "Facturas",
       "billing-details": "Datos de facturación",
@@ -6836,7 +6936,8 @@
       "shop-store": "Tienda",
       "shop-selling": "Ventas",
       "shop-customers": "Clientes",
-      "shop-other": "Otros"
+      "shop-other": "Otros",
+      "roles": "Roles"
     },
     "groups": {
       "account": "Cuenta",
@@ -7000,11 +7101,13 @@
         "title": "Inicio de sesión en dos pasos para el equipo",
         "require": "Exigir el inicio de sesión en dos pasos a todos",
         "description": "Todos necesitan un segundo paso para iniciar sesión: una app de autenticación o un código por correo. Tienen 7 días para configurarlo. Después solo podrán abrir la página de configuración hasta terminarla.",
+        "descriptionSent": "Todos necesitan un segundo paso para iniciar sesión: una app de autenticación o un código por correo o al teléfono. Tienen 7 días para configurarlo. Después solo podrán abrir la página de configuración hasta terminarla.",
         "readOnly": "Solo el propietario puede cambiarlo.",
         "graceUntil": "Todos tienen hasta el {date} para configurarlo.",
         "inForceSince": "En vigor desde el {date}.",
         "appOnly": "Solo app de autenticación",
         "appOnlyHint": "Los códigos por correo no cuentan: quienes los usan deben cambiar a una app. Si lo activas durante los primeros 7 días, empiezan otros 7 días.",
+        "appOnlyHintSent": "Los códigos por correo o al teléfono no cuentan: quienes los usan deben cambiar a una app. Si lo activas durante los primeros 7 días, empiezan otros 7 días.",
         "enrolFirst": "Primero configura tu propio inicio de sesión en dos pasos, de una forma que esta regla acepte.",
         "setUp": "Configurarlo",
         "codeLabel": "Tu código del autenticador, del correo o de recuperación",
@@ -7018,7 +7121,11 @@
         "methodEmail": "Códigos por correo",
         "methodNone": "Sin configurar",
         "badgeWhatsApp": "WhatsApp",
-        "appOnlyNoCodes": "Solo app de autenticación (sin códigos por correo ni WhatsApp)"
+        "methodSms": "Códigos SMS",
+        "appOnlyNoCodes": "Solo app de autenticación (sin códigos por correo ni WhatsApp)",
+        "appOnlyNoSentCodes": "Solo app de autenticación (sin códigos por correo ni al teléfono)",
+        "allowSms": "Permitir códigos por SMS",
+        "allowSmsHint": "El SMS es la opción más débil: quien se apodere de la tarjeta SIM de una persona recibe sus códigos. Si está desactivado, nadie nuevo puede elegir SMS. Si el inicio de sesión en dos pasos es obligatorio, quienes usan SMS deben cambiar a una app."
       },
       "emailCode": {
         "send": "Enviarme un código",
@@ -7027,6 +7134,8 @@
         "whatsappSend": "Enviarme un código por WhatsApp",
         "whatsappSent": "Enviamos un código a tu WhatsApp. Funciona durante 10 minutos.",
         "whatsappFailed": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto.",
+        "smsSend": "Enviarme un código por SMS",
+        "smsSent": "Enviamos un código a tu teléfono por SMS. Funciona durante 10 minutos.",
         "limited": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde."
       },
       "twoStepDue": {
@@ -7462,7 +7571,8 @@
         "web_chat_unbranded": "Chat web sin la marca Bodhinox",
         "shop_unbranded": "Tienda sin la marca Bodhinox",
         "link_page_plus": "Página de enlaces: más enlaces",
-        "link_page": "Página de enlaces sin tienda"
+        "link_page": "Página de enlaces sin tienda",
+        "sms": "SMS"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -7750,7 +7860,11 @@
         "shopify_unreachable": "No se pudo contactar con Shopify. Inténtalo de nuevo.",
         "template_not_found": "Elige una plantilla aprobada.",
         "template_not_on_number": "Esta plantilla no pertenece al número de WhatsApp elegido.",
-        "number_not_found": "No se encontró ese número de WhatsApp."
+        "number_not_found": "No se encontró ese número de WhatsApp.",
+        "sms_off": "SMS está desactivado.",
+        "sms_template_invalid": "Elige una plantilla de SMS probada.",
+        "sms_variables_invalid": "Elige un valor para cada variable.",
+        "sms_stop_link_host": "El enlace de baja va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app."
       },
       "ordersSaved": "Los pedidos nuevos de esta tienda aparecen en la página Pedidos. Allí son de solo lectura.",
       "ordersLink": "Ver pedidos",
@@ -7917,6 +8031,10 @@
       "addTitle": "Añadir equipo",
       "editTitle": "Editar equipo",
       "dialogDescription": "Ponle un nombre al equipo y elige sus miembros.",
+      "lead": "Líder",
+      "leadOf": "{name} lidera este equipo",
+      "leadName": "{name} (líder)",
+      "leadHint": "El líder también ve los chats del equipo cuando los agentes solo ven sus propios chats. Solo un agente puede ser líder.",
       "name": "Nombre",
       "members": "Miembros",
       "cancel": "Cancelar",
@@ -8477,6 +8595,7 @@
         "owner_must_transfer": "Transfiere la propiedad a otro miembro antes de salir de este espacio de trabajo.",
         "last_workspace": "Este es tu único espacio de trabajo. Elimina tu cuenta en su lugar.",
         "mfa_required": "Introduce tu código del autenticador o de recuperación.",
+        "mfa_required_sms": "Introduce el código del SMS o un código de recuperación.",
         "mfa_invalid": "Ese código no es válido o ya se usó.",
         "code_limit": "No se envió ningún código: se alcanzó el límite de códigos. Usa un código de recuperación o inténtalo más tarde.",
         "current_password_invalid": "Tu contraseña actual es incorrecta.",
@@ -8682,7 +8801,105 @@
     "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda.",
     "paneForward": "Adelante",
     "advanced": "Avanzado",
-    "searchSettings": "Buscar en la configuración"
+    "searchSettings": "Buscar en la configuración",
+    "customRoles": {
+      "description": "Un rol define lo que un miembro puede ver y hacer. Un rol personalizado es un rol integrado con menos acceso.",
+      "loadFailed": "No se pudieron cargar los roles.",
+      "builtIn": "Roles integrados",
+      "custom": "Roles personalizados",
+      "empty": "Todavía no hay roles personalizados.",
+      "new": "Nuevo rol",
+      "billingAdmin": "Administrador de facturación",
+      "members": "{count, plural, =0 {Sin miembros} one {# miembro} other {# miembros}}",
+      "basedOn": "Basado en {role}",
+      "ownerOnly": "Solo el propietario puede cambiarlo",
+      "actions": "Más acciones para {name}",
+      "edit": "Editar",
+      "copy": "Copiar",
+      "copyName": "{name} (copia)",
+      "delete": "Eliminar",
+      "deleteInUse": "Eliminar: {count, plural, one {# miembro todavía tiene este rol} other {# miembros todavía tienen este rol}}",
+      "deleteTitle": "¿Eliminar el rol «{name}»?",
+      "deleteBody": "No se puede deshacer.",
+      "deleted": "{name} eliminado",
+      "tableTitle": "Todos los roles y funciones",
+      "compare": "Rol personalizado en la tabla",
+      "yes": "Sí",
+      "no": "No",
+      "newTitle": "Nuevo rol",
+      "editTitle": "Editar rol",
+      "editorDescription": "Elige lo que los miembros con este rol pueden ver y hacer.",
+      "name": "Nombre",
+      "base": "Rol base",
+      "baseFixed": "El rol base no se puede cambiar después.",
+      "baseHint": "El rol nunca puede hacer más que su rol base. No podrás cambiar el rol base después.",
+      "levelOf": "Acceso a {area}",
+      "levels": {
+        "none": "Sin acceso",
+        "viewer": "Ver",
+        "agent": "Usar",
+        "admin": "Administrar"
+      },
+      "areas": {
+        "chats": "Chats",
+        "contacts": "Contactos",
+        "shop": "Tienda",
+        "automation": "Automatización",
+        "campaigns": "Campañas",
+        "templates": "Plantillas",
+        "calls": "Llamadas",
+        "appointments": "Citas",
+        "deals": "Oportunidades",
+        "tasks": "Tareas",
+        "ads": "Anuncios",
+        "reports": "Informes",
+        "ai": "Khaga AI",
+        "channels": "Canales",
+        "settings": "Ajustes del espacio de trabajo",
+        "billing": "Plan y facturación"
+      },
+      "featureNeeds": "Requiere el nivel “{level}”",
+      "featureClosed": "Desactivado para todos con el rol {role} en este espacio de trabajo",
+      "summary": {
+        "title": "Lo que puede hacer este rol",
+        "admin": "Puede administrar: {areas}.",
+        "agent": "Puede usar: {areas}.",
+        "viewer": "Puede ver: {areas}.",
+        "none": "Sin acceso: {areas}.",
+        "off": "Desactivado: {features}."
+      },
+      "noPage": "Este rol no abre ninguna página. Aun así puedes guardarlo.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saved": "{name} guardado",
+      "discardTitle": "Tienes cambios sin guardar. ¿Cerrar sin guardarlos?",
+      "confirm": {
+        "title": "¿Cambiar el rol «{name}»?",
+        "lost": "{count, plural, one {# miembro pierde} other {# miembros pierden}} el acceso a {areas} de inmediato.",
+        "lowered": "{count, plural, one {# miembro podrá} other {# miembros podrán}} hacer menos en {areas} de inmediato.",
+        "featuresLost": "{count, plural, one {# miembro pierde} other {# miembros pierden}} estas funciones de inmediato: {features}.",
+        "raised": "{count, plural, one {# miembro podrá} other {# miembros podrán}} hacer más en {areas} de inmediato.",
+        "featuresGained": "{count, plural, one {# miembro recibe} other {# miembros reciben}} estas funciones de inmediato: {features}.",
+        "forgets": "Una función que desactivaste a mano vuelve si más adelante subes otra vez el acceso de su área.",
+        "sameAccess": "{count, plural, one {# miembro tiene} other {# miembros tienen}} este rol. Lo que pueden hacer no cambia."
+      },
+      "errors": {
+        "name_empty": "Escribe un nombre.",
+        "name_taken": "Otro rol tiene este nombre. Elige uno diferente.",
+        "role_limit": "Un espacio de trabajo puede tener {limit} roles personalizados. Elimina uno para añadir otro.",
+        "owner_only": "Solo el propietario puede gestionar un rol basado en Administrador.",
+        "forbidden": "Ya no puedes gestionar roles. Pregunta al propietario del espacio de trabajo.",
+        "role_not_found": "Alguien eliminó este rol. Guarda otra vez para crearlo como un rol nuevo.",
+        "not_found": "Los roles personalizados no están disponibles ahora.",
+        "role_in_use": "Todavía hay miembros con este rol. Primero dales otro rol.",
+        "role_changed": "Este rol cambió después de que lo abriste. Ciérralo, ábrelo de nuevo y haz tu cambio.",
+        "level_above_base": "Un área tiene más acceso del que permite el rol base.",
+        "chats_need_contacts": "Un rol con chats necesita al menos Ver en Contactos.",
+        "invalid_input": "Revisa el nombre y las opciones y vuelve a intentarlo.",
+        "too_fast": "Demasiados cambios a la vez. Espera un minuto y vuelve a intentarlo.",
+        "failed": "No se pudo guardar el cambio. Inténtalo de nuevo."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",
@@ -8834,6 +9051,16 @@
     "mfaCodeBody": "Tu código de inicio de sesión de Bodhinox es {code}.\nFunciona una sola vez, durante 10 minutos. No lo compartas con nadie, ni siquiera con nuestro equipo.\nSi no lo pediste, es posible que alguien conozca tu contraseña: cámbiala ahora."
   },
   "Notifications": {
+    "archive": {
+      "action": "Archivar",
+      "allRead": "Archivar todas las leídas",
+      "filter": "Archivadas",
+      "empty": "No hay notificaciones archivadas",
+      "older": "Mostrar anteriores",
+      "failed": "No se pudo archivar la notificación. Inténtalo de nuevo.",
+      "allFailed": "No se pudieron archivar las notificaciones leídas. Inténtalo de nuevo.",
+      "olderFailed": "No se pudieron cargar las notificaciones anteriores. Inténtalo de nuevo."
+    },
     "unreadCount": "{count} sin leer",
     "expand": "Abrir la página de notificaciones",
     "seeAll": "Ver todas las notificaciones",
@@ -10200,6 +10427,21 @@
       "captionTooLong": "El pie de foto supera los {max} caracteres (límite de WhatsApp).",
       "sendMediaNeedsNext": "El nodo Enviar archivo debe apuntar a un nodo siguiente.",
       "sendMediaMissingNext": "Este paso lleva a un paso que ya no existe.",
+      "smsNeedsTemplate": "Elige una plantilla de SMS.",
+      "smsTemplateMissing": "Esta plantilla de SMS no está en este espacio de trabajo. Elige otra.",
+      "smsTemplateArchived": "Esta plantilla de SMS está archivada. Elige otra.",
+      "smsTemplateCode": "Aquí no se puede usar una plantilla para códigos de un solo uso. Elige otra.",
+      "smsTemplateUntested": "Primero envía un SMS de prueba con esta plantilla en la configuración de SMS.",
+      "smsNeedsValue": "Escribe un valor para \"{name}\".",
+      "smsStopLinkPlace": "El enlace de baja no encaja en \"{name}\". Escribe un valor.",
+      "smsStopLinkHost": "El enlace de baja en \"{name}\" va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
+      "smsValueDoesNotFit": "El valor de \"{name}\" no encaja en esta plantilla.",
+      "smsNoStopLink": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o asegúrate de que el texto aprobado lo diga.",
+      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
+      "sendLocationNeedsPoint": "Escribe la latitud (-90 a 90) y la longitud (-180 a 180) del lugar.",
+      "stepNotEnabled": "Este paso aún no está activado para este espacio de trabajo.",
+      "settingNotEnabled": "Este ajuste aún no está activado para este espacio de trabajo.",
+      "knownAnswerNeedsSave": "Elige primero dónde guardar la respuesta. \"Omitir si ya sabemos la respuesta\" la busca ahí.",
       "sendButtonsNeedsText": "El nodo Enviar botones necesita un texto.",
       "sendButtonsNeedsButton": "El nodo Enviar botones necesita al menos un botón.",
       "tooManyButtons": "WhatsApp permite como máximo {max} botones por mensaje.",
@@ -10297,6 +10539,7 @@
       "triggerNeedsTemplate": "Elige la plantilla cuyas respuestas de botón inician este flujo.",
       "triggerBadButtons": "Elige botones de la plantilla.",
       "fallbackMessageInvalid": "El mensaje alternativo necesita texto (hasta {max} caracteres) o una imagen o video.",
+      "entryLimitInvalid": "El límite de veces que una persona puede entrar en este flujo no es válido. Elige una sola vez o un tiempo de espera de 1 hora a {days} días.",
       "formNeedsForm": "Elige el formulario que se enviará.",
       "formMissing": "El formulario elegido ya no existe.",
       "formNotPublished": "El formulario elegido no está publicado. Publícalo antes de activar este flujo.",
@@ -10848,6 +11091,7 @@
     "teams": {
       "invalid_name": "Ponle al equipo un nombre de hasta 80 caracteres.",
       "invalid_members": "Revisa la lista de miembros del equipo.",
+      "invalid_leads": "Solo un agente que esté en el equipo puede liderarlo.",
       "unknown_member": "Los equipos solo pueden incluir miembros de este espacio de trabajo.",
       "duplicate_name": "Ya existe un equipo con ese nombre.",
       "limit": "Un espacio de trabajo puede tener como máximo 50 equipos.",
@@ -11534,6 +11778,8 @@
       "description": "Los administradores y propietarios siempre ven todas las conversaciones.",
       "all": "Todas las conversaciones",
       "assignedOrTeam": "Solo las suyas, las de su equipo y las sin asignar",
+      "assigned": "Solo sus propias conversaciones y las sin asignar",
+      "assignedHint": "Los líderes de equipo también ven las conversaciones de su equipo.",
       "save": "Guardar",
       "saved": "Visibilidad guardada.",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
@@ -12769,6 +13015,9 @@
         "failed": "Fallido"
       },
       "reasons": {
+        "sms_no_phone": "El cliente no tiene un número de móvil indio válido.",
+        "sms_too_late": "El SMS esperó demasiado, así que no se envió.",
+        "sms_refused": "No se envió el SMS. Consulta el motivo en la configuración de SMS, en SMS recientes.",
         "no_rule": "No hay ningún mensaje configurado para este evento.",
         "rule_disabled": "El mensaje de este evento está desactivado.",
         "no_phone": "El cliente no tiene un número de WhatsApp válido.",
@@ -13847,6 +14096,7 @@
           "name_required": "Un SKU nuevo necesita nombre de producto.",
           "not_tracked": "Esta variante no controla stock.",
           "below_reserved": "Por debajo de las unidades reservadas para pedidos abiertos.",
+          "not_allowed": "Existencias sin cambios: quien importa no tiene permiso para ajustar existencias.",
           "needs_priced_variant": "Un producto publicado necesita una variante con precio.",
           "sku_taken": "Este SKU ya está en uso.",
           "conflict": "Cambiado por otra persona.",
@@ -15179,6 +15429,7 @@
         "shipping": "Añade una tarifa de envío",
         "checkout": "Activa el pago en la configuración de la tienda",
         "ordering": "Elige cómo piden los compradores (código de WhatsApp o chat)",
+        "orderingSms": "Elige cómo piden los compradores (código por WhatsApp o SMS, o chat de WhatsApp)",
         "published": "Publica la tienda"
       },
       "done": "Hecho",
@@ -15248,15 +15499,27 @@
       },
       "orderingTitle": "Cómo piden los compradores",
       "orderingHint": "Los compradores navegan libremente. Para pedir, confirman su número de WhatsApp con un código o te envían el carrito por WhatsApp. Ambos abren el pago habitual.",
+      "orderingHintSms": "Los compradores navegan libremente. Para pedir, confirman su número de teléfono con un código por WhatsApp o SMS, o te envían el carrito por WhatsApp. Ambos abren el pago habitual.",
       "number": "Número de WhatsApp",
       "noNumber": "Sin número (pedidos desactivados)",
+      "noNumberSms": "Sin número (sin pedidos por chat)",
       "disconnected": "desconectado",
       "whatsappPhone": "Número visible para compradores",
       "whatsappPhoneHint": "Dígitos con código de país, para el botón de chat y Pedir por WhatsApp.",
       "otpTemplate": "Plantilla del código",
+      "otpTemplateWhatsApp": "Plantilla del código de WhatsApp",
       "noOtp": "Sin código (desactivado)",
       "otpHint": "Una plantilla de autenticación aprobada en este número envía el código.",
       "otpNoneHint": "Crea una plantilla de autenticación en Plantillas y espera su aprobación para activar los códigos.",
+      "otpUnusedHint": "Se usa cuando un código no puede ir por SMS y para números fuera de la India.",
+      "smsTemplate": "Códigos por SMS",
+      "noSms": "Desactivado (los códigos van por WhatsApp)",
+      "smsTemplateGone": "Plantilla elegida (ahora no puede enviar)",
+      "smsHint": "El código sale con esta plantilla, solo a números de móvil de la India. Cuando el SMS no puede ir, o el número es de fuera de la India, el código va por WhatsApp si arriba hay una plantilla de código elegida. Si la plantilla SMS se cambia o se archiva, pruébala de nuevo o elige otra. Los códigos tienen su propio límite diario.",
+      "smsNoneHint": "Todavía no sirve ninguna plantilla SMS. Debe estar marcada como de código, tener una variable y haberse probado con un SMS.",
+      "smsStoppedHint": "Ahora no sale ningún código por SMS: esta plantilla se cambió o se archivó. Envía un SMS de prueba con ella o elige otra. Hasta entonces los códigos van por WhatsApp si arriba hay una plantilla de código elegida; sin ella, los compradores no reciben código.",
+      "smsSettings": "Abrir ajustes de SMS",
+      "smsInvalid": "Esta plantilla SMS ya no puede enviar códigos. Elige otra o envía primero un SMS de prueba con ella.",
       "save": "Guardar",
       "imageOnly": "Elige una imagen.",
       "templates": {
@@ -15435,6 +15698,9 @@
       "orderingOff": "Desactivado",
       "withCode": "Código y chat",
       "codeOnly": "Código de WhatsApp",
+      "smsOnly": "Código SMS",
+      "smsAndChat": "Código SMS y chat de WhatsApp",
+      "smsStopped": "Códigos SMS detenidos: la plantilla necesita una nueva prueba, o elige otra",
       "chatOnly": "Chat de WhatsApp",
       "redirectCount": "{count, plural, =0 {Ninguna} one {# redirección} other {# redirecciones}}",
       "setAddress": "Añadir dirección",
@@ -19404,6 +19670,14 @@
       }
     },
     "commerceRules": {
+      "sms": {
+        "channel": "Enviar por",
+        "sms": "SMS",
+        "chooseField": "Elige un valor",
+        "emptyField": "Si la tienda no tiene valor para alguno de estos, el SMS no se envía.",
+        "noReminders": "Los recordatorios 2 y 3 solo van por WhatsApp, así que no se envían después de un SMS.",
+        "blocked": "Los contactos bloqueados nunca reciben estos mensajes."
+      },
       "loadFailed": "No se pudieron cargar los mensajes de pedidos",
       "saveFailed": "No se pudo guardar el mensaje",
       "saved": "Mensaje guardado",
@@ -19449,7 +19723,11 @@
         "number_invalid": "Elige uno de tus números de WhatsApp.",
         "delay_invalid": "El retraso debe estar entre 0 y 10080 minutos (7 días).",
         "variables_invalid": "Asigna cada variable a un campo del pedido.",
-        "delay_too_short": "Espera al menos 15 minutos para no escribir a quien todavía está pagando."
+        "delay_too_short": "Espera al menos 15 minutos para no escribir a quien todavía está pagando.",
+        "sms_off": "SMS está desactivado.",
+        "sms_template_invalid": "Elige una plantilla de SMS probada.",
+        "sms_variables_invalid": "Elige un valor para cada variable.",
+        "sms_stop_link_host": "El enlace de baja va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app."
       },
       "on": "Activado",
       "off": "Desactivado",
@@ -28003,7 +28281,8 @@
     },
     "channels": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "sms": "SMS"
     },
     "actions": {
       "moreFor": "Más acciones para {name}",
@@ -28040,7 +28319,8 @@
         "job_missing": "Esta campaña ya no se puede iniciar desde su programación. Duplícala para enviarla ahora.",
         "resume_paused_first": "Primero reanuda esta campaña en pausa y luego reintenta sus destinatarios fallidos.",
         "campaign_live": "Detén o termina esta campaña antes de archivarla.",
-        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla."
+        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla.",
+        "sms_off": "Las campañas de SMS están desactivadas, así que ahora no se puede enviar nada."
       },
       "labels": "Etiquetas",
       "archive": "Archivar",
@@ -28062,7 +28342,9 @@
       "empty": "Sin texto de mensaje.",
       "loading": "Cargando el mensaje",
       "templateMissing": "Esta plantilla ya no está en el espacio de trabajo.",
-      "customField": "campo personalizado"
+      "customField": "campo personalizado",
+      "sms": "SMS",
+      "stopLink": "enlace de baja"
     },
     "wizard": {
       "steps": {
@@ -28198,7 +28480,9 @@
         "read_not_replied": "Leído, sin respuesta",
         "delivered_not_read": "Entregado, no leído",
         "failed": "Fallido",
-        "clicked": "Con clic"
+        "clicked": "Con clic",
+        "received": "Enviado",
+        "delivered": "Entregado"
       },
       "toastSegmentCreated": "Segmento \"{name}\" creado",
       "failedTag": "Etiquetar los contactos cuyo mensaje falla",
@@ -28359,6 +28643,121 @@
       "newest": "Las {count} campañas más recientes",
       "readRate": "Tasa de lectura",
       "people": "{count, plural, one {# destinatario} other {# destinatarios}}"
+    },
+    "sms": {
+      "title": "Nueva campaña de SMS",
+      "subtitle": "Envía por SMS una plantilla DLT aprobada.",
+      "channel": "SMS",
+      "steps": {
+        "template": "Plantilla",
+        "audience": "Audiencia",
+        "values": "Valores",
+        "time": "Hora",
+        "review": "Revisar y enviar"
+      },
+      "openSettings": "Abrir configuración de SMS",
+      "noAccessTitle": "No puedes enviar campañas",
+      "loadFailed": "No se pudieron cargar las plantillas de SMS.",
+      "zoneFailed": "No se pudo cargar la zona horaria del espacio de trabajo, así que ahora no se puede fijar una hora. Inténtalo de nuevo.",
+      "notConnectedTitle": "Exotel no está conectado",
+      "notConnectedAdmin": "Los SMS salen por tu cuenta de Exotel. Conéctala primero en la configuración de SMS.",
+      "notConnectedAgent": "Los SMS salen por tu cuenta de Exotel. Pide a un administrador que la conecte en la configuración de SMS.",
+      "templateTitle": "Elige una plantilla",
+      "templateSubtitle": "Solo se pueden enviar plantillas aprobadas en el portal DLT. Las plantillas para códigos de un solo uso no se muestran.",
+      "searchTemplates": "Buscar plantillas",
+      "noMatches": "Ninguna plantilla coincide con tu búsqueda.",
+      "testFirst": "Primero envía un SMS de prueba en la configuración de SMS.",
+      "noTemplateTitle": "Aún no hay ninguna plantilla de SMS",
+      "noTemplateAdmin": "Añade en la configuración de SMS una plantilla aprobada en el portal DLT y envía con ella un SMS de prueba.",
+      "noTemplateAgent": "Pide a un administrador que añada una plantilla DLT aprobada en la configuración de SMS.",
+      "untestedTitle": "Aún no hay ninguna plantilla probada",
+      "untestedAdmin": "Envía un SMS de prueba con una plantilla en la configuración de SMS. Después podrás usarla aquí.",
+      "untestedAgent": "Pide a un administrador que envíe un SMS de prueba con una plantilla en la configuración de SMS.",
+      "templateGone": "La plantilla de esa campaña ya no se puede usar. Elige otra.",
+      "promoRule": "Los SMS promocionales salen solo de 10:00 a 21:00, hora de India, y solo a quienes aceptaron recibirlos. Fuera de ese horario, el resto espera y continúa solo.",
+      "promoRuleOne": "Los SMS promocionales salen solo de 10:00 a 21:00, hora de India, y solo a quienes aceptaron recibirlos. Fuera de ese horario, el SMS espera y sale solo.",
+      "audiencePromo": "Esta es una plantilla promocional: solo la reciben quienes aceptaron recibir SMS promocionales. Un CSV no cuenta como aceptación.",
+      "reach": "personas recibirán este SMS",
+      "csvConsent": "Estas personas aceptaron recibir SMS de nosotros",
+      "csvConsentHint": "Obligatorio para un CSV. No registra un alta de SMS: quienes estén en el archivo y no hayan aceptado SMS no reciben SMS promocionales.",
+      "csvNoOptIn": "Un CSV no da un alta de SMS, así que quienes estén en el archivo y no hayan aceptado SMS promocionales quedan fuera.",
+      "valuesTitle": "Rellena la plantilla",
+      "stopLink": "Enlace de baja",
+      "stopLinkHint": "Cada persona recibe su propio enlace para dejar de recibir estos SMS. La plantilla debe permitir enlaces a {host}.",
+      "fallbackHint": "Se usa cuando una persona no tiene valor. Sin él, estas personas quedan fuera.",
+      "stopTitle": "Un SMS promocional debe decir cómo darse de baja",
+      "stopUseLink": "Elige el enlace de baja para el enlace de esta plantilla.",
+      "stopNoLink": "Esta plantilla no tiene enlace, así que el propio texto aprobado debe decir cómo darse de baja.",
+      "stopInText": "El texto aprobado ya dice cómo dejar de recibir estos SMS",
+      "stopAskAdmin": "Si el texto aprobado ya dice cómo darse de baja, un administrador tiene que confirmarlo y enviar esta campaña.",
+      "previewSender": "Nombre del remitente",
+      "previewEmpty": "Elige una plantilla para ver el SMS.",
+      "previewParts": "{length, plural, one {# carácter} other {# caracteres}}, se envía como {count, plural, one {# SMS} other {# SMS}}",
+      "sender": "Remitente",
+      "willGetIt": "{count, plural, one {persona} other {personas}} de {total, number} recibirán este SMS",
+      "leftOutTitle": "{count, plural, one {# persona queda fuera} other {# personas quedan fuera}}",
+      "leftOut": {
+        "no_consent": "{count, number} no han aceptado SMS promocionales",
+        "opted_out": "{count, number} dejaron de recibir tus SMS",
+        "contact_blocked": "{count, number} están bloqueados",
+        "no_phone": "{count, number} no tienen número de móvil indio",
+        "missing_value": "{count, number} no tienen valor para la plantilla"
+      },
+      "billed": "Unos {count, plural, one {# SMS} other {# SMS}} por persona, unos {total} en total. Con valores más largos pueden ser más.",
+      "overLimit": "Una campaña puede tener como máximo 50.000 personas. Reduce la audiencia.",
+      "dailyLimit": "En este espacio de trabajo las campañas pueden enviar {limit} SMS al día, así que esta tarda unos {days, plural, one {# día} other {# días}}. Continúa sola.",
+      "send": "Enviar campaña de SMS",
+      "confirmTitle": "{count, plural, one {¿Enviar este SMS a # persona?} other {¿Enviar este SMS a # personas?}}",
+      "confirmNow": "Empieza enseguida. Los SMS que ya salieron no se pueden recuperar.",
+      "confirmPromo": "Empieza enseguida, o a las 10:00 hora de India si ahora está fuera del horario de 10:00 a 21:00. Los SMS que ya salieron no se pueden recuperar.",
+      "confirmLater": "Empieza el {when}. Puedes cambiar la hora o cancelarla hasta entonces.",
+      "errors": {
+        "generic": "Algo salió mal y no se creó la campaña. Inténtalo de nuevo.",
+        "no_answer": "No hubo una respuesta clara, así que puede que la campaña se haya creado. Pulsa Reintentar: así nunca se crea una segunda campaña. O mira primero en la lista de campañas.",
+        "forbidden": "Tu rol no permite esto. Pregunta a un administrador.",
+        "too_many": "Demasiados intentos. Espera un minuto.",
+        "too_large": "Este archivo de audiencia es demasiado grande. Usa menos filas o columnas.",
+        "not_found": "Las campañas de SMS están desactivadas.",
+        "sms_off": "Las campañas de SMS están desactivadas.",
+        "sms_not_connected": "Exotel no está conectado, así que no puede salir ningún SMS. Conéctalo en la configuración de SMS.",
+        "sms_template_not_found": "Esta plantilla ya no está aquí. Elige otra.",
+        "sms_template_archived": "Esta plantilla está archivada. Elige otra.",
+        "sms_template_untested": "Primero envía un SMS de prueba con esta plantilla en la configuración de SMS.",
+        "sms_template_code": "Una plantilla para códigos de un solo uso no se puede enviar como campaña.",
+        "sms_never_open": "Los SMS promocionales salen solo de 10:00 a 21:00, hora de India, y tu horario de envío o las horas elegidas no dejan tiempo para ello. Cambia las horas de envío.",
+        "sms_opt_out_missing": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o deja que un administrador confirme que el texto aprobado lo dice.",
+        "sms_stop_link_host": "El enlace de baja va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
+        "sms_nobody": "Nadie de esta audiencia puede recibir este SMS. Elige otra audiencia.",
+        "campaign_conflict": "No se pudo crear la campaña. Inténtalo de nuevo.",
+        "campaign_input": "No se pudo crear la campaña: {detail}",
+        "template_changed": "El texto de esta plantilla ha cambiado. Lee el texto nuevo y repite los pasos."
+      },
+      "pauseReason": {
+        "token_invalid": "Exotel no está conectado o ya no acepta la clave guardada. Un administrador tiene que conectarlo o introducir una clave nueva en la configuración de SMS. Después, reanuda.",
+        "payment_issue": "La cuenta de Exotel no tiene saldo. Añade saldo en Exotel y reanuda.",
+        "template_unavailable": "La plantilla necesita un nuevo SMS de prueba, fue archivada o los operadores la rechazan a ella o a su remitente. Revísala en la configuración de SMS y en el portal DLT, envía un SMS de prueba y reanuda. Si hay que cambiar el texto, crea una campaña nueva.",
+        "template_changed": "La plantilla se cambió después de crear esta campaña, así que no puede continuar. Duplica la campaña para enviar el texto nuevo.",
+        "other": "Alguien de tu equipo la pausó, o SMS o el espacio de trabajo estaban retenidos. Si un administrador tiene que reparar algo, el aviso a los administradores indica la causa. Después, reanuda."
+      },
+      "waitingTitle": "Algunas personas aún no han recibido este SMS",
+      "waitingHint": "{count, plural, one {# SMS espera} other {# SMS esperan}}. Salen solos: los SMS promocionales de 10:00 a 21:00, hora de India, y una campaña grande a lo largo de varios días. Reanuda solo si nada avanza dentro de ese horario. Nadie lo recibe dos veces.",
+      "retryHint": "Se puede reintentar con {count, plural, one {# persona} other {# personas}}: sus SMS seguro que no salieron. Quedan fuera quienes no pueden recibirlo o fueron rechazados definitivamente, los valores que no encajan y los SMS con resultado dudoso.",
+      "retryNone": "Los SMS fallidos no se pueden reenviar: estas personas no pueden recibirlo, fueron rechazadas definitivamente o tienen un valor que no encaja. El motivo está junto a cada persona.",
+      "uncertainHint": "Exotel no dio una respuesta clara, así que puede que estos SMS hayan llegado. Reintentar fallidos los omite. Compruébalo en Exotel o con la persona y marca cada uno.",
+      "noTemplatesAccessTitle": "No puedes ver las plantillas de SMS",
+      "noTemplatesAccess": "Una campaña de SMS parte de una plantilla y tu rol no tiene acceso a las plantillas. Pide a un administrador que lo permita.",
+      "csvColumnGone": "Esta columna del CSV ya no está en la audiencia. Elige otro valor.",
+      "sampleProblem": "El valor de la persona de la vista previa no encaja: {reason} Quienes tengan un valor así no reciben el SMS. Elige otro valor o corrígelo en el contacto o en el CSV.",
+      "countFailed": "No se pudo contar a las personas. No se envió nada. Inténtalo de nuevo.",
+      "confirmWindow": "Empieza en cuanto estos horarios lo permitan. Los SMS que ya salieron no se pueden recuperar.",
+      "confirmLaterPromo": "Empieza el {when}, o a las 10:00 hora de India si ese momento está fuera del horario de 10:00 a 21:00. Puedes cambiar la hora o cancelarla hasta entonces.",
+      "tryAgain": "Reintentar",
+      "openList": "Abrir lista de campañas",
+      "alreadyCreated": "Esta campaña ya se había creado. Aquí está.",
+      "toastQueued": "En cola. Sale dentro del horario permitido.",
+      "confirmSendBody": "\"{name}\" se envía ahora a {count, plural, one {# persona} other {# personas}}, dentro del horario permitido.",
+      "segmentUnclear": "No hubo una respuesta clara. Mira primero en Contactos > Segmentos: puede que el segmento ya esté allí.",
+      "retryHintUnread": "{count, plural, one {Falló # SMS} other {Fallaron # SMS}}. Algunos pueden tener un resultado dudoso; no se pudo comprobar ahora. Vuelve a cargar la página para verlos. Reintentar fallidos nunca los reenvía."
     }
   },
   "Sales": {
@@ -29697,7 +30096,22 @@
       "search": "Buscar respuestas rápidas",
       "noMatch": "No hay coincidencias",
       "noMatchHint": "Prueba con otra palabra.",
-      "clear": "Borrar búsqueda"
+      "clear": "Borrar búsqueda",
+      "audience": "Quién puede usarla",
+      "audienceTeam": "Todo el equipo",
+      "audienceMe": "Solo yo",
+      "audienceTeamHint": "Todo el equipo puede usarla. Después no podrás hacerla privada.",
+      "audienceMeHint": "Solo tú puedes verla y usarla. Puedes compartirla más tarde.",
+      "files": "Archivos",
+      "filesHint": "Hasta {max}. Cada archivo se envía como un mensaje aparte.",
+      "addFile": "Añadir archivo",
+      "fileGone": "Ya no está disponible",
+      "fileUp": "Subir {name}",
+      "fileDown": "Bajar {name}",
+      "fileMoved": "{name}: {position} de {count}",
+      "filesChanged": "Un archivo ya no está en la biblioteca. Quítalo y guarda de nuevo.",
+      "fileCount": "Archivos: {count}",
+      "filesGone": "Los archivos ya no están disponibles"
     },
     "languages": {
       "en": "Inglés (English)",
@@ -29883,9 +30297,16 @@
     "taxExtraNote": "Los impuestos, el envío y los cupones se añaden al pagar.",
     "orderingClosed": "Esta tienda no acepta pedidos en línea ahora. Escríbenos por WhatsApp.",
     "otpHeading": "Pagar con un código de WhatsApp",
+    "otpHeadingSms": "Pagar con un código por SMS",
+    "otpHeadingAny": "Pagar con un código",
     "phoneLabel": "Tu número de WhatsApp con código de país",
+    "phoneLabelSms": "Tu número de móvil de la India, con +91",
+    "phoneLabelAny": "Tu número de móvil con código de país",
     "sendCode": "Enviar código por WhatsApp",
+    "sendCodeSms": "Enviar código por SMS",
+    "sendCodeAny": "Enviar código",
     "codeLabel": "Escribe el código de 6 dígitos que enviamos por WhatsApp",
+    "codeLabelSms": "Escribe el código de 6 dígitos que enviamos por SMS",
     "verifyAndCheckout": "Verificar y pagar",
     "changeNumber": "Usar otro número",
     "or": "o",
@@ -29896,11 +30317,16 @@
       "invalid_cart": "No se pudo leer tu carrito. Añade los artículos de nuevo.",
       "variant_unavailable": "Un artículo de tu carrito ya no está a la venta. Actualiza la página.",
       "otp_unavailable": "Los pedidos con código de WhatsApp no están disponibles. Prueba Pedir por WhatsApp.",
+      "otp_unavailable_sms": "Ahora no podemos enviar códigos por SMS. Inténtalo de nuevo más tarde.",
+      "otp_unavailable_any": "Ahora no podemos enviar códigos. Inténtalo de nuevo más tarde.",
       "otp_invalid": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",
       "otp_expired": "Ese código ha caducado. Pide uno nuevo.",
       "otp_locked": "Demasiados intentos fallidos. Pide un código nuevo.",
+      "otp_day_limit": "Se alcanzó el límite de códigos para este número. Inténtalo de nuevo en 24 horas.",
       "too_many": "Demasiados intentos. Espera unos minutos.",
       "send_failed": "WhatsApp no pudo entregar el código a este número. Revisa el número.",
+      "send_failed_sms": "No se pudo enviar el SMS a este número. Revisa el número.",
+      "send_failed_any": "No se pudo enviar el código a este número. Revisa el número.",
       "send_uncertain": "No pudimos confirmar el envío del código. Si no llega en un minuto, pídelo otra vez.",
       "checkout_disabled": "Esta tienda no acepta pedidos en línea ahora.",
       "store_not_configured": "Esta tienda no acepta pedidos en línea ahora.",
@@ -29908,6 +30334,7 @@
       "whatsapp_order_unavailable": "Los pedidos por WhatsApp no están disponibles.",
       "not_found": "Esta tienda no está disponible.",
       "invalid_phone": "Escribe tu número con + y el código de país, por ejemplo +34 612 345 678.",
+      "invalid_phone_sms": "Aquí solo funcionan los números de móvil de la India. Escribe el tuyo con +91, por ejemplo +91 98765 43210.",
       "network": "Sin conexión. Inténtalo de nuevo.",
       "generic": "Algo salió mal. Inténtalo de nuevo.",
       "in_stock": "Este artículo ya está disponible. Actualiza la página.",
@@ -30121,6 +30548,8 @@
       "title": "Mi cuenta",
       "signIn": "Iniciar sesión",
       "signInIntro": "Escribe tu número de WhatsApp. Te enviaremos un código para iniciar sesión.",
+      "signInIntroSms": "Escribe tu número de móvil. Te enviaremos un código por SMS para iniciar sesión.",
+      "signInIntroAny": "Escribe tu número de móvil. Te enviaremos un código por SMS o por WhatsApp para iniciar sesión.",
       "signInUnavailable": "El inicio de sesión no está disponible en esta tienda por ahora.",
       "signedInAs": "Sesión iniciada como {phone}",
       "signOut": "Cerrar sesión",
@@ -30435,6 +30864,7 @@
       "scheduled_reply": "Respuesta programada",
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
+      "sms": "SMS",
       "other": "Mensaje"
     },
     "reasons": {
@@ -30466,6 +30896,7 @@
       "whatsapp-numbers": "Números de teléfono",
       "instagram": "Instagram",
       "webchat": "Chat del sitio web",
+      "sms": "SMS",
       "members": "Equipo",
       "invite": "Invitar a un compañero",
       "inbox": "Horario de atención",
@@ -30512,7 +30943,8 @@
       "shop-store": "Tienda",
       "shop-selling": "Ventas",
       "shop-customers": "Clientes",
-      "shop-other": "Otros"
+      "shop-other": "Otros",
+      "roles": "Roles"
     }
   },
   "Workspaces": {
@@ -31570,6 +32002,10 @@
       "campaign_media_link": {
         "title": "Omitido: no se pudo usar su imagen o archivo",
         "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
+      },
+      "sms_refused": {
+        "title": "El operador o Exotel rechazó este SMS",
+        "advice": "Tal como está, no puede llegar a esta persona, así que Reintentar fallidos la deja fuera. El motivo en la campaña explica por qué, por ejemplo no molestar o un número erróneo."
       }
     },
     "retry": {
@@ -32113,6 +32549,7 @@
       "bot_paused": "Las respuestas automáticas están en pausa en este chat.",
       "flow_unavailable": "El flujo está desactivado o se eliminó.",
       "flow_busy": "Ya hay otro flujo en curso en este chat.",
+      "flow_entry_limit": "Esta persona ya entró en el flujo y su límite de entrada aún no permite otra vez.",
       "provider_rejected": "WhatsApp rechazó el mensaje.",
       "outcome_unknown": "No está claro si el mensaje se envió. Compruébalo en Requiere revisión.",
       "hook_disabled": "El enlace estaba desactivado.",
@@ -32474,6 +32911,27 @@
         "login_phone_missing": "Pide primero al propietario del espacio de trabajo que añada tu número de teléfono.",
         "login_phone_changed": "Tu número de teléfono cambió mientras tanto. Empieza de nuevo.",
         "whatsapp_unavailable": "Los códigos por WhatsApp no están disponibles ahora. Usa otro método."
+      }
+    },
+    "sms": {
+      "status": "Activada (códigos por SMS)",
+      "setUp": "Código por SMS",
+      "weakest": "El SMS es la opción más débil: quien se apodere de tu tarjeta SIM recibe tus códigos. Recomendamos una app de autenticación.",
+      "notIndian": "Tu número terminado en {digits} no es un móvil de la India. Los códigos por SMS no le llegan.",
+      "refused": "Tu espacio de trabajo ya no acepta códigos por SMS. Cambia a una app de autenticación para continuar.",
+      "code": "Código de seis dígitos del SMS",
+      "codeOrRecovery": "Código SMS o de recuperación",
+      "send": "Enviarme un código por SMS",
+      "sent": "Enviamos un código de 6 dígitos a tu teléfono por SMS. Funciona durante 10 minutos.",
+      "back": "Volver",
+      "other": "Usar otro método",
+      "notSent": "El código no se entregó. Inténtalo de nuevo en un minuto o usa otro método.",
+      "limited": "No se envió ningún código: se alcanzó el límite de códigos. Inténtalo más tarde o usa un código de recuperación.",
+      "limitedSetup": "No se envió ningún código: se alcanzó el límite de códigos. Inténtalo más tarde o usa otro método.",
+      "errors": {
+        "sms_unavailable": "Los códigos por SMS no están disponibles ahora. Usa otro método.",
+        "mfa_sms_not_allowed": "Tu espacio de trabajo no acepta códigos por SMS. Usa otro método.",
+        "login_phone_not_indian": "Los códigos por SMS solo funcionan con números de móvil de la India. Usa una app de autenticación u otro método."
       }
     }
   },
@@ -33541,6 +33999,7 @@
   },
   "NoAccess": {
     "message": "No tienes acceso a esta página. Consulta al propietario del espacio de trabajo.",
+    "part": "Tu rol no tiene acceso a esta parte. Pregunta al propietario del espacio de trabajo.",
     "profile": "Abrir tu perfil"
   },
   "DatePicker": {
@@ -33552,6 +34011,299 @@
     "time": "Hora",
     "done": "Listo",
     "anyDate": "Cualquier fecha"
+  },
+  "Sms": {
+    "title": "SMS",
+    "description": "Envía SMS desde tu propia cuenta de Exotel con tus datos DLT aprobados. SMS solo envía: un nombre de remitente DLT no puede recibir respuestas.",
+    "loadFailed": "No se pudo cargar la configuración de SMS.",
+    "switchedOff": "SMS está desactivado por el momento.",
+    "connection": {
+      "more": "Más sobre Exotel",
+      "title": "Cuenta de Exotel",
+      "connected": "Conectado",
+      "attention": "Requiere atención",
+      "footer": "Exotel cobra cada SMS a tu cuenta.",
+      "none": "No conectado. Conecta tu cuenta de Exotel para enviar SMS.",
+      "keyRefused": "Exotel rechazó la clave guardada, así que no se envía ningún SMS. Introduce una nueva clave API y un nuevo token.",
+      "account": "Cuenta {account}",
+      "regions": {
+        "in": "India (Bombay)",
+        "sg": "Singapur"
+      },
+      "lastSent": "último SMS {when}",
+      "neverSent": "aún no se ha enviado ningún SMS",
+      "lastRefusal": "El último SMS fue rechazado: {reason}",
+      "where": "En Exotel, abre API Settings y copia el Account SID, la clave API y el token API. La clave se prueba primero, se guarda cifrada y no se vuelve a mostrar.",
+      "sid": "Account SID",
+      "region": "Región",
+      "regionHint": "Aparece en API Settings de Exotel.",
+      "apiKey": "Clave API",
+      "apiToken": "Token API",
+      "entity": "ID de entidad DLT",
+      "entityHint": "El número de tu negocio en el portal DLT.",
+      "entityError": "El ID de entidad tiene de 10 a 25 dígitos.",
+      "limit": "SMS al día, como máximo",
+      "limitHint": "Se cuentan desde la medianoche, hora de India.",
+      "limitError": "Introduce un número entero del 1 al {max, number}.",
+      "connect": "Conectar",
+      "saveKey": "Guardar la nueva clave",
+      "replaceKey": "Cambiar la clave",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "connectedToast": "Exotel conectado",
+      "savedToast": "Guardado",
+      "disconnect": "Desconectar",
+      "disconnectTitle": "¿Desconectar Exotel?",
+      "disconnectText": "Se elimina la clave y no se envían más SMS. Los remitentes, las plantillas y la lista de SMS recientes se conservan.",
+      "disconnectedToast": "Exotel desconectado"
+    },
+    "senders": {
+      "title": "Remitentes",
+      "footer": "Los nombres de remitente (cabeceras) aprobados en el portal DLT.",
+      "add": "Añadir remitente",
+      "none": "Aún no hay remitente.",
+      "header": "Nombre del remitente",
+      "headerHint": "Sin la terminación que añade el operador: escribe BODHNX, no BODHNX-S.",
+      "headerError": "Usa de 3 a 11 letras o dígitos, sin la terminación.",
+      "use": "Se usa para",
+      "useHint": "Como está aprobado en el portal DLT.",
+      "uses": {
+        "service": "Mensajes de servicio",
+        "promotional": "Promociones"
+      },
+      "save": "Añadir",
+      "cancel": "Cancelar",
+      "archive": "Archivar",
+      "restore": "Recuperar",
+      "archived": "Archivado",
+      "moreFor": "Más sobre {sender}",
+      "addedToast": "Remitente añadido",
+      "archivedToast": "Remitente archivado",
+      "restoredToast": "El remitente ha vuelto"
+    },
+    "templates": {
+      "title": "Plantillas",
+      "footer": "Los textos aprobados en el portal DLT.",
+      "readOnly": "Solo un administrador puede cambiar estas plantillas.",
+      "add": "Añadir plantilla",
+      "none": "Aún no hay plantillas. Añade el primer texto aprobado en el portal DLT.",
+      "noneAgent": "Aún no hay plantillas. Un administrador puede añadir una.",
+      "senderFirst": "Añade primero un remitente. Cada plantilla necesita uno.",
+      "tested": "Probada",
+      "notTested": "Sin probar",
+      "archived": "Archivado",
+      "code": "Código",
+      "categories": {
+        "promotional": "Promocional",
+        "service_implicit": "Servicio",
+        "transactional": "Transaccional"
+      },
+      "dltId": "ID DLT {id}",
+      "parts": "{count, plural, one {# parte de SMS} other {# partes de SMS}}",
+      "unused": "Sin usar desde hace {days} días. Los operadores desactivan una plantilla tras 90 días sin uso.",
+      "test": "Enviar una prueba",
+      "testFor": "Enviar una prueba: {name}",
+      "moreFor": "Más sobre {name}",
+      "edit": "Editar",
+      "archive": "Archivar",
+      "archiveTitle": "¿Archivar \"{name}\"?",
+      "archiveText": "A partir de ahora no se envía nada con ella. Para volver a usarla tienes que añadirla de nuevo.",
+      "archivedToast": "Plantilla archivada"
+    },
+    "tags": {
+      "url": "Enlace",
+      "numeric": "Número",
+      "cbn": "Número de teléfono",
+      "email": "Dirección de correo",
+      "alphanumeric": "Texto",
+      "urlott": "Enlace de app"
+    },
+    "form": {
+      "newTitle": "Añadir plantilla",
+      "editTitle": "Editar plantilla",
+      "intro": "Copia los datos del portal DLT.",
+      "name": "Nombre",
+      "nameHint": "Solo para tu equipo.",
+      "body": "Texto aprobado",
+      "mustEqual": "El texto debe ser igual al texto aprobado en el portal DLT.",
+      "marksHint": "Deja las marcas de variable tal como están, por ejemplo {mark}.",
+      "sizePlain": "{length, plural, one {# carácter} other {# caracteres}}, {parts, plural, one {# parte de SMS} other {# partes de SMS}}. Un SMS admite 160 caracteres, o 153 por parte. Los valores reales cambian la longitud.",
+      "sizeUnicode": "{length, plural, one {# carácter} other {# caracteres}}, {parts, plural, one {# parte de SMS} other {# partes de SMS}}. Con idiomas indios o emojis, un SMS admite 70 caracteres, o 67 por parte. Los valores reales cambian la longitud.",
+      "testAgain": "El texto ha cambiado: envía otra prueba después de guardar.",
+      "variables": "Variables",
+      "variablesHint": "En el orden del texto. En el nombre se permiten letras, dígitos, espacios, - y _.",
+      "variableName": "Nombre de la variable {number}",
+      "variableTag": "Etiqueta DLT de la variable {number}",
+      "chooseTag": "Elige una etiqueta",
+      "host": "Dirección de enlace permitida",
+      "hostHint": "Los enlaces de este SMS solo pueden llevar a este sitio web. Escríbelo sin https://.",
+      "dltId": "ID de plantilla DLT",
+      "dltIdHint": "El número de la plantilla en el portal DLT.",
+      "category": "Categoría",
+      "categoryHint": "Una oferta dentro de un mensaje de servicio lo convierte en promocional. Los códigos de acceso son mensajes de servicio.",
+      "sender": "Remitente",
+      "chooseSender": "Elige un remitente",
+      "noServiceSender": "Aún no hay remitente para mensajes de servicio. Añade uno primero.",
+      "noPromotionalSender": "Aún no hay remitente para promociones. Añade uno primero.",
+      "isCode": "Este texto lleva un código de acceso o de pedido",
+      "isCodeHint": "En ese caso no se conserva el texto enviado.",
+      "save": "Guardar",
+      "saved": "Plantilla guardada",
+      "problems": {
+        "required": "Rellena este campo.",
+        "broken_mark": "Una marca de variable del texto está incompleta o tiene una etiqueta desconocida. Vuelve a copiar el texto del portal DLT.",
+        "too_many": "Como máximo se permiten {max, number} variables.",
+        "too_long": "Como máximo se permiten {max, number} caracteres.",
+        "variable_name": "Usa solo letras, dígitos, espacios, - y _.",
+        "variable_twice": "Otra variable tiene este nombre.",
+        "dlt_id": "El ID de plantilla tiene de 10 a 25 dígitos.",
+        "host": "Introduce solo el sitio web, por ejemplo example.com."
+      }
+    },
+    "test": {
+      "title": "Enviar un SMS de prueba",
+      "intro": "Plantilla \"{name}\", remitente {sender}.",
+      "to": "Número de móvil",
+      "toHint": "Un número de móvil indio. No se guarda en la lista.",
+      "hints": {
+        "url": "Un enlace completo a {host}, con https://.",
+        "urlott": "Un enlace completo a {host}, con https://.",
+        "numeric": "Solo dígitos, como máximo {max, number}.",
+        "cbn": "Un número de teléfono: de 3 a 15 dígitos.",
+        "email": "Una dirección de correo.",
+        "alphanumeric": "Como máximo {max, number} caracteres, sin enlaces ni números de teléfono."
+      },
+      "preview": "{parts, plural, one {Se envía como # parte de SMS:} other {Se envía como # partes de SMS:}}",
+      "previewWaiting": "El texto, una vez rellenadas todas las variables:",
+      "cost": "Es un SMS real. Exotel lo cobra a tu cuenta.",
+      "send": "Enviar SMS de prueba",
+      "again": "Enviar otra prueba",
+      "close": "Cerrar",
+      "states": {
+        "queued": "Esperando el envío",
+        "accepted": "Enviado, aún no entregado",
+        "delivered": "Entregados",
+        "failed": "No entregado",
+        "skipped": "No se envió",
+        "unclear": "Poco claro: puede que se haya enviado"
+      },
+      "stateTexts": {
+        "queued": "Tarda unos segundos.",
+        "accepted": "Esperando el informe de entrega del operador.",
+        "failed": "No se indicó ningún motivo.",
+        "skipped": "No se indicó ningún motivo."
+      },
+      "unclearText": "Exotel no dio una respuesta clara. Puede que el SMS ya esté en el teléfono.",
+      "doNotResend": "No vuelvas a enviarlo hasta que lo hayas comprobado.",
+      "openReview": "Abrir Requiere revisión",
+      "timeoutTitle": "Aún no hay resultado final",
+      "timeoutAccepted": "El SMS se envió, pero no ha llegado el informe de entrega. Mira el teléfono y, más tarde, los SMS recientes en esta página.",
+      "timeoutQueued": "El SMS sigue esperando el envío. No lo envíes otra vez: mira los SMS recientes en esta página en unos minutos.",
+      "lostTitle": "Sin respuesta de Bodhinox",
+      "lostText": "Puede que la prueba esté en cola. Mira los SMS recientes en esta página y el teléfono."
+    },
+    "recent": {
+      "title": "SMS recientes",
+      "footer": "Los 50 más nuevos.",
+      "refresh": "Actualizar",
+      "none": "Aún no hay SMS.",
+      "unnamed": "Contacto sin nombre",
+      "openReview": "Compruébalo en Requiere revisión",
+      "unknownReason": "No se indicó ningún motivo.",
+      "providerCode": "(código de Exotel {code})",
+      "parts": "{count, plural, one {# parte} other {# partes}}",
+      "sources": {
+        "test": "Prueba",
+        "campaign": "Campaña",
+        "flow": "Flujo",
+        "store_rule": "Mensaje de la tienda",
+        "fallback": "En lugar de WhatsApp",
+        "shop_code": "Código de acceso a la tienda"
+      },
+      "statuses": {
+        "queued": "En espera",
+        "accepted": "Enviado",
+        "delivered": "Entregados",
+        "failed": "Fallido",
+        "unclear": "Poco claro",
+        "skipped": "No se envió"
+      }
+    },
+    "errors": {
+      "generic": "Algo salió mal. Inténtalo de nuevo.",
+      "withVariable": "{variable}: {text}",
+      "plan_limit": "Tu plan o el estado de tu espacio de trabajo no lo permite.",
+      "forbidden": "No tienes permiso para hacerlo. Solo un administrador puede.",
+      "too_many": "Demasiados intentos. Espera un minuto.",
+      "invalid_request": "Algo del formulario no es válido. Revisa todos los campos.",
+      "invalid_key": "Exotel no acepta este Account SID, clave o token. Revísalos y revisa la región.",
+      "account_refused": "Exotel rechazó esta cuenta. Comprueba en Exotel que está activa y puede usar la API.",
+      "unreachable": "Exotel no respondió. Inténtalo de nuevo en un momento.",
+      "unexpected_answer": "Exotel dio una respuesta inesperada. Inténtalo más tarde.",
+      "not_connected": "Exotel no está conectado.",
+      "key_invalid": "Exotel rechazó la clave guardada. Introduce primero una nueva.",
+      "not_found": "Esto ya no está aquí. Vuelve a cargar la página.",
+      "sender_exists": "Este nombre de remitente ya está en la lista, quizá archivado.",
+      "sender_in_use": "Una plantilla usa este remitente. Archiva la plantilla o dale otro remitente primero.",
+      "sender_unknown": "Este remitente está archivado o ya no existe. Elige otro.",
+      "sender_wrong_use": "Este remitente no corresponde a la categoría. Las plantillas promocionales necesitan un remitente promocional; las demás, uno de servicio.",
+      "template_exists": "Ya hay en la lista una plantilla con este ID DLT.",
+      "invalid_body": "El texto está vacío, es demasiado largo o tiene una marca de variable rota.",
+      "variables_mismatch": "Las variables no coinciden con las marcas del texto.",
+      "url_host_required": "Introduce la dirección de enlace permitida.",
+      "invalid_phone": "Introduce un número de móvil indio: 10 dígitos que empiecen por 6, 7, 8 o 9.",
+      "template_archived": "Esta plantilla está archivada."
+    },
+    "reasons": {
+      "missing_value": "Falta un valor.",
+      "invalid_number_value": "Aquí solo se permiten dígitos.",
+      "invalid_phone_value": "No es un número de teléfono de 3 a 15 dígitos.",
+      "invalid_email_value": "No es una dirección de correo.",
+      "link_not_allowed": "El enlace no lleva a la dirección de enlace permitida.",
+      "contact_details_in_value": "Aquí no se permiten enlaces ni números de teléfono.",
+      "value_too_long": "El valor es demasiado largo.",
+      "text_too_long": "El texto con sus valores es demasiado largo.",
+      "invalid_value": "Un valor tiene caracteres que no se pueden enviar.",
+      "key_invalid": "Exotel rechazó la clave.",
+      "rate_limited": "Demasiados SMS en el mismo momento.",
+      "no_balance": "La cuenta de Exotel no tiene saldo.",
+      "account_not_ready": "La cuenta de Exotel no está lista para enviar SMS.",
+      "rejected": "Exotel rechazó el SMS.",
+      "blocked": "Nuestra comprobación de seguridad detuvo la llamada a Exotel.",
+      "do_not_disturb": "La persona no acepta SMS promocionales (no molestar).",
+      "opted_out": "La persona se dio de baja de estos SMS.",
+      "invalid_number": "El número no existe o no es válido.",
+      "phone_unreachable": "El teléfono estaba apagado o sin cobertura.",
+      "spam_blocked": "El operador lo bloqueó como spam.",
+      "sender_not_registered": "El nombre del remitente no está registrado en el portal DLT.",
+      "entity_not_registered": "El ID de entidad DLT no está registrado o no está vinculado a Exotel.",
+      "template_mismatch": "El texto o el ID de plantilla no coincide con el portal DLT.",
+      "dlt_blocked": "La comprobación DLT del operador lo rechazó.",
+      "provider_failed": "El operador no pudo entregarlo.",
+      "sms_off": "SMS estaba desactivado.",
+      "workspace_paused": "El espacio de trabajo está en pausa.",
+      "not_in_plan": "El plan no incluye SMS.",
+      "not_connected": "Exotel no estaba conectado.",
+      "template_archived": "La plantilla fue archivada.",
+      "no_phone": "No hay ningún número de móvil indio para este contacto.",
+      "daily_limit": "Se alcanzó el límite diario.",
+      "staging_refused": "Este sistema de pruebas no puede enviar a este número.",
+      "outcome_unknown": "No hubo una respuesta clara de Exotel. Puede que el SMS haya llegado: no vuelvas a enviarlo hasta que lo hayas comprobado.",
+      "number_removed": "El número de prueba se eliminó junto con los datos de un contacto.",
+      "waited_too_long": "Esperó demasiado, así que no se envió.",
+      "notice_stopped": "El aviso de la tienda se detuvo antes de poder enviar el SMS, por ejemplo porque se hizo el pedido o se cambió la regla.",
+      "internal_error": "Algo falló de nuestro lado antes de enviarlo.",
+      "contact_blocked": "El contacto está bloqueado.",
+      "no_consent": "La persona no ha aceptado recibir SMS promocionales."
+    }
+  },
+  "SmsStop": {
+    "title": "Detener SMS promocionales",
+    "help": "Pulsa el botón y la empresa que te envió este enlace dejará de enviarte SMS promocionales. Aún pueden llegar SMS sobre tus pedidos.",
+    "button": "Detener SMS",
+    "done": "Listo. La empresa que te envió este enlace ya no te enviará SMS promocionales.",
+    "error": "Algo salió mal. Inténtalo de nuevo.",
+    "tooMany": "Demasiadas personas están haciendo esto ahora mismo. Inténtalo de nuevo en un minuto."
   },
   "ChatTools": {
     "messageOptions": "Opciones del mensaje",
@@ -33639,6 +34391,112 @@
       "unreadForMe": "Marcar como no leída para mí",
       "unreadMark": "Marcada como no leída para ti",
       "starredEmpty": "Aún no hay mensajes destacados"
+    }
+  },
+  "VoicePlayer": {
+    "player": "Reproductor de notas de voz",
+    "note": "Nota de voz",
+    "play": "Reproducir nota de voz",
+    "pause": "Pausar nota de voz",
+    "retry": "Reintentar",
+    "position": "Posición en la nota de voz",
+    "positionOf": "{time} de {length}",
+    "speed": "Velocidad: {speed}",
+    "close": "Cerrar reproductor",
+    "failed": "No se pudo reproducir esta nota de voz. Inténtalo de nuevo.",
+    "offline": "No tienes conexión. Conéctate a internet e inténtalo de nuevo."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Solo yo",
+      "onlyMeHint": "Nadie más la ve.",
+      "team": "Todo el equipo",
+      "teamHint": "Todas las personas del espacio de trabajo pueden usarla.",
+      "who": "Quién puede verla",
+      "folder": "Carpeta (opcional)",
+      "folderPlaceholder": "p. ej., Ventas",
+      "default": "Predeterminada del equipo",
+      "defaultHint": "La bandeja se abre con esta vista para quien no haya elegido otra cosa.",
+      "options": "Opciones de la vista {name}",
+      "newTitle": "Guardar vista",
+      "newDescription": "Guarda los filtros que tienes ahora.",
+      "editTitle": "Opciones de la vista",
+      "editDescription": "Cámbiale el nombre, ponla en una carpeta o elige quién la ve.",
+      "readOnly": "Alguien de tu equipo compartió esta vista. Puedes guardar tu propia copia.",
+      "manageDescription": "Tus vistas y las que comparte tu equipo.",
+      "copy": "Guardar una copia",
+      "copyName": "{name} (copia)",
+      "deleteShared": "«{name}» se quitará para todo el equipo.",
+      "errors": {
+        "phone_search": "Esta vista contiene un número de teléfono, así que no se puede compartir.",
+        "folder_invalid": "El nombre de una carpeta puede tener hasta 40 caracteres.",
+        "invalid_request": "No se pudo guardar la vista. Revisa los campos e inténtalo de nuevo.",
+        "default_not_shared": "Primero comparte la vista con todo el equipo.",
+        "share_forbidden": "Tu rol no puede compartir vistas.",
+        "view_forbidden": "Solo quien creó esta vista puede hacer eso.",
+        "default_forbidden": "Solo los administradores pueden cambiar la vista predeterminada del equipo.",
+        "shared_limit": "Tu equipo ya tiene 50 vistas compartidas. Elimina una primero."
+      }
+    },
+    "arrange": {
+      "title": "Organizar bandeja",
+      "description": "Solo tú ves estos cambios, en todos tus dispositivos.",
+      "opensOn": "La bandeja se abre con",
+      "opensOnHint": "Un enlace a un chat o a un filtro siempre abre eso en su lugar.",
+      "sections": "Secciones del menú",
+      "sectionsHint": "Una sección oculta solo sale del menú. Sus filtros siguen funcionando.",
+      "cardsTitle": "Tarjetas junto al chat",
+      "moveUp": "Subir {card}",
+      "moveDown": "Bajar {card}",
+      "moved": "{card}: puesto {place} de {total}",
+      "reset": "Restablecer",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "counts": {
+      "open": "{open} abiertos",
+      "openOfLimit": "{open} de {limit} abiertos"
+    },
+    "search": {
+      "hint": "Busca mensajes, personas, notas y tickets, o un número de teléfono.",
+      "searching": "Buscando personas, notas y tickets…",
+      "people": "Personas",
+      "tickets": "Tickets",
+      "messages": "Mensajes",
+      "failed": {
+        "error": "No se pudieron buscar personas, notas y tickets.",
+        "rate_limited": "Demasiadas búsquedas. Personas, notas y tickets: inténtalo de nuevo en un minuto.",
+        "timeout": "La búsqueda de personas, notas y tickets tardó demasiado.",
+        "offline": "No tienes conexión. No se buscaron personas, notas ni tickets."
+      }
+    },
+    "shortcuts": {
+      "title": "Atajos de teclado",
+      "description": "Una tecla para cada acción habitual en el chat abierto. No funcionan mientras escribes.",
+      "use": "Usar atajos de teclado",
+      "keys": {
+        "resolve": "Resolver / Reabrir",
+        "assign": "Abrir el menú de asignación",
+        "assignMe": "Asignarme",
+        "reply": "Escribir una respuesta",
+        "preview": "Vista previa de un chat de la lista",
+        "help": "Mostrar esta ventana"
+      }
+    },
+    "tabs": {
+      "label": "Chats abiertos",
+      "open": "Abrir en pestaña",
+      "close": "Cerrar la pestaña {name}",
+      "limit": "Puedes tener {count} chats en pestañas. Cierra uno primero.",
+      "unread": "Mensajes sin leer"
+    },
+    "preview": {
+      "action": "Vista previa",
+      "description": "Los últimos mensajes. El chat no se marca como leído.",
+      "messages": "Últimos mensajes",
+      "placeholder": "Escribir una respuesta",
+      "sending": "Enviando…",
+      "openChat": "Abrir chat",
+      "tooLong": "Este mensaje es demasiado largo."
     }
   }
 }

@@ -115,8 +115,10 @@ export function channelStatusBanners(
 //
 // With workspace_inbox_settings.agent_visibility = 'assigned_or_team' an agent
 // (or viewer) sees and acts on only the conversations assigned to them, to a
-// member of one of their teams, or to nobody. Owners and admins see every
-// conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
+// member of one of their teams, or to nobody. With 'assigned' (v3.2-b) the
+// team part counts only for the teams they lead (team_members.is_lead, for a
+// member whose stored role is agent: a lead who becomes a viewer leads nobody).
+// Owners and admins see every conversation, and the default 'all' changes nothing. Tenancy stays in RLS;
 // this per-member rule is applied in application queries, always through
 // conversationVisibleSql below, by the CRM resource reads (list, thread, the
 // send route's lookup), message search, the event stream, labels and
@@ -151,6 +153,10 @@ export const SESSION_ROLE_SQL = `(CASE WHEN COALESCE(current_setting('app.accoun
 /** SQL boolean: the member of the current tenant transaction has a custom role (v3.2-a). Names no outer row. */
 export const CUSTOM_MEMBER_SQL = `EXISTS (SELECT 1 FROM account_memberships cmm
   WHERE cmm.account_id = app_account_id() AND cmm.user_id = app_user_id() AND cmm.custom_role_id IS NOT NULL)`;
+
+/** SQL boolean: agents of this workspace see only their own and unassigned chats, leads their team's too (v3.2-b). Names no outer row. */
+export const OWN_CHATS_SETTING_SQL = `EXISTS (SELECT 1 FROM workspace_inbox_settings ocs
+  WHERE ocs.account_id = app_account_id() AND ocs.agent_visibility = 'assigned')`;
 
 /**
  * v2.4-j SQL boolean: the message row aliased `alias` is not hidden from the member of the current tenant transaction.
@@ -210,17 +216,24 @@ export function channelAccessSql(alias: string): string {
   return memberChannelAllowsSql(alias, SESSION_USER_SQL, SESSION_ROLE_SQL);
 }
 
-/** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
-function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
+/**
+ * The agent_visibility rule alone (assigned, team or unassigned), for the member `userSql` with the role `roleSql`. Use
+ * conversationVisibleSql, which adds the per-channel access, unless the query checks the channel itself (emit.ts).
+ */
+export function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
   return `(${roleSql} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
     OR ${alias}.assigned_agent_id = ${userSql}
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis
-      WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
+      WHERE vis.account_id = app_account_id() AND vis.agent_visibility <> 'all')
     OR EXISTS (SELECT 1 FROM team_members mine
       JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
       WHERE mine.account_id = app_account_id() AND mine.user_id = ${userSql}
-        AND theirs.user_id = ${alias}.assigned_agent_id))`;
+        AND theirs.user_id = ${alias}.assigned_agent_id
+        AND (EXISTS (SELECT 1 FROM workspace_inbox_settings vit
+            WHERE vit.account_id = app_account_id() AND vit.agent_visibility = 'assigned_or_team')
+          OR (mine.is_lead AND EXISTS (SELECT 1 FROM account_memberships lead
+            WHERE lead.account_id = app_account_id() AND lead.user_id = ${userSql} AND lead.role = 'agent')))))`;
 }
 
 /**
@@ -234,12 +247,12 @@ export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_S
 
 /**
  * v3.2-a SQL boolean: the flow run row aliased `alias` may be read or changed by the member of the current tenant
- * transaction. A run quotes its chat, so a member with a custom role gets only the runs of the chats they may see, as
- * /api/crm does. Everyone else gets every run, as before.
+ * transaction. A run quotes its chat, so a member with a custom role, and everyone while agents see only their own chats
+ * (v3.2-b), gets only the runs of the chats they may see, as /api/crm does. Everyone else gets every run, as before.
  */
 export function flowRunVisibleSql(alias: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(NOT ${CUSTOM_MEMBER_SQL} OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
+  return `(NOT (${CUSTOM_MEMBER_SQL} OR ${OWN_CHATS_SETTING_SQL}) OR ${alias}.conversation_id IS NULL OR ${conversationIdVisibleSql(`${alias}.conversation_id`)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */

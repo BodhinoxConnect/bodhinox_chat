@@ -17,10 +17,12 @@ import { useStoreCurrency } from './use-store-currency';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, freezeSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
+import { campaignOpKey } from '@/lib/audience/outcomes';
 import type { RfmOverview } from '@/lib/commerce/rfm';
 import type { RfmGroup } from '@/lib/commerce/rfm-groups';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { Tag } from '@/types';
 import { ContactsPage } from './contacts-header';
@@ -49,9 +51,11 @@ export function SegmentsTab() {
   const router = useRouter();
   const db = createClient();
   const canEdit = useCan('send-messages');
+  const canCampaignFeature = useFeature('campaigns.send');
+  const canCampaign = useCan('send-messages', 'campaigns') && canCampaignFeature;
   const canEditSettings = useCan('edit-settings');
   const plan = usePlan();
-  const canExport = canEditSettings && planAllows(plan, 'contact_export');
+  const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
   const { data: channels } = useWorkspaceChannels();
   const whatsappOn = channels?.enabled.includes('whatsapp') ?? true;
   const { fields } = useCustomFields();
@@ -66,7 +70,7 @@ export function SegmentsTab() {
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
   const [tags, setTags] = useState<Tag[]>([]);
   const [lists, setLists] = useState<ListSummary[]>([]);
-  const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
+  const [campaigns, setCampaigns] = useState<{ id: string; name: string; channel?: string }[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState<SegmentSummary | null>(null);
   const [deleting, setDeleting] = useState<SegmentCard | null>(null);
@@ -91,7 +95,7 @@ export function SegmentsTab() {
       const [tagRes, listRes, sentRes] = await Promise.all([
         db.from('tags').select('*').order('name'),
         fetchLists().catch(() => [] as ListSummary[]),
-        db.from('broadcasts').select('id,name').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
+        db.from('broadcasts').select('id,name,channel').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
       ]);
       if (!live) return;
       setTags((tagRes.data ?? []) as Tag[]);
@@ -191,8 +195,10 @@ export function SegmentsTab() {
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${tagNames(c.tagIds)}`;
       case 'list':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.listIds.map((id) => lists.find((l) => l.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ')}`;
-      case 'campaign':
-        return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts(`campaignOps.${c.op}`)}`;
+      case 'campaign': {
+        const campaign = campaigns.find((x) => x.id === c.broadcastId);
+        return `${campaign?.name ?? ts('olderCampaign')} · ${ts(campaignOpKey(campaign?.channel, c.op))}`;
+      }
       case 'campaign_button':
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
       case 'form_answer':
@@ -294,7 +300,7 @@ export function SegmentsTab() {
                         <Users className="size-4" />
                         {t('segmentsTab.view')}
                       </DropdownMenuItem>
-                      {canEdit && whatsappOn && (
+                      {canCampaign && whatsappOn && (
                         <DropdownMenuItem disabled={card.total === null} onClick={() => startCampaign(card)}>
                           <Megaphone className="size-4" />
                           {t('segmentsTab.useInCampaign')}

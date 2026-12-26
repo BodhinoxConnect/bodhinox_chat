@@ -414,7 +414,7 @@ describe("dispatch by channel", () => {
   });
 
   it("startFlowById refuses a flow whose scope excludes the conversation's channel", async () => {
-    const input = { accountId: "acct-1", userId: "u-1", contactId: "ct-1", conversationId: "cv-1", flowId: "flow-1",
+    const input = { accountId: "acct-1", userId: "u-1", contactId: "ct-1", conversationId: "cv-1", flowId: "flow-1", entryLimit: true,
       message: { kind: "text" as const, text: "", meta_message_id: "explicit-1" } };
     h.state.conversation = { channel: "instagram", whatsapp_config_id: null };
     h.state.flows = [{ ...FLOW, channel_scope: "whatsapp" }];

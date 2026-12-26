@@ -1,4 +1,5 @@
 import inventory from '../../../prisma/schema-inventory.json';
+import { findToolsEnabled } from '@/lib/inbox/find-tools';
 import type { Filter, QuerySpec, Row, TenantContext } from './types';
 
 export class ContractError extends Error {
@@ -193,6 +194,10 @@ const immutable = new Set([
   'hidden_by',
   // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
   'referred_product_retailer_id',
+  // Written only by lib/whatsapp/ingest (A02, 226): when the customer first played a voice message.
+  'played_at',
+  // quick_replies (A02): written only by the quick reply routes, from library file ids they check. owner_user_id, above, is theirs too.
+  'files',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
@@ -292,6 +297,7 @@ export function columnFor(resource: Resource, name: string): Column {
 }
 const jsonTextFilters: Record<string, Record<string, readonly string[]>> = {
   flow_run_events: { payload: ['meta_message_id'] },
+  messages: { interactive_payload: ['contacts'] },
 };
 export function jsonTextFilter(
   resource: Resource,
@@ -616,8 +622,11 @@ export function validateWrite(
     )
       throw new ContractError(`Field ${field} is server-managed`);
     // A notification's destination and idempotency key are chosen by the server
-    // that raised it; a browser may only mark its own notifications read.
-    if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
+    // that raised it; a browser may only mark its own notifications read or, while
+    // INBOX_FIND_TOOLS_ENABLED is on (A03), archive them (the database wants them read).
+    if (browser && name === 'notifications' && (operation === 'update'
+      ? field !== 'read_at' && !(field === 'archived_at' && findToolsEnabled())
+      : ['link', 'dedupe_key', 'instagram_account_id', 'archived_at'].includes(field)))
       throw new ContractError(`Field ${field} is server-managed`);
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))

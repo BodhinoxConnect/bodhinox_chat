@@ -28,6 +28,7 @@ import {
 import Link from 'next/link';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
@@ -154,7 +155,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const tc = useTranslations('Campaigns');
   // The page is named after its own tab (Broadcasts), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
-  const canSend = useCan('send-messages', 'campaigns');
+  const canSendFeature = useFeature('campaigns.send');
+  const canSend = useCan('send-messages', 'campaigns') && canSendFeature;
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
     t.has(`categoryLabels.${category}`) ? t(`categoryLabels.${category}`) : category;
@@ -163,6 +165,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   // Template writes (create, draft, duplicate, delete, sync) are admin-only
   // on the server; hide them for roles that would only get a 403.
   const canEdit = useCan('edit-settings');
+  const canSubmit = useFeature('templates.submit');
 
   const [loading, setLoading] = useState(true);
   // A failed load shows what happened and Retry, never an empty list.
@@ -448,7 +451,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       look: STATUS_LOOK[statusKey] ?? STATUS_LOOK.DRAFT,
       health: templateHealth(template.quality_score),
       issue: template.rejection_reason || template.submission_error,
-      canResend: canEdit && !local && (templateTabOf(template.status) === 'rejected' || statusKey === 'PAUSED'),
+      canResend: canEdit && canSubmit && !local && (templateTabOf(template.status) === 'rejected' || statusKey === 'PAUSED'),
       about: [
         categoryLabel(template.category),
         template.template_kind && template.template_kind !== 'standard' && template.template_kind !== template.category.toLowerCase() ? kindLabel[template.template_kind] : null,
@@ -476,7 +479,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
-          {canEdit && (local || statusKey === 'APPROVED') && (
+          {canEdit && (local || (statusKey === 'APPROVED' && canSubmit)) && (
             <DropdownMenuItem onClick={() => openRow(template)} title={t('editTitle')}>
               <Pencil />
               {t('edit')}

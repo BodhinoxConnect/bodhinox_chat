@@ -1334,6 +1334,14 @@
         "default": null,
         "reference": null,
         "definition": "referred_product_retailer_id text"
+      },
+      {
+        "name": "played_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "played_at timestamptz"
       }
     ],
     "whatsapp_config": [
@@ -4348,6 +4356,14 @@
           "onDelete": "SET NULL"
         },
         "definition": "instagram_account_id uuid"
+      },
+      {
+        "name": "archived_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "archived_at timestamptz CONSTRAINT notifications_archived_read_check CHECK (archived_at IS NULL OR read_at IS NOT NULL)"
       }
     ],
     "webhook_endpoints": [
@@ -5016,6 +5032,26 @@
         "default": "NOW()",
         "reference": null,
         "definition": "updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()"
+      },
+      {
+        "name": "files",
+        "type": "jsonb",
+        "nullable": false,
+        "default": "'[]'::jsonb",
+        "reference": null,
+        "definition": "files jsonb NOT NULL DEFAULT '[]'::jsonb CONSTRAINT quick_replies_files_check CHECK (CASE WHEN jsonb_typeof(files) = 'array' THEN jsonb_array_length(files) <= 5 AND pg_column_size(files) <= 16384 ELSE false END)"
+      },
+      {
+        "name": "owner_user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "owner_user_id uuid"
       }
     ],
     "auth_users": [
@@ -7623,7 +7659,7 @@
         "nullable": false,
         "default": "'all'",
         "reference": null,
-        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team'))"
+        "definition": "agent_visibility text NOT NULL DEFAULT 'all' CHECK (agent_visibility IN ('all','assigned_or_team','assigned'))"
       }
     ],
     "routing_rules": [
@@ -7986,6 +8022,30 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "shared",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "shared boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "folder",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "folder text CONSTRAINT saved_filters_folder_check CHECK (folder IS NULL OR (folder = btrim(folder) AND char_length(folder) BETWEEN 1 AND 40))"
+      },
+      {
+        "name": "is_default",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_default boolean NOT NULL DEFAULT false CONSTRAINT saved_filters_default_shared_check CHECK (shared OR NOT is_default)"
       }
     ],
     "quick_reply_favourites": [
@@ -8734,6 +8794,14 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "is_lead",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "is_lead boolean NOT NULL DEFAULT false"
       }
     ],
     "role_permission_restrictions": [
@@ -20792,6 +20860,14 @@
         "default": null,
         "reference": null,
         "definition": "region_format text CONSTRAINT member_preferences_region_format_check CHECK (region_format IS NULL OR region_format ~ '^[a-z]{2,3}-[A-Z]{2}$')"
+      },
+      {
+        "name": "inbox_layout",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "inbox_layout jsonb CONSTRAINT member_preferences_inbox_layout_check CHECK (inbox_layout IS NULL OR (jsonb_typeof(inbox_layout) = 'object' AND pg_column_size(inbox_layout) <= 4096))"
       }
     ],
     "push_subscriptions": [
@@ -25828,6 +25904,60 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "template_member_state": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "user_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "account_memberships",
+          "column": "user_id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "user_id uuid NOT NULL"
+      },
+      {
+        "name": "template_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "message_templates",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "template_id uuid NOT NULL"
+      },
+      {
+        "name": "starred_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "starred_at timestamptz"
+      },
+      {
+        "name": "last_used_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_used_at timestamptz"
       }
     ]
   }

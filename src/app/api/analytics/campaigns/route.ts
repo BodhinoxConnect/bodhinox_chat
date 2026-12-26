@@ -13,6 +13,6 @@ export async function GET(request: Request) {
     const funnel = await campaignFunnel(tx, accountId, { range });
     const earlier = previousRange(range);
     const before = await campaignFunnel(tx, accountId, { range: earlier });
-    return { previousRange: rangeSummary(earlier), funnel, previous: { totals: before.totals, count: before.broadcasts.length } };
+    return { previousRange: rangeSummary(earlier), funnel, previous: { totals: before.totals, answers: before.answers, count: before.broadcasts.length } };
   }, 'advanced_reports');
 }

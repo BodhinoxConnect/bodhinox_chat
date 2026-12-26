@@ -1,7 +1,18 @@
 // v3.0-a: the inbox's calls to the resolve and archive routes. The thread and the row menu use them only while the list
 // reports features.resolve_actions / features.archive.
 import { authFetch } from '@/lib/auth/client';
+import { createClient } from '@/lib/data/client';
 import type { Conversation } from '@/types';
+
+/** Saves fields of one chat. False also when no row was changed: a chat the member may no longer see is no error for the database. */
+export async function saveConversation(id: string, values: Partial<Pick<Conversation, 'status'>> & { assigned_agent_id?: string | null }): Promise<boolean> {
+  try {
+    const { data, error } = await createClient().from('conversations').update(values).eq('id', id).select('id');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 /** What a resolve through the server changed on the chat, or null when it failed. */
 export async function resolveWithFollowUps(conversationId: string): Promise<{ handedBack: boolean; conversation: Partial<Conversation> } | null> {

@@ -4,6 +4,7 @@ import {
   requireRole,
   toErrorResponse,
 } from '@/lib/auth/account'
+import { requireCustomFeature } from '@/lib/auth/custom-roles'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { encrypt, decrypt } from '@/lib/whatsapp/encryption'
 import { validateAiCredentials } from '@/lib/ai/validate'
@@ -135,7 +136,9 @@ export async function GET() {
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId } = await requireRole('admin')
+    const ctx = await requireRole('admin')
+    await requireCustomFeature(ctx, 'ai.settings')
+    const { db, accountId, userId } = ctx
 
     const limit = await checkRateLimit(`ai-config:${userId}`, RATE_LIMITS.adminAction)
     if (!limit.success) return rateLimitResponse(limit)
@@ -374,7 +377,9 @@ export async function POST(request: Request) {
  */
 export async function DELETE() {
   try {
-    const { db, accountId } = await requireRole('admin')
+    const ctx = await requireRole('admin')
+    await requireCustomFeature(ctx, 'ai.settings')
+    const { db, accountId } = ctx
     const { error } = await db
       .from('ai_configs')
       .delete()

@@ -51,6 +51,7 @@ import { customRange, presetRange, type AdsRange } from '@/components/ads/ads-sh
 import { useHeaderActions } from '@/components/layout/header-slot';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import { cn } from '@/lib/utils';
@@ -186,6 +187,7 @@ function AdsPageContent() {
   }, [load]);
 
   const isAdmin = !!accountRole && hasMinRole(accountRole, 'admin');
+  const canExportLeads = useFeature('contacts.export');
   const isAgent = !!accountRole && hasMinRole(accountRole, 'agent');
   const connection = status?.enabled ? status.connection : null;
   const leadFollowup = !!status?.enabled && !!status.leadFollowup;
@@ -388,7 +390,7 @@ function AdsPageContent() {
               </div>
             )}
             {/* Leads per ad: "View leads" filters the list below to that ad. */}
-            {tab === 'leads' && leadsFrom === 'forms' && leadFollowup && <LeadsByAd canManage={isAdmin} onViewLeads={(adId) => setLeadsOf({ ad: { id: adId, name: null } })} />}
+            {tab === 'leads' && leadsFrom === 'forms' && leadFollowup && <LeadsByAd canManage={isAdmin && canExportLeads} onViewLeads={(adId) => setLeadsOf({ ad: { id: adId, name: null } })} />}
             {tab === 'leads' && (
               // A fresh list for each form or ad it is opened for.
               <LeadsTable key={`${leadsOf.formId ?? ''}:${leadsOf.ad?.id ?? ''}`} canManage={isAdmin} source={leadsFrom}
