@@ -158,9 +158,9 @@ const PRICE = { paise: 600, validFrom: null, reason: 'First price for calls' };
 const CREDIT = { action: 'credit', paise: 600, requestId: GRANT, reason: 'Free minutes for a pilot' };
 
 const LINE = '77777777-7777-4777-8777-777777777777';
-const STEP = { action: 'request', requestId: GRANT, status: 'rejected', reasonCode: 'not_possible', reason: 'Outside the pilot area' };
+const STEP = { action: 'request', requestId: GRANT, status: 'rejected', reasonCode: 'not_possible', reason: 'Not possible for this one' };
 const LINK = { action: 'link', accountId: ACCOUNT, subaccountId: 'SATEST0001', complianceId: null, reason: 'New sub-account was made' };
-const DECLARE = { action: 'declare', lineId: LINE, declaredOn: '2026-01-05', reference: 'REF-1', reason: 'Filed by the lawyer' };
+const DECLARE = { action: 'declare', lineId: LINE, declaredOn: '2026-01-05', reference: 'REF-1', reason: 'Entered from the form' };
 
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
