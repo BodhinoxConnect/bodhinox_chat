@@ -140,10 +140,10 @@ export async function moveCampaignNumber(scope: TenantContext, broadcastId: stri
     const open = new Set(await openSendIds(tx, accountId, broadcastId));
     const review = waiting.filter((row) => open.has(row.id)).map((row) => row.id);
     if (!campaign.number_mode) {
-      // From now on the people decide: everybody not finished keeps the campaign's number by name, also those tried again later.
+      // From now on the people decide: everybody has the campaign's number by name, also those already sent to.
       await tx.$executeRaw`UPDATE broadcasts SET number_mode='moved', updated_at=now() WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
       await tx.$executeRaw`UPDATE broadcast_recipients SET whatsapp_config_id=${campaign.number}::uuid
-        WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status IN ('pending','held','failed') AND whatsapp_config_id IS NULL`;
+        WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND whatsapp_config_id IS NULL`;
     }
     if (review.length) await tx.$executeRaw`
       UPDATE broadcast_recipients SET status='failed', error_code=NULL, error_message=${UNCERTAIN_SEND_MESSAGE}, outcome_uncertain_at=now()

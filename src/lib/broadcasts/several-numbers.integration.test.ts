@@ -23,6 +23,8 @@ import { campaignReach, createCampaign } from './create-campaign';
 import { loadCampaignDraft, saveCampaignDraft } from './drafts';
 import { moveCampaignNumber, readCampaignNumbers } from './number-choice';
 import { pauseBroadcast } from './pause';
+import { releaseAwaitingCampaigns } from './awaiting-template';
+import { priceRefusedBefore } from './price-refusals';
 import { waitsOnSql } from './several-numbers';
 
 const seed = String(Date.now()).slice(-5);
@@ -138,7 +140,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     await q("UPDATE broadcasts SET status='cancelled' WHERE account_id=$1 AND status IN ('sending','paused','scheduled')", [pair.a.accountId]);
     vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
       const parts = String(url).split('/');
-      if (parts.pop() !== 'messages') throw new Error('unexpected request');
+      if (!['messages', 'marketing_messages'].includes(parts.pop()!)) throw new Error('unexpected request');
       const from = { A, B, C }[parts.pop()![0]]!;
       const { to } = JSON.parse(String(init?.body));
       calls.push({ to, from });
@@ -414,7 +416,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       await work(id);
       expect(accepted.map((a) => a.from)).toEqual([A, B, B]);
       expect(await campaign(id)).toEqual({ status: 'sent', pause_reason: null, waiting_reason: null, number_mode: 'moved', number: A });
-      expect((await rows(id)).map((r) => r.number).sort()).toEqual([B, B, null].sort());
+      expect((await rows(id)).map((r) => r.number).sort()).toEqual([A, B, B].sort());
     });
 
     it('nobody moves people to a number they may not use, in another workspace, or of another account', async () => {
@@ -481,6 +483,67 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
     expect(calls).toEqual([]);
     expect((await resume(id)).body).toMatchObject({ code: 'whatsapp_number_disconnected' });
     expect((await rows(id)).map((r) => r.number).sort()).toEqual([A, A, B, B].sort());
+  });
+
+  it('the maximum price: what one number is refused is not made good by another that Meta accepts', async () => {
+    vi.stubEnv('CAMPAIGN_PRICE_REFUSALS_ENABLED', 'true');
+    vi.stubEnv('WHATSAPP_MARKETING_API_ENABLED', 'true');
+    await q("UPDATE whatsapp_config SET marketing_api_enabled=true, marketing_api_status='ONBOARDED' WHERE id=ANY($1)", [[A, B]]);
+    await q("UPDATE message_templates SET category='Marketing' WHERE id=$1", [template]);
+    try {
+      answer = (_to, from) => (from === A ? refuse(131061) : accept());
+      const { id } = await create(6);
+      // A, B, A, B, ...: the second refusal of A in a row pauses, although B was accepted in between.
+      await q(`UPDATE broadcast_recipients r SET created_at=now() - interval '1 hour' + o.n * interval '1 second' FROM (
+        SELECT id, 2 * row_number() OVER (PARTITION BY whatsapp_config_id ORDER BY id) + (whatsapp_config_id=$2)::int AS n FROM broadcast_recipients WHERE broadcast_id=$1) o WHERE o.id=r.id`, [id, B]);
+      await work(id);
+      expect(calls.map((c) => c.from)).toEqual([A, B, A]);
+      expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'max_price' });
+      // The same in the next pass, which reads it from the database.
+      const before = async (number: string) => worker((tx) => priceRefusedBefore(tx, pair.a.accountId, { broadcastId: id, recipientId: waiting.find((r) => r.number === number)!.id, late: false }));
+      const waiting = (await rows(id)).filter((r) => r.status === 'pending');
+      expect([await before(A), await before(B)]).toEqual([true, false]);
+    } finally {
+      await q('UPDATE whatsapp_config SET marketing_api_enabled=false, marketing_api_status=NULL WHERE account_id=$1', [pair.a.accountId]);
+      await q("UPDATE message_templates SET category='Utility' WHERE id=$1", [template]);
+    }
+  });
+
+  it('a campaign that waits for its template starts only when all its numbers are connected', async () => {
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    await q("UPDATE message_templates SET status='PENDING' WHERE id=$1", [template]);
+    try {
+      const { id } = await create(2, { whenApproved: true });
+      await q("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [template]);
+      const release = () => worker((tx) => releaseAwaitingCampaigns(tx, pair.a.accountId, template));
+      await q("UPDATE whatsapp_config SET status='disconnected' WHERE id=$1", [B]);
+      expect((await release()).holdReason).toBe('number');
+      await q("UPDATE whatsapp_config SET status='connected' WHERE id=$1", [B]);
+      await release();
+      await work(id);
+      expect(accepted.map((a) => a.from).sort()).toEqual([A, B].sort());
+    } finally { await q("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [template]); }
+  });
+
+  it('a campaign with products goes only from numbers that have them', async () => {
+    vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');
+    const { accountId } = pair.a;
+    const [{ id: catalog }] = await q('INSERT INTO whatsapp_catalogs(account_id,whatsapp_config_id,catalog_id) VALUES($1,$2,$3) RETURNING id', [accountId, A, `7${Date.now()}`]);
+    await q("INSERT INTO products(account_id,catalog_row_id,retailer_id,name,is_hidden,price_minor,currency) VALUES($1,$2,'TEE','Tee',false,100,'INR')", [accountId, catalog]);
+    await q("UPDATE message_templates SET template_kind='product' WHERE id=$1", [template]);
+    try {
+      const sendExtras = { products: { sections: [{ productRetailerIds: ['TEE'] }] } };
+      await expect(create(2, { sendExtras })).rejects.toThrow(/same catalogue/);
+      // Own numbers: a person of a number without them gets it from the main one.
+      const { id } = await create(2, { sendExtras, numbers: { mode: 'own' } }, { 0: [B] });
+      expect((await rows(id)).map((r) => r.number)).toEqual([A, A]);
+      await pauseBroadcast(owner(), id);
+      expect((await call(pair.a.users.owner, 'POST', id, { from: A, to: B })).body.code).toBe('products_unavailable');
+      expect((await rows(id)).map((r) => r.number)).toEqual([A, A]);
+    } finally {
+      await q('DELETE FROM whatsapp_catalogs WHERE id=$1', [catalog]);
+      await q("UPDATE message_templates SET template_kind='standard' WHERE id=$1", [template]);
+    }
   });
 
   it('a reply counts for the campaign only in the chat of the number the person got it from, in the page and in the reports', async () => {
