@@ -32,7 +32,7 @@ import { callBridgeEnabled } from './bridge-flag';
 import { listBridgeState, type BridgeInfo, type BridgeInvite } from './bridge-list';
 import { CallError } from './errors';
 import { ACCEPT_SETTLE_SECONDS, CLAIM_TTL_SECONDS, RING_ACK_TOUCH_SECONDS } from './limits';
-import { assigneeReadySql, redirectReadySql, ringsFor } from './ring-targets';
+import { assigneeReadySql, firstRingSql, redirectReadySql, ringsFor } from './ring-targets';
 
 export interface Member {
   accountId: string;
@@ -367,16 +367,17 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
         c.answered_by::text AS answered_by, (c.sdp_answer IS NOT NULL) AS dispatched,
         (c.answered_by IS NOT NULL AND c.updated_at > now() - make_interval(secs => ${CLAIM_TTL_SECONDS}::int)) AS fresh_claim,
         (c.started_at > now() - make_interval(secs => ${RING_TIMEOUT_SECONDS}::int)) AS recent,
-        cv.assigned_agent_id::text AS assignee_id, ${assigneeReadySql('cv', 'c')} AS assignee_ready,
+        ring.id::text AS assignee_id, ${assigneeReadySql('cv', 'c')} AS assignee_ready,
         c.ring_user_ids::text[] AS ring_user_ids, sent.ready AS redirect_ready,
         (SELECT p.full_name FROM profiles p
-          WHERE p.user_id = CASE WHEN sent.ready THEN c.ring_user_ids[1] ELSE cv.assigned_agent_id END LIMIT 1) AS ringing_for,
+          WHERE p.user_id = CASE WHEN sent.ready THEN c.ring_user_ids[1] ELSE ring.id END LIMIT 1) AS ringing_for,
         w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label
       FROM whatsapp_calls c
       JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
       LEFT JOIN conversations cv ON cv.account_id = c.account_id AND cv.id = c.conversation_id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
       CROSS JOIN LATERAL (SELECT ${redirectReadySql('c')} AS ready) sent
+      CROSS JOIN LATERAL (SELECT ${firstRingSql('cv', 'c')} AS id) ring
       WHERE c.account_id = ${member.accountId}::uuid AND ((c.direction = 'inbound' AND c.status IN ('ringing', 'accepted'))
           OR (c.direction = 'outbound' AND c.status IN ('dialing', 'accepted') AND c.answered_by = ${member.userId}::uuid))
         AND member_channel_allows(c.account_id, ${member.userId}::uuid, ${member.role}, 'whatsapp', c.whatsapp_config_id, NULL)

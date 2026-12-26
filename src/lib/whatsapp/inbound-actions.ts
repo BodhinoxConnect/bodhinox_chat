@@ -389,16 +389,17 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     }
     // A menu set to "answer with AI" keeps its run and hands this question over (consumed, outcome 'ai_fallback'). With the
     // AI switched off that call hands the chat to a person instead of leaving the visitor without an answer.
+    let aiDeferred=false;
     if(aiFallback||(!consumed&&webchatAiEnabled())) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
-      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+      if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
         ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-      }));
+      })))==="deferred";
       else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
     }
     await applyInboundLifecycle({accountId:input.accountId,
-      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -486,7 +487,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     }));
     if(await open()) {
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
+        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : aiDeferred ? {aiTurn:"deferred" as const} : {})});
       // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
       await alertTeam(input);
       await labelByRules(input,text);

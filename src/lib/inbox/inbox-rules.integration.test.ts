@@ -672,6 +672,25 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
     });
   });
 
+  it("A03 (233): the contact's owner gets neither an ignored nor a quiet chat, and does get the next real message", async () => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true');
+    await quietKinds('story_mention');
+    await q('UPDATE workspace_inbox_settings SET route_to_contact_owner=true WHERE account_id=$1', [a.accountId]);
+    const tag = await newTag();
+    await rule('ignore', { tags_any: [tag] });
+    const ignored = await tagged(await chat({ status: 'closed' }), tag), quiet = await chat({ channel: 'instagram', status: 'closed' });
+    for (const c of [ignored, quiet]) await q('UPDATE contacts SET owner_id=$2 WHERE id=$1', [c.contact, agent.userId]);
+    await handle(ignored, 'hello');
+    await handle(quiet, null, mention);
+    for (const c of [ignored, quiet]) expect(await row(c)).toMatchObject({ status: 'closed', assigned_agent_id: null });
+    await q('DELETE FROM contact_tags WHERE contact_id=$1', [ignored.contact]);
+    for (const c of [ignored, quiet]) {
+      await handle(c, 'do you have this in blue?');
+      expect(await row(c)).toMatchObject({ status: 'open', assigned_agent_id: agent.userId });
+    }
+    await q('UPDATE workspace_inbox_settings SET route_to_contact_owner=false WHERE account_id=$1', [a.accountId]);
+  });
+
   describe('tenancy', () => {
     it("another workspace's rules never run here and are never shown, and the export holds the own ones", async () => {
       const label = await newLabel(false, pair.b.accountId);

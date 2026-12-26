@@ -122,7 +122,7 @@ describe('Instagram inbound pipeline', () => {
     h.ai.mockResolvedValueOnce('deferred');
     await processInboundActions(message());
     expect(h.ai).toHaveBeenCalledWith(expect.objectContaining({ waitForBurst: true }));
-    expect(h.lifecycle).toHaveBeenCalledTimes(1);
+    expect(h.lifecycle.mock.calls).toEqual([[expect.objectContaining({ aiTurn: 'deferred' })]]);
     expect(h.calls).not.toContain('away_message');
     // A re-leased job reads the stored "deferred" outcome and still leaves the away message to the burst job.
     h.calls = [];

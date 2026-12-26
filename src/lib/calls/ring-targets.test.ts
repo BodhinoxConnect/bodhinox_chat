@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { RING_ACK_SECONDS } from './limits';
-import { assigneeReadySql, eligibleMemberSql, redirectReadySql, ringsFor } from './ring-targets';
+import { assigneeReadySql, eligibleMemberSql, firstRingSql, redirectReadySql, ringsFor } from './ring-targets';
 
 describe('ringsFor', () => {
   it('rings only the assignee when the assignee is ready', () => {
@@ -13,6 +13,16 @@ describe('ringsFor', () => {
     expect(ringsFor({ userId: 'b', assigneeId: 'a', assigneeReady: false })).toBe(true);
     expect(ringsFor({ userId: 'a', assigneeId: 'a', assigneeReady: false })).toBe(true);
     expect(ringsFor({ userId: 'b', assigneeId: null, assigneeReady: false })).toBe(true);
+  });
+});
+
+describe('who a call rings first (A03 233)', () => {
+  it('is the assignee and nothing else while the switch is off, else the assignee before the owner', () => {
+    expect(firstRingSql('cv', 'c').sql).toBe('cv.assigned_agent_id');
+    expect(assigneeReadySql('cv', 'c').sql).not.toMatch(/owner_id|route_to_contact_owner/);
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true');
+    expect(firstRingSql('cv', 'c').sql).toMatch(/^COALESCE\(cv\.assigned_agent_id, \(SELECT fr_ct\.owner_id/);
+    vi.unstubAllEnvs();
   });
 });
 
