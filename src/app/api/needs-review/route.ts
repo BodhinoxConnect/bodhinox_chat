@@ -2,8 +2,8 @@
 //   first, a page at a time, with the total from the same SQL (src/lib/needs-review/review.ts).
 //   200 { items, total, page, page_size }; 400 { code: 'invalid_request' } for an unknown kind or page.
 //   ?count=1 answers { total } only (the Settings badge). Rows carry ids, a kind, a reason code, the
-//   contact's name and times; never message text. Fields heard in AI calls are left out, also of the counts, for a member who
-//   may not use calls (with voice.review) or view contacts.
+//   contact's name and times; never message text. Fields heard in AI calls and unfinished steps of AI calls are left out,
+//   also of the counts, for a member who may not use calls (fields also need voice.review) or view contacts.
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
