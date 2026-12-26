@@ -381,6 +381,19 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       }
     });
 
+    it.each(['forward', 'message'])('ca3-b: a forward of 30 s and a second hidden caller 20 s later who hears the message, the report of the %s first: every report finds its own call', async (first) => {
+      const { id, number } = await line(a);
+      const at = (start: number) => ({ started_at: ago(start), ended_at: ago(start - 1), last_event_at: ago(start - 1) });
+      const hidden = (start: number, seconds: number) => report(number, { callerNumber: null, initiatedAt: ago(start), answeredAt: ago(start - 8), endedAt: ago(start - 8 - seconds), durationSeconds: seconds });
+      const forward = await call(a, id, { ...refused(), ...at(1795), fallback: 'forward' }), message = await call(a, id, { ...refused(), ...at(1775), fallback: 'message' });
+      const reports: [ProviderEndedCall, string][] = [[hidden(1798, 30), forward], [hidden(1778, 20), message]];
+      for (const [r, callId] of first === 'forward' ? reports : reports.reverse()) {
+        const receiptId = await store(r);
+        await runLooks(receiptId);
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: callId });
+      }
+    });
+
     it('ca3-b: a hidden caller who hung up before the message proves nothing; two such calls at once take one report each, also when both are looked at together', async () => {
       const { id, number } = await line(a);
       const hidden = { ...refused(), fallback: 'message' };

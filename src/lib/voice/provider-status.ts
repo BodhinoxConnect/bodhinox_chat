@@ -281,11 +281,12 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
   let [chosen] = fits;
   if (fits.length > 1 && fits.every((v) => v.call.fallback)) {
     // ca3-b: only refused calls. Nothing is charged for any of them, and an ambiguous report would stand in the way of every call near it (7). One
-    // whose fallback explains the answer, a message before a forward (a forward explains every length, so it can take the report that is left), and
-    // of those the first that did not start before Plivo's call: so each report leaves the next its own.
-    const explained = fits.filter((v) => fallbackAnswered(facts, v.call.fallback)), messages = explained.filter((v) => v.call.fallback === 'message');
-    const open = messages.length ? messages : explained.length ? explained : fits;
-    chosen = open.find((v) => v.call.started_at >= facts.initiatedAt) ?? open[open.length - 1];
+    // whose fallback explains the answer, and of those the first that did not start before Plivo's call: so each report leaves the next its own.
+    // Of a forward and a message that began together the message: a forward explains every length, so it can take the report that is left.
+    const explained = fits.filter((v) => fallbackAnswered(facts, v.call.fallback)), open = explained.length ? explained : fits;
+    const first = open.find((v) => v.call.started_at >= facts.initiatedAt) ?? open[open.length - 1];
+    chosen = (first.call.fallback === 'forward' && open.find((v) => v.call.fallback === 'message'
+      && Math.abs(v.call.started_at.getTime() - first.call.started_at.getTime()) <= MATCH_START_BEFORE_SECONDS * 1000)) || first;
   } else if (fits.length > 1) {
     // ca3-b: one answered call, and beside it only refused ones with a fallback. The report of the answered call has its length. One with another
     // length may be the refused call's: it waits until the answered call has its own report, and never takes it.
