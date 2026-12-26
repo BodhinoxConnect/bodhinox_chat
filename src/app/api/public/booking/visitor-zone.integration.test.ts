@@ -14,6 +14,7 @@ import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { GET as GET_PAGE, POST as POST_HOLD } from './[slug]/route';
 import { GET as GET_SLOTS } from './[slug]/slots/route';
 import { GET as GET_MANAGE } from './manage/[token]/route';
+import { GET as GET_MANAGE_SLOTS } from './manage/[token]/slots/route';
 
 // Backlog 330 b on PostgreSQL: the visitor's zone is checked, kept only for online services, shown again on their booking
 // page, and gone with the contact. With the switch off nothing of it is read, stored or answered.
@@ -63,10 +64,13 @@ const slots = (days: number) => GET_SLOTS(new Request(
   `${ORIGIN}/api/public/booking/${slug}/slots?service=${ids.online}&location=${ids.location}&from=${day}&days=${days}`,
   { headers: { 'x-forwarded-for': ip() } }), params);
 const page = async () => (await GET_PAGE(new Request(`${ORIGIN}/api/public/booking/${slug}`, { headers: { 'x-forwarded-for': ip() } }), params)).json();
+const tokenOf = (row: { id: string }) => ({ params: Promise.resolve({ token: deriveManageToken(row.id, 1) }) });
+const managed = async (row: { id: string }) => (await GET_MANAGE(new Request(`${ORIGIN}/x`, { headers: { 'x-forwarded-for': ip() } }), tokenOf(row))).json();
+const manageSlots = (row: { id: string }, days: number) => GET_MANAGE_SLOTS(new Request(`${ORIGIN}/x?from=${day}&days=${days}`,
+  { headers: { 'x-forwarded-for': ip() } }), tokenOf(row));
 const confirmed = async (row: { id: string; hold_code: string }) => {
   await worker((tx) => confirmHold(tx, { accountId: account, code: row.hold_code, contactId: contact, messageAt: new Date(), whatsappConfigId: null }));
-  return (await GET_MANAGE(new Request(`${ORIGIN}/x`, { headers: { 'x-forwarded-for': ip() } }),
-    { params: Promise.resolve({ token: deriveManageToken(row.id, 1) }) })).json();
+  return managed(row);
 };
 const zoneOf = (row: { id: string }) => worker((tx) => customerZone(tx, account, { id: row.id, timezone: 'Asia/Kolkata' }));
 
@@ -150,6 +154,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)("the visitor's o
     expect((await slots(8)).status).toBe(400);
     expect(await book('Mars/Base')).toMatchObject({ status: 201, row: { customer_timezone: null } });
     expect(await book('America/New_York')).toMatchObject({ status: 201, row: { customer_timezone: null } });
+  });
+
+  it('moving a booking lists up to 9 days while it is on, and 7 while it is off', async () => {
+    const { row } = await book('America/New_York');
+    await confirmed(row);
+    for (const days of [8, 9]) {
+      const response = await manageSlots(row, days);
+      expect(response.status).toBe(200);
+      expect(new Set((await response.json()).slots.map((s: { localDate: string }) => s.localDate)).size).toBe(days);
+    }
+    expect((await manageSlots(row, 10)).status).toBe(400);
+    delete process.env.BOOKING_VISITOR_TIMEZONE_ENABLED;
+    expect((await manageSlots(row, 7)).status).toBe(200);
+    for (const days of [8, 9]) expect((await manageSlots(row, days)).status).toBe(400);
+  });
+
+  it('after the location changed zone the booking page names both: the zone of the booking and the one its free times are listed by', async () => {
+    const { row } = await book('America/New_York');
+    expect(await confirmed(row)).toMatchObject({ timezone: 'Asia/Kolkata', locationTimezone: 'Asia/Kolkata' });
+    await db.query("UPDATE appointment_locations SET timezone='Pacific/Honolulu' WHERE id=$1", [ids.location]);
+    try {
+      expect(await managed(row)).toMatchObject({ timezone: 'Asia/Kolkata', locationTimezone: 'Pacific/Honolulu', customerTimezone: 'America/New_York' });
+      expect((await (await manageSlots(row, 1)).json()).timezone).toBe('Pacific/Honolulu');
+    } finally {
+      await db.query("UPDATE appointment_locations SET timezone='Asia/Kolkata' WHERE id=$1", [ids.location]);
+    }
   });
 
   it('no other workspace reads it, and no member can change it', async () => {

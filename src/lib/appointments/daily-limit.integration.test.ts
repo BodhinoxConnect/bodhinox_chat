@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { localMidnight } from '@/lib/analytics/range';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { settlePaymentTx, type VerifiedPayment } from '@/lib/payments/settle';
 import { listSlots } from './availability';
 import {
   bookAppointment, cancelAppointment, confirmHold, confirmPaidHold, getAppointment, markOutcome, rescheduleAppointment, takeLocks, type BookInput,
@@ -12,7 +13,6 @@ import {
 import { createService, setHours, setOfferings, updateService } from './config';
 import { lockKeys } from './keys';
 import { addDays, localDay, zonedWallToUtc } from './time';
-import { isAppointmentError } from './types';
 
 // Backlog 330 a on PostgreSQL: the last place of a day is given once, whoever asks and at whatever time of that day.
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -29,7 +29,10 @@ const asAdmin: TenantContext = { accountId: account, userId: owner, role: 'admin
 const asOther: TenantContext = { accountId: other, userId: otherOwner, role: 'owner' };
 const contacts = Array.from({ length: 40 }, () => randomUUID());
 const ids = { kolkata: randomUUID(), second: randomUUID(), london: randomUUID(), s1: randomUUID(), s2: randomUUID(), page: randomUUID() };
+const PRICE = 50000;
 let service = '';
+/** Paid in advance, one booking a day. */
+let paidService = '';
 let db: pg.Client;
 let contactNo = 0;
 let dayNo = 5;
@@ -42,8 +45,8 @@ const at = (day: string, hhmm: string, zone = 'Asia/Kolkata') => zonedWallToUtc(
 const book = (startAt: Date, extra: Partial<BookInput> = {}) => worker((tx) => bookAppointment(tx, {
   accountId: account, source: 'flow', serviceId: service, locationId: ids.kolkata, contactId: contact(), startAt, ...extra,
 })).then((r) => r.appointment);
-const staffBook = (startAt: Date) => withTenant(asAdmin, (tx) => bookAppointment(tx, {
-  accountId: account, source: 'staff', serviceId: service, locationId: ids.kolkata, contactId: contact(), startAt, actorUserId: owner,
+const staffBook = (startAt: Date, extra: Partial<BookInput> = {}) => withTenant(asAdmin, (tx) => bookAppointment(tx, {
+  accountId: account, source: 'staff', serviceId: service, locationId: ids.kolkata, contactId: contact(), startAt, actorUserId: owner, ...extra,
 })).then((r) => r.appointment);
 const hold = (startAt: Date, extra: Partial<BookInput> = {}) => book(startAt, { source: 'public', contactId: null, bookingPageId: ids.page,
   sourceRef: `public:${ids.page}:${randomUUID()}`, ...extra });
@@ -51,6 +54,13 @@ const confirm = (code: string | null, messageAt = new Date()) => worker((tx) => 
   accountId: account, code: code as string, contactId: contact(), messageAt, whatsappConfigId: null }));
 const limit = (daily_limit: number | null) => withTenant(asAdmin, (tx) => updateService(tx, account, owner, service, { daily_limit }));
 const refused = { code: 'slot_unavailable' };
+/** One got it and every other was told the time is gone: a deadlock or a timeout is a failure here, not a lost race. */
+const oneWins = (results: PromiseSettledResult<unknown>[]) => {
+  const lost = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
+  expect(lost).toEqual(Array.from({ length: results.length - 1 }, () => expect.objectContaining(refused)));
+};
+/** Ran out just after the customer's message, which is only read now: a late code. */
+const lapse = (id: string, messageAt: Date) => db.query("UPDATE appointments SET hold_expires_at=$2::timestamptz + interval '1 ms' WHERE id=$1", [id, messageAt]);
 const active = async (day: string) => Number((await db.query(`SELECT count(*) FROM appointments WHERE account_id=$1 AND service_id=$2 AND location_id=$3
   AND local_date=$4::date AND (status='confirmed' OR (status='held' AND hold_expires_at > now()))`, [account, service, ids.kolkata, day])).rows[0].count);
 const daysOf = (slots: { localDate: string }[]) => new Set(slots.map((s) => s.localDate));
@@ -70,20 +80,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
     await db.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($3,$4,'owner')", [account, owner, other, otherOwner]);
     await db.query(`INSERT INTO contacts(id,account_id,user_id,name,phone)
       SELECT c, $2, $3, 'Contact ' || n, '1415777' || lpad(n::text, 4, '0') FROM unnest($1::uuid[]) WITH ORDINALITY AS t(c, n)`, [contacts, account, owner]);
+    await db.query("INSERT INTO payment_providers(account_id,provider,mode,key_id,key_secret_enc) VALUES($1,'razorpay','test','rzp_test_LIMIT','enc')", [account]);
     await withTenant(asAdmin, async (tx) => {
       await tx.$executeRaw`INSERT INTO appointment_settings(min_notice_minutes,horizon_days,max_active_holds_per_page) VALUES(0,365,200)`;
       await tx.$executeRaw`INSERT INTO appointment_locations(id,name,timezone) VALUES(${ids.kolkata}::uuid,'Kolkata','Asia/Kolkata'),
         (${ids.second}::uuid,'Second','Asia/Kolkata'),(${ids.london}::uuid,'London','Europe/London')`;
       service = (await createService(tx, account, owner, { name: 'Call', mode: 'online', duration_minutes: 30, capacity: 1, daily_limit: 3 })).id;
+      paidService = (await createService(tx, account, owner, { name: 'Paid call', mode: 'online', duration_minutes: 30, capacity: 1, daily_limit: 1,
+        price_minor: PRICE, currency: 'INR', payment_required: true })).id;
       await tx.$executeRaw`INSERT INTO appointment_staff(id,display_name) VALUES(${ids.s1}::uuid,'One'),(${ids.s2}::uuid,'Two')`;
       const allDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, [{ start: '00:00', end: '24:00' }]]));
       for (const staff of [ids.s1, ids.s2]) await setHours(tx, account, owner, { location_id: ids.kolkata, staff_id: staff, hours: allDay });
       for (const location of [ids.second, ids.london]) await setHours(tx, account, owner, { location_id: location, staff_id: null, hours: allDay });
       // Two practitioners in Kolkata: their own locks differ, so only the service and location lock can guard the day.
-      await setOfferings(tx, account, owner, { service_id: service, location_id: ids.kolkata, pooled: false, staff_ids: [ids.s1, ids.s2] });
+      for (const id of [service, paidService])
+        await setOfferings(tx, account, owner, { service_id: id, location_id: ids.kolkata, pooled: false, staff_ids: [ids.s1, ids.s2] });
       for (const location of [ids.second, ids.london]) await setOfferings(tx, account, owner, { service_id: service, location_id: location, pooled: true });
       await tx.$executeRaw`INSERT INTO booking_pages(id,slug,title) VALUES(${ids.page}::uuid,${`limit-${account.slice(0, 8)}`},'Book')`;
-      await tx.$executeRaw`INSERT INTO booking_page_services(page_id,service_id) VALUES(${ids.page}::uuid,${service}::uuid)`;
+      await tx.$executeRaw`INSERT INTO booking_page_services(page_id,service_id) VALUES(${ids.page}::uuid,${service}::uuid),(${ids.page}::uuid,${paidService}::uuid)`;
     });
   });
 
@@ -109,8 +123,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
     await book(at(day, '06:30'));
     const results = await Promise.allSettled(Array.from({ length: people }, (_, i) =>
       book(at(day, `${String(9 + i).padStart(2, '0')}:00`), { staffId: i % 2 ? ids.s1 : ids.s2 })));
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-    for (const r of results) if (r.status === 'rejected' && isAppointmentError(r.reason)) expect(r.reason.code).toBe('slot_unavailable');
+    oneWins(results);
     expect(await active(day)).toBe(3);
     // The day is gone from the list customers, flows and AI replies use; the next day is there.
     const { slots, ...rest } = await worker((tx) => listSlots(tx, account, { serviceId: service, locationId: ids.kolkata, fromDay: day, days: 2 }));
@@ -127,8 +140,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
       const who = { staffId: i % 4 < 2 === (i % 2 === 0) ? ids.s1 : ids.s2 };
       return i % 2 ? hold(start, who) : book(start, who);
     }));
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    oneWins(results);
     expect(await active(day)).toBe(1);
+  });
+
+  // Each side with its own customer, practitioner and time, so only the service and location lock can decide; three rounds.
+  it('two customers moving into the last place of a day at once: one gets it, the other keeps the old time', async () => {
+    await limit(1);
+    for (let round = 0; round < 3; round++) {
+      const [one, two, target] = [newDay(), newDay(), newDay()];
+      const mine = [await book(at(one, '09:00'), { staffId: ids.s1 }), await book(at(two, '09:00'), { staffId: ids.s2 })];
+      const results = await Promise.allSettled(mine.map((a, i) => worker((tx) => rescheduleAppointment(tx, {
+        accountId: account, appointmentId: a.id, startAt: at(target, i ? '15:00' : '10:00'), expectedVersion: 1, actor: 'customer' }))));
+      oneWins(results);
+      expect(await active(target)).toBe(1);
+      const loser = mine[results.findIndex((r) => r.status === 'rejected')];
+      expect(await worker((tx) => getAppointment(tx, account, loser.id))).toMatchObject({ status: 'confirmed', version: 1, start_at: loser.start_at });
+    }
+  });
+
+  it('a late code against a new booking for the last place: one gets it', async () => {
+    await limit(1);
+    for (let round = 0; round < 3; round++) {
+      const day = newDay();
+      const sent = new Date();
+      const late = await hold(at(day, '09:00'), { staffId: ids.s1 });
+      await lapse(late.id, sent);
+      oneWins(await Promise.allSettled([confirm(late.hold_code, sent), book(at(day, '14:00'), { staffId: ids.s2 })]));
+      expect(await active(day)).toBe(1);
+    }
   });
 
   it('a running hold keeps its place; one that ran out is counted again when it is confirmed late', async () => {
@@ -145,11 +185,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
     const late = await hold(at(next, '09:00'));
     await runOut(late.id);
     await book(at(next, '10:00'));
-    await db.query("UPDATE appointments SET hold_expires_at=$2::timestamptz + interval '1 ms' WHERE id=$1", [late.id, sent]);
+    await lapse(late.id, sent);
     await expect(confirm(late.hold_code, sent)).rejects.toMatchObject(refused);
     const free = newDay();
     const alone = await hold(at(free, '09:00'));
-    await db.query("UPDATE appointments SET hold_expires_at=$2::timestamptz + interval '1 ms' WHERE id=$1", [alone.id, sent]);
+    await lapse(alone.id, sent);
     expect((await confirm(alone.hold_code, sent)).status).toBe('confirmed');
   });
 
@@ -163,6 +203,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
     expect(await worker((tx) => confirmPaidHold(tx, { accountId: account, appointmentId: paid.id, paymentId: randomUUID(), amountMinor: 50000, currency: 'INR' })))
       .toEqual({ kind: 'confirmed' });
     expect(await active(day)).toBe(2);
+  });
+
+  it('a payment that settles on a day that is full by now confirms its booking, once and without an exception', async () => {
+    const day = newDay();
+    const mine = await hold(at(day, '09:00'), { serviceId: paidService });
+    expect((await confirm(mine.hold_code)).status).toBe('payment_pending');
+    const linkId = (await db.query(`INSERT INTO payment_links(account_id,provider,reference_id,amount_minor,currency,contact_id,appointment_id,status,provider_key_id)
+      SELECT account_id,'razorpay',$2,$3,'INR',contact_id,id,'created','rzp_test_LIMIT' FROM appointments WHERE id=$1 RETURNING id`,
+    [mine.id, `ap_${randomUUID().replace(/-/g, '')}`, PRICE])).rows[0].id as string;
+    // The hold ran out and someone else took the only place of the day.
+    await runOut(mine.id);
+    await staffBook(at(day, '12:00'), { serviceId: paidService });
+    const verified: VerifiedPayment = { accountId: account, paymentLinkId: linkId, providerPaymentId: `pay_${randomUUID().replace(/-/g, '').slice(0, 14)}`,
+      providerKeyId: 'rzp_test_LIMIT', providerAccountId: null, amountMinor: PRICE, currency: 'INR', status: 'captured', method: 'upi', capturedAt: new Date() };
+    expect(await worker((tx) => settlePaymentTx(tx, verified))).toMatchObject({ kind: 'settled' });
+    expect(await worker((tx) => settlePaymentTx(tx, verified))).toMatchObject({ kind: 'duplicate' });
+    expect((await db.query('SELECT status, payment_status FROM appointments WHERE id=$1', [mine.id])).rows).toEqual([{ status: 'confirmed', payment_status: 'paid' }]);
+    expect((await db.query('SELECT kind FROM payment_exceptions WHERE account_id=$1', [account])).rows).toEqual([]);
+  });
+
+  it('a late code for a paid service on a full day is refused and asks for no payment', async () => {
+    const late = async (full: boolean) => {
+      const day = newDay();
+      const sent = new Date();
+      const held = await hold(at(day, '09:00'), { serviceId: paidService });
+      await lapse(held.id, sent);
+      if (full) await staffBook(at(day, '12:00'), { serviceId: paidService });
+      const outcome = await confirm(held.hold_code, sent).then((r) => r.status, (e: { code?: string }) => e.code);
+      const [row] = (await db.query(`SELECT contact_id IS NOT NULL AS bound,
+          (SELECT count(*)::int FROM jobs WHERE tenant_id=$1 AND type='appointments.payment_link' AND payload->>'appointmentId'=a.id::text) AS asked,
+          (SELECT count(*)::int FROM payment_links WHERE appointment_id=a.id) AS links
+        FROM appointments a WHERE id=$2`, [account, held.id])).rows;
+      return { outcome, ...row };
+    };
+    expect(await late(true)).toEqual({ outcome: 'slot_unavailable', bound: false, asked: 0, links: 0 });
+    // With room the same late code is accepted and the payment link is queued.
+    expect(await late(false)).toEqual({ outcome: 'payment_pending', bound: true, asked: 1, links: 0 });
   });
 
   it('a customer moves freely within a full day, and to another day only while it has room', async () => {

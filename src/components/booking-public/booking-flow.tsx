@@ -29,7 +29,7 @@ import {
 import {
   BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP, ZoneSwitch, type ZoneChoice,
 } from './parts';
-import { browserTimeZone, formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants } from './visitor-time';
+import { browserTimeZone, formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants, windowWith } from './visitor-time';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -129,14 +129,15 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
   }, [slug, serviceId, locationId, staffId, timeZone, shownZone]);
 
   useEffect(() => {
-    if (!today || !serviceId || !locationId) return;
+    if (!today || !shownZone || !serviceId || !locationId) return;
     const kept = keep.current;
     keep.current = null;
-    const from = kept && kept.from > today ? kept.from : today;
+    const wanted = kept ? windowWith(kept.from, shownZone, kept.slot?.startAt) : today;
+    const from = wanted > today ? wanted : today;
     setWindowFrom(from);
     if (!kept?.slot) resetSlot();
     void loadSlots(from, kept?.slot);
-  }, [today, serviceId, locationId, staffId, loadSlots]);
+  }, [today, shownZone, serviceId, locationId, staffId, loadSlots]);
 
   const pageDates = (by: number) => {
     if (!windowFrom || !today) return;

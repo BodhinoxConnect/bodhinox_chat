@@ -160,6 +160,8 @@ export interface ManageView {
   startAt: string;
   endAt: string;
   timezone: string;
+  /** The location's zone now: the free times to move to are listed by its days, also after it changed. */
+  locationTimezone: string;
   /** The zone the customer booked in: online services only, absent while that is off (backlog 330 b). */
   customerTimezone?: string;
   priceMinor: number | null;
@@ -197,10 +199,10 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
   const [row] = await tx.$queryRaw<{ status: AppointmentStatus; version: number; service_name: string; staff_name: string | null;
     location_name: string | null; location_address: string | null; location_kind: LocationKind | null; start_at: Date; end_at: Date;
     timezone: string; price_minor: bigint | null; currency: string | null; meeting_url: string | null; business_name: string;
-    service_mode: string | null; source: string; customer_timezone: string | null }[]>`
+    location_timezone: string | null; service_mode: string | null; source: string; customer_timezone: string | null }[]>`
     SELECT a.status, a.version, a.service_name, st.display_name AS staff_name, l.name AS location_name, l.address AS location_address,
-      l.kind AS location_kind, a.start_at, a.end_at, a.timezone, a.price_minor, a.currency, a.meeting_url, acc.name AS business_name,
-      sv.mode AS service_mode, a.source, a.customer_timezone
+      l.kind AS location_kind, l.timezone AS location_timezone, a.start_at, a.end_at, a.timezone, a.price_minor,
+      a.currency, a.meeting_url, acc.name AS business_name, sv.mode AS service_mode, a.source, a.customer_timezone
     FROM appointments a JOIN accounts acc ON acc.id=a.account_id
       LEFT JOIN appointment_services sv ON sv.account_id=a.account_id AND sv.id=a.service_id
       LEFT JOIN appointment_staff st ON st.account_id=a.account_id AND st.id=a.staff_id
@@ -231,6 +233,7 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
     startAt: row.start_at.toISOString(),
     endAt: row.end_at.toISOString(),
     timezone: row.timezone,
+    locationTimezone: row.location_timezone ?? row.timezone,
     ...(visitorTimezoneEnabled() && row.service_mode === 'online' && row.customer_timezone ? { customerTimezone: row.customer_timezone } : {}),
     priceMinor: num(row.price_minor),
     currency: row.currency,

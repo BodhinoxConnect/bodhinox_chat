@@ -24,7 +24,7 @@ import { icsPath, priceText } from './flow-helpers';
 import {
   BookingHeader, BottomBar, CalendarButtons, InfoRow, TAP, ZoneSwitch, type ZoneChoice,
 } from './parts';
-import { formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants } from './visitor-time';
+import { formatWhenZoned, locationWindow, sameClock, slotsInZone, windowInstants, windowWith } from './visitor-time';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
@@ -65,12 +65,13 @@ export function ManageBooking({ token }: { token: string }) {
   // The zone the customer booked in (backlog 330 b), unless this browser does not know its name.
   const ownZone = view?.customerTimezone && view.customerTimezone !== view.timezone && isValidTimeZone(view.customerTimezone)
     ? view.customerTimezone : null;
-  const zoneFor = (choice: ZoneChoice) => (ownZone && choice === 'mine' ? ownZone : view?.timezone ?? 'UTC');
+  // Free times are read and shown by the location's zone of now, not the one saved with the booking.
+  const locationZone = view?.locationTimezone ?? 'UTC';
+  const zoneFor = (choice: ZoneChoice) => (ownZone && choice === 'mine' ? ownZone : locationZone);
   const shownZone = zoneFor(zoneChoice);
   const today = useMemo(() => (view ? todayIn(shownZone) : null), [view, shownZone]);
   const ended = view ? Date.parse(view.endAt) <= loadedAt : false;
 
-  const locationZone = view?.timezone ?? 'UTC';
   const loadSlots = useCallback(async (from: string, zone: string, kept: PublicSlot | null = null) => {
     const mine = ++request.current;
     setSlotsLoading(true);
@@ -118,7 +119,8 @@ export function ManageBooking({ token }: { token: string }) {
     if (choice === zoneChoice) return;
     const zone = zoneFor(choice);
     const first = todayIn(zone);
-    const from = windowFrom && windowFrom > first ? windowFrom : first;
+    const wanted = windowWith(windowFrom ?? first, zone, slot?.startAt);
+    const from = wanted > first ? wanted : first;
     setZoneChoice(choice);
     setWindowFrom(from);
     void loadSlots(from, zone, slot);
@@ -234,7 +236,7 @@ export function ManageBooking({ token }: { token: string }) {
 
       {view.canReschedule && mode === 'reschedule' && (
         <>
-          {ownZone && windowFrom && !sameClock(ownZone, view.timezone, windowInstants(windowFrom, shownZone)) && (
+          {ownZone && windowFrom && !sameClock(ownZone, locationZone, windowInstants(windowFrom, shownZone)) && (
             <ZoneSwitch value={zoneChoice} onChange={switchZone} />
           )}
           <SlotPicker

@@ -73,6 +73,8 @@ export interface ManageView {
   startAt: string;
   endAt: string;
   timezone: string;
+  /** The location's zone now, which its free times are listed by; `timezone` is the one saved with the booking. */
+  locationTimezone: string;
   /** The zone the customer booked in (online services only). */
   customerTimezone?: string;
   priceMinor: number | null;
