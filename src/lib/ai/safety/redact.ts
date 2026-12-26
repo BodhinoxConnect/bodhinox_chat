@@ -22,6 +22,22 @@ for (let code = 0x80, run = 0; code <= 0xffff; code++) {
 }
 const foldDigits = (s: string) => s.replace(/[^\P{Nd}0-9]/gu, (ch) => ASCII_DIGIT.get(ch) ?? ch);
 
+// Invisible characters between two digits (zero-width, soft hyphen, direction marks, next-line) are not part of a number.
+const HIDDEN = /(?<=\p{Nd})[\p{Cf}\u0085]+(?=\p{Nd})/gu;
+/** Numbers as they look: without hidden characters, and with an en dash or non-breaking hyphen as a plain hyphen. */
+const tidy = (s: string) => s.replace(HIDDEN, '').replace(/[\u2011\u2013]/g, '-');
+/** Where each character of tidy(text) stands in the text (and, last, the text's end). */
+function tidyPositions(text: string): number[] {
+  const at: number[] = [];
+  let i = 0;
+  for (const m of text.matchAll(HIDDEN)) {
+    while (i < m.index) at.push(i++);
+    i += m[0].length;
+  }
+  while (i <= text.length) at.push(i++);
+  return at;
+}
+
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 
 /** Luhn checksum (payment cards). */
@@ -73,43 +89,69 @@ export function ibanValid(raw: string): boolean {
 }
 
 // Digits right after these words are business references, not phone numbers.
-const REFERENCE_BEFORE = /(?:order|#|booking|invoice|awb|ref(?:erence)?|ticket|tracking)\s*(?:no\.?|number|id|code)?\s*[:#-]?\s*$/i;
+const REFERENCE_BEFORE = /(?:order|#|booking|invoice|awb|ref(?:erence)?|ticket|tracking)\s*(?:no\.?|number|id|code)?\s*[:#\u2011\u2013-]?\s*$/i;
 
 const isReference = (text: string, at: number) => REFERENCE_BEFORE.test(text.slice(Math.max(0, at - 24), at));
 
 // The shapes of real cards: 4-4-4-4, 4-6-5 or 4-6-4, or unbroken, with the first digits card networks use.
-const CARD_SHAPE = /(?<!\d)(?:(?:[4-6]\d|2[2-7]|35|8[12])\d{2}([ -]?)\d{4}\1\d{4}\1\d{4}|3\d{3}([ -]?)\d{6}\2\d{4,5}|[3-6]\d{12,18})(?!\d)/g;
+// The card (group 1) is read ahead from its first digit, so an amount in front that looks like a first group does not hide it.
+const CARD_SHAPE = /(?<!\d)(?=((?:[4-6]\d|2[2-7]|35|8[12])\d{2}([ -]?)\d{4}\2\d{4}\2\d{4}|3\d{3}([ -]?)\d{6}\3\d{4,5}|[3-6]\d{12,18})(?!\d))\d/g;
+
+// One-time codes: 4-8 digits within three words after otp / code / pin, or two words before. 'letters' is what a
+// word is made of; for Hindi and Telugu that includes their letters, vowel signs and joiners (not digits or danda).
+const codeRule = (words: string, letters: string) => ({
+  after: new RegExp(`(?<![${letters}])(?:${words})(?![${letters}])(?:[^${letters}\\n]+[${letters}]+){0,3}?[^${letters}\\n]+(\\d{4,8})\\b`, 'gi'),
+  before: new RegExp(`\\b(\\d{4,8})\\b((?:[^${letters}\\n]+[${letters}]+){0,2}?)[^${letters}\\n]+(is\\s+(?:your|the)\\s+)?((?<![${letters}])(?:${words})(?![${letters}]))`, 'gi'),
+});
+const LATIN_CODE = codeRule('otp|code|pin|passcode', '\\w');
+const INDIC_CODE = codeRule('(?:ओटीपी|पिन|ఓటీపీ|ఓటిపి|పిన్)[\\u200c\\u200d]*', '\\w\\u0900-\\u0963\\u0971-\\u097f\\u0c00-\\u0c65\\u200c\\u200d');
+
+// For the code rules of a later pass, which must not repeat the first: a masked code reads as a line end, so its word
+// takes no second number, and a number written only in 0-9 is a plain word. Same length as the text.
+const blockCodes = (text: string) => text.replaceAll('[code]', '[\n\n\n\n]');
+const hideJudged = (text: string) =>
+  text.replace(/(?<!\p{Nd}[\p{Cf}\u0085]*)[0-9]{4,8}(?![\p{Cf}\u0085]*\p{Nd})/gu, (m) => 'x'.repeat(m.length));
 
 export function redactForProvider(input: string): RedactionResult {
-  // First as written, so a 0-9 number keeps its own end next to a number in other digits; then with every digit as 0-9.
-  const written = redactRead(input, (text) => text);
-  if (foldDigits(written.text) === written.text) return written;
-  const folded = redactRead(written.text, foldDigits);
-  return { text: folded.text, redacted: written.redacted || folded.redacted };
+  let result = redactRead(input, tidy);
+  // Then exactly as written, where that differs, and last with every digit as 0-9. That order lets a 0-9 number
+  // keep its own end next to a number in other digits.
+  for (const read of [(text: string) => text, (text: string) => foldDigits(tidy(text))]) {
+    if (read(result.text) === tidy(result.text)) continue;
+    const next = redactRead(result.text, read, (text) => blockCodes(read(hideJudged(text))));
+    result = { text: next.text, redacted: result.redacted || next.redacted };
+  }
+  return result;
 }
 
-/** Every rule in turn, matched on `read(text)` (same length as the text) and applied to the text itself. */
-function redactRead(input: string, read: (text: string) => string): RedactionResult {
+/** What an edit gets: the match, the text as written between two offsets of the match, and the text it was matched in. */
+type Edit = (m: RegExpExecArray, written: (from: number, to: number) => string, folded: string) => string | null;
+
+/** Every rule in turn, matched on `read(text)` and applied to the text itself. */
+function redactRead(input: string, read: (text: string) => string, readForCodes = read): RedactionResult {
   let text = input;
   let redacted = false;
-  // `edit` gets the match, the same stretch as written and the text it was matched in, and returns the replacement (null keeps it).
-  const mask = (pattern: RegExp, edit: (m: RegExpExecArray, written: string, folded: string) => string | null) => {
-    const folded = read(text);
+  // `edit` returns the replacement, or null to keep the text.
+  const mask = (pattern: RegExp, edit: Edit, readText = read) => {
+    const folded = readText(text);
+    const positions = folded.length === text.length ? null : tidyPositions(text);
+    const at = (i: number) => (positions ? positions[i] : i);
     let out = '';
-    let at = 0;
+    let done = 0;
     for (const m of folded.matchAll(pattern)) {
-      const end = m.index + m[0].length;
-      const replacement = edit(m, text.slice(m.index, end), folded);
+      const start = at(m.index);
+      if (start < done) continue;
+      const replacement = edit(m, (a, b) => text.slice(at(m.index + a), at(m.index + b)), folded);
       if (replacement === null) continue;
-      out += text.slice(at, m.index) + replacement;
-      at = end;
+      out += text.slice(done, start) + replacement;
+      done = at(m.index + (pattern === CARD_SHAPE ? m[1] : m[0]).length);
       redacted = true;
     }
-    text = out + text.slice(at);
+    text = out + text.slice(done);
   };
 
   // Query strings can carry tokens and personal data; keep the page, drop the query.
-  mask(/\b(https?:\/\/[^\s?#<>"']+)\?[^\s#<>"']*/gi, (m, written) => written.slice(0, m[1].length));
+  mask(/\b(https?:\/\/[^\s?#<>"']+)\?[^\s#<>"']*/gi, (m, written) => written(0, m[1].length));
   mask(/\b[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/gi, () => '[email]');
   // Cards: 13-19 digits (spaces or dashes allowed) that pass Luhn.
   mask(/(?<![\d])(?:\d[ -]?){12,18}\d(?![\d])/g, (m) => {
@@ -119,16 +161,17 @@ function redactRead(input: string, read: (text: string) => string): RedactionRes
   // A card with other numbers around it (expiry, security code, quantity): only a card's own shape is tried,
   // because one in ten arbitrary digit runs passes Luhn.
   mask(CARD_SHAPE, (m, _written, folded) =>
-    (luhnValid(digitsOf(m[0])) && !isReference(folded, m.index) ? '[card]' : null));
+    (luhnValid(digitsOf(m[1])) && !isReference(folded, m.index) ? '[card]' : null));
   // Aadhaar: 12 digits (optionally 4-4-4) that pass Verhoeff.
   mask(/(?<![\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?![\d])/g, (m) => (verhoeffValid(digitsOf(m[0])) ? '[id]' : null));
   mask(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, (m) => (ibanValid(m[0]) ? '[id]' : null));
   mask(/\b[A-Z]{5}\d{4}[A-Z]\b/g, () => '[id]');
-  // One-time codes: 4-8 digits within three words of otp / code / pin.
-  mask(/\b(?:otp|code|pin|passcode)\b(?:[^\w\n]+\w+){0,3}?[^\w\n]+(\d{4,8})\b/gi,
-    (m, written) => `${written.slice(0, -m[1].length)}[code]`);
-  mask(/\b(\d{4,8})\b((?:[^\w\n]+\w+){0,2}?)[^\w\n]+(is\s+(?:your|the)\s+)?(otp|code|pin|passcode)\b/gi,
-    (m, written) => `[code]${written.slice(m[1].length, m[1].length + m[2].length)} ${m[3] ?? ''}${m[4]}`);
+  const maskCodes = ({ after, before }: typeof LATIN_CODE, readCodes: (text: string) => string) => {
+    mask(after, (m, written) => `${written(0, m[0].length - m[1].length)}[code]`, readCodes);
+    mask(before, (m, written) => `[code]${written(m[1].length, m[1].length + m[2].length)} ${m[3] ?? ''}${m[4]}`, readCodes);
+  };
+  maskCodes(LATIN_CODE, readForCodes);
+  maskCodes(INDIC_CODE, (t) => blockCodes(readForCodes(t)));
   // Phones: + E.164 (spaces, dashes, dots or parentheses between digits, as
   // in '+1 (415) 555 0134'), or Indian mobiles (6-9 then 9 digits in any
   // grouping, optional +91/0, spaces, dashes or dots).
@@ -142,6 +185,6 @@ function redactRead(input: string, read: (text: string) => string): RedactionRes
   mask(/\b[A-Z0-9._-]{1,64}@[A-Z][A-Z0-9]{1,30}\b(?![.@\w-])/gi, () => '[upi]');
   // The 3-4 digit security code right behind a card, or behind its expiry date. Last, so it never cuts a phone number.
   mask(/\[card\](?:[ ,-]+(?:0?[1-9]|1[0-2]) ?[/-]? ?\d{2,4})?[ ,-]+(\d{3,4})(?!\d|[.,/]\d|[ -]\d{3})/g,
-    (m, written) => `${written.slice(0, -m[1].length)}[code]`);
+    (m, written) => `${written(0, m[0].length - m[1].length)}[code]`, (t) => read(tidy(t)));
   return { text, redacted };
 }
