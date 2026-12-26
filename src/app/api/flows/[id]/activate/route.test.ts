@@ -83,7 +83,7 @@ describe('POST /api/flows/[id]/activate', () => {
     expect(await res.json()).toMatchObject({ version: { version: 2 } });
     expect(h.permission).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-a' }), 'flows.publish');
     expect(h.publish).toHaveBeenCalledWith({}, expect.objectContaining({
-      accountId: 'account-a', flowId: FLOW, userId: 'author', expectedDraftHash: HASH, caps: { payments: false },
+      accountId: 'account-a', flowId: FLOW, userId: 'author', role: 'agent', expectedDraftHash: HASH, caps: { payments: false },
     }));
   });
 
@@ -156,6 +156,7 @@ describe('POST /api/flows/[id]/activate', () => {
     const res = await call({ status: 'draft' });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ flow: { status: 'paused' }, paused: true });
+    expect(h.draft).toHaveBeenCalledWith({}, expect.objectContaining({ role: 'agent' }));
   });
 
   it('never leaks an unexpected error message', async () => {

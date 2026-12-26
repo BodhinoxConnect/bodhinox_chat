@@ -165,7 +165,9 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
         WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot'))
       + ${removedOutboundMessages(accountId)}
       + (SELECT count(*) FROM broadcast_recipients r, month
-        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start))::bigint AS n`;
+        WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start
+          -- An SMS goes through the customer's own provider account and is not a message of the plan (v2.3-b).
+          AND NOT EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=r.account_id AND b.id=r.broadcast_id AND b.channel='sms')))::bigint AS n`;
   return Number(row?.n ?? 0);
 }
 

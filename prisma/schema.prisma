@@ -467,8 +467,10 @@ model broadcasts {
   click_count Int @default(0)
   whatsapp_config_id String? @db.Uuid
   retry_request_id String? @db.Uuid
-  /// 20261121000200: 'whatsapp' (template) or 'instagram' (free text inside the 24-hour window).
+  /// 20261121000200: 'whatsapp' (template) or 'instagram' (free text inside the 24-hour window); 20270413100000 adds 'sms'.
   channel String @default("whatsapp")
+  /// 20270413100000: the DLT template of an SMS campaign (sms_templates; no FK, see the SQL).
+  sms_template_id String? @db.Uuid
   message_text String?
   paused_at DateTime? @db.Timestamptz(6)
   /// 20261123016500: first move into 'sending' and last move into 'sent'/'failed' (set by a trigger).
@@ -1747,6 +1749,8 @@ model commerce_event_rules {
   variable_map Json @default("{}") @db.JsonB
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270413100200: sends by SMS with this DLT template; NULL = WhatsApp (sms_templates; no FK, see the SQL).
+  sms_template_id String? @db.Uuid
   followups Json? @db.JsonB
   @@unique([account_id, source, event])
   @@unique([account_id, id])
@@ -7419,6 +7423,8 @@ model sms_connections {
   daily_limit Int @default(1000)
   last_error_code String?
   last_sent_at DateTime? @db.Timestamptz(6)
+  /// 20270413100500: the earliest time the next bulk SMS may go out (lib/sms/pacing)
+  next_send_at DateTime? @db.Timestamptz(6)
   connected_by String? @db.Uuid
   connected_at DateTime @db.Timestamptz(6) @default(now())
   created_at DateTime @db.Timestamptz(6) @default(now())
@@ -7495,7 +7501,6 @@ model sms_messages {
   @@index([account_id, connection_id], map: "sms_messages_connection_idx")
 }
 
-
 /// 20270412110200_template_member_state: the templates a member starred and last sent (A02, 232). Composite FKs to
 /// account_memberships and message_templates, both ON DELETE CASCADE; forced RLS, own rows only; the worker has no access.
 model template_member_state {
@@ -7506,4 +7511,26 @@ model template_member_state {
   last_used_at DateTime? @db.Timestamptz(6)
   @@id([account_id, user_id, template_id])
   @@index([account_id, template_id], map: "template_member_state_template_idx")
+}
+
+/// v2.3-b (20270413100300_sms_opt_out_links): the code of a person's "stop promotional SMS" link (/u/<code>). Worker role only. Checks, forced
+/// RLS, the composite FK to contacts and resolve_sms_opt_out(text) are owned by the SQL.
+model sms_opt_out_links {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  code String @unique
+  used_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, contact_id], map: "sms_opt_out_links_contact_idx")
+}
+
+/// v2.3-b (20270413100700_sms_kept_opt_outs): an SMS opt-out that outlives its contact, by a one-way code of the number. No role has any right
+/// on it: only the triggers on contacts write and read it. Checks, forced RLS and the FK to accounts are owned by the SQL.
+model sms_kept_opt_outs {
+  account_id String @db.Uuid
+  number_code Bytes
+  opted_out_at DateTime @db.Timestamptz(6)
+  @@id([account_id, number_code])
 }

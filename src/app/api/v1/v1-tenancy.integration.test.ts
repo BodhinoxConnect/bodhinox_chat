@@ -135,6 +135,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     for (const [route, id] of [['contacts/[id]', a.contactId], ['conversations/[id]', a.conversationId], ['broadcasts/[id]', a.broadcastId],
       ['webhooks/[id]', a.webhookEndpointId]] as const)
       expect((await call(route, 'GET', a.apiKey, { id })).status, route).toBe(200);
+    expect(await (await call('broadcasts/[id]', 'GET', a.apiKey, { id: a.broadcastId })).json()).toMatchObject({ data: { channel: 'whatsapp' } });
   }, 60000);
 
   it('list routes and /me return only tenant A', async () => {

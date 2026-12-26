@@ -119,7 +119,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
         (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE}),
         ${sentAt}
       FROM broadcasts b JOIN broadcast_recipients r ON r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'failed'
-      WHERE b.account_id=${acc} AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
+      WHERE b.account_id=${acc} AND b.channel <> 'sms' AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
         AND ${sentAt} >= ${from} AND ${sentAt} < ${to}
         AND ${Prisma.raw(CAMPAIGN_ACCESS_SQL)}
         ${campaignChannel} ${campaignNumber}

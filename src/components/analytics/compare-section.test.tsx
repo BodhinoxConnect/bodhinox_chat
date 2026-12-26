@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { CompareSection, shareOfSent, uniqueLabels, visibleSelection } from './compare-section';
+import { CompareSection, countsReplies, shareOfSent, uniqueLabels, visibleSelection } from './compare-section';
 import { RangePicker, rangeParams } from './range-picker';
 import { reportQuery } from './shared';
 
@@ -13,7 +13,7 @@ const render = (node: React.ReactNode) =>
       {node}
     </NextIntlClientProvider>,
   );
-const campaign = (id: string, name: string) => ({ id, name, templateName: 't', at: null, recipients: 10, sent: 8, delivered: 6, read: 4, replied: 2, clicked: 1, failed: 2 });
+const campaign = (id: string, name: string) => ({ id, name, templateName: 't', at: null, channel: 'whatsapp', recipients: 10, sent: 8, delivered: 6, read: 4, replied: 2, clicked: 1, failed: 2 });
 
 describe('calendar presets in the range picker', () => {
   it('offers this/last week and month and sends them as presets', () => {
@@ -31,6 +31,10 @@ describe('comparison section', () => {
     expect(shareOfSent(campaign('a', 'A'), 'read')).toBe(50);
     expect(shareOfSent(campaign('a', 'A'), 'replied')).toBe(25);
     expect(shareOfSent({ ...campaign('a', 'A'), sent: 0 }, 'read')).toBeNull();
+  });
+
+  it('counts answers for WhatsApp campaigns only', () => {
+    expect(['whatsapp', 'instagram', 'sms'].map((channel) => countsReplies({ channel }))).toEqual([true, false, false]);
   });
 
   it('hides the products tab unless allowed, and asks for two campaigns', () => {

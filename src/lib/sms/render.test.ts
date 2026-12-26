@@ -12,6 +12,16 @@ describe('renderSms', () => {
     expect(renderSms({ body: 'Order {#numeric#} for {#var#}: $& done', variables: [{ name: 'no', tag: 'numeric' }, { name: 'who', tag: 'alphanumeric' }], url_host: null },
       { no: '42', who: ' $1 Asha ' })).toBe('Order 42 for $1 Asha: $& done');
   });
+  it('takes digits joined to letters for a phone number only in a value the customer chose', () => {
+    const template = { body: '{#var#} {#var#}', variables: [{ name: 'name', tag: 'alphanumeric' as const }, { name: 'order', tag: 'alphanumeric' as const }], url_host: null };
+    const send = (name: string, order: string) => code(() => renderSms(template, { name, order }, ['name']));
+    for (const name of ['Raju9876543210', 'Raju-9876543210', 'R_919876543210', 'Raju९८७६५४३२१०']) {
+      expect(send(name, 'ORD8123456789'), name).toBe('contact_details_in_value');
+      expect(code(() => renderSms(template, { name: 'x', order: 'x' })), name).toBe('sent');
+    }
+    expect(send('Raju', 'ORD8123456789')).toBe('sent');
+    expect(send('Asha 2', 'ORD-8123456789')).toBe('sent');
+  });
   it('refuses a missing value, also one only an object prototype has', () => {
     for (const value of [undefined, '', '  ', 5, null]) expect(code(() => one('alphanumeric', value))).toBe('missing_value');
     expect(code(() => renderSms({ body: '{#var#}', variables: [{ name: 'constructor', tag: 'alphanumeric' }], url_host: null }, {}))).toBe('missing_value');
