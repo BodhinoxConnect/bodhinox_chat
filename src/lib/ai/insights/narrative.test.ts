@@ -43,8 +43,9 @@ describe('insight registry', () => {
     expect(responseTimeMetrics(stats)).toMatchObject({ rowCount: 120, metrics: { median_first_response_seconds: 330 } })
     expect(workload.metrics).toMatchObject({ active_agents: 2, conversations_handled: 60, replies_sent: 170, top_agent_share_pct: 66.7 })
     expect(workload.rows.map((r) => r.label)).toEqual(['Agent 1', 'Agent 2'])
-    const funnel = campaignFunnelMetrics({ totals: { recipients: 100, sent: 100, delivered: 90, read: 45, replied: 9, clicked: 3, failed: 10 }, broadcasts: [] })
-    expect(funnel.metrics).toMatchObject({ delivery_rate_pct: 90, read_rate_pct: 50, reply_rate_pct: 10 })
+    const funnel = campaignFunnelMetrics({ totals: { recipients: 100, sent: 100, delivered: 90, read: 45, replied: 9, clicked: 3, failed: 10 }, answers: { sent: 50, delivered: 45 }, broadcasts: [] })
+    // Answers are a share of the campaigns whose answers are counted.
+    expect(funnel.metrics).toMatchObject({ delivery_rate_pct: 90, read_rate_pct: 50, reply_rate_pct: 20 })
     expect(flowOutcomeMetrics({ started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0, dropOff: [] }).metrics.completion_rate_pct).toBeNull()
     expect(templateDeliveryMetrics([
       { day: '2026-10-01', templateName: 'a', sent: 10, delivered: 9, read: 5, replied: 1, clicked: 0, failed: 1 },

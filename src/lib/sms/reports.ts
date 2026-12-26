@@ -1,12 +1,14 @@
 // v2.3-a: delivery reports. Exotel documents no signature of its own, so each SMS carries its own report address, signed by us: an HMAC of the
 // connection and message id with a key derived from ENCRYPTION_KEY. The route checks it before it reads anything, keeps only ids and
-// codes, and queues sms.report before it answers. A state only moves forward; a repeated or late report changes nothing, except that one
-// about another attempt may correct a failed or skipped row: "accepted" when the row has no provider id, "delivered" whatever its id.
+// codes, and queues sms.report before it answers. A state only moves forward; a repeated or late report changes nothing, except for a failed
+// or skipped row: "accepted" about another attempt corrects it when the row has no provider id, "delivered" always.
 import { createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { UUID_RE } from '@/lib/contacts/profile';
+import { settleSmsRecipient } from '@/lib/broadcasts/sms-recipient';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { SMS_REPORT_JOB } from './config';
 import { smsAdapter, smsWorkerTx } from './connection';
+import { recordSmsOptOut } from './consent';
 import { SMS_PROVIDER_CODES, type SmsReport, type SmsStatus } from './types';
 
 function reportKey(): Buffer {
@@ -61,6 +63,10 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
     || typeof providerMessageId !== 'string' || !['accepted', 'delivered', 'failed'].includes(state ?? '')) throw new Error('Invalid SMS report job');
   const failure = state === 'failed' ? (reason && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) ? reason : 'provider_failed') : null;
   await smsWorkerTx(accountId, async (tx) => {
+    // The provider knows the person as opted out, whichever attempt this is about. "Do not disturb" says nothing about us: no change.
+    // Before the SMS row is locked, as in send.ts: a merge locks contacts before SMS.
+    if (failure === 'opted_out') await recordSmsOptOut(tx, accountId, async () => (await tx.$queryRaw<{ contact_id: string | null }[]>`
+      SELECT contact_id::text AS contact_id FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid`)[0]?.contact_id ?? null, 'system');
     const [row] = await tx.$queryRaw<{ status: SmsStatus; provider_message_id: string | null }[]>`SELECT status, provider_message_id FROM sms_messages
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND connection_id=${connectionId}::uuid FOR UPDATE`;
     // Not a row of this workspace and connection, or a report about another attempt of the same row. "Delivered" counts for any attempt: the
@@ -68,12 +74,14 @@ export async function handleSmsReportJob(accountId: string, payload: Record<stri
     if (!row || (row.provider_message_id && row.provider_message_id !== providerMessageId && state !== 'delivered')) return;
     if (row.status === 'delivered' && state === 'delivered')
       await tx.$executeRaw`UPDATE sms_messages SET delivered_at=COALESCE(delivered_at, now()) WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
-    // A failed or skipped row without this provider id: another attempt did reach the provider after all. A late report for the same id changes nothing.
-    const corrected = ['failed', 'skipped'].includes(row.status) && row.provider_message_id !== providerMessageId && state !== 'failed';
+    // A failed or skipped row without this provider id: another attempt did reach the provider after all. For the same id only "delivered" counts:
+    // the person has the SMS, so nothing may send it again.
+    const corrected = ['failed', 'skipped'].includes(row.status) && (state === 'delivered' || (state === 'accepted' && row.provider_message_id !== providerMessageId));
     if (!['queued', 'unclear', 'accepted'].includes(row.status) && !corrected) return;
     await tx.$executeRaw`UPDATE sms_messages SET status=${state}, reason_code=${failure}, provider_code=${providerCode ?? null}, provider_message_id=${providerMessageId},
         accepted_at=CASE WHEN ${state === 'failed'} THEN accepted_at ELSE COALESCE(accepted_at, now()) END,
         delivered_at=CASE WHEN ${state === 'delivered'} THEN now() END, settled_at=CASE WHEN ${state !== 'accepted'} THEN now() END
       WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid`;
+    await settleSmsRecipient(tx, accountId, messageId);
   });
 }

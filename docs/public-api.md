@@ -774,6 +774,9 @@ fails with `400 bad_request`. Response (202):
 Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
+`channel` is `whatsapp`, `instagram` or `sms`; an SMS campaign has an empty
+`template_name`, and its `read_count` stays 0. `replied_count` counts for
+WhatsApp campaigns only.
 
 ### `GET /api/v1/calls`
 

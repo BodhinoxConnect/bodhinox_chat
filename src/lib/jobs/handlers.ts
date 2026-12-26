@@ -348,7 +348,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
+        const channel = await broadcastChannel(accountId, broadcastId);
+        if (channel === 'sms')
+          return await (await import('@/lib/broadcasts/sms')).runSmsBroadcastPass(accountId, broadcastId, { id: job.id, payload: job.payload },
+            { assertLease, shouldStop, deadline: Date.now() + BROADCAST_PASS_BUDGET_MS });
+        if (channel === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });

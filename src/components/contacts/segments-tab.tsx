@@ -17,6 +17,7 @@ import { useStoreCurrency } from './use-store-currency';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, freezeSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
+import { campaignOpKey } from '@/lib/audience/outcomes';
 import type { RfmOverview } from '@/lib/commerce/rfm';
 import type { RfmGroup } from '@/lib/commerce/rfm-groups';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -69,7 +70,7 @@ export function SegmentsTab() {
   const [prefill, setPrefill] = useState<AudienceCondition[] | undefined>();
   const [tags, setTags] = useState<Tag[]>([]);
   const [lists, setLists] = useState<ListSummary[]>([]);
-  const [campaigns, setCampaigns] = useState<{ id: string; name: string }[]>([]);
+  const [campaigns, setCampaigns] = useState<{ id: string; name: string; channel?: string }[]>([]);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState<SegmentSummary | null>(null);
   const [deleting, setDeleting] = useState<SegmentCard | null>(null);
@@ -94,7 +95,7 @@ export function SegmentsTab() {
       const [tagRes, listRes, sentRes] = await Promise.all([
         db.from('tags').select('*').order('name'),
         fetchLists().catch(() => [] as ListSummary[]),
-        db.from('broadcasts').select('id,name').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
+        db.from('broadcasts').select('id,name,channel').in('status', ['sending', 'sent', 'failed']).order('created_at', { ascending: false }).limit(200),
       ]);
       if (!live) return;
       setTags((tagRes.data ?? []) as Tag[]);
@@ -194,8 +195,10 @@ export function SegmentsTab() {
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${tagNames(c.tagIds)}`;
       case 'list':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.listIds.map((id) => lists.find((l) => l.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ')}`;
-      case 'campaign':
-        return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts(`campaignOps.${c.op}`)}`;
+      case 'campaign': {
+        const campaign = campaigns.find((x) => x.id === c.broadcastId);
+        return `${campaign?.name ?? ts('olderCampaign')} · ${ts(campaignOpKey(campaign?.channel, c.op))}`;
+      }
       case 'campaign_button':
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
       case 'form_answer':

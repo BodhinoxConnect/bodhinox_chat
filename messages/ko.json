@@ -2392,7 +2392,11 @@
       "addAnother": "더 추가",
       "typeId": "ID 입력",
       "removeItem": "{name} 제거",
-      "nameHint": "저장하려면 이름을 입력하세요."
+      "nameHint": "저장하려면 이름을 입력하세요.",
+      "campaignOpsSms": {
+        "received": "발송받음",
+        "not_received": "발송받지 않음"
+      }
     },
     "identity": {
       "title": "채널 ID",
@@ -2616,6 +2620,16 @@
           "optedInOn": "{date}에 수신 동의함",
           "noRecord": "메시지를 받습니다. 기록된 수신 동의는 없습니다.",
           "subscribed": "메시지 구독 중",
+          "smsName": "프로모션 SMS",
+          "smsUnknown": "알 수 없어 보내지 않습니다",
+          "smsRefused": "SMS를 원하지 않음",
+          "smsOptedOutOn": "{date}에 수신 거부했습니다. {days}일이 지나면 다시 수신 동의할 수 있습니다.",
+          "smsAskTitle": "{name}님의 프로모션 SMS를 켤까요?",
+          "smsAskText": "상대방이 프로모션 SMS 수신에 동의한 경우에만 기록하세요. 변경 사항은 내 이름과 함께 저장됩니다.",
+          "smsStopTitle": "{name}님의 프로모션 SMS를 중지할까요?",
+          "smsStopText": "더 이상 프로모션 SMS를 받지 않으며, {days}일 동안은 아무도 다시 켤 수 없습니다.",
+          "smsStopYes": "네, 중지",
+          "smsLocked": "수신 거부한 지 {days}일이 지나지 않아 아직 SMS를 켤 수 없습니다.",
           "askTitle": "{name}님의 WhatsApp 메시지를 켤까요?",
           "askText": "메시지 수신에 동의한 경우에만 수신 동의를 기록하세요. 변경 내용은 내 이름으로 저장됩니다.",
           "yesAgreed": "네, 동의했습니다",
@@ -3107,7 +3121,8 @@
       "launch": {
         "broadcast": "캠페인",
         "csv": "CSV 파일에서",
-        "api": "API 캠페인"
+        "api": "API 캠페인",
+        "sms": "SMS 캠페인"
       }
     },
     "status": {
@@ -3159,7 +3174,8 @@
         "delivered": "전달됨",
         "read": "읽음",
         "replied": "응답함",
-        "failed": "실패"
+        "failed": "실패",
+        "notReceived": "미발송"
       },
       "toastFailedDelete": "삭제하지 못했습니다: {error}",
       "toastDeleted": "캠페인이 삭제되었습니다",
@@ -4234,6 +4250,9 @@
       "emptyHint": "누군가 이 플로우를 시작할 때마다 실행 기록이 여기에 표시됩니다."
     },
     "builder": {
+      "smsForm": {
+        "sampleProblem": "샘플 사용자의 경우 이 값이 맞지 않습니다: {reason} 이런 값을 가진 사람은 SMS를 받지 않습니다."
+      },
       "basic": {
         "stepsNav": "단계",
         "startingStep": "시작 단계",
@@ -4618,6 +4637,10 @@
           "label": "위치 보내기",
           "blurb": "지도에 표시된 장소를 보냅니다"
         },
+        "send_sms": {
+          "label": "SMS 보내기",
+          "blurb": "승인된 SMS 템플릿을 상대방의 전화번호로 보냅니다"
+        },
         "collect_input": {
           "label": "입력 수집",
           "blurb": "질문을 하고 응답을 저장합니다"
@@ -4793,6 +4816,7 @@
         "branchFalse": "조건이 거짓인 경우",
         "branchFallback": "그 밖의 결과",
         "template": "템플릿: {name}",
+        "sms": "SMS로",
         "templateUnset": "템플릿 (선택 안 됨)",
         "emptyMessage": "(빈 메시지)",
         "listFallback": "옵션",
@@ -7851,7 +7875,11 @@
         "shopify_unreachable": "Shopify에 연결하지 못했습니다. 다시 시도하세요.",
         "template_not_found": "승인된 템플릿을 선택하세요.",
         "template_not_on_number": "이 템플릿은 선택한 WhatsApp 번호에 속하지 않습니다.",
-        "number_not_found": "해당 WhatsApp 번호를 찾을 수 없습니다."
+        "number_not_found": "해당 WhatsApp 번호를 찾을 수 없습니다.",
+        "sms_off": "SMS가 꺼져 있습니다.",
+        "sms_template_invalid": "테스트한 SMS 템플릿을 선택하세요.",
+        "sms_variables_invalid": "각 변수의 값을 선택하세요.",
+        "sms_stop_link_host": "수신 거부 링크가 이 템플릿에서 허용하는 주소와 다른 곳으로 연결됩니다. 이 앱으로 연결되는 링크를 허용하는 템플릿을 사용하세요."
       },
       "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
       "ordersLink": "주문 보기",
@@ -10415,6 +10443,17 @@
       "captionTooLong": "캡션이 {max}자를 초과합니다(WhatsApp 제한).",
       "sendMediaNeedsNext": "미디어 보내기 노드는 다음 노드를 가리켜야 합니다.",
       "sendMediaMissingNext": "이 단계는 더 이상 없는 단계로 연결됩니다.",
+      "smsNeedsTemplate": "SMS 템플릿을 선택하세요.",
+      "smsTemplateMissing": "이 SMS 템플릿은 이 워크스페이스에 없습니다. 다른 템플릿을 선택하세요.",
+      "smsTemplateArchived": "이 SMS 템플릿은 보관되었습니다. 다른 템플릿을 선택하세요.",
+      "smsTemplateCode": "일회용 코드 템플릿은 여기에서 사용할 수 없습니다. 다른 템플릿을 선택하세요.",
+      "smsTemplateUntested": "먼저 SMS 설정에서 이 템플릿으로 테스트 SMS를 한 번 보내세요.",
+      "smsNeedsValue": "\"{name}\"의 값을 입력하세요.",
+      "smsStopLinkPlace": "수신 거부 링크가 \"{name}\"에 맞지 않습니다. 값을 입력하세요.",
+      "smsStopLinkHost": "\"{name}\"의 수신 거부 링크가 이 템플릿에서 허용하는 주소와 다른 곳으로 연결됩니다. 이 앱으로 연결되는 링크를 허용하는 템플릿을 사용하세요.",
+      "smsValueDoesNotFit": "\"{name}\"의 값이 이 템플릿에 맞지 않습니다.",
+      "smsNoStopLink": "프로모션 SMS에는 수신 거부 방법이 있어야 합니다. 수신 거부 링크를 사용하거나 승인된 문구에 그 방법이 있는지 확인하세요.",
+      "smsNoStopLinkAdmin": "프로모션 SMS에는 수신 거부 방법이 있어야 합니다. 수신 거부 링크를 사용하거나 관리자에게 이 플로우를 활성화해 달라고 요청하세요.",
       "sendLocationNeedsPoint": "장소의 위도(-90~90)와 경도(-180~180)를 입력하세요.",
       "stepNotEnabled": "이 단계는 아직 이 워크스페이스에서 켜져 있지 않습니다.",
       "settingNotEnabled": "이 설정은 아직 이 워크스페이스에서 켜져 있지 않습니다.",
@@ -13094,6 +13133,9 @@
         "failed": "실패"
       },
       "reasons": {
+        "sms_no_phone": "고객에게 유효한 인도 휴대전화 번호가 없습니다.",
+        "sms_too_late": "SMS가 너무 오래 대기하여 보내지 않았습니다.",
+        "sms_refused": "SMS가 발송되지 않았습니다. SMS 설정의 최근 SMS에서 이유를 확인하세요.",
         "no_rule": "이 이벤트에 설정된 메시지가 없습니다.",
         "rule_disabled": "이 이벤트의 메시지가 꺼져 있습니다.",
         "no_phone": "고객에게 유효한 WhatsApp 번호가 없습니다.",
@@ -19730,6 +19772,14 @@
       }
     },
     "commerceRules": {
+      "sms": {
+        "channel": "발송 방법",
+        "sms": "SMS",
+        "chooseField": "값 선택",
+        "emptyField": "이 중 하나라도 스토어에 값이 없으면 SMS가 발송되지 않습니다.",
+        "noReminders": "2차와 3차 리마인더는 WhatsApp으로만 보내므로 SMS 다음에는 발송되지 않습니다.",
+        "blocked": "차단된 연락처는 이 메시지를 받지 않습니다."
+      },
       "loadFailed": "주문 메시지를 불러오지 못했습니다",
       "saveFailed": "메시지를 저장하지 못했습니다",
       "saved": "메시지를 저장했습니다",
@@ -19775,7 +19825,11 @@
         "number_invalid": "내 WhatsApp 번호 중 하나를 선택하세요.",
         "delay_invalid": "지연 시간은 0~10080분(7일) 사이여야 합니다.",
         "variables_invalid": "각 변수를 주문 필드에 연결하세요.",
-        "delay_too_short": "아직 결제 중인 고객에게 발송되지 않도록 15분 이상 기다리세요."
+        "delay_too_short": "아직 결제 중인 고객에게 발송되지 않도록 15분 이상 기다리세요.",
+        "sms_off": "SMS가 꺼져 있습니다.",
+        "sms_template_invalid": "테스트한 SMS 템플릿을 선택하세요.",
+        "sms_variables_invalid": "각 변수의 값을 선택하세요.",
+        "sms_stop_link_host": "수신 거부 링크가 이 템플릿에서 허용하는 주소와 다른 곳으로 연결됩니다. 이 앱으로 연결되는 링크를 허용하는 템플릿을 사용하세요."
       },
       "on": "켬",
       "off": "끔",
@@ -28335,7 +28389,8 @@
     },
     "channels": {
       "whatsapp": "WhatsApp",
-      "instagram": "Instagram"
+      "instagram": "Instagram",
+      "sms": "SMS"
     },
     "actions": {
       "moreFor": "{name} 추가 작업",
@@ -28372,7 +28427,8 @@
         "job_missing": "이 캠페인은 더 이상 예약에서 시작할 수 없습니다. 지금 보내려면 복제하세요.",
         "resume_paused_first": "먼저 일시 중지된 이 캠페인을 재개한 다음 실패한 수신자에게 다시 시도하세요.",
         "campaign_live": "보관하기 전에 이 캠페인을 중지하거나 완료하세요.",
-        "needs_review": "이 캠페인에 아직 확인이 필요한 메시지가 있습니다. 보관하기 전에 캠페인 페이지나 설정 > 검토 필요에서 확인하세요."
+        "needs_review": "이 캠페인에 아직 확인이 필요한 메시지가 있습니다. 보관하기 전에 캠페인 페이지나 설정 > 검토 필요에서 확인하세요.",
+        "sms_off": "SMS 캠페인이 꺼져 있어 지금은 아무것도 보낼 수 없습니다."
       },
       "labels": "라벨",
       "archive": "보관",
@@ -28394,7 +28450,9 @@
       "empty": "메시지 내용이 없습니다.",
       "loading": "메시지를 불러오는 중",
       "templateMissing": "이 템플릿은 더 이상 워크스페이스에 없습니다.",
-      "customField": "사용자 지정 필드"
+      "customField": "사용자 지정 필드",
+      "sms": "SMS",
+      "stopLink": "수신 거부 링크"
     },
     "wizard": {
       "steps": {
@@ -28530,7 +28588,9 @@
         "read_not_replied": "읽음, 답장 없음",
         "delivered_not_read": "전달됨, 읽지 않음",
         "failed": "실패",
-        "clicked": "클릭함"
+        "clicked": "클릭함",
+        "received": "발송됨",
+        "delivered": "전달됨"
       },
       "toastSegmentCreated": "세그먼트 \"{name}\"이(가) 생성되었습니다",
       "failedTag": "메시지 전송에 실패한 연락처에 태그 추가",
@@ -28691,6 +28751,121 @@
       "newest": "최근 캠페인 {count}개",
       "readRate": "읽음률",
       "people": "{count, plural, other {# 수신자}}"
+    },
+    "sms": {
+      "title": "새 SMS 캠페인",
+      "subtitle": "승인된 DLT 템플릿을 SMS로 보냅니다.",
+      "channel": "SMS",
+      "steps": {
+        "template": "템플릿",
+        "audience": "대상",
+        "values": "값",
+        "time": "시간",
+        "review": "확인 및 발송"
+      },
+      "openSettings": "SMS 설정 열기",
+      "noAccessTitle": "캠페인을 보낼 수 없습니다",
+      "loadFailed": "SMS 템플릿을 불러올 수 없습니다.",
+      "zoneFailed": "워크스페이스 시간대를 불러올 수 없어 지금은 시간을 설정할 수 없습니다. 다시 시도하세요.",
+      "notConnectedTitle": "Exotel이 연결되어 있지 않습니다",
+      "notConnectedAdmin": "SMS는 Exotel 계정을 통해 발송됩니다. 먼저 SMS 설정에서 연결하세요.",
+      "notConnectedAgent": "SMS는 Exotel 계정을 통해 발송됩니다. 관리자에게 SMS 설정에서 연결해 달라고 요청하세요.",
+      "templateTitle": "템플릿 선택",
+      "templateSubtitle": "DLT 포털에서 승인된 템플릿만 보낼 수 있습니다. 일회용 코드 템플릿은 표시되지 않습니다.",
+      "searchTemplates": "템플릿 검색",
+      "noMatches": "검색과 일치하는 템플릿이 없습니다.",
+      "testFirst": "먼저 SMS 설정에서 테스트 SMS를 보내세요.",
+      "noTemplateTitle": "아직 SMS 템플릿이 없습니다",
+      "noTemplateAdmin": "SMS 설정에서 DLT 포털에서 승인된 템플릿을 추가한 다음, 그 템플릿으로 테스트 SMS를 한 번 보내세요.",
+      "noTemplateAgent": "관리자에게 SMS 설정에서 승인된 DLT 템플릿을 추가해 달라고 요청하세요.",
+      "untestedTitle": "아직 테스트한 템플릿이 없습니다",
+      "untestedAdmin": "SMS 설정에서 템플릿으로 테스트 SMS를 한 번 보내세요. 그러면 여기에서 사용할 수 있습니다.",
+      "untestedAgent": "관리자에게 SMS 설정에서 템플릿으로 테스트 SMS를 한 번 보내 달라고 요청하세요.",
+      "templateGone": "해당 캠페인의 템플릿은 더 이상 사용할 수 없습니다. 다른 템플릿을 선택하세요.",
+      "promoRule": "프로모션 SMS는 인도 시간 10:00~21:00에만, 수신에 동의한 사람에게만 발송됩니다. 이 시간 외에는 나머지가 대기했다가 자동으로 이어집니다.",
+      "promoRuleOne": "프로모션 SMS는 인도 시간 10:00~21:00에만, 수신에 동의한 사람에게만 발송됩니다. 이 시간 외에는 SMS가 대기했다가 자동으로 발송됩니다.",
+      "audiencePromo": "프로모션 템플릿입니다. 프로모션 SMS 수신에 동의한 사람만 받습니다. CSV는 동의로 간주되지 않습니다.",
+      "reach": "명이 이 SMS를 받습니다",
+      "csvConsent": "이 사람들은 SMS 수신에 동의했습니다",
+      "csvConsentHint": "CSV에는 필수입니다. SMS 수신 동의로 기록되지는 않습니다. 파일에 있어도 SMS 수신에 동의하지 않은 사람은 프로모션 SMS를 받지 않습니다.",
+      "csvNoOptIn": "CSV로는 SMS 수신 동의가 되지 않으므로, 파일에서 프로모션 SMS에 동의하지 않은 사람은 제외됩니다.",
+      "valuesTitle": "템플릿 채우기",
+      "stopLink": "수신 거부 링크",
+      "stopLinkHint": "각 사람에게 이 SMS를 중지할 수 있는 전용 링크가 발송됩니다. 템플릿에서 {host}(으)로 연결되는 링크를 허용해야 합니다.",
+      "fallbackHint": "값이 없는 사람에게 사용됩니다. 이 값이 없으면 해당 사람들은 제외됩니다.",
+      "stopTitle": "프로모션 SMS에는 수신 거부 방법이 있어야 합니다",
+      "stopUseLink": "이 템플릿의 링크에 수신 거부 링크를 선택하세요.",
+      "stopNoLink": "이 템플릿에는 링크가 없으므로 승인된 문구 자체에 수신 거부 방법이 있어야 합니다.",
+      "stopInText": "승인된 문구에 이 SMS의 수신 거부 방법이 이미 있습니다",
+      "stopAskAdmin": "승인된 문구에 수신 거부 방법이 이미 있다면, 관리자가 이를 확인하고 이 캠페인을 보내야 합니다.",
+      "previewSender": "발신자 이름",
+      "previewEmpty": "SMS를 보려면 템플릿을 선택하세요.",
+      "previewParts": "{length, plural, other {#자}}, {count, plural, other {SMS #건}}으로 발송",
+      "sender": "발신자",
+      "willGetIt": "{count, plural, other {명}}이 이 SMS를 받습니다 (전체 {total, number}명)",
+      "leftOutTitle": "{count, plural, other {#명 제외}}",
+      "leftOut": {
+        "no_consent": "{count, number}명은 프로모션 SMS에 동의하지 않았습니다",
+        "opted_out": "{count, number}명은 SMS 수신을 거부했습니다",
+        "contact_blocked": "{count, number}명은 차단되었습니다",
+        "no_phone": "{count, number}명은 인도 휴대전화 번호가 없습니다",
+        "missing_value": "{count, number}명은 템플릿에 넣을 값이 없습니다"
+      },
+      "billed": "1인당 약 {count, plural, other {SMS #건}}, 총 약 {total}건입니다. 값이 길어지면 늘어날 수 있습니다.",
+      "overLimit": "캠페인 하나에는 최대 50,000명까지 포함할 수 있습니다. 대상을 줄이세요.",
+      "dailyLimit": "이 워크스페이스의 캠페인은 하루에 SMS {limit}건을 보낼 수 있으므로 약 {days, plural, other {#일}}이 걸립니다. 자동으로 이어집니다.",
+      "send": "SMS 캠페인 보내기",
+      "confirmTitle": "{count, plural, other {이 SMS를 #명에게 보낼까요?}}",
+      "confirmNow": "바로 시작됩니다. 이미 발송된 SMS는 되돌릴 수 없습니다.",
+      "confirmPromo": "바로 시작되며, 지금이 10:00~21:00 밖이면 인도 시간 10:00에 시작됩니다. 이미 발송된 SMS는 되돌릴 수 없습니다.",
+      "confirmLater": "{when}에 시작됩니다. 그때까지 시간을 변경하거나 취소할 수 있습니다.",
+      "errors": {
+        "generic": "문제가 발생해 캠페인이 생성되지 않았습니다. 다시 시도하세요.",
+        "no_answer": "명확한 응답이 없어 캠페인이 생성되었을 수 있습니다. 다시 시도를 누르세요. 캠페인이 두 번 생성되지는 않습니다. 또는 먼저 캠페인 목록을 확인하세요.",
+        "forbidden": "내 역할로는 할 수 없습니다. 관리자에게 문의하세요.",
+        "too_many": "시도가 너무 많습니다. 1분 후에 다시 시도하세요.",
+        "too_large": "대상 파일이 너무 큽니다. 행이나 열을 줄이세요.",
+        "not_found": "SMS 캠페인이 꺼져 있습니다.",
+        "sms_off": "SMS 캠페인이 꺼져 있습니다.",
+        "sms_not_connected": "Exotel이 연결되어 있지 않아 SMS를 보낼 수 없습니다. SMS 설정에서 연결하세요.",
+        "sms_template_not_found": "이 템플릿은 더 이상 없습니다. 다른 템플릿을 선택하세요.",
+        "sms_template_archived": "이 템플릿은 보관되었습니다. 다른 템플릿을 선택하세요.",
+        "sms_template_untested": "먼저 SMS 설정에서 이 템플릿으로 테스트 SMS를 한 번 보내세요.",
+        "sms_template_code": "일회용 코드 템플릿은 캠페인으로 보낼 수 없습니다.",
+        "sms_never_open": "프로모션 SMS는 인도 시간 10:00~21:00에만 발송되는데, 발송 시간대 또는 발송 시간 설정 때문에 보낼 수 있는 시간이 없습니다. 발송 시간을 변경하세요.",
+        "sms_opt_out_missing": "프로모션 SMS에는 수신 거부 방법이 있어야 합니다. 수신 거부 링크를 사용하거나, 승인된 문구에 그 방법이 있다는 것을 관리자가 확인하게 하세요.",
+        "sms_stop_link_host": "수신 거부 링크가 이 템플릿에서 허용하는 주소와 다른 곳으로 연결됩니다. 이 앱으로 연결되는 링크를 허용하는 템플릿을 사용하세요.",
+        "sms_nobody": "이 대상 중에는 이 SMS를 받을 수 있는 사람이 없습니다. 다른 대상을 선택하세요.",
+        "campaign_conflict": "캠페인을 생성하지 못했습니다. 다시 시도하세요.",
+        "campaign_input": "캠페인을 생성하지 못했습니다: {detail}",
+        "template_changed": "이 템플릿의 문구가 변경되었습니다. 새 문구를 읽고 단계를 다시 진행하세요."
+      },
+      "pauseReason": {
+        "token_invalid": "Exotel이 연결되어 있지 않거나 저장된 키를 더 이상 받아들이지 않습니다. 관리자가 SMS 설정에서 연결하거나 새 키를 입력해야 합니다. 그런 다음 재개하세요.",
+        "payment_issue": "Exotel 계정에 잔액이 없습니다. Exotel에서 잔액을 충전한 다음 재개하세요.",
+        "template_unavailable": "템플릿에 새 테스트 SMS가 필요하거나, 템플릿이 보관되었거나, 통신사가 템플릿 또는 발신자를 거부합니다. SMS 설정과 DLT 포털에서 확인하고 테스트 SMS를 보낸 다음 재개하세요. 문구 자체를 바꿔야 하면 새 캠페인을 만드세요.",
+        "template_changed": "이 캠페인을 만든 뒤 템플릿이 변경되어 계속 진행할 수 없습니다. 새 문구를 보내려면 캠페인을 복제하세요.",
+        "other": "팀원이 일시 중지했거나, SMS 또는 워크스페이스가 보류 중이었습니다. 관리자가 조치해야 하는 경우 관리자 알림에 원인이 있습니다. 그런 다음 재개하세요."
+      },
+      "waitingTitle": "아직 이 SMS를 받지 못한 사람이 있습니다",
+      "waitingHint": "{count, plural, other {SMS #건이 대기 중입니다}}. 자동으로 발송됩니다. 프로모션 SMS는 인도 시간 10:00~21:00에, 대규모 캠페인은 여러 날에 걸쳐 발송됩니다. 이 시간대에도 진행이 없을 때만 재개하세요. 두 번 받는 사람은 없습니다.",
+      "retryHint": "{count, plural, other {#명}}에게 다시 시도할 수 있습니다. 이 SMS는 확실히 발송되지 않았습니다. 받을 수 없거나 영구적으로 거부된 사람, 맞지 않는 값, 결과가 불확실한 SMS는 제외됩니다.",
+      "retryNone": "실패한 SMS는 다시 보낼 수 없습니다. 이 사람들은 받을 수 없거나, 영구적으로 거부되었거나, 맞지 않는 값이 있습니다. 이유는 각 사람 옆에 표시됩니다.",
+      "uncertainHint": "Exotel이 명확한 응답을 주지 않아 이 SMS는 도착했을 수 있습니다. 실패 건 재시도에서는 제외됩니다. Exotel이나 상대방에게 확인한 다음 각각 표시하세요.",
+      "noTemplatesAccessTitle": "SMS 템플릿을 볼 수 없습니다",
+      "noTemplatesAccess": "SMS 캠페인은 템플릿에서 시작하는데, 내 역할에는 템플릿 접근 권한이 없습니다. 관리자에게 허용해 달라고 요청하세요.",
+      "csvColumnGone": "이 CSV 열은 더 이상 대상에 없습니다. 다른 값을 선택하세요.",
+      "sampleProblem": "미리보기에 있는 사람의 값이 맞지 않습니다: {reason} 이런 값을 가진 사람은 SMS를 받지 않습니다. 다른 값을 선택하거나 연락처 또는 CSV에서 수정하세요.",
+      "countFailed": "인원을 세지 못했습니다. 아무것도 발송되지 않았습니다. 다시 시도하세요.",
+      "confirmWindow": "이 시간 설정이 허용하는 즉시 시작됩니다. 이미 발송된 SMS는 되돌릴 수 없습니다.",
+      "confirmLaterPromo": "{when}에 시작되며, 그 시간이 10:00~21:00 밖이면 인도 시간 10:00에 시작됩니다. 그때까지 시간을 변경하거나 취소할 수 있습니다.",
+      "tryAgain": "다시 시도",
+      "openList": "캠페인 목록 열기",
+      "alreadyCreated": "이 캠페인은 이미 생성되었습니다. 여기에서 확인하세요.",
+      "toastQueued": "대기열에 추가되었습니다. 허용된 시간 안에 발송됩니다.",
+      "confirmSendBody": "\"{name}\"이(가) 지금 {count, plural, other {#명}}에게 허용된 시간 안에 발송됩니다.",
+      "segmentUnclear": "명확한 응답이 없었습니다. 먼저 연락처 > 세그먼트를 확인하세요. 세그먼트가 이미 있을 수 있습니다.",
+      "retryHintUnread": "{count, plural, other {SMS #건 실패}}. 일부는 결과가 불확실할 수 있으나 지금은 확인할 수 없었습니다. 확인하려면 페이지를 다시 불러오세요. 실패 건 재시도는 그런 SMS를 다시 보내지 않습니다."
     }
   },
   "Sales": {
@@ -31926,6 +32101,10 @@
       "campaign_media_link": {
         "title": "건너뜀: 이미지 또는 파일을 사용할 수 없음",
         "advice": "이 사람의 링크가 없거나, 공개되지 않았거나, WhatsApp이 허용하는 파일이 아닙니다. CSV에서 링크를 수정한 후 이 사람들에게 새 캠페인을 보내세요."
+      },
+      "sms_refused": {
+        "title": "통신사 또는 Exotel이 이 SMS를 거부했습니다",
+        "advice": "지금 상태로는 이 사람에게 전달될 수 없으므로 실패 건 재시도에서 제외됩니다. 캠페인에 표시된 이유에서 원인을 확인할 수 있습니다(예: 방해 금지 또는 잘못된 번호)."
       }
     },
     "retry": {
@@ -34189,8 +34368,20 @@
       "staging_refused": "이 테스트 시스템은 이 번호로 보낼 수 없습니다.",
       "outcome_unknown": "Exotel의 응답이 명확하지 않습니다. SMS가 도착했을 수 있으니 확인하기 전에는 다시 보내지 마세요.",
       "number_removed": "테스트 번호는 연락처 데이터와 함께 삭제되었습니다.",
-      "internal_error": "전송 전에 저희 쪽에서 문제가 발생했습니다."
+      "waited_too_long": "너무 오래 대기하여 보내지 않았습니다.",
+      "notice_stopped": "주문이 완료되었거나 규칙이 변경되는 등의 이유로 SMS를 보내기 전에 스토어 알림이 중지되었습니다.",
+      "internal_error": "전송 전에 저희 쪽에서 문제가 발생했습니다.",
+      "contact_blocked": "연락처가 차단되어 있습니다.",
+      "no_consent": "수신자가 프로모션 SMS에 동의하지 않았습니다."
     }
+  },
+  "SmsStop": {
+    "title": "프로모션 SMS 수신 중지",
+    "help": "버튼을 누르면 이 링크를 보낸 업체가 프로모션 SMS를 더 이상 보내지 않습니다. 주문 관련 SMS는 계속 받을 수 있습니다.",
+    "button": "SMS 중지",
+    "done": "완료되었습니다. 이 링크를 보낸 업체는 더 이상 프로모션 SMS를 보내지 않습니다.",
+    "error": "문제가 발생했습니다. 다시 시도해 주세요.",
+    "tooMany": "지금 이용하는 사람이 너무 많습니다. 1분 후에 다시 시도해 주세요."
   },
   "ChatTools": {
     "messageOptions": "메시지 옵션",

@@ -8,7 +8,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES } from './outcomes';
+import { BUTTON_LABEL_MAX, CAMPAIGN_BUTTON_OPS, CAMPAIGN_OUTCOMES, FORM_ANSWER_OPS, OUTCOME_STATUSES, SMS_CAMPAIGN_OUTCOMES } from './outcomes';
 import { audienceToolsEnabled } from './tools-flag';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
@@ -339,8 +339,12 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (broadcastIds.length || filter.conditions.some((c) => c.field === 'ad' || c.field === 'lead_form' || c.field === 'form_answer'))
     await requireFeature(tx, accountId, 'retargeting');
   if (broadcastIds.length) {
-    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
+    const found = await tx.$queryRaw<{ id: string; channel: string }[]>(Prisma.sql`SELECT id::text AS id, channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id IN (${ids(broadcastIds)})`);
     if (found.length !== broadcastIds.length) throw new AudienceFilterError('Some campaigns in this filter are unavailable in this workspace');
+    const sms = new Set(found.filter((row) => row.channel === 'sms').map((row) => row.id));
+    if (filter.conditions.some((c) => (c.field === 'campaign' && sms.has(c.broadcastId.toLowerCase()) && !SMS_CAMPAIGN_OUTCOMES.includes(c.op))
+      || (c.field === 'campaign_button' && sms.has(c.broadcastId.toLowerCase()))))
+      throw new AudienceFilterError('An SMS campaign only knows who received it, who has it delivered and who failed; choose one of these results');
   }
   await assertFormAnswers(tx, accountId, filter);
   const productIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'shop_bought' && c.productId ? [c.productId] : [])))];

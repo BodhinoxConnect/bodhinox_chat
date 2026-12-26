@@ -229,12 +229,14 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
   });
 
   it('needs the feature of the screen where only the level was asked before; a plain member is not asked (v3.2-b)', async () => {
-    for (const [name, value] of [['GOOGLE_CALENDAR_ENABLED', 'true'], ['GOOGLE_CALENDAR_CLIENT_ID', 'client'], ['GOOGLE_CALENDAR_CLIENT_SECRET', 'test-only-secret']]) vi.stubEnv(name, value);
+    for (const [name, value] of [['SMS_ENABLED', 'true'], ['SMS_CAMPAIGNS_ENABLED', 'true'], ['GOOGLE_CALENDAR_ENABLED', 'true'], ['GOOGLE_CALENDAR_CLIENT_ID', 'client'], ['GOOGLE_CALENDAR_CLIENT_SECRET', 'test-only-secret']]) vi.stubEnv(name, value);
     try {
       const id = randomUUID();
       const { POST: apiCampaign } = await import('@/app/api/broadcasts/api-campaigns/route');
       const { POST: test } = await import('@/app/api/broadcasts/test/route');
       const { POST: assistant } = await import('@/app/api/ai/campaign-assistant/route');
+      const { POST: smsCampaign } = await import('@/app/api/broadcasts/sms/route');
+      const { POST: smsEstimate } = await import('@/app/api/broadcasts/sms/estimate/route');
       const { POST: email } = await import('@/app/api/commerce/email-campaigns/[id]/send/route');
       const { POST: connect } = await import('@/app/api/integrations/google-calendar/connect/route');
       const { GET: answer } = await import('@/app/api/integrations/google-calendar/callback/route');
@@ -244,6 +246,11 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
         (await call(test, member, 'POST', '/api/broadcasts/test', {}, {})).status === 403,
         (await call(assistant, member, 'POST', '/api/ai/campaign-assistant', {}, {})).status === 403,
       ];
+      // SMS campaigns (v2.3-b) ask everybody, a plain member too.
+      const sms = async () => [
+        (await call(smsCampaign, member, 'POST', '/api/broadcasts/sms', {}, {})).status === 403,
+        (await call(smsEstimate, member, 'POST', '/api/broadcasts/sms/estimate', {}, {})).status === 403,
+      ];
       const calendar = async () => [
         (await call(connect, member, 'POST', '/api/integrations/google-calendar/connect', {}, {})).status === 403,
         (await call(answer, member, 'GET', '/api/integrations/google-calendar/callback?error=access_denied')).headers.get('location')!.includes('google_calendar=forbidden'),
@@ -252,10 +259,12 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
 
       await give('admin', { campaigns: 'admin', appointments: 'admin', shop: 'admin' }, ['campaigns.send', 'appointments.manage']);
       expect([await campaigns(), await calendar(), await mail()]).toEqual([[true, true, true], [true, true], true]);
+      expect(await sms()).toEqual([true, true]);
       // Their own connection can always be removed.
       expect((await call(disconnect, member, 'DELETE', '/api/integrations/google-calendar', {}, {})).status).toBe(200);
       await give('admin', { campaigns: 'admin', appointments: 'admin', shop: 'admin' });
       expect([await campaigns(), await calendar(), await mail()]).toEqual([[false, false, false], [false, false], false]);
+      expect(await sms()).toEqual([false, false]);
 
       // A plain agent or admin whose workspace took the feature away: as before.
       await q("UPDATE account_memberships SET custom_role_id=NULL,role='agent' WHERE account_id=$1 AND user_id=$2", [pair.a.accountId, member.userId]);
@@ -263,6 +272,7 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
         await q('INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,$2,$3)', [pair.a.accountId, role, permission]);
       clearSessionCacheForTests();
       expect([await campaigns(), await calendar(), await mail(pair.a.users.admin)]).toEqual([[false, false, false], [false, false], false]);
+      expect(await sms()).toEqual([true, true]);
     } finally { vi.unstubAllEnvs(); }
   });
 

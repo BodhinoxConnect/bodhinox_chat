@@ -133,6 +133,8 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
     pathname.startsWith('/api/public/store/') ||
+    // The "stop promotional SMS" button (v2.3-b): anonymous and always on; it checks its own Origin.
+    pathname.startsWith('/api/public/sms-stop/') ||
     // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
     // bearer visitor token in a header, and each POST checks its own Origin.
     (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||

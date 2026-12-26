@@ -91,7 +91,7 @@ export async function loadDashboardOperations(context: TenantContext, days = 7):
           'topFailingFlow',(SELECT f.name FROM flow_runs r JOIN flows f ON f.account_id=r.account_id AND f.id=r.flow_id WHERE r.account_id=${context.accountId}::uuid AND r.status='failed' AND r.started_at>=now()-(${days}*interval '1 day') GROUP BY f.id,f.name ORDER BY count(*) DESC LIMIT 1),
           'templatesApproved',(SELECT count(*) FROM message_templates WHERE account_id=${context.accountId}::uuid AND status='APPROVED'),
           'templatesRejected',(SELECT count(*) FROM message_templates WHERE account_id=${context.accountId}::uuid AND status='REJECTED')),
-        'latestBroadcast',(SELECT json_build_object('id',id,'name',name,'delivered',coalesce(delivered_count,0),'read',coalesce(read_count,0),'replied',coalesce(replied_count,0),'failed',coalesce(failed_count,0)) FROM broadcasts WHERE account_id=${context.accountId}::uuid ORDER BY created_at DESC LIMIT 1),
+        'latestBroadcast',(SELECT json_build_object('id',id,'name',name,'channel',channel,'delivered',coalesce(delivered_count,0),'read',coalesce(read_count,0),'replied',coalesce(replied_count,0),'failed',coalesce(failed_count,0)) FROM broadcasts WHERE account_id=${context.accountId}::uuid ORDER BY created_at DESC LIMIT 1),
         'setup',json_build_object(
           'whatsapp',EXISTS(SELECT 1 FROM whatsapp_config WHERE account_id=${context.accountId}::uuid AND phone_number_id IS NOT NULL),
           'contacts',EXISTS(SELECT 1 FROM contacts WHERE account_id=${context.accountId}::uuid),
