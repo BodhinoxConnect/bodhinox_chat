@@ -6,6 +6,10 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair }
   from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { databaseAdmin } from '@/lib/flows/admin-client';
+import { applyConsentAllChannels } from './channel-consent';
+import { applyConsentKeyword } from './consent';
+import { mergeContacts } from './merge';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -55,7 +59,7 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
     expect(await state(id)).toMatchObject({ out: false, in: false, blocked: false });
   });
 
-  it('opts out and in with one consent event and one timeline row per changed contact, and one audit row', async () => {
+  it('opts out and in with one consent event and one timeline row per changed contact, and audit rows at the start and the end', async () => {
     const { agent } = pair.a.users;
     const ids = [await contact(), await contact()];
     expect(await bulk(agent, 'opt_out', { contactIds: ids }, 2)).toEqual({ status: 200, body: { matched: 2, changed: 2 } });
@@ -70,6 +74,10 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
     const audit = await q("SELECT user_id::text, metadata FROM audit_logs WHERE account_id=$1 AND action='contacts.bulk_consent' ORDER BY created_at", [pair.a.accountId]);
     expect(audit).toHaveLength(3);
     expect(audit[2]).toEqual({ user_id: agent.userId, metadata: { change: 'opt_in', matched: 2 } });
+    const done = await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='contacts.bulk_consent_done' ORDER BY created_at", [pair.a.accountId]);
+    expect(done.map((row) => row.metadata)).toEqual([
+      { change: 'opt_out', matched: 2, changed: 2, complete: true }, { change: 'opt_out', matched: 2, changed: 0, complete: true },
+      { change: 'opt_in', matched: 2, changed: 2, kept_opted_out: 0, complete: true }]);
   });
 
   it('an opt-in keeps everyone opted out whose opt-out no member recorded', async () => {
@@ -83,6 +91,104 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
       expect(await events(id)).toEqual([]);
     }
     expect(await state(member)).toMatchObject({ out: false, in: true });
+  });
+
+  describe("a member's opt-out, then the customer's own STOP", () => {
+    const optIn = async (id: string) => (await bulk(pair.a.users.agent, 'opt_in', { contactIds: [id] }, 1)).body;
+    const KEPT = { matched: 1, changed: 0, kept_opted_out: 1 }, CLEARED = { matched: 1, changed: 1, kept_opted_out: 0 };
+    /** Opted out by a member two hours ago. */
+    const optedOut = () => contact('a', "opted_out_at=now()-interval '2 hours', opt_out_source='agent'");
+    const wrote = async (id: string, age: string, hidden = false) => {
+      const { accountId, users, whatsappConfigId } = pair.a;
+      // Somebody else's chat: this agent does not see it once visibility is limited.
+      const [{ id: chat }] = await q<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,assigned_agent_id)
+        VALUES($1,$2,$3,$4,$2) RETURNING id`, [accountId, users.owner.userId, id, whatsappConfigId]);
+      await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at,hidden_at,hidden_by)
+        VALUES($1,$2,'customer','text','STOP',$3,now()-$4::interval,${hidden ? 'now(),$5::uuid' : 'NULL,NULL'})`, [accountId, chat, `wamid.bulk.${id}`, age, ...(hidden ? [users.owner.userId] : [])]);
+    };
+
+    it('clears it when nobody wrote since, also when they wrote before it', async () => {
+      expect(await optIn(await optedOut())).toEqual(CLEARED);
+      const before = await optedOut();
+      await wrote(before, '3 hours');
+      expect(await optIn(before)).toEqual(CLEARED);
+    });
+
+    it('a STOP on WhatsApp makes it theirs', async () => {
+      const id = await optedOut();
+      await applyConsentKeyword(databaseAdmin({ accountId: pair.a.accountId, role: 'owner' }), pair.a.accountId, id, 'opt_out');
+      expect(await state(id)).toMatchObject({ out: true, opt_out_source: 'keyword' });
+      expect(await optIn(id)).toEqual(KEPT);
+    });
+
+    it('so does a STOP that counts on every channel, on either one', async () => {
+      for (const origin of ['whatsapp', 'instagram'] as const) {
+        const id = await optedOut();
+        await q('UPDATE contacts SET instagram_opted_out_at=now() WHERE id=$1', [id]);
+        expect(await applyConsentAllChannels(pair.a.accountId, id, 'opted_out', origin)).toBe(true);
+        expect(await optIn(id)).toEqual(KEPT);
+      }
+    });
+
+    it('one from before this release, known only by its message, is kept: also in a chat this member cannot see, and hidden', async () => {
+      await q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')
+        ON CONFLICT(account_id) DO UPDATE SET agent_visibility='assigned_or_team'`, [pair.a.accountId]);
+      vi.stubEnv('HIDE_MESSAGE_ENABLED', 'true');
+      const id = await optedOut();
+      await wrote(id, '1 hour', true);
+      expect(await optIn(id)).toEqual(KEPT);
+      expect(await state(id)).toMatchObject({ out: true, in: false });
+      await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [pair.a.accountId]);
+    });
+
+    it('a message in the same second counts as written after it', async () => {
+      const id = await optedOut();
+      await wrote(id, '1 hour');
+      await q(`UPDATE contacts SET opted_out_at=(SELECT date_trunc('second', m.created_at)+interval '900 milliseconds' FROM messages m WHERE m.message_id=$2) WHERE id=$1`,
+        [id, `wamid.bulk.${id}`]);
+      await q("UPDATE messages SET created_at=date_trunc('second', created_at) WHERE message_id=$1", [`wamid.bulk.${id}`]);
+      expect(await optIn(id)).toEqual(KEPT);
+    });
+
+    it('a merge keeps the STOP of either contact', async () => {
+      const actor = { accountId: pair.a.accountId, userId: pair.a.users.admin.userId, role: 'admin' as const };
+      const merge = async (keep: string, merged: string) => {
+        await q("UPDATE contacts SET phone='' WHERE id=$1", [keep]);
+        await mergeContacts(actor, keep, merged);
+        return keep;
+      };
+      const stopped = () => contact('a', "opted_out_at=now(), opt_out_source='keyword'");
+      const flow = () => contact('a', 'opted_out_at=now()');
+      expect(await optIn(await merge(await optedOut(), await stopped()))).toEqual(KEPT);
+      expect(await optIn(await merge(await optedOut(), await flow()))).toEqual(KEPT);
+      expect(await optIn(await merge(await stopped(), await optedOut()))).toEqual(KEPT);
+      expect(await optIn(await merge(await optedOut(), await optedOut()))).toEqual(CLEARED);
+      // Both by a member, and the STOP (known only by its message) is older than the kept contact's opt-out.
+      const late = await contact('a', "opted_out_at=now(), opt_out_source='agent'"), early = await optedOut();
+      await wrote(early, '1 hour');
+      expect(await optIn(await merge(late, early))).toEqual(KEPT);
+    });
+  });
+
+  it('a run that fails midway keeps its finished batches and audits what it really changed', async () => {
+    const { accountId, users } = pair.a;
+    const rows = await q<{ id: string }>(`INSERT INTO contacts(account_id,user_id,phone,name,company) SELECT $1,$2,'+9196'||lpad(i::text,8,'0'),'Half','Half'
+      FROM generate_series(1,2001) i RETURNING id::text`, [accountId, users.owner.userId]);
+    const last = rows.map((row) => row.id).sort().at(-1)!;
+    await q(`CREATE FUNCTION bulk_consent_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'bulk consent test'; END $$`);
+    await q(`CREATE TRIGGER bulk_consent_test_fail BEFORE UPDATE ON contacts FOR EACH ROW WHEN (OLD.id='${last}') EXECUTE FUNCTION bulk_consent_test_fail()`);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect((await bulk(users.agent, 'block', { search: 'Half' }, 2001)).status).toBe(500);
+    } finally {
+      await q('DROP TRIGGER bulk_consent_test_fail ON contacts');
+      await q('DROP FUNCTION bulk_consent_test_fail()');
+      vi.restoreAllMocks();
+    }
+    const [{ metadata }] = await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='contacts.bulk_consent_done' ORDER BY created_at DESC LIMIT 1", [accountId]);
+    expect(metadata).toEqual({ change: 'block', matched: 2001, changed: 2000, complete: false });
+    expect((await bulk(users.agent, 'block', { search: 'Half' }, 2001)).body).toEqual({ matched: 2001, changed: 1 });
+    await q("DELETE FROM contacts WHERE account_id=$1 AND company='Half'", [accountId]);
   });
 
   it('blocks and unblocks like the contact page: consent stays, a waiting automation run ends', async () => {
@@ -133,7 +239,7 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
     for (const type of ['opt_out', 'opt_in', 'block']) {
       const started = Date.now();
       expect((await bulk(users.agent, type, { segmentId: segment }, rows)).body).toMatchObject({ matched: rows, changed: rows });
-      if (process.env.BULK_CONSENT_ROWS) console.info(`${type}: ${rows} contacts in ${Date.now() - started} ms`);
+      if (process.env.BULK_CONSENT_ROWS) process.stderr.write(`${type}: ${rows} contacts in ${Date.now() - started} ms\n`);
     }
     const [counts] = await q(`SELECT count(*)::int AS events, count(DISTINCT e.created_at)::int AS batches FROM contact_consent_events e JOIN contacts c ON c.id=e.contact_id
       WHERE c.account_id=$1 AND c.company='Load' AND e.source='bulk' AND e.state='opted_out'`, [accountId]);

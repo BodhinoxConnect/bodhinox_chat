@@ -24,10 +24,17 @@ import {
   maskedPhoneSearchSql,
   PHONE_MASKED_MESSAGE,
 } from '@/lib/inbox/masking-apply';
+import { ALL_CHATS_VISIBLE_SQL } from '@/lib/inbox/inbox-scope';
 
-/** A member whose numbers are masked may not filter by a number's digits. */
+/**
+ * A member whose numbers are masked may not filter by a number's digits, and only a member who sees every chat may filter by
+ * what a contact wrote first: the count would tell others about chats they cannot open.
+ */
 async function assertFilterAllowed(tx: TenantTransaction, ctx: TenantContext, filter: AudienceFilter): Promise<void> {
   if (audienceFilterProbesPhone(filter) && (await loadPhoneMask(tx, ctx))) throw new AudienceFilterError(PHONE_MASKED_MESSAGE);
+  if (!filter.conditions.some((c) => c.field === 'first_message')) return;
+  const [seen] = await tx.$queryRaw<{ all: boolean }[]>(Prisma.sql`SELECT ${Prisma.raw(ALL_CHATS_VISIBLE_SQL)} AS "all"`);
+  if (!seen?.all) throw new AudienceFilterError('Only members who can see every chat can use the first message in a segment');
 }
 
 export interface Segment {

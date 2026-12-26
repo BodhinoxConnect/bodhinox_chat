@@ -308,12 +308,16 @@ const CONSENT_BATCH = 2_000;
 type ConsentAction = 'opt_in' | 'opt_out' | 'block' | 'unblock';
 /**
  * Who a consent action changes and how: the same columns as setWhatsAppConsent and updateContactField. One difference: an
- * opt-in for many clears only an opt-out a member recorded. Someone who said STOP, or came in opted out from a flow, a file
- * or the API, must not be contacted, and stays opted out until a member opens that one contact.
+ * opt-in for many clears only an opt-out a member recorded, and only when the customer has not written since: before S7a a
+ * STOP after a member's opt-out left no mark on the contact. Someone who said STOP, or came in opted out from a flow, a file
+ * or the API, must not be contacted, and stays opted out until a member opens that one contact. The check reads every message of
+ * the workspace, also in chats this member cannot see or that are hidden from agents (those limits are not row rules).
  */
 const CONSENT_CHANGES: Record<ConsentAction, { due: Prisma.Sql; set: Prisma.Sql; kind: string; detail: Record<string, string> }> = {
   opt_in: {
-    due: Prisma.sql`((c.opted_out_at IS NULL AND c.opted_in_at IS NULL) OR (c.opted_out_at IS NOT NULL AND c.opt_out_source='agent'))`,
+    due: Prisma.sql`((c.opted_out_at IS NULL AND c.opted_in_at IS NULL) OR (c.opted_out_at IS NOT NULL AND c.opt_out_source='agent'
+      AND NOT EXISTS (SELECT 1 FROM conversations v JOIN messages m ON m.account_id=v.account_id AND m.conversation_id=v.id
+        WHERE v.account_id=c.account_id AND v.contact_id=c.id AND m.sender_type='customer' AND m.created_at >= date_trunc('second', c.opted_out_at))))`,
     set: Prisma.sql`opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='agent'`,
     kind: 'consent_changed', detail: { channel: 'whatsapp', state: 'opted_in' },
   },
@@ -330,7 +334,7 @@ const isConsentAction = (type: BulkAction['type']): type is ConsentAction => Obj
 export interface BulkResult {
   matched: number;
   changed: number;
-  /** opt_in only: how many of them are still opted out, because the opt-out was not a member's. */
+  /** opt_in only: how many of them are still opted out, because the opt-out was not a member's or they wrote after it. */
   kept_opted_out?: number;
 }
 
@@ -341,10 +345,16 @@ function checkMatches(matched: number, expected: number): void {
   if (matched !== expected) throw new BulkCountChangedError(matched);
 }
 
+/** One audit row of a consent run: at its start what it was asked to do, at its end (or where it failed) what it did. */
+const auditConsentRun = (tx: TenantTransaction, ctx: TenantContext, action: 'contacts.bulk_consent' | 'contacts.bulk_consent_done',
+  metadata: Record<string, string | number | boolean>) => tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+    VALUES(${ctx.accountId}::uuid, ${ctx.userId || null}::uuid, ${action}, ${ctx.accountId}, ${JSON.stringify(metadata)}::jsonb)`;
+
 /**
- * The view is read and counted once, with the audit row, before anything changes. Then each batch commits on its own with its
+ * The view is read and counted once, with an audit row, before anything changes. Then each batch commits on its own with its
  * consent events (the triggers on contacts) and timeline rows. If a batch fails, the ones before it stay done and running it
- * again changes only the rest. Every batch tests the contact as it is then, so a STOP that arrives in between is kept.
+ * again changes only the rest. A last audit row says how many were changed. Every batch tests the contact as it is then, so a
+ * STOP that arrives in between is kept.
  */
 async function bulkConsent(ctx: TenantContext, scope: BulkScope, type: ConsentAction, expected: number): Promise<BulkResult> {
   const ids = await withTenant(ctx, async (tx) => {
@@ -352,41 +362,48 @@ async function bulkConsent(ctx: TenantContext, scope: BulkScope, type: ConsentAc
     const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
       SELECT c.id::text FROM contacts c WHERE ${where} ORDER BY c.id LIMIT ${MAX_BULK_CONTACTS + 1}`);
     checkMatches(rows.length, expected);
-    await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
-      VALUES(${ctx.accountId}::uuid, ${ctx.userId || null}::uuid, 'contacts.bulk_consent', ${ctx.accountId},
-        ${JSON.stringify({ change: type, matched: rows.length })}::jsonb)`;
+    await auditConsentRun(tx, ctx, 'contacts.bulk_consent', { change: type, matched: rows.length });
     return rows.map((row) => row.id);
   });
   const change = CONSENT_CHANGES[type];
   let changed = 0, kept = 0;
-  for (let i = 0; i < ids.length; i += CONSENT_BATCH) {
-    const batch = ids.slice(i, i + CONSENT_BATCH);
-    const done = await withTenant(ctx, async (tx) => {
-      // v1.2-c: a bulk action sends no contact webhooks.
-      await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
-      await setConsentSource(tx, 'bulk');
-      // Locked in id order, so two runs at the same time wait for each other instead of blocking each other for good. The ids go
-      // in as arrays: right after a big import the planner still expects a handful of contacts, and a join would then read the
-      // whole workspace once per contact.
-      const due = (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
-        SELECT c.id::text FROM contacts c WHERE c.account_id=${ctx.accountId}::uuid AND c.id = ANY(${batch}::uuid[]) AND ${change.due}
-        ORDER BY c.id FOR UPDATE OF c`)).map((row) => row.id);
-      if (due.length) {
-        await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${change.set}, updated_at=now()
-          WHERE account_id=${ctx.accountId}::uuid AND id = ANY(${due}::uuid[])`);
-        await tx.$executeRaw`INSERT INTO contact_activity(account_id, contact_id, actor_id, kind, detail)
-          SELECT ${ctx.accountId}::uuid, id, ${ctx.userId || null}::uuid, ${change.kind}, ${JSON.stringify(change.detail)}::jsonb
-          FROM unnest(${due}::uuid[]) AS id`;
-      }
-      if (type !== 'opt_in') return { changed: due.length, kept: 0 };
-      const [left] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`
-        SELECT count(*)::int AS n FROM contacts c WHERE c.account_id=${ctx.accountId}::uuid AND c.opted_out_at IS NOT NULL
-          AND c.id = ANY(${batch}::uuid[])`);
-      return { changed: due.length, kept: left.n };
-    });
-    changed += done.changed;
-    kept += done.kept;
+  const finish = (complete: boolean) => withTenant(ctx, (tx) => auditConsentRun(tx, ctx, 'contacts.bulk_consent_done',
+    { change: type, matched: ids.length, changed, ...(type === 'opt_in' ? { kept_opted_out: kept } : {}), complete }));
+  try {
+    for (let i = 0; i < ids.length; i += CONSENT_BATCH) {
+      const batch = ids.slice(i, i + CONSENT_BATCH);
+      const done = await withTenant(ctx, async (tx) => {
+        // v1.2-c: a bulk action sends no contact webhooks.
+        await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
+        await setConsentSource(tx, 'bulk');
+        // Locked in id order, so two runs at the same time wait for each other instead of blocking each other for good. The ids go
+        // in as arrays: right after a big import the planner still expects a handful of contacts, and a join would then read the
+        // whole workspace once per contact.
+        const due = (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
+          SELECT c.id::text FROM contacts c WHERE c.account_id=${ctx.accountId}::uuid AND c.id = ANY(${batch}::uuid[]) AND ${change.due}
+          ORDER BY c.id FOR UPDATE OF c`)).map((row) => row.id);
+        if (due.length) {
+          await tx.$executeRaw(Prisma.sql`UPDATE contacts SET ${change.set}, updated_at=now()
+            WHERE account_id=${ctx.accountId}::uuid AND id = ANY(${due}::uuid[])`);
+          await tx.$executeRaw`INSERT INTO contact_activity(account_id, contact_id, actor_id, kind, detail)
+            SELECT ${ctx.accountId}::uuid, id, ${ctx.userId || null}::uuid, ${change.kind}, ${JSON.stringify(change.detail)}::jsonb
+            FROM unnest(${due}::uuid[]) AS id`;
+        }
+        if (type !== 'opt_in') return { changed: due.length, kept: 0 };
+        const [left] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`
+          SELECT count(*)::int AS n FROM contacts c WHERE c.account_id=${ctx.accountId}::uuid AND c.opted_out_at IS NOT NULL
+            AND c.id = ANY(${batch}::uuid[])`);
+        return { changed: due.length, kept: left.n };
+      });
+      changed += done.changed;
+      kept += done.kept;
+    }
+  } catch (error) {
+    // What the earlier batches did stays; the failure itself is what the member hears about.
+    await finish(false).catch(() => console.error('[bulk-consent] the end of a failed run was not audited'));
+    throw error;
   }
+  await finish(true);
   return { matched: ids.length, changed, ...(type === 'opt_in' ? { kept_opted_out: kept } : {}) };
 }
 

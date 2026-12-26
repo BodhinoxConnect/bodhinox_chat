@@ -124,6 +124,26 @@ describe.skipIf(!fixtureDatabaseUrls())('source, first message, lead stage and l
       expect(await textOf(keep)).toBeNull();
     });
 
+    it('may be asked about only by a member who sees every chat, and with digits only by one who sees numbers', async () => {
+      const { agent, admin } = a.users;
+      const ask = (value: string, user = agent) => previewAudience(user.context, { filter: { conditions: [{ field: 'first_message', op: 'contains', value }] } });
+      const refused = 'Only members who can see every chat';
+      await expect(ask('zebra')).resolves.toBeDefined();
+      await q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')
+        ON CONFLICT(account_id) DO UPDATE SET agent_visibility='assigned_or_team'`, [a.accountId]);
+      await expect(ask('zebra')).rejects.toThrow(refused);
+      await expect(createSegment(agent.context, { name: 'Peek', filter: { conditions: [{ field: 'first_message', op: 'contains', value: 'z' }] } })).rejects.toThrow(refused);
+      await expect(ask('zebra', admin)).resolves.toBeDefined();
+      await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [a.accountId]);
+      await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [a.accountId, agent.userId]);
+      await expect(ask('zebra')).rejects.toThrow(refused);
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [a.accountId]);
+      await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [a.accountId, agent.userId]);
+      await expect(ask('98765')).rejects.toThrow('masked');
+      await expect(ask('zebra')).resolves.toBeDefined();
+      await q('UPDATE account_memberships SET mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2', [a.accountId, agent.userId]);
+    });
+
     it('is never returned: not by the data route, not on the live stream', () => {
       expect(resources.contacts.read).not.toContain('first_message_text');
       expect(resources.contacts.writable).not.toContain('first_message_text');

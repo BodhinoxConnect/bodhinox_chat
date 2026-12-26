@@ -10,6 +10,7 @@
  * A notice can be handled before its message is stored (that delivery is waiting to retry), so one that matches
  * nothing is tried again by the instagram.message_unsend_retry job.
  */
+import { FIRST_MESSAGE_CHARS } from '@/lib/contacts/first-message';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
@@ -60,8 +61,8 @@ function clearMessage({ accountId, instagramAccountId, igsid, mid, at }: UnsendI
   const stored = Array.from({ length: MAX_ATTACHMENTS }, (_, index) => (index === 0 ? mid : `${mid}#${index}`));
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     // The conversation is locked too, so a message arriving now cannot have its list preview overwritten below.
-    const rows = await tx.$queryRaw<{ id: string; conversation_id: string; deleted: boolean }[]>`
-      SELECT m.id::text AS id, m.conversation_id::text AS conversation_id, m.deleted_by_customer_at IS NOT NULL AS deleted
+    const rows = await tx.$queryRaw<{ id: string; conversation_id: string; contact_id: string; content_text: string | null; deleted: boolean }[]>`
+      SELECT m.id::text AS id, m.conversation_id::text AS conversation_id, c.contact_id::text AS contact_id, m.content_text, m.deleted_by_customer_at IS NOT NULL AS deleted
       FROM messages m
       JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
       JOIN contact_channel_identities i ON i.account_id=c.account_id AND i.contact_id=c.contact_id
@@ -77,6 +78,11 @@ function clearMessage({ accountId, instagramAccountId, igsid, mid, at }: UnsendI
     await tx.$executeRaw`UPDATE messages SET deleted_by_customer_at=LEAST(${at}::timestamptz, now()),
         content_text=NULL, media_url=NULL, media_type=NULL, interactive_payload=NULL
       WHERE account_id=${accountId}::uuid AND id=ANY(${ids}::uuid[])`;
+    // The copy kept for the segment rule "first message contains" (S7c) goes with it.
+    const texts = rows.flatMap((row) => (!row.deleted && row.content_text ? [row.content_text] : []));
+    if (texts.length) await tx.$executeRaw`UPDATE contacts SET first_message_text=NULL
+      WHERE account_id=${accountId}::uuid AND id=${rows[0].contact_id}::uuid
+        AND first_message_text IN (SELECT left(t, ${FIRST_MESSAGE_CHARS}::int) FROM unnest(${texts}::text[]) t)`;
     // What was said in a voice note goes with it; a transcript still being made finds no row and is dropped.
     await tx.$executeRaw`DELETE FROM message_transcripts WHERE account_id=${accountId}::uuid AND message_id=ANY(${ids}::uuid[])`;
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${DELETED_PREVIEW}, updated_at=now()

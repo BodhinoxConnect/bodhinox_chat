@@ -185,6 +185,8 @@ model conversations {
   /// v3.0-a (20270319100000): set by the archive action; a chat is archived only while it is also closed and archived_at >= resolved_at (src/lib/inbox/resolve-flags.ts). Server-managed.
   archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270411170004: conversations_contact_idx (account_id, contact_id), built CONCURRENTLY by the SQL.
+  @@index([account_id, contact_id], map: "conversations_contact_idx")
   /// 20270319100200: conversations_archived_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE archived_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.

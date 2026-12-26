@@ -163,10 +163,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram consent per chann
       expect(await full()).toEqual(row);
     });
 
-    it('keeps an earlier WhatsApp opt-out time and source', async () => {
+    it("keeps an earlier WhatsApp opt-out time; a member's becomes the customer's own", async () => {
       await reset("opted_out_at='2026-01-02T00:00:00Z', opt_out_source='agent'");
       expect(await applyConsentAllChannels(A, a.contact, 'opted_out', 'instagram')).toBe(true);
-      expect(await full()).toMatchObject({ opted_out_at: new Date('2026-01-02T00:00:00Z'), opt_out_source: 'agent', instagram_opted_out_at: expect.any(Date) });
+      expect(await full()).toMatchObject({ opted_out_at: new Date('2026-01-02T00:00:00Z'), opt_out_source: 'keyword', instagram_opted_out_at: expect.any(Date) });
     });
 
     it('changes neither column when ending the runs fails', async () => {
