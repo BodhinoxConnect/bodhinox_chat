@@ -2,7 +2,7 @@
 
 // ca1-e the phone numbers the AI answers, in Settings › AI phone calls. An admin changes a line's label and agent.
 // ca3-b, only when the answer has its fields (VOICE_LINES_ENABLED): also what callers hear when no agent can answer, and line-onboarding.tsx.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { TriangleAlert } from 'lucide-react';
 import { toast } from 'sonner';
@@ -38,7 +38,8 @@ export function lineChange(line: VoiceLineView, label: string, agentId: string |
   return Object.keys(change).length ? change : null;
 }
 
-export function VoiceLines() {
+/** `children`: what belongs to VOICE_LINES_ENABLED too (voice-rules.tsx), shown once the answer says that it is on. */
+export function VoiceLines({ children }: { children?: ReactNode }) {
   const [page, setPage] = useState<VoiceLinesPage | 'failed' | null>(null);
   /** Only the newest look counts: an older answer may not know the last change. */
   const asked = useRef(0);
@@ -57,7 +58,12 @@ export function VoiceLines() {
     setPage((old) => (old && old !== 'failed' ? next(old) : old));
     if (page && page !== 'failed' && page.request !== undefined) void load();
   };
-  return <VoiceLinesView page={page} onRetry={() => { setPage(null); void load(); }} onPage={change} />;
+  return (
+    <>
+      <VoiceLinesView page={page} onRetry={() => { setPage(null); void load(); }} onPage={change} />
+      {page && page !== 'failed' && page.request !== undefined && children}
+    </>
+  );
 }
 
 export function VoiceLinesView({ page, onRetry, onPage }: { page: VoiceLinesPage | 'failed' | null; onRetry: () => void; onPage: ChangePage }) {

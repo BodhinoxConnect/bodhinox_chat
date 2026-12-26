@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -44,14 +45,14 @@ export function refusal<C extends string>({ status, code }: { status: number; co
 }
 
 /** One request at a time, also for a second click before the button is grey. Null: one is under way. */
-export function useSend() {
+export function useSend(base = LINES_URL) {
   const going = useRef(false);
   const [busy, setBusy] = useState(false);
   async function send<T>(method: string, path: string, body?: object): Promise<Answer<T> | null> {
     if (going.current) return null;
     going.current = true;
     setBusy(true);
-    const response = await authFetch(`${LINES_URL}${path}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }).catch(() => null);
+    const response = await authFetch(`${base}${path}`, { method, ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) }).catch(() => null);
     const reply = await response?.json().catch(() => null) as (T & { code?: string }) | null;
     going.current = false;
     setBusy(false);
@@ -78,7 +79,9 @@ const DOCUMENTS = ['gst', 'udyam', 'cin'] as const satisfies readonly VoiceLineR
 const AREAS = ['any', '022', '080'] as const;
 const REQUEST_ERRORS = ['request_open', 'too_many', 'plan_required', 'invalid', 'request_closed'] as const;
 type RequestError = (typeof REQUEST_ERRORS)[number] | General;
-type RequiredField = 'label' | 'legal_name' | 'ack';
+type RequiredField = 'label' | 'legal_name' | 'sector' | 'ack';
+/** Whether the business is in a regulated financial sector. We cannot connect a number for one, and send nothing then. */
+const SECTORS = ['no', 'yes'] as const;
 
 /** Asking for a number, or how the request stands. What was typed stays here until it was sent. */
 export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: ChangePage }) {
@@ -90,7 +93,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
   const { busy, send } = useSend();
   const focus = useFocus();
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ label: '', legal_name: '', document_type: 'gst' as (typeof DOCUMENTS)[number], area: 'any' as (typeof AREAS)[number], ack: false });
+  const [form, setForm] = useState({ label: '', legal_name: '', document_type: 'gst' as (typeof DOCUMENTS)[number], area: 'any' as (typeof AREAS)[number], sector: '' as '' | (typeof SECTORS)[number], ack: false });
   const [missing, setMissing] = useState<RequiredField | null>(null);
   const [error, setError] = useState<RequestError | null>(null);
   const request = page.request ?? null;
@@ -98,12 +101,12 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
   const change = (next: Partial<typeof form>) => { setForm({ ...form, ...next }); setMissing(null); };
 
   async function ask() {
-    const empty = !form.label.trim() ? 'label' : !form.legal_name.trim() ? 'legal_name' : !form.ack ? 'ack' : null;
+    const empty = !form.label.trim() ? 'label' : !form.legal_name.trim() ? 'legal_name' : form.sector !== 'no' ? 'sector' : !form.ack ? 'ack' : null;
     setMissing(empty);
     setError(null);
     if (empty) { focus(`${BOX}-${empty}`); return; }
     const answer = await send<{ request: VoiceLineRequestView }>('POST', '/requests', {
-      label: form.label.trim(), legal_name: form.legal_name.trim(), document_type: form.document_type, area: form.area === 'any' ? null : form.area, emergency_ack: true,
+      label: form.label.trim(), legal_name: form.legal_name.trim(), document_type: form.document_type, area: form.area === 'any' ? null : form.area, emergency_ack: true, not_regulated: true,
     });
     if (!answer) return;
     if (!answer.body) {
@@ -116,7 +119,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
     const sent = answer.body.request;
     onPage((old) => ({ ...old, request: sent }));
     setOpen(false);
-    setForm({ ...form, label: '', legal_name: '', ack: false });
+    setForm({ ...form, label: '', legal_name: '', sector: '', ack: false });
     toast.success(t('sent'));
     focus(BOX);
   }
@@ -136,7 +139,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
     id: `${BOX}-${field}`, disabled: busy, 'aria-required': true, 'aria-invalid': missing === field || undefined, 'aria-describedby': missing === field ? `${BOX}-${field}-error` : undefined,
   });
   const problem = (field: RequiredField) => missing === field && (
-    <p id={`${BOX}-${field}-error`} role="alert" className="text-destructive text-xs">{t(field === 'ack' ? 'ackRequired' : 'required')}</p>
+    <p id={`${BOX}-${field}-error`} role="alert" className="text-destructive text-xs">{t(field === 'ack' ? 'ackRequired' : field === 'sector' ? 'sectorRequired' : 'required')}</p>
   );
   const refused = error && (
     <p id={`${BOX}-error`} role="alert" className="text-destructive" data-line-error={error}>
@@ -161,6 +164,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
               <span>{t(`reasons.${why ?? 'other'}`)}</span>
             </p>
           )}
+          {waiting && !request.not_regulated && <p data-line-sector="missing">{t('sectorMissing')}</p>}
           <p className="text-muted-foreground text-xs">
             {t('asked', { date: formatDate(request.created_at, 'date') })} {t('gaveName')} <Bdi>{request.legal_name}</Bdi>
           </p>
@@ -207,6 +211,19 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
             </div>
           </div>
           <div className="space-y-1">
+            <p id={`${BOX}-sector-question`}>{t('sector')}</p>
+            <RadioGroup aria-labelledby={`${BOX}-sector-question`} aria-required disabled={busy} className="flex flex-wrap gap-x-6 gap-y-0"
+              aria-invalid={missing === 'sector' || undefined} aria-describedby={missing === 'sector' ? `${BOX}-sector-error` : undefined}
+              value={form.sector} onValueChange={(value: (typeof SECTORS)[number]) => change({ sector: value })}>
+              {SECTORS.map((value) => (
+                <label key={value} className="flex min-h-11 items-center gap-2 sm:min-h-8">
+                  <RadioGroupItem id={value === 'no' ? `${BOX}-sector` : undefined} value={value} />{t(`sectors.${value}`)}
+                </label>
+              ))}
+            </RadioGroup>
+            {form.sector === 'yes' ? <p role="status" data-line-sector="refused">{t('sectorRefused')}</p> : problem('sector')}
+          </div>
+          <div className="space-y-1">
             <label className="flex min-h-11 items-start gap-3 py-1 sm:min-h-8">
               <Checkbox {...required('ack')} className="mt-0.5" checked={form.ack} onCheckedChange={(value) => change({ ack: value === true })} />
               <span>{t('ack')}</span>
@@ -215,7 +232,7 @@ export function LineRequest({ page, onPage }: { page: VoiceLinesPage; onPage: Ch
           </div>
           {refused}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" className={TALL} disabled={busy} aria-busy={busy || undefined}>{busy && <Loader2 aria-hidden className="size-4 animate-spin" />}{t('send')}</Button>
+            {form.sector !== 'yes' && <Button type="submit" className={TALL} disabled={busy} aria-busy={busy || undefined}>{busy && <Loader2 aria-hidden className="size-4 animate-spin" />}{t('send')}</Button>}
             <Button type="button" variant="outline" className={TALL} disabled={busy} onClick={() => { setOpen(false); setMissing(null); setError(null); focus(BOX); }}>{tLines('close')}</Button>
           </div>
         </form>

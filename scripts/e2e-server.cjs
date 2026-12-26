@@ -106,6 +106,9 @@ process.env.VOICE_ACTIONS_ENABLED = 'true';
 process.env.VOICE_WALLET_ENABLED = 'true';
 // ca3-b phone numbers for workspaces are off by default; e2e/voice-lines.spec.ts needs them on. Nothing here reaches a phone company.
 process.env.VOICE_LINES_ENABLED = 'true';
+// ca3-d1: e2e/voice-rules.spec.ts accepts an invented text of the calling terms.
+process.env.VOICE_TERMS_VERSION = 'e2e-1';
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS} --require ${JSON.stringify(path.join(__dirname, 'e2e-calling-terms-stub.cjs').replaceAll('\\', '/'))}`;
 delete process.env.NEXT_PUBLIC_VOICE_LIVEKIT_URL;
 delete process.env.LIVEKIT_API_KEY;
 delete process.env.LIVEKIT_API_SECRET;

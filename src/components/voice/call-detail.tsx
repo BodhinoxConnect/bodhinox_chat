@@ -28,6 +28,7 @@ import { isVoiceLanguage } from '@/lib/voice/config';
 import type { VoiceCallDetail } from '@/lib/voice/review';
 import { CallCapture } from './call-capture';
 import { VoiceBadges, VoiceCaller, voiceResult, VoiceStarter } from './voice-call-row';
+import { CallRules } from './voice-rules';
 import { VoiceTranscript } from './voice-transcript';
 
 const LIST = '/inbox/calls';
@@ -220,6 +221,8 @@ function Details({ call, busy, onReload, onGone, onDelete }: {
           {call.reason && <Row label={t('reason')}>{t(`reasons.${call.reason}`)}</Row>}
         </dl>
       </div>
+
+      <CallRules call={call} onChanged={onReload} />
 
       {!live && call.can_review && <CallCapture call={call} />}
 

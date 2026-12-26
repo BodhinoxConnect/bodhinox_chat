@@ -56,7 +56,7 @@ const LINE: VoiceLineView = {
   stage: 'live', fallback: 'message', forward_number: null, forward_tested: false, release_requested_at: null, rent_paid_to: null,
 };
 const REQUEST: VoiceLineRequestView = {
-  id: 'r1', status: 'submitted', stage: 'requested', label: 'Front desk', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: null, reason_code: null,
+  id: 'r1', status: 'submitted', stage: 'requested', label: 'Front desk', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: null, reason_code: null, not_regulated: true,
   created_at: '2027-01-02T10:00:00.000Z',
 };
 const PAGE: VoiceLinesPage = { lines: [LINE], agents: [{ id: 'a1', name: 'Mira' }], request: null, former_lines: [], rent_paise: null };
@@ -142,6 +142,7 @@ describe('the request form', () => {
   const fill = (it: ReturnType<typeof form>) => {
     type(it.one('id', 'voice-line-request-label'), ' Shop ');
     type(it.one('id', 'voice-line-request-legal_name'), 'Asha Clinic LLP');
+    call(it.one('value', ''), 'onValueChange', 'no');
     call(it.one('id', 'voice-line-request-ack'), 'onCheckedChange', true);
   };
 
@@ -154,8 +155,22 @@ describe('the request form', () => {
     type(it.one('id', 'voice-line-request-label'), 'Shop');
     type(it.one('id', 'voice-line-request-legal_name'), 'Asha');
     submit(it.one('onSubmit'));
+    expect(it.one('id', 'voice-line-request-sector-error')!.children).toBe(texts.request.sectorRequired);
+    expect(h.focused.at(-1)).toBe('voice-line-request-sector');
+    call(it.one('value', ''), 'onValueChange', 'no');
+    submit(it.one('onSubmit'));
     expect(it.one('id', 'voice-line-request-ack-error')!.children).toBe(texts.request.ackRequired);
     expect(h.focused.at(-1)).toBe('voice-line-request-ack');
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a business in a regulated sector reads why not, and cannot send', () => {
+    const it = form();
+    fill(it);
+    call(it.one('value', 'no'), 'onValueChange', 'yes');
+    expect(words(it.one('data-line-sector', 'refused'))).toBe(texts.request.sectorRefused);
+    expect(it.button(texts.request.send)).toBeUndefined();
+    submit(it.one('onSubmit'));
     expect(h.fetch).not.toHaveBeenCalled();
   });
 
@@ -168,7 +183,7 @@ describe('the request form', () => {
     submit(props);
     await settle();
     expect(h.fetch).toHaveBeenCalledTimes(1);
-    expect(sent()).toEqual(['POST', '/api/voice/lines/requests', { label: 'Shop', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: null, emergency_ack: true }]);
+    expect(sent()).toEqual(['POST', '/api/voice/lines/requests', { label: 'Shop', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: null, emergency_ack: true, not_regulated: true }]);
     expect(onPage.mock.lastCall![0](PAGE).request).toEqual(REQUEST);
     expect(it.one('onSubmit')).toBeUndefined();
     expect(h.focused.at(-1)).toBe('voice-line-request');
@@ -228,6 +243,12 @@ describe('how a request stands', () => {
     expect(shown).toContain(texts.stages[stage]);
     expect(shown.includes(texts.request.askAgain)).toBe(status === 'rejected');
     expect(shown.includes(texts.request.cancel)).toBe(status !== 'rejected');
+  });
+  it('an open request from before the sector question says what to do; a closed one does not', () => {
+    const old = (status: VoiceLineRequestView['status']) => view({ request: { ...REQUEST, status, not_regulated: false } });
+    expect(old('checking')).toContain(texts.request.sectorMissing);
+    expect(old('rejected')).not.toContain(texts.request.sectorMissing);
+    expect(view({ request: REQUEST })).not.toContain(texts.request.sectorMissing);
   });
   it('every reason has a sentence, and a code nobody knows gets the general one', () => {
     const reason = (reason_code: string | null) => view({ request: { ...REQUEST, status: 'needs_customer', stage: 'needs_customer', reason_code } });

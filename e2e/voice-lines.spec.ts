@@ -75,6 +75,14 @@ test('a request for a number is sent once, followed in words, and taken back', a
   await page.getByLabel('Business name as on the document').fill('Asha Clinic LLP');
   await pickOption(page, page.getByRole('combobox', { name: 'Area', exact: true }), 'Bengaluru (080)');
   await send.click();
+  await expect(box.getByRole('alert')).toHaveText('Answer this question to go on.');
+  await expect(box.getByRole('radio', { name: 'No', exact: true })).toBeFocused();
+  // A business we cannot connect reads that, and has nothing to send.
+  await box.getByRole('radio', { name: 'Yes' }).click();
+  await expect(box.locator('[data-line-sector="refused"]')).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await box.getByRole('radio', { name: 'No', exact: true }).click();
+  await send.click();
   await expect(box.getByRole('alert')).toHaveText('Read this and tick the box to go on.');
   const tick = box.getByRole('checkbox');
   await expect(tick).toBeFocused();
@@ -93,8 +101,12 @@ test('a request for a number is sent once, followed in words, and taken back', a
   await expect(box).toContainText('We have your request. Our team will contact you for the document.');
   await expect(box).toBeFocused();
   expect(posts).toBe(2);
-  const { rows: [request] } = await sql('SELECT id, label, legal_name, document_type, area, status FROM voice_line_requests WHERE account_id = $1', [asker.accountId]);
-  expect(request).toMatchObject({ label: 'Front desk', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: '080', status: 'submitted' });
+  const { rows: [request] } = await sql('SELECT id, label, legal_name, document_type, area, status, not_regulated_at IS NOT NULL AS answered FROM voice_line_requests WHERE account_id = $1', [asker.accountId]);
+  expect(request).toMatchObject({ label: 'Front desk', legal_name: 'Asha Clinic LLP', document_type: 'gst', area: '080', status: 'submitted', answered: true });
+
+  // A request from before the question about the field of the business.
+  await expect(box.locator('[data-line-sector]')).toHaveCount(0);
+  await sql('UPDATE voice_line_requests SET not_regulated_at = NULL WHERE id = $1', [request.id]);
 
   // Our team starts, and the name does not fit.
   await sql('SELECT crm_platform_voice_line_request_set($1, $2, NULL, $3, $4)', [request.id, 'checking', STAFF, REASON]);
@@ -102,6 +114,7 @@ test('a request for a number is sent once, followed in words, and taken back', a
   await openLines(page);
   await expect(box).toHaveAttribute('data-line-request', 'needs_customer');
   await expect(box.locator('[data-line-reason="name_mismatch"]')).toHaveText('The business name you gave is not the same as on the document. Both must be the same.');
+  await expect(box.locator('[data-line-sector="missing"]')).toContainText('Take back the request and ask again.');
   await box.getByRole('button', { name: 'Take back the request' }).click();
   await confirmInApp(page, 'Take back the request');
   await expect(box).toHaveAttribute('data-line-request', 'none', { timeout: 40_000 });

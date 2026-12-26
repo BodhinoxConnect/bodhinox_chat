@@ -31,12 +31,14 @@ export interface VoiceLineRequestView extends VoiceLineRequestInput {
   stage: VoiceLineStage;
   /** Why we need something, or said no: a code. Null while nobody has chosen one. */
   reason_code: string | null;
+  /** ca3-d1: it answers that the business is not in a regulated financial sector. False only for one from before that question: its number cannot go live. */
+  not_regulated: boolean;
   created_at: string;
 }
 
 type RequestRow = Omit<VoiceLineRequestView, 'stage' | 'status' | 'created_at'> & { status: VoiceLineRequestView['status'] | 'connected' | 'cancelled'; created_at: Date };
 
-const COLUMNS = Prisma.sql`id::text AS id, status, label, legal_name, document_type, area, reason_code, created_at`;
+const COLUMNS = Prisma.sql`id::text AS id, status, label, legal_name, document_type, area, reason_code, not_regulated_at IS NOT NULL AS not_regulated, created_at`;
 
 /** Null for a request that is over: its line is in the list, or the workspace took it back. */
 const view = ({ status, created_at, ...row }: RequestRow): VoiceLineRequestView | null =>

@@ -34604,6 +34604,14 @@
           "080": "Bengaluru (080)"
         },
         "areaHint": "We cannot promise a number from this area.",
+        "sector": "Is this business in one of these fields: lending or debt collection, insurance, investment or broking?",
+        "sectors": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "sectorRequired": "Answer this question to go on.",
+        "sectorRefused": "We cannot connect a number for businesses in these fields yet. Nothing was sent or saved.",
+        "sectorMissing": "This request was sent before we asked about the field of your business, so its number cannot go live. Take back the request and ask again.",
         "ack": "This number only receives calls and depends on the internet. It is not an emergency line. Keep another phone for emergency calls to 112.",
         "required": "Fill in this field.",
         "ackRequired": "Read this and tick the box to go on.",
@@ -34653,6 +34661,113 @@
         "ownerOnly": "Only the workspace owner can give this number back.",
         "ownerOnlyKeep": "Only the workspace owner can keep this number.",
         "last4_mismatch": "These are not the last 4 digits of this number."
+      }
+    },
+    "rules": {
+      "loading": "Loading the list",
+      "choose": "Choose",
+      "pages": {
+        "summary": "{from} to {to} of {total}",
+        "previous": "Previous page",
+        "next": "Next page",
+        "page": "Page {n}"
+      },
+      "terms": {
+        "title": "AI calling terms",
+        "open": "Version {version} is not accepted yet.",
+        "why": "A new or paused number goes live only after the workspace owner has accepted these terms. A new version has to be accepted again. Numbers that are live now go on.",
+        "accepted": "Version {version} was accepted on {date}.",
+        "read": "Read the terms (opens in a new tab)",
+        "accept": "I have read the terms and accept them",
+        "ownerOnly": "Only the workspace owner can accept them.",
+        "done": "Terms accepted",
+        "changed": "There is a new version of the terms. Read it before you accept it."
+      },
+      "dnc": {
+        "title": "Do-not-call list",
+        "help": "The AI must never phone these numbers. When these people phone you, the AI still answers. Numbers of deleted contacts stay blocked, but they are not shown and cannot be taken off here.",
+        "phone": "Number to add",
+        "hint": "With + and the country code, for example <n>+91 98765 43210</n>. A number that is on the list already is not shown twice.",
+        "add": "Add number",
+        "added": "The number is on the list",
+        "empty": "No number is shown on the list.",
+        "sources": {
+          "voice": "The caller asked for it in a call, {date}",
+          "key": "The caller pressed 9 in a call, {date}",
+          "staff": "Added by a member of this workspace, {date}",
+          "complaint": "Added after a complaint, {date}"
+        },
+        "fromComplaint": "Only our support team can take this number off, because the person complained.",
+        "remove": "Take off",
+        "removeNumber": "Take off {number}",
+        "removeTitle": "Take this number off the list?",
+        "removeBody": "Do this only when the person has asked to be called again. The AI may phone this number after that.",
+        "removeConfirm": "They asked, take it off",
+        "removed": "The number is off the list",
+        "errors": {
+          "invalid_phone": "Enter the whole number with + and the country code.",
+          "from_complaint": "This number came from a complaint. Only our support team can take it off.",
+          "not_found": "This number was already taken off. The list is loaded again."
+        }
+      },
+      "complaints": {
+        "title": "Complaints about AI calls",
+        "help": "Write down every complaint about an AI call. To put the caller on the do-not-call list at the same time, record it on the page of the call.",
+        "record": "Record a complaint",
+        "save": "Save complaint",
+        "recorded": "Complaint recorded",
+        "cancel": "Cancel",
+        "empty": "No complaint is recorded.",
+        "kind": "What is it about?",
+        "kindRequired": "Choose what the complaint is about.",
+        "kinds": {
+          "unwanted_call": "Unwanted call",
+          "ai_not_said": "It was not said that an AI is speaking",
+          "wrong_information": "Wrong information",
+          "privacy": "Privacy",
+          "other": "Something else"
+        },
+        "source": "Who complained?",
+        "sources": {
+          "caller": "The caller",
+          "operator": "A phone company",
+          "authority": "An authority",
+          "other": "Somebody else"
+        },
+        "alsoListed": "The number of this call also goes on the do-not-call list.",
+        "notListed": "This puts no number on the do-not-call list. Add the number to the list yourself.",
+        "states": {
+          "open": "Open",
+          "closed": "Closed"
+        },
+        "from": "{source}, {date}",
+        "byStaff": "Our support team recorded this complaint and will close it.",
+        "close": "Close complaint",
+        "closeHint": "A closed complaint cannot be opened again.",
+        "result": "How did it end?",
+        "results": {
+          "solved": "Solved",
+          "not_ours": "Not about our calls",
+          "not_true": "Not true"
+        },
+        "closedAs": "{result}, closed on {date}",
+        "closed": "Complaint closed",
+        "errors": {
+          "complaint_closed": "This complaint was already closed. The list is loaded again.",
+          "complaint_by_staff": "Our support team recorded this complaint. Only they can close it."
+        }
+      },
+      "call": {
+        "title": "Do not call, complaints",
+        "listed": "On the do-not-call list",
+        "hint": "If this person wants no more AI calls, put the number on the do-not-call list. Only an admin can take it off again.",
+        "add": "Do not call this number",
+        "added": "The number is on the do-not-call list",
+        "listedContact": "The number this contact has now is on the list. If it was changed since the call, add the old one by hand.",
+        "errors": {
+          "no_number": "There is no number to put on the do-not-call list: it is hidden or too short.",
+          "list_busy": "The list is in use right now. Try again."
+        }
       }
     },
     "words": {

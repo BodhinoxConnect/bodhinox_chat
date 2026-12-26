@@ -112,7 +112,7 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     expect(sent.map((r) => r.status).sort()).toEqual([201, 409, 409]);
     expect(sent.filter((r) => r.status === 409).map((r) => r.code)).toEqual(['request_open', 'request_open']);
     const { request } = sent.find((r) => r.status === 201)!.json;
-    expect(request).toEqual({ id: expect.any(String), status: 'submitted', stage: 'requested', label: WANT.label, legal_name: WANT.legal_name, document_type: 'gst', area: '022', reason_code: null, created_at: expect.any(String) });
+    expect(request).toEqual({ id: expect.any(String), status: 'submitted', stage: 'requested', label: WANT.label, legal_name: WANT.legal_name, document_type: 'gst', area: '022', reason_code: null, not_regulated: true, created_at: expect.any(String) });
     expect((await page()).request).toEqual(request);
     expect(await q('SELECT not_regulated_at = created_at AS answered FROM voice_line_requests WHERE id = $1', [request.id])).toEqual([{ answered: true }]);
     expect((await page(b.users.admin)).request).toBeNull();
