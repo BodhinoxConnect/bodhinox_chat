@@ -85,6 +85,11 @@ describe('pickStripItems', () => {
     expect(ids(pickStripItems({ conversations: [read, a, b], pinned: [], mode: 'unread', now: NOW, userId: 'u' }))).toEqual([b.id, a.id]);
   });
 
+  it('unread: also the chats the member marked for themselves (A01)', () => {
+    const marked = { ...chat({ unread_count: 0, last_message_at: hoursAgo(1) }), unread_for_me: true };
+    expect(ids(pickStripItems({ conversations: [marked, chat({ unread_count: 0 })], pinned: [], mode: 'unread', now: NOW, userId: 'u' }))).toEqual([marked.id]);
+  });
+
   it('mine: only chats assigned to this member; none when signed out', () => {
     const mine = chat({ assigned_agent_id: 'me' });
     const theirs = chat({ assigned_agent_id: 'them' });

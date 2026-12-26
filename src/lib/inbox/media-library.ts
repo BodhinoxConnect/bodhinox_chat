@@ -210,17 +210,19 @@ export async function getStorageUsage(tx: TenantTransaction, accountId: string):
  * Which kinds of record still point at this object. A reference is any
  * stored text containing the object's proxy URL or its raw key, so an
  * absolute URL or a JSON config that embeds either one is found too.
+ * `messages` false leaves the (slow) scan of the messages out, for a caller that looked them up itself.
  */
-export async function findMediaReferences(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, now = new Date()): Promise<MediaReferenceSource[]> {
+export async function findMediaReferences(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, now = new Date(), messages = true): Promise<MediaReferenceSource[]> {
   const url = mediaObjectUrl(bucket, objectKey);
   const since = new Date(now.getTime() - MEDIA_REFERENCE_DAYS * 86_400_000);
   // A failed run can be replayed for REPLAY_WINDOW_MS, re-sending its version's media.
   const replaySince = new Date(now.getTime() - REPLAY_WINDOW_MS);
   const has = (column: Prisma.Sql) => Prisma.sql`(strpos(COALESCE(${column},''), ${url}) > 0 OR strpos(COALESCE(${column},''), ${objectKey}) > 0)`;
-  const rows = await tx.$queryRaw<{ source: MediaReferenceSource }[]>`
-    SELECT 'message' AS source WHERE EXISTS (SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND created_at >= ${since}
+  const inMessages = messages ? Prisma.sql`SELECT 'message' AS source WHERE EXISTS (SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND created_at >= ${since}
       AND (${has(Prisma.sql`media_url`)} OR ${has(Prisma.sql`interactive_payload::text`)}))
-    UNION ALL SELECT 'template' WHERE EXISTS (SELECT 1 FROM message_templates WHERE account_id=${accountId}::uuid
+    UNION ALL` : Prisma.empty;
+  const rows = await tx.$queryRaw<{ source: MediaReferenceSource }[]>`
+    ${inMessages} SELECT 'template' AS source WHERE EXISTS (SELECT 1 FROM message_templates WHERE account_id=${accountId}::uuid
       AND (${has(Prisma.sql`header_media_url`)} OR ${has(Prisma.sql`cards::text`)}))
     UNION ALL SELECT 'flow' WHERE EXISTS (SELECT 1 FROM flow_nodes WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`config::text`)})
     -- A published version (live, pinned by a run still in progress, or by a

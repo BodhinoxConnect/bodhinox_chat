@@ -37,6 +37,7 @@ import { handleAutoLabelJob } from '@/lib/ai/auto-label';
 import { readTranscript } from '@/lib/ai/context-providers/conversation';
 import { createAdminClient } from '@/lib/data/admin';
 import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -402,6 +403,73 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
     expect(await sweepRevokedMedia(A)).toBe(1);
     expect(await stored(missed)).toBeUndefined();
     expect(await stored(library)).toBeDefined();
+  });
+
+  describe('a file that was forwarded before the customer deleted it (A01)', () => {
+    const exists = async (key: string) => (await all('SELECT 1 FROM media_objects WHERE account_id=$1 AND object_key=$2', [A, key])).length === 1;
+    /** The customer's photo, `copies` forwarded copies in other chats, and the customer's delete, whose own job finds it in use. */
+    async function deletedAfterForward(name: string, copies: number) {
+      const key = `account-${A}/inbound/${name}${seed}.jpg`;
+      await q("INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size) VALUES($1,'chat-media',$2,'image/jpeg',10)", [A, key]);
+      const media = { content_type: 'image', media_url: mediaObjectUrl('chat-media', key) };
+      const from = await chat(A, userA, n.id), sent = await message(A, from.id, 'customer', media);
+      const to = [];
+      for (let i = 0; i < copies; i++) {
+        const c = await chat(A, userA, n.id);
+        to.push({ ...c, copy: await message(A, c.id, 'agent', media) });
+      }
+      await processWebhook(customerDelete(n.phoneNumberId, from.phone, sent.wamid));
+      await handleRevokedMediaJob(A, { bucket: 'chat-media', key });
+      expect(await sweepRevokedMedia(A)).toBe(0);
+      expect(await exists(key)).toBe(true);
+      return { key, to };
+    }
+    const contactOf = async (c: string) => (await one('SELECT contact_id::text AS id FROM conversations WHERE id=$1', [c])).id as string;
+
+    it('goes with the last copy, deleted in the phone app or with its contact', async () => {
+      const f = await deletedAfterForward('lastcopy', 2);
+      await phoneAppDelete(n.phoneNumberId, f.to[0].copy.wamid, f.to[0].phone);
+      expect(await sweepRevokedMedia(A)).toBe(0);
+      await q('DELETE FROM contacts WHERE id=$1', [await contactOf(f.to[1].id)]);
+      expect(await sweepRevokedMedia(B)).toBe(0);
+      expect(await exists(f.key)).toBe(true);
+      expect(await sweepRevokedMedia(A)).toBe(1);
+      expect(await exists(f.key)).toBe(false);
+      expect(h.s3.mock.calls.at(-1)![0].input).toMatchObject({ Key: `${A}/chat-media/${f.key}` });
+    });
+
+    it('goes when both contacts with a copy are erased at the same time', async () => {
+      const f = await deletedAfterForward('together', 2);
+      const contacts = [await contactOf(f.to[0].id), await contactOf(f.to[1].id)];
+      // Both jobs have looked for files before either deletes its contact, so each leaves the file to the other one.
+      await q('BEGIN');
+      let erased: Promise<Awaited<ReturnType<typeof runContactErasure>>[]>;
+      try {
+        await q('SELECT 1 FROM contacts WHERE id=ANY($1::uuid[]) FOR UPDATE', [contacts]);
+        erased = Promise.all(contacts.map((contactId) => runContactErasure(A, { contactId })));
+        erased.catch(() => undefined);
+        await vi.waitFor(async () => expect((await one('SELECT count(DISTINCT pid)::int AS n FROM pg_locks WHERE NOT granted AND pg_backend_pid()=ANY(pg_blocking_pids(pid))')).n).toBe(2), { timeout: 4000 });
+      } finally { await q('COMMIT'); }
+      expect((await erased).map((counts) => [counts?.contacts, counts?.mediaFiles])).toEqual([[1, 0], [1, 0]]);
+      expect(await exists(f.key)).toBe(true);
+      expect(await sweepRevokedMedia(A)).toBe(1);
+      expect(await exists(f.key)).toBe(false);
+    });
+
+    it('stays while a member uses it elsewhere, and does not hold back others', async () => {
+      const f = await deletedAfterForward('used', 1), other = await deletedAfterForward('free', 1);
+      for (const c of [f, other]) await q('DELETE FROM contacts WHERE id=$1', [await contactOf(c.to[0].id)]);
+      const url = mediaObjectUrl('chat-media', f.key);
+      const template = await one("INSERT INTO message_templates(account_id,user_id,name,body_text,header_media_url) VALUES($1,$2,$3,'Hi',$4) RETURNING id", [A, userA, `revoke_${seed}`, url]);
+      expect(await sweepRevokedMedia(A)).toBe(1);
+      expect([await exists(f.key), await exists(other.key)]).toEqual([true, false]);
+      await q('DELETE FROM message_templates WHERE id=$1', [template.id]);
+      const waiting = await one("INSERT INTO broadcasts(account_id,user_id,name,template_name,awaiting_header_media_url) VALUES($1,$2,'Waiting','t',$3) RETURNING id", [A, userA, url]);
+      expect(await sweepRevokedMedia(A)).toBe(0);
+      await q('DELETE FROM broadcasts WHERE id=$1', [waiting.id]);
+      expect(await sweepRevokedMedia(A)).toBe(1);
+      expect(await exists(f.key)).toBe(false);
+    });
   });
 
   it('leaves deleted messages out of what the AI reads, without using up a slot', async () => {

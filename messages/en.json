@@ -33538,5 +33538,93 @@
     "time": "Time",
     "done": "Done",
     "anyDate": "Any date"
+  },
+  "ChatTools": {
+    "messageOptions": "Message options",
+    "star": "Star",
+    "unstar": "Remove star",
+    "starredMark": "Starred",
+    "starred": "Starred messages",
+    "starredEmpty": "No starred messages in this chat",
+    "starredHint": "Only you can see your stars.",
+    "starFailed": "Couldn’t update the star. Try again.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkCopyFailed": "Couldn’t copy the link",
+    "chatUnavailable": "This chat isn’t available. It may have been deleted, or you don’t have access to it.",
+    "messageUnavailable": "This message isn’t available. It may have been deleted or hidden.",
+    "finding": "Finding the message…",
+    "stop": "Stop",
+    "search": {
+      "open": "Search in this chat",
+      "count": "{index} of {total}",
+      "countCapped": "{index} of {total}+",
+      "none": "No results. Type whole words.",
+      "next": "Older result",
+      "previous": "Newer result",
+      "close": "Close search"
+    },
+    "files": {
+      "title": "Files",
+      "kinds": "File type",
+      "image": "Photos",
+      "video": "Videos",
+      "document": "Documents",
+      "audio": "Voice notes",
+      "search": "Search by file name",
+      "empty": "Nothing here yet",
+      "noMatch": "No file has that name",
+      "showInChat": "Show in chat"
+    },
+    "forward": {
+      "action": "Forward",
+      "title": "Forward messages",
+      "hint": "Only WhatsApp chats with an open reply window are listed.",
+      "effect": "A forward counts as a reply: it pauses the bot, and a chat without an owner is assigned to you.",
+      "search": "Search chats",
+      "noChats": "No chat found",
+      "chosen": "{count} of {max} chats",
+      "selected": "{count} of {max} selected",
+      "select": "Select: {text}",
+      "remove": "Remove {name}",
+      "send": "Send",
+      "progress": "{sent} of {total} sent",
+      "done": "Done",
+      "unclearAdvice": "Some messages may have been sent. Check those chats before you forward again.",
+      "gone": "The message or the chat is no longer available",
+      "targetUnsupported": "This chat can’t receive forwarded messages",
+      "state": {
+        "waiting": "Waiting",
+        "sending": "Sending…",
+        "sent": "Sent",
+        "failed": "Not sent",
+        "unclear": "May have been sent",
+        "not_sent": "Not tried"
+      },
+      "refusal": {
+        "hidden": "Hidden messages can’t be forwarded",
+        "deleted": "Deleted messages can’t be forwarded",
+        "unsupported": "This kind of message can’t be forwarded",
+        "file_not_stored": "The file is no longer stored, so it can’t be forwarded",
+        "sending": "Still being sent"
+      }
+    },
+    "list": {
+      "sort": "Sort",
+      "sortedBy": "Sort: {order}",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "waiting": "Longest waiting for a reply",
+      "open": "Longest open",
+      "sortFailed": "Couldn’t save the order. Try again.",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "muted": "Muted",
+      "mutedDone": "Muted for you. Mentions, assignments and calls still alert you.",
+      "unmutedDone": "Unmuted",
+      "unreadForMe": "Mark unread for me",
+      "unreadMark": "Marked unread for you",
+      "starredEmpty": "No starred messages yet"
+    }
   }
 }

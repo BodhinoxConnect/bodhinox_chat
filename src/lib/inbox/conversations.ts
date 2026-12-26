@@ -1,6 +1,7 @@
 import type { Channel, Conversation, Contact, Tag } from "@/types";
 import type { DataClient, QueryResult } from '@/lib/data/types';
 import { fetchAllPages } from '@/lib/data/paged-query';
+import type { ListOrder } from './inbox-filters';
 
 /**
  * Conversation select that embeds the contact plus its tags, so the Inbox
@@ -88,14 +89,27 @@ export function mergeConversations(prev: Conversation[], changed: Conversation[]
 
 // ---------------------------------------------------------------- server-paged list (batch 7)
 
-/** The list's order: latest activity first, or (the open-window queue) the window closing soonest first. */
-export type ListOrder = 'recent' | 'window';
+export type { ListOrder };
 
 const customerMs = (c: Conversation) => (c.last_customer_message_at ? Date.parse(c.last_customer_message_at) : Number.POSITIVE_INFINITY);
 
+/** The row's place in a chosen sort, or null when it comes after every row that has one. */
+function sortMs(order: ListOrder, c: Conversation): number | null {
+  const at = order === 'oldest' ? c.last_message_at : order === 'waiting' || order === 'open' ? c.sort_at : null;
+  return at ? Date.parse(at) : null;
+}
+
 /** Compares two rows in the server's list order (conversation-list.ts); ties go by id. */
 export function compareListRows(order: ListOrder, a: Conversation, b: Conversation): number {
-  const byKey = order === 'window' ? customerMs(a) - customerMs(b) : lastMessageMs(b) - lastMessageMs(a);
+  let byKey: number;
+  if (order === 'window') byKey = customerMs(a) - customerMs(b);
+  else {
+    // A01: a sort's own rows first, oldest key first; the rest after them, newest first.
+    const keyA = sortMs(order, a), keyB = sortMs(order, b);
+    byKey = keyA === null || keyB === null
+      ? Number(keyA === null) - Number(keyB === null) || lastMessageMs(b) - lastMessageMs(a)
+      : keyA - keyB;
+  }
   return byKey || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
