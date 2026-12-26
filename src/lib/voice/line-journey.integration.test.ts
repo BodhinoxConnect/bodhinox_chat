@@ -58,15 +58,15 @@ describe.skipIf(!fixtureDatabaseUrls())("the whole life of a customer's phone nu
     await q("DELETE FROM jobs WHERE type = 'voice.status' AND lane_key = $1", [`voice:${call.callUuid}`]);
     return (await q<{ outcome: string }>('SELECT outcome FROM voice_webhook_receipts WHERE id = $1', [id]))[0].outcome;
   }
-  /** As if time had passed: the month became due `days` ago. The month before it moves back too. */
+  /** As if time had passed: the month became due `days` ago. The paid one ends there: a shift by days would overlap where months differ in length. */
   async function unpaidFor(days: number) {
     const db = await fixtureOwnerPool().connect();
     try {
       await db.query('BEGIN');
       await db.query('SET LOCAL session_replication_role = replica'); // The ledger is append-only.
-      const { rows: [{ shift }] } = await db.query<{ shift: number }>("SELECT rent_paid_to - ((now() AT TIME ZONE 'Asia/Kolkata')::date - $2::int) AS shift FROM voice_lines WHERE id = $1", [a.lineId, days]);
-      await db.query("UPDATE voice_wallet_ledger SET period_start = period_start - $2::int, entry_key = 'rent:' || line_id || ':' || (period_start - $2::int) WHERE line_id = $1 AND kind = 'rent'", [a.lineId, shift]);
-      await db.query('UPDATE voice_lines SET rent_paid_to = rent_paid_to - $2::int WHERE id = $1', [a.lineId, shift]);
+      await db.query("UPDATE voice_lines SET rent_paid_to = (now() AT TIME ZONE 'Asia/Kolkata')::date - $2::int WHERE id = $1", [a.lineId, days]);
+      await db.query(`UPDATE voice_wallet_ledger e SET period_start = m.start, entry_key = 'rent:' || e.line_id || ':' || m.start
+        FROM (SELECT (rent_paid_to - interval '1 month')::date AS start FROM voice_lines WHERE id = $1) m WHERE e.line_id = $1 AND e.kind = 'rent'`, [a.lineId]);
       await db.query('COMMIT');
     } finally {
       await db.query('ROLLBACK');
