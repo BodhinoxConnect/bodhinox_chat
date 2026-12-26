@@ -3,15 +3,12 @@
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
-import { isMovingWebpHead } from '@/lib/media/resize-image';
+import { isMovingWebpHead, STICKER_MAX_BYTES } from '@/lib/media/resize-image';
 import { getMediaHead } from '@/lib/storage/server';
 import { sniffWebchatFile } from '@/lib/webchat/capabilities';
 import { parseContactCardInputs, type ContactCard, type ContactCardInput } from './contact-cards';
 import { isValidE164, sanitizePhoneForMeta } from './phone-utils';
 import { SendMessageError, type SendMessageParams } from './send-message';
-
-/** Meta's limits for a sticker, by whether it moves. */
-export const STICKER_MAX_BYTES = { still: 100 * 1024, moving: 500 * 1024 } as const;
 
 /** The checked parts of a send; empty for every other message and while the switch is off. */
 export async function extraSendParams(

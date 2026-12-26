@@ -103,6 +103,12 @@ describe('POST /api/v1/messages phone_number_id', () => {
     expect(h.sent).toBe(0);
   });
 
+  it('ignores media_id while API_V1_EXTRAS_ENABLED is off, as any unknown field', async () => {
+    expect((await send({ to: '+15551234567', text: 'hi', media_id: B })).status).toBe(201);
+    expect((await send({ to: '+15551234567', type: 'image', media_id: B })).status).toBe(400);
+    expect(h.sent).toBe(1);
+  });
+
   it("refuses another workspace's number or a malformed value before creating anything", async () => {
     expect((await send({ to: '+15551234567', text: 'hi', phone_number_id: '3000' })).status).toBe(400);
     expect((await send({ to: '+15551234567', text: 'hi', phone_number_id: 42 })).status).toBe(400);

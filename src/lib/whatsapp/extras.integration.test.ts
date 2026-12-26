@@ -193,6 +193,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp extras (A02)', { t
       expect(calls).toHaveLength(0);
     });
 
+    it('forwards a sticker, sent or received, as a sticker, and never a contact card', async () => {
+      vi.stubEnv('INBOX_FORWARD_ENABLED', 'true');
+      const from = await chat((await contact(A, ownerA, 'Forward from')).id), target = await contact(A, ownerA, 'Forward to'), to = await chat(target.id);
+      const add = async (type: string, sender: string, media_url: string | null, media_type: string | null, payload: object | null) =>
+        (await rows('INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,media_type,interactive_payload,message_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text',
+          [A, from, sender, type, payload && 'contacts' in payload ? 'Asha' : null, media_url, media_type, payload, `wamid.fw${seed}${++serial}`]))[0].id as string;
+      const forward = (forward_message_id: string) => post({ conversation_id: to, forward_message_id });
+      const sent = await add('image', 'agent', await file(webp(900), 'image/webp'), null, { sticker: true });
+      const received = await add('image', 'customer', await file(webp(900), 'image/webp'), 'image/webp', null);
+      const heavy = await add('image', 'customer', await file(webp(100 * 1024 + 1), 'image/webp'), 'image/webp', null);
+      const card = await add('interactive', 'customer', null, null, { contacts: [{ name: 'Asha', phones: [{ phone: '+919876543210' }] }] });
+      for (const id of [sent, received]) {
+        const res = await forward(id);
+        expect(res.status).toBe(200);
+        expect(calls.at(-1)!.body).toMatchObject({ to: target.phone, type: 'sticker', sticker: { link: expect.any(String) } });
+        expect(await stored(res.body.message_id)).toMatchObject({ content_type: 'image', interactive_payload: { sticker: true } });
+      }
+      expect(await forward(heavy)).toMatchObject({ status: 400, body: { code: 'sticker_too_large' } });
+      expect(await forward(card)).toMatchObject({ status: 409, body: { code: 'message_not_forwardable' } });
+      vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'false');
+      for (const id of [sent, received, card]) expect(await forward(id)).toMatchObject({ status: 409, body: { code: 'message_not_forwardable' } });
+      expect(calls).toHaveLength(2);
+    });
+
     it('sends a recording as a voice message with its codec named, and any other sound as before', async () => {
       const id = await chat((await contact(A, ownerA, 'Voice')).id);
       const audio = async (media_url: string, extra: Record<string, unknown> = {}) => {

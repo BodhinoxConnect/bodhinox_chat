@@ -75,6 +75,8 @@ The AI page's routes `ai/agents/[id]` (GET, PATCH, DELETE), `ai/agents/[id]/dupl
 
 `conversations/[id]/resolve` and `conversations/[id]/archive` (POST, v3.0-a) are mapped in `CASES` with their switches on.
 
+`conversations/[id]/start` (GET, POST, A05) is mapped in `CASES` with its switch on; another workspace's flow, rule or sequence on an own chat is in `src/lib/flows/member-start.integration.test.ts`.
+
 The following dynamic routes have no cross-tenant case yet. The coverage test pins this list (`KNOWN_UNMAPPED`), so it can only shrink, and a new dynamic route fails CI until it is mapped or exempted.
 
 ```

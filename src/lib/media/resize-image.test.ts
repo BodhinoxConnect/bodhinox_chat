@@ -1,7 +1,7 @@
 // A02 (220): which photos are made smaller, and that the original is used whenever the browser cannot do it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { isMovingWebp, shrinkPhoto } from './resize-image';
+import { isMovingWebp, shrinkPhoto, STICKER_MAX_BYTES, toSticker } from './resize-image';
 
 const MAX = 5 * 1024 * 1024;
 const ACCEPT = 'image/png,image/jpeg,image/webp';
@@ -65,5 +65,39 @@ describe('shrinkPhoto', () => {
     read.mockClear();
     for (const kept of [file('e.pdf', 'application/pdf'), file('f.gif', 'image/gif')]) expect(await shrinkPhoto(kept, MAX, ACCEPT)).toBe(kept);
     expect(read).not.toHaveBeenCalled();
+  });
+});
+
+describe('toSticker (A02, 244)', () => {
+  const write = canvas.toBlob;
+  afterEach(() => { canvas.toBlob = write; });
+
+  it('draws the whole photo in the middle of 512 x 512 and writes a WebP under 100 KB', async () => {
+    size = { width: 2000, height: 1000 };
+    const sizes = [STICKER_MAX_BYTES.still + 1, 900], tried: unknown[] = [];
+    canvas.toBlob = ((done: (blob: Blob) => void, type: string, quality: number) => { tried.push(quality); done(new Blob([new Uint8Array(sizes.shift()!)], { type })); }) as typeof write;
+    draw.mockClear();
+    const out = await toSticker(file('Cat.big.jpg', 'image/jpeg')) as File;
+    expect([out.name, out.type, out.size, canvas.width, canvas.height]).toEqual(['Cat.big.webp', 'image/webp', 900, 512, 512]);
+    expect(draw.mock.calls[0].slice(1)).toEqual([0, 128, 512, 256]);
+    expect(tried).toEqual([0.9, 0.75]);
+  });
+
+  it('keeps a WebP that is a sticker already, moving or not, and refuses a moving one over 500 KB', async () => {
+    size = { width: 512, height: 512 };
+    const still = file('s.webp', 'image/webp'), moving = webp(0b10);
+    expect([await toSticker(still), await toSticker(moving)]).toEqual([still, moving]);
+    const heavy = new File([moving, new Uint8Array(STICKER_MAX_BYTES.moving)], 'h.webp', { type: 'image/webp' });
+    expect(await toSticker(heavy)).toBe('too_large');
+  });
+
+  it('asks for a WebP where the browser cannot write one, and says when the file is no picture', async () => {
+    size = { width: 300, height: 300 };
+    canvas.toBlob = (done) => done(new Blob(['png'], { type: 'image/png' }));
+    expect(await toSticker(file('a.png', 'image/png'))).toBe('needs_webp');
+    const small = file('b.webp', 'image/webp');
+    expect(await toSticker(small)).toBe(small);
+    read.mockRejectedValueOnce(new Error('unreadable'));
+    expect([await toSticker(file('c.png', 'image/png')), await toSticker(file('d.gif', 'image/gif'))]).toEqual(['unreadable', 'unreadable']);
   });
 });

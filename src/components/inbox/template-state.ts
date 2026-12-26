@@ -10,7 +10,7 @@ import { authFetch } from '@/lib/auth/client';
 
 const ENDPOINT = '/api/whatsapp/templates/state';
 export const RECENT_SHOWN = 5;
-/** The list waits this long for the stars, then shows without them. */
+/** The list waits this long for the stars, then shows without them; they come when the answer does. */
 const WAIT_MS = 2_000;
 
 /** Template ids, newest first. */
@@ -18,6 +18,8 @@ export interface TemplateState {
   starred: string[];
   recent: string[];
 }
+
+export const NO_STARS: TemplateState = { starred: [], recent: [] };
 
 const save = (body: object) => authFetch(ENDPOINT, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -51,25 +53,27 @@ export function orderTemplates<T extends { id: string }>(listed: readonly T[], s
 
 /**
  * Read each time the picker opens. `loading` until the answer is there, so rows never move under the pointer: a click on a
- * template without variables sends it. `state` is null while off or after a failed or slow read (a late answer is dropped); the list is then as before.
+ * template without variables sends it. `state` is null while off, before a late answer or after a failed read. `inPlace`: the
+ * answer came late, so the stars show but the list keeps its normal order until the member changes one.
  */
 export function useTemplateState(enabled: boolean) {
   const t = useTranslations('Inbox.quickReplyFavourites');
   const [state, setState] = useState<TemplateState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [inPlace, setInPlace] = useState(false);
   const pending = useRef(new Set<string>());
 
   useEffect(() => {
     if (!enabled) return;
-    let done = false;
+    let live = true;
+    let late = false;
     setLoading(true);
-    const finish = (next: TemplateState | null) => {
-      if (done) return;
-      done = true;
-      setState(next);
+    setInPlace(false);
+    const timer = setTimeout(() => {
+      late = true;
+      setState(null);
       setLoading(false);
-    };
-    const timer = setTimeout(() => finish(null), WAIT_MS);
+    }, WAIT_MS);
     void (async () => {
       let next: TemplateState | null = null;
       try {
@@ -78,10 +82,14 @@ export function useTemplateState(enabled: boolean) {
       } catch {
         // The list keeps its normal order, without stars.
       }
-      finish(next);
+      if (!live) return;
+      clearTimeout(timer);
+      setInPlace(late);
+      setState(next);
+      setLoading(false);
     })();
     return () => {
-      done = true;
+      live = false;
       clearTimeout(timer);
     };
   }, [enabled]);
@@ -93,6 +101,7 @@ export function useTemplateState(enabled: boolean) {
       ...prev, starred: [...(value ? [id] : []), ...prev.starred.filter((other) => other !== id)],
     });
     apply(starred);
+    setInPlace(false);
     try {
       if (!(await save({ template_id: id, starred })).ok) throw new Error();
     } catch {
@@ -103,5 +112,5 @@ export function useTemplateState(enabled: boolean) {
     }
   }, [t]);
 
-  return { state: enabled ? state : null, loading: enabled && loading, setStarred };
+  return { state: enabled ? state : null, inPlace, loading: enabled && loading, setStarred };
 }

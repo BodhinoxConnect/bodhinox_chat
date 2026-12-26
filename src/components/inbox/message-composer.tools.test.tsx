@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 type Cell = { value?: unknown; deps?: unknown[]; cleanup?: unknown; run?: () => unknown };
 const h = vi.hoisted(() => ({
   on: false, cells: [] as Cell[], next: 0, dirty: false, pending: [] as Cell[], canSend: true,
-  upload: vi.fn(), remove: vi.fn(), fetch: vi.fn(), error: vi.fn(), warning: vi.fn(),
+  upload: vi.fn(), remove: vi.fn(), fetch: vi.fn(), error: vi.fn(), warning: vi.fn(), typing: vi.fn(),
 }));
 vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
@@ -56,9 +56,11 @@ vi.mock('@/lib/storage/upload-media', async (original) => ({
   ...(await original<typeof import('@/lib/storage/upload-media')>()), uploadAccountMedia: h.upload, deleteAccountMedia: h.remove,
 }));
 vi.mock('@/lib/media/resize-image', () => ({
+  toSticker: async (file: File) => (file.name === 'moving.webp' ? 'too_large' : file.name === 'no-webp.png' ? 'needs_webp' : new File(['s'], 'sticker.webp', { type: 'image/webp' })),
   shrinkPhoto: async (file: File) => file, isMovingWebp: async (file: File) => file.name === 'moving.webp',
 }));
-vi.mock('opus-recorder', () => ({ default: class { start = async () => {}; stop = async () => {}; } }));
+vi.mock('@/lib/inbox/customer-typing-ping', () => ({ tellCustomerTyping: h.typing }));
+vi.mock('opus-recorder', () => ({ default: class { ondataavailable?: (bytes: Uint8Array) => void; start = async () => {}; stop = async () => { this.ondataavailable?.(new Uint8Array(5)); }; } }));
 vi.mock('./ai-assist/ai-translate', () => ({ TranslationPanel: () => null, useAiTranslate: () => ({ available: false }) }));
 vi.mock('./ai-assist/ai-rewrite', () => ({ DictateButton: () => null, RewriteMenuItems: () => null, useAiRewrite: () => ({ available: false }) }));
 vi.mock('./follow-up-bar', () => ({ useFollowUps: () => ({ list: null, dialogs: null, menuItems: null }) }));
@@ -67,6 +69,7 @@ vi.mock('./voice-player', () => ({ useVoicePlayer: () => null }));
 import type { QuickReplyFile } from '@/types';
 import { ComposerDrafts, pastedFiles, type MediaDraft } from './composer-drafts';
 import { firstLink, LinkPreviewCard } from './link-preview-card';
+import { ContactCardDialog } from './contact-card-dialog';
 import { MessageComposer, type SendMediaPayload } from './message-composer';
 import { MediaPicker } from './media-library/media-picker';
 import { QuickReplyPicker } from './quick-reply-picker';
@@ -440,6 +443,76 @@ it('names every draft\'s remove button and caption for a screen reader', () => {
   const html = renderToStaticMarkup(<ComposerDrafts drafts={drafts} adding={2} allowCaption onCaptionChange={() => {}} onRemove={() => {}} onSend={() => {}} onCancelAdding={() => {}} />);
   for (const label of ['filesToSend', 'removeFile:a.png', 'captionFor:a.png']) expect(html).toContain(`aria-label="Inbox.composer.${label}"`);
   expect(html).toMatch(/role="status"[^>]*>.*addingFiles:2/);
+});
+
+describe.each([true, false])('WhatsApp extras (A02, 244 and 226), composer tools %s', (composerTools) => {
+  const onSendContacts = vi.fn();
+  const item = (label: string) => find((el) => !!el.props.onClick && [el.props.children].flat().includes(label));
+  const stickerInput = () => find((el) => el.props['data-sticker-input'] !== undefined);
+  const pick = async (name: string) => { call(stickerInput(), 'onChange', { target: { files: [file(name)], value: 'x' } }); await settle(); };
+  const draft = () => (composerTools ? (row()?.props.drafts as MediaDraft[])[0] : find((el) => !!(el.props.draft as MediaDraft | undefined)?.mediaUrl)?.props.draft as MediaDraft | undefined);
+  const sendOne = async () => { if (composerTools) await send(); else { call(find((el) => !!el.props.draft), 'onSend'); await settle(); } };
+  const record = async () => {
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn() } });
+    vi.stubGlobal('AudioContext', class {});
+    vi.stubGlobal('setInterval', vi.fn());
+    call(item('Inbox.composer.voiceNote'), 'onClick');
+    await settle();
+    call(find((el) => el.props.title === 'Inbox.composer.stopAndAttach'), 'onClick');
+    await settle();
+  };
+
+  it('offers a contact card and a sticker, and sends the sticker and a recording as what they are', async () => {
+    draw({ composerTools, onSendContacts });
+    expect([!!item('Inbox.extras.contactCard'), !!item('Inbox.extras.sticker')]).toEqual([true, true]);
+    await pick('cat.png');
+    expect(draft()).toMatchObject({ kind: 'image', sticker: true, filename: 'sticker.webp' });
+    await sendOne();
+    expect(onSendMedia.mock.calls[0][0]).toMatchObject({ kind: 'image', sticker: true, caption: undefined, path: 'account-acc/sticker.webp' });
+    await record();
+    await sendOne();
+    expect(onSendMedia.mock.calls[1][0]).toMatchObject({ kind: 'audio', voice: true });
+  });
+
+  it('says why a file cannot be a sticker, and uploads nothing', async () => {
+    draw({ composerTools, onSendContacts });
+    await pick('moving.webp');
+    await pick('no-webp.png');
+    expect(h.error.mock.calls).toEqual([['Inbox.extras.refused.sticker_too_large', { description: 'moving.webp' }], ['Inbox.extras.stickerNeedsWebp', { description: 'no-webp.png' }]]);
+    expect(h.upload).not.toHaveBeenCalled();
+  });
+
+  it('sends the cards with the quoted message', () => {
+    draw({ composerTools, onSendContacts, replyTo: { id: 'm1', authorLabel: '', preview: '' } });
+    const payload = { contacts: [{ contact_id: 'x' }], cards: [] };
+    call(find((el) => el.type === ContactCardDialog), 'onSend', payload);
+    expect(onSendContacts).toHaveBeenCalledWith(payload, 'm1');
+    expect(props.onClearReply).toHaveBeenCalled();
+  });
+
+  it('off: no card, no sticker, and a recording goes as plain audio', async () => {
+    draw({ composerTools });
+    expect([item('Inbox.extras.contactCard'), item('Inbox.extras.sticker'), stickerInput(), find((el) => el.type === ContactCardDialog)]).toEqual([null, null, null, null]);
+    await record();
+    await sendOne();
+    expect(onSendMedia.mock.calls[0][0]).not.toHaveProperty('voice');
+  });
+});
+
+describe('the customer sees "typing" (A02, 209)', () => {
+  it('while a reply is written, never for a note, an empty box or with the switch off', () => {
+    type('Hel');
+    expect(h.typing).not.toHaveBeenCalled();
+    draw({ customerTyping: true });
+    type(' ');
+    expect(h.typing).not.toHaveBeenCalled();
+    type('Hello');
+    expect(h.typing.mock.calls).toEqual([['c1']]);
+    call(find((el) => el.props.value === 'reply' && !!el.props.onValueChange), 'onValueChange', 'note');
+    draw();
+    type('For the team');
+    expect(h.typing).toHaveBeenCalledOnce();
+  });
 });
 
 describe('switch off: the composer is as before', () => {

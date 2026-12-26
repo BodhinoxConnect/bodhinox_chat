@@ -163,6 +163,11 @@ test('a starred template and one just sent are on top', async ({ page }) => {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Template', exact: true }).click();
   };
+  // The first answer comes after the list has stopped waiting (2 seconds): the stars still show, and no row moves for them.
+  await page.route('**/api/whatsapp/templates/state', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    await route.continue();
+  }, { times: 1 });
   await openChat(page);
   await openPicker();
   await expect(mine.first()).toContainText(newest);
@@ -176,8 +181,13 @@ test('a starred template and one just sent are on top', async ({ page }) => {
   const used = page.waitForResponse((r) => r.url().includes('/api/whatsapp/templates/state') && r.request().method() === 'PUT');
   await mine.filter({ hasText: mid }).getByRole('button', { name: /Use$/ }).click();
   expect((await used).status()).toBe(200);
-  await openPicker();
-  await expect(picker.getByRole('heading', { name: 'Recently used' })).toBeVisible();
+  // On a slow machine this answer may be late too, and then the order comes with the next opening.
+  await expect(async () => {
+    if (await picker.isVisible()) await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await openPicker();
+    await expect(picker.getByRole('heading', { name: 'Recently used' })).toBeVisible({ timeout: 5_000 });
+  }).toPass();
   await expect(mine).toHaveCount(3);
   for (const [i, name] of [oldest, mid, newest].entries()) await expect(mine.nth(i)).toContainText(name);
 });
@@ -192,26 +202,35 @@ function silence(seconds: number) {
   return wav;
 }
 
-test('a voice note plays on in another chat with a bar, until it is closed or its message is hidden', async ({ page }) => {
+/** Two chats with a voice note each, at these addresses. */
+async function voiceChats(media: [string, string]) {
   const { accountA, users } = fixtures();
   const chats: { id: string; note: string }[] = [];
-  for (const n of [1, 2]) {
+  for (const [i, address] of media.entries()) {
+    const n = i + 1;
     const [contact] = await db<{ id: string }>('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
       [accountA, users.owner.id, `${NAME} voice ${n}`, `918${n}${String(Date.now()).slice(-8)}`]);
     const [chat] = await db<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at,assigned_agent_id)
       VALUES($1,$2,$3,'open','voice',NOW(),$4) RETURNING id`, [accountA, users.owner.id, contact.id, users.agent.id]);
     const [note] = await db<{ id: string }>("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url) VALUES($1,$2,'customer','audio',$3) RETURNING id",
-      [accountA, chat.id, `/api/whatsapp/media/composertools-voice-${n}`]);
+      [accountA, chat.id, `/api/whatsapp/media/${address}`]);
     chats.push({ id: chat.id, note: note.id });
   }
+  return chats;
+}
+/** The player's sound is not part of the page: remember the one that was last asked to play. */
+const rememberSound = (page: Page) => page.addInitScript(() => {
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () { (window as unknown as { sound: HTMLMediaElement }).sound = this; return play.call(this); };
+});
+
+test('a voice note plays on in another chat with a bar, until it is closed or its message is hidden', async ({ page }) => {
+  const { users } = fixtures();
+  const chats = await voiceChats(['composertools-voice-1', 'composertools-voice-2']);
   let missing = false;
   await page.route('**/api/whatsapp/media/composertools-voice-**', (route) =>
     missing ? route.fulfill({ status: 404, json: { error: 'x' } }) : route.fulfill({ contentType: 'audio/wav', body: silence(60) }));
-  // The player's sound is not part of the page: remember the one that was last asked to play.
-  await page.addInitScript(() => {
-    const play = HTMLMediaElement.prototype.play;
-    HTMLMediaElement.prototype.play = function () { (window as unknown as { sound: HTMLMediaElement }).sound = this; return play.call(this); };
-  });
+  await rememberSound(page);
   const sound = () => page.evaluate(() => {
     const { paused, currentTime, playbackRate, src } = (window as unknown as { sound: HTMLMediaElement }).sound;
     return { paused, moving: currentTime > 0, playbackRate, note: src.slice(-1) };
@@ -274,4 +293,58 @@ test('a voice note plays on in another chat with a bar, until it is closed or it
   missing = false;
   await note(2).getByRole('button', { name: 'Try again' }).click();
   await expect.poll(sound).toMatchObject({ paused: false, note: '2' });
+});
+
+test('a voice note from the real route can be sought, goes on after an error, and stops when its chat is cleared or the session ends', async ({ page }) => {
+  const { accountA, users } = fixtures();
+  // Imported only now: the module reads ENCRYPTION_KEY when it loads, and testDatabase loaded the test env above.
+  const { encrypt } = await import('../src/lib/whatsapp/encryption');
+  const [number] = await db<{ id: string }>(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status)
+    VALUES($1,$2,$3,$4,'connected') RETURNING id`, [accountA, users.owner.id, `composertools${Date.now()}`, encrypt('e2e-only-token')]);
+  try {
+    // Meta's side is scripts/e2e-whatsapp-code-stub.cjs; the app's own route is not answered in the browser.
+    const chats = await voiceChats(['composertools-sound', 'composertools-sound']);
+    const parts: number[] = [];
+    page.on('response', (r) => { if (r.url().endsWith('/api/whatsapp/media/composertools-sound')) parts.push(r.status()); });
+    await rememberSound(page);
+    const sound = () => page.evaluate(() => {
+      const { paused, currentTime } = (window as unknown as { sound: HTMLMediaElement }).sound;
+      return { paused, time: currentTime };
+    });
+    const note = (n: number) => page.locator(`[data-voice-note="${chats[n - 1].note}"]`);
+    const bar = page.getByRole('region', { name: 'Voice note player' });
+    const openRow = (n: number) => page.locator('[data-support-area="inbox.conversation-list"]').getByText(`${NAME} voice ${n}`).first().click();
+
+    await page.goto(`/whatsapp/inbox?c=${chats[0].id}`);
+    await expect(note(1).getByText('10:00')).toBeVisible();
+    await note(1).getByRole('button', { name: 'Play voice note' }).click();
+    await expect.poll(sound).toMatchObject({ paused: false });
+    await note(1).getByRole('slider', { name: 'Position in the voice note' }).fill('480');
+    await expect.poll(async () => (await sound()).time).toBeGreaterThan(480);
+    await expect.poll(async () => (await sound()).time).toBeLessThan(560);
+    expect(new Set(parts)).toEqual(new Set([206]));
+
+    // The file breaks off: another try reads it again and goes on at the same place.
+    await page.evaluate(() => (window as unknown as { sound: HTMLMediaElement }).sound.dispatchEvent(new Event('error')));
+    await note(1).getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(async () => { const { paused, time } = await sound(); return !paused && time > 480; }).toBe(true);
+    expect((await sound()).time).toBeLessThan(590);
+
+    // The chat is cleared while another one is open: what the worker leaves is one event without a message id.
+    await openRow(2);
+    await expect(bar).toBeVisible();
+    await db(`WITH gone AS (DELETE FROM messages WHERE conversation_id=$2::uuid)
+      INSERT INTO outbox_events(account_id,event_type,payload) VALUES($1::uuid,'messages.DELETE',
+        jsonb_build_object('table','messages','eventType','DELETE','new',NULL,'old',jsonb_build_object('conversation_id',$2::text,'account_id',$1::text)))`, [accountA, chats[0].id]);
+    await expect(bar).toHaveCount(0);
+    expect((await sound()).paused).toBe(true);
+
+    // The session is revoked: live updates end for good, and so does the sound.
+    await note(2).getByRole('button', { name: 'Play voice note' }).click();
+    await expect.poll(sound).toMatchObject({ paused: false });
+    await db('UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL', [users.agent.id]);
+    await expect.poll(sound, { timeout: 60_000 }).toMatchObject({ paused: true });
+  } finally {
+    await db('DELETE FROM whatsapp_config WHERE id=$1', [number.id]);
+  }
 });

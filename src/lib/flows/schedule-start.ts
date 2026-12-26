@@ -20,6 +20,7 @@ import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { instagramScheduledAutomationsEnabled } from '@/lib/instagram/config';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import { databaseAdmin } from './admin-client';
+import type { EventRunStart } from './engine/start';
 import { rulesIntoFlowsEnabled } from './contact-event-start';
 
 export const FLOW_SCHEDULE_START_JOB = 'flow.schedule_start';
@@ -119,7 +120,7 @@ async function queueOccurrence(accountId: string, flow: ScheduleFlow, slot: stri
  * most recently active conversation on the flow's channel (a WhatsApp flow tied to a number: that
  * number). Flag off, a flow no longer live, a blocked or opted-out contact, or no conversation: nothing.
  */
-export async function handleFlowScheduleStart(accountId: string, payload: Record<string, unknown>): Promise<'started' | 'duplicate' | 'unavailable'> {
+export async function handleFlowScheduleStart(accountId: string, payload: Record<string, unknown>): Promise<EventRunStart> {
   if (!rulesIntoFlowsEnabled()) return 'unavailable';
   const flowId = typeof payload.flowId === 'string' && UUID.test(payload.flowId) ? payload.flowId.toLowerCase() : null;
   const contactId = typeof payload.contactId === 'string' && UUID.test(payload.contactId) ? payload.contactId.toLowerCase() : null;

@@ -4,7 +4,7 @@
 // user_id filters below repeat that so a policy change cannot widen reads.
 // A03 (INBOX_FIND_TOOLS_ENABLED): a view can be shared with the team, in a
 // folder, and one shared view is the team default. The rules are here and in
-// the policies of 20270412140000. Off: each member sees only their own views.
+// the policies of 20270413200000. Off: each member sees only their own views.
 
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';

@@ -15,3 +15,20 @@ export function whatsappExtrasEnabled(env: Record<string, string | undefined> = 
 export function customerTypingEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.INBOX_CUSTOMER_TYPING_ENABLED === 'true';
 }
+
+/** A sticker of a WhatsApp chat: one we sent is marked, one the customer sent is a WebP picture (a photo never is). */
+export function isStickerMessage(message: {
+  content_type: string; sender_type?: string; media_type?: string | null; interactive_payload?: unknown;
+}): boolean {
+  if (message.content_type !== 'image') return false;
+  return (message.interactive_payload as { sticker?: unknown } | null | undefined)?.sticker === true
+    || (message.sender_type === 'customer' && message.media_type?.split(';')[0].trim().toLowerCase() === 'image/webp');
+}
+
+/** What the send route answers for a card or a sticker that did not go out; keys of Inbox.extras.refused. */
+const EXTRAS_REFUSALS = ['contacts_invalid', 'contact_no_phone', 'contact_not_found', 'phone_masked', 'sticker_invalid', 'sticker_too_large', 'internal'] as const;
+export type ExtrasRefusal = (typeof EXTRAS_REFUSALS)[number];
+export function extrasRefusalOf(body: unknown): ExtrasRefusal | null {
+  const code = (body as { code?: unknown } | null | undefined)?.code;
+  return EXTRAS_REFUSALS.find((known) => known === code) ?? null;
+}

@@ -15,6 +15,44 @@ export async function isMovingWebp(file: File): Promise<boolean> {
   return file.type === 'image/webp' && isMovingWebpHead(new Uint8Array(await file.slice(0, 21).arrayBuffer()));
 }
 
+/** Meta's limits for a sticker, by whether it moves. */
+export const STICKER_MAX_BYTES = { still: 100 * 1024, moving: 500 * 1024 } as const;
+const STICKER_SIDE = 512;
+
+/**
+ * A sticker (A02, 244): the whole picture in 512 x 512 on a see-through ground, as WebP of at most 100 KB. A WebP that is
+ * one already stays as it is, moving or not. Else why not: 'unreadable' (no picture we take), 'too_large' (a moving one
+ * over 500 KB), 'needs_webp' (this browser cannot write WebP).
+ */
+export async function toSticker(file: File): Promise<File | 'unreadable' | 'too_large' | 'needs_webp'> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) return 'unreadable';
+  let bitmap: ImageBitmap | null = null;
+  try {
+    if (await isMovingWebp(file)) return file.size <= STICKER_MAX_BYTES.moving ? file : 'too_large';
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const { width, height } = bitmap;
+    const small = file.type === 'image/webp' && file.size <= STICKER_MAX_BYTES.still;
+    if (small && width === STICKER_SIDE && height === STICKER_SIDE) return file;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = STICKER_SIDE;
+    const context = canvas.getContext('2d');
+    if (!context) return 'unreadable';
+    const scale = STICKER_SIDE / Math.max(width, height);
+    context.drawImage(bitmap, (STICKER_SIDE - width * scale) / 2, (STICKER_SIDE - height * scale) / 2, width * scale, height * scale);
+    for (const quality of [0.9, 0.75, 0.5, 0.25, 0.05]) {
+      const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/webp', quality));
+      // A browser that cannot write WebP gives a PNG.
+      if (blob?.type !== 'image/webp') return small ? file : 'needs_webp';
+      if (blob.size <= STICKER_MAX_BYTES.still) return new File([blob], `${file.name.replace(/\.[^.]*$/, '') || 'sticker'}.webp`, { type: 'image/webp' });
+    }
+    return 'too_large';
+  } catch {
+    return 'unreadable';
+  } finally {
+    bitmap?.close();
+  }
+}
+
 /**
  * The photo as a JPEG of at most 1600 px, right way up. The same file when it is small enough already (up to 1600 px and
  * `maxBytes`) and of a type in `accept`, when it is no photo (GIF, moving WebP and SVG too), when this browser cannot read
