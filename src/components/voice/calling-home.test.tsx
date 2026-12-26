@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import en from '../../../messages/en.json';
 
-const h = vi.hoisted(() => ({ data: null as object | null, isAdmin: false }));
+const h = vi.hoisted(() => ({ data: null as object | null, isAdmin: false, closed: '' }));
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('not_found'); } }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.isAdmin }));
+vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: (href: string) => !h.closed || !href.startsWith(h.closed) }) }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.data }) }));
 
 import { CallingHome } from './calling-home';
@@ -26,6 +27,10 @@ describe('Calling agent page', () => {
     h.isAdmin = true;
     expect(links()).toEqual(['/agents?tab=agents', '/inbox/calls', '/settings?tab=voice']);
     expect(render()).toContain('Calling agent');
+    // A custom role without AI has no link to the agents.
+    h.closed = '/agents';
+    expect(links()).toEqual(['/inbox/calls', '/settings?tab=voice']);
+    h.closed = '';
   });
 
   it('waits for the channel state, then is not found without AI phone calls', () => {

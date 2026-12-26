@@ -15,12 +15,13 @@ import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
-import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, sectionFor } from './sections';
+import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, openSections, sectionFor } from './sections';
 
 /** Phones: the row scrolls sideways only as far as the current tab needs to be seen. */
 function toView(item: HTMLLIElement | null) {
@@ -38,7 +39,8 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const plan = usePlan();
   const fadeRef = useEdgeFade<HTMLElement>();
   const rulesIntoFlows = useRulesIntoFlows();
-  const found = sectionFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) }));
+  const { isOpen } = useAreaAccess();
+  const found = sectionFor(pathname, openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) }), isOpen));
   // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
   const section = found && rulesTabHidden(rulesIntoFlows)
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }

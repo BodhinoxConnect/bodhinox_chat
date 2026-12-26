@@ -42,7 +42,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns.sendControls');
   // Writing a template is an admin action (the draft and submit routes require it).
-  const canCreate = useCan('edit-settings');
+  const canCreate = useCan('edit-settings', 'templates');
   const [query, setQuery] = useState('');
   // Every row of the account: approved ones are listed to pick, the rest only once written here.
   const [rows, setRows] = useState<MessageTemplate[]>([]);

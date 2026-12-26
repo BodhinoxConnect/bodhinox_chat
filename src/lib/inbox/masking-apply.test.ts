@@ -53,6 +53,16 @@ describe('row helpers', () => {
     expect(maskCallRow(unknown, true)).toEqual({ id: 'v2', contact: null, remote_phone: '+91 98•••••210' });
     expect(maskCallRow(unknown, false)).toBe(unknown);
   });
+  it('masks the phone of a stored address, also without a contact, and nothing else in it', () => {
+    const address = { name: 'Asha', phone: '+919876543210', line1: '12 MG Road', postal_code: '560001', state: null };
+    for (const field of ['shipping_address', 'billing_address', 'address'])
+      expect(maskEmbeddedContact({ id: 'o1', contact: null, [field]: address }, true))
+        .toEqual({ id: 'o1', contact: null, [field]: { ...address, phone: '+91 98•••••210' } });
+    expect(address.phone).toBe('+919876543210');
+    const plain = { id: 'o1', shipping_address: address };
+    expect(maskEmbeddedContact(plain, false)).toBe(plain);
+    expect(maskEmbeddedContact({ shipping_address: null, address: '12 MG Road' }, true)).toEqual({ shipping_address: null, address: '12 MG Road' });
+  });
   it('replaces SQL markers at any depth, keeping null numbers null', () => {
     const value = {
       id: 'v1',

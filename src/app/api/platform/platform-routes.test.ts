@@ -54,6 +54,7 @@ const h = vi.hoisted(() => ({
       live_subscription: false, ordered: false, members: 2, sole_members: 1, contacts: 5, conversations: 3, messages: 9, whatsapp_numbers: 1, instagram_accounts: 0 })),
     platformDeleteWorkspace: vi.fn(async () => ({ created: true })),
     platformResetMemberMfa: vi.fn(async () => ({ member: true, changed: true })),
+    platformClearCustomRole: vi.fn(async () => ({ member: true, changed: true })),
     platformDisableIpAllowlist: vi.fn(async () => ({ changed: true })),
     platformDeletionOrders: vi.fn(async () => new Set<string>()),
     platformDbError: vi.fn((e: unknown) => { throw e; }),
@@ -98,6 +99,7 @@ import { GET as tenantsGET } from './tenants/route';
 import { DELETE as tenantDELETE, GET as tenantGET } from './tenants/[id]/route';
 import { GET as deletionGET } from './tenants/[id]/deletion/route';
 import { POST as mfaResetPOST } from './tenants/[id]/members/mfa-reset/route';
+import { POST as customRolePOST } from './tenants/[id]/members/custom-role/route';
 import { POST as ipOffPOST } from './tenants/[id]/ip-allowlist/disable/route';
 import { GET as healthGET } from './health/route';
 import { GET as whatsappGET } from './whatsapp/route';
@@ -160,6 +162,7 @@ const calls: [string, () => Promise<Response>][] = [
   ['deletion preview', () => deletionGET(req(`/api/platform/tenants/${ACCOUNT}/deletion`), params(ACCOUNT))],
   ['delete workspace', () => tenantDELETE(send('DELETE', `/api/platform/tenants/${ACCOUNT}`, DELETION), params(ACCOUNT))],
   ['reset two-step login', () => mfaResetPOST(req(`/api/platform/tenants/${ACCOUNT}/members/mfa-reset`, MFA_RESET), params(ACCOUNT))],
+  ['remove custom role', () => customRolePOST(req(`/api/platform/tenants/${ACCOUNT}/members/custom-role`, MFA_RESET), params(ACCOUNT))],
   ['turn off address list', () => ipOffPOST(req(`/api/platform/tenants/${ACCOUNT}/ip-allowlist/disable`, IP_OFF), params(ACCOUNT))],
   ['entitlements', () => entitlementsGET(req(`/api/platform/tenants/${ACCOUNT}/entitlements`), params(ACCOUNT))],
   ['set entitlements', () => entitlementsPUT(put(`/api/platform/tenants/${ACCOUNT}/entitlements`, ENTITLEMENTS), params(ACCOUNT))],
@@ -174,6 +177,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
   demo: 'demo', 'demo create': 'demo', 'demo reset': 'demo',
   'deletion preview': 'delete_workspace', 'delete workspace': 'delete_workspace', 'reset two-step login': 'delete_workspace',
+  'remove custom role': 'delete_workspace',
   'turn off address list': 'delete_workspace',
   entitlements: 'read', 'set entitlements': 'entitlements',
 };
@@ -576,6 +580,27 @@ describe("resetting a member's two-step login (v1.4-q)", () => {
     vi.stubEnv('MFA_TEAM_ENFORCEMENT_ENABLED', '');
     expect((await reset(MFA_RESET)).status).toBe(404);
     expect(h.db.platformResetMemberMfa).not.toHaveBeenCalled();
+  });
+});
+
+describe("removing a member's custom role (v3.2-a)", () => {
+  const clear = (body: unknown, id = ACCOUNT) => customRolePOST(req(`/api/platform/tenants/${id}/members/custom-role`, body), params(id));
+  it('works with the switch off, passes the session email and says whether there was one', async () => {
+    vi.stubEnv('CUSTOM_ROLES_ENABLED', '');
+    expect(await (await clear(MFA_RESET)).json()).toEqual({ changed: true });
+    expect(h.db.platformClearCustomRole).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: STAFF, adminEmail: ADMIN, reason: MFA_RESET.reason });
+    expect(h.assertMutation).toHaveBeenCalled();
+    h.db.platformClearCustomRole.mockResolvedValueOnce({ member: true, changed: false });
+    expect(await (await clear(MFA_RESET)).json()).toEqual({ changed: false });
+  });
+  it('refuses a bad body, an unknown workspace id and someone who is not a member', async () => {
+    for (const body of [{}, { ...MFA_RESET, reason: 'short' }, { ...MFA_RESET, reason: 'x'.repeat(501) }, { ...MFA_RESET, adminEmail: 'a@b.test' }])
+      expect((await clear(body)).status).toBe(400);
+    expect((await clear(MFA_RESET, 'nope')).status).toBe(404);
+    expect(h.db.platformClearCustomRole).not.toHaveBeenCalled();
+    h.db.platformClearCustomRole.mockResolvedValueOnce({ member: false, changed: false });
+    const missing = await clear(MFA_RESET);
+    expect([missing.status, (await missing.json()).code]).toEqual([404, 'not_member']);
   });
 });
 

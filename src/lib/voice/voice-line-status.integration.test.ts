@@ -1,4 +1,4 @@
-// ca1-d: the phone company's side of AI calls on a real PostgreSQL (prisma/migrations/20270401211000_voice_line_status): who may read
+// ca1-d: the phone company's side of AI calls on a real PostgreSQL (prisma/migrations/20270411211000_voice_line_status): who may read
 // and write the two tables, their CHECKs, whose line a number was at a time, the numbers of the operations alert and of the console,
 // and that the confirmation rule in the SQL is the one in confirmation.ts.
 import { randomBytes, randomUUID } from 'node:crypto';

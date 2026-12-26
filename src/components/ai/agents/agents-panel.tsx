@@ -246,7 +246,7 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup, onOpenC
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                    ) : canTest && !canEdit && <AgentCallsButton agent={a} /> /* ca1-e: admins have these in the editor. */} />
+                    ) : !canEdit && <AgentCallsButton agent={a} /> /* ca1-e: admins have these in the editor. */} />
                 );
               })}
             </ul>

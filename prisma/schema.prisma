@@ -1181,6 +1181,8 @@ model account_memberships {
   mask_phone_numbers Boolean  @default(false)
   /// Stage 5 (20261118000600): automatic assignment skips an agent at this many open conversations; NULL is no limit.
   max_open_conversations Int?
+  /// v3.2-a: (account_id, custom_role_id) references account_roles. With one, role is the standing role (agent or viewer).
+  custom_role_id String? @db.Uuid
   @@unique([account_id, user_id])
   @@unique([account_id, id])
 }
@@ -5989,7 +5991,7 @@ model support_link_receipts {
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
-/// ca1-d (20270401211000_voice_line_status): one ended call as the phone company reported it, before a workspace is known, so no
+/// ca1-d (20270411211000_voice_line_status): one ended call as the phone company reported it, before a workspace is known, so no
 /// account_id; worker only. A CHECK clears caller_number when the receipt is finished. Deleted after 30 days.
 model voice_webhook_receipts {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -6358,6 +6360,21 @@ model account_ip_allowlist {
   entries Json @default("[]")
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   updated_by String? @db.Uuid
+}
+
+/// v3.2-a: a custom role: a base role minus what the workspace took away. Written by the identity service only.
+/// access: { <area>: none | viewer | agent | admin } (src/lib/auth/route-areas.ts).
+model account_roles {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  name String
+  base_role String
+  access Json @default("{}")
+  restricted_permissions String[] @default([])
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
 }
 
 /// v1.4-q: one emailed sign-in code (keyed hash). Identity service only.
@@ -6918,7 +6935,7 @@ model indiamart_connections {
   @@unique([key_fingerprint])
 }
 
-/// ca1-b (20270401210700_voice_internal_api): replay protection of the voice service's signed requests. No tenant data; worker only.
+/// ca1-b (20270411210700_voice_internal_api): replay protection of the voice service's signed requests. No tenant data; worker only.
 model voice_internal_receipts {
   nonce String @id
   kid String
@@ -7056,7 +7073,7 @@ model ticket_counters {
   next_number Int @default(1)
 }
 
-/// ca1-a (20270401210000_voice_tables): AI calling (VOICE_AGENT_ENABLED, off). One row per workspace, written by admins; no row means
+/// ca1-a (20270411210000_voice_tables): AI calling (VOICE_AGENT_ENABLED, off). One row per workspace, written by admins; no row means
 /// off. A CHECK refuses enabled with recording until consent_confirmed_at is set.
 model voice_settings {
   account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

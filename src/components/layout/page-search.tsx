@@ -19,9 +19,10 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { hasMinRole } from '@/lib/auth/roles';
+import { atLeast } from '@/lib/auth/member-access';
+import { areaOfPage } from '@/lib/auth/page-areas';
 import { cn } from '@/lib/utils';
 import { Bdi } from '@/components/ui/bdi';
 import type { GlobalSearchItem, GlobalSearchResult } from '@/lib/search/global';
@@ -105,7 +106,7 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const nav = useTranslations('Sidebar');
   const format = useFormatter();
   const pathname = usePathname();
-  const { accountRole } = useAuth();
+  const { isOpen, roleFor } = useAreaAccess();
   const { data: channels } = useWorkspaceChannels();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -115,11 +116,10 @@ export function PageSearch({ hideTrigger = false }: { hideTrigger?: boolean | 'd
   const groupLabel = (group: NavPage['group']) => (group === 'workspace' ? '' : nav(`groups.${group}`));
   // The Support page is listed only while Khaga Support is on for this workspace.
   const supportOn = useSupport().enabled === true;
-  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) }).filter((p) => supportOn || p.href !== '/support');
+  const pages = filterPages(query, (key) => nav(key), channels?.enabled, groupLabel, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, voice: voiceCallsShown(channels) }).filter((p) => (supportOn || p.href !== '/support') && isOpen(p.href));
   const server = useRemoteSearch<GlobalSearchResult>(open ? globalSearchUrl(query) : null, 250);
   const records = RECORD_GROUPS.filter((group) => server.data?.[group].length);
-  const canCreate = !!accountRole && hasMinRole(accountRole, 'agent');
-  const creates = canCreate ? filterCreateEntries(query, (key) => t(`create.${key}`)) : [];
+  const creates = filterCreateEntries(query, (key) => t(`create.${key}`)).filter((entry) => atLeast(roleFor(areaOfPage(entry.href)), 'agent'));
   const nothing = pages.length === 0 && records.length === 0 && creates.length === 0 && !server.loading && !server.error;
 
   useEffect(() => {

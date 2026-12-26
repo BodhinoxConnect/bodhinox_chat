@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { MemberAccess } from '@/lib/auth/member-access';
 import type { WorkspaceChannel, WorkspaceChannels } from '@/lib/channels/workspace';
 
 const h = vi.hoisted(() => ({
@@ -10,12 +11,13 @@ const h = vi.hoisted(() => ({
   isAdmin: false,
   unread: { all: 0, whatsapp: 0, instagram: 0 },
   data: null as WorkspaceChannels | null,
+  access: null as MemberAccess | null,
   support: { enabled: true as boolean | null, open: false, unread: 0, drafts: 0, annotating: false },
 }));
 vi.mock('@/components/support/support-store', () => ({ useSupport: () => h.support, toggleSupport: vi.fn(), setSupport: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 vi.mock('@/hooks/use-auth', () => ({
-  useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', signOut: vi.fn() }),
+  useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', access: h.access, signOut: vi.fn() }),
 }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.isAdmin }));
 vi.mock('@/hooks/use-total-unread', () => ({ useTotalUnread: () => h.unread }));
@@ -51,9 +53,20 @@ const unreadIn = (html: string) => [...html.matchAll(/data-nav-unread="([a-z]+)"
 beforeEach(() => {
   h.pathname = '/dashboard';
   h.isAdmin = false;
+  h.access = null;
   h.unread = { all: 0, whatsapp: 0, instagram: 0 };
   h.data = null;
   h.support = { enabled: true, open: false, unread: 0, drafts: 0, annotating: false };
+});
+
+describe('Sidebar with a custom role (v3.2-a)', () => {
+  it('leaves out the closed areas; Home and Settings stay', () => {
+    h.access = { name: 'Billing', role: 'viewer', levels: { chats: null, contacts: null, automation: null, campaigns: null, templates: null, ads: null,
+      ai: null, deals: null, tasks: null, appointments: null, calls: null, shop: 'agent', reports: null, channels: null } };
+    expect(sectionsIn(render())).toEqual(['home', 'orders', 'products', 'store', 'settings']);
+    h.access = { name: 'Nothing', role: 'viewer', levels: { ...h.access.levels, shop: null } };
+    expect(sectionsIn(render())).toEqual(['home', 'settings']);
+  });
 });
 
 describe('Sidebar in a right-to-left language', () => {

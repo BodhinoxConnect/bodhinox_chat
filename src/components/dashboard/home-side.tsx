@@ -15,6 +15,7 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { buttonVariants } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { planAllows, type PlanView } from '@/lib/billing/client';
 import type { LimitKey } from '@/lib/billing/entitlements-catalogue';
@@ -33,7 +34,7 @@ const METER_ROW = 'not-first:before:bg-separator relative flex min-h-13 flex-col
 export function BusinessCard({ number, whatsapp }: { number: string | null; whatsapp: boolean }) {
   const t = useTranslations('Dashboard.business');
   const { account } = useAuth();
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', whatsapp ? 'channels' : 'settings');
   const name = account?.name?.trim();
   const content = (
     <>
@@ -64,14 +65,15 @@ export function PlanUsageCard({ plan, onRetry }: { plan: PlanView | null | undef
   const t = useTranslations('Dashboard.usage');
   const tPlan = useTranslations('Settings.plan');
   const format = useFormatter();
-  const canChangePlan = useCan('edit-settings');
+  const canChangePlan = useCan('edit-settings', 'billing');
+  const { isOpen } = useAreaAccess();
   const nearlyUsed = !!plan && METERS.some((key) => { const limit = plan.limits[key]; return limit !== null && (plan.usage[key] ?? 0) >= limit * 0.8; });
   const amount = (n: number) => format.number(n, { maximumFractionDigits: 1 });
   return (
     <section aria-label={t('title')} data-support-area="home.plan-usage">
       <div className="mb-2 flex items-baseline justify-between gap-3 px-4">
         <h2 className="text-headline text-foreground">{t('title')}</h2>
-        <Link href={PLAN_PATH} className="text-primary inline-flex items-center text-[13px] font-medium hover:underline pointer-coarse:min-h-11">{t('seeAll')}</Link>
+        {isOpen(PLAN_PATH) && <Link href={PLAN_PATH} className="text-primary inline-flex items-center text-[13px] font-medium hover:underline pointer-coarse:min-h-11">{t('seeAll')}</Link>}
       </div>
       <div data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'overflow-hidden')}>
         {plan === null ? <div className="px-4 py-3"><InlineError message={tPlan('loadFailed')} onRetry={onRetry} /></div> : (
@@ -155,13 +157,14 @@ function StorePicture() {
 /** WhatsApp link and QR code, website chat button and online store, as this workspace's channels, plan and role allow. */
 export function ToolCards({ plan, whatsapp, number }: { plan: PlanView | null; whatsapp: boolean; number: string | null }) {
   const t = useTranslations('Dashboard.tools');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'channels');
+  const { isOpen } = useAreaAccess();
   // The link, its QR code and the website button are on the WhatsApp settings page, which admins edit.
   const links = whatsapp && canEdit;
   const tools = [
     ...(links ? [{ key: 'link', href: channelSettingsPath('whatsapp'), picture: <QrPicture number={number} /> }] : []),
     ...(links ? [{ key: 'website', href: channelSettingsPath('whatsapp'), picture: <WebsitePicture /> }] : []),
-    ...(planAllows(plan, 'storefront') ? [{ key: 'store', href: '/commerce/store', picture: <StorePicture /> }] : []),
+    ...(planAllows(plan, 'storefront') && isOpen('/commerce/store') ? [{ key: 'store', href: '/commerce/store', picture: <StorePicture /> }] : []),
   ];
   if (!tools.length) return null;
   return (

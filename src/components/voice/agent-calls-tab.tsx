@@ -16,6 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { authFetch } from '@/lib/auth/client';
 import {
@@ -33,6 +34,13 @@ const CALL_MINUTES = Array.from({ length: (MAX_CALL_SECONDS - MIN_CALL_SECONDS) 
 export const agentMayTakeCalls = (agent: { synthetic?: boolean } | null): boolean =>
   voiceAgentPublicEnabled() && agent !== null && !agent.synthetic;
 
+/** The plan includes AI phone calls and the member may use calls. The agent pages belong to AI, so a custom role is asked for calls. */
+export function useAgentCalls(): boolean {
+  const mayCall = useCan('send-messages', 'calls');
+  const { data } = useWorkspaceChannels();
+  return mayCall && data?.voice?.available === true;
+}
+
 /** A new main language: a voice belongs to one language, so the tested one of the new language is used again. */
 export const withLanguage = (profile: VoiceProfile, language: VoiceLanguage): VoiceProfile => language === profile.language ? profile : {
   ...profile, language, voice_name: null, switch_languages: profile.switch_languages.filter((other) => other !== language),
@@ -44,8 +52,7 @@ export const withLanguage = (profile: VoiceProfile, language: VoiceLanguage): Vo
  */
 export function AgentCallsTabs({ agentId, children }: { agentId: string; children: ReactNode }) {
   const t = useTranslations('Voice.agentCalls');
-  const { data } = useWorkspaceChannels();
-  const available = data?.voice?.available === true;
+  const available = useAgentCalls();
   const [tab, setTab] = useState<'general' | 'calls'>('general');
   const [opened, setOpened] = useState(false);
   return (
@@ -77,9 +84,9 @@ export function AgentCallsTabs({ agentId, children }: { agentId: string; childre
  */
 export function AgentCallsButton({ agent }: { agent: { id: string; name: string; synthetic?: boolean } }) {
   const t = useTranslations('Voice.agentCalls');
-  const { data } = useWorkspaceChannels();
+  const available = useAgentCalls();
   const [open, setOpen] = useState(false);
-  if (!agentMayTakeCalls(agent) || data?.voice?.available !== true) return null;
+  if (!agentMayTakeCalls(agent) || !available) return null;
   return (
     <>
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)} data-agent-calls-open><Phone aria-hidden />{t('calls')}</Button>

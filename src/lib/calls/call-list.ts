@@ -20,7 +20,7 @@ import { csvCell, MAX_EXPORT_ROWS } from '@/lib/audience/export';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { can } from '@/lib/auth/permissions';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
+import { conversationVisibleSql, SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { toZonedIso } from '@/lib/time/workspace-time';
 import type { CallStatus } from '@/lib/whatsapp/calling/state';
@@ -154,7 +154,6 @@ export function parseCallFilter(params: URLSearchParams): CallFilter {
   };
 }
 
-const SESSION_ROLE = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
 function assertAlias(alias: string): void {
   if (!ALIAS.test(alias)) throw new Error('Invalid SQL alias');
@@ -166,9 +165,9 @@ export function callVisibleSql(alias: string): string {
   return `((${alias}.conversation_id IS NOT NULL AND EXISTS (SELECT 1 FROM conversations cv
       WHERE cv.account_id = ${alias}.account_id AND cv.id = ${alias}.conversation_id AND ${conversationVisibleSql('cv')}))
     OR (${alias}.conversation_id IS NULL
-      AND (${SESSION_ROLE} NOT IN ('agent','viewer')
+      AND (${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
         OR (${alias}.answered_by = app_user_id()
-          AND member_channel_allows(${alias}.account_id, app_user_id(), ${SESSION_ROLE}, 'whatsapp', ${alias}.whatsapp_config_id, NULL)))))`;
+          AND member_channel_allows(${alias}.account_id, app_user_id(), ${SESSION_ROLE_SQL}, 'whatsapp', ${alias}.whatsapp_config_id, NULL)))))`;
 }
 
 /** SQL boolean for a missed incoming call row `alias`: a later call with the same contact reached them. An

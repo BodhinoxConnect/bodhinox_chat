@@ -31,8 +31,7 @@ import {
   AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, FOLLOWUP_MAX, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode, type VoiceNotes,
 } from './agent-view';
-import { AgentCallsTabs, agentMayTakeCalls } from '@/components/voice/agent-calls-tab';
-import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { AgentCallsTabs, agentMayTakeCalls, useAgentCalls } from '@/components/voice/agent-calls-tab';
 import { AgentAssets } from './agent-assets';
 import { KhagaMini } from '@/components/ai/alive/khaga-mini';
 import { TimePicker } from '@/components/ui/date-picker';
@@ -155,9 +154,9 @@ export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false
   );
   // ca1-e: where this workspace has AI phone calls, this form (with its own sections) is the first of two tabs.
   const takesCalls = agentMayTakeCalls(agent);
-  const { data: channels } = useWorkspaceChannels();
   // Without the plan feature there are no tabs, and the sections stay in the header as always.
-  const callsTab = takesCalls && channels?.voice?.available === true;
+  const agentCalls = useAgentCalls();
+  const callsTab = takesCalls && agentCalls;
   const generalForm = (
       <>
         {callsTab && <div className="px-4 py-3">{sections}</div>}

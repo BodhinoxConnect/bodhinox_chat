@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: Context) {
   try {
     const provider = await crmProviderOf(params);
     if (!provider || !crmBackfillEnabled()) return crmNotFound();
-    const actor = await crmAdminMutation(request);
+    const actor = await crmAdminMutation(request, 'admin');
     if (actor instanceof NextResponse) return actor;
     return crmAccepted({ run: await startCrmBackfill(actor, provider) });
   } catch (error) {

@@ -390,6 +390,18 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     ]);
   });
 
+  it("[TEN-01] covers the custom roles (v3.2-a): forced RLS, read in their own workspace, written only by the identity service", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'account_roles_migration_owner') AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes,
+        has_column_privilege('bodhinox_app', 'account_memberships', 'custom_role_id', 'UPDATE') AS app_assigns
+      FROM pg_class c WHERE c.oid = 'account_roles'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["identity_auth", "tenant_read"], app_reads: true, app_writes: false, worker_reads: true, worker_writes: false, auth_writes: true, app_assigns: false }]);
+  });
+
   it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
@@ -742,7 +754,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_attribute a WHERE a.attrelid = 'voice_lines'::regclass AND a.attnum > 0 AND NOT a.attisdropped`);
     expect(line.rows).toEqual([{ updates: ["agent_id", "label"], hidden: ["sip_trunk_id"], inserts: false }]);
     // Where the table owner does not bypass RLS, its policies for the functions below only read, but for the one that lets a contact's
-    // delete leave its calls behind (20270401210200).
+    // delete leave its calls behind (20270411210200).
     const own = await pool.query(`SELECT p.polname AS name FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
       WHERE p.polname IN ('voice_line_lookup_owner','voice_call_sweep_owner','voice_call_tokens_lookup_owner',
           'voice_call_metrics_owner','voice_call_events_owner','voice_webhook_receipts_owner','voice_provider_checks_owner') AND NOT (p.polroles = ARRAY[c.relowner] AND p.polcmd = 'r')

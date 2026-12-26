@@ -247,6 +247,8 @@ export async function handleAuthGet(
           ...(mfaDueAt ? { mfaDueAt: mfaDueAt.toISOString() } : {}),
           ...(terms ? { termsVersion: terms, termsPending } : {}),
           ...(demo ? { demo: true } : {}),
+          // v3.2-a: this member has a custom role, so the browser reads GET /api/account/my-access.
+          ...(context.customRole ? { customRole: true } : {}),
         },
       });
     }
