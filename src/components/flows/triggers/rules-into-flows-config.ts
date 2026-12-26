@@ -52,6 +52,11 @@ export function setDateHour(config: Config, hour: number): Config {
   return Number.isInteger(hour) && hour >= 0 && hour <= 23 ? { ...config, hour } : config;
 }
 
+/** contact_date: start this many days before the date, or (null) on the day. An empty or odd number is kept as 0, which publishing refuses: it never turns into "on the day". */
+export function setDaysBefore(config: Config, days: number | null): Config {
+  return days === null ? without(config, "days_before") : { ...config, days_before: Number.isFinite(days) ? Math.max(0, Math.trunc(days)) : 0 };
+}
+
 /** The start hour a date trigger shows (the default when none is stored). */
 export function dateHourOf(config: Config): number {
   const hour = config.hour;

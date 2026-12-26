@@ -9,6 +9,7 @@ import {
   handleFlowContactEvent, handleFlowDateStart, handleFlowDateSweep, queueFlowContactEvent, queueFlowMessageEvent, rulesIntoFlowsEnabled,
   scheduleFlowDateSweeps, yearlyMonthDays,
 } from './contact-event-start';
+import { addCalendarDays, flowDateDaysBeforeEnabled } from './date-days-before';
 import { handleFlowScheduleStart, queueFlowScheduleSlots, scheduleStartKey, scheduleTimeZone } from './schedule-start';
 import { contactEventOptions } from './contact-event-origin';
 import { eventFlowIssues, validateFlowForActivation } from './validate';
@@ -122,11 +123,26 @@ describe('trigger matching', () => {
   });
 
   it('reads date settings with a 09:00 default and refuses malformed ones', () => {
-    expect(dateTriggerSettings({ field_id: TAG })).toEqual({ fieldId: TAG, yearly: false, hour: 9 });
-    expect(dateTriggerSettings({ field_id: TAG, yearly: true, hour: 0 })).toEqual({ fieldId: TAG, yearly: true, hour: 0 });
+    expect(dateTriggerSettings({ field_id: TAG })).toEqual({ fieldId: TAG, yearly: false, hour: 9, daysBefore: 0 });
+    expect(dateTriggerSettings({ field_id: TAG, yearly: true, hour: 0 })).toEqual({ fieldId: TAG, yearly: true, hour: 0, daysBefore: 0 });
     for (const bad of [{}, { field_id: 'x' }, { field_id: TAG, hour: 24 }, { field_id: TAG, hour: 1.5 }, { field_id: TAG, hour: '9' }]) {
       expect(dateTriggerSettings(bad)).toBeNull();
     }
+  });
+
+  it('days before (backlog 73): 1 to 365, and anything else is malformed, never "on the day"', () => {
+    for (const days_before of [1, 7, 365]) expect(dateTriggerSettings({ field_id: TAG, days_before })?.daysBefore).toBe(days_before);
+    for (const days_before of [0, -7, 366, 1.5, '7', null, NaN]) expect(dateTriggerSettings({ field_id: TAG, days_before })).toBeNull();
+    expect(['true', ' true ', 'TRUE', '1', '', undefined].map((v) => flowDateDaysBeforeEnabled({ FLOW_DATE_DAYS_BEFORE_ENABLED: v })))
+      .toEqual([true, true, false, false, false, false]);
+  });
+
+  it('adds calendar days over month ends, 29 February and the turn of the year', () => {
+    expect(addCalendarDays('2026-12-27', 7)).toBe('2027-01-03');
+    expect(addCalendarDays('2027-02-27', 1)).toBe('2027-02-28');
+    expect(addCalendarDays('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addCalendarDays('2027-03-01', 365)).toBe('2028-02-29');
+    expect(addCalendarDays('2026-12-08', 0)).toBe('2026-12-08');
   });
 
   it('passes on only a well-formed originating event id (the loop guard)', () => {
@@ -209,6 +225,12 @@ describe('publish rules for event flows', () => {
     expect(fields(wa('contact_date', { field_id: TAG, hour: 25 }))).toEqual(['trigger_config.hour']);
     expect(fields(wa('contact_date', {}))).toEqual(['trigger_config.field_id']);
     expect(fields(wa('contact_date', { field_id: TAG, hour: 8, yearly: true }))).toEqual([]);
+    // Backlog 73: a wrong number is always refused, days before only while the switch is off.
+    const before = (days_before: unknown, dateDaysBefore?: boolean) => validateFlowForActivation(wa('contact_date', { field_id: TAG, days_before }), nodes, { dateDaysBefore })
+      .filter((i) => i.scope === 'trigger').map((i) => [i.field, i.severity]);
+    expect(before(7, true)).toEqual([]);
+    for (const off of [false, undefined]) expect(before(7, off)).toEqual([['trigger_config.days_before', 'error']]);
+    for (const bad of [0, 366, 1.5, '7', null]) expect(before(bad, true)).toEqual([['trigger_config.days_before', 'error']]);
     expect(fields(wa('button_reply', {}))).toEqual(['trigger_config.reply_ids']);
     expect(fields(wa('button_reply', { reply_ids: ['x'.repeat(257)] }))).toEqual(['trigger_config.reply_ids']);
     expect(fields(wa('button_reply', { reply_ids: Array.from({ length: 21 }, (_, i) => `b${i}`) }))).toEqual(['trigger_config.reply_ids']);

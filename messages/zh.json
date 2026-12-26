@@ -2946,6 +2946,48 @@
         "product": "展示目录中的一个商品及其图片和价格。在创建活动时选择。",
         "product_list": "最多 10 个分组，共 30 个商品。在创建活动时选择。",
         "catalog": "一个可打开整个目录的按钮。在创建活动时选择显示哪个商品的图片。"
+      },
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta 表示该文本违反了 WhatsApp 的政策。",
+            "fix": "请删除威胁、误导性说法，以及索要银行卡、银行账户或证件号码的内容。请确认 WhatsApp 允许您销售的商品。"
+          },
+          "category": {
+            "what": "文本与您选择的类别不符。",
+            "fix": "优惠和新闻属于 Marketing。Utility 用于客户主动要求的事项，例如订单。请修改文本，或复制模板并选择另一个类别。"
+          },
+          "format": {
+            "what": "模板的格式不符合 Meta 的要求。",
+            "fix": "文本不要以变量开头或结尾。变量之间要有文字，按顺序编号，并为每个变量添加示例。"
+          },
+          "region": {
+            "what": "Meta 不允许在该地区使用登录验证码模板。",
+            "fix": "Meta 已不再使用此原因。请重新提交模板审核。如果再次出现此原因，请咨询 Meta 支持。"
+          },
+          "archived": {
+            "what": "Meta 已归档此模板，通常是因为一年未使用。无法发送。",
+            "fix": "请在 28 天内在 WhatsApp Manager 中恢复，然后在这里点击“Sync from Meta”。之后 Meta 会将其删除。"
+          },
+          "deleted": {
+            "what": "此模板已在 Meta 被删除。无法发送。",
+            "fix": "如果仍然需要，请复制模板并提交副本审核。"
+          }
+        },
+        "fromMeta": "来自 Meta",
+        "appeal": "在 WhatsApp Manager 中申诉",
+        "openManager": "打开 WhatsApp Manager",
+        "unpause": "取消暂停",
+        "unpauseTitle": "要取消暂停此模板吗？",
+        "unpauseBody": "由于用户反馈不佳，Meta 暂停了此模板。第三次之后将永久停用。使用它的活动会保持暂停，直到您手动恢复。",
+        "results": {
+          "active": "Meta 表示该模板可以再次发送。活动会保持暂停，直到您手动恢复。",
+          "paused": "Meta 已接受请求，但仍显示模板为暂停状态。请几分钟后再查看。",
+          "refused": "Meta 没有取消暂停该模板。",
+          "unclear": "无法确定 Meta 是否已取消暂停。我们会再次检查；您也可以点击“Sync from Meta”。",
+          "changed": "Meta 现在显示此模板的状态为：{status}"
+        },
+        "failed": "无法向 Meta 发送请求。请重试。"
       }
     },
     "sections": {
@@ -5712,7 +5754,11 @@
       }
     },
     "templates": {
-      "productTemplatesOff": "商品模板不可用。"
+      "productTemplatesOff": "商品模板不可用。",
+      "unpause": {
+        "notPaused": "此模板未处于暂停状态。请刷新页面查看其状态。",
+        "notConfigured": "请先连接此模板的 WhatsApp 号码。"
+      }
     }
   },
   "Platform": {

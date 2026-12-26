@@ -5505,6 +5505,7 @@
         },
         "contactDate": {
           "help": "Starts on the day the date in this contact field comes round, from the hour you pick.",
+          "helpBefore": "Starts the chosen number of days before the date in this contact field, from the hour you pick.",
           "field": "Date field",
           "pick": "Choose a date field",
           "none": "No date custom fields yet",
@@ -5512,6 +5513,12 @@
           "missing": "Deleted field",
           "yearly": "Every year",
           "yearlyHint": "Birthdays and anniversaries. Off: only on the exact date.",
+          "when": "When",
+          "onTheDay": "On the day",
+          "daysBefore": "Days before",
+          "days": "Number of days",
+          "daysHint": "1 to {max} calendar days. At most once per date for each contact. Dates that are already nearer are skipped.",
+          "daysOff": "Starting before the date is switched off for now, so this flow does not start. You can choose \"On the day\".",
           "hour": "Start from",
           "timezone": "Runs in the workspace time zone: {zone}",
           "timezoneUnknown": "Runs in the workspace time zone (Settings › Workspace).",
@@ -6743,7 +6750,49 @@
           "submit": "Submit anyway"
         }
       },
-      "statusFilter": "Status"
+      "statusFilter": "Status",
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta says the text goes against WhatsApp's policies.",
+            "fix": "Remove threats, misleading claims and requests for card, bank or identity numbers. Check that WhatsApp allows what you sell."
+          },
+          "category": {
+            "what": "The text does not fit the category you chose.",
+            "fix": "Offers and news belong in Marketing. Utility is for something the customer asked for, such as an order. Change the text, or duplicate the template and choose the other category."
+          },
+          "format": {
+            "what": "The template is not built the way Meta needs it.",
+            "fix": "Do not start or end the text with a variable. Put words between variables, number them in order and add an example for each."
+          },
+          "region": {
+            "what": "Meta did not allow login code templates in this region.",
+            "fix": "Meta no longer uses this reason. Send the template for review again. If the reason comes back, ask Meta support."
+          },
+          "archived": {
+            "what": "Meta archived this template, usually because it was not used for a year. It cannot be sent.",
+            "fix": "Bring it back in WhatsApp Manager within 28 days, then press \"Sync from Meta\" here. After that Meta deletes it."
+          },
+          "deleted": {
+            "what": "This template was deleted at Meta. It cannot be sent.",
+            "fix": "If you still need it, duplicate the template and send the copy for review."
+          }
+        },
+        "fromMeta": "From Meta",
+        "appeal": "Appeal in WhatsApp Manager",
+        "openManager": "Open WhatsApp Manager",
+        "unpause": "Unpause",
+        "unpauseTitle": "Unpause this template?",
+        "unpauseBody": "Meta paused this because people reacted badly. After the third time it is switched off for good. Campaigns that use it stay paused until you resume them.",
+        "results": {
+          "active": "Meta says the template can be sent again. Campaigns stay paused until you resume them.",
+          "paused": "Meta took the request but still shows the template as paused. Check again in a few minutes.",
+          "refused": "Meta did not unpause the template.",
+          "unclear": "We could not tell whether Meta unpaused the template. We will check again; you can also press \"Sync from Meta\".",
+          "changed": "Meta now shows this template as: {status}"
+        },
+        "failed": "Could not ask Meta. Try again."
+      }
     },
     "roles": {
       "admin": "Admin",
@@ -10483,6 +10532,8 @@
       "triggerAgentInvalid": "Choose a team member, or leave it on Anyone.",
       "triggerDateFieldRequired": "Choose the date field that starts this flow.",
       "triggerDateHourInvalid": "Choose an hour from 0 to 23.",
+      "triggerDaysBeforeInvalid": "Choose 1 to 365 days before the date.",
+      "triggerDaysBeforeOff": "Starting days before a date is switched off for now. Choose \"On the day\" in the trigger.",
       "eventFlowWaits": "Step {key} waits for the customer. A flow started by a contact event can only send and end.",
       "eventFlowNeedsTemplate": "A date flow messages people outside the 24-hour window, so it needs a template step.",
       "eventFlowTemplateHint": "Outside the 24-hour window only a template is delivered. Add a template step to reach people who have not written in lately.",
@@ -11365,7 +11416,11 @@
         "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
         "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
       },
-      "productTemplatesOff": "Product templates are not available."
+      "productTemplatesOff": "Product templates are not available.",
+      "unpause": {
+        "notPaused": "This template is not paused. Reload the page to see its status.",
+        "notConfigured": "Connect the WhatsApp number of this template first."
+      }
     },
     "formsEndpoint": {
       "required": "{label} is required.",
@@ -28230,6 +28285,7 @@
       "fieldChanged": "A contact field changes",
       "conversationAssigned": "A chat is assigned",
       "contactDate": "A date in a contact field comes round",
+      "daysBefore": "{count, plural, one {# day before} other {# days before}}",
       "messageReceived": "Any message arrives",
       "buttonReply": "Someone taps",
       "schedule": "On a schedule"

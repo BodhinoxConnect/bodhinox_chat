@@ -2,9 +2,10 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RulesIntoFlowsState } from "@/hooks/use-rules-into-flows";
 import en from "../../../../messages/en.json";
 
-const h = vi.hoisted(() => ({ rif: { enabled: false, hasRules: null as boolean | null, loading: false } }));
+const h = vi.hoisted(() => ({ rif: { enabled: false, hasRules: null as boolean | null, loading: false } as RulesIntoFlowsState }));
 vi.mock("@/hooks/use-rules-into-flows", () => ({ useRulesIntoFlows: () => h.rif }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@/lib/data/client", () => ({ createClient: () => ({ from: () => ({ select: () => ({ order: () => new Promise(() => {}) }) }) }) }));
@@ -36,6 +37,7 @@ import {
   setDateField,
   setDateHour,
   setDateYearly,
+  setDaysBefore,
   setOncePerContact,
   setScheduleTimezone,
   toggleAudienceTag,
@@ -119,6 +121,13 @@ describe("Rules into Flows trigger settings write what the validator reads", () 
     expect(setDateHour(config, 24)).toBe(config);
   });
 
+  it("contact_date: days before; an emptied number stays invalid instead of turning into on the day", () => {
+    const base = setDateField(defaultTriggerConfig("contact_date"), FIELD);
+    expect(setDaysBefore(base, 7)).toEqual({ ...base, days_before: 7 });
+    expect(setDaysBefore(setDaysBefore(base, 7), null)).toEqual(base);
+    for (const empty of [Number(""), NaN, -3]) expect(setDaysBefore(base, empty)).toEqual({ ...base, days_before: 0 });
+  });
+
   it("message_received: no settings", () => {
     expect(defaultTriggerConfig("message_received")).toEqual({});
     expect(triggerIssues("message_received", {}, "instagram")).toEqual([]);
@@ -200,6 +209,41 @@ describe("Rules into Flows trigger forms", () => {
     expect(schedule).toContain("Buyers");
     expect(schedule).toContain("Send template");
     expect(render("schedule", configs.schedule, true)).not.toContain("Send template");
+  });
+});
+
+describe("Days before the date (backlog 73)", () => {
+  const day: Config = { field_id: FIELD, yearly: true, hour: 9 };
+  const on = { enabled: true, hasRules: true, loading: false };
+  const daysInput = (html: string) => html.match(/<input[^>]*id="trigger-days-before"[^>]*>/)?.[0];
+
+  it("switch off: the form is as before; on: it offers the choice", () => {
+    h.rif = on;
+    expect(render("contact_date", day)).not.toContain("trigger-date-when");
+    h.rif = { ...on, dateDaysBefore: true };
+    const html = render("contact_date", day);
+    expect(html).toContain("trigger-date-when");
+    expect(html).toContain("On the day");
+    expect(html).not.toContain("trigger-days-before");
+  });
+
+  it("shows the number with its hint; a stored one stays visible, locked and explained while the switch is off", () => {
+    h.rif = { ...on, dateDaysBefore: true };
+    const html = render("contact_date", { ...day, days_before: 7 });
+    expect(html).toContain('value="7"');
+    expect(html).toContain("Starts the chosen number of days before");
+    expect(html).toContain("1 to 365");
+    expect(daysInput(html)).not.toContain('disabled=""');
+    expect(render("contact_date", { ...day, days_before: 0 })).toMatch(/<input[^>]*id="trigger-days-before"[^>]*value=""/);
+    h.rif = on;
+    const off = render("contact_date", { ...day, days_before: 7 });
+    expect(off).toContain("so this flow does not start");
+    expect(daysInput(off)).toContain('disabled=""');
+  });
+
+  it("the lists show the days as a chip", () => {
+    expect(triggerSentence("contact_date", { ...day, days_before: 7 }).chips).toEqual([{ key: "daysBefore", count: 7 }]);
+    expect(triggerSentence("contact_date", day).chips).toEqual([]);
   });
 });
 

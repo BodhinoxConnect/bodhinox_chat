@@ -72,6 +72,10 @@ process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
 process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
 // Backlog 75 product templates are off by default; e2e/product-templates.spec.ts needs them on.
 process.env.PRODUCT_TEMPLATES_ENABLED = 'true';
+// Backlog 70 a help and unpause are off by default; e2e/template-help.spec.ts needs them on. It answers the unpause request in
+// the browser, so Meta is never asked.
+process.env.TEMPLATE_HELP_ENABLED = 'true';
+process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
 // Backlog 79 the daily limit of a number is off by default; e2e/campaign-daily-limit.spec.ts needs it on. A number without a limit is as before.
 process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a

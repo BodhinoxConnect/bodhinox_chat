@@ -726,7 +726,8 @@ absent on workspace events.
 // broadcast.completed (fires again if a resume or retry pass finishes it again)
 { "broadcast_id": "…", "name": "July promo", "status": "sent", "total_recipients": 2,
   "sent": 2, "delivered": 2, "read": 1, "replied": 0, "failed": 0 }
-// template.status_updated
+// template.status_updated: rejection_reason is Meta's code for REJECTED, "ARCHIVED" or "DELETED" for a template Meta archived or
+// that was deleted at Meta (status DISABLED), otherwise null. A Meta status Bodhinox does not know sends no event.
 { "template_id": "…", "name": "promo_july", "language": "en_US", "status": "REJECTED", "rejection_reason": "…" }
 // flow.completed — vars holds the answers the flow collected, never a one-time discount code the flow made
 { "flow_run_id": "…", "flow_id": "…", "contact_id": "…", "conversation_id": "…",
