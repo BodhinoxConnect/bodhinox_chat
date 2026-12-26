@@ -337,7 +337,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     }
     expect(await jobs(id)).toEqual([]);
     expect((await campaign(id)).waiting_until).not.toBeNull();
-    // No place left today either.
+    // Its time has passed, and no place is left today either.
+    await q("UPDATE broadcasts SET waiting_until=now()-interval '1 minute' WHERE id=$1", [id]);
     const pressed = await Promise.all([resume(id), resume(id)]);
     expect(pressed.map((r) => r.status)).toEqual([202, 202]);
     expect(await jobs(id)).toHaveLength(1);
@@ -390,6 +391,11 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     await Promise.allSettled([batch(three), cancel(three)]);
     expect((await campaign(three)).status).toBe('cancelled');
     expect((await states(three)).filter((s) => s === 'pending')).toEqual([]);
+    const sent = calls.length;
+    await work(three, new Date(Date.now() + 1000));
+    expect(calls).toHaveLength(sent);
+    expect(await jobs(three)).toEqual([]);
+    expect((await campaign(three)).status).toBe('cancelled');
   });
 
   it('the gate and the day start search their indexes with the rights of the worker', async () => {
