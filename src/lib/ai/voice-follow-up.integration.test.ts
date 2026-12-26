@@ -194,6 +194,25 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       expect(await burstsOf(note)).toHaveLength(1)
     })
 
+    it('its last attempt gives the chat to a person only while the AI has not taken the note (A03)', async () => {
+      vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+      // The contact's owner, who waits for the AI's turn.
+      await q("INSERT INTO workspace_inbox_settings(account_id,route_to_contact_owner,auto_assign_mode) VALUES($1,true,'rules')", [t.a.accountId])
+      for (const answers of [true, false]) {
+        const c = await chat()
+        await q('UPDATE contacts SET owner_id=$2 WHERE id=$1', [c.contactId, t.a.users.agent.userId])
+        const note = await receive(c)
+        await finish(note, 'Do you ship to Iceland?')
+        const job = await followUpOf(note)
+        if (answers) await handleJob(job)
+        // As if the step after the AI's had failed, then the last attempt before its first step.
+        let checks = 0
+        await expect(handleJob({ ...job, attempts: job.max_attempts }, () => { if (checks++) throw new Error('database down') })).rejects.toThrow('database down')
+        expect((await state(note)).assigned_agent_id, String(answers)).toBe(answers ? null : t.a.users.agent.userId)
+        expect(await burstsOf(note)).toHaveLength(answers ? 1 : 0)
+      }
+    })
+
     it('an unclear stage is never repeated: it ends uncertain, with the chat routed', async () => {
       await q(`INSERT INTO routing_rules(account_id,name,assign_to) VALUES($1,'All',$2)`, [t.a.accountId, JSON.stringify({ mode: 'member', user_id: t.a.users.agent.userId })])
       const note = await receive(await chat())

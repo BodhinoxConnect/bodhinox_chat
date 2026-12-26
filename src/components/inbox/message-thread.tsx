@@ -1086,18 +1086,28 @@ export function MessageThread({
 
   // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
   const openChatRef = useRef(conversationId);
+  const composerActions = useRef<ComposerActions>(null);
+  // A03 (235): a text the server refused for its length waits here for its chat, in memory only, until the reply box of that chat
+  // is empty: at once, after a note, or when the chat is opened again.
+  const refusedRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }>());
+  const giveBack = useCallback((id: string) => {
+    const refused = refusedRef.current.get(id);
+    if (!refused || openChatRef.current !== id || !composerActions.current?.takeBack(refused.text)) return;
+    refusedRef.current.delete(id);
+    setReplyTo(refused.quote);
+  }, []);
+  // After the effect above that drops the quote of the chat before.
   useEffect(() => {
     openChatRef.current = conversationId;
-  }, [conversationId]);
+    if (conversationId) giveBack(conversationId);
+  }, [conversationId, giveBack]);
 
-  const composerActions = useRef<ComposerActions>(null);
   // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean, quote: ReplyDraft | null = replyTo): Promise<boolean> => {
       if (!conversation) return false;
 
       const tempId = newTempMessageId();
-      const quote = replyTo;
 
       // Optimistic update — shows the message immediately with "sending" status
       const optimisticMsg: Message = {
@@ -1134,12 +1144,8 @@ export function MessageThread({
         const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
         if (withName) {
           reloadCustomerName();
-          if (openChatRef.current === conversation.id) {
-            if (composerActions.current?.takeBack(text) && quote) setReplyTo((now) => now ?? quote);
-          } else {
-            const waiting = typedTexts?.get(conversation.id);
-            if (waiting && !waiting.text) typedTexts?.set(conversation.id, { ...waiting, text, note: false });
-          }
+          refusedRef.current.set(conversation.id, { text, quote });
+          giveBack(conversation.id);
         }
 
         if (!res.ok) {
@@ -1157,6 +1163,8 @@ export function MessageThread({
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        // Sent after all ("Send again"): it must not come back to be sent twice.
+        if (refusedRef.current.get(conversation.id)?.text === text) refusedRef.current.delete(conversation.id);
         return true;
       } catch (err) {
         console.error('Failed to send message:', err);
@@ -1166,7 +1174,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi, typedTexts]
+    [conversation, giveBack, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi]
   );
 
   const handleSendMedia = useCallback(
@@ -1554,16 +1562,11 @@ export function MessageThread({
     [contactDisplayName, t]
   );
 
-  const handleStartReply = useCallback(
-    (msg: Message) => {
-      setReplyTo({
-        id: msg.id,
-        authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote, extrasOn),
-      });
-    },
+  const quoteOf = useCallback(
+    (msg: Message): ReplyDraft => ({ id: msg.id, authorLabel: authorLabelFor(msg), preview: buildReplyPreview(msg, tQuote, extrasOn) }),
     [authorLabelFor, extrasOn, tQuote]
   );
+  const handleStartReply = useCallback((msg: Message) => setReplyTo(quoteOf(msg)), [quoteOf]);
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
   // The "toggle" semantic (pill click) is computed at the call site where the
@@ -1875,7 +1878,11 @@ export function MessageThread({
   const contactBlocked = !!contact.blocked_at;
   // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
   const handleRetry = (message: Message) => {
-    void handleSend(message.content_text ?? '', message.reply_to_message_id ?? undefined);
+    const quotedId = message.reply_to_message_id ?? undefined;
+    const quoted = quotedId ? messagesById.get(quotedId) : undefined;
+    // The quote of this text, not the one in the composer, comes back with it when it is refused.
+    void handleSend(message.content_text ?? '', quotedId, undefined, undefined,
+      quoted ? quoteOf(quoted) : quotedId ? { id: quotedId, authorLabel: t('unknown'), preview: tQuote('message') } : null);
     setReplyTo(replyTo);
   };
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
@@ -2850,6 +2857,7 @@ export function MessageThread({
         contact={contact}
         typedTexts={typedTexts}
         actionsRef={composerActions}
+        onReplyMode={giveBack}
       />}
       </div>
       {notesOpen && (

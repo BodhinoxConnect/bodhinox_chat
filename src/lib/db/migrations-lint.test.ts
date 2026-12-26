@@ -193,6 +193,8 @@ const ONE_TABLE_FROM = "20270221";
  */
 const TWO_TABLES_REVIEWED: Record<string, string[]> = {
   "20270412110100_quick_replies_owner_fkey": ["quick_replies", "account_memberships"],
+  // A deleted workspace, and a save of the shop, reach the shop first and then its SMS template.
+  "20270413150350_shop_storefronts_sms_code_fkey": ["shop_storefronts", "sms_templates"],
   // A04: a deleted chat cascades to messages first and then to conversation_reminders.
   "20270413224700_conversation_reminders_message_fkey": ["messages", "conversation_reminders"],
 };

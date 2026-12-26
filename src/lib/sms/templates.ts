@@ -1,7 +1,8 @@
 // v2.3-a: the DLT senders (headers) and templates a workspace may use. Everything runs with the member's own rights: row-level security lets
 // members read and only admins write. Nothing is deleted: an archived sender or template keeps the name of what was sent with it.
 import { Prisma } from '@prisma/client';
-import { requireFeature } from '@/lib/billing/entitlements';
+import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
+import { suspensionReason } from '@/lib/billing/suspension';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dataError } from '@/lib/data/errors'
@@ -162,6 +163,32 @@ export async function saveSmsTemplate(actor: SmsActor, id: string | null, body: 
     await auditTx(tx, accountId, userId, id ? 'sms.template_update' : 'sms.template_add', row.id, { category: input.category });
     return templateDto((await templates(tx, accountId, Prisma.sql`t.id=${row.id}::uuid`))[0], true);
   }));
+}
+
+/**
+ * v2.3-c: the variable that takes the code when this template can carry a buyer's one-time code, else null: marked as a code template, live, tested as it
+ * is now, and with that one variable.
+ */
+export async function smsCodeVariable(tx: TenantTransaction, accountId: string, templateId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ variables: SmsVariable[] }[]>`SELECT variables FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${templateId}::uuid
+    AND is_code AND category<>'promotional' AND archived_at IS NULL AND tested_at IS NOT NULL`;
+  return codeVariableOf(row?.variables);
+}
+/** The same, and only while the workspace can send SMS now: a connection whose key works, SMS in the plan, not paused. Its limits are asked at the send. */
+export async function readySmsCodeVariable(tx: TenantTransaction, accountId: string, templateId: string): Promise<string | null> {
+  const [connection] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM sms_connections WHERE account_id=${accountId}::uuid`;
+  if (connection?.status !== 'active' || !(await getEntitlements(tx, accountId)).features.sms || (await suspensionReason(tx, accountId))) return null;
+  return smsCodeVariable(tx, accountId, templateId);
+}
+const codeVariableOf = (variables: SmsVariable[] | undefined): string | null =>
+  (variables?.length === 1 && ['numeric', 'alphanumeric'].includes(variables[0].tag) ? variables[0].name : null);
+/** The templates smsCodeVariable accepts, for the shop's picker: at most 100, the `chosen` one always among them. */
+export async function listSmsCodeTemplates(tx: TenantTransaction, accountId: string, chosen: string | null): Promise<{ id: string; name: string; header: string }[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; header: string; variables: SmsVariable[] }[]>`
+    SELECT x.* FROM (SELECT t.id::text AS id, t.name, s.header, t.variables FROM sms_templates t JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
+    WHERE t.account_id=${accountId}::uuid AND t.is_code AND t.category<>'promotional' AND t.archived_at IS NULL AND t.tested_at IS NOT NULL
+      ORDER BY (t.id = ${chosen}::uuid) IS TRUE DESC, lower(t.name), t.id LIMIT 100) x ORDER BY lower(x.name), x.id`;
+  return rows.filter((row) => codeVariableOf(row.variables)).map(({ id, name, header }) => ({ id, name, header }));
 }
 
 /** Archives a template for good (add it again to use it again): nothing is sent with it from now on. */

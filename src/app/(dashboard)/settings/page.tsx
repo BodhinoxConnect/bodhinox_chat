@@ -103,6 +103,8 @@ function SettingsPageInner() {
   // v3.2-a: with a custom role each section follows its own area; without one these three are the two above.
   const { isOpen, roleFor } = useAreaAccess();
   const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing') };
+  // As in the card itself: members who cannot answer customers have no name for them.
+  const hasCustomerName = useCan('send-messages', 'chats');
   const canReview = access ? adminOf.chats : canManageMembers;
   const mayAiSettings = useFeature('ai.settings');
   const canEditAi = access ? adminOf.ai && mayAiSettings : canEditSettings;
@@ -276,12 +278,13 @@ function SettingsPageInner() {
     // ie-a: no search result for a card that is not shown (its switch is off).
     if (entry.id === 'send-guard' && !sendGuardOn) return false;
     if (['close-reasons', 'inbox-rules', 'quiet-messages', 'route-to-owner', 'agent-name', 'customer-name', 'wait-reply'].includes(entry.id) && !inboxCards.includes(entry.id)) return false;
+    if (entry.id === 'customer-name' && !hasCustomerName) return false;
     return !listHidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, access, canEditSettings, canManageMembers, sendGuardOn, inboxCards],
+    [hidden, access, canEditSettings, canManageMembers, sendGuardOn, inboxCards, hasCustomerName],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {

@@ -31,10 +31,10 @@ const clear = async () => {
   });
 };
 /** A WhatsApp chat whose window is open, with one text sent under a name. */
-const seedChat = () => withDb(async (db) => {
+const seedChat = (label = 'Name chat') => withDb(async (db) => {
   const { accountA, users, runId } = fixtures();
   const { rows: [contact] } = await db.query('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
-    [accountA, users.owner.id, `Name chat ${runId}`, `9177${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`]);
+    [accountA, users.owner.id, `${label} ${runId}`, `9177${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`]);
   const { rows: [chat] } = await db.query(
     "INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at) VALUES($1,$2,$3,'open','hello',now()) RETURNING id", [accountA, users.owner.id, contact.id]);
   await db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,sender_name,created_at) VALUES
@@ -152,6 +152,68 @@ test.describe('team tools', () => {
     // A note is not for the customer.
     await page.getByRole('radio', { name: en.Inbox.composer.tabNote }).or(page.getByRole('tab', { name: en.Inbox.composer.tabNote })).first().click();
     await expect(page.locator('[data-composer-name]')).toHaveCount(0);
+  });
+
+  test('235: a refused text waits for its own chat, for the end of a note, and keeps its own quote', async ({ page }) => {
+    test.slow();
+    await setNames(true, 'Asha');
+    const chat = await seedChat();
+    const other = await seedChat('Other chat');
+    // Meta refused this answer to "hello" for a moment only, so it can be sent again.
+    const hello = await withDb(async (db) => {
+      const { rows: [first] } = await db.query("SELECT id FROM messages WHERE conversation_id=$1 AND sender_type='customer'", [chat]);
+      await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,error_code,reply_to_message_id) VALUES($1,$2,'agent','text','An answer to hello','failed',130429,$3)",
+        [fixtures().accountA, chat, first.id]);
+      return first.id as string;
+    });
+    await login(page, fixtures().users.agent);
+    await page.goto(`/whatsapp/inbox?c=${chat}`);
+    const box = page.getByRole('textbox', { name: en.Inbox.composer.messageLabel, exact: true });
+    const note = page.getByRole('textbox', { name: en.Inbox.composer.noteLabel, exact: true });
+    const mode = (name: string) => page.getByRole('radio', { name, exact: true });
+    const row = (id: string) => page.locator(`button[data-conversation-id="${id}"]`);
+    const quote = page.getByRole('button', { name: en.Inbox.replyQuote.cancelReply });
+    await expect(page.locator('[data-composer-name]')).toBeVisible();
+
+    // Every send waits until the test lets the refusal go.
+    let refuse: () => void = () => {};
+    const sent: { content_text: string; reply_to_message_id?: string }[] = [];
+    await page.route('**/api/whatsapp/send', async (route) => {
+      sent.push(route.request().postDataJSON());
+      await new Promise<void>((resolve) => { refuse = resolve; });
+      await route.fulfill({ status: 400, json: { error: 'server words', code: 'text_too_long_with_name', max_length: 4080 } });
+    });
+    const refused = async () => { const answer = page.waitForResponse('**/api/whatsapp/send'); refuse(); await answer; };
+    const send = async (at: number) => { await box.press('Enter'); await expect.poll(() => sent.length).toBe(at); };
+
+    // Another chat is open when the refusal comes: that one gets nothing.
+    await box.fill('For the first chat');
+    await send(1);
+    await row(other).click();
+    await expect(page.getByRole('heading', { name: `Other chat ${fixtures().runId}` }).first()).toBeVisible();
+    await refused();
+    await expect(box).toHaveValue('');
+    await row(chat).click();
+    await expect(box).toHaveValue('For the first chat');
+
+    // A note is being written: it stays a note, and the text comes back after it.
+    await send(2);
+    await mode(en.Inbox.composer.tabNote).click();
+    await expect(note).toBeFocused();
+    await refused();
+    await expect(note).toHaveValue('');
+    await mode(en.Inbox.composer.tabReply).click();
+    await expect(box).toHaveValue('For the first chat');
+    await box.fill('');
+
+    // "Send again": the quote of that message comes back with it, though the composer has none.
+    await expect(quote).toHaveCount(0);
+    await page.getByRole('button', { name: en.Inbox.bubble.failure.retry }).click();
+    await expect.poll(() => sent.length).toBe(3);
+    expect(sent[2]).toMatchObject({ content_text: 'An answer to hello', reply_to_message_id: hello });
+    await refused();
+    await expect(box).toHaveValue('An answer to hello');
+    await expect(quote).toBeVisible();
   });
 
   test('235: at phone width, dark and in Arabic', async ({ page }) => {
