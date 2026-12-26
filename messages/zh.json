@@ -4154,12 +4154,17 @@
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
       "other": "消息",
-      "crm": "联系人已发送到您的 CRM"
+      "crm": "联系人已发送到您的 CRM",
+      "shopify_cancel": "在 Shopify 中取消订单"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
       "stuck_sending": "发送未完成"
-    }
+    },
+    "openOrder": "打开订单",
+    "wasCancelled": "已取消",
+    "notCancelled": "未取消",
+    "doneSaved": "已保存"
   },
   "SettingsSearch": {
     "label": "搜索设置",
@@ -5338,7 +5343,8 @@
       "duplicate": {
         "badge": "可能重复",
         "text": "与订单 {ref} 的客户、商品和总额相同，且在其后 24 小时内下单。请先比较两个订单。",
-        "open": "打开订单 {ref}"
+        "open": "打开订单 {ref}",
+        "textNames": "与订单 {ref} 的客户、总额和商品名称相同，且在其后 24 小时内下单。没有 SKU 的商品可能尺码或颜色不同。请先比较两个订单。"
       },
       "shopifyCancel": {
         "button": "在 Shopify 中取消",
@@ -5368,7 +5374,11 @@
           "already_paid": "该订单已付款、部分付款或有冻结的款项",
           "order_not_found": "Shopify 找不到该订单",
           "store_refused": "Shopify 拒绝了请求。请在 Shopify 中打开订单查看原因",
-          "shopify_unreachable": "无法连接 Shopify。请重试"
+          "shopify_unreachable": "无法连接 Shopify。请重试",
+          "other_cancel_pending": "这些订单中的另一个取消操作尚未在 Shopify 中完成。请在完成后重试",
+          "edited": "其中一个订单在 Shopify 中被编辑过，两者可能不同",
+          "payment_pending": "其中一个订单可能仍有在线付款正在处理。此处只能取消货到付款或其他手动付款的订单",
+          "no_sku": "没有 SKU 的商品可能尺码或颜色不同"
         }
       }
     }

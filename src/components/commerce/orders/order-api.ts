@@ -32,8 +32,8 @@ export interface OrderListItem {
   tags?: string[];
   /** Rule-based risk hint; absent from older responses. */
   risk?: { level: "low" | "medium" | "high"; reasons: Array<"cod_history" | "cod_declined" | "order_burst" | "pincode_missing" | "pincode_invalid" | "high_first_order"> };
-  /** The earlier order of the same customer, items and total; absent while the mark is off. */
-  possible_duplicate?: { id: string; source: string; external_id: string | null; external_number: string | null } | null;
+  /** The earlier order of the same customer, items and total; absent while the mark is off. `names_only`: some items have no SKU, so sizes may differ. */
+  possible_duplicate?: { id: string; source: string; external_id: string | null; external_number: string | null; names_only?: true } | null;
   /** What the buyer asked for at checkout (note, gift message, delivery date and slot, custom answers); absent or null when nothing. */
   extras?: { note: string | null; gift_message: string | null; delivery_date: string | null; delivery_slot: string | null; custom: Array<{ label: string; value: string }> } | null;
   created_at: string;

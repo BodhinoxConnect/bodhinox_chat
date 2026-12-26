@@ -13218,7 +13218,11 @@
           "already_paid": "está pagado, pagado en parte o tiene un pago retenido",
           "order_not_found": "Shopify no encontró el pedido",
           "store_refused": "Shopify lo rechazó. Abre el pedido en Shopify para ver el motivo",
-          "shopify_unreachable": "no se pudo contactar con Shopify. Inténtalo de nuevo"
+          "shopify_unreachable": "no se pudo contactar con Shopify. Inténtalo de nuevo",
+          "other_cancel_pending": "otra cancelación entre estos pedidos aún no ha terminado en Shopify. Inténtalo de nuevo cuando termine",
+          "edited": "uno de los dos pedidos se editó en Shopify, así que pueden ser distintos",
+          "payment_pending": "puede haber un pago en línea en curso en uno de los dos pedidos. Aquí solo se cancelan pedidos con pago contra entrega u otro pago manual",
+          "no_sku": "un artículo sin SKU puede ser de otra talla o color"
         }
       },
       "cod": {
@@ -13567,7 +13571,8 @@
       "duplicate": {
         "badge": "Posible duplicado",
         "text": "Mismo cliente, artículos y total que el pedido {ref}, hecho hasta 24 horas antes. Compara primero los dos pedidos.",
-        "open": "Abrir pedido {ref}"
+        "open": "Abrir pedido {ref}",
+        "textNames": "Mismo cliente, total y nombres de producto que el pedido {ref}, hecho hasta 24 horas antes. Los artículos sin SKU pueden ser de otra talla o color. Compara primero los dos pedidos."
       },
       "shopifyCancel": {
         "button": "Cancelar en Shopify",
@@ -30613,12 +30618,17 @@
       "scheduled_reply": "Respuesta programada",
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
-      "other": "Mensaje"
+      "other": "Mensaje",
+      "shopify_cancel": "Cancelación de pedido en Shopify"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
       "stuck_sending": "El envío no terminó"
-    }
+    },
+    "openOrder": "Abrir pedido",
+    "wasCancelled": "Se canceló",
+    "notCancelled": "No se canceló",
+    "doneSaved": "Guardado"
   },
   "SettingsSearch": {
     "label": "Buscar en la configuración",

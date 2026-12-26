@@ -80,7 +80,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(pageA.items.map((i) => i.id)).not.toContain(b.id);
     const row = pageA.items.find((i) => i.id === a.id)!;
     expect(row).toMatchObject({ kind: 'order', reason: 'outcome_unknown', contact: { id: contactA, name: 'Asha' }, can_send_again: false });
-    expect(Object.keys(row).sort()).toEqual(['can_send_again', 'contact', 'conversation_id', 'created_at', 'id', 'kind', 'reason']);
+    expect(Object.keys(row).sort()).toEqual(['can_send_again', 'contact', 'conversation_id', 'created_at', 'id', 'kind', 'order_id', 'reason']);
     expect((await listNeedsReview(asB)).items.map((i) => i.id)).not.toContain(a.id);
     expect((await listNeedsReview(asA, { kind: 'flow' })).items.map((i) => i.id)).not.toContain(a.id);
     expect(await countNeedsReview(asA)).toBe(pageA.total);

@@ -129,6 +129,9 @@ describe('OrderView', () => {
     expect(marked).not.toContain(shopifyCancel.button);
     expect(show({ possible_duplicate, shopify_cancel: 'available' })).toContain(shopifyCancel.button);
     expect(show({ possible_duplicate: null, shopify_cancel: 'requested' })).toContain(shopifyCancel.requested);
+    const names = show({ possible_duplicate: { ...possible_duplicate, names_only: true }, shopify_cancel: 'available' });
+    expect(names).toContain(duplicate.textNames.replace('{ref}', '#1000'));
+    expect(names).not.toContain(shopifyCancel.button);
     expect(show({})).not.toContain(duplicate.badge);
   });
 });

@@ -168,7 +168,9 @@ export async function fetchOrderRefundTotal(input: Access & { orderId: string })
 
 export const SHOPIFY_ORDER_STATE_QUERY =
   'query OrderCancelState($ids: [ID!]!) { nodes(ids: $ids) { ... on Order { id cancelledAt displayFinancialStatus displayFulfillmentStatus '
-  + 'unpaid capturable totalReceivedSet { shopMoney { amount } } } } }';
+  + 'unpaid capturable edited totalReceivedSet { shopMoney { amount } } transactions(first: 20) { manualPaymentGateway } } } }';
+/** The number asked for above. That many may be a cut list, and the rest is not known. */
+const MAX_TRANSACTIONS = 20;
 
 export interface StoreOrderState {
   cancelled: boolean;
@@ -176,6 +178,16 @@ export interface StoreOrderState {
   unpaid: boolean;
   /** Surely nothing shipped, being packed or handed to a fulfilment service. */
   unshipped: boolean;
+  /** Surely never edited in the store, so its lines are the ones of the webhook. */
+  unedited: boolean;
+  /** A payment status of an order that stands: paid, held or still to be paid. Not refunded, voided, expired or unknown. */
+  valid: boolean;
+  /**
+   * Not paid yet, and an online payment may be under way: Shopify's PENDING also means that a provider "needs time to complete the
+   * payment". False only when payments are listed and each is a manual one (cash on delivery, bank transfer). The documents do not say
+   * that a payment under way is always listed, so an empty list does not count.
+   */
+  paymentUnderway: boolean;
 }
 
 const orderGid = (id: string) => {
@@ -196,11 +208,18 @@ export async function fetchOrderStates(input: Access & { orderIds: string[] }): 
       // A reply without the field is not an answer about the order.
       if (order.id !== ids[i] || order.cancelledAt === undefined) return null;
       const received = obj(obj(order.totalReceivedSet).shopMoney).amount;
+      const { transactions, displayFinancialStatus: payment } = order;
+      const paid = payment === 'PAID' || payment === 'PARTIALLY_PAID' || payment === 'AUTHORIZED';
+      const manual = Array.isArray(transactions) && transactions.length > 0 && transactions.length < MAX_TRANSACTIONS
+        && transactions.every((t) => obj(t).manualPaymentGateway === true);
       return {
         cancelled: order.cancelledAt !== null,
         unpaid: order.unpaid === true && order.capturable === false && typeof received === 'string' && received !== '' && Number(received) === 0
-          && (order.displayFinancialStatus === 'PENDING' || order.displayFinancialStatus === 'EXPIRED'),
+          && (payment === 'PENDING' || payment === 'EXPIRED'),
         unshipped: order.displayFulfillmentStatus === 'UNFULFILLED' || order.displayFulfillmentStatus === 'OPEN',
+        unedited: order.edited === false,
+        valid: paid || payment === 'PENDING',
+        paymentUnderway: !paid && !manual,
       };
     }),
   };

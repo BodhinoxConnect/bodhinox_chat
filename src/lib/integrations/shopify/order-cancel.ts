@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { duplicateOrdersEnabled, loadPossibleDuplicates } from '@/lib/commerce/order-duplicates';
+import { DUPLICATE_WINDOW_HOURS, duplicateOrdersEnabled, loadPossibleDuplicates, type EarlierOrder } from '@/lib/commerce/order-duplicates';
 import type { StaffContext } from '@/lib/commerce/order-lifecycle';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
@@ -16,7 +16,7 @@ import { loadShopifyToken } from './store';
  *
  * Only an admin of the shop area does it, in the request of the click; no job, rule or flow ever cancels. Only an order on which nobody
  * paid or was charged anything, so no refund can start: checked here, and in Shopify right before the cancel, together with the earlier
- * order, which must still be there.
+ * order, which must still stand: open, unshipped, neither refunded nor voided, and with no cancel of its own under way.
  *
  * The request is recorded first (order event, audit log, check job, one transaction) and goes out once (dispatchOnce). Shopify cancels in
  * the background, so nothing here changes the order: its orders/cancelled webhook does. Until the outcome is known the order takes no
@@ -34,7 +34,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Why an order was not cancelled. Each is also the detail of its shopify_cancel_refused event, once the request was recorded. */
 export type ShopifyCancelRefusal =
   | 'cancel_pending' | 'not_duplicate' | 'not_connected' | 'no_permission' | 'already_cancelled' | 'already_shipped' | 'already_paid'
-  | 'order_not_found' | 'store_refused' | 'shopify_unreachable';
+  | 'order_not_found' | 'store_refused' | 'shopify_unreachable'
+  // Another cancel among these duplicates is not finished; one of the two was edited in Shopify; an online payment may be under way; a line
+  // without a SKU, so sizes may differ.
+  | 'other_cancel_pending' | 'edited' | 'payment_pending' | 'no_sku';
 
 export class ShopifyCancelError extends Error {
   constructor(readonly code: ShopifyCancelRefusal | 'not_found', readonly status: 404 | 409 | 502) {
@@ -63,14 +66,35 @@ const looksOpenAndUnpaid = (o: CancelOrderRow): boolean => ['new', 'awaiting_pay
   && Number(o.amount_refunded_minor) === 0 && o.refund_state === 'none';
 
 /**
- * The id of the cancel request whose outcome is not known yet, or null. After a day it no longer counts: its check job must have died, and
- * a new request reads Shopify first anyway.
+ * Which of these orders have a cancel that counts, by order id. `open`: asked, and the outcome is not known yet. After a day it no longer
+ * counts: its check job must have died, and a new request reads Shopify first anyway. `done`: Shopify cancelled it; its webhook may be on the way.
  */
+async function cancelsOf(tx: TenantTransaction, accountId: string, orderIds: string[]): Promise<Map<string, { requestId: string; state: 'open' | 'done' }>> {
+  const rows = await tx.$queryRaw<{ order_id: string; id: string; kind: string; recent: boolean }[]>`
+    SELECT DISTINCT ON (order_id) order_id::text AS order_id, id::text AS id, kind, created_at > now() - interval '1 day' AS recent FROM order_events
+    WHERE account_id=${accountId}::uuid AND order_id = ANY(${orderIds}::uuid[]) AND kind LIKE 'shopify\\_cancel\\_%' ORDER BY order_id, created_at DESC, id DESC`;
+  return new Map(rows.flatMap((row) => {
+    const state = row.kind === 'shopify_cancel_done' ? 'done' as const : row.kind === 'shopify_cancel_requested' && row.recent ? 'open' as const : null;
+    return state ? [[row.order_id, { requestId: row.id, state }] as const] : [];
+  }));
+}
+
+/** The id of the order's cancel request whose outcome is not known yet, or null. */
 async function openRequest(tx: TenantTransaction, accountId: string, orderId: string): Promise<string | null> {
-  const [last] = await tx.$queryRaw<{ id: string; open: boolean }[]>`
-    SELECT id::text AS id, (kind='shopify_cancel_requested' AND created_at > now() - interval '1 day') AS open FROM order_events
-    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind LIKE 'shopify\\_cancel\\_%' ORDER BY created_at DESC, id DESC LIMIT 1`;
-  return last?.open ? last.id : null;
+  const last = (await cancelsOf(tx, accountId, [orderId])).get(orderId);
+  return last?.state === 'open' ? last.requestId : null;
+}
+
+/** Whether a later order is being cancelled because this one stays. It ends when that order is cancelled here, or its cancel failed. */
+async function staysForAnother(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
+  const later = await tx.$queryRaw<{ id: string }[]>`
+    SELECT l.id::text AS id FROM orders o JOIN orders l ON l.account_id=o.account_id AND l.contact_id=o.contact_id AND l.source=o.source
+      AND l.external_store_id=o.external_store_id AND l.id<>o.id
+      AND l.created_at BETWEEN o.created_at AND o.created_at + make_interval(hours => ${DUPLICATE_WINDOW_HOURS}::int)
+    WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid`;
+  if (!later.length) return false;
+  const cancelling = [...(await cancelsOf(tx, accountId, later.map((l) => l.id))).keys()];
+  return [...(await loadPossibleDuplicates(tx, accountId, cancelling)).values()].some((stays) => stays.id === orderId);
 }
 
 async function storeAllows(tx: TenantTransaction, accountId: string, shop: string | null): Promise<'ok' | 'not_connected' | 'no_permission'> {
@@ -82,30 +106,39 @@ async function storeAllows(tx: TenantTransaction, accountId: string, shop: strin
 
 /** What the order page offers: the button for an admin, the note that a request is on its way for everybody, or nothing. */
 export async function shopifyCancelState(
-  tx: TenantTransaction, ctx: { accountId: string; role?: AccountRole }, order: CancelOrderRow, marked: boolean,
+  tx: TenantTransaction, ctx: { accountId: string; role?: AccountRole }, order: CancelOrderRow, earlier: EarlierOrder | null | undefined,
 ): Promise<'available' | 'requested' | null> {
   if (!orderCancelOn() || order.source !== 'shopify' || order.status === 'cancelled') return null;
-  if (await openRequest(tx, ctx.accountId, order.id)) return 'requested';
-  if (!marked || !ctx.role || !hasMinRole(ctx.role, 'admin') || !looksOpenAndUnpaid(order)) return null;
+  // Also when Shopify said it is done: only its webhook changes the order here.
+  if ((await cancelsOf(tx, ctx.accountId, [order.id])).size) return 'requested';
+  if (!earlier || earlier.names_only || !ctx.role || !hasMinRole(ctx.role, 'admin') || !looksOpenAndUnpaid(order)) return null;
   return (await storeAllows(tx, ctx.accountId, order.external_store_id)) === 'ok' ? 'available' : null;
 }
 
-/** Every check that needs only our own data. `tx` locks the order when `lock` is set. */
-async function checkOrder(tx: TenantTransaction, accountId: string, orderId: string, lock = false): Promise<{ shop: string; externalId: string; earlierId: string }> {
-  if (lock) await tx.$queryRaw`SELECT 1 FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`;
+/**
+ * Every check that needs only our own data. With `lockEarlier` (the earlier order a first check found) both orders are locked, in id order,
+ * so two cancels among the same duplicates wait for each other: each sees the request of the other.
+ */
+async function checkOrder(tx: TenantTransaction, accountId: string, orderId: string, lockEarlier?: string): Promise<{ shop: string; externalId: string; earlier: { id: string; externalId: string } }> {
+  if (lockEarlier) await tx.$queryRaw`SELECT 1 FROM orders WHERE account_id=${accountId}::uuid AND id = ANY(${[orderId, lockEarlier]}::uuid[]) ORDER BY id FOR UPDATE`;
   const [order] = await tx.$queryRaw<CancelOrderRow[]>`
     SELECT id::text AS id, source, status, external_id, external_store_id, external_status, paid_at, amount_paid_minor, amount_refunded_minor, refund_state
     FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid AND source='shopify'`;
   if (!order?.external_id || !order.external_store_id) throw new ShopifyCancelError('not_found', 404);
   if (order.status === 'cancelled') throw refusal('already_cancelled');
-  if (await openRequest(tx, accountId, orderId)) throw refusal('cancel_pending');
+  const own = (await cancelsOf(tx, accountId, [orderId])).get(orderId);
+  if (own) throw refusal(own.state === 'done' ? 'already_cancelled' : 'cancel_pending');
   if (['partially_shipped', 'dispatched', 'fulfilled'].includes(order.status)) throw refusal('already_shipped');
   if (!looksOpenAndUnpaid(order)) throw refusal('already_paid');
   const earlier = (await loadPossibleDuplicates(tx, accountId, [orderId])).get(orderId);
-  if (!earlier?.external_id) throw refusal('not_duplicate');
+  if (!earlier?.external_id || (lockEarlier && earlier.id !== lockEarlier)) throw refusal('not_duplicate');
+  if (earlier.names_only) throw refusal('no_sku');
+  const other = (await cancelsOf(tx, accountId, [earlier.id])).get(earlier.id);
+  if (other) throw refusal(other.state === 'done' ? 'not_duplicate' : 'other_cancel_pending');
+  if (await staysForAnother(tx, accountId, orderId)) throw refusal('other_cancel_pending');
   const allowed = await storeAllows(tx, accountId, order.external_store_id);
   if (allowed !== 'ok') throw refusal(allowed);
-  return { shop: order.external_store_id, externalId: order.external_id, earlierId: earlier.external_id };
+  return { shop: order.external_store_id, externalId: order.external_id, earlier: { id: earlier.id, externalId: earlier.external_id } };
 }
 
 /** What the store itself says against the cancel, or null. */
@@ -114,8 +147,11 @@ function refusedByState(order: StoreOrderState | null, earlier: StoreOrderState 
   if (order.cancelled) return 'already_cancelled';
   if (!order.unshipped) return 'already_shipped';
   if (!order.unpaid) return 'already_paid';
-  // The other order was cancelled meanwhile: this one is the only one left.
-  return !earlier || earlier.cancelled ? 'not_duplicate' : null;
+  // The other order no longer stands, or is handled already: this one may be the one to keep.
+  if (!earlier || earlier.cancelled || !earlier.unshipped || !earlier.valid) return 'not_duplicate';
+  if (!order.unedited || !earlier.unedited) return 'edited';
+  // Of the earlier one too: when its payment fails, this order is the only one left.
+  return order.paymentUnderway || earlier.paymentUnderway ? 'payment_pending' : null;
 }
 
 const system = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
@@ -126,8 +162,9 @@ const settle = (accountId: string, orderId: string, requestId: string, kind: 're
   system(accountId, async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`;
     if ((await openRequest(tx, accountId, orderId)) !== requestId) return;
-    await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,detail,actor)
-      VALUES(${accountId}::uuid,${orderId}::uuid,${`shopify_cancel_${kind}`},${detail},'system')`;
+    // clock_timestamp(): now() is when the transaction began, before it waited for the lock, and the newest event decides.
+    await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,detail,actor,created_at)
+      VALUES(${accountId}::uuid,${orderId}::uuid,${`shopify_cancel_${kind}`},${detail},'system',clock_timestamp())`;
     // Shopify's own answer settles an unclear send. Without one it stays open on the "needs review" list.
     if (kind === 'done' || kind === 'not_done') await tx.$executeRaw`
       UPDATE outbound_intents SET status=${kind === 'done' ? 'accepted' : 'failed'}, updated_at=now()
@@ -146,16 +183,16 @@ export async function requestShopifyCancel(
   if (!ctx.role || !hasMinRole(ctx.role, 'admin')) throw new ForbiddenError('Insufficient workspace role');
   const staff = <T>(op: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, userId: ctx.userId, role: ctx.role }, op, getWorkerPrisma());
 
-  const { shop } = await staff((tx) => checkOrder(tx, accountId, orderId));
+  const { shop, earlier } = await staff((tx) => checkOrder(tx, accountId, orderId));
   const token = await loadShopifyToken(accountId, { fetchImpl: deps.fetchImpl }).catch(() => { throw refusal('shopify_unreachable'); });
   if (!token || token.shop !== shop) throw refusal('not_connected');
 
   const requestId = randomUUID();
   const order = await staff(async (tx) => {
-    const checked = await checkOrder(tx, accountId, orderId, true);
+    const checked = await checkOrder(tx, accountId, orderId, earlier.id);
     if (checked.shop !== shop) throw refusal('not_connected');
-    await tx.$executeRaw`INSERT INTO order_events(id,account_id,order_id,kind,detail,actor,actor_user_id)
-      VALUES(${requestId}::uuid,${accountId}::uuid,${orderId}::uuid,'shopify_cancel_requested',${input.notifyCustomer ? 'with_email' : null},'staff',${ctx.userId}::uuid)`;
+    await tx.$executeRaw`INSERT INTO order_events(id,account_id,order_id,kind,detail,actor,actor_user_id,created_at)
+      VALUES(${requestId}::uuid,${accountId}::uuid,${orderId}::uuid,'shopify_cancel_requested',${input.notifyCustomer ? 'with_email' : null},'staff',${ctx.userId}::uuid,clock_timestamp())`;
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${ctx.userId}::uuid,'order.shopify_cancel_requested',${orderId},${JSON.stringify({ customer_email: input.notifyCustomer })}::jsonb)`;
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
@@ -167,7 +204,7 @@ export async function requestShopifyCancel(
   const access = { ...token, fetchImpl: deps.fetchImpl };
   try {
     await dispatchOnceOrUncertain(accountId, intentKey(orderId, requestId), async () => {
-      const now = await fetchOrderStates({ ...access, orderIds: [order.externalId, order.earlierId] });
+      const now = await fetchOrderStates({ ...access, orderIds: [order.externalId, order.earlier.externalId] });
       if (now.kind !== 'ok') throw new CancelRefused(now.kind === 'denied' ? 'no_permission' : 'shopify_unreachable');
       const against = refusedByState(now.orders[0], now.orders[1]);
       if (against) throw new CancelRefused(against);

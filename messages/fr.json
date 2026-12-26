@@ -4154,12 +4154,17 @@
       "scheduled_reply": "Réponse planifiée",
       "instagram_comment": "Action sur un commentaire Instagram",
       "other": "Message",
-      "crm": "Contact envoyé à votre CRM"
+      "crm": "Contact envoyé à votre CRM",
+      "shopify_cancel": "Annulation de commande dans Shopify"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",
       "stuck_sending": "L’envoi ne s’est pas terminé"
-    }
+    },
+    "openOrder": "Ouvrir la commande",
+    "wasCancelled": "Elle a été annulée",
+    "notCancelled": "Elle n’a pas été annulée",
+    "doneSaved": "Enregistré"
   },
   "SettingsSearch": {
     "label": "Rechercher dans les paramètres",
@@ -5338,7 +5343,8 @@
       "duplicate": {
         "badge": "Doublon possible",
         "text": "Même client, mêmes articles et même total que la commande {ref}, passée jusqu’à 24 heures plus tôt. Comparez d’abord les deux commandes.",
-        "open": "Ouvrir la commande {ref}"
+        "open": "Ouvrir la commande {ref}",
+        "textNames": "Même client, même total et mêmes noms de produits que la commande {ref}, passée jusqu’à 24 heures plus tôt. Les articles sans SKU peuvent avoir une autre taille ou couleur. Comparez d’abord les deux commandes."
       },
       "shopifyCancel": {
         "button": "Annuler dans Shopify",
@@ -5368,7 +5374,11 @@
           "already_paid": "elle est payée, payée en partie ou un paiement est en attente de capture",
           "order_not_found": "Shopify n’a pas trouvé la commande",
           "store_refused": "Shopify a refusé. Ouvrez la commande dans Shopify pour voir pourquoi",
-          "shopify_unreachable": "Shopify est injoignable. Réessayez"
+          "shopify_unreachable": "Shopify est injoignable. Réessayez",
+          "other_cancel_pending": "une autre annulation parmi ces commandes n’est pas encore terminée dans Shopify. Réessayez quand elle le sera",
+          "edited": "l’une des deux commandes a été modifiée dans Shopify, elles peuvent donc être différentes",
+          "payment_pending": "un paiement en ligne est peut-être encore en cours sur l’une des deux commandes. Seules les commandes payées à la livraison ou par un autre moyen manuel peuvent être annulées ici",
+          "no_sku": "un article sans SKU peut avoir une autre taille ou couleur"
         }
       }
     }

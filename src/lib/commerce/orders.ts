@@ -503,7 +503,7 @@ async function readOrder(tx: TenantTransaction, ctx: TenantContext, id: string):
   const storeOrder = isStoreOrderSource(row.source);
   const prepaidOffer = row.payment_method === 'cod' && !storeOrder ? await readPrepaidOffer(tx, accountId, id) : null;
   return {
-    ...base, ...(orderCancelOn() && { shopify_cancel: await shopifyCancelState(tx, ctx, row, Boolean(base.possible_duplicate)) }),
+    ...base, ...(orderCancelOn() && { shopify_cancel: await shopifyCancelState(tx, ctx, row, base.possible_duplicate) }),
     prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
     store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,

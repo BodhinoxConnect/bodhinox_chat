@@ -656,12 +656,12 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
       {order.possible_duplicate && (
         <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
-          <p className="text-sm text-foreground wrap-break-word">{tOrders("duplicate.text", { ref: orderRef(order.possible_duplicate) })}</p>
+          <p className="text-sm text-foreground wrap-break-word">{tOrders(order.possible_duplicate.names_only ? "duplicate.textNames" : "duplicate.text", { ref: orderRef(order.possible_duplicate) })}</p>
           <div className="flex flex-wrap gap-2">
             <Link href={`/commerce/orders/${order.possible_duplicate.id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto min-h-11 whitespace-normal sm:min-h-8")}>
               {tOrders("duplicate.open", { ref: orderRef(order.possible_duplicate) })}
             </Link>
-            {order.shopify_cancel === "available" && (
+            {order.shopify_cancel === "available" && !order.possible_duplicate.names_only && (
               <Button variant="destructive" size="sm" className="h-auto min-h-11 whitespace-normal sm:min-h-8" disabled={busy !== null} onClick={() => void confirmShopifyCancel(order)}>
                 {busy === "shopify_cancel" && <Loader2 className="h-4 w-4 animate-spin" />} {tOrders("shopifyCancel.button")}
               </Button>

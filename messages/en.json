@@ -13218,7 +13218,11 @@
           "already_paid": "it is paid, partly paid or has a payment on hold",
           "order_not_found": "Shopify did not find the order",
           "store_refused": "Shopify refused it. Open the order in Shopify to see why",
-          "shopify_unreachable": "Shopify could not be reached. Try again"
+          "shopify_unreachable": "Shopify could not be reached. Try again",
+          "other_cancel_pending": "another cancel among these orders is not finished in Shopify yet. Try again when it is done",
+          "edited": "one of the two orders was edited in Shopify, so they may differ",
+          "payment_pending": "an online payment may still be under way on one of the two orders. Only orders with cash on delivery or another manual payment can be cancelled here",
+          "no_sku": "an item without a SKU may differ in size or colour"
         }
       },
       "cod": {
@@ -13567,7 +13571,8 @@
       "duplicate": {
         "badge": "Possible duplicate",
         "text": "Same customer, items and total as order {ref}, placed up to 24 hours earlier. Compare both orders first.",
-        "open": "Open order {ref}"
+        "open": "Open order {ref}",
+        "textNames": "Same customer, total and product names as order {ref}, placed up to 24 hours earlier. Items without a SKU may differ in size or colour. Compare both orders first."
       },
       "shopifyCancel": {
         "button": "Cancel in Shopify",
@@ -30613,12 +30618,17 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
-      "other": "Message"
+      "other": "Message",
+      "shopify_cancel": "Order cancel in Shopify"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
       "stuck_sending": "Sending did not finish"
-    }
+    },
+    "openOrder": "Open order",
+    "wasCancelled": "It was cancelled",
+    "notCancelled": "It was not cancelled",
+    "doneSaved": "Saved"
   },
   "SettingsSearch": {
     "label": "Search settings",

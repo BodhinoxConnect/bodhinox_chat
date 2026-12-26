@@ -4154,12 +4154,17 @@
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
       "other": "Nachricht",
-      "crm": "Kontakt an Ihr CRM gesendet"
+      "crm": "Kontakt an Ihr CRM gesendet",
+      "shopify_cancel": "Stornierung in Shopify"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
       "stuck_sending": "Das Senden wurde nicht abgeschlossen"
-    }
+    },
+    "openOrder": "Bestellung öffnen",
+    "wasCancelled": "Wurde storniert",
+    "notCancelled": "Wurde nicht storniert",
+    "doneSaved": "Gespeichert"
   },
   "SettingsSearch": {
     "label": "Einstellungen durchsuchen",
@@ -5338,7 +5343,8 @@
       "duplicate": {
         "badge": "Mögliches Duplikat",
         "text": "Gleicher Kunde, gleiche Artikel und gleiche Summe wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Vergleiche zuerst beide Bestellungen.",
-        "open": "Bestellung {ref} öffnen"
+        "open": "Bestellung {ref} öffnen",
+        "textNames": "Gleicher Kunde, gleiche Summe und gleiche Produktnamen wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Artikel ohne SKU können eine andere Größe oder Farbe haben. Vergleiche zuerst beide Bestellungen."
       },
       "shopifyCancel": {
         "button": "In Shopify stornieren",
@@ -5368,7 +5374,11 @@
           "already_paid": "sie ist bezahlt, teilweise bezahlt oder eine Zahlung ist vorgemerkt",
           "order_not_found": "Shopify hat die Bestellung nicht gefunden",
           "store_refused": "Shopify hat es abgelehnt. Öffne die Bestellung in Shopify, um den Grund zu sehen",
-          "shopify_unreachable": "Shopify war nicht erreichbar. Versuche es erneut"
+          "shopify_unreachable": "Shopify war nicht erreichbar. Versuche es erneut",
+          "other_cancel_pending": "eine andere Stornierung unter diesen Bestellungen ist in Shopify noch nicht fertig. Versuche es danach erneut",
+          "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
+          "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",
+          "no_sku": "ein Artikel ohne SKU kann eine andere Größe oder Farbe haben"
         }
       }
     }

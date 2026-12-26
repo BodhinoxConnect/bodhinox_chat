@@ -2,7 +2,7 @@
 //   that is marked as a possible duplicate (admin of the shop area; B02 329 c, off by default: then 404). Shopify emails
 //   the customer only with notify_customer: true. 200 { outcome: 'requested' | 'unclear' }: the order itself changes only
 //   when Shopify's webhook says so. 409 { code } when it was not cancelled (paid, shipped, already cancelled, no longer a
-//   duplicate, no permission, one request already open ...), 502 shopify_unreachable. CSRF is enforced by the proxy.
+//   duplicate, edited, items without a SKU, an online payment under way, no permission, a request already open for it or its duplicates ...), 502 shopify_unreachable. CSRF is enforced by the proxy.
 
 import { NextResponse } from 'next/server';
 

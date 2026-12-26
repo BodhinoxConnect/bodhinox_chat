@@ -53,7 +53,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'shopify_cancel', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -75,6 +75,8 @@ export interface NeedsReviewItem {
   reason: 'outcome_unknown' | 'stuck_sending';
   contact: { id: string; name: string | null } | null;
   conversation_id: string | null;
+  /** The order of a cancel in Shopify; null for every other kind. */
+  order_id: string | null;
   created_at: string;
   /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). */
   can_send_again: boolean;
@@ -131,7 +133,7 @@ export function parseReviewKey(key: string): ParsedReviewKey {
     return { ...base, kind: 'appointment', ref2: null, subKind, version: version ? Number(version[1]) : null };
   }
   // shopify-cancel:<order>:<request> (B02 329 c): settled by its check job; it stays open only when Shopify never answered.
-  if (head === 'shopify-cancel') return { ...base, kind: 'order', ref2: null };
+  if (head === 'shopify-cancel') return { ...base, kind: 'shopify_cancel', ref2: null };
   if (head === 'commerce') return { ...base, kind: 'store_event' };
   if (head === 'flow' || head === 'flow-api') return { ...base, kind: 'flow' };
   if (head === 'automation') return { ...base, kind: 'rule' };
@@ -146,7 +148,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
 }
 
 const KIND_SQL = Prisma.sql`CASE
-    WHEN t.head IN ('order','shopify-cancel') THEN 'order'
+    WHEN t.head = 'order' THEN 'order'
+    WHEN t.head = 'shopify-cancel' THEN 'shopify_cancel'
     WHEN t.head IN ('appt-rem','appt-ntf','appt-fbk','appt-rbk') THEN 'appointment'
     WHEN t.head = 'commerce' THEN 'store_event'
     WHEN t.head IN ('flow','flow-api') THEN 'flow'
@@ -184,10 +187,11 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       SELECT t.*, ${KIND_SQL} AS kind FROM t WHERE t.head NOT IN ('call-hours-reject','call-orphan-terminate')
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
+      CASE WHEN r.kind = 'shopify_cancel' THEN o.id::text END AS order_id,
       c.id::text AS contact_id, c.name AS contact_name,
       COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, xv.id)::text AS conversation_id
     FROM r
-    LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
+    LEFT JOIN orders o ON r.kind IN ('order','shopify_cancel') AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
     LEFT JOIN commerce_events e ON r.kind = 'store_event' AND e.account_id = ${accountId}::uuid AND e.id = r.ref1
     LEFT JOIN flow_runs f ON r.kind = 'flow' AND f.account_id = ${accountId}::uuid AND f.id = r.ref1
@@ -233,7 +237,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
 
 type ListRow = {
   id: string; kind: NeedsReviewKind; status: string; created_at: Date; k: string; job_id: string | null;
-  contact_id: string | null; contact_name: string | null; conversation_id: string | null; queueable: boolean;
+  contact_id: string | null; contact_name: string | null; conversation_id: string | null; order_id: string | null; queueable: boolean;
 };
 
 /** The job that claimed the intent: recorded by dispatchOnce, or (older rows) a job whose dedupe key is the intent key. */
@@ -265,11 +269,12 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         reason: row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
+        order_id: row.order_id,
         created_at: new Date(row.created_at).toISOString(),
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
         can_send_again: row.kind === 'campaign'
-          || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
+          || (row.queueable && row.kind !== 'instagram_comment' && row.kind !== 'shopify_cancel' && !answeredFromChat(row.k)),
       })),
       total,
       page,
@@ -368,7 +373,8 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
-    } else if (key.kind === 'instagram_comment' || answeredFromChat(row.k)) {
+    } else if (key.kind === 'instagram_comment' || key.kind === 'shopify_cancel' || answeredFromChat(row.k)) {
+      // A cancel in Shopify is never sent again from here: an admin asks anew on the order page.
       // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
       // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
       // An AI message or a missed-call message also keeps its key, so a replayed job never sends it: a person answers in the chat.
