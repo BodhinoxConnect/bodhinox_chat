@@ -324,6 +324,7 @@ async function noteCustomerOnIntents(tx: TenantTransaction, r: Request): Promise
     WHERE i.id=x.id AND i.account_id=${accountId}::uuid AND c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid
       AND CASE split_part(x.k,':',1)
         WHEN 'inbox-template' THEN split_part(x.k,':',2)=${conversationId}
+        WHEN 'inbox' THEN split_part(x.k,':',2)=${conversationId}
         WHEN 'scheduled-reply' THEN EXISTS (SELECT 1 FROM scheduled_replies s WHERE s.account_id=${accountId}::uuid AND s.conversation_id=c.id AND s.id::text=split_part(x.k,':',2))
         WHEN 'crm' THEN split_part(x.k,':',4) IN ('chat_log','ai_summary') AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid
           AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',3))

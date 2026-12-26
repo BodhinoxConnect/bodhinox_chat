@@ -4,7 +4,8 @@
 //   201 { scheduled_reply }, answered only after the row is stored.
 //   400 empty | tooLong | tooLongInstagram | past | tooFarWhatsapp | tooFarInstagram | invalid_request;
 //   With client_request_id (UUID), a repeat by the same member makes nothing: 200 { scheduled_reply: <the row as it is now>,
-//   repeated: true }, also after its time; 409 request_id_reused for another body. A refusal uses up no id.
+//   repeated: true }, also after its time; 409 request_id_reused for another body; 409 send_uncertain when the member can no
+//   longer see the chat (the reply may still go out). A refusal uses up no id.
 //   404 notFound; 409 windowClosed | humanAgentOff (Instagram) or an Instagram account refusal; 503 instagram_not_enabled.
 // The channel comes from the conversation row, never from the client.
 

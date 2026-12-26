@@ -80,10 +80,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PAST_SLACK_MS = 5_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Codes match Inbox.scheduled.errors.* (plus invalid_request, and request_id_reused for the phone app); the client maps them to text. */
+/** Codes match Inbox.scheduled.errors.* (plus invalid_request, and request_id_reused and send_uncertain for the phone app); the client maps them to text. */
 export type ScheduledReplyErrorCode =
   | 'past' | 'tooFarWhatsapp' | 'tooFarInstagram' | 'windowClosed' | 'humanAgentOff' | 'empty'
-  | 'tooLongInstagram' | 'tooLong' | 'notFound' | 'notPending' | 'invalid_request' | 'request_id_reused';
+  | 'tooLongInstagram' | 'tooLong' | 'notFound' | 'notPending' | 'invalid_request' | 'request_id_reused'
+  | 'send_uncertain';
 
 export class ScheduledReplyError extends Error {
   constructor(readonly code: ScheduledReplyErrorCode, readonly status: 400 | 404 | 409) {
@@ -240,17 +241,20 @@ async function instagramTargetFor(accountId: string, conversationId: string): Pr
   return workerTenant(accountId, (tx) => loadInstagramTarget(tx, accountId, conversationId));
 }
 
-/** Throws when this member's id already made a reply: RepeatedScheduledReply, or request_id_reused for another body. */
+/**
+ * Throws when this member's id already made a reply: RepeatedScheduledReply, request_id_reused for another body, or
+ * send_uncertain when the member can no longer see its chat. That reply may still go out, so it is never "not found".
+ */
 async function assertNewIn(tx: TenantTransaction, me: Member, request: ScheduleRequest): Promise<void> {
-  // A chat this member can no longer see answers as it does without an id: not found.
-  const [found] = await tx.$queryRaw<(Row & { client_request_hash: string })[]>(Prisma.sql`
-    SELECT ${COLUMNS}, client_request_hash FROM scheduled_replies
-    WHERE account_id=${me.accountId}::uuid AND created_by_user_id=${me.userId}::uuid AND client_request_id=${request.id}::uuid
-      AND EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=scheduled_replies.account_id
-        AND c.id=scheduled_replies.conversation_id AND ${conversationVisible('c')})`);
+  const [found] = await tx.$queryRaw<(Row & { client_request_hash: string; visible: boolean })[]>(Prisma.sql`
+    SELECT ${COLUMNS}, client_request_hash, EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=scheduled_replies.account_id
+        AND c.id=scheduled_replies.conversation_id AND ${conversationVisible('c')}) AS visible FROM scheduled_replies
+    WHERE account_id=${me.accountId}::uuid AND created_by_user_id=${me.userId}::uuid AND client_request_id=${request.id}::uuid`);
   if (!found) return;
-  const { client_request_hash: hash, ...row } = found;
+  const { client_request_hash: hash, visible, ...row } = found;
   if (hash !== request.hash) throw new ScheduledReplyError('request_id_reused', 409);
+  // Nothing is said of the chat.
+  if (!visible) throw new ScheduledReplyError('send_uncertain', 409);
   throw new RepeatedScheduledReply(toDto(row));
 }
 

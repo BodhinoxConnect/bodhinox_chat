@@ -2,7 +2,8 @@
 // id writes a send_requests row before anything is sent; every repeat is answered from that row, so one id never sends
 // twice. Server only (worker role). Rows go after 31 days (data-retention.ts), later than a finished outbound intent.
 //   sent                -> 200 with the first message id and `repeated: true`
-//   refused             -> the first refusal again (status, code, meta_code), nothing is tried again
+//   refused             -> the first refusal again (status, code, meta_code), nothing is tried again. A certain refusal
+//                          is a 4xx, or a 502 with Meta's code; any other 5xx may have been sent
 //   claimed, uncertain  -> 409 send_uncertain; `claimed` is a first try still running, or one whose process died.
 //                          When its outbound intent says the provider accepted the message, it is `sent` instead.
 //   another body        -> 409 request_id_reused
@@ -174,13 +175,13 @@ async function storedAnswer(claim: SendRequestClaim, row: StoredRequest, hash: s
 }
 
 function refusedAnswer(row: StoredRequest): NextResponse {
-  const message = t('refusedBefore'), code = row.error_code ? { code: row.error_code } : {};
-  // Instagram and website chat answer { error: <code>, message }; WhatsApp answers { error: <text>, code }. A repeat always
-  // has `code`, because some first refusals in those chats come in the WhatsApp form.
-  const codeInError = row.error_code && (row.channel === 'instagram' || row.channel === 'webchat');
-  return NextResponse.json(codeInError
-    ? { error: row.error_code, message, ...code, ...(row.message_id ? { message_id: row.message_id } : {}) }
-    : { error: message, ...code, ...(row.meta_code ? { meta_code: Number(row.meta_code) } : {}) },
+  // A repeat always has `code`: some first refusals (an unknown chat) have only a text.
+  const message = t('refusedBefore'), code = row.error_code ?? 'send_refused';
+  const metaCode = row.meta_code ? { meta_code: Number(row.meta_code) } : {};
+  // Instagram and website chat answer { error: <code>, message }; WhatsApp answers { error: <text>, code }.
+  return NextResponse.json(row.channel === 'instagram' || row.channel === 'webchat'
+    ? { error: code, message, code, ...metaCode, ...(row.message_id ? { message_id: row.message_id } : {}) }
+    : { error: message, code, ...metaCode },
   { status: row.http_status!, headers: NO_STORE });
 }
 

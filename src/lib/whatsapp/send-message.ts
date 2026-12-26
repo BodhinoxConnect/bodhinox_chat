@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getT } from '@/lib/i18n/translate';
-import { dispatchOnceOrUncertain, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnceOrUncertain, NotDispatchedError, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { providerMediaUrl } from '@/lib/storage/server';
 import { assertInteractiveTargets, bindInteractiveActions } from './interactive-actions';
 import { createInteractiveDelivery } from './interactive-delivery';
@@ -137,6 +137,15 @@ export class SendMessageError extends Error {
 export function definiteMetaCode(err: unknown): number | null {
   return err instanceof MetaApiError && err.httpStatus >= 400 && err.httpStatus < 500 && Number.isSafeInteger(err.code)
     ? err.code : null;
+}
+
+/**
+ * The HTTP status of a send with a requestKey that was certainly refused. 502 with Meta's code says so by itself; without
+ * one (Meta gave none, or it was refused before Meta) it is 422, because a caller reads a bare 502 as "maybe sent".
+ */
+export function keyedRefusalStatus(err: unknown): 422 | 502 {
+  const refused = refusedBeforeProvider(err) || (err instanceof MetaApiError && err.httpStatus >= 400 && err.httpStatus < 500);
+  return refused && definiteMetaCode(err) === null ? 422 : 502;
 }
 
 /** Map a sender-number failure to the send core's typed error. */
@@ -690,7 +699,7 @@ export async function sendMessageToConversation(
     const message =
       err instanceof Error ? err.message : 'Unknown Meta API error';
     console.error('[send-message] Meta send failed for all variants:', message);
-    throw new SendMessageError('meta_error', `Meta API error: ${message}`, 502, definiteMetaCode(err));
+    throw new SendMessageError('meta_error', `Meta API error: ${message}`, params.requestKey ? keyedRefusalStatus(err) : 502, definiteMetaCode(err));
   }
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {

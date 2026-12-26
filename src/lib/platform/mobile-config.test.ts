@@ -42,6 +42,7 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ INBOX_COLLISION_ENABLED: 'true' }, ['collision']],
   [{ AI_REWRITE_ENABLED: 'true' }, ['ai_rewrite']],
   [{ AI_MEMBER_IMAGES_ENABLED: 'true' }, ['create_image']],
+  [{ KEYED_SENDS_ENABLED: 'true' }, ['keyed_schedule', 'keyed_sends']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
 const NOT_YET: MobileFeature[] = ['push', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',

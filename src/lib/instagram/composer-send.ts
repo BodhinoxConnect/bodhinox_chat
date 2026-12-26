@@ -16,7 +16,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
-import { dispatchOnce, dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, dispatchOnceOrUncertain, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
@@ -75,10 +75,10 @@ export class InstagramDeliveryUncertainError extends Error {
   }
 }
 
-/** Meta refused the message: the row is 'failed'. */
+/** The message was refused, by Meta or (with a requestKey) before it: the row is 'failed'. `reason` says why. */
 export class InstagramSendRejectedError extends Error {
   readonly code = 'meta_error';
-  constructor(readonly messageId: string) {
+  constructor(readonly messageId: string, readonly reason: unknown) {
     super('Instagram rejected the message');
     this.name = 'InstagramSendRejectedError';
   }
@@ -281,7 +281,7 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       throw new InstagramDeliveryUncertainError(messageId);
     }
     await settle(input.accountId, messageId, 'failed', null);
-    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId);
+    if (error instanceof MetaApiError || (input.requestKey && refusedBeforeProvider(error))) throw new InstagramSendRejectedError(messageId, error);
     throw error;
   }
 

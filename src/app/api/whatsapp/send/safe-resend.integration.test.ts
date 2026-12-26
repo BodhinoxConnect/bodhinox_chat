@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setRouteHeader } from '@/lib/auth/route-header';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { requestChatDelete, runChatDelete, CHAT_DELETE_JOB } from '@/lib/inbox/chat-delete-job';
 import { listNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import {
@@ -338,13 +339,51 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     const wa = text(), ig = text({ conversation_id: igChat });
     const firstWa = await send(pair.a.users.agent, wa), firstIg = await send(pair.a.users.agent, ig);
     expect(firstWa).toMatchObject({ status: 502, json: { code: 'meta_error', meta_code: 131047 } });
-    expect(firstIg).toMatchObject({ status: 502, json: { error: 'meta_error' } });
+    // meta_code is what tells the phone app that this is certain, so its next try takes a new id.
+    expect(firstIg).toMatchObject({ status: 502, json: { error: 'meta_error', meta_code: 131047 } });
     fetchMock.mockReset().mockImplementation(accepted);
     const again = await send(pair.a.users.agent, wa);
     expect(again).toEqual({ status: 502, json: { error: expect.any(String), code: 'meta_error', meta_code: 131047 } });
     expect(await send(pair.a.users.agent, ig)).toEqual({ status: 502,
-      json: { error: 'meta_error', code: 'meta_error', message: expect.any(String), message_id: firstIg.json.message_id } });
+      json: { error: 'meta_error', code: 'meta_error', meta_code: 131047, message: expect.any(String), message_id: firstIg.json.message_id } });
     expect(fetchMock).not.toHaveBeenCalled();
+    // Without an id both answers are as before.
+    fetchMock.mockImplementation(refused);
+    const plain = await send(pair.a.users.agent, text({ conversation_id: igChat, client_request_id: undefined }));
+    expect(plain).toEqual({ status: 502, json: { error: 'meta_error', message: expect.any(String), message_id: expect.any(String) } });
+  });
+
+  it.each([
+    ['whatsapp', 'Meta gives no code', async () => Response.json({ error: { message: 'no' } }, { status: 400 }), 1],
+    ['instagram', 'Meta gives no code', async () => Response.json({ error: { message: 'no' } }, { status: 400 }), 1],
+    ['whatsapp', 'staging does not allow the recipient', null, 0],
+    ['instagram', 'staging does not allow the recipient', null, 0],
+  ] as const)('%s: %s: a clear refusal (422), first and repeated, and never listed as unclear', async (channel, _why, answer, calls) => {
+    if (answer) fetchMock.mockImplementation(answer);
+    else for (const [key, value] of Object.entries({ APP_ENV: 'staging', STAGING_ALLOWED_RECIPIENTS: '+15550000000' })) vi.stubEnv(key, value);
+    const body = text(channel === 'instagram' ? { conversation_id: igChat } : {});
+    const open = async () => (await q("SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1 AND status IN ('unknown','dispatching')", [pair.a.accountId])).rows[0].n;
+    const before = await open();
+    for (let i = 0; i < 2; i++) {
+      const got = await send(pair.a.users.agent, body);
+      expect(got).toMatchObject({ status: 422 });
+      expect(got.json.code ?? got.json.error).toBe('meta_error');
+      expect(got.json).not.toHaveProperty('meta_code');
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(calls);
+    expect(await stored(body.client_request_id)).toMatchObject([{ status: 'refused', http_status: 422, error_code: 'meta_error', meta_code: null }]);
+    expect(await open()).toBe(before);
+    // The person tries again with a new id once the cause is gone.
+    vi.stubEnv('APP_ENV', undefined);
+    fetchMock.mockImplementation(accepted);
+    expect(await send(pair.a.users.agent, { ...body, client_request_id: randomUUID() })).toMatchObject({ status: 200, json: { success: true } });
+  });
+
+  it('website chat: a refusal is a 4xx with its code, first and repeated', async () => {
+    const body = text({ conversation_id: webChat, message_type: 'location', content_text: undefined, location: { latitude: 1, longitude: 2 } });
+    const first = await send(pair.a.users.agent, body);
+    expect(first).toMatchObject({ status: 409, json: { error: 'channel_not_supported' } });
+    expect(await send(pair.a.users.agent, body)).toMatchObject({ status: 409, json: { error: 'channel_not_supported', code: 'channel_not_supported' } });
   });
 
   it('a refusal before Meta (closed window, unknown chat) is repeated too', async () => {
@@ -355,7 +394,9 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     const late = text({ conversation_id: chat });
     for (let i = 0; i < 2; i++) expect(await send(pair.a.users.agent, late)).toMatchObject({ status: 409, json: { code: 'window_closed' } });
     const other = text({ conversation_id: pair.b.conversationId });
-    for (let i = 0; i < 2; i++) expect((await send(pair.a.users.agent, other)).status).toBe(404);
+    expect((await send(pair.a.users.agent, other)).status).toBe(404);
+    // The first answer has only a text; a repeat always has a code.
+    expect(await send(pair.a.users.agent, other)).toMatchObject({ status: 404, json: { code: 'send_refused' } });
     expect((await stored(other.client_request_id))[0].conversation_id).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -403,6 +444,34 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     storage.failures = 0;
     expect((await send(pair.a.users.agent, body)).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['clear', 'delete'] as const)('a chat an admin asked to %s since: every id still gets its first outcome, and nothing is sent or put back', async (action) => {
+    const { accountId, users: { agent, admin, owner } } = pair.a;
+    const contact = (await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Leaving') RETURNING id",
+      [accountId, owner.userId, `91000${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`])).rows[0].id;
+    const chat = (await q('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id',
+      [accountId, owner.userId, contact, pair.a.whatsappConfigId])).rows[0].id;
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'customer','text','hi','delivered')", [accountId, chat]);
+    const sent = text({ conversation_id: chat }), unclear = text({ conversation_id: chat }), no = text({ conversation_id: chat });
+    const first = await send(agent, sent);
+    expect(first.status).toBe(200);
+    fetchMock.mockImplementation(timeout);
+    expect((await send(agent, unclear)).status).toBe(409);
+    fetchMock.mockImplementation(refused);
+    expect((await send(agent, no)).status).toBe(502);
+    await requestChatDelete({ ...admin.context, userId: admin.userId }, chat, action);
+    const { rows: [job] } = await q("SELECT id, payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3", [accountId, CHAT_DELETE_JOB, chat]);
+    expect(await runChatDelete(accountId, job.payload, job.id)).toBe(action === 'clear' ? 'cleared' : 'deleted');
+    fetchMock.mockReset().mockImplementation(accepted);
+    expect(await send(agent, sent)).toMatchObject({ status: 200, json: { success: true, message_id: first.json.message_id, repeated: true } });
+    expect(await send(agent, unclear)).toMatchObject({ status: 409, json: { code: 'send_uncertain' } });
+    expect(await send(agent, no)).toMatchObject({ status: 502, json: { code: 'meta_error', meta_code: 131047 } });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect((await q('SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1', [chat])).rows[0].n).toBe(0);
+    // An admin still finds the unclear one with its customer.
+    const { items } = await listNeedsReview(owner.context, { pageSize: 50 });
+    expect(items.filter((item) => item.contact?.id === contact)).toHaveLength(1);
   });
 
   it('another body with a used id is request_id_reused; the same body in another field order is the same request', async () => {

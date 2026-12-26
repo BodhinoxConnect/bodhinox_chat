@@ -10,6 +10,7 @@ import {
   sendMessageToConversation,
   validateSendMessageParams,
   definiteMetaCode,
+  keyedRefusalStatus,
   SendMessageError,
   type SendMessageParams,
 } from '@/lib/whatsapp/send-message'
@@ -500,9 +501,12 @@ async function sendInstagramMessage(args: {
     if (err instanceof InstagramDeliveryUncertainError)
       return NextResponse.json({ error: err.code, message: tIg('delivery_uncertain'), message_id: err.messageId },
         { status: 409, headers: NO_STORE })
-    if (err instanceof InstagramSendRejectedError)
-      return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId },
-        { status: 502, headers: NO_STORE })
+    if (err instanceof InstagramSendRejectedError) {
+      // With a client_request_id the answer also says that this is a certain refusal.
+      const metaCode = args.requestKey ? definiteMetaCode(err.reason) : null
+      return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId, ...(metaCode !== null ? { meta_code: metaCode } : {}) },
+        { status: args.requestKey ? keyedRefusalStatus(err.reason) : 502, headers: NO_STORE })
+    }
     throw err
   }
 }
