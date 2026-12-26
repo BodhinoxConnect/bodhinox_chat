@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', STORE = '22222222-2222-4222-8222-222222222222';
 const h = vi.hoisted(() => ({
   stores: [] as unknown[], row: [] as unknown[], queued: [] as unknown[][], listed: 0, saved: vi.fn(async () => 1),
-  register: vi.fn(), listingError: '',
+  register: vi.fn(), listingError: '', token: vi.fn(),
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -19,7 +19,7 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: async () => h.row, $executeRaw: h.saved }),
 }));
-vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain-${v}` }));
+vi.mock('./store', () => ({ loadShopifyToken: h.token }));
 vi.mock('./admin-api', () => ({ registerWebhooks: h.register, SHOPIFY_REFUND_TOPIC: 'refunds/create' }));
 
 import { resetShopifyResubscribeForTests, runShopifyResubscribe, scheduleShopifyResubscribe, SHOPIFY_RESUBSCRIBE_JOB } from './resubscribe';
@@ -27,9 +27,11 @@ import { resetShopifyResubscribeForTests, runShopifyResubscribe, scheduleShopify
 const env = { SHOPIFY_API_KEY: 'key', SHOPIFY_API_SECRET: 'test-only', EXTERNAL_ORDERS_ENABLED: 'true', APP_URL: 'https://app.example.test' };
 beforeEach(() => {
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  Object.assign(h, { stores: [{ account_id: ACCOUNT, store_id: STORE, install: '1700' }], row: [{ shop_domain: 'demo.myshopify.com', access_token_enc: 'enc' }],
+  Object.assign(h, { stores: [{ account_id: ACCOUNT, store_id: STORE, install: '1700' }], row: [{ shop_domain: 'demo.myshopify.com', install: '1700' }],
     queued: [], listed: 0, listingError: '' });
   h.saved.mockClear();
+  h.token.mockReset();
+  h.token.mockResolvedValue({ shop: 'demo.myshopify.com', accessToken: 'plain-enc' });
   h.register.mockReset();
   h.register.mockResolvedValue({ failed: [] });
   resetShopifyResubscribeForTests();
@@ -101,6 +103,14 @@ describe('runShopifyResubscribe', () => {
     h.register.mockResolvedValueOnce({ failed: ['refunds/create'] });
     await expect(runShopifyResubscribe(ACCOUNT, { storeId: STORE })).rejects.toThrow('incomplete');
     expect(h.saved).not.toHaveBeenCalled();
+  });
+
+  it('makes no call for a store that has to be connected again, and retries when its access could not be renewed', async () => {
+    h.token.mockResolvedValueOnce(null);
+    expect(await runShopifyResubscribe(ACCOUNT, { storeId: STORE })).toBe('skipped');
+    h.token.mockRejectedValueOnce(new Error('try again'));
+    await expect(runShopifyResubscribe(ACCOUNT, { storeId: STORE })).rejects.toThrow('try again');
+    expect(h.register).not.toHaveBeenCalled();
   });
 
   it('skips a store that is gone or done, a bad payload, and everything while off', async () => {
