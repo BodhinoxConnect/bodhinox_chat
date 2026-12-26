@@ -1,7 +1,8 @@
 // POST /api/mobile/handoff { purpose, provider? } — the phone app only (an admin's access token, no cookies).
 // 200 { url, expires_in }: a one-time address the app opens in the phone's browser (src/lib/mobile/handoff.ts).
 // `provider` is for purpose 'integration' only: 'shopify', 'google_sheets', 'zoom' or 'crm:<name>'.
-// 404 handoff_disabled: the switch is off, or this server is not set up for that purpose or provider. 400, 401, 403, 429.
+// 404 handoff_disabled: the switch is off, or this server is not set up for that purpose; the app then hides Connect.
+// 503 not_available: this server is not set up for that one provider; the others stay. 400, 401, 403, 429.
 
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -11,7 +12,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { mobileHandoffEnabled } from '@/lib/mobile/config';
 import { createHandoff, HANDOFF_PURPOSES, handoffLive, handoffRole } from '@/lib/mobile/handoff';
-import { isIntegrationProvider, requireIntegrationRights } from '@/lib/mobile/handoff-integrations';
+import { integrationConfigured, isIntegrationProvider, requireIntegrationRights } from '@/lib/mobile/handoff-integrations';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -33,6 +34,7 @@ export async function POST(request: Request) {
     const { purpose } = parsed.data;
     const provider = purpose === 'integration' && isIntegrationProvider(parsed.data.provider) ? parsed.data.provider : null;
     if (purpose === 'integration' && !provider) return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers: HEADERS });
+    if (provider && !integrationConfigured(provider)) return NextResponse.json({ error: 'not_available', code: 'not_available' }, { status: 503, headers: HEADERS });
     if (!handoffLive(purpose, provider)) return disabled();
     const role = handoffRole(session, purpose, provider);
     if (!role || !hasMinRole(role, 'admin')) throw new ForbiddenError();

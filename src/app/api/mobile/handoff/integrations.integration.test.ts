@@ -322,7 +322,10 @@ describe.skipIf(!fixtureDatabaseUrls())('hand-off of an integration on PostgreSQ
         clearIpAllowlistForTests();
       }
       for (const key of ['SHOPIFY_API_KEY', 'GOOGLE_SHEETS_ENABLED', 'ZOOM_ENABLED', 'CRM_HUBSPOT_ENABLED']) vi.stubEnv(key, '');
-      expect((await app(users.owner, p.provider)).status).toBe(404);
+      // Not 404: the app reads that as "no hand-off at all" and hides Connect for every provider.
+      const unset = await app(users.owner, p.provider);
+      expect(unset.status).toBe(503);
+      expect(await unset.json()).toMatchObject({ code: 'not_available' });
       expect((await begin({}, code)).status).toBe(503);
       expect(exchanges).toBe(0);
     });
