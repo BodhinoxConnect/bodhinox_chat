@@ -11066,7 +11066,8 @@
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
       "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
-      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -22702,8 +22703,11 @@
       "unansweredEmpty": "Todos los chats cerrados tuvieron respuesta",
       "newest": "Se muestran los {count} más recientes.",
       "hidden": "Algunos chats no son visibles para ti.",
-      "unansweredNote": "El último mensaje del cliente no tuvo respuesta de una persona ni de la IA antes de cerrar el chat. La respuesta de un flujo o una plantilla no cuenta.",
-      "tooLong": "Estos informes abarcan hasta {days} días. Elige un periodo más corto."
+      "unansweredNote": "El cliente escribió y no recibió ninguna respuesta de una persona ni de la IA desde que el chat se abrió por última vez. La respuesta de un flujo o una plantilla no cuenta.",
+      "tooLong": "Estos informes abarcan hasta {days} días. Elige un periodo más corto.",
+      "spamNote": "Los chats en Spam no se incluyen.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento.",
+      "numberRefused": "Sin acceso a este número"
     }
   },
   "Ads": {

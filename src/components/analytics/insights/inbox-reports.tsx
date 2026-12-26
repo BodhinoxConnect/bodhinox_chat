@@ -5,6 +5,9 @@
  * sent by kind, inside or outside WhatsApp's 24 hours, charged or free, all by number, and the chats closed without an answer
  * with tick boxes to assign or label them. The parts of every figure add up to it. Both tables download as shown, without
  * phone numbers. The list is loaded, and its tick boxes shown, only for someone who may open chats, and change them.
+ *
+ * These reports are heavy, so nothing is asked for until the section comes near the window, the list only after the figures and
+ * only when they count such chats; the server lets two run at a time and may answer that it is busy (src/lib/analytics/heavy.ts).
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -18,11 +21,13 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { BulkRequestError, postBulkAction, type BulkAction } from '@/components/inbox/inbox-list-api';
 import { LabelDot } from '@/components/inbox/label-picker';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
+import { Skeleton } from '@/components/dashboard/skeleton';
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { InlineError } from '@/components/ui/inline-error';
 import { useAreaAccess } from '@/hooks/use-area';
 import type { InboxReport, NumberFigures, UnansweredChat } from '@/lib/analytics/inbox-reports';
 import { INBOX_REPORT_MAX_DAYS, UNANSWERED_LIMIT } from '@/lib/analytics/inbox-reports-config';
@@ -48,7 +53,20 @@ const KINDS = ['team', 'ai', 'automation', 'campaign', 'sequence', 'api', 'phone
 const REASONS = ['service', 'freeTier', 'exempt', 'entryPoint', 'other'] as const;
 const MUTED = 'color-mix(in srgb, var(--muted-foreground) 35%, transparent)';
 
+/** The reports once they come near the window; they stay from then on. */
 export function InboxReports() {
+  const [near, setNear] = useState(false);
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (near || !place.current) return;
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) setNear(true); }, { rootMargin: '200px' });
+    observer.observe(place.current);
+    return () => observer.disconnect();
+  }, [near]);
+  return near ? <InboxReportsBody /> : <div ref={place} className="mt-7" data-support-area="analytics.inbox-reports"><Skeleton className="h-64 w-full" /></div>;
+}
+
+export function InboxReportsBody() {
   const t = useTranslations('Analytics.inboxReports');
   const tt = useTranslations('Analytics.insights.team');
   const tc = useTranslations('Analytics.insights.conversations');
@@ -67,12 +85,18 @@ export function InboxReports() {
   const report = useReport<ReportResponse>('inbox-reports', query, true, true);
   // Counted up after an action, so the list is read again while the old one stays.
   const [read, setRead] = useState(0);
-  const list = useReport<ListResponse>('inbox-reports/unanswered', `${query}&read=${read}`, chats !== null, true);
+  // The filters the figures on screen belong to: the list follows them, so the two are never asked for together.
+  const [shown, setShown] = useState<string | null>(null);
+  if (report.data && !report.refreshing && shown !== query) setShown(query);
+  const list = useReport<ListResponse>('inbox-reports/unanswered', `${shown}&read=${read}`, chats !== null && shown !== null && !!report.data?.inbox.unanswered, true);
   const [all, setAll] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
 
-  if (report.refusal?.code === 'range_too_long')
-    return <div data-support-area="analytics.inbox-reports"><Block title={t('hoursTitle')}><Empty title={t('tooLong', { days: INBOX_REPORT_MAX_DAYS })} /></Block></div>;
+  // A retry helps only while the server is busy.
+  const refusal = report.refusal?.code === 'range_too_long' ? <Empty title={t('tooLong', { days: INBOX_REPORT_MAX_DAYS })} />
+    : report.refusal?.code === 'busy' ? <InlineError message={t('busy')} onRetry={report.retry} />
+      : report.status === 403 && new URLSearchParams(query).has('number') ? <Empty title={t('numberRefused')} /> : null;
+  if (refusal) return <div className="mt-7" data-support-area="analytics.inbox-reports"><Block title={t('hoursTitle')}>{refusal}</Block></div>;
 
   const n = (value: number) => format.number(value);
   const r = report.data?.inbox, range = report.data?.range;
@@ -94,7 +118,8 @@ export function InboxReports() {
   const exportNumbers = () => downloadCsv(`inbox numbers ${file}`, numberColumns.map((c) => c.label),
     numbers.map((f) => [maskPhonesInText(numberName(f)), f.received, f.closed, f.sent, f.resolved, f.unanswered]));
 
-  const rows = list.data?.rows ?? [];
+  const rows = r?.unanswered ? list.data?.rows ?? [] : [];
+  const listBusy = list.refusal?.code === 'busy';
   // Only what the list still holds: a chat that left it is no longer ticked.
   const ids = rows.filter((row) => selected.has(row.id)).map((row) => row.id);
   const canChange = chats !== null && canSendMessages(chats);
@@ -172,10 +197,10 @@ export function InboxReports() {
             : <Empty title={t('numbersEmpty')} />}
         </Block>
         <Block title={t('unansweredTitle')} sub={r && t('unansweredSub', { count: r.unanswered, resolved: r.resolved })} flush={rows.length > 0}
-          loading={report.loading || list.loading} refreshing={report.refreshing || list.refreshing} error={report.error || list.error}
+          loading={report.loading || list.loading} refreshing={report.refreshing || list.refreshing} error={report.error || (list.error && !listBusy)}
           onRetry={() => { if (report.error) report.retry(); if (list.error) list.retry(); }}
           tools={chats !== null && csvButton(exportChats, rows.length > 0)}>
-          {chats === null ? <Empty title={t('needsChats')} /> : <>
+          {chats === null ? <Empty title={t('needsChats')} /> : listBusy ? <InlineError message={t('busy')} onRetry={list.retry} /> : <>
             {canChange && rows.length > 0 && (
               <Actions ids={ids} total={rows.length} onAll={(on) => setSelected(new Set(on ? rows.map((row) => row.id) : []))}
                 onDone={() => { setSelected(new Set()); setRead((count) => count + 1); }} />
@@ -192,7 +217,7 @@ export function InboxReports() {
               <div className="grid gap-1 border-t border-separator px-4 py-3 text-xs text-muted-foreground">
                 {!!list.data && list.data.visible > rows.length && <p>{t('newest', { count: UNANSWERED_LIMIT })}</p>}
                 {!!r && !!list.data && !list.refreshing && !report.refreshing && list.data.visible < r.unanswered && <p>{t('hidden')}</p>}
-                <p>{t('unansweredNote')}</p>
+                <p>{t('unansweredNote')}{r?.spamLeftOut && ` ${t('spamNote')}`}</p>
               </div>
             )}
           </>}

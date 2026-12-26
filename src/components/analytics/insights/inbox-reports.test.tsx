@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ report: {} as Record<string, unknown>, list: {} as Record<string, unknown>, asked: [] as string[], role: 'agent' as string | null, csv: [] as unknown[][], clicks: [] as (() => void)[] }));
+const h = vi.hoisted(() => ({ report: {} as Record<string, unknown>, list: {} as Record<string, unknown>, asked: [] as string[], number: '', role: 'agent' as string | null, csv: [] as unknown[][], clicks: [] as (() => void)[] }));
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ roleFor: () => h.role }) }));
 vi.mock('@/components/inbox/use-agent-filter', () => ({ useAgentFilter: () => ({ members: [] }) }));
 vi.mock('@/components/analytics/shared', async (original) => ({
@@ -17,6 +17,10 @@ vi.mock('@/components/analytics/shared', async (original) => ({
     return { ...base, ...(path === 'inbox-reports' ? h.report : enabled ? h.list : {}) };
   },
 }));
+vi.mock('./context', async (original) => {
+  const real = await original<typeof import('./context')>();
+  return { ...real, useAnalyticsFilters: () => ({ ...real.useAnalyticsFilters(), query: h.number ? `preset=30d&number=${h.number}` : 'preset=30d' }) };
+});
 vi.mock('./csv', async (original) => ({ ...(await original<typeof import('./csv')>()), downloadCsv: (...args: unknown[]) => { h.csv.push(args); return ''; } }));
 // There is no browser here: the two downloads are kept, to be pressed after the render.
 vi.mock('@/components/ui/button', async (original) => ({
@@ -30,7 +34,7 @@ vi.mock('@/components/ui/button', async (original) => ({
 import type { InboxReport, UnansweredChat } from '@/lib/analytics/inbox-reports';
 import en from '../../../../messages/en.json';
 import { AnalyticsFiltersProvider } from './context';
-import { InboxReports } from './inbox-reports';
+import { InboxReports, InboxReportsBody } from './inbox-reports';
 
 const t = en.Analytics.inboxReports;
 const figures = { received: 0, closed: 0, sent: 0, resolved: 0, unanswered: 0 };
@@ -38,7 +42,7 @@ const inbox: InboxReport = {
   received: { total: 10, open: 6, closed: 3, noHours: 1 },
   sent: { total: 12, kinds: { campaign: 4, ai: 1, automation: 1, api: 1, team: 2, phone_app: 1, system: 1, sequence: 1 } },
   whatsapp: { total: 11, inWindow: 7, outside: 4, charged: 5, free: 5, notReported: 1, reasons: { freeTier: 1, exempt: 1, entryPoint: 1, service: 1, other: 1 } },
-  resolved: 5, unanswered: 3,
+  resolved: 5, unanswered: 3, spamLeftOut: false,
   numbers: [{ ...figures, key: 'n1', label: '+91 98765 43210', received: 8 }, { ...figures, key: 'hidden', label: null }, { ...figures, key: 'none', label: null }, { ...figures, key: 'other', label: null }, { ...figures, key: 'n2', label: null }],
 };
 const chat = (id: string, over: Partial<UnansweredChat> = {}): UnansweredChat =>
@@ -46,10 +50,10 @@ const chat = (id: string, over: Partial<UnansweredChat> = {}): UnansweredChat =>
 const rows = [chat('c1'), chat('c2', { name: '+91 98765 43211', person: null, number: null })];
 const range = { startDay: '2026-12-01', endDay: '2026-12-26', timezone: 'UTC' };
 const render = () => renderToStaticMarkup(
-  <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><AnalyticsFiltersProvider><InboxReports /></AnalyticsFiltersProvider></NextIntlClientProvider>);
+  <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><AnalyticsFiltersProvider><InboxReportsBody /></AnalyticsFiltersProvider></NextIntlClientProvider>);
 const boxes = (html: string) => html.match(/role="checkbox"/g)?.length ?? 0;
 
-beforeEach(() => Object.assign(h, { report: { data: { range, inbox } }, list: { data: { visible: 3, rows } }, asked: [], role: 'agent', csv: [], clicks: [] }));
+beforeEach(() => Object.assign(h, { report: { data: { range, inbox } }, list: { data: { visible: 3, rows } }, asked: [], number: '', role: 'agent', csv: [], clicks: [] }));
 
 describe('inbox reports', () => {
   it('names every part and says what the figures cannot tell apart', () => {
@@ -68,9 +72,44 @@ describe('inbox reports', () => {
     expect(viewer).toContain('/inbox?c=c1');
     Object.assign(h, { role: null, asked: [] });
     const none = render();
-    expect(h.asked).toEqual(['inbox-reports']);
+    expect(new Set(h.asked)).toEqual(new Set(['inbox-reports']));
     expect(none).toContain(t.needsChats);
     expect(none).not.toContain('/inbox?c=');
+  });
+
+  it('asks for nothing before the section comes near the window, and for the list only when the figures count such chats', () => {
+    const page = renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}><AnalyticsFiltersProvider><InboxReports /></AnalyticsFiltersProvider></NextIntlClientProvider>);
+    expect(page).toContain('data-support-area="analytics.inbox-reports"');
+    expect(h.asked).toEqual([]);
+    render();
+    expect(h.asked).toContain('inbox-reports/unanswered');
+    for (const report of [{ loading: true }, { data: { range, inbox: { ...inbox, unanswered: 0 } } }]) {
+      Object.assign(h, { report, asked: [] });
+      render();
+      expect(new Set(h.asked)).toEqual(new Set(['inbox-reports']));
+    }
+  });
+
+  it('says when the server is busy, with a retry, and names a refused number without one', () => {
+    const buttons = (html: string) => html.match(/<button/g)?.length ?? 0;
+    h.report = { error: true, status: 503, refusal: { code: 'busy' } };
+    expect([render().includes(t.busy), buttons(render())]).toEqual([true, 1]);
+    Object.assign(h, { report: { data: { range, inbox } }, list: { error: true, status: 503, refusal: { code: 'busy' } } });
+    const list = render();
+    expect(list).toContain(t.busy);
+    expect(list).toContain('10 messages received');
+    h.report = { error: true, status: 403 };
+    expect(render()).not.toContain(t.numberRefused);
+    h.number = 'n9';
+    const refused = render();
+    expect(refused).toContain(t.numberRefused);
+    expect(buttons(refused)).toBe(0);
+  });
+
+  it('says that Spam is left out only when it is', () => {
+    expect(render()).not.toContain(t.spamNote);
+    h.report = { data: { range, inbox: { ...inbox, spamLeftOut: true } } };
+    expect(render()).toContain(t.spamNote);
   });
 
   it('says when some chats are not visible, and when only the newest are listed', () => {

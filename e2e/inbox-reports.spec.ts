@@ -58,6 +58,9 @@ const section = (page: Page, title: string) => area(page).locator('section').fil
 const unanswered = (page: Page) => section(page, 'Closed without an answer');
 const box = (page: Page, i: number) => unanswered(page).getByRole('checkbox', { name: new RegExp(`Select Reports spec ${String(i).padStart(2, '0')}`) });
 
+/** Scrolls to the reports, which load only then. */
+const reach = (page: Page) => area(page).evaluate((e) => e.scrollIntoView());
+
 /** Nothing scrolls sideways, and no text of the reports is cut off. */
 async function fits(page: Page) {
   expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
@@ -104,6 +107,7 @@ test('the keyboard ticks, labels and assigns; more chats than are shown ask firs
   await login(page, fixtures().users.admin);
   await page.setViewportSize({ width: 1440, height: 1200 });
   await page.goto('/analytics/conversations');
+  await reach(page);
   await expect(box(page, 0)).toBeVisible();
   const labelled = () => db(async (q) => (await q('SELECT l.conversation_id AS id FROM conversation_label_links l JOIN conversation_labels c ON c.id=l.label_id WHERE c.account_id=$1 AND c.name=$2', [fixtures().accountA, LABEL])).map((row) => row.id));
 
@@ -162,10 +166,30 @@ test('a viewer sees the list without tick boxes, and a long period is answered i
   test.setTimeout(180_000);
   await login(page, fixtures().users.viewer);
   await page.setViewportSize({ width: 320, height: 1200 });
+  const asked: string[] = [];
+  page.on('request', (request) => { if (request.url().includes('/api/analytics/')) asked.push(new URL(request.url()).pathname.replace('/api/analytics/', '')); });
+  const figures = page.waitForResponse('**/api/analytics/trends?**');
   await page.goto('/analytics/conversations');
+  // The heavy reports are asked for only when the section is reached, the list after the figures.
+  expect((await figures).status()).toBe(200);
+  await expect(area(page)).toBeAttached();
+  expect(asked.filter((path) => path.startsWith('inbox-reports'))).toEqual([]);
+  await reach(page);
   await expect(unanswered(page).getByRole('link', { name: /Reports spec 01/ })).toBeVisible();
   await expect(unanswered(page).getByRole('checkbox')).toHaveCount(0);
   await expect(unanswered(page).getByRole('button', { name: 'Assign' })).toHaveCount(0);
+  expect(asked.filter((path) => path.startsWith('inbox-reports'))).toEqual(['inbox-reports', 'inbox-reports/unanswered']);
+  // A busy server is said in words, and "Retry" asks again.
+  let busy = true;
+  await page.route('**/api/analytics/inbox-reports?**', (route) => busy ? route.fulfill({ status: 503, json: { error: 'busy', code: 'busy' } }) : route.continue());
+  await page.reload();
+  await reach(page);
+  await expect(area(page).getByText('The server is busy with other reports. Try again in a moment.')).toBeVisible();
+  await fits(page);
+  await page.screenshot({ path: testInfo.outputPath('inbox-busy.png') });
+  busy = false;
+  await area(page).getByRole('button').click();
+  await expect(unanswered(page).getByRole('link', { name: /Reports spec 01/ })).toBeVisible();
   // The server's own answer for a longer period.
   await page.route('**/api/analytics/inbox-reports**', (route) => {
     const url = new URL(route.request().url());
@@ -175,6 +199,7 @@ test('a viewer sees the list without tick boxes, and a long period is answered i
     return route.continue({ url: url.toString() });
   });
   await page.reload();
+  await reach(page);
   await expect(area(page).getByText('These reports cover up to 90 days. Pick a shorter period.')).toBeVisible();
   await fits(page);
   await page.screenshot({ path: testInfo.outputPath('inbox-too-long.png') });

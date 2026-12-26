@@ -11066,7 +11066,8 @@
       "tooManySavedReports": "Este espaço de trabalho já tem 50 relatórios salvos. Exclua um primeiro.",
       "invalidSavedSchedule": "Escolha a frequência (diária, semanal ou mensal) e um horário.",
       "scheduleFormatLocked": "Este agendamento envia um relatório salvo no tipo de arquivo do próprio relatório. Altere o tipo de arquivo no relatório salvo.",
-      "invalidReplyMeasure": "Escolha tempo corrido ou horário de atendimento."
+      "invalidReplyMeasure": "Escolha tempo corrido ou horário de atendimento.",
+      "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes."
     },
     "meetings": {
       "not_configured": "O Zoom não está disponível nesta instalação.",
@@ -22702,8 +22703,11 @@
       "unansweredEmpty": "Todos os chats fechados tiveram resposta",
       "newest": "Mostrando os {count} mais recentes.",
       "hidden": "Alguns chats não são visíveis para você.",
-      "unansweredNote": "A última mensagem do cliente não teve resposta de uma pessoa nem da IA antes de o chat ser fechado. Resposta de um fluxo ou modelo não conta.",
-      "tooLong": "Estes relatórios cobrem até {days} dias. Escolha um período mais curto."
+      "unansweredNote": "O cliente escreveu e não recebeu nenhuma resposta de uma pessoa nem da IA desde a última vez que o chat foi aberto. Resposta de um fluxo ou modelo não conta.",
+      "tooLong": "Estes relatórios cobrem até {days} dias. Escolha um período mais curto.",
+      "spamNote": "Chats em Spam não são incluídos.",
+      "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes.",
+      "numberRefused": "Sem acesso a este número"
     }
   },
   "Ads": {

@@ -11066,7 +11066,8 @@
       "tooManySavedReports": "This workspace already has 50 saved reports. Delete one first.",
       "invalidSavedSchedule": "Choose how often (daily, weekly or monthly) and a time of day.",
       "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead.",
-      "invalidReplyMeasure": "Choose clock time or business hours."
+      "invalidReplyMeasure": "Choose clock time or business hours.",
+      "busy": "The server is busy with other reports. Try again in a moment."
     },
     "meetings": {
       "not_configured": "Zoom is not available on this deployment.",
@@ -22702,8 +22703,11 @@
       "unansweredEmpty": "Every closed chat got an answer",
       "newest": "Showing the newest {count}.",
       "hidden": "Some chats are not visible to you.",
-      "unansweredNote": "The customer's last message got no reply from a person or the AI before the chat was closed. A reply from a flow or a template does not count.",
-      "tooLong": "These reports cover up to {days} days. Pick a shorter period."
+      "unansweredNote": "The customer wrote and got no reply at all from a person or the AI since the chat was last opened. A reply from a flow or a template does not count.",
+      "tooLong": "These reports cover up to {days} days. Pick a shorter period.",
+      "spamNote": "Chats in Spam are left out.",
+      "busy": "The server is busy with other reports. Try again in a moment.",
+      "numberRefused": "No access to this number"
     }
   },
   "Ads": {
