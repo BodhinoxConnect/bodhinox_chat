@@ -19,9 +19,10 @@ vi.mock('@/components/ui/dropdown-menu', () => {
 import { MessageComposer } from './message-composer';
 
 const noop = () => undefined;
+const sent = async () => true;
 const render = (props: Partial<React.ComponentProps<typeof MessageComposer>>) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{}} onError={noop} getMessageFallback={({ namespace, key }) => `[${namespace}.${key}]`}>
-    <MessageComposer conversationId="c1" sessionExpired={false} onSend={noop} onSendMedia={noop} onSendInteractive={noop}
+    <MessageComposer conversationId="c1" sessionExpired={false} onSend={sent} onSendMedia={sent} onSendInteractive={noop}
       onOpenTemplates={noop} onSendLocation={noop} {...props} />
   </NextIntlClientProvider>,
 );

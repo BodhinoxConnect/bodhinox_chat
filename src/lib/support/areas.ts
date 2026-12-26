@@ -85,6 +85,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.thread.follow-up-bar": { crumbs: ["Conversation", "Follow-up reminder"], files: ["src/components/inbox/follow-up-bar.tsx", "src/components/inbox/message-thread.tsx"] },
   "inbox.thread.follow-up-dialog": { crumbs: ["Conversation", "Set a follow-up"], files: ["src/components/inbox/follow-up-bar.tsx", "src/components/inbox/message-thread.tsx"] },
   "inbox.thread.messages": { crumbs: ["Conversation", "Messages"], files: ["src/components/inbox/message-thread.tsx", "src/components/inbox/message-bubble.tsx"] },
+  "inbox.close-reason": { crumbs: ["Conversation", "Why is this chat closed?"], files: ["src/components/inbox/close-reason-dialog.tsx", "src/components/inbox/inbox-view.tsx"] },
   "inbox.thread.notes": { crumbs: ["Conversation", "Notes"], files: ["src/components/inbox/message-thread.tsx"] },
   "inbox.composer": { crumbs: ["Conversation", "Composer"], files: ["src/components/inbox/message-composer.tsx", "src/components/inbox/message-thread.tsx"] },
   "inbox.composer.toolbar": { crumbs: ["Conversation", "Composer", "Tools"], files: ["src/components/inbox/message-composer.tsx"] },
@@ -148,7 +149,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Notifications
   "notifications.page": { crumbs: ["All notifications"], files: ["src/app/(dashboard)/notifications/page.tsx"] },
   "notifications.filters": { crumbs: ["Filters"], files: ["src/components/notifications/notifications-panel.tsx", "src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
-  "notifications.list": { crumbs: ["Notification list"], files: ["src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
+  "notifications.list": { crumbs: ["Notification list"], files: ["src/app/(dashboard)/notifications/page.tsx", "src/hooks/use-alert-list.ts", "src/components/notifications/notification-meta.ts"] },
   "notifications.bell-panel": { crumbs: ["Notifications panel"], files: ["src/components/notifications/notifications-panel.tsx", "src/components/layout/header.tsx"] },
 
   // Support (the /support page; markers in its page and src/components/support-center/ only)
@@ -398,6 +399,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.conversion-events": { crumbs: ["Conversion events"], files: ["src/components/settings/conversion-events-settings.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.team": { crumbs: ["Team"], files: ["src/components/settings/team-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.team.members": { crumbs: ["Team", "Members"], files: ["src/components/settings/members-tab.tsx", "src/components/settings/team-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
+  "settings.roles": { crumbs: ["Roles"], files: ["src/components/settings/roles/roles-section.tsx", "src/components/settings/roles/role-editor.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.api": { crumbs: ["API and webhooks"], files: ["src/app/(dashboard)/settings/page.tsx"] },
   "settings.api.keys": { crumbs: ["API and webhooks", "API keys"], files: ["src/components/settings/api-keys-settings.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.api.webhooks": { crumbs: ["API and webhooks", "Webhooks"], files: ["src/app/(dashboard)/settings/page.tsx", "src/components/settings/webhooks-settings.tsx"] },

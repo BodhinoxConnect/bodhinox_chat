@@ -2,8 +2,8 @@
 
 /**
  * The workspace time zone in the browser. WorkspaceTimeZoneProvider (inside the dashboard's
- * AuthProvider) reads it once per workspace from GET /api/inbox/settings (every member may) and
- * sets it as next-intl's time zone, so every useFormatter().dateTime without its own timeZone
+ * AuthProvider) reads it once per workspace from GET /api/inbox/settings (every member with a plain
+ * role may; a custom role has the zone in its my-access answer, without this request) and sets it as next-intl's time zone, so every useFormatter().dateTime without its own timeZone
  * renders in workspace time, not the browser's. useWorkspaceTime() gives the zone and formatters
  * for code that formats dates itself. India time until loaded, outside the provider, or when the
  * read fails. Settings > Workspace calls setTimeZone after a save so the app follows at once.
@@ -27,11 +27,12 @@ interface WorkspaceTimeZoneValue {
 const WorkspaceTimeZoneContext = createContext<WorkspaceTimeZoneValue | null>(null);
 
 export function WorkspaceTimeZoneProvider({ children }: { children: ReactNode }) {
-  const { accountId } = useAuth();
+  const { accountId, loading: signingIn, access } = useAuth();
+  const accessZone = access?.timeZone;
   const locale = useLocale();
   const messages = useMessages();
-  const [state, setState] = useState<{ accountId: string | null; zone: string; loaded: boolean }>(
-    { accountId: null, zone: DEFAULT_TIME_ZONE, loaded: false },
+  const [state, setState] = useState<{ accountId: string | null; zone: string | null; loaded: boolean }>(
+    { accountId: null, zone: null, loaded: false },
   );
 
   // The chosen region format applies inside the dashboard only. The shell shows its loading state first, so every
@@ -39,22 +40,24 @@ export function WorkspaceTimeZoneProvider({ children }: { children: ReactNode })
   useEffect(() => enableRegionFormats(), []);
 
   useEffect(() => {
-    if (!accountId) return;
+    // A custom role's levels are here once signing in ends; before that nobody knows who has to ask.
+    if (!accountId || signingIn || accessZone) return;
     let live = true;
     authFetch('/api/inbox/settings', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((body: { settings?: { timezone?: unknown } } | null) => {
-        if (live) setState({ accountId, zone: resolveTimeZone(body?.settings?.timezone), loaded: true });
+        if (live) setState({ accountId, zone: body && resolveTimeZone(body.settings?.timezone), loaded: true });
       })
-      .catch(() => { if (live) setState({ accountId, zone: DEFAULT_TIME_ZONE, loaded: true }); });
+      .catch(() => { if (live) setState({ accountId, zone: null, loaded: true }); });
     return () => { live = false; };
-  }, [accountId]);
+  }, [accountId, signingIn, accessZone]);
 
   // A switched workspace never shows the previous one's zone while its own loads.
   const current = state.accountId === accountId;
-  const timeZone = current ? state.zone : DEFAULT_TIME_ZONE;
+  const timeZone = (current && state.zone) || (accessZone ? resolveTimeZone(accessZone) : DEFAULT_TIME_ZONE);
+  const loaded = (current && state.loaded) || !!accessZone;
   const setTimeZone = useCallback((zone: string) => setState({ accountId, zone: resolveTimeZone(zone), loaded: true }), [accountId]);
-  const value = useMemo(() => ({ timeZone, locale, loaded: current && state.loaded, setTimeZone }), [timeZone, locale, current, state.loaded, setTimeZone]);
+  const value = useMemo(() => ({ timeZone, locale, loaded, setTimeZone }), [timeZone, locale, loaded, setTimeZone]);
 
   return (
     <WorkspaceTimeZoneContext.Provider value={value}>

@@ -290,6 +290,18 @@ export async function handleReviewRating(input: ReviewReplyInput & { replyId: st
   return { handled: true, outcome: 'rated' };
 }
 
+/** Whether handleReviewText could take this text: a rating typed after a template request, or the words after a rating. Reads only. */
+export async function awaitsReviewText(tx: TenantTransaction, input: { accountId: string; contactId: string; text: string }, now = new Date()): Promise<boolean> {
+  if (isShopCommand(input.text)) return false;
+  const asked = new Date(now.getTime() - REVIEW_TEXT_REPLY_DAYS * 86_400_000), rated = new Date(now.getTime() - REVIEW_BODY_WINDOW_MS);
+  const [row] = await tx.$queryRaw<{ waits: boolean }[]>`SELECT EXISTS(SELECT 1 FROM shop_reviews WHERE account_id=${input.accountId}::uuid
+      AND contact_id=${input.contactId}::uuid AND status='pending' AND body IS NULL AND body_closed_at IS NULL AND rated_at > ${rated})
+    OR (${parseRatingText(input.text) !== null}::boolean AND EXISTS(SELECT 1 FROM order_messages m JOIN orders o ON o.account_id=m.account_id AND o.id=m.order_id
+      WHERE m.account_id=${input.accountId}::uuid AND m.kind='review_request' AND m.status='sent' AND m.reason='template' AND m.updated_at > ${asked}
+        AND o.contact_id=${input.contactId}::uuid)) AS waits`;
+  return row?.waits === true;
+}
+
 /**
  * A plain text message from a buyer, called from processInboundActions after the shop
  * commands had their turn. Two jobs, in this order:

@@ -23,6 +23,7 @@ import { SettingsBlock, SettingsGroup, SettingsRow } from "./settings-row";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { authFetch } from "@/lib/auth/client";
 
 interface ShiprocketStatus {
@@ -54,7 +55,8 @@ async function errorText(res: Response, fallback: string): Promise<string> {
 export function ShiprocketCard() {
   const t = useTranslations("Settings.shiprocket");
   const confirm = useConfirm();
-  const canEdit = useCan("edit-settings");
+  const isAdmin = useCan("edit-settings");
+  const canEdit = useFeature("commerce.shipments") && isAdmin;
   const [status, setStatus] = useState<ShiprocketStatus | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [email, setEmail] = useState("");

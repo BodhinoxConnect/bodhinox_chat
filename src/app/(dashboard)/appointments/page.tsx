@@ -33,10 +33,9 @@ import { DealStageCard, SettingsPanel } from '@/components/appointments/settings
 import { StaffPanel } from '@/components/appointments/staff-panel';
 import { TasksPanel } from '@/components/appointments/tasks-panel';
 import {
-  abilitiesFor, parseView, resolveTab, useAppointmentConfig,
+  useAbilities, parseView, resolveTab, useAppointmentConfig,
   type AppointmentScreenTab, type ScheduleViewName,
 } from '@/components/appointments/shared';
-import { useAuth } from '@/hooks/use-auth';
 import { planAllows, usePlan } from '@/lib/billing/client';
 
 /** The heading over each panel that opens from the "..." menu. */
@@ -67,11 +66,10 @@ function AppointmentsContent() {
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const { accountRole } = useAuth();
   // On a plan without appointments (the shell shows the notice above): existing bookings stay
   // viewable, cancellable and closable; new bookings, reschedules and configuration are hidden.
   const locked = !planAllows(usePlan(), 'appointments');
-  const roleAbilities = abilitiesFor(accountRole);
+  const roleAbilities = useAbilities();
   const abilities = locked ? { ...roleAbilities, settings: false, book: false } : roleAbilities;
   const { config, reload } = useAppointmentConfig();
   const [refreshKey, setRefreshKey] = useState(0);

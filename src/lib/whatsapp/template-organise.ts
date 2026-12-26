@@ -115,7 +115,7 @@ async function templatePlaces(tx: TenantTransaction, accountId: string, rows: re
   const ids = rows.map((row) => row.id);
   const named = await tx.$queryRaw<{ place: TemplatePlace; template: string; language: string | null }[]>(Prisma.sql`
     SELECT DISTINCT place, template, language FROM (
-      SELECT 'store' AS place, template_name AS template, template_language AS language FROM commerce_event_rules WHERE account_id=${accountId}::uuid
+      SELECT 'store' AS place, template_name AS template, template_language AS language FROM commerce_event_rules WHERE account_id=${accountId}::uuid AND sms_template_id IS NULL
       UNION ALL
       SELECT 'store', step->>'template_name', step->>'template_language' FROM commerce_event_rules r,
         jsonb_array_elements(CASE WHEN jsonb_typeof(r.followups)='array' THEN r.followups ELSE '[]'::jsonb END) AS s(step) WHERE r.account_id=${accountId}::uuid

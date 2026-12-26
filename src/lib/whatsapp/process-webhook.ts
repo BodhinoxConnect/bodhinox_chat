@@ -35,6 +35,8 @@ import { createServerStorageFacade } from '@/lib/storage/server';
 import { applyProviderStatus, ingestInboundMessage, type ProviderStatus } from '@/lib/whatsapp/ingest';
 import { statusPricing } from '@/lib/whatsapp/status-pricing';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
+import { contactCardsText, isContactCards, receivedContactCards } from '@/lib/whatsapp/contact-cards';
 import { inboundAddress, inboundLocation, type InboundStructuredPayload } from '@/lib/whatsapp/inbound-structured';
 import { parseFormReply, type FormAnswers } from '@/lib/whatsapp/forms/responses';
 import { parseInboundOrder, type InboundOrder } from '@/lib/commerce/order-format';
@@ -67,6 +69,8 @@ interface WhatsAppMessage {
   audio?: { id: string; mime_type: string }
   sticker?: { id: string; mime_type: string }
   location?: { latitude: number; longitude: number; name?: string; address?: string }
+  /** Contact cards the customer shared (type 'contacts'). Untrusted; read by contact-cards.ts. */
+  contacts?: unknown
   reaction?: { message_id: string; emoji: string }
   /** v1.1-r: the customer deleted a message they had sent (type 'revoke'). */
   revoke?: { original_message_id?: string }
@@ -577,8 +581,8 @@ async function processMessage(
     ? message.type
     : message.type === 'sticker'
       ? 'image'         // stickers are images
-      : message.type === 'button' || (message.type === 'order' && order)
-        ? 'interactive' // template quick-reply tap (issue #478); a cart (its items in interactive_payload.order)
+      : message.type === 'button' || (message.type === 'order' && order) || isContactCards(interactivePayload)
+        ? 'interactive' // template quick-reply tap (issue #478); a cart (its items in interactive_payload.order); contact cards (A02)
         : 'text'        // reaction, unknown → text fallback
 
   await ingestInboundMessage({
@@ -814,6 +818,13 @@ async function parseMessageContent(
       return order ? { ...empty, contentText: '[Order]', order } : { ...empty, contentText: '[Order]' }
     }
 
+    case 'contacts':
+      if (whatsappExtrasEnabled()) {
+        const contacts = receivedContactCards(message.contacts)
+        return { ...empty, contentText: contactCardsText(contacts), interactivePayload: { contacts } }
+      }
+    // Off: as any type we do not know.
+    // falls through
     default:
       return {
         ...empty,

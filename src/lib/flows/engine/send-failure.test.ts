@@ -292,10 +292,11 @@ describe('the advance loop', () => {
     ['collect_input', 'whatsapp', 'collect_input_prompt_failed'], ['ask_media', 'whatsapp', 'ask_media_prompt_failed'],
     ['ask_location', 'whatsapp', 'ask_location_prompt_failed'], ['ask_address', 'whatsapp', 'ask_address_prompt_failed'],
     ['send_form', 'whatsapp', 'send_form_failed'], ['send_card', 'instagram', 'send_card_failed'], ['send_gallery', 'instagram', 'send_gallery_failed'],
+    ['send_location', 'whatsapp', 'send_location_failed'],
   ];
   const card = { title: 'Card', buttons: [] };
   const walk = (type: string, config: Record<string, unknown> = {}) => advanceFromNodeKey(db, run(), 'first', new Map([
-    ['first', step(type, { text: 'Hi', body_text: 'Hi', prompt_text: 'Hi', media_type: 'image', next_node_key: 'done', card, cards: [card], ...config })],
+    ['first', step(type, { text: 'Hi', body_text: 'Hi', prompt_text: 'Hi', media_type: 'image', latitude: 1, longitude: 2, next_node_key: 'done', card, cards: [card], ...config })],
     ['done', step('end', {}, 'done')],
     ['backup', step('send_message', { text: 'Backup', next_node_key: 'done' }, 'backup')],
   ]));

@@ -6,26 +6,39 @@ import {
 } from '@/lib/auth/account';
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive';
 import { assertInteractiveTargets } from '@/lib/whatsapp/interactive-actions';
+import { tenantOf } from '@/lib/audience/http';
+import { validateWrite } from '@/lib/data/contracts';
+import { withTenant } from '@/lib/db/tenant';
+import {
+  markMissingFiles,
+  parseQuickReplyExtras,
+  quickReplyData,
+  quickReplyErrorResponse,
+  resolveQuickReplyFiles,
+} from '@/lib/inbox/quick-reply-files';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
 
 // Quick replies — reusable snippets (plain text or a saved interactive
-// message) shared across the account. GET lists; POST creates. Mirrors
-// the automations route: RLS-scoped read via the user client, service-
-// role write after an explicit role check.
+// message) shared across the account, or private to one member (A02).
+// GET lists; POST creates. Both run as the live member under RLS, which
+// also hides every other member's private reply, admins included.
+// POST takes two optional fields while INBOX_COMPOSER_TOOLS_ENABLED is on
+// (404 when it is off): file_ids, up to 5 library file ids for a text
+// reply, and private (boolean).
 
 export async function GET() {
   try {
-    const { db } = await getCurrentAccount();
-    // RLS (quick_replies_select) scopes to the caller's account.
-    const { data, error } = await db
+    const ctx = await getCurrentAccount();
+    // RLS scopes to the caller's account and hides others' private replies.
+    const { data, error } = await ctx.db
       .from('quick_replies')
       .select('*')
       .order('created_at', { ascending: false });
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ quick_replies: data ?? [] });
+    return NextResponse.json({ quick_replies: await markMissingFiles(tenantOf(ctx), data ?? []) });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -46,6 +59,13 @@ export async function POST(request: Request) {
       { status: 400 }
     );
 
+  let extras;
+  try {
+    extras = parseQuickReplyExtras(body);
+  } catch (err) {
+    return quickReplyErrorResponse(err);
+  }
+
   const title = typeof body.title === 'string' ? body.title.trim() : '';
   const kind = body.kind === 'interactive' ? 'interactive' : 'text';
   if (!title) {
@@ -59,6 +79,12 @@ export async function POST(request: Request) {
   let interactive_payload: unknown = null;
 
   if (kind === 'interactive') {
+    if (extras.fileIds?.length) {
+      return NextResponse.json(
+        { error: 'Only a text reply can hold files.', code: 'files_text_only' },
+        { status: 400 }
+      );
+    }
     const result = validateInteractivePayload(body.interactive_payload);
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: 400 });
@@ -68,30 +94,32 @@ export async function POST(request: Request) {
     interactive_payload = body.interactive_payload;
   } else {
     const text = typeof body.content_text === 'string' ? body.content_text : '';
-    if (!text.trim()) {
+    if (!text.trim() && !extras.fileIds?.length) {
       return NextResponse.json(
         { error: t('quickReplies.contentTextRequired') },
         { status: 400 }
       );
     }
-    content_text = text;
+    content_text = text.trim() ? text : null;
   }
 
-  const { data, error } = await ctx.db
-    .from('quick_replies')
-    .insert({
-      account_id: ctx.accountId,
-      user_id: ctx.userId,
-      title,
-      kind,
-      content_text,
-      interactive_payload,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  try {
+    const row = { title, kind, content_text, interactive_payload };
+    validateWrite('quick_replies', row, ctx);
+    const data = await withTenant(tenantOf(ctx), async (tx) =>
+      tx.quick_replies.create({
+        data: {
+          ...quickReplyData(row),
+          title,
+          account_id: ctx.accountId,
+          user_id: ctx.userId,
+          owner_user_id: extras.private ? ctx.userId : null,
+          files: await resolveQuickReplyFiles(tx, ctx, extras.fileIds ?? []),
+        },
+      })
+    );
+    return NextResponse.json({ quick_reply: data }, { status: 201 });
+  } catch (err) {
+    return quickReplyErrorResponse(err);
   }
-  return NextResponse.json({ quick_reply: data }, { status: 201 });
 }

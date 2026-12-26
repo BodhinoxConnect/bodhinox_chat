@@ -136,7 +136,7 @@ export function parseSchedule(value:string|undefined,now=new Date()):Date|null{
 function invalid(message:string):never{throw new AuthError(message,400,'campaign_input');}
 const jsonIds=(ids:string[])=>Prisma.sql`SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)`;
 
-async function assertOwnedIds(tx:TenantTransaction,accountId:string,kind:'tags'|'custom_fields',ids:string[]){
+export async function assertOwnedIds(tx:TenantTransaction,accountId:string,kind:'tags'|'custom_fields',ids:string[]){
   const unique=[...new Set(ids)];if(!unique.length)return;
   // Identifiers are fixed enum values; only values become SQL parameters.
   const table=kind==='tags'?Prisma.sql`tags`:Prisma.sql`custom_fields`;
@@ -162,7 +162,7 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
  */
-export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp',
+export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp',
   /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
   {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
   const {audience}=input;const accountId=scope.accountId;
@@ -220,15 +220,18 @@ export function recentlyMessagedSql(accountId:string,days:number):Prisma.Sql{
       AND sm.status='sent' AND sm.updated_at>=${since}))`;
 }
 
-/** The rules every audience shares over `contacts c`: consent, a channel address, excluded tags and the frequency cap. */
-export function sendableConditions(accountId:string,audience:Pick<CampaignInput['audience'],'excludeTagIds'|'skipRecentDays'>,channel:'whatsapp'|'instagram'='whatsapp'):Prisma.Sql[]{
+/**
+ * The rules every audience shares over `contacts c`: consent, a channel address, excluded tags and the frequency cap.
+ * For 'sms' without consent and address: lib/broadcasts/sms adds its own (smsRefusalSql), which depend on the template's category.
+ */
+export function sendableConditions(accountId:string,audience:Pick<CampaignInput['audience'],'excludeTagIds'|'skipRecentDays'>,channel:'whatsapp'|'instagram'|'sms'='whatsapp'):Prisma.Sql[]{
   // Opted-out and blocked contacts never receive campaigns (lib/contacts/consent).
-  const conditions=[Prisma.sql`c.opted_out_at IS NULL AND c.blocked_at IS NULL`];
+  const conditions=channel==='sms'?[]:[Prisma.sql`c.opted_out_at IS NULL AND c.blocked_at IS NULL`];
   if(channel==='instagram'){
     // An Instagram campaign needs an Instagram conversation and the Instagram subscription (lib/broadcasts/instagram).
     conditions.push(Prisma.sql`c.instagram_opted_out_at IS NULL`);
     conditions.push(Prisma.sql`EXISTS(SELECT 1 FROM conversations cv WHERE cv.account_id=${accountId}::uuid AND cv.contact_id=c.id AND cv.channel='instagram' AND cv.instagram_account_id IS NOT NULL)`);
-  }else{
+  }else if(channel==='whatsapp'){
     // A campaign needs a WhatsApp address; phone-less Instagram-only contacts are never recipients.
     conditions.push(Prisma.sql`(c.phone_normalized<>'' OR c.wa_user_id IS NOT NULL)`);
   }
@@ -323,7 +326,7 @@ function personValueSql(accountId:string,v:PersonMapping):Prisma.Sql{
 const isMissingSql=(value:Prisma.Sql)=>Prisma.sql`COALESCE(${value},'') ~ '^\\s*$'`;
 
 /** People with a missing value that has no fallback text; null when no variable can be missing. */
-function missingSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[]):Prisma.Sql|null{
+export function missingSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[]):Prisma.Sql|null{
   const parts=keys.flatMap(key=>{
     const v=input.variables[key];
     return v.type==='static'||v.fallback?[]:[isMissingSql(personValueSql(accountId,v))];
@@ -332,7 +335,7 @@ function missingSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:
 }
 
 /** Each recipient's frozen template parameters as a SQL jsonb array, resolved per contact row. */
-function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[],fallbackOn:boolean):Prisma.Sql{
+export function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:string[],fallbackOn:boolean):Prisma.Sql{
   if(!keys.length)return Prisma.sql`'[]'::jsonb`;
   // left(…,1025) bounds each stored value; anything over 1,024 characters is rejected after the insert.
   return Prisma.sql`jsonb_build_array(${Prisma.join(keys.map(key=>{
@@ -345,7 +348,7 @@ function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:s
 }
 
 /** The campaign this workspace already created for a client request id, if any. */
-async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequestId:string|undefined):Promise<{id:string;duplicate:true}|null>{
+export async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequestId:string|undefined):Promise<{id:string;duplicate:true}|null>{
   if(!clientRequestId)return null;
   const [row]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM broadcasts WHERE account_id=${accountId}::uuid AND client_request_id=${clientRequestId}::uuid`;
   return row?{id:row.id,duplicate:true}:null;

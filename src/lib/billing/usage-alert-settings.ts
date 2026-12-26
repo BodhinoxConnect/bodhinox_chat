@@ -5,7 +5,8 @@
  * Behind USAGE_ALERT_SETTINGS_ENABLED, exactly 'true' on web and worker. Off: the settings are never read, the
  * sweep and the write-path notices use 80 and 100 and tell every owner and admin, and no spend alert is sent.
  *
- * Only owners and admins can be chosen: the spend alert carries WhatsApp costs, which RLS shows to admins only.
+ * Only owners, admins and billing admins (v3.2-b, billingManager: "admin" below) can be chosen: the spend alert carries
+ * WhatsApp costs, which RLS shows to admins only, and a billing admin is one in the billing area.
  * The list is checked when saved and again when an alert goes out; when nobody on it is left, every owner and
  * admin is told. Meta gives no balance, so the spend figure is the sum of Meta's own daily figures
  * (whatsapp_message_costs), an estimate that can be a day late.
@@ -17,7 +18,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { formatMajor } from '@/lib/format/money';
 import { getT } from '@/lib/i18n/translate';
 import { createNotification } from '@/lib/inbox/notify';
-import { BILLING_LINK } from './billing-notify';
+import { BILLING_LINK, billingManager } from './billing-notify';
 import {
   DEFAULT_USAGE_ALERT_THRESHOLDS,
   MAX_USAGE_ALERT_THRESHOLDS,
@@ -69,8 +70,8 @@ export async function readUsageAlertConfig(tx: TenantTransaction, accountId: str
 /** The current owners and admins among `chosen`; every owner and admin when nothing is chosen or nobody chosen is left. */
 export async function usageAlertRecipients(tx: TenantTransaction, accountId: string, chosen: string[] | null): Promise<string[]> {
   const rows = await tx.$queryRaw<{ user_id: string }[]>`
-    SELECT user_id::text AS user_id FROM account_memberships
-    WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id LIMIT 200`;
+    SELECT m.user_id::text AS user_id FROM account_memberships m
+    WHERE m.account_id=${accountId}::uuid AND ${billingManager} ORDER BY m.user_id LIMIT 200`;
   const admins = rows.map((row) => row.user_id);
   const kept = chosen ? admins.filter((id) => chosen.includes(id)) : [];
   return kept.length ? kept : admins;
@@ -134,9 +135,9 @@ async function readSettings(tx: TenantTransaction, accountId: string): Promise<U
     SELECT usage_thresholds, usage_recipients::text[] AS usage_recipients, spend_alert_amount::float8 AS amount, spend_alert_currency AS currency
     FROM workspace_alert_settings WHERE account_id=${accountId}::uuid`;
   const admins = await tx.$queryRaw<{ user_id: string; name: string; role: string }[]>`
-    SELECT m.user_id::text AS user_id, COALESCE(p.full_name, '') AS name, m.role::text AS role
+    SELECT m.user_id::text AS user_id, COALESCE(p.full_name, '') AS name, CASE WHEN m.custom_role_id IS NULL THEN m.role ELSE 'admin' END AS role
     FROM account_memberships m LEFT JOIN profiles p ON p.user_id=m.user_id
-    WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin') ORDER BY m.created_at, m.user_id LIMIT 200`;
+    WHERE m.account_id=${accountId}::uuid AND ${billingManager} ORDER BY m.created_at, m.user_id LIMIT 200`;
   const [synced] = await tx.$queryRaw<{ at: Date | null }[]>`
     SELECT max(synced_at) AS at FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid`;
   // A saved amount is compared in its own currency, so that is the one shown.
@@ -173,8 +174,8 @@ export function saveUsageAlertSettings(tenant: TenantContext, input: UsageAlertS
   return withTenant(tenant, async (tx) => {
     if (input.recipients) {
       const [{ n }] = await tx.$queryRaw<{ n: number }[]>`
-        SELECT count(*)::int AS n FROM account_memberships
-        WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') AND user_id = ANY(${input.recipients}::uuid[])`;
+        SELECT count(*)::int AS n FROM account_memberships m
+        WHERE m.account_id=${accountId}::uuid AND ${billingManager} AND m.user_id = ANY(${input.recipients}::uuid[])`;
       if (n !== input.recipients.length) throw new UsageAlertSettingsError('invalid_recipients');
     }
     let currency: string | null = null;

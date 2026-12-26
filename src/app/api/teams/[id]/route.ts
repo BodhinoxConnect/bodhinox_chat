@@ -1,5 +1,5 @@
-// PUT /api/teams/[id] (admins and owners) — { name?, member_ids? }; member_ids replaces
-//   the whole list. 200 { team }; 400/404/409 { error, code }.
+// PUT /api/teams/[id] (admins and owners) — { name?, member_ids?, lead_ids? }; member_ids and lead_ids each replace
+//   the whole list; without lead_ids the leads who stay members stay leads. 200 { team }; 400/404/409 { error, code }.
 // DELETE /api/teams/[id] (admins and owners) — 200 { success: true }; 404.
 
 import { NextResponse } from 'next/server';

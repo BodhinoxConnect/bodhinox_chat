@@ -46,7 +46,7 @@ describe('campaigns source', () => {
     await campaignFunnel(tx, ACCOUNT, { range: week });
     const theirs = last().text;
     const plain = (s: string) => s.replace(/\$\d+/g, '?');
-    const reply = (s: string) => plain(/r\.contact_id IS NOT NULL AND COALESCE.*? AS replied/.exec(s)![0]);
+    const reply = (s: string) => plain(/b\.channel='whatsapp' AND r\.contact_id IS NOT NULL AND COALESCE.*? AS replied/.exec(s)![0]);
     const number = (s: string) => plain(/dn AS \(.*?::uuid\)/.exec(s)![0]);
     expect(reply(ours)).toBe(reply(theirs));
     expect(number(ours)).toBe(number(theirs));

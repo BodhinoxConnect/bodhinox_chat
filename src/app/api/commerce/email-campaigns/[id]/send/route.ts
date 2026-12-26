@@ -9,7 +9,7 @@ import { storeErrorResponse } from '@/lib/commerce/store-settings';
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const caller = await writerOf('email-send');
+    const caller = await writerOf('email-send', 'campaigns.send');
     if ('response' in caller) return caller.response;
     return NextResponse.json({ campaign: await sendCampaign(caller.staff, (await params).id) });
   } catch (error) {

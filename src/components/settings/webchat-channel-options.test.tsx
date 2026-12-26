@@ -10,7 +10,7 @@ import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
-import { showWebchatChannel } from './inbox/routing-rules-card';
+import { showWebchatChannel } from './inbox/rule-conditions';
 import { webhookChannelOptions } from './webhooks-settings';
 
 const on = { webchat: { available: true, unavailableReason: null } };

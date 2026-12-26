@@ -32,7 +32,7 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
   'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
-  'api.start_flow', 'sequences.due',
+  'api.start_flow', 'api.contacts_bulk', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
@@ -92,6 +92,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
+  // v2.3-a: one SMS, and one delivery report about one (both inserted directly by lib/sms).
+  'sms.send', 'sms.report',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
   'tickets.event', 'tickets.solved_message',
   // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
@@ -201,6 +203,10 @@ export async function heartbeat(job: Job) {
 export class LaneBusyError extends Error {
   constructor() { super('Lane key busy'); this.name = 'LaneBusyError'; }
 }
+/** The work may not happen before `until` and nothing of it ran (v2.3-b: a promotional SMS outside its hours). */
+export class JobHeldError extends Error {
+  constructor(readonly until: Date) { super('Held until a later time'); this.name = 'JobHeldError'; }
+}
 /** Longer than any handler; a run past it loses the lock, never its job (the lease still fences it). */
 const LANE_LOCK_TIMEOUT_MS = 15 * 60_000;
 
@@ -229,6 +235,12 @@ export async function finishJob(job: Job, error?: unknown) {
   if (error instanceof LaneBusyError) {
     // Nothing ran: back in the queue shortly, without spending an attempt.
     await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending',attempts=GREATEST(attempts-1,0),run_at=NOW()+INTERVAL '2 seconds',lease_until=NULL,updated_at=NOW()
+      WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
+    return;
+  }
+  if (error instanceof JobHeldError) {
+    // Back in the queue for that time, without spending an attempt; never in the past, so it cannot spin.
+    await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending',attempts=GREATEST(attempts-1,0),run_at=GREATEST(${error.until},NOW()+INTERVAL '5 seconds'),lease_until=NULL,updated_at=NOW()
       WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
     return;
   }

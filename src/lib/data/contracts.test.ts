@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
 import type { Filter } from './types';
@@ -334,6 +334,12 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);
     expect(getResource('conversations', true).read).toContain('resolved_by');
   });
+  it('A04: no browser reads, filters by or sets the closing reason of a chat', () => {
+    expect(getResource('conversations', true).read).not.toContain('close_reason_id');
+    for (const operation of ['insert', 'update', 'upsert'] as const)
+      for (const value of [null, tenant.userId]) expect(() => validateWrite('conversations', { close_reason_id: value }, tenant, true, operation)).toThrow(/server-managed/);
+    expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'close_reason_id', op: 'is', value: null }] }, tenant, true)).toThrow();
+  });
   it('keeps conversation lifecycle and SLA stamps out of browser writes while status stays writable', () => {
     for (const [field, value] of [
       ['lifecycle_state', 'resolved'],
@@ -371,6 +377,18 @@ describe('fixed CRM resource authorization', () => {
     for (const [field, value] of [['link', 'https://evil.example/'], ['link', '/inbox'], ['dedupe_key', 'sla_breach:x:0']] as const) {
       expect(() => validateWrite('notifications', { [field]: value }, tenant, true, 'update')).toThrow(/server-managed/);
       expect(() => validateWrite('notifications', { user_id: tenant.userId, type: 'mention', title: 'x', [field]: value }, tenant, true)).toThrow(/server-managed/);
+    }
+  });
+  it('lets a browser archive its notifications only while INBOX_FIND_TOOLS_ENABLED is on, and change nothing else (A03)', () => {
+    const archive = () => validateWrite('notifications', { archived_at: '2026-12-26T10:00:00.000Z', read_at: '2026-12-26T10:00:00.000Z' }, tenant, true, 'update');
+    expect(archive).toThrow(/server-managed/);
+    vi.stubEnv('INBOX_FIND_TOOLS_ENABLED', 'true');
+    try {
+      expect(archive).not.toThrow();
+      expect(() => validateWrite('notifications', { title: 'x' }, tenant, true, 'update')).toThrow(/server-managed/);
+      expect(() => validateWrite('notifications', { user_id: tenant.userId, title: 'x', archived_at: null }, tenant, true)).toThrow(/server-managed/);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
   it('keeps knowledge documents read-only for browsers: writes go through the routes that gate the knowledge base size', () => {
@@ -502,6 +520,7 @@ describe('fixed CRM resource authorization', () => {
     for (const table of [
       'conversation_notes',
       'routing_rules',
+      'inbox_rules',
       'media_objects',
       'saved_filters',
       'notification_preferences',
