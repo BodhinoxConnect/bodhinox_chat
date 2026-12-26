@@ -443,7 +443,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
           return;
         }
-        if (result.marketingOff) return await pauseForMarketingOff(accountId, broadcastId);
+        if (result.marketingOff) {
+          if (await pauseForMarketingOff(accountId, broadcastId)) return;
+          // Switched on again in between: nothing was paused, so the rest goes on in a next pass (this request's retry is already applied).
+          const { retryId: _applied, ...rest } = job.payload;
+          void _applied;
+          await enqueueJob('broadcast.dispatch', { ...rest, scope }, {
+            tenantId: accountId, runAt: nextPassAt(), requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
+          });
+          return;
+        }
         // Paused by a member or a cost cap: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.

@@ -48,6 +48,7 @@ import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClos
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
+import { suppressedReason } from "@/lib/whatsapp/bot-pause-error";
 
 // ============================================================
 // Pure helpers — extracted so engine.test.ts can exercise them
@@ -536,30 +537,35 @@ export async function advanceFromNodeKey(
         const scheduled = await scheduleDelay(db, run, node, Math.max(1, Math.ceil((guard.until.getTime() - Date.now()) / 1000)), true);
         return { outcome: scheduled === "failed" ? "completed" : "advanced" };
       }
-      if (guard.kind === "skip") {
-        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: guard.reason });
+      let skipped = guard.kind === "skip" ? guard.reason : null;
+      if (guard.kind === "allow") try {
+        await sendTemplateNode(db, run, node);
+      } catch (err) {
+        if (guard.reserved) await releaseUntriedTemplate(run, node);
+        // Marketing was switched off between the check above and the send: skipped like there, nothing failed.
+        if (suppressedReason(err, "opted_out") === "marketing_off") skipped = "marketing_off";
+        else {
+          const failure = await divertSendFailure(db, run, node, err);
+          if (failure) {
+            currentKey = failure;
+            continue;
+          }
+          await logEvent(db, run.id, "error", node.node_key, {
+            reason: "send_template_failed",
+            detail: errorDetail(err),
+          });
+          await endRun(db, run.id, "failed", "send_template_failed");
+          return { outcome: "completed" };
+        }
+      }
+      if (skipped) {
+        await logEvent(db, run.id, "limit_reached", node.node_key, { reason: skipped });
         if (!cfg.next_node_key) {
-          await endRun(db, run.id, "completed", guard.reason);
+          await endRun(db, run.id, "completed", skipped);
           return { outcome: "completed" };
         }
         currentKey = cfg.next_node_key;
         continue;
-      }
-      try {
-        await sendTemplateNode(db, run, node);
-      } catch (err) {
-        if (guard.reserved) await releaseUntriedTemplate(run, node);
-        const failure = await divertSendFailure(db, run, node, err);
-        if (failure) {
-          currentKey = failure;
-          continue;
-        }
-        await logEvent(db, run.id, "error", node.node_key, {
-          reason: "send_template_failed",
-          detail: errorDetail(err),
-        });
-        await endRun(db, run.id, "failed", "send_template_failed");
-        return { outcome: "completed" };
       }
       if (!templateWaits(node.config)) {
         currentKey = cfg.next_node_key ?? null;

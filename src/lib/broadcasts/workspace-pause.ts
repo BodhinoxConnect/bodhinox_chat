@@ -20,6 +20,7 @@ import { readPauseOnCategoryChange } from './campaign-settings';
 
 export const CATEGORY_CHANGED_JOB = 'broadcast.category_changed';
 export type WorkspacePauseReason = typeof MARKETING_OFF | 'category_changed';
+export const isWorkspacePause = (reason: unknown): reason is WorkspacePauseReason => reason === MARKETING_OFF || reason === 'category_changed';
 
 type TemplateCopy = { id: string; name: string; language: string | null; category: string };
 /**
@@ -69,16 +70,22 @@ async function pauseCampaigns(tx: TenantTransaction, accountId: string, reason: 
   return paused.map((row) => row.id);
 }
 
+const marketingIsOff = async (tx: TenantTransaction, accountId: string): Promise<boolean> => whatsappConsentSettingsEnabled()
+  && (await tx.$queryRaw<unknown[]>`SELECT 1 FROM consent_settings WHERE account_id=${accountId}::uuid AND NOT marketing_enabled`).length > 0;
+
 /**
  * S10b: the dispatcher was about to send a marketing template while the workspace has them off. The other campaigns that are
  * sending one stop with it, so the workspace gets one alert. Another API campaign is left alone: its batches are refused anyway.
+ * False, with nothing paused, when marketing was switched on again since: the caller queues the rest.
  */
-export async function pauseForMarketingOff(accountId: string, broadcastId: string): Promise<void> {
+export async function pauseForMarketingOff(accountId: string, broadcastId: string): Promise<boolean> {
   const paused = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const others = (await campaignTemplates(tx, accountId, Prisma.sql`b.status='sending' AND b.kind<>'api'`)).filter(stoppedByMarketingOff);
+    if (!await marketingIsOff(tx, accountId)) return null;
     return pauseCampaigns(tx, accountId, MARKETING_OFF, Prisma.sql`b.status='sending' AND ${withIds([{ id: broadcastId }, ...others])}`);
   }, getWorkerPrisma());
-  if (paused.length) console.warn('[worker] broadcast paused: marketing messages are off', { broadcastId });
+  if (paused?.length) console.warn('[worker] broadcast paused: marketing messages are off', { broadcastId });
+  return paused !== null;
 }
 
 /**
@@ -97,9 +104,7 @@ export async function pauseForCategoryChange(accountId: string, templateId: stri
 
 /** S10b: why starting this campaign now would only pause it again (marketing messages are off), or null. */
 export async function campaignMarketingOff(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<MarketingRefusal | null> {
-  if (!whatsappConsentSettingsEnabled()) return null;
-  const [off] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM consent_settings WHERE account_id=${accountId}::uuid AND NOT marketing_enabled`;
-  if (!off) return null;
+  if (!await marketingIsOff(tx, accountId)) return null;
   const stopped = (await campaignTemplates(tx, accountId, Prisma.sql`b.id=${broadcastId}::uuid`)).filter(stoppedByMarketingOff);
   return stopped.length ? refusalFor(stopped.every(({ template }) => template) ? stopped[0].template : null) : null;
 }

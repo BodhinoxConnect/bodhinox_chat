@@ -1,11 +1,16 @@
 // S10b on PostgreSQL: with marketing switched off no marketing template reaches Meta by any path, a utility one always does,
 // a campaign that was already queued pauses with everyone pending and goes on after Resume, and a save that leaves the two
-// choices out keeps them. A template without a local row is refused too while marketing is off, a paused API campaign takes
+// choices out keeps them. A template without a local row is refused too while marketing is off, an API campaign paused by it takes
 // nobody, and the send guard holds and counts nothing for a message that marketing off stops. Meta is the only fake.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const meta = vi.hoisted(() => ({ send: vi.fn() }));
+/** Runs during the wait for the number's shared rate: after a sender's first checks, before its last one. */
+const pacing = vi.hoisted(() => ({ during: async () => {} }));
+vi.mock('@/lib/whatsapp/send-pacing', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/send-pacing')>()), paceBulkSend: () => pacing.during(),
+}));
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()), sendTemplateMessage: meta.send,
@@ -25,6 +30,7 @@ import { addMessage, createSequence } from '@/lib/sequences/store';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { runDueSequences } from '@/lib/sequences/worker';
 import { createBroadcast } from '@/lib/whatsapp/broadcast-core';
+import { pauseForMarketingOff } from '@/lib/broadcasts/workspace-pause';
 import { addApiCampaignRecipients, createApiCampaign } from '@/lib/broadcasts/api-campaign';
 import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantPair,
@@ -58,6 +64,21 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     const { POST } = await import('@/app/api/whatsapp/broadcast/[id]/resume/route');
     return callRoute(POST, await signedRequest(owner(), 'POST', `/api/whatsapp/broadcast/${id}/resume`, body), { id });
   };
+  /** A run of start > template step > end, taken up at the template step. */
+  const flowRun = async (p: { id: string; conversation: string }) => {
+    const flow = randomUUID(), run = randomUUID();
+    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,entry_node_id) VALUES($1,$2,$3,'Offer','active','manual','start')", [flow, A, owner().userId]);
+    for (const [key, type, cfg] of [['start', 'start', { next_node_key: 'offer' }], ['offer', 'send_template', { template_name: 'promo', language: 'en_US', next_node_key: 'done' }], ['done', 'end', {}]] as const)
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flow, key, type, JSON.stringify(cfg)]);
+    await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until,started_at,last_advanced_at)
+      VALUES($1,$2,$3,$4,$5,$6,'active','offer',1,now(),now(),now())`, [run, A, flow, owner().userId, p.id, p.conversation]);
+    await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, runId: run, nodeKey: 'offer', seq: 1, kind: 'delay' }));
+    return {
+      run: (await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run]))[0],
+      events: await q("SELECT event_type, payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type IN ('limit_reached','error')", [run]),
+    };
+  };
+  const SKIPPED_FLOW = { run: { status: 'completed', end_reason: 'end_node' }, events: [{ event_type: 'limit_reached', reason: 'marketing_off' }] };
   const wizard = async (path: 'create' | 'test', body: Record<string, unknown>) => {
     const { POST } = path === 'create' ? await import('@/app/api/broadcasts/create/route') : await import('@/app/api/broadcasts/test/route');
     return callRoute(POST, await signedRequest(owner(), 'POST', `/api/broadcasts/${path}`, body));
@@ -79,7 +100,7 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     meta.send.mockReset().mockImplementation(async () => ({ messageId: `wamid.${randomUUID()}` }));
     await choose(false);
   });
-  afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => { pacing.during = async () => {}; vi.unstubAllEnvs(); vi.restoreAllMocks(); });
   afterAll(async () => {
     if (pair) {
       const ids = [pair.a.accountId, pair.b.accountId];
@@ -220,15 +241,7 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     await runDueSequences(A, new Date(Date.now() + 60_000));
     expect(await q('SELECT status, reason FROM sequence_message_sends WHERE contact_id=$1', [p.id])).toEqual([{ status: 'skipped', reason: 'marketing_off' }]);
 
-    const flow = randomUUID(), run = randomUUID();
-    await q("INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,entry_node_id) VALUES($1,$2,$3,'Offer','active','manual','start')", [flow, A, owner().userId]);
-    for (const [key, type, cfg] of [['start', 'start', { next_node_key: 'offer' }], ['offer', 'send_template', { template_name: 'promo', language: 'en_US', next_node_key: 'done' }], ['done', 'end', {}]] as const)
-      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flow, key, type, JSON.stringify(cfg)]);
-    await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until,started_at,last_advanced_at)
-      VALUES($1,$2,$3,$4,$5,$6,'active','offer',1,now(),now(),now())`, [run, A, flow, owner().userId, p.id, p.conversation]);
-    await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, runId: run, nodeKey: 'offer', seq: 1, kind: 'delay' }));
-    expect((await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run]))[0]).toEqual({ status: 'completed', end_reason: 'end_node' });
-    expect((await q("SELECT payload->>'reason' AS reason FROM flow_run_events WHERE flow_run_id=$1 AND event_type='limit_reached'", [run]))).toEqual([{ reason: 'marketing_off' }]);
+    expect(await flowRun(p)).toEqual(SKIPPED_FLOW);
 
     await q(`INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,delay_minutes,variable_map)
       VALUES($1,'woocommerce','order_paid',true,'promo','en_US',0,'{}')`, [A]);
@@ -302,6 +315,28 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     expect(meta.send).toHaveBeenCalledTimes(6);
   });
 
+  it('skips a flow step when marketing goes off between its check and its send: the flow goes on and nobody is alerted', async () => {
+    await choose(true);
+    const p = await person();
+    const alerts = async () => (await q('SELECT count(*)::int AS n FROM notifications WHERE account_id=$1', [A]))[0].n;
+    const before = await alerts();
+    pacing.during = async () => { await choose(false); };
+    expect(await flowRun(p)).toEqual(SKIPPED_FLOW);
+    expect(meta.send).not.toHaveBeenCalled();
+    expect(await q('SELECT 1 FROM messages WHERE conversation_id=$1', [p.conversation])).toEqual([]);
+    expect(await alerts()).toBe(before);
+  });
+
+  it('pauses nothing when marketing is on again by the time the pause runs', async () => {
+    await choose(true);
+    const id = await campaign('promo'), other = await campaign('promo');
+    expect(await pauseForMarketingOff(A, id)).toBe(false);
+    for (const c of [id, other]) expect(await state(c)).toEqual({ status: 'sending', pause_reason: null });
+    await choose(false);
+    expect(await pauseForMarketingOff(A, id)).toBe(true);
+    for (const c of [id, other]) expect(await state(c)).toEqual({ status: 'paused', pause_reason: 'marketing_off' });
+  });
+
   it('skips a rule step whose template is not synced and carries on', async () => {
     const p = await person();
     await q('DELETE FROM automations WHERE account_id=$1', [A]);
@@ -354,20 +389,25 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     await q("UPDATE broadcasts SET status='cancelled' WHERE id=ANY($1::uuid[])", [[first, second, utility, api]]);
   });
 
-  it('refuses people for a paused API campaign whatever paused it, and stores nothing', async () => {
-    await choose(true);
+  const apiCampaign = async () => {
     const { POST } = await import('@/app/api/v1/broadcasts/[id]/recipients/route');
     const { id } = await createApiCampaign(owner().context, { name: 'API', templateId: promo });
-    const to = `+${phone()}`;
-    const add = () => callRoute(POST, apiKeyRequest(pair.a.apiKey, 'POST', `/api/v1/broadcasts/${id}/recipients`, { recipients: [{ to }] }), { id });
+    const add = async (to = `+${phone()}`) => callRoute(POST, apiKeyRequest(pair.a.apiKey, 'POST', `/api/v1/broadcasts/${id}/recipients`, { recipients: [{ to }] }), { id });
     const stored = async () => (await q(`SELECT (SELECT count(*)::int FROM contacts WHERE account_id=$1) AS contacts,
       (SELECT count(*)::int FROM broadcast_recipients WHERE broadcast_id=$2) AS recipients,
       (SELECT count(*)::int FROM jobs WHERE tenant_id=$1 AND payload->>'broadcastId'=$2::text) AS jobs`, [A, id]))[0];
+    const pauseFor = (reason: string | null) => q("UPDATE broadcasts SET status='paused', pause_reason=$2, paused_at=now() WHERE id=$1", [id, reason]);
+    return { id, add, stored, pauseFor };
+  };
+
+  it('refuses people for an API campaign paused by the workspace\'s own setting, and stores nothing', async () => {
+    await choose(true);
+    const { id, add, stored, pauseFor } = await apiCampaign();
     const before = await stored();
-    for (const reason of ['marketing_off', 'spam_limit', 'cost_cap', null]) {
-      await q("UPDATE broadcasts SET status='paused', pause_reason=$2, paused_at=now() WHERE id=$1", [id, reason]);
+    for (const reason of ['marketing_off', 'category_changed']) {
+      await pauseFor(reason);
       const refused = await add();
-      expect(refused.status, String(reason)).toBe(409);
+      expect(refused.status, reason).toBe(409);
       expect(await refused.json()).toMatchObject({ error: { code: 'campaign_paused', message: expect.stringContaining('Resume it') } });
     }
     expect(await stored()).toEqual(before);
@@ -375,6 +415,52 @@ describe.skipIf(!fixtureDatabaseUrls())('marketing off and API opt-outs (S10b)',
     expect((await add()).status).toBe(202);
     await pass(id);
     expect(meta.send).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a batch when the setting pauses the API campaign while the batch is being added', async () => {
+    await choose(true);
+    const { id, add } = await apiCampaign();
+    const client = await fixtureOwnerPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query("UPDATE broadcasts SET status='paused', pause_reason='marketing_off', paused_at=now() WHERE id=$1", [id]);
+      // The batch still reads the campaign as open, and then waits for its row.
+      const adding = add();
+      await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%total_recipients AS total%'")).toHaveLength(1), { timeout: 20_000, interval: 50 });
+      await client.query('COMMIT');
+      const refused = await adding;
+      expect(refused.status).toBe(409);
+      expect(await refused.json()).toMatchObject({ error: { code: 'campaign_paused' } });
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    expect(await people(id)).toEqual([]);
+  });
+
+  it('keeps taking people for an API campaign paused for any other reason, and sends to them after Resume', async () => {
+    // The same with the switch on or off.
+    for (const flag of ['true', '']) {
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', flag);
+      await choose(true);
+      const { id, add, pauseFor } = await apiCampaign();
+      const reasons = ['spam_limit', 'payment_issue', 'template_unavailable', 'cost_cap'];
+      for (const reason of reasons) {
+        await pauseFor(reason);
+        const answer = await add();
+        expect(answer.status, reason).toBe(202);
+        expect(await answer.json()).toMatchObject({ data: { accepted: 1 } });
+      }
+      meta.send.mockClear();
+      await pauseFor('spam_limit');
+      await pass(id);
+      expect(meta.send).not.toHaveBeenCalled();
+      expect(await people(id)).toEqual(reasons.map(() => 'pending'));
+      expect((await resume(id)).status).toBe(202);
+      await pass(id);
+      expect(meta.send).toHaveBeenCalledTimes(reasons.length);
+      expect(await people(id)).toEqual(reasons.map(() => 'sent'));
+    }
   });
 
   it('with the send guard on: nothing waits for quiet hours, and no weekly slot is used or kept', async () => {

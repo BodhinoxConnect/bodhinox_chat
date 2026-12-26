@@ -27,6 +27,7 @@ import {
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
 import { marketingRefusal } from '@/lib/contacts/marketing-off';
+import { isWorkspacePause } from './workspace-pause';
 import { trackedButtonIndex } from './tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -134,13 +135,14 @@ export async function addApiCampaignRecipients(
   if (recipients.length > MAX_API_BATCH)
     throw new BroadcastError('bad_request', `At most ${MAX_API_BATCH} recipients per request; send larger lists in batches`, 400);
   const { data: campaign, error } = await db.from('broadcasts')
-    .select('id,kind,status,template_name,template_language,whatsapp_config_id').eq('id', broadcastId).eq('account_id', accountId).maybeSingle();
+    .select('id,kind,status,pause_reason,template_name,template_language,whatsapp_config_id').eq('id', broadcastId).eq('account_id', accountId).maybeSingle();
   if (error || !campaign) throw new BroadcastError('not_found', 'Campaign not found', 404);
   if (campaign.kind !== 'api') throw new BroadcastError('conflict', 'Recipients can only be added to an API campaign', 409);
   // Cancelled (for example when its number was disconnected): never fall back to another number.
   if (campaign.status === 'cancelled') throw new BroadcastError('conflict', 'This campaign was cancelled', 409);
-  // Paused, whatever for (marketing off, spam limit, payment, template, cost cap): nothing goes out until a member resumes it.
-  if (campaign.status === 'paused') throw campaignPaused();
+  // Paused by the workspace's own setting: refused. A pause for any other reason (spam limit, payment, template, cost cap)
+  // keeps taking people, who are sent to after Resume.
+  if (campaign.status === 'paused' && isWorkspacePause(campaign.pause_reason)) throw campaignPaused();
   // The campaign's number (the default when it has none) must still be connected:
   // checked before any contact is resolved or recipient stored, so a batch for a
   // disconnected number is refused (409 whatsapp_number_disconnected) with nothing kept.
@@ -166,9 +168,9 @@ export async function addApiCampaignRecipients(
   try {
     inserted = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       // Batches of one campaign run one at a time, so the existence check below cannot race.
-      const [locked] = await tx.$queryRaw<{ total: number | null; status: string }[]>`SELECT total_recipients AS total, status FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<{ total: number | null; status: string; pause_reason: string | null }[]>`SELECT total_recipients AS total, status, pause_reason FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
       // Paused since the check above.
-      if (locked?.status === 'paused') throw campaignPaused();
+      if (locked?.status === 'paused' && isWorkspacePause(locked.pause_reason)) throw campaignPaused();
       // A downgraded workspace keeps its campaign but cannot add to it beyond the plan.
       // One plan read for every check in this transaction.
       const plan = await getEntitlements(tx, accountId);

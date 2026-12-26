@@ -485,10 +485,12 @@ Scope: `broadcasts:send`. The body is `{ "recipients": [ … ] }` as above; the
 response (202) has `broadcast_id`, `accepted`, `rejected` and `duplicates`
 (already in this campaign, not sent again).
 
-While the campaign is paused, by a member's setting, a spam or cost limit, a
-payment problem or its template, the request fails with `409 campaign_paused`
-and **nobody is added**: resume the campaign in the app, then send the same
-batch again. A cancelled campaign answers `409 conflict`.
+While the campaign is paused because the workspace switched marketing messages
+off, or because Meta changed its template's category, the request fails with
+`409 campaign_paused` and **nobody is added**: resume the campaign in the app,
+then send the same batch again. While it is paused for another reason (a spam
+or cost limit, a payment problem, its template), people are added and get the
+message after the campaign is resumed. A cancelled campaign answers `409 conflict`.
 
 ### `GET /api/v1/broadcasts/{id}`
 
