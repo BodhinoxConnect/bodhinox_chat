@@ -111,9 +111,17 @@ it. Grant the minimum.
 | `calls:write`        | Ask a contact for permission to call     |
 | `templates:read`     | List template names and their status     |
 | `flows:read`         | List flows and their status              |
+| `lists:read`         | Read lists and segments                  |
+| `lists:write`        | Add and remove list members              |
+| `media:read`         | Download the files of messages           |
+| `media:write`        | Upload files to send, and delete them    |
 
 While calling is turned off for the installation, a new key cannot be given
-`calls:read` or `calls:write`; keys that already have them keep them.
+`calls:read` or `calls:write`; keys that already have them keep them. The
+same holds for the four `lists:` and `media:` scopes while the server has
+`API_V1_EXTRAS_ENABLED` off; the routes that use them, and the bulk contact
+update, then answer `404`. An existing key never gains a scope by itself:
+create a new key to get one.
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -163,6 +171,27 @@ Requests are limited **per key**: **120 requests per minute**. On a
 
 - `Retry-After` — seconds until the window resets
 - `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`
+
+Some routes have a lower limit of their own per key, beside the 120:
+
+| Route | Per minute | Also |
+| ----- | ---------- | ---- |
+| `POST /api/v1/contacts/bulk` | 10 | 5 unfinished bulk updates per workspace (`429 too_many_jobs`) |
+| `POST /api/v1/media` | 30 | 3 uploads and downloads at once per key (`429 too_many_transfers`) |
+| `GET /api/v1/messages/{id}/media` | 30 | the same 3 |
+| `DELETE /api/v1/media/{id}` | 30 | see below |
+| `GET /api/v1/segments/{id}` and its `/contacts` | 60 together | see below |
+
+All keys together can move 10 files at once in one server process; above that
+the answer is the same `429 too_many_transfers`. Both limits on files at once
+count per process, so an installation with more web processes allows that many
+times more.
+
+Of `GET /api/v1/lists`, `GET /api/v1/lists/{id}/contacts`,
+`GET /api/v1/segments/{id}`, `GET /api/v1/segments/{id}/contacts` and
+`DELETE /api/v1/media/{id}` together, 2 calls of one account can run at once,
+and 5 of all accounts, in one server process. Above that the answer is `429
+too_many_at_once` with `Retry-After`. Make these calls one after the other.
 
 > The limiter is in-memory and **per process**. A single-instance
 > deploy (the common case for a self-hosted fork) is fine as-is. If
@@ -214,8 +243,9 @@ curl -X POST https://your-crm.example.com/api/v1/messages \
 ```
 
 `type` is `text` (default), `template`, or a media kind (`image` /
-`video` / `document` / `audio`). Media needs `media_url` (and optional
-`filename`); `text` doubles as the caption. `template` needs a
+`video` / `document` / `audio`). Media needs `media_url`, or the `media_id`
+of an [uploaded file](#post-apiv1media) (and optional `filename`); `text`
+doubles as the caption. `template` needs a
 `template` object:
 
 ```jsonc
@@ -311,6 +341,88 @@ names of at most 100 characters, matched whatever the case.
 Both answer `200` with the contact. `404` for a contact outside your
 account; `400` for an unusable list, and then nothing is written.
 
+### `POST /api/v1/contacts/bulk`
+
+Change 1 to 500 contacts in one call. Scope: `contacts:write`. The changes
+are made in the background: the answer comes at once with a job id.
+
+```bash
+curl -X POST https://your-crm.example.com/api/v1/contacts/bulk \
+  -H "Authorization: Bearer wacrm_live_xxx" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: crm-sync-0001" \
+  -d '{ "contacts": [
+        { "phone": "+14155550123", "company": "Acme", "add_tags": ["VIP"] },
+        { "id": "3f0c9a52-6a0e-4c0e-9d53-1f2b7a9c4e10", "custom_fields": { "City": "Pune", "Plan": null } }
+      ] }'
+# → 202 { "data": { "job_id": "…", "status": "queued", "total": 2 } }
+```
+
+Each row has **either** `id` **or** `phone` (leading `+` and country code)
+and at least one change:
+
+| Field | Value |
+| ----- | ----- |
+| `name`, `company` | up to 200 characters, or `null` to clear |
+| `email` | up to 320 characters, or `null` to clear |
+| `custom_fields` | up to 50, by field name or id; a string of up to 1,000 characters, or `null` to clear |
+| `add_tags`, `remove_tags` | 1 to 50 names of up to 100 characters each; a tag to add that does not exist is created. A call can name at most 100 different tags in `add_tags` |
+
+Contacts are never created and a phone number never changes. **Consent
+cannot be changed here:** `opted_in`, `opted_out` or any other unknown field
+refuses the whole call.
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 400 | `bad_request` | a malformed row, an unknown field, the same contact twice or over 100 different tags to add; the message says what is wrong and **nothing is changed** |
+| 408 | `timeout` | the body took over 30 seconds to arrive |
+| 409 | `idempotency_mismatch` | this `Idempotency-Key` was used with other rows |
+| 413 | `too_large` | the body is over 2 MB |
+| 429 | `rate_limited`, `too_many_jobs` | see [Rate limits](#rate-limits) |
+
+Good to know:
+
+- **Nothing else hears of these changes.** No automation or flow starts, no
+  [webhook](#webhooks) is sent and a connected CRM is not updated, as with
+  the app's own bulk actions. Use `PATCH /api/v1/contacts/{id}` where they
+  should.
+- **`Idempotency-Key`** (optional, 1 to 200 printable characters without
+  spaces): the same key and rows answer the same job and change nothing
+  again. That includes a job that failed, so use a **new key** to try again.
+  After 7 days the job is deleted and the same key starts a new one.
+- **Revoking the API key does not stop an update already accepted.**
+
+### `GET /api/v1/contacts/bulk/{id}`
+
+How a bulk update stands. Scope: `contacts:write`. Kept for 7 days, then
+`404`, like another account's job.
+
+```bash
+curl https://your-crm.example.com/api/v1/contacts/bulk/JOB_ID \
+  -H "Authorization: Bearer wacrm_live_xxx"
+```
+
+```json
+{
+  "data": {
+    "job_id": "…", "status": "done", "total": 2,
+    "processed": 2, "updated": 1, "unchanged": 0,
+    "errors": [{ "index": 1, "code": "not_found" }],
+    "created_at": "…", "finished_at": "…"
+  }
+}
+```
+
+`status` is `queued`, `running`, `done` or `failed`. `done` can still have
+`errors`: a row that cannot be saved is skipped whole and the others go on.
+`index` is the row's place in your call, counted from 0. Codes: `not_found`
+(no such contact), `unknown_custom_field`, `ambiguous_custom_field` (two
+fields share the name; use the id), `invalid_custom_field_value` and
+`not_saved` (the database refused the values).
+
+A `failed` update stopped at `processed`: the rows before it are done, the
+rest are not. Send those again with a new `Idempotency-Key`.
+
 ### `POST /api/v1/contacts/lookup`
 
 Find a contact by phone number. Scope: `contacts:read`. Body:
@@ -369,7 +481,9 @@ contact's most recent conversation on a channel the flow covers. The
 start is queued before the `202`; the flow's own steps then apply every
 channel rule (on Instagram the 24-hour window is checked before each
 send, and a contact who unsubscribed from Instagram automation gets
-nothing there).
+nothing there). A flow that limits how often one person may enter it does
+not start again for a contact before that time is over; the answer is still
+`202`.
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
 repeated request with the same key queues once. A key is used up for
@@ -382,6 +496,192 @@ paused or archived), `409 no_conversation`, `409 idempotency_mismatch`
 ```json
 { "data": { "status": "queued", "contact_id": "…", "flow_id": "…", "conversation_id": "…", "channel": "instagram" } }
 ```
+
+### `GET /api/v1/lists`
+
+The workspace's contact lists. Scope: `lists:read`.
+[Paginated](#pagination), newest first.
+
+```jsonc
+{ "id": "…", "name": "Diwali event", "status": "ready", "contact_count": 214, "created_at": "…", "updated_at": "…" }
+```
+
+`status` is `ready`, `copying` (a segment is being frozen into the list) or
+`failed` (that copy did not finish; delete the list in the app). The members
+of a list that is not `ready` cannot be read or changed: `409
+list_not_ready`.
+
+This call and `GET /api/v1/lists/{id}/contacts` answer `503 timeout` when the
+database needs over 10 seconds, and `429 too_many_at_once` above 2 calls at
+once ([Rate limits](#rate-limits)). For the lists, a smaller `limit` helps.
+
+### `GET /api/v1/lists/{id}/contacts`
+
+The contacts of a list. Scopes: `lists:read` **and** `contacts:read`.
+[Paginated](#pagination), newest contact first; each row is a contact as in
+`GET /api/v1/contacts`. `404` for a list outside your account.
+
+```bash
+curl "https://your-crm.example.com/api/v1/lists/LIST_ID/contacts?limit=100" \
+  -H "Authorization: Bearer wacrm_live_xxx"
+```
+
+### `POST /api/v1/lists/{id}/contacts`
+
+Add and remove contacts. Scope: `lists:write`. Contact ids in `add`,
+`remove` or both, at most 1,000 together.
+
+```bash
+curl -X POST https://your-crm.example.com/api/v1/lists/LIST_ID/contacts \
+  -H "Authorization: Bearer wacrm_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "add": ["3f0c9a52-6a0e-4c0e-9d53-1f2b7a9c4e10"], "remove": ["8b1d7c34-2f5a-4e69-8a77-5c0e9d2b6f41"] }'
+# → 200 { "data": { "added": 1, "removed": 0, "not_found": ["8b1d7c34-…"] } }
+```
+
+`added` and `removed` count what really changed: a contact already in the
+list, or not in it, is not counted. `not_found` holds the ids that are not
+contacts of your account; the others are still changed. The change is saved
+before `not_found` is looked up, so after a `500` it may already be done:
+send the same call again. A repeat changes
+nothing, so an `Idempotency-Key` is not needed. `400` for an unusable body
+(also the same id in `add` and `remove`), `413 too_large` for a body over
+100 KB, `404` for a list outside your account. Lists themselves are created
+and deleted in the app.
+
+### `GET /api/v1/segments` and `GET /api/v1/segments/{id}`
+
+The workspace's saved segments: filters that find their contacts anew every
+time. Scope: `lists:read`. The list is [paginated](#pagination), newest
+first; one segment also shows how many contacts match now (`total`) and how
+many of them did not opt out and are not blocked (`sendable`). The filter
+itself is not shown.
+
+```bash
+curl https://your-crm.example.com/api/v1/segments/SEGMENT_ID \
+  -H "Authorization: Bearer wacrm_live_xxx"
+# → { "data": { "id": "…", "name": "Lapsed buyers", "created_at": "…", "updated_at": "…", "total": 820, "sendable": 790 } }
+```
+
+### `GET /api/v1/segments/{id}/contacts`
+
+The contacts that match a segment now. Scopes: `lists:read` **and**
+`contacts:read`. Pages and rows as in `GET /api/v1/contacts`. A contact that
+starts or stops matching while you read the pages may be in or out.
+
+Errors of one segment and of its contacts:
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 402 | `plan_limit` | the segment uses retargeting, which the plan does not include |
+| 404 | `not_found` | no such segment in your account |
+| 409 | `segment_unusable` | it names something that is gone, such as a deleted tag; edit it in the app |
+| 409 | `list_not_ready` | it names a list that is still being copied, or whose copy failed |
+| 429 | `rate_limited`, `too_many_at_once` | see [Rate limits](#rate-limits) |
+| 503 | `timeout` | finding the contacts took over 10 seconds; try again in a moment, or use a narrower segment |
+
+### `POST /api/v1/media`
+
+Upload a file and send it by its id. Scope: `media:write`. Body:
+`multipart/form-data` with one file in the field `file`. A web address is
+not accepted.
+
+```bash
+curl -X POST https://your-crm.example.com/api/v1/media \
+  -H "Authorization: Bearer wacrm_live_xxx" \
+  -H "Idempotency-Key: invoice-0001" \
+  -F "file=@invoice.pdf;type=application/pdf"
+# → 201 { "data": { "id": "…", "content_type": "application/pdf", "size": 48213 } }
+
+curl -X POST https://your-crm.example.com/api/v1/messages \
+  -H "Authorization: Bearer wacrm_live_xxx" \
+  -H "Content-Type: application/json" \
+  -d '{ "to": "+14155550123", "type": "document", "media_id": "MEDIA_ID", "text": "Your invoice" }'
+```
+
+| Kind | Types | At most |
+| ---- | ----- | ------- |
+| Pictures | JPEG, PNG, WebP, GIF | 5 MB |
+| Documents | PDF, DOCX, XLSX | 16 MB |
+| Video | MP4, WebM | 16 MB |
+| Sound | MP3, M4A, AAC, OGG, WAV, WebM | 16 MB |
+
+Not accepted: DOC, XLS, PPT, PPTX, text and CSV files, 3GP. These are the
+types that can be stored; WhatsApp takes fewer of them for some message types,
+see below.
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 400 | `bad_request` | no file, more than one, or an empty one |
+| 402 | `plan_limit` | the file does not fit in the plan's storage |
+| 408 | `timeout` | the file took over 30 seconds to arrive |
+| 409 | `idempotency_mismatch` | this `Idempotency-Key` was used with another file |
+| 409 | `upload_in_progress` | the first upload with this key is still running; try again after `Retry-After` |
+| 413 | `too_large` | over the size above |
+| 415 | `unsupported_type`, `type_mismatch` | a type that is not accepted, or content that is not the type it claims |
+| 429 | `rate_limited`, `too_many_transfers` | see [Rate limits](#rate-limits) |
+| 503 | `unavailable` | storage did not answer; try again |
+
+`Idempotency-Key` is optional: the same key and file answer the same id and
+store nothing again. Files are compared by their content.
+
+An uploaded file stays, and counts in the plan's storage, until you
+[delete](#delete-apiv1mediaid) it. An upload that did not finish is removed
+after a day.
+
+**Sending with `media_id`:** instead of `media_url` in `POST
+/api/v1/messages` (both together: `400`). It takes a file uploaded here or
+one of the media library; anything else is `404`. The message `type` must be
+one WhatsApp takes the file for, else `400` and nothing is sent:
+
+| `type` | Files |
+| ------ | ----- |
+| `image` | JPEG, PNG |
+| `video` | MP4 (3GP from the media library) |
+| `audio` | MP3, M4A, AAC, OGG with Opus sound (AMR from the media library) |
+| `document` | every file, so also WebP, GIF, WebM and WAV |
+
+**The customer sees the name of the uploaded file** on a document, unless you
+send `filename`. The 24-hour window and every other rule of a send stay the
+same.
+
+### `DELETE /api/v1/media/{id}`
+
+Remove a file uploaded with `POST /api/v1/media`, by this or another key of
+the account, and free its storage. Scope: `media:write`.
+
+```bash
+curl -X DELETE https://your-crm.example.com/api/v1/media/MEDIA_ID \
+  -H "Authorization: Bearer wacrm_live_xxx"
+# → 200 { "data": { "id": "…", "deleted": true } }
+```
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 404 | `not_found` | no such upload in your account; also a received file or one of the media library, which are not removed here |
+| 409 | `media_in_use` | something still uses it: a message of the last 30 days, a template, a flow, a campaign and so on |
+| 429 | `rate_limited`, `too_many_at_once` | see [Rate limits](#rate-limits) |
+
+Older messages that carried the file then have no file any more. The same
+`Idempotency-Key` stores the file again, with a new id.
+
+### `GET /api/v1/messages/{id}/media`
+
+The file of a message, sent or received, as a download. Scope:
+`media:read`. The answer is the file itself, not JSON.
+
+```bash
+curl https://your-crm.example.com/api/v1/messages/MESSAGE_ID/media \
+  -H "Authorization: Bearer wacrm_live_xxx" -OJ
+```
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 404 | `not_found` | no such message in your account, a deleted one, or one without a file |
+| 410 | `media_expired` | WhatsApp or Instagram no longer has the file |
+| 413 | `too_large` | the file is over 16 MB |
+| 429 | `rate_limited`, `too_many_transfers` | see [Rate limits](#rate-limits) |
+| 503 | `unavailable` | the file cannot be read right now; try again |
 
 ### `GET /api/v1/conversations`
 
@@ -904,5 +1204,5 @@ state, a partner pack for other tools and guides for Pabbly Connect, viaSocket, 
 
 ## Roadmap
 
-Deals and pipelines, and creating tags, custom fields, templates or flows,
-are not in the public API and not scheduled.
+Deals and pipelines, and creating tags, custom fields, lists, segments,
+templates or flows, are not in the public API and not scheduled.

@@ -42,9 +42,11 @@
 //   markBroadcastReply (src/lib/whatsapp/inbound-actions.ts).
 
 import { Prisma } from '@prisma/client';
+import type { AccountRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
+import { memberFiguresVisible } from './member-figures';
 import { replyOpenTimesEnabled } from './reply-time-config';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
@@ -246,8 +248,12 @@ export interface AgentLeaderboardRow {
   resolved: number;
 }
 
-/** Per member of the workspace, busiest first. Members without activity are listed with zeros. */
-export async function agentLeaderboard(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<AgentLeaderboardRow[]> {
+/**
+ * Per member of the workspace, busiest first. Members without activity are listed with zeros. Only members whose figures
+ * the member of the transaction, or `reader` in a job, may see (member-figures.ts).
+ */
+export async function agentLeaderboard(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
+  reader?: { userId: string; role: AccountRole }): Promise<AgentLeaderboardRow[]> {
   const rows = await tx.$queryRaw<{ board: AgentLeaderboardRow[] }[]>(Prisma.sql`
     WITH ${firstRepliesSql(accountId, from(range), to(range), Prisma.empty, replyOpenTimesEnabled())},
     agent_replies AS (
@@ -282,7 +288,7 @@ export async function agentLeaderboard(tx: TenantTransaction, accountId: string,
     LEFT JOIN reply_totals rt ON rt.agent_id=am.user_id
     LEFT JOIN response_totals fr ON fr.agent_id=am.user_id
     LEFT JOIN resolved_totals rs ON rs.agent_id=am.user_id
-    WHERE am.account_id=${accountId}::uuid`);
+    WHERE am.account_id=${accountId}::uuid AND ${memberFiguresVisible('am.user_id', reader)}`);
   return rows[0].board;
 }
 

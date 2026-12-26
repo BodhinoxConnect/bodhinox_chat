@@ -74,7 +74,8 @@ function templateTriggerOverride(type: unknown, config: unknown):
 }
 
 export async function GET(request: Request) {
-  const guard = await requireUser();
+  const guard = await requireUser().catch(toErrorResponse);
+  if (guard instanceof Response) return guard;
   if (!guard.ok) {
     return NextResponse.json(guard.body, { status: guard.status });
   }

@@ -227,6 +227,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Business app coexi
     expect((await one("SELECT c.last_message_text FROM conversations c JOIN contacts k ON k.id=c.contact_id WHERE c.account_id=$1 AND k.phone=$2", [accountA, customer])).last_message_text)
       .toBe('Sent from the phone');
 
+    // A card shared from the phone (A02) keeps its details, and still starts nothing.
+    vi.stubEnv('INBOX_WHATSAPP_EXTRAS_ENABLED', 'true');
+    await processWebhook(delivery(phoneA, 'smb_message_echoes', { message_echoes: [{ from: businessDisplay, to: customer, id: `wamid.e2${seed}`,
+      timestamp: ts('2026-12-10T09:05:00Z'), type: 'contacts', contacts: [{ name: { formatted_name: 'Asha' }, phones: [{ phone: '+91 98765' }] }] }] }));
+    expect(await all('SELECT content_type, content_text, interactive_payload FROM messages WHERE account_id=$1 AND message_id=$2', [accountA, `wamid.e2${seed}`]))
+      .toEqual([{ content_type: 'interactive', content_text: 'Asha', interactive_payload: { contacts: [{ name: 'Asha', phones: [{ phone: '+91 98765' }] }] } }]);
+
     // The same echo for workspace B's ordinary number stores nothing.
     await processWebhook(delivery(phoneB, 'smb_message_echoes', echo));
     expect(await all('SELECT id FROM messages WHERE account_id=$1', [accountB])).toEqual([]);

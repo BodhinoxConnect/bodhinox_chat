@@ -9,9 +9,9 @@
  * paged search) and unlink.
  */
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { AreaLink } from '@/components/auth/area-link';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { RefundDialog } from '@/components/commerce/payments/refund-dialog';
 import type { CustomerPaymentItem } from '@/components/commerce/payments/customer-payments-api';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { formatMoney } from '@/lib/format/money';
 import { apiRequest, paymentStateKey, refundOffered, useFailureText, type Abilities } from './shared';
 
@@ -32,7 +33,9 @@ export function PaymentSection({
 }) {
   const t = useTranslations('Appointments.payment');
   const failureText = useFailureText();
-  const canRefund = useCan('edit-settings');
+  // The payment and its refund belong to the shop.
+  const canRefundInShop = useCan('edit-settings', 'shop');
+  const canRefund = useFeature('commerce.refunds') && canRefundInShop;
   const [payments, setPayments] = useState<CustomerPaymentItem[] | null>(null);
   const [refunding, setRefunding] = useState<CustomerPaymentItem | null>(null);
   const state = paymentStateKey(appointment.payment_status);
@@ -64,7 +67,7 @@ export function PaymentSection({
       <GroupedList header={t('title')}>
         <GroupedListRow title={t(state)}
           subtitle={payment ? formatMoney(payment.amount_minor, payment.currency, { locale }) : undefined}
-          trailing={abilities.manage ? <Link className="text-primary hover:underline" href="/commerce/payments">{t('open')}</Link> : undefined} />
+          trailing={abilities.manage ? <AreaLink hide className="text-primary hover:underline" href="/commerce/payments">{t('open')}</AreaLink> : undefined} />
       </GroupedList>
       {offer && payment && (
         <div className="space-y-2 rounded-group border border-separator p-3">

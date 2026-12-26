@@ -1,3 +1,5 @@
+"use client"
+
 /**
  * Grouped list (Apple's way): a small header, one rounded solid group of rows split by hairlines, and
  * a footer note. Groups are separated by space, never nested in a card. Put GroupedListRow children
@@ -8,6 +10,7 @@ import * as React from "react"
 import Link from "next/link"
 import { CheckIcon, ChevronRightIcon } from "lucide-react"
 
+import { useAreaAccess } from "@/hooks/use-area"
 import { cn } from "@/lib/utils"
 
 export type GroupedListProps = {
@@ -106,14 +109,17 @@ export function GroupedListRow({
   subtitle,
   leading,
   trailing,
-  href,
+  href: to,
   onClick,
-  chevron = !!href,
+  chevron,
   destructive = false,
   selected = false,
   actions,
   className,
 }: GroupedListRowProps) {
+  // A page the member's custom role has no access to: the row stays, without its link.
+  const { isOpen } = useAreaAccess()
+  const href = to && isOpen(to) ? to : undefined
   const interactive = !!href || !!onClick
   const classes = cn(
     // Hairline above every row but the first, indented past the leading icon like iOS.
@@ -137,7 +143,7 @@ export function GroupedListRow({
       </span>
       {trailing ? <span className="shrink-0 text-subhead text-muted-foreground">{trailing}</span> : null}
       {selected ? <CheckIcon aria-hidden className="size-4 shrink-0 text-primary" /> : null}
-      {chevron ? <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" /> : null}
+      {(chevron ?? !!href) ? <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/60" /> : null}
     </>
   )
   const shared = { "data-slot": "grouped-row", "data-selected": selected || undefined, className: classes }

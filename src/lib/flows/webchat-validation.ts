@@ -4,6 +4,7 @@
 import { getT } from "@/lib/i18n/translate";
 import { webchatConfigProblem, type NodeAvailability, type WebchatConfigProblem } from "@/lib/channels/capabilities";
 import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
+import { returningRuleFields } from "./conditions";
 import { WEBCHAT_WHEN, type FlowNodeType, type FlowTriggerType } from "./types";
 
 const t = getT("Flows.webchat");
@@ -50,6 +51,11 @@ export function webchatIssues(
     // The widget shows a document as its file name only.
     if (node.node_type === "send_media" && node.config?.media_type === "document" && typeof node.config.caption === "string" && node.config.caption.trim())
       issues.push({ severity: "warning", scope: "node", node_key: node.node_key, field: "caption", message: t("issueCaption") });
+    // A05: a visitor is not proven to be the contact, so what is stored must not steer or fill the chat.
+    if (node.node_type === "collect_input" && node.config?.skip_if_known === true)
+      issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "skip_if_known", message: t("issueKnownAnswer") });
+    for (const field of returningRuleFields(node))
+      issues.push({ severity: "error", scope: "node", node_key: node.node_key, field, message: t("issueReturning") });
   }
   return issues;
 }

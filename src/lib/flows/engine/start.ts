@@ -16,7 +16,7 @@ import { databaseAdmin } from "../admin-client";
 import { scopeIncludes, type Channel } from "@/lib/channels/capabilities";
 import { type DispatchInboundInput, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type TagAddedTriggerConfig, type IgCommentTriggerConfig, type IgLiveCommentTriggerConfig, startsFromComment, isEventRunTrigger, FLOW_TRIGGER_LIMITS } from "../types";
 import { closureForActiveRun } from "./helpers";
-import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
+import { type AdminClient, flowEntryLimit, flowListensOnConversation, insertRun, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
 import { endRun, scheduleDelay } from "./control";
 import { isLimitWait } from "../limit-wait";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
@@ -76,12 +76,22 @@ export async function handleFlowReplay(payload: { accountId: string; runId: stri
   return replayRun(payload);
 }
 
-/** Start only the selected active flow; never hijack an existing contact run. */
-export async function startFlowById(input: DispatchInboundInput & {
+export type StartFlowInput = DispatchInboundInput & {
   flowId: string;
   /** Stage 5: variables the new run starts with (a start_flow action passes its chain depth only). */
   vars?: Record<string, unknown>;
-}): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' }> {
+  /**
+   * A05: whether the flow's entry limit holds for this start. True where something happened to the contact
+   * (a tag, an event, the API, a webhook); false for a clear choice by a member or customer, a step that starts
+   * another flow, a sequence step and the flows after STOP and START. Only a start it holds for answers 'held'.
+   */
+  entryLimit: boolean;
+};
+
+/** Start only the selected active flow; never hijack an existing contact run. */
+export async function startFlowById(input: StartFlowInput & { entryLimit: false }): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' }>;
+export async function startFlowById(input: StartFlowInput): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' | 'held' }>;
+export async function startFlowById(input: StartFlowInput): Promise<{ outcome: 'started' | 'unavailable' | 'conflict' | 'held' }> {
   const db = databaseAdmin();
   const contact = await db.from('contacts').select('id').eq('account_id', input.accountId).eq('id', input.contactId).maybeSingle();
   const conversation = await db.from('conversations').select('id, channel').eq('account_id', input.accountId)
@@ -106,11 +116,13 @@ export async function startFlowById(input: DispatchInboundInput & {
   const graph = await startGraph(db, flow);
   if (!graph || !graph.flow.entry_node_id || !graph.nodes.has(graph.flow.entry_node_id)) return { outcome: 'unavailable' };
   if (!scopeIncludes(graph.flow.channel_scope, channel)) return { outcome: 'unavailable' };
-  const result = await startNewRun(db, graph.flow, input, graph.nodes, input.vars ?? {}).catch((err: unknown) => {
+  const result = await startNewRun(db, graph.flow, input, graph.nodes, input.vars ?? {}, undefined, false,
+    input.entryLimit ? flowEntryLimit(graph.flow) : undefined).catch((err: unknown) => {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });
   if (result.outcome === 'duplicate_inbound_ignored') return { outcome: 'conflict' };
+  if (result.outcome === 'held_back') return { outcome: 'held' };
   if (result.flow_run_id) {
     const run = await db.from('flow_runs').select('status').eq('account_id', input.accountId).eq('id', result.flow_run_id).maybeSingle();
     if (run.error) throw new Error('Explicit flow run outcome lookup failed');
@@ -131,7 +143,8 @@ export type TagAddedFlowStart = "started" | "none" | "unavailable" | "conflict";
  * conversation still holds (startFlowById answers "conflict" while a run is
  * active, so a flow's own set_tag step never starts a second run). The chain
  * depth goes into the run's variables, so tag steps in the new run keep
- * counting towards MAX_TAG_CHAIN_DEPTH.
+ * counting towards MAX_TAG_CHAIN_DEPTH. A flow its entry limit holds back counts
+ * as not matching: the next oldest one is tried (A05).
  */
 export async function startTagAddedFlows(input: {
   accountId: string;
@@ -172,23 +185,26 @@ export async function startTagAddedFlows(input: {
   // Matched on the published version (what the run starts on), like an inbound message.
   const versions = await loadPublishedVersions(input.accountId, live.map((f) => f.published_version_id as string));
   const target = { channel, whatsappConfigId: row.whatsapp_config_id ?? null };
-  const match = live.flatMap((f) => {
+  const matches = live.flatMap((f) => {
     const version = versions.get(f.published_version_id as string);
     return version && version.flow_id === f.id ? [effectiveFlow(f, version)] : [];
-  }).find((flow) => flow.trigger_type === "tag_added" && flowListensOnConversation(flow, target)
+  }).filter((flow) => flow.trigger_type === "tag_added" && flowListensOnConversation(flow, target)
     && (flow.trigger_config as unknown as TagAddedTriggerConfig | null)?.tag_id === input.tagId);
-  if (!match) return { outcome: "none" };
-  const result = await startFlowById({
-    accountId: input.accountId,
-    userId: match.user_id,
-    contactId: input.contactId,
-    conversationId: row.id,
-    flowId: match.id,
-    // A synthetic start event: no customer text.
-    message: { kind: "text", text: "", meta_message_id: `tag-added:${row.id}:${input.tagId}:${Date.now()}` },
-    vars: { _tag_chain_depth: input.chainDepth, ...(input.contactEventId ? { _contact_event_id: input.contactEventId } : {}) },
-  });
-  return { outcome: result.outcome, flowId: match.id };
+  for (const match of matches) {
+    const { outcome } = await startFlowById({
+      accountId: input.accountId,
+      userId: match.user_id,
+      contactId: input.contactId,
+      conversationId: row.id,
+      flowId: match.id,
+      entryLimit: true,
+      // A synthetic start event: no customer text.
+      message: { kind: "text", text: "", meta_message_id: `tag-added:${row.id}:${input.tagId}:${Date.now()}` },
+      vars: { _tag_chain_depth: input.chainDepth, ...(input.contactEventId ? { _contact_event_id: input.contactEventId } : {}) },
+    });
+    if (outcome !== "held") return { outcome, flowId: match.id };
+  }
+  return { outcome: "none" };
 }
 
 /**
@@ -197,7 +213,8 @@ export async function startTagAddedFlows(input: {
  * payload is only a claim, so the flow must still be listed among the starters
  * of this conversation's own Instagram account, be live in this workspace and
  * run on Instagram. Null when the message is not such a tap or the flow is
- * gone; the message then goes through the ordinary triggers.
+ * gone; the message then goes through the ordinary triggers. The customer chose
+ * this flow, so its entry limit does not hold (A05).
  */
 export async function startIceBreakerFlow(db: AdminClient, input: DispatchInboundInput): Promise<DispatchInboundResult | null> {
   if (input.message.kind !== "interactive_reply") return null;
@@ -239,7 +256,9 @@ export type CommentFlowStart =
   /** The flow is no longer live, not a comment flow, not on Instagram or not for this account. */
   | "unavailable"
   /** Stage 5: the commenter unsubscribed on Instagram; no automated DM goes out (no rule either). */
-  | "opted_out";
+  | "opted_out"
+  /** A05: the flow's entry limit keeps this person out, as if the comment did not match it. Nothing was sent or posted. */
+  | "held";
 
 /**
  * Starts an ig_comment flow for one recorded comment (private-reply.ts's
@@ -303,7 +322,7 @@ export async function startCommentFlow(args: {
   const backupOnly = comment?.public_reply_when === "dm_refused";
 
   const flow = graph.flow;
-  const { data: inserted, error: insErr } = await db.from("flow_runs").insert({
+  const { data: inserted, error: insErr, held } = await insertRun(db, {
     flow_id: flow.id,
     account_id: flow.account_id,
     user_id: flow.user_id,
@@ -318,7 +337,8 @@ export async function startCommentFlow(args: {
       ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
       ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
-  }).select("*").maybeSingle();
+  }, flowEntryLimit(flow));
+  if (held) return "held";
   if (insErr) {
     const msg = insErr.message ?? "";
     if (!(msg.includes("23505") || msg.includes("duplicate key"))) throw new Error("Comment flow run insert failed");
@@ -418,7 +438,7 @@ export async function resumeCommentRun(db: AdminClient, accountId: string, runId
 }
 
 /** What startEventRun did. */
-export type EventRunStart = "started" | "duplicate" | "unavailable";
+export type EventRunStart = "started" | "duplicate" | "unavailable" | /** A05: kept out by the flow's entry limit. */ "held";
 
 /**
  * Starts an event run (P3 row 10a, Rules into Flows) of one live flow for a
@@ -429,7 +449,8 @@ export type EventRunStart = "started" | "duplicate" | "unavailable";
  * entry is carried on (every send in it is keyed, so nothing goes twice);
  * any other is left alone ("duplicate"). The flow must still be live, start on
  * an event-run trigger and run on the conversation's channel; a paused bot
- * (a person took over) gets no run. Ids only, never customer content.
+ * (a person took over) gets no run, nor does a contact the flow's entry limit
+ * keeps out (A05). Ids only, never customer content.
  */
 export async function startEventRun(input: {
   accountId: string; flowId: string; contactId: string; conversationId: string; startKey: string;
@@ -456,10 +477,11 @@ export async function startEventRun(input: {
     accountId: input.accountId, userId: graph.flow.user_id, contactId: input.contactId, conversationId: input.conversationId,
     // A synthetic start event: no customer text.
     message: { kind: "text", text: "", meta_message_id: input.startKey },
-  }, graph.nodes, input.vars ?? {}, { startKey: input.startKey }).catch((err: unknown) => {
+  }, graph.nodes, input.vars ?? {}, { startKey: input.startKey }, false, flowEntryLimit(graph.flow)).catch((err: unknown) => {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });
+  if (result.outcome === "held_back") return "held";
   if (result.outcome !== "duplicate_inbound_ignored") return "started";
   // The start key is taken: this start already ran (a retry) or another start in the same 30 s did.
   const existing = await db.from("flow_runs").select("*").eq("account_id", input.accountId).eq("flow_id", input.flowId)

@@ -291,6 +291,24 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
       }
     })
 
+    it('a contact card sent after a text or a note takes neither its answer (A02)', async () => {
+      const card = (c: { conversationId: string }) => q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_payload,message_id)
+        VALUES($1,$2,'customer','interactive','Asha','{"contacts":[{"name":"Asha","phones":[]}]}',$3)`, [t.a.accountId, c.conversationId, `wamid.in-${randomUUID()}`])
+      const typed = await chat()
+      await receive(typed, 'Do you ship to Iceland?')
+      // More of them than the few newest rows the reply looks through.
+      for (let i = 0; i < 6; i++) await card(typed)
+      await bursts(typed)
+      expect(sends).toHaveLength(1)
+      expect(JSON.stringify(fakeCalls().filter((call) => call.kind === 'chat').at(-1)!.messages)).not.toContain('Asha')
+      sends = []
+      const spoken = await chat()
+      const note = await receive(spoken)
+      await card(spoken)
+      await speak(note, 'zebra')
+      expect(sends).toEqual(['Flow answer'])
+    })
+
     it('two voice notes get one answer that read both', async () => {
       const c = await chat()
       const [first, second] = [await receive(c), await receive(c)]

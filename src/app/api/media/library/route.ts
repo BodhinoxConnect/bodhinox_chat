@@ -1,4 +1,5 @@
-// GET  /api/media/library?kind=image|video|audio|document&q=&cursor=&limit= — library items, newest first (any member).
+// GET  /api/media/library?kind=image|video|audio|document&q=&cursor=&limit= — library items, newest first (any member; a custom role
+//   needs an area that uses the library, and Use in one to upload: forLibrary).
 //   200 { items: MediaLibraryItem[], next_cursor: string | null, can_upload: boolean, usage?: MediaStorageUsage }
 //   `usage` (workspace storage meter) is included on the first page only. 400 bad kind, cursor or limit.
 // POST /api/media/library multipart { file } — store one file in chat-media under account-<id>/library/ and add it
@@ -15,6 +16,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 import {
   addToLibrary,
+  forLibrary,
   getStorageUsage,
   listLibraryMedia,
   MediaLibraryError,
@@ -33,7 +35,7 @@ const noStore = { 'Cache-Control': 'no-store' };
 
 export async function GET(request: Request) {
   try {
-    const ctx = await requireSession(request);
+    const ctx = forLibrary(await requireSession(request));
     const query = parseListQuery(new URL(request.url).searchParams);
     const viewer = { userId: ctx.userId, role: ctx.role };
     const result = await withTenant(ctx, async (tx) => ({
@@ -48,7 +50,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const ctx = await requireSession(request);
+    const ctx = forLibrary(await requireSession(request));
     await assertMutation(request, ctx);
     if (!hasMinRole(ctx.role, 'agent')) throw new ForbiddenError('Uploads require an agent role');
     const limit = await checkRateLimit(`media-library:upload:${ctx.userId}`, RATE_LIMITS.send);
