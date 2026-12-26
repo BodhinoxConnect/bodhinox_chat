@@ -1358,6 +1358,14 @@
         "default": null,
         "reference": null,
         "definition": "sender_name text"
+      },
+      {
+        "name": "edited_by_customer_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "edited_by_customer_at timestamptz"
       }
     ],
     "whatsapp_config": [
