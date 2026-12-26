@@ -46,7 +46,8 @@ describe('sections', () => {
     expect(tabs().map((t) => t.href)).not.toContain('/analytics/sales');
     expect(tabs(true)).toContainEqual({ href: '/analytics/sales', labelKey: 'sales', more: true });
     expect(tabs(true).length).toBeLessThanOrEqual(MAX_TABS);
-    expect(featureForPath('/analytics/sales')).toBe('advanced_reports');
+    // The page shows the plan notice itself: a rule here would answer for it while the switch is off.
+    expect(featureForPath('/analytics/sales')).toBeNull();
   });
 
   it('shows at most four tabs in a row, the rest under More', () => {

@@ -26,6 +26,8 @@ vi.mock('@/components/ui/button', async (original) => ({
   },
 }));
 
+vi.mock('@/components/billing/feature-locked', () => ({ FeatureLocked: ({ feature }: { feature: string }) => <p>locked: {feature}</p> }));
+
 import type { SalesReport } from '@/lib/analytics/sales';
 import en from '../../../../messages/en.json';
 import { AnalyticsFiltersProvider } from './context';
@@ -92,6 +94,7 @@ describe('sales page', () => {
     expect(empty).toContain(t.peopleEmpty);
     expect(empty).toContain(t.funnelEmpty);
     expect(render(null, { error: true, status: 400 })).toContain(t.tooMany);
+    expect(render(null, { error: true, status: 402 })).toBe('<p>locked: advanced_reports</p>');
     expect(render(null, { error: true, status: 500 })).toContain(en.Analytics.loadFailed);
   });
 

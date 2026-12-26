@@ -183,7 +183,7 @@ describe.skipIf(!fixtureDatabaseUrls())('sales report on PostgreSQL', { timeout:
     const member = a.users.agent;
     try {
       for (const [access, status, scope] of [
-        [{ reports: 'admin', deals: 'none' }, 403], [{ reports: 'none', deals: 'admin' }, 403],
+        [{ reports: 'admin', deals: 'none' }, 403, undefined], [{ reports: 'none', deals: 'admin' }, 403, undefined],
         // Everybody's figures need Manage in both.
         [{ reports: 'admin', deals: 'viewer' }, 200, 'own'], [{ reports: 'viewer', deals: 'admin' }, 200, 'own'], [{ reports: 'admin', deals: 'admin' }, 200, 'all'],
       ] as const) {

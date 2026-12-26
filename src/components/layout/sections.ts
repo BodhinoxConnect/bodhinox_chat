@@ -229,7 +229,7 @@ const PAGE_FEATURES: readonly (readonly [RegExp, Feature, PageLockMode?])[] = [
   [/^\/broadcasts(?:\/new)?\/?$/, 'broadcasts'],
   [/^\/ads(?:\/|$)/, 'meta_ads'],
   [/^\/agents(?:\/|$)/, 'ai_assistant'],
-  [/^\/analytics\/(?:team|campaigns|sales)(?:\/|$)/, 'advanced_reports'],
+  [/^\/analytics\/(?:team|campaigns)(?:\/|$)/, 'advanced_reports'],
   [/^\/reports(?:\/|$)/, 'advanced_reports'],
   // The online store and its editor (the server refuses both); reviews, store settings and reports stay open.
   [/^\/commerce\/store(?:\/|$)/, 'storefront'],

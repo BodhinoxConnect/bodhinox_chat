@@ -11,6 +11,7 @@ import { Download } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 
 import { useDuration, useReport } from '@/components/analytics/shared';
+import { FeatureLocked } from '@/components/billing/feature-locked';
 import { formatTotals } from '@/components/pipelines/pipeline-analytics';
 import { Button } from '@/components/ui/button';
 import { OptionSelect } from '@/components/ui/option-select';
@@ -45,6 +46,7 @@ export function SalesTab() {
     if (range) setShown({ range, previousRange: null });
   }, [range, setShown]);
 
+  if (report.status === 402) return <FeatureLocked feature="advanced_reports" />;
   // The only 400 this page can cause: more leads than the report reads. A retry cannot help, a shorter time does.
   if (report.status === 400) return <div data-support-area="analytics.sales"><Block title={t('funnelTitle')}><Empty title={t('tooMany')} /></Block></div>;
   const s = report.data?.sales;
