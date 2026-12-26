@@ -6,9 +6,17 @@
     { "kind": "name", "language": "hi-IN", "value": "रवि", "sentence": "आपका नाम रवि है, सही है?" },
     { "kind": "name", "language": "te-IN", "value": "రవి", "sentence": "మీ పేరు రవి, కరెక్టేనా?" },
     { "kind": "city", "language": "en-IN", "value": "Pune", "sentence": "Your city is Pune, right?" },
+    { "kind": "city", "language": "hi-IN", "value": "पुणे", "sentence": "आपका शहर पुणे है, सही है?" },
+    { "kind": "city", "language": "te-IN", "value": "పుణె", "sentence": "మీ నగరం పుణె, కరెక్టేనా?" },
     { "kind": "company", "language": "en-IN", "value": "Asha Traders", "sentence": "Your company is Asha Traders, right?" },
+    { "kind": "company", "language": "hi-IN", "value": "आशा ट्रेडर्स", "sentence": "आपकी कंपनी आशा ट्रेडर्स है, सही है?" },
+    { "kind": "company", "language": "te-IN", "value": "ఆశా ట్రేడర్స్", "sentence": "మీ కంపెనీ ఆశా ట్రేడర్స్, కరెక్టేనా?" },
     { "kind": "number", "language": "en-IN", "label": "Class", "value": "10", "sentence": "10, right?" },
-    { "kind": "date", "language": "en-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 March 2027, right?" }
+    { "kind": "number", "language": "hi-IN", "label": "Class", "value": "10", "sentence": "10, सही है?" },
+    { "kind": "number", "language": "te-IN", "label": "Class", "value": "10", "sentence": "10, కరెక్టేనా?" },
+    { "kind": "date", "language": "en-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 March 2027, right?" },
+    { "kind": "date", "language": "hi-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 मार्च 2027, सही है?" },
+    { "kind": "date", "language": "te-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 మార్చి 2027, కరెక్టేనా?" }
   ],
   "refused": [
     { "kind": "name", "language": "en-IN", "value": "Ravi", "sentence": "Got it, your name is Ravi. Is that right?" },
