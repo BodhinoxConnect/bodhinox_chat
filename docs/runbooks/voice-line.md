@@ -65,7 +65,7 @@ The deploy order around these steps is in `docs/deployment/railway.md`, "Line an
 
 ## Pausing
 
-`pause` refuses new calls with `line_paused`; running calls go on. With `VOICE_LINES_ENABLED` on, callers hear the message, or the tested staff phone rings. It works whatever the plan or the settings say. To start again, repeat steps 7 and 8 and use `activate`.
+`pause` refuses new calls with `line_paused`; running calls go on. With `VOICE_LINES_ENABLED` on, callers hear the message, or the tested staff phone rings. It works whatever the plan or the settings say. To start again, repeat steps 7 and 8 and use `activate`. With the switch on, the paused line answers with the message, so in step 8 hearing the message is right; only the agent must not answer.
 
 Voice health decides whether a missed call was expected from the line's status and the `VOICE_AGENT_ENABLED` switch **at the moment the record is processed**, some minutes after the call. So after pausing a line or changing the switch, look at "Calls we missed, other" too.
 
@@ -86,6 +86,8 @@ The calls of a removed line stay. There is no undo: add the line again. Removing
 ## A line for a customer (ca3-b)
 
 **Not checked with a real call or a real Plivo account.** The app only reads from Plivo. A person does everything that rents, pays or gives back.
+
+**Every working day:** look at Voice health > Lines for new requests (nothing else tells us of them), and at Billing reconciliation for new items about numbers.
 
 ### Who does what
 
@@ -136,7 +138,7 @@ Run them on the worker, with the worker's own variables. `VOICE_LINES_ENABLED`, 
 
 ### What callers hear when the AI cannot answer
 
-A message, or the staff phone rings. The staff phone rings only when it is the very number we tested, and never when money, the plan or a suspension is the reason. A workspace that is being deleted gives its callers nothing: the call is not answered.
+A message, or the staff phone rings. The staff phone rings only when it is the very number we tested, and never when money, the plan or a suspension is the reason: then callers hear the message, also with a billing suspension. They get nothing, so the call is not answered, only when an admin has suspended the workspace or it is being deleted.
 
 `voice_calls.fallback` says `message` or `forward`. That means **tried**. The app never learns whether the staff phone answered, so never tell a customer that a call was forwarded.
 
@@ -162,8 +164,8 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 
 **Before giving a number back, check that no live line uses it.** The text of an open item is corrected only by the next daily check, so it can be up to a day old.
 
-1. The owner of the workspace asks for it in the app. The line works on until we act, and the owner can take the wish back until then.
-2. `pause`, wait until the calls have ended, `remove`.
+1. The owner of the workspace asks for it in the app. Within about an hour the item `release_asked` opens. The line works on until we act, **and so does its monthly price**; the owner can take the wish back until then. Confirm it with the owner before the next step.
+2. `pause`, wait until the calls have ended, `remove`. This closes the `release_asked` item; the item of the removal takes its place.
 3. Plivo: unlink the number from the trunk, then give it back. This cannot be undone.
 4. LiveKit: delete the trunk.
 5. Console: resolve the item of the removal. With a later daily check a `not_found` item comes: look in Plivo that the number is really gone, then resolve that one too. **Until then the number never counts as given back.**
@@ -172,12 +174,14 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 
 | Reason in the item | Meaning | Do |
 |---|---|---|
+| `release_asked` | The owner wants to give a number back. When they keep it after all, the item closes itself (by `system`) within about an hour | The steps above, from 1. Do not close it before the line is removed: the same wish is not told twice, and the price goes on |
+| `request_cancelled` | The customer took a request back after it was approved, so we may have rented a number already. It does not come for requests taken back earlier | Look in Plivo, in the sub-account named in the item, whether a number was rented that no line uses. Give it back, then resolve the item. Nothing rented: resolve it |
 | `removed` | A removed line's number. When it was closed and the number is still rented 3 days after the removal, a second one comes | Give it back |
 | `not_found` | Plivo does not show the number | Look in Plivo. **Resolving this item means "I looked in Plivo, this number is not rented any more".** It is the only item whose closing changes something: with the next check the number counts as given back |
 | `closing` | The workspace is being deleted. One item for each number, while there is still time to ask the customer | Ask the customer first: a number given back is lost, also when the deletion is cancelled later. Then give it back before the erasure; a line that is still in use needs `pause` and `remove` before that |
 | `purged` | The workspace was erased. See below | |
 
-**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only. Every item about these lines that was still open is resolved by the erasure (by `system`), so each number has one open item. "Seen before" in it names the other places where a check saw the number, newest first: a sub-account whose link was undone or changed, one that was not linked, or our main account. **Look there too, and give a number back in such a place only when you know that nobody else uses it.**
+**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only. Every item about these lines that was still open is resolved by the erasure (by `system`), so each number has one open item. Only a `request_cancelled` item stays when its sub-account is not linked any more: nothing else would name it. "Seen before" in it names the other places where a check saw the number, newest first: a sub-account whose link was undone or changed, one that was not linked, or our main account. **Look there too, and give a number back in such a place only when you know that nobody else uses it.**
 
 1. Look on the Lines page that no live line uses the number and that no other workspace is linked to the sub-account.
 2. Give back every number in the sub-account, also one that was rented but never added here.
