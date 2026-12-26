@@ -329,6 +329,7 @@ async function noteCustomerOnIntents(tx: TenantTransaction, r: Request): Promise
         WHEN 'scheduled-reply' THEN EXISTS (SELECT 1 FROM scheduled_replies s WHERE s.account_id=${accountId}::uuid AND s.conversation_id=c.id AND s.id::text=split_part(x.k,':',2))
         WHEN 'crm' THEN split_part(x.k,':',4) IN ('chat_log','ai_summary') AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid
           AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',3))
+        WHEN 'wait-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',2))
         WHEN 'ai-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,10))
         WHEN 'ai-handoff' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,12))
         ELSE false END`;
@@ -465,7 +466,7 @@ async function removeStepResults(tx: TenantTransaction, r: Request): Promise<voi
 /** Jobs that hold the text or would still answer a removed message. A webhook names its message by Meta's id, on the website chat by ours. */
 async function removeJobCopies(tx: TenantTransaction, r: Request, left: Pick<Left, 'ids' | 'providerIds'>, jobId: string): Promise<void> {
   await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${r.accountId}::uuid AND status<>'running' AND id<>${jobId}::uuid AND (
-    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup') AND payload->>'conversationId'=${r.conversationId}
+    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup','inbox.wait_reply') AND payload->>'conversationId'=${r.conversationId}
       AND ${notKept(Prisma.sql`payload->>'messageId'`, left.ids)})
     OR (type='webhook.delivery' AND strpos(COALESCE(payload->>'payload',''),${r.conversationId})>0 AND (
       (payload->>'event'='flow.completed' AND created_at<=${r.requestedAt}::timestamptz)

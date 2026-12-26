@@ -731,7 +731,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/tasks/deal-closing')).runDealClosingReminders(accountId);
     else if (isInboxJob(job.type))
       // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
-      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d), and the holding
+      // reply to a customer who waits (inbox.wait_reply, A04): at most one, an unclear one is never repeated.
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')

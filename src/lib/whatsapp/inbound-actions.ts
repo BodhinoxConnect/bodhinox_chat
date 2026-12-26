@@ -26,6 +26,7 @@ import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
 import { applyLabelRules } from "@/lib/inbox/inbox-rules";
 import { inQuietTurn, quietChatOpened } from "@/lib/inbox/quiet-chats";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
+import { queueWaitReply } from "@/lib/inbox/wait-reply-queue";
 import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
 import { handleBookingCode } from "@/lib/appointments/inbound";
@@ -255,6 +256,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:aiDeferred} : {})});
       await alertTeam(input);
       await labelByRules(input,text);
+      // A04 237: the holding reply looks again after the workspace's minutes. Local, once per message; before the away message,
+      // whose unclear send would stop the job.
+      await queueWaitReply(input.accountId,input.messageId);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!input.contactCard&&!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
@@ -490,6 +494,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
       // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
       await alertTeam(input);
       await labelByRules(input,text);
+      await queueWaitReply(input.accountId,input.messageId);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!transcribing&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));

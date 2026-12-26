@@ -208,8 +208,9 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       WHERE r.head = 'missed-call' AND wc.conversation_id IS NULL AND v.account_id = ${accountId}::uuid AND v.contact_id = wc.contact_id
         AND v.whatsapp_config_id = wc.whatsapp_config_id AND v.channel = 'whatsapp'
       ORDER BY v.created_at ASC NULLS LAST, v.id LIMIT 1) wv ON true
-    -- v2.1-i: a CRM chat note's or summary's key holds the message id.
-    LEFT JOIN messages cm ON r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') AND cm.account_id = ${accountId}::uuid AND cm.id = r.ref2
+    -- v2.1-i: a CRM chat note's or summary's key holds the message id. A04: so does a holding reply's (the customer's message).
+    LEFT JOIN messages cm ON cm.account_id = ${accountId}::uuid
+      AND cm.id = CASE WHEN r.head = 'crm' AND r.part4 IN ('chat_log','ai_summary') THEN r.ref2 WHEN r.head = 'wait-reply' THEN r.ref1 END
     LEFT JOIN conversations cc ON cc.account_id = cm.account_id AND cc.id = cm.conversation_id
     LEFT JOIN conversations ic ON r.head = 'inbox-template' AND ic.account_id = ${accountId}::uuid AND ic.id = r.ref1
     LEFT JOIN meta_leads ml ON r.head = 'ad-lead' AND ml.account_id = ${accountId}::uuid AND ml.id = r.ref1
