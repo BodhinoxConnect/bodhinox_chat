@@ -57,12 +57,13 @@ function offsetAt(instant: number, timeZone: string): number {
   return Date.UTC(p.y, p.m - 1, p.d, p.h, p.min, p.s) - Math.floor(instant / 1000) * 1000;
 }
 
-/** The UTC instant of a local wall-clock time. A time skipped by a DST jump resolves to just after the jump. */
-function zonedInstant(y: number, m: number, d: number, minutes: number, timeZone: string): number {
+/** The UTC instant of a local wall-clock time. A time skipped by a DST jump resolves to after the jump, one that comes twice to one of them. */
+export function zonedInstant(y: number, m: number, d: number, minutes: number, timeZone: string): number {
   const guess = Date.UTC(y, m - 1, d, Math.floor(minutes / 60), minutes % 60);
-  let instant = guess - offsetAt(guess, timeZone);
-  instant = guess - offsetAt(instant, timeZone);
-  return instant;
+  const first = guess - offsetAt(guess, timeZone);
+  const instant = guess - offsetAt(first, timeZone);
+  // A skipped time fits neither offset; the later of the two is after the jump (west of UTC the last one is before it).
+  return offsetAt(instant, timeZone) === guess - instant ? instant : Math.max(first, instant);
 }
 
 /** Local minutes after midnight (with seconds as a fraction). */
@@ -70,6 +71,9 @@ function localMinutes(instant: number, timeZone: string): number {
   const p = zonedParts(instant, timeZone);
   return p.h * 60 + p.min + p.s / 60;
 }
+
+/** Whole minutes after midnight in a zone. */
+export const localClock = (at: Date, timeZone: string): number => Math.floor(localMinutes(at.getTime(), timeZone));
 
 export function insideWindow(now: Date, window: SendWindow): boolean {
   const m = localMinutes(now.getTime(), window.timeZone);
@@ -136,17 +140,19 @@ export function sendWindowError(start: number, end: number): string | null {
  * Read by the dispatcher: the time a campaign's window next opens, or null when
  * it has no window or is inside it now. A campaign that waits for the next day
  * (waiting_until, lib/broadcasts/daily-limit) waits until then, whichever job asks;
- * when that job runs late, it goes on only in its window, or by day when it has none.
+ * when that job runs late, it goes on only in its window, or by day when it has none. A campaign with a time per person
+ * (send_time_mode, lib/broadcasts/local-time) has neither: each person's own hours decide, and a job that comes early finds nobody.
  */
 export async function broadcastWindowWait(accountId: string, broadcastId: string, now = new Date()): Promise<Date | null> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
     send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null; waiting_until: Date | null;
-  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until FROM broadcasts
+    waiting_reason: string | null; send_time_mode: string | null;
+  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until, waiting_reason, send_time_mode FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
   const waiting = rows[0]?.waiting_until;
-  if (waiting && waiting > now) return waiting;
+  if (waiting && waiting > now && rows[0].waiting_reason !== 'local_time' && rows[0].waiting_reason !== 'retry') return waiting;
   let window = rows[0] ? windowFromRow(rows[0]) : null;
-  if (waiting && !window)
+  if (waiting && !window && !rows[0].send_time_mode)
     window = { ...NEXT_DAY_HOURS, timeZone: await withTenant({ accountId, role: 'owner' }, (tx) => workspaceTimezone(tx, accountId), getWorkerPrisma()) };
   return window ? nextWindowOpening(now, window) : null;
 }

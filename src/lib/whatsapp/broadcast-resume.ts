@@ -176,7 +176,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind, audience_filter')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind, audience_filter, header_media_url')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -341,6 +341,7 @@ export async function planBroadcastResume(
     ),
     ...(versions ? { versions } : {}),
     ...(personMediaKind ? { personMediaKind } : {}),
+    headerMediaUrl: (broadcast as { header_media_url?: string | null }).header_media_url,
     planned: slice.map((row) => ({
       recipientRowId: row.id,
       phone: contactTarget(row) ?? '',

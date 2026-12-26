@@ -1,5 +1,6 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
@@ -43,6 +44,8 @@ export interface BroadcastCreationInput {
   clientRequestId?: string;
   /** Quiet hours: minutes after midnight in the workspace time zone; omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** Pause the campaign before its estimated cost passes this many paise (ie-e). */

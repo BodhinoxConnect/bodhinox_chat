@@ -19,6 +19,7 @@ import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
 import { sentMappings, type AbHoldoutChoice, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
+import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
@@ -133,6 +134,8 @@ function NewBroadcastWizard() {
   const [scheduleAt, setScheduleAt] = useState('');
   const [fromNumberId, setFromNumberId] = useState<string | null>(null);
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
+  // A time where each person is, instead of the quiet hours above (backlog 92). A reopened draft has it only while the switch is on.
+  const [sendTime, setSendTime] = useState<SendTime | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
   // Who gets the replies, and whether chats stay down until then (backlog 71). A reopened draft has them only while the switch is on.
@@ -161,6 +164,8 @@ function NewBroadcastWizard() {
   const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp' && !productTemplate;
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
+  // Not with people held back, or a template still in review (step 4 says so).
+  const chosenSendTime = (abTest && templateB && holdout) || template?.status === 'PENDING' ? null : sendTime;
   const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
   // The chosen column counts only while the audience is a CSV that has it, the template has a media header and no test runs.
   const personMedia = channel === 'whatsapp' && !abTest && csvColumns.includes(headerMediaColumn) && ownMediaHeader(template) ? headerMediaColumn : '';
@@ -264,6 +269,7 @@ function NewBroadcastWizard() {
       setScheduleAt(draft.scheduledAt ?? '');
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
+      setSendTime(draft.sendTime ?? null);
       setFailedTag(draft.failedTag ?? null);
       setCostCap(draft.costCap ?? null);
       setReplies(repliesChoice(draft.replies));
@@ -418,7 +424,7 @@ function NewBroadcastWizard() {
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
-        sendWindow,
+        ...(chosenSendTime ? { sendTime: chosenSendTime } : { sendWindow }),
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(chosenReplies ? { replies: chosenReplies } : {}),
@@ -478,6 +484,7 @@ function NewBroadcastWizard() {
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
         sendWindow,
+        ...(sendTime ? { sendTime } : {}),
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(chosenReplies ? { replies: chosenReplies } : {}),
@@ -725,6 +732,7 @@ function NewBroadcastWizard() {
               onFromNumberChange={setFromNumberId}
               sendWindow={sendWindow}
               onSendWindowChange={setSendWindow}
+              sendTime={personalise?.localTime || sendTime ? { value: sendTime, onChange: setSendTime } : undefined}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
               replies={personalise?.replyRouting || replies || quietUntilReply

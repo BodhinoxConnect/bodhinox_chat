@@ -28,7 +28,10 @@ export function sentPercent(b: Pick<Broadcast, 'sent_count' | 'failed_count' | '
 const whenIn = (timeZone: string) => (iso: string | null | undefined) =>
   (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }) : '');
 
-type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at' | 'pause_reason'>>;
+/** With a time per person (backlog 92) a schedule is only a day. */
+const dayIn = (timeZone: string) => (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone }) : '');
+
+type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at' | 'pause_reason' | 'send_time_mode'>>;
 
 /**
  * "Sends 14 Nov, 9:00", "Started ...", "Paused", "Not sent yet", "Sent ...", "Failed ...". `t` is the Campaigns
@@ -40,7 +43,7 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
   const started = b.started_at ?? b.scheduled_at ?? b.created_at;
   switch (b.status) {
     case 'draft': return t('when.draft');
-    case 'scheduled': return t('when.scheduled', { when: when(b.scheduled_at) });
+    case 'scheduled': return t('when.scheduled', { when: (b.send_time_mode ? dayIn(timeZone) : when)(b.scheduled_at) });
     case 'sending': return t('when.sending', { when: when(started) });
     case 'paused': return t(b.pause_reason === 'awaiting_template' ? 'when.awaitingTemplate' : 'when.paused');
     case 'cancelled': return t('when.cancelled');

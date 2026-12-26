@@ -68,6 +68,8 @@ const tables = [
 export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
 ]);
+/** Of a campaign's recipients: a code works for whoever enters it, and a person's time can show when they usually write. */
+export const HIDDEN_RECIPIENT_FIELDS: ReadonlySet<string> = new Set(['coupon_code', 'send_after']);
 const sensitive = new Set([
   ...internalFields,
   'access_token',
@@ -212,7 +214,7 @@ export const resources: Record<string, Resource> = Object.fromEntries(
         slug: table.replaceAll('_', '-'),
         columns,
         // Backlog 341: a recipient's own discount code works for whoever enters it, so no browser reads it here.
-        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && name === 'coupon_code')),
+        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && HIDDEN_RECIPIENT_FIELDS.has(name))),
         writable: columns
           .map((c) => c.name)
           .filter((name) => !immutable.has(name) && !internalFields.has(name)),
@@ -599,6 +601,11 @@ export function validateWrite(
         'waiting_until',
         'waiting_reason',
         'plan_month',
+        // Each person's own time (backlog 92): chosen at creation; the worker gives and moves the times.
+        'send_time_mode',
+        'local_start',
+        'local_latest',
+        'send_after',
         // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
         'missing_value_mode',
         'person_media_kind',

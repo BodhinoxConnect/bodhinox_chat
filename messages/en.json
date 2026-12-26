@@ -3206,7 +3206,8 @@
         "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
         "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume.",
         "offer_ended": "Paused because the limited offer ended before everyone got the message. Duplicate the campaign with a new offer end for the people still waiting, or cancel the rest.",
-        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest."
+        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest.",
+        "not_sending": "Paused because nothing could be sent for about a day. Check that the number is connected, that your plan includes campaigns and that WhatsApp does not limit the number, then resume."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -28831,6 +28832,38 @@
       "daysHint": "The number's daily limit is {limit, number} campaign messages, for all its campaigns together. It counts calendar days; Meta counts its own limit over any 24 hours.",
       "tooLong": "This campaign needs about {days, number} days with the number's daily limit of {limit, number}; the most is {max, number} days. Choose a smaller audience or raise the limit on the Campaigns page.",
       "offerTooEarly": "The offer ends before the last day of this campaign. Choose a later end, a smaller audience or a higher daily limit."
+    },
+    "sendTime": {
+      "title": "Time of day",
+      "hint": "The country code of a number tells the person's time zone. If it does not, your workspace's time zone is used.",
+      "mode": {
+        "same": "Same moment for everyone",
+        "local": "Each person's local time",
+        "best": "Each person's best time"
+      },
+      "bestHint": "The hour a person writes to you most, from your chats of the last 90 days. People who wrote too little get it at the time below.",
+      "start": "Time where the person is",
+      "latest": "not at or after",
+      "dayHint": "Everyone gets it at their own time on this day.",
+      "waitsHint": "The next people get it when it is their time where they are.",
+      "blocked": {
+        "holdout": "Not possible while an A/B test holds people back.",
+        "awaiting": "Not possible for a campaign that waits for approval."
+      },
+      "problem": {
+        "order": "Leave at least one hour between the two times.",
+        "quiet": "Your quiet hours leave no time between these two. Choose other times.",
+        "offer": "The offer ends before the last people get this campaign. Choose a later end or an earlier time."
+      },
+      "unknownZone": "{count, plural, one {For # person the number does not tell the time zone; {zone} is used.} other {For # people the number does not tell the time zone; {zone} is used.}}",
+      "nextDay": "{count, plural, one {For # person the time is already over that day; they get it the next day.} other {For # people the time is already over that day; they get it the next day.}}",
+      "nextDayBest": "For some people the time may already be over that day; they get it the next day.",
+      "confirm": {
+        "local": "Each person gets it at {time} where they are, never at or after {latest}.",
+        "best": "Each person gets it at their best time, or at {time} where they are; never at or after {latest}."
+      },
+      "nextTry": "Next try: {when}",
+      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send."
     },
     "organise": {
       "archivedTab": "Archived",

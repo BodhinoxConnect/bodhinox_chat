@@ -3206,7 +3206,8 @@
         "cost_cap_month": "Pausada en el límite mensual de costo de campañas del espacio de trabajo (estimación con los precios de lista de Meta). Un administrador puede subir el límite en la página Campañas, o puedes reanudar el próximo mes.",
         "cost_cap_unpriced": "Pausada porque no hay precio de mensaje para el país de la siguiente persona, así que el tope de costo no puede contarla. Un administrador puede permitir el envío sin contarlo, o quitar el tope, y luego reanudar.",
         "offer_ended": "Pausada porque la oferta limitada terminó antes de que todos recibieran el mensaje. Duplica la campaña con un nuevo final de la oferta para las personas pendientes o cancela el resto.",
-        "plan_limit": "Pausada porque empezó un mes nuevo y el plan no tiene espacio para las personas pendientes. Mejora el plan y reanuda, o cancela el resto."
+        "plan_limit": "Pausada porque empezó un mes nuevo y el plan no tiene espacio para las personas pendientes. Mejora el plan y reanuda, o cancela el resto.",
+        "not_sending": "Pausada porque no se pudo enviar nada durante un día aproximadamente. Comprueba que el número esté conectado, que tu plan incluya campañas y que WhatsApp no limite el número, y luego reanuda."
       },
       "failedTagNote": "Los contactos con fallo reciben la etiqueta {name}",
       "failedTagNoteInvalidOnly": "Los contactos que no pueden recibir mensajes de WhatsApp reciben la etiqueta {name}",
@@ -28831,6 +28832,38 @@
       "daysHint": "El límite diario del número es de {limit, number} mensajes de campaña, para todas sus campañas juntas. Cuenta días naturales; Meta cuenta su propio límite en 24 horas seguidas.",
       "tooLong": "Esta campaña necesita unos {days, number} días con el límite diario del número de {limit, number}; el máximo son {max, number} días. Elige una audiencia más pequeña o sube el límite en la página Campañas.",
       "offerTooEarly": "La oferta termina antes del último día de esta campaña. Elige un final posterior, una audiencia más pequeña o un límite diario más alto."
+    },
+    "sendTime": {
+      "title": "Hora del día",
+      "hint": "El prefijo del número indica la zona horaria de la persona. Si no la indica, se usa la de tu espacio de trabajo.",
+      "mode": {
+        "same": "El mismo momento para todos",
+        "local": "Una hora fija donde está cada persona",
+        "best": "La mejor hora de cada persona"
+      },
+      "bestHint": "La hora a la que una persona más te escribe, según tus chats de los últimos 90 días. Quien ha escrito muy poco lo recibe a la hora de abajo.",
+      "start": "Hora donde está la persona",
+      "latest": "nunca a esta hora ni después",
+      "dayHint": "Ese día cada uno lo recibe a su propia hora.",
+      "waitsHint": "Las siguientes personas lo reciben cuando sea su hora donde están.",
+      "blocked": {
+        "holdout": "No es posible mientras una prueba A/B reserva personas.",
+        "awaiting": "No es posible en una campaña que espera aprobación."
+      },
+      "problem": {
+        "order": "Deja al menos una hora entre las dos horas.",
+        "quiet": "Tus horas de silencio no dejan tiempo entre estas dos. Elige otras horas.",
+        "offer": "La oferta termina antes de que las últimas personas reciban esta campaña. Elige un final posterior o una hora más temprana."
+      },
+      "unknownZone": "{count, plural, one {El número de # persona no indica la zona horaria; se usa {zone}.} other {El número de # personas no indica la zona horaria; se usa {zone}.}}",
+      "nextDay": "{count, plural, one {Para # persona la hora ya pasó ese día; lo recibe al día siguiente.} other {Para # personas la hora ya pasó ese día; lo reciben al día siguiente.}}",
+      "nextDayBest": "Para algunas personas la hora puede haber pasado ya ese día; lo reciben al día siguiente.",
+      "confirm": {
+        "local": "Cada persona lo recibe a las {time} donde está, nunca a las {latest} ni después.",
+        "best": "Cada persona lo recibe a su mejor hora o, si no, a las {time} donde está; nunca a las {latest} ni después."
+      },
+      "nextTry": "Próximo intento: {when}",
+      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío."
     },
     "organise": {
       "archivedTab": "Archivadas",

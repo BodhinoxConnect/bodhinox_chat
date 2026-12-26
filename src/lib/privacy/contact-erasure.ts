@@ -234,7 +234,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
         AND EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
           WHERE t.part IN (SELECT ref FROM refs WHERE ref IS NOT NULL))`;
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
-      header_media_url=NULL, coupon_code=NULL WHERE ${where}`;
+      header_media_url=NULL, coupon_code=NULL, send_after=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
     c.automationLogs = await tx.$executeRaw`UPDATE automation_logs SET steps_executed='[]'::jsonb, error_message=NULL WHERE ${where}`;
     c.forwardedCopies = forwardedCopies;

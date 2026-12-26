@@ -82,6 +82,12 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
       body: `A new month has started, and the plan has no room this month for the people still waiting in ${campaigns}. ${pending} ` +
         'Upgrade the plan first, or cancel the rest.',
     };
+  if (reason === 'not_sending')
+    return {
+      title: 'Campaign paused: nothing sent for a day',
+      body: `Every try to send ${campaigns} failed for about a day. ${pending} ` +
+        'Before that, check that its number is connected, that your plan includes campaigns, and that WhatsApp does not limit the number.',
+    };
   return {
     title: 'Campaign paused: template unavailable',
     body: `The template of ${campaigns} is paused, disabled or rejected by Meta. ${pending} ` +

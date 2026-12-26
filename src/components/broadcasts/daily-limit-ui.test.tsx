@@ -20,7 +20,7 @@ import { formatDate } from '@/lib/format/date';
 import { availableActions } from './broadcast-actions';
 import { wholeNumber } from './cost-cap-dialog';
 import { DailyLimitNote } from './daily-limit-note';
-import { dailyLimitPlan, goesOnText, waitsForNextDay } from './daily-limit-ui';
+import { canGoOnNow, dailyLimitPlan, goesOnText, waitsForNextDay, waitText } from './daily-limit-ui';
 import { DailyLimitDialog, DailyLimitRows, DailyLimits } from './daily-limits';
 
 const html = (node: React.ReactNode) => renderToStaticMarkup(
@@ -53,6 +53,11 @@ describe('when a waiting campaign goes on', () => {
     expect(waitsForNextDay({ status: 'sending', waiting_until: '2027-04-11T03:30:00Z' }, now)).toBe(false);
     expect(waitsForNextDay({ status: 'sending', waiting_until: null }, now)).toBe(false);
     expect(waitsForNextDay({ status: 'sending' }, now)).toBe(false);
+    // Backlog 92: one that could not send names its next try, and can be hurried.
+    const soon = new Date(Date.now() + 3_600_000).toISOString(), text = (key: string, values?: Record<string, string | number>) => `${key} ${Object.values(values ?? {}).join(' ')}`;
+    expect(waitText({ waiting_reason: 'retry' }, soon, text, text, 'UTC', (value, style) => `${style}:${value}`)).toBe(`nextTry datetime:${soon}`);
+    expect(waitText({ waiting_reason: 'local_time' }, soon, text, text, 'UTC', (value, style) => `${style}:${value}`)).toMatch(/^waits/);
+    expect(canGoOnNow({ status: 'sending', waiting_until: soon, waiting_reason: 'retry' })).toBe(true);
   });
 
   it('the list offers "Go on now" only then, beside Pause and Cancel remaining, and only to who may send', () => {

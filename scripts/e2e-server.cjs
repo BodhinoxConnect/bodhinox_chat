@@ -78,6 +78,8 @@ process.env.TEMPLATE_HELP_ENABLED = 'true';
 process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
 // Backlog 79 the daily limit of a number is off by default; e2e/campaign-daily-limit.spec.ts needs it on. A number without a limit is as before.
 process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
+// Backlog 92 a time where each person is is off by default; e2e/campaign-local-time.spec.ts needs it on. A campaign without one is as before.
+process.env.CAMPAIGN_LOCAL_TIME_ENABLED = 'true';
 // Backlog 319 sales reports are off by default; e2e/sales-reports.spec.ts needs them on.
 process.env.SALES_REPORTS_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a

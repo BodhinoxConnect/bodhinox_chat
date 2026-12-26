@@ -1,4 +1,5 @@
 import type { AccountRole } from '@/lib/auth/roles';
+import type { SendTimeMode } from '@/lib/broadcasts/local-time-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
@@ -855,9 +856,15 @@ export interface Broadcast {
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
    * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | null;
-  /** Backlog 79: a sending campaign goes on by itself then (its number reached its own daily limit); past or null = not waiting. */
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | 'offer_ended' | 'plan_limit' | 'not_sending' | null;
+  /** Backlog 79: a sending campaign goes on by itself then; past or null = not waiting. */
   waiting_until?: string | null;
+  /** Its number reached its own daily limit, or (backlog 92) the next people's own time has not come, or it could not send and tries again. */
+  waiting_reason?: 'daily_limit' | 'local_time' | 'retry' | null;
+  /** Backlog 92: each person gets it at a time where they are, minutes after midnight; null = the same moment for everyone. */
+  send_time_mode?: SendTimeMode | null;
+  local_start?: number | null;
+  local_latest?: number | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
   cost_cap_minor?: number | string | null;
   /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */

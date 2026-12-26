@@ -14,13 +14,14 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, repliesSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, repliesSchema, sendTimeSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled } from './cost-cap-flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
 import { campaignReplyRoutingEnabled } from './reply-routing-flag';
+import { campaignLocalTimeEnabled } from './local-time-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -46,6 +47,8 @@ export const draftSchema = z.object({
   scheduledAt: z.string().max(64).optional(),
   whatsappConfigId: z.string().uuid().nullish(),
   sendWindow: sendWindowSchema.nullish(),
+  /** A time where each person is; checked when the campaign is created. */
+  sendTime: sendTimeSchema.nullish(),
   /** The tag for contacts whose message fails; checked when the campaign is created. */
   failedTag: failedTagSchema.nullish(),
   /** The cost cap; checked when the campaign is created. */
@@ -92,6 +95,7 @@ function stateOf(draft: CampaignDraft) {
     scheduledAt: draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
+    ...(draft.sendTime && campaignLocalTimeEnabled() ? { sendTime: draft.sendTime } : {}),
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
     ...(draft.replies && campaignReplyRoutingEnabled() ? { replies: draft.replies } : {}),
@@ -189,6 +193,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       scheduledAt: (state.scheduledAt as string | undefined) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
+      ...(state.sendTime && campaignLocalTimeEnabled() ? { sendTime: state.sendTime as CampaignDraft['sendTime'] } : {}),
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
       ...(state.replies && campaignReplyRoutingEnabled() ? { replies: state.replies as CampaignDraft['replies'] } : {}),

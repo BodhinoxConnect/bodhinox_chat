@@ -501,8 +501,15 @@ model broadcasts {
   archived_at DateTime? @db.Timestamptz(6)
   /// 20270411020000: a sending campaign waits until then and goes on by itself (lib/broadcasts/daily-limit); past or NULL = not waiting.
   waiting_until DateTime? @db.Timestamptz(6)
-  /// 20270411020000: why it waits: daily_limit.
+  /// 20270411020000: why it waits: daily_limit, or (20270411041000) local_time, or (20270411041500) retry: it could not send and tries again then.
   waiting_reason String?
+  /// 20270411041000: each person gets it at a time where they are (lib/broadcasts/local-time): 'local' at local_start, 'best' at the hour they write most; NULL = the same moment for everyone.
+  send_time_mode String?
+  /// 20270411041000: minutes after the person's midnight; nobody gets it at or after local_latest.
+  local_start Int? @db.SmallInt
+  local_latest Int? @db.SmallInt
+  /// 20270411041500: the header file of the whole campaign (chosen, or the template's own when it was made); NULL = none, per version, or an older campaign.
+  header_media_url String?
   /// 20270411020000: last month (Asia/Kolkata) the plan had room for its people; only for a campaign made in an earlier month.
   plan_month DateTime? @db.Date
   @@unique([account_id, id])
@@ -615,6 +622,8 @@ model broadcast_recipients {
   /// 20270411030100: messages.id of this person's first reply, and when it was decided who gets the chat (lib/broadcasts/reply-routing).
   reply_message_id String? @db.Uuid
   reply_handled_at DateTime? @db.Timestamptz(6)
+  /// 20270411041100: when this person's time comes (lib/broadcasts/local-time); NULL = no time given (yet).
+  send_after DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
