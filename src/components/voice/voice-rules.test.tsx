@@ -6,7 +6,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  on: false, cells: [] as unknown[], at: 0, fetch: vi.fn(), success: vi.fn(), role: 'owner', confirm: true, focused: [] as string[],
+  on: false, cells: [] as unknown[], at: 0, fetch: vi.fn(), success: vi.fn(), role: 'owner', confirm: true, asked: null as { body?: unknown } | null, focused: [] as string[],
 }));
 vi.mock('react', async (original) => {
   const real = await original<typeof import('react')>();
@@ -39,7 +39,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
 vi.mock('@/hooks/use-can', () => ({
   useCan: (action: string, area?: string) => (action === 'transfer-ownership' ? h.role === 'owner' : action === 'send-messages' && area === 'calls' && h.role !== 'viewer'),
 }));
-vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => h.confirm }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async (options: { body?: unknown }) => { h.asked = options; return h.confirm; } }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatDate: (value: string) => value.slice(0, 10) }) }));
 
 import en from '../../../messages/en.json';
@@ -147,6 +147,17 @@ describe('the calling terms', () => {
     expect(it.text()).toContain('Version v2 is not accepted yet.');
     expect(h.fetch).toHaveBeenCalledTimes(3);
   });
+  it('a lost answer is no error when the terms read again are accepted', async () => {
+    answer(200, terms('v1'));
+    const it = await shown(CallingTerms, {});
+    h.fetch.mockRejectedValueOnce(new Error('offline'));
+    answer(200, terms('v1', '2027-01-03T10:00:00.000Z'));
+    call(it.button(texts.terms.accept), 'onClick');
+    await settle();
+    expect(it.text()).toContain('Version v1 was accepted');
+    expect(it.one('data-rules-error')).toBeUndefined();
+    expect(h.success).toHaveBeenCalledWith(texts.terms.done);
+  });
   it('an admin reads that the owner must accept, and gets no button', async () => {
     h.role = 'admin';
     answer(200, terms('v1'));
@@ -161,7 +172,7 @@ describe('the do-not-call list', () => {
   it('says how each number came there, links its call, and has no button for one from a complaint', async () => {
     const it = await list([ENTRY, { ...ENTRY, id: 'd2', source: 'key' }, { ...ENTRY, id: 'd3', source: 'staff', call_id: null }, { ...ENTRY, id: 'd4', source: 'complaint', phone_number: '+91 98•••210' }]);
     const text = it.text();
-    for (const words of ['+919876543210', '+91 98•••210', 'asked for it in a call, 2027-01-02', 'pressed 9', 'by a member', 'after a complaint', texts.dnc.fromComplaint]) expect(text).toContain(words);
+    for (const words of ['+919876543210', '+91 98•••210', 'asked for it in a call, 2027-01-02', 'pressed 9', 'by a member', 'by our support team after a complaint', texts.dnc.fromComplaint]) expect(text).toContain(words);
     expect(it.all().filter((e) => [e.props.children].flat().includes(texts.dnc.remove))).toHaveLength(3);
     expect(it.all().filter((e) => e.props.id === 'c1')).toHaveLength(3);
   });
@@ -196,6 +207,20 @@ describe('the do-not-call list', () => {
     expect(it.one('id', 'voice-dnc-phone')).toMatchObject({ value: '98765', 'aria-invalid': true, 'aria-describedby': expect.stringContaining('voice-dnc-error') });
     expect(h.focused).toEqual(['voice-dnc-phone']);
   });
+  it('an older page that comes late does not replace a newer one', async () => {
+    const it = await list([ENTRY], { total: 60 });
+    const late: ((response: Response) => void)[] = [];
+    h.fetch.mockImplementation(() => new Promise((resolve) => { late.push(resolve); }));
+    const onPage = it.one('onPage')!.onPage as (page: number) => void;
+    onPage(1);
+    onPage(2);
+    late[1](Response.json(listOf([{ ...ENTRY, phone_number: '919876543222' }], { page: 2, total: 60 })));
+    await settle();
+    late[0](Response.json(listOf([{ ...ENTRY, phone_number: '919876543211' }], { page: 1, total: 60 })));
+    await settle();
+    expect(it.text()).toContain('+919876543222');
+    expect(it.text()).not.toContain('+919876543211');
+  });
   it('an empty field sends nothing', async () => {
     const it = await list([]);
     submit(it.one('onSubmit'));
@@ -208,6 +233,7 @@ describe('the do-not-call list', () => {
     call(it.button(texts.dnc.remove), 'onClick');
     await settle();
     expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(renderToStaticMarkup(<>{h.asked!.body as ReactNode}</>)).toMatch(/<bdi dir="ltr"[^>]*>\+919876543210<\/bdi>/);
     h.confirm = true;
     answer(200, { ok: true });
     answer(200, listOf([], { page: 1, total: 25 }));
@@ -250,8 +276,47 @@ describe('complaints', () => {
       expect([1, 2].map(sent)).toEqual([['PATCH', '/api/voice/complaints/k1', { result: 'solved' }], ['GET', '/api/voice/complaints?page=0', undefined]]);
       expect(it.text()).toContain(sentence);
     });
+  it.each([['solved', false], ['not_true', true]] as const)('a lost answer is an error only when the list does not show it closed as asked: %s', async (result, failed) => {
+    const it = await list([COMPLAINT]);
+    call(it.button(texts.complaints.close), 'onClick');
+    call(it.one('id', 'voice-complaint-result'), 'onChange', 'solved');
+    h.fetch.mockRejectedValueOnce(new Error('offline'));
+    answer(200, listOf([{ ...COMPLAINT, closed_at: '2027-01-05T10:00:00.000Z', result }]));
+    submit(it.one('onSubmit'));
+    await settle();
+    expect(it.text().includes(general.failed)).toBe(failed);
+  });
+  it('without a clear answer it is not sure, the list is read again, and again when the form is cancelled', async () => {
+    const it = await list([]);
+    call(it.button(texts.complaints.record), 'onClick');
+    const form = mount(ComplaintForm, it.one('onUnsure') as unknown as Parameters<typeof ComplaintForm>[0]);
+    call(form.one('id', 'voice-complaint-kind'), 'onChange', 'other');
+    h.fetch.mockRejectedValueOnce(new Error('offline'));
+    answer(200, listOf([COMPLAINT]));
+    submit(form.one('onSubmit'));
+    await settle();
+    expect(form.text()).toContain(texts.complaints.errors.failed);
+    expect(form.text()).not.toContain(general.failed);
+    expect(h.focused.at(-1)).toBe('voice-complaint-save');
+    expect(sent(2)).toEqual(['GET', '/api/voice/complaints?page=0', undefined]);
+    expect(it.text()).toContain(texts.complaints.kinds.unwanted_call);
+    answer(200, listOf([COMPLAINT]));
+    call(form.button(texts.complaints.cancel), 'onClick');
+    await settle();
+    expect(sent(3)).toEqual(['GET', '/api/voice/complaints?page=0', undefined]);
+  });
+  it('a clear refusal keeps its own sentence and takes the focus back', async () => {
+    const onUnsure = vi.fn(), it = mount(ComplaintForm, { callId: 'c1', onDone: vi.fn(), onUnsure, onClose: vi.fn() });
+    call(it.one('id', 'voice-complaint-kind'), 'onChange', 'other');
+    refuse(404, 'not_found');
+    submit(it.one('onSubmit'));
+    await settle();
+    expect(it.text()).toContain(general.not_found);
+    expect(h.focused.at(-1)).toBe('voice-complaint-save');
+    expect(onUnsure).not.toHaveBeenCalled();
+  });
   it('needs a kind, and two clicks write one down', async () => {
-    const onDone = vi.fn(), it = mount(ComplaintForm, { callId: 'c1', onDone, onClose: vi.fn() });
+    const onDone = vi.fn(), it = mount(ComplaintForm, { callId: 'c1', lists: true, onDone, onClose: vi.fn() });
     submit(it.one('onSubmit'));
     expect(it.one('id', 'voice-complaint-kind')!.error).toBe(texts.complaints.kindRequired);
     expect(h.fetch).not.toHaveBeenCalled();
@@ -269,17 +334,28 @@ describe('complaints', () => {
 });
 
 describe('on the page of a call', () => {
-  const rules = (over: Partial<Parameters<typeof CallRules>[0]['call']> = {}, onChanged = vi.fn()) => mount(CallRules, { call: { id: 'c1', do_not_call: false, can_delete: true, ...over }, onChanged });
+  const rules = (over: Partial<Parameters<typeof CallRules>[0]['call']> = {}, onChanged = vi.fn()) => mount(CallRules, { call: { id: 'c1', do_not_call: false, can_complain: true, ...over }, onChanged });
   const buttons = (it: ReturnType<typeof rules>) => [texts.call.add, texts.complaints.record].map((words) => !!it.button(words));
   it('shows nothing without a number or with the switch off, and to each role what it may do', () => {
-    expect(rules({ do_not_call: null }).all()).toEqual([]);
+    expect(rules({ do_not_call: null, can_complain: false }).all()).toEqual([]);
+    // An older app during a deployment sends neither field.
+    expect(rules({ do_not_call: undefined, can_complain: undefined }).all()).toEqual([]);
     expect(buttons(rules())).toEqual([true, true]);
     h.role = 'agent';
-    expect(buttons(rules({ can_delete: false }))).toEqual([true, false]);
-    expect(buttons(rules({ do_not_call: true, can_delete: false }))).toEqual([false, false]);
-    expect(rules({ do_not_call: true, can_delete: false }).text()).toContain(texts.call.listed);
+    expect(buttons(rules({ can_complain: false }))).toEqual([true, false]);
+    expect(buttons(rules({ do_not_call: true, can_complain: false }))).toEqual([false, false]);
+    expect(rules({ do_not_call: true, can_complain: false }).text()).toContain(texts.call.listed);
     h.role = 'viewer';
-    expect(buttons(rules({ can_delete: false }))).toEqual([false, false]);
+    expect(buttons(rules({ can_complain: false }))).toEqual([false, false]);
+  });
+  it('a call without a number offers a complaint only, and says that no number goes on the list', () => {
+    const it = rules({ do_not_call: null });
+    expect(buttons(it)).toEqual([false, true]);
+    expect(it.text()).not.toContain(texts.call.hint);
+    call(it.button(texts.complaints.record), 'onClick');
+    const form = mount(ComplaintForm, it.one('callId', 'c1') as unknown as Parameters<typeof ComplaintForm>[0]);
+    call(form.one('id', 'voice-complaint-kind'), 'onChange', 'unwanted_call');
+    expect(form.one('id', 'voice-complaint-kind')!.hint).toBe(texts.complaints.notListed);
   });
   it.each([['listed', false], ['listed_contact', true]])('%s is marked, and the number of a contact is explained', async (do_not_call, explained) => {
     const onChanged = vi.fn(), it = rules({}, onChanged);
@@ -303,20 +379,43 @@ describe('on the page of a call', () => {
       await settle();
       expect(it.text()).toContain(sentence);
       expect(it.text()).not.toContain(texts.call.listed);
+      expect(h.focused).toEqual(['voice-call-rules-add']);
     });
-  it('a complaint whose number could not be listed says so', () => {
-    const it = rules();
-    call(it.button(texts.complaints.record), 'onClick');
-    call(it.one('callId', 'c1'), 'onDone', 'no_number');
-    expect(it.text()).toContain(texts.call.errors.no_number);
+  it('once the call is read again it says itself whether the number is listed', async () => {
+    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_complain: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
+    answer(200, { do_not_call: 'listed_contact' });
+    call(it.button(texts.call.add), 'onClick');
+    await settle();
+    props.call = { ...props.call, do_not_call: true };
+    expect(it.text()).toContain(texts.call.listedContact);
+    // Taken off by an admin since.
+    props.call = { ...props.call, do_not_call: false };
     expect(it.text()).not.toContain(texts.call.listed);
+    expect(it.text()).not.toContain(texts.call.listedContact);
+    expect(it.button(texts.call.add)).toBeDefined();
+  });
+  it('a complaint whose number the server could not list says so, also after the call was read again', async () => {
+    const props = { call: { id: 'c1', do_not_call: false as boolean | null, can_complain: true }, onChanged: vi.fn() }, it = mount(CallRules, props);
+    call(it.button(texts.complaints.record), 'onClick');
+    const form = mount(ComplaintForm, it.one('callId', 'c1') as unknown as Parameters<typeof ComplaintForm>[0]);
+    call(form.one('id', 'voice-complaint-kind'), 'onChange', 'unwanted_call');
+    answer(201, { complaint: COMPLAINT, do_not_call: 'no_number' });
+    submit(form.one('onSubmit'));
+    await settle();
+    expect(props.onChanged).toHaveBeenCalledTimes(1);
+    for (const do_not_call of [false, null]) {
+      if (do_not_call === null) props.call = { ...props.call, do_not_call };
+      expect(it.text()).toContain(texts.call.errors.no_number);
+      expect(it.text()).not.toContain(texts.call.listed);
+      expect(it.button(texts.call.add)).toBeUndefined();
+    }
   });
 });
 
 it('every text of the call page is in the catalogue', () => {
   const html = renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" onError={(error) => { throw error; }}>
-      <CallRules call={{ id: 'c1', do_not_call: false, can_delete: true }} onChanged={() => {}} /><ComplaintForm callId={null} onDone={() => {}} onClose={() => {}} /><DncList />
+      <CallRules call={{ id: 'c1', do_not_call: false, can_complain: true }} onChanged={() => {}} /><ComplaintForm callId={null} onDone={() => {}} onClose={() => {}} /><DncList />
     </NextIntlClientProvider>);
   expect(html).toContain('<bdi dir="ltr" class="whitespace-nowrap">+91 98765 43210</bdi>');
   expect(html).toContain(texts.loading);

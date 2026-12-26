@@ -314,15 +314,15 @@ A number that is on the list already is not listed twice. When its contact was e
 | `opt_out_no_number` | Web, route `turns` | The contact lost the phone number during the call. **The caller heard that the number is on the list, but there is no entry** |
 
 1. Find the call. For `opt_out_lost`: `call` in the log line is `voice_calls.livekit_call_id`. For `opt_out_no_number`: by the time; the log holds only a hash of the workspace. Use a read-only query and select only the id, the workspace, the time and the line.
-2. Ask an admin of that workspace to open `/inbox/calls/ai/<call id>`. **Look first:** when the page says "On the do-not-call list", nothing is missing. When it shows nothing about the list, the number is hidden and there is nothing to add.
-3. Otherwise, for `opt_out_lost`: the admin uses **Do not call this number** there.
-4. For `opt_out_no_number`, or when the call is gone or the contact's number was changed: take the caller's number from Plivo's console, by line and time, and tell it to the admin by phone. The admin types it into the list. Never put it in a ticket, a chat or a log.
+2. For `opt_out_no_number` go straight to step 4: the call has no number now, so its page does not mention the list. For `opt_out_lost` ask an admin of that workspace to open `/inbox/calls/ai/<call id>`. **Look first:** when the page says "On the do-not-call list", nothing is missing. When it has neither that nor the button **Do not call this number**, there is no number at the call now: go to step 4.
+3. Otherwise the admin uses **Do not call this number** there.
+4. When the page cannot help (see step 2), the call is gone or the contact's number was changed: take the caller's number from Plivo's console, by line and time, and tell it to the admin by phone. When the number is hidden there too, there is nothing to add. The admin types it into the list. Never put it in a ticket, a chat or a log.
 
 **During a deployment of the web app** one call can meet both versions: the new one offers the list, the old one refuses the wish with 422. The caller hears that it is noted, and `opt_out_lost` is logged. So deploy when few calls are running, and look for `opt_out_lost` afterwards.
 
 ### Complaints
 
-**In the workspace:** an admin with `voice.settings` records a complaint in Settings > AI phone calls or on the page of the call: what it is about and who complained, no words and no number. An unwanted call that is recorded on the page of the call also puts the number on the list. In Settings no number is added. The page of a call with a hidden number has no button for it: record that complaint in Settings, without the call. An admin closes it as solved, not about our calls, or not true. A closed complaint cannot be opened again (`complaint_closed`: somebody closed it already). One that we recorded is closed by us only (`complaint_by_staff`).
+**In the workspace:** an admin with `voice.settings` records a complaint in Settings > AI phone calls or on the page of the call: what it is about and who complained, no words and no number. An unwanted call that is recorded on the page of the call also puts the number on the list. In Settings no number is added. A call whose number is hidden or gone has the button too, but puts no number on the list, and the page says so. A browser test has none. An admin closes it as solved, not about our calls, or not true. A closed complaint cannot be opened again (`complaint_closed`: somebody closed it already). One that we recorded is closed by us only (`complaint_by_staff`).
 
 **For our staff:** Console, Voice health > Complaints. Super admins and support see it, billing does not. It holds the complaints of every workspace, open ones first, the oldest on top. It works also while `VOICE_LINES_ENABLED` is off, because a phone company or an authority can write to us at any time.
 
@@ -333,7 +333,7 @@ A number that is on the list already is not listed twice. When its contact was e
 | **Take a number off the list** | Only when **the person** has asked for it in writing, and has not asked again since then to be left alone. A request from the workspace is not enough |
 
 - Each needs a reason of 10 to 500 characters, which stays in the audit trail for good. **Write no phone number into it, also not a part of one, and also not another person's.** The app refuses only the number that you typed beside it.
-- The page never shows a number, and we cannot look up whose number is on a list.
+- The page never shows a number, and it has no search for the numbers on a list. Taking a number off does tell our staff whether it was on the list of that workspace, so do it only for the reason above. A removal is written in the audit trail.
 - The audit entry of a complaint with a number names the entry on the list (`entry_id`), never the number.
 
 | Refusal | Do |

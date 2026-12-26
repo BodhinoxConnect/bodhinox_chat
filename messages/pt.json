@@ -27143,8 +27143,8 @@
         "loadFailed": "Não foi possível carregar as reclamações.",
         "empty": "Ainda não há reclamações.",
         "switchedOff": "As linhas telefônicas de outros espaços de trabalho estão desativadas neste servidor. Mesmo assim, você pode registrar e encerrar reclamações aqui.",
-        "open": "Abertas",
-        "closed": "Encerradas",
+        "open": "Aberta",
+        "closed": "Encerrada",
         "byStaff": "Registrada por nós",
         "byWorkspace": "Registrada pelo espaço de trabalho",
         "hasCall": "com a chamada",
@@ -27222,7 +27222,7 @@
           "choose": "Escolher",
           "phone": "Número de telefone",
           "phoneOptional": "Número de telefone (opcional)",
-          "phoneHint": "Digite primeiro o código do país, com + e sem (0).",
+          "phoneHint": "Digite primeiro o código do país, com + e sem parênteses.",
           "phoneListed": "O número entra na lista de não ligar deste espaço de trabalho, e somente nós podemos removê-lo. Deixe em branco se a reclamação não citar nenhum número.",
           "reasonHint": "Nenhum número de telefone, nem em parte."
         },
@@ -27239,7 +27239,7 @@
           "invalid": "Verifique o que você preencheu.",
           "reason_required": "Informe um motivo de 10 a 500 caracteres.",
           "reason_has_number": "O motivo contém o número de telefone. Remova-o: o motivo fica no registro de auditoria.",
-          "invalid_phone": "Este não é um número de telefone completo. Digite primeiro o código do país, com + e sem (0), e confira os dígitos.",
+          "invalid_phone": "Este não é um número de telefone completo. Digite primeiro o código do país, com + e sem parênteses, e confira os dígitos.",
           "unknown_account": "Este espaço de trabalho não existe mais.",
           "unknown_voice_complaint": "Esta reclamação não existe mais.",
           "voice_complaint_closed": "Outra pessoa já encerrou esta reclamação com outro resultado. Feche esta janela para vê-lo.",
@@ -34799,7 +34799,7 @@
       },
       "dnc": {
         "title": "Lista de não ligar",
-        "help": "A IA nunca deve ligar para estes números. Quando essas pessoas ligam para você, a IA continua atendendo. Os números de contatos excluídos continuam bloqueados, mas não são mostrados e não podem ser removidos aqui.",
+        "help": "A IA nunca deve ligar para estes números. Quando essas pessoas ligam para você, a IA continua atendendo. Os números de contatos cujos dados foram apagados continuam bloqueados, mas não são mostrados e não podem ser removidos aqui.",
         "phone": "Número a adicionar",
         "hint": "Com + e o código do país, por exemplo <n>+91 98765 43210</n>. Um número que já está na lista não é mostrado duas vezes.",
         "add": "Adicionar número",
@@ -34809,9 +34809,9 @@
           "voice": "Quem ligou pediu isso em uma chamada, {date}",
           "key": "Quem ligou pressionou 9 em uma chamada, {date}",
           "staff": "Adicionado por um membro deste espaço de trabalho, {date}",
-          "complaint": "Adicionado após uma reclamação, {date}"
+          "complaint": "Adicionado pela nossa equipe de suporte após uma reclamação, {date}"
         },
-        "fromComplaint": "Somente nossa equipe de suporte pode remover este número, porque a pessoa reclamou.",
+        "fromComplaint": "Somente nossa equipe de suporte pode remover este número.",
         "remove": "Remover",
         "removeNumber": "Remover {number}",
         "removeTitle": "Remover este número da lista?",
@@ -34819,8 +34819,8 @@
         "removeConfirm": "A pessoa pediu, remover",
         "removed": "O número saiu da lista",
         "errors": {
-          "invalid_phone": "Digite o número completo com + e o código do país.",
-          "from_complaint": "Este número veio de uma reclamação. Somente nossa equipe de suporte pode removê-lo.",
+          "invalid_phone": "Digite o número completo com + e o código do país, sem parênteses, e confira os dígitos.",
+          "from_complaint": "Nossa equipe de suporte adicionou este número após uma reclamação. Somente ela pode removê-lo.",
           "not_found": "Este número já tinha sido removido. A lista foi carregada novamente."
         }
       },
@@ -34868,7 +34868,8 @@
         "closed": "Reclamação encerrada",
         "errors": {
           "complaint_closed": "Esta reclamação já estava encerrada. A lista foi carregada novamente.",
-          "complaint_by_staff": "Nossa equipe de suporte registrou esta reclamação. Somente ela pode encerrá-la."
+          "complaint_by_staff": "Nossa equipe de suporte registrou esta reclamação. Somente ela pode encerrá-la.",
+          "failed": "Não há certeza de que a reclamação foi salva. Antes de tentar novamente, veja as reclamações em Configurações, Chamadas telefônicas com IA, ou pergunte a um administrador que possa abri-las: enviar duas vezes registra duas reclamações."
         }
       },
       "call": {
@@ -34877,7 +34878,7 @@
         "hint": "Se esta pessoa não quiser mais chamadas de IA, coloque o número na lista de não ligar. Somente um administrador pode removê-lo depois.",
         "add": "Não ligar para este número",
         "added": "O número está na lista de não ligar",
-        "listedContact": "O número que este contato tem agora está na lista. Se ele foi alterado depois da chamada, um administrador pode adicionar o antigo nas configurações de chamadas.",
+        "listedContact": "O número que este contato tem agora está na lista. Se ele foi alterado depois da chamada, um administrador pode adicionar o antigo em Configurações, Chamadas telefônicas com IA.",
         "errors": {
           "no_number": "Não há número para colocar na lista de não ligar: ele está oculto ou é curto demais.",
           "list_busy": "A lista está em uso agora. Tente novamente."

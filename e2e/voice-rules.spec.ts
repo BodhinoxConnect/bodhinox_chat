@@ -106,7 +106,7 @@ test('an admin puts a number on the do-not-call list and takes it off after a qu
 
   await phone.fill('98765 43210');
   await page.keyboard.press('Enter');
-  await expect(dnc(page).getByRole('alert')).toHaveText('Enter the whole number with + and the country code.', { timeout: 40_000 });
+  await expect(dnc(page).getByRole('alert')).toHaveText('Enter the whole number with + and the country code, without brackets, and check the digits.', { timeout: 40_000 });
   await expect(phone).toBeFocused();
   await expect(phone).toHaveValue('98765 43210');
   await phone.fill('+91 98765 43210');
@@ -133,7 +133,7 @@ test('an agent puts the caller of a call on the list, and sees no complaints', a
   await rules.getByRole('button').click();
   await expect(rules).toHaveAttribute('data-call-rules', 'listed', { timeout: 40_000 });
   await expect(rules).toBeFocused();
-  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in the calling settings.');
+  await expect(rules).toContainText('The number this contact has now is on the list. If it was changed since the call, an admin can add the old one in Settings, AI phone calls.');
   await expect(rules.getByRole('button')).toHaveCount(0);
   await openCall(page, agentsCall);
   await expect(rules).toContainText('On the do-not-call list');
@@ -155,6 +155,12 @@ test('an admin records a complaint from a call, which lists the number, and clos
   await expect(rules).toHaveAttribute('data-call-rules', 'listed', { timeout: 40_000 });
   expect((await sql('SELECT kind, source, call_id FROM voice_complaints WHERE account_id = $1', [workspace.accountId])).rows).toEqual([{ kind: 'unwanted_call', source: 'caller', call_id: adminsCall }]);
   expect((await sql('SELECT source FROM voice_dnc_entries WHERE account_id = $1 AND phone_number = $2', [workspace.accountId, callerPhone])).rows).toEqual([{ source: 'staff' }]);
+
+  // A hidden number: a complaint, and nothing about the list.
+  await sql('UPDATE voice_calls SET contact_id = NULL, remote_phone = NULL WHERE id = $1', [adminsCall]);
+  await openCall(page, adminsCall);
+  await expect(rules.getByRole('button')).toHaveText(['Record a complaint']);
+  await expect(rules).not.toContainText('On the do-not-call list');
 
   await openRules(page);
   const open = complaints(page).locator('[data-complaint="open"]');
