@@ -12,9 +12,11 @@ import type { Filter, QuerySpec, TenantContext } from '@/lib/data/types';
 import {
   classifyMaskedPhoneSearch,
   isMaskedContactField,
+  mayQuoteNumbers,
   PHONE_MASK_MARKER,
   PHONE_MASKED_MESSAGE,
   phoneSuffixPattern,
+  TEXT_MASK_MARKER,
 } from '@/lib/inbox/masking-apply';
 import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
@@ -150,6 +152,12 @@ class Compiler {
       isMaskedContactField(name)
     );
   }
+  /** Whether this column can quote a number hidden from the caller. Numbers in it are masked when read; filters and sorting are closed. */
+  quotesMasked(resource: Resource, name: string): boolean {
+    return (
+      this.context.maskPhones === true && mayQuoteNumbers(resource.table, name)
+    );
+  }
   parameter(value: unknown, column?: Column): string {
     // null is SQL NULL for every column; stringifying it would store a jsonb 'null' that fails IS NULL checks.
     const index = this.values.push(
@@ -272,9 +280,14 @@ class Compiler {
           identifier(field);
           const value = `to_jsonb(${this.field(resource, alias, field)})`;
           // Masked numbers leave SQL wrapped; crm.ts formats them with maskMarkers.
+          const marker = this.masked(resource, field)
+            ? PHONE_MASK_MARKER
+            : resource.table === 'notifications' && this.quotesMasked(resource, field)
+              ? TEXT_MASK_MARKER
+              : null;
           entries.push(
-            this.masked(resource, field)
-              ? `'${field}', jsonb_build_object('${PHONE_MASK_MARKER}', ${value})`
+            marker
+              ? `'${field}', jsonb_build_object('${marker}', ${value})`
               : `'${field}', ${value}`
           );
         }
@@ -306,6 +319,12 @@ class Compiler {
       return `EXISTS (SELECT 1 FROM ${identifier(link.target.table)} ${related} WHERE ${related}.${identifier(link.targetField)} = ${alias}.${identifier(link.sourceField)} AND ${this.scope(link.target, related)} AND ${this.filter(link.target, related, { ...filter, field })})`;
     }
     const json = jsonTextFilter(resource, filter.field);
+    // Only "is null" says nothing about a number inside.
+    if (
+      this.quotesMasked(resource, json?.column.name ?? filter.field) &&
+      !(filter.value === null && ['is', 'eq', 'neq'].includes(filter.op))
+    )
+      return 'FALSE';
     const column = json
       ? { name: json.column.name, type: 'text' }
       : columnFor(resource, filter.field);
@@ -428,7 +447,7 @@ export function compileSelect(
     : `${c.projection(resource, 't', projections(spec.projection ?? '*'))} AS result`;
   let text = `SELECT ${object} FROM ${identifier(resource.table)} t WHERE ${c.conditions(resource, 't', spec)}`;
   if (!count) {
-    if (spec.orders?.some((o) => c.masked(resource, o.field)))
+    if (spec.orders?.some((o) => c.masked(resource, o.field) || c.quotesMasked(resource, o.field)))
       throw new ContractError(PHONE_MASKED_MESSAGE, 'PHONE_MASKED', 403);
     if (spec.orders?.length)
       text += ` ORDER BY ${spec.orders.map((o) => `${c.field(resource, 't', o.field)} ${o.ascending ? 'ASC' : 'DESC'}${o.nullsFirst === undefined ? '' : o.nullsFirst ? ' NULLS FIRST' : ' NULLS LAST'}`).join(',')}`;

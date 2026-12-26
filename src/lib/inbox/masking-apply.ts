@@ -26,6 +26,13 @@ export function isMaskedContactField(field: string): field is MaskedContactField
   return MASKED.has(field);
 }
 
+/** Columns whose text can quote a number, masked when read: a masked member cannot filter or sort on them. */
+const QUOTING_COLUMNS = new Set(['broadcast_recipients.template_params', 'notifications.title', 'notifications.body']);
+
+export function mayQuoteNumbers(table: string, field: string): boolean {
+  return QUOTING_COLUMNS.has(`${table}.${field}`);
+}
+
 /** Most digits a masked member may search a number by (its last four). */
 export const MAX_MASKED_SEARCH_DIGITS = 4;
 
@@ -36,6 +43,8 @@ export const MAX_MASKED_SEARCH_DIGITS = 4;
  * replaces only single-key objects carrying it.
  */
 export const PHONE_MASK_MARKER = '$bodhinox_masked_phone';
+/** The same for free text that may quote a number (notification titles and bodies), also inside another resource. */
+export const TEXT_MASK_MARKER = '$bodhinox_masked_text';
 
 export const PHONE_LIKE = /^\+?[\d\s().-]+$/;
 
@@ -94,7 +103,7 @@ export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   return out as T;
 }
 
-/** Replaces every PHONE_MASK_MARKER object in a JSON value with the masked value. */
+/** Replaces every PHONE_MASK_MARKER and TEXT_MASK_MARKER object in a JSON value with the masked value. */
 export function maskMarkers<T>(value: T): T {
   if (Array.isArray(value)) return value.map((item) => maskMarkers(item)) as T;
   if (!value || typeof value !== 'object' || value instanceof Date) return value;
@@ -104,6 +113,7 @@ export function maskMarkers<T>(value: T): T {
     const raw = record[PHONE_MASK_MARKER];
     return (raw == null ? null : maskContactIdentifier(raw)) as T;
   }
+  if (keys.length === 1 && keys[0] === TEXT_MASK_MARKER) return maskPhonesInText(record[TEXT_MASK_MARKER] as string | null) as T;
   return Object.fromEntries(keys.map((key) => [key, maskMarkers(record[key])])) as T;
 }
 
