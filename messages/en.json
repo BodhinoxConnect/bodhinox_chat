@@ -34039,5 +34039,69 @@
     "close": "Close player",
     "failed": "This voice note couldn’t be played. Try again.",
     "offline": "You’re offline. Connect to the internet and try again."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Only me",
+      "onlyMeHint": "Nobody else sees it.",
+      "team": "Whole team",
+      "teamHint": "Everyone in the workspace can use it.",
+      "who": "Who can see it",
+      "folder": "Folder (optional)",
+      "folderPlaceholder": "e.g. Sales",
+      "default": "Team default",
+      "defaultHint": "The inbox opens on this view for everyone who has not chosen something else.",
+      "options": "Options for view {name}",
+      "newTitle": "Save view",
+      "newDescription": "Saves the filters you have now.",
+      "editTitle": "View options",
+      "editDescription": "Rename it, put it in a folder, or choose who sees it.",
+      "readOnly": "A teammate shared this view. You can save your own copy.",
+      "manageDescription": "Your views, and the ones your team shares.",
+      "copy": "Save a copy",
+      "copyName": "{name} (copy)",
+      "deleteShared": "“{name}” will be removed for the whole team.",
+      "errors": {
+        "phone_search": "This view contains a phone number, so it cannot be shared.",
+        "folder_invalid": "A folder name can have up to 40 characters.",
+        "invalid_request": "The view could not be saved. Check the fields and try again.",
+        "default_not_shared": "Share the view with the whole team first.",
+        "share_forbidden": "Your role cannot share views.",
+        "view_forbidden": "Only the person who made this view can do that.",
+        "default_forbidden": "Only admins can change the team default.",
+        "shared_limit": "Your team already has 50 shared views. Delete one first."
+      }
+    },
+    "arrange": {
+      "title": "Arrange inbox",
+      "description": "Only you see these changes, on all your devices.",
+      "opensOn": "Inbox opens on",
+      "opensOnHint": "A link to a chat or a filter always opens that instead.",
+      "sections": "Menu sections",
+      "sectionsHint": "A hidden section only leaves the menu. Its filters still work.",
+      "cardsTitle": "Cards beside the chat",
+      "moveUp": "Move {card} up",
+      "moveDown": "Move {card} down",
+      "moved": "{card}: place {place} of {total}",
+      "reset": "Reset",
+      "failed": "Could not save. Try again."
+    },
+    "counts": {
+      "open": "{open} open",
+      "openOfLimit": "{open} of {limit} open"
+    },
+    "search": {
+      "hint": "Search messages, people, notes and tickets, or a phone number.",
+      "searching": "Searching people, notes and tickets…",
+      "people": "People",
+      "tickets": "Tickets",
+      "messages": "Messages",
+      "failed": {
+        "error": "People, notes and tickets could not be searched.",
+        "rate_limited": "Too many searches. People, notes and tickets: try again in a minute.",
+        "timeout": "People, notes and tickets took too long to search.",
+        "offline": "You are offline. People, notes and tickets were not searched."
+      }
+    }
   }
 }

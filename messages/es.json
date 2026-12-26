@@ -34039,5 +34039,69 @@
     "close": "Cerrar reproductor",
     "failed": "No se pudo reproducir esta nota de voz. Inténtalo de nuevo.",
     "offline": "No tienes conexión. Conéctate a internet e inténtalo de nuevo."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Solo yo",
+      "onlyMeHint": "Nadie más la ve.",
+      "team": "Todo el equipo",
+      "teamHint": "Todas las personas del espacio de trabajo pueden usarla.",
+      "who": "Quién puede verla",
+      "folder": "Carpeta (opcional)",
+      "folderPlaceholder": "p. ej., Ventas",
+      "default": "Predeterminada del equipo",
+      "defaultHint": "La bandeja se abre con esta vista para quien no haya elegido otra cosa.",
+      "options": "Opciones de la vista {name}",
+      "newTitle": "Guardar vista",
+      "newDescription": "Guarda los filtros que tienes ahora.",
+      "editTitle": "Opciones de la vista",
+      "editDescription": "Cámbiale el nombre, ponla en una carpeta o elige quién la ve.",
+      "readOnly": "Alguien de tu equipo compartió esta vista. Puedes guardar tu propia copia.",
+      "manageDescription": "Tus vistas y las que comparte tu equipo.",
+      "copy": "Guardar una copia",
+      "copyName": "{name} (copia)",
+      "deleteShared": "«{name}» se quitará para todo el equipo.",
+      "errors": {
+        "phone_search": "Esta vista contiene un número de teléfono, así que no se puede compartir.",
+        "folder_invalid": "El nombre de una carpeta puede tener hasta 40 caracteres.",
+        "invalid_request": "No se pudo guardar la vista. Revisa los campos e inténtalo de nuevo.",
+        "default_not_shared": "Primero comparte la vista con todo el equipo.",
+        "share_forbidden": "Tu rol no puede compartir vistas.",
+        "view_forbidden": "Solo quien creó esta vista puede hacer eso.",
+        "default_forbidden": "Solo los administradores pueden cambiar la vista predeterminada del equipo.",
+        "shared_limit": "Tu equipo ya tiene 50 vistas compartidas. Elimina una primero."
+      }
+    },
+    "arrange": {
+      "title": "Organizar bandeja",
+      "description": "Solo tú ves estos cambios, en todos tus dispositivos.",
+      "opensOn": "La bandeja se abre con",
+      "opensOnHint": "Un enlace a un chat o a un filtro siempre abre eso en su lugar.",
+      "sections": "Secciones del menú",
+      "sectionsHint": "Una sección oculta solo sale del menú. Sus filtros siguen funcionando.",
+      "cardsTitle": "Tarjetas junto al chat",
+      "moveUp": "Subir {card}",
+      "moveDown": "Bajar {card}",
+      "moved": "{card}: puesto {place} de {total}",
+      "reset": "Restablecer",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "counts": {
+      "open": "{open} abiertos",
+      "openOfLimit": "{open} de {limit} abiertos"
+    },
+    "search": {
+      "hint": "Busca mensajes, personas, notas y tickets, o un número de teléfono.",
+      "searching": "Buscando personas, notas y tickets…",
+      "people": "Personas",
+      "tickets": "Tickets",
+      "messages": "Mensajes",
+      "failed": {
+        "error": "No se pudieron buscar personas, notas y tickets.",
+        "rate_limited": "Demasiadas búsquedas. Personas, notas y tickets: inténtalo de nuevo en un minuto.",
+        "timeout": "La búsqueda de personas, notas y tickets tardó demasiado.",
+        "offline": "No tienes conexión. No se buscaron personas, notas ni tickets."
+      }
+    }
   }
 }

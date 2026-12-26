@@ -130,6 +130,7 @@ import {
   Users,
   Hash,
   Layers,
+  LayoutList,
   Hourglass,
   TriangleAlert,
   Zap,
@@ -180,10 +181,16 @@ import {
 import type { ConversationLifecycleState } from '@/types';
 import {
   canSaveInboxView,
+  groupedViews,
   SavedFiltersMenu,
   useSavedFilters,
+  ViewMark,
   type InboxFilters,
 } from '@/components/inbox/saved-filters/saved-filters-menu';
+import { ViewDialog } from '@/components/inbox/saved-filters/view-dialog';
+import { ArrangeInboxDialog } from '@/components/inbox/arrange-inbox-dialog';
+import { inboxStart, useInboxLayout } from '@/components/inbox/use-inbox-layout';
+import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -281,6 +288,9 @@ export interface ListTools {
 export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
+
+/** A03: an address with one of these was a link to something, so the inbox does not open on the member's own start. */
+const LINK_PARAMS = ['c', 'm', 'filter', 'agent', 'compose'];
 
 /** The most conversations one "Select all" action reaches (bulk-actions.ts MAX_BULK_CONVERSATIONS). */
 const MAX_BULK = 5000;
@@ -486,6 +496,13 @@ export function ConversationList({
   }, [search, scope]);
   const searchHits = messageHits && messageHits.q === search.trim() ? messageHits.hits : null;
   const savedStore = useSavedFilters();
+  // A03: how the member arranged the inbox (the standard one while the find tools are off).
+  const tFind = useTranslations('FindTools');
+  const inboxLayout = useInboxLayout();
+  const findTools = inboxLayout.on;
+  const [arrangeOpen, setArrangeOpen] = useState(false);
+  /** The window of one saved view, or of a new one; null while closed. */
+  const [viewWindow, setViewWindow] = useState<{ view: SavedFilter | null } | null>(null);
   const searchParams = useSearchParams();
   const router = useRouter();
   const filter = parseInboxFilter(searchParams.get('filter'));
@@ -823,11 +840,12 @@ export function ConversationList({
         views: counts ? { ...counts.views, all: counts.activeWindow } : undefined,
         hasFolders: Boolean(folders),
         reminders: folders?.reminders,
-        labels: folders?.labels,
+        // Hidden in the menu (A03): an open label then shows as a chip.
+        labels: inboxLayout.hidden.has('labels') ? undefined : folders?.labels,
         links: folders?.links,
         hasTeam: Boolean(myTeam),
       }),
-    [tFolders, t, counts, folders, myTeam]
+    [tFolders, t, counts, folders, myTeam, inboxLayout.hidden]
   );
 
   // History: every chat whose customer has not written for 24 hours, resolved or not (AiSensy's History).
@@ -958,6 +976,34 @@ export function ConversationList({
     selectFilter(next.filter);
   };
 
+  // A03: what the inbox opens on, once each time it opens. A link, or anything picked meanwhile, wins.
+  const [started, setStarted] = useState(() => LINK_PARAMS.some((name) => searchParams.has(name)));
+  const starting = findTools && !started;
+  // The All view of a workspace with one channel moves on to that channel's inbox, which opens on it instead.
+  const movingOn = scope === 'all' && !webchatInUse && workspaceChannels?.enabled.length === 1;
+  const touched = LINK_PARAMS.some((name) => searchParams.has(name)) || search !== '' || sessionFilter !== 'all' || selectedTagIds.length > 0
+    || channelFilter !== null || agentFilter.agent !== null;
+  const startKnown = starting && !movingOn && (touched || (inboxLayout.ready && savedStore.loaded));
+  const openStartRef = useRef(() => {});
+  useEffect(() => {
+    openStartRef.current = () => {
+      const start = inboxStart(inboxLayout.layout, viewsForScope(savedStore.allViews, scope));
+      if (start.kind === 'mine') selectFilter('mine');
+      else if (start.kind === 'view') applySavedFilters(filtersInScope(start.view.filters, scope));
+    };
+  });
+  useEffect(() => {
+    if (!startKnown) return;
+    setStarted(true);
+    if (!touched) openStartRef.current();
+  }, [startKnown, touched]);
+  // Without an answer the inbox does not wait: all chats.
+  useEffect(() => {
+    if (!starting) return;
+    const timer = setTimeout(() => setStarted(true), 4000);
+    return () => clearTimeout(timer);
+  }, [starting]);
+
   const chip =
     'bg-muted text-foreground hover:bg-muted/70 inline-flex h-7 pointer-coarse:h-11 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs transition-colors duration-150';
 
@@ -974,7 +1020,7 @@ export function ConversationList({
     ...FOLDER_OPTIONS.filter((opt) => !isFolderValue(folderEntries, opt.value)),
   ].filter((opt) => !TOOLBAR_VIEWS.includes(opt.value));
   // Wide screens show the rail, whose Tags section is the same list.
-  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null;
+  const tagsInRail = useMatchMedia('(min-width: 1280px)') && railSlot !== null && !inboxLayout.hidden.has('tags');
   const filterCategories: FilterCategory[] = [
     ...(viewOptions.length > 0
       ? [
@@ -1631,7 +1677,7 @@ export function ConversationList({
     <>
       <Tooltip>
         <TooltipTrigger delay={300} render={<span className="inline-flex shrink-0" />}>
-          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly />
+          <SavedFiltersMenu current={currentFilters} onApply={applySavedFilters} scope={scope} store={savedStore} iconOnly onEditView={findTools ? (view) => setViewWindow({ view }) : undefined} />
         </TooltipTrigger>
         <TooltipContent side="bottom">{activeView ? `${tSaved('views')}: ${activeView.name}` : tSaved('views')}</TooltipContent>
       </Tooltip>
@@ -1693,6 +1739,14 @@ export function ConversationList({
     </button>
   );
 
+  // A03: "Arrange inbox" is at the foot of the rail; without a rail it is a button among the pills.
+  const viewsShown = !railShown && !inboxLayout.hidden.has('views');
+  const arrangeButton = findTools && !railShown && (
+    <button type="button" data-arrange-open onClick={() => setArrangeOpen(true)} aria-label={tFind('arrange.title')} title={tFind('arrange.title')} className={cn(pill, 'justify-center px-2 pointer-coarse:min-w-11')}>
+      <LayoutList className="size-4" aria-hidden />
+    </button>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1702,9 +1756,10 @@ export function ConversationList({
       {filterPicker}
       {sortMenu}
       {resetButton}
-      {!railShown && viewsMenu}
+      {viewsShown && viewsMenu}
       {starredButton}
       {callsLink}
+      {arrangeButton}
     </>
   );
 
@@ -1719,9 +1774,10 @@ export function ConversationList({
       {filterPicker}
       {sortMenu}
       {withReset && resetButton}
-      {!railShown && viewsMenu}
+      {viewsShown && viewsMenu}
       {starredButton}
       {callsLink}
+      {arrangeButton}
       {headerAction}
     </>
   );
@@ -1840,7 +1896,7 @@ export function ConversationList({
     onPick: () => pickFolder(value),
   });
   const swatch = (color: string) => <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden />;
-  const railSections: RailSection[] = [
+  const allSections: RailSection[] = [
     {
       key: 'folders',
       items: [
@@ -1902,23 +1958,31 @@ export function ConversationList({
       icon: Bookmark,
       tone: 'blue',
       title: t('views'),
-      items: viewsForScope(savedStore.allViews, scope).map((view) => {
+      items: groupedViews(viewsForScope(savedStore.allViews, scope), savedStore.team, (key) => tFind(`views.${key}`)).flatMap((group) => group.views.map((view) => {
         const viewFilters = filtersInScope(view.filters, scope);
         return {
           key: `view-${view.id}`,
           label: view.name,
           title: tSaved('apply', { name: view.name }),
-          mark: <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
+          group: group.title,
+          mark: savedStore.team
+            ? <ViewMark view={view} className="text-muted-foreground size-3.5 shrink-0" />
+            : <Bookmark className="text-muted-foreground size-3.5 shrink-0" aria-hidden />,
           selected: sameInboxFilters(viewFilters, currentFilters),
           onPick: () => applySavedFilters(viewFilters),
-          onDelete: () => void deleteView(view),
-          deleteLabel: tSaved('delete', { name: view.name }),
+          ...(savedStore.team
+            ? { onOptions: () => setViewWindow({ view }), optionsLabel: tFind('views.options', { name: view.name }) }
+            : { onDelete: () => void deleteView(view), deleteLabel: tSaved('delete', { name: view.name }) }),
         };
-      }),
+      })),
       add: {
         label: tSaved('saveCurrent'),
         // Nothing picked, or already saved: say what to do instead of opening an empty window.
-        onAdd: () => (canSaveInboxView(savedStore.allViews, currentFilters, scope) ? setCreating('view') : toast.info(tSaved('pickFirst'))),
+        onAdd: () => {
+          if (!canSaveInboxView(savedStore.allViews, currentFilters, scope)) toast.info(tSaved('pickFirst'));
+          else if (findTools) setViewWindow({ view: null });
+          else setCreating('view');
+        },
       },
     },
     {
@@ -1954,6 +2018,7 @@ export function ConversationList({
           : [],
     },
   ];
+  const railSections = allSections.filter((section) => !(inboxLayout.hidden as ReadonlySet<string>).has(section.key));
   const rail = (
     <InboxFolderRail
       sections={railSections}
@@ -1962,6 +2027,7 @@ export function ConversationList({
       label={tFolders('title')}
       collapseLabel={t('railCollapse')}
       expandLabel={t('railExpand')}
+      arrange={findTools ? { label: tFind('arrange.title'), onOpen: () => setArrangeOpen(true) } : undefined}
     />
   );
 
@@ -2076,6 +2142,8 @@ export function ConversationList({
         maxLength={creating === 'tag' ? TAG_NAME_MAX : 40}
         onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
       />
+      {viewWindow && <ViewDialog view={viewWindow.view} filters={currentFilters} store={savedStore} onClose={() => setViewWindow(null)} />}
+      {findTools && <ArrangeInboxDialog open={arrangeOpen} onOpenChange={setArrangeOpen} layout={inboxLayout} views={savedStore.allViews} />}
       {listHead}
       {historyNote}
 
@@ -2087,7 +2155,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229).
           data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
       <ScrollArea className="min-h-0 flex-1" data-support-redact="">
-        {loading || reordering || (filtered.length === 0 && settledKey !== queryKey) ? (
+        {loading || starting || reordering || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -2198,6 +2266,7 @@ export function ConversationList({
           canSelectAll={!allMatching && allLoadedSelected && total > selected.size}
           total={total}
           members={agentFilter.members}
+          openCounts={findTools}
           labels={labels ?? []}
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
@@ -2378,6 +2447,7 @@ export function BulkBar({
   onAction,
   archive = null,
   mute = false,
+  openCounts = false,
 }: {
   count: number;
   busy: boolean;
@@ -2391,7 +2461,10 @@ export function BulkBar({
   archive?: 'archive' | 'unarchive' | null;
   /** A01: offer mute and unmute (for the member only) in the Mark menu. */
   mute?: boolean;
+  /** A03: the number of open chats beside each name in the Assign menu. */
+  openCounts?: boolean;
 }) {
+  const counts = useOpenCounts(openCounts);
   const t = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
   const tTools = useTranslations('ChatTools.list');
@@ -2422,7 +2495,7 @@ export function BulkBar({
         </div>
       )}
       <div className="flex min-w-0 items-stretch gap-0.5">
-        <DropdownMenu>
+        <DropdownMenu onOpenChange={counts.load}>
           <DropdownMenuTrigger className={item} disabled={off} data-bulk-assign>
             <UserPlus className="size-5" aria-hidden />
             {t('bulkAssign')}
@@ -2430,7 +2503,8 @@ export function BulkBar({
           <DropdownMenuContent align="start" side="top" className="border-border bg-popover max-h-[60vh] w-56 overflow-y-auto">
             {members.map((member) => (
               <DropdownMenuItem key={member.id} className="min-h-11" onClick={() => onAction({ type: 'assign', agentId: member.id }, t('bulkAssign'))}>
-                <span className="truncate">{member.name || ta('anyAgent')}</span>
+                <span className="min-w-0 flex-1 truncate">{member.name || ta('anyAgent')}</span>
+                {counts.textOf(member.id) && <span data-open-count className="text-muted-foreground shrink-0 text-xs">{counts.textOf(member.id)}</span>}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator className="bg-border" />

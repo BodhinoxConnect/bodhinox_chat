@@ -5885,5 +5885,69 @@
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."
     }
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Moi seulement",
+      "onlyMeHint": "Personne d’autre ne la voit.",
+      "team": "Toute l’équipe",
+      "teamHint": "Tout le monde dans l’espace de travail peut l’utiliser.",
+      "who": "Qui peut la voir",
+      "folder": "Dossier (facultatif)",
+      "folderPlaceholder": "ex. : Ventes",
+      "default": "Vue par défaut de l’équipe",
+      "defaultHint": "La boîte de réception s’ouvre sur cette vue pour ceux qui n’ont rien choisi d’autre.",
+      "options": "Options de la vue {name}",
+      "newTitle": "Enregistrer la vue",
+      "newDescription": "Enregistre les filtres actuels.",
+      "editTitle": "Options de la vue",
+      "editDescription": "Renommez-la, rangez-la dans un dossier ou choisissez qui la voit.",
+      "readOnly": "Un membre de l’équipe a partagé cette vue. Vous pouvez enregistrer votre propre copie.",
+      "manageDescription": "Vos vues et celles que votre équipe partage.",
+      "copy": "Enregistrer une copie",
+      "copyName": "{name} (copie)",
+      "deleteShared": "« {name} » sera retirée pour toute l’équipe.",
+      "errors": {
+        "phone_search": "Cette vue contient un numéro de téléphone et ne peut pas être partagée.",
+        "folder_invalid": "Un nom de dossier peut avoir jusqu’à 40 caractères.",
+        "invalid_request": "Impossible d’enregistrer la vue. Vérifiez les champs et réessayez.",
+        "default_not_shared": "Partagez d’abord la vue avec toute l’équipe.",
+        "share_forbidden": "Votre rôle ne permet pas de partager des vues.",
+        "view_forbidden": "Seule la personne qui a créé cette vue peut faire cela.",
+        "default_forbidden": "Seuls les administrateurs peuvent changer la vue par défaut de l’équipe.",
+        "shared_limit": "Votre équipe a déjà 50 vues partagées. Supprimez-en une d’abord."
+      }
+    },
+    "arrange": {
+      "title": "Organiser la boîte de réception",
+      "description": "Vous seul voyez ces changements, sur tous vos appareils.",
+      "opensOn": "La boîte de réception s’ouvre sur",
+      "opensOnHint": "Un lien vers une discussion ou un filtre ouvre toujours celui-ci.",
+      "sections": "Sections du menu",
+      "sectionsHint": "Une section masquée quitte seulement le menu. Ses filtres fonctionnent toujours.",
+      "cardsTitle": "Cartes à côté de la discussion",
+      "moveUp": "Monter {card}",
+      "moveDown": "Descendre {card}",
+      "moved": "{card} : place {place} sur {total}",
+      "reset": "Réinitialiser",
+      "failed": "Impossible d’enregistrer. Réessayez."
+    },
+    "counts": {
+      "open": "{open} en cours",
+      "openOfLimit": "{open} sur {limit} en cours"
+    },
+    "search": {
+      "hint": "Recherchez des messages, personnes, notes et tickets, ou un numéro de téléphone.",
+      "searching": "Recherche des personnes, notes et tickets…",
+      "people": "Personnes",
+      "tickets": "Tickets",
+      "messages": "Messages",
+      "failed": {
+        "error": "Impossible de rechercher les personnes, notes et tickets.",
+        "rate_limited": "Trop de recherches. Personnes, notes et tickets : réessayez dans une minute.",
+        "timeout": "La recherche des personnes, notes et tickets a pris trop de temps.",
+        "offline": "Vous êtes hors ligne. Les personnes, notes et tickets n’ont pas été recherchés."
+      }
+    }
   }
 }
