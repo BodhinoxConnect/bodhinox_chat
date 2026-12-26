@@ -341,6 +341,12 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
   test.setTimeout(300_000);
   const callId = await seedVoiceCall(`Chat ${run}`);
   await seedCapture(callId, 'Mumbai');
+  const label = `Area ${run}`;
+  await withDb(async (db) => {
+    const id = (await db.query<{ id: string }>("INSERT INTO custom_fields(account_id,user_id,field_name,field_type) VALUES($1,$2,$3,'text') RETURNING id", [workspace.accountId, workspace.owner.id, label])).rows[0].id;
+    await db.query(`INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,old_value,confidence,turns,quote,reason)
+      VALUES($1,$2,$3,'Lake View',NULL,0.6,'{1}','near Lake View','low_confidence')`, [workspace.accountId, callId, `custom:${id}`]);
+  });
   const chat = await withDb(async (db) => {
     const id = (await db.query<{ id: string }>(
       `INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status,last_message_text,last_message_at)
@@ -363,7 +369,7 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
   const before = await viewed();
   const section = page.locator('[data-panel-section="from-calls"]').filter({ visible: true });
   await page.locator('[data-thread-panel]').click();
-  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '2', { timeout: 60_000 });
+  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '3', { timeout: 60_000 });
   await expect(section.locator('[data-captured-field]')).toHaveCount(0);
   expect(await viewed()).toBe(before);
   await section.locator('summary').click();
@@ -372,8 +378,13 @@ test('an owner opens an AI call from the chat, and approves a value in the conta
   expect(await viewed()).toBeGreaterThan(before);
   await row.locator('[data-capture-action="approve"]').click();
   await expect(row).toHaveAttribute('data-capture-state', 'approved', { timeout: 40_000 });
-  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '1');
+  await expect(section.locator('[data-from-calls-count]')).toHaveAttribute('data-from-calls-count', '2');
   expect(await city()).toBe('Pune');
+  // A custom field changes in the same panel at once.
+  const details = page.locator('[data-panel-section="details"]').filter({ visible: true });
+  await expect(details).not.toContainText('Lake View');
+  await section.locator('[data-captured-field]').filter({ has: page.getByRole('heading', { name: label, exact: true }) }).locator('[data-capture-action="approve"]').click();
+  await expect(details).toContainText('Lake View', { timeout: 40_000 });
 
   await card.locator('[data-voice-call-open]').click();
   await expect(page).toHaveURL(new RegExp(`/inbox/calls/ai/${callId}$`), { timeout: 60_000 });

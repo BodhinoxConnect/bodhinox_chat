@@ -831,7 +831,7 @@ export function ContactSidebar({
                 </>
               )}
               {/* ca2-e: details heard in AI phone calls that wait for staff; renders and asks nothing without AI calls. */}
-              <FromCalls key={`from-calls-${contact.id}`} contactId={contact.id} refreshToken={panelToken} summaryClassName={summaryClass} />
+              <FromCalls key={`from-calls-${contact.id}`} contactId={contact.id} refreshToken={panelToken} summaryClassName={summaryClass} onDecided={() => void reload()} />
               <div aria-hidden className="studio-panel-gap" />
               {summary ? (
                 <SidebarCommerce

@@ -23,6 +23,11 @@ vi.mock('react', async (original) => {
         if (!Object.is(value, h.state[at])) { h.state[at] = value; h.changed = true; }
       }];
     },
+    useRef: (initial: unknown) => {
+      if (!h.on) return real.useRef(initial);
+      const at = h.at++;
+      return (h.state[at] ??= { current: initial });
+    },
     useCallback: (fn: () => unknown, deps: unknown[]) => {
       if (!h.on) return real.useCallback(fn, deps);
       const at = h.callbackAt++, before = h.callbacks[at];
@@ -43,7 +48,6 @@ vi.mock('@/lib/inbox/panel-reload', async (original) => ({ ...await original<obj
 vi.mock('@/components/inbox/message-composer', () => ({ MessageComposer: () => null, CHAT_MEDIA_BUCKET: 'chat-media' }));
 
 import en from '../../../messages/en.json';
-import { threadCallsUrl } from '@/components/calls/call-history/call-api';
 import { ContactTimeline } from '@/components/contacts/contact-timeline';
 import { buildTimeline, MessageThread } from '@/components/inbox/message-thread';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
@@ -104,12 +108,6 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe('the chat', () => {
-  it('asks for calls as before without AI calls, and not at all without either kind', () => {
-    expect(threadCallsUrl('c1', { whatsapp: false, voice: false })).toBeNull();
-    expect(threadCallsUrl('c1', { whatsapp: true, voice: false })).toBe('/api/calls?conversation_id=c1&limit=100');
-    expect(threadCallsUrl('c1', { whatsapp: false, voice: true })).toBe('/api/calls?conversation_id=c1&limit=100&include=voice');
-  });
-
   /** Every request the open chat starts with. */
   async function requests(channel = 'whatsapp') {
     h.fetch.mockReset();
@@ -137,7 +135,11 @@ describe('the chat', () => {
     expect(calls(await requests())).toEqual(['/api/calls?conversation_id=c1&limit=100']);
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', '');
     h.channels = { voice: { available: true } };
-    expect(calls(await requests())).toEqual(['/api/calls?conversation_id=c1&limit=100&include=voice']);
+    const PHONE = '/api/calls?conversation_id=c1&limit=100&include=voice&source=voice';
+    expect(calls(await requests())).toEqual([PHONE]);
+    // With both kinds each has its own 100 rows, and the WhatsApp request is the one it always was.
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    expect(calls(await requests())).toEqual(['/api/calls?conversation_id=c1&limit=100', PHONE]);
     // A phone call belongs to a WhatsApp chat only.
     expect(calls(await requests('instagram'))).toEqual([]);
   });
@@ -172,7 +174,9 @@ describe('the contact timeline', () => {
 });
 
 describe('"From calls" in the contact panel', () => {
-  const node = <FromCalls contactId="k" refreshToken={0} summaryClassName="s" />;
+  const onDecided = vi.fn();
+  const section = (refreshToken: number) => <FromCalls contactId="k" refreshToken={refreshToken} summaryClassName="s" onDecided={onDecided} />;
+  const node = section(0);
   const COUNT = '/api/voice/captures?contact_id=k&count=1', LIST = '/api/voice/captures?page=0&contact_id=k';
   const page = (items: CapturedField[], total = items.length) => ({ items, total, page: 0, page_size: 25 });
   /** The state of the section: open, what is known, the problem. */
@@ -215,17 +219,56 @@ describe('"From calls" in the contact panel', () => {
     expect(urls()).toEqual([COUNT, LIST]);
   });
 
-  it('reads the list again when a refresh finds another number', async () => {
+  it('reads the open list again on every refresh, also when the number is the same, and only the number while it is closed', async () => {
     let items = [heard()];
     answers({ [COUNT]: () => ({ total: items.length }), [LIST]: () => page(items) });
     await settle(node);
     press(0, true);
     await settle(node);
-    items = [heard({ id: 'f2', value: 'Nagpur' }), heard()];
-    const html = await settle(<FromCalls contactId="k" refreshToken={1} summaryClassName="s" />);
+    items = [heard({ id: 'f2', value: 'Nagpur' })];
+    const html = await settle(section(1));
     expect(html).toContain('Nagpur');
-    expect(html).toContain('Waiting: 2');
-    expect(urls()).toEqual([COUNT, LIST, COUNT, LIST]);
+    expect(html).not.toContain('data-captured-field="f1"');
+    expect(urls()).toEqual([COUNT, LIST, LIST]);
+    press(0, false);
+    await settle(section(2));
+    expect(urls().slice(3)).toEqual([COUNT]);
+    press(0, true);
+    await settle(section(2));
+    expect(urls().slice(4)).toEqual([LIST]);
+  });
+
+  it('keeps a decision made while the list is read again, and shows what that read found', async () => {
+    let finish: (response: Response) => void = () => {};
+    answers({ [COUNT]: () => ({ total: 1 }), [LIST]: () => page([heard()]) });
+    await settle(node);
+    press(0, true);
+    await settle(node);
+    h.fetch.mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    await settle(section(1));
+    changeHandler(section(1))(heard({ state: 'approved', open: false, can_approve: false, can_undo: true }));
+    await settle(section(1));
+    finish(Response.json(page([heard(), heard({ id: 'f2', value: 'Nagpur' })])));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const html = await settle(section(1));
+    for (const text of ['Nagpur', 'data-capture-action="undo"', 'Waiting: 1']) expect(html).toContain(text);
+    expect(urls()).toEqual([COUNT, LIST, LIST]);
+  });
+
+  it('says that nothing waits when the open list comes back empty, and reads again after a failure', async () => {
+    let list: unknown = page([]);
+    answers({ [COUNT]: () => ({ total: 1 }), [LIST]: () => list });
+    await settle(node);
+    press(0, true);
+    const html = await settle(node);
+    expect(html).toContain(en.Voice.capture.nothing);
+    expect(html).not.toContain('data-captured-fields');
+    list = 500;
+    expect(await settle(section(1))).toContain(en.Voice.capture.failed);
+    list = page([heard()]);
+    const again = await settle(section(2));
+    expect(again).toContain('Pune');
+    expect(again).not.toContain(en.Voice.capture.failed);
   });
 
   it('keeps a decided row with its Undo, counts it out, and tells the rest of the panel once', async () => {
@@ -236,8 +279,10 @@ describe('"From calls" in the contact panel', () => {
     const onChange = changeHandler(node);
     onChange(heard({ current_value: 'Delhi' }));
     expect(h.announced).toEqual([]);
+    expect(onDecided).not.toHaveBeenCalled();
     onChange(heard({ state: 'approved', open: false, can_approve: false, can_undo: true }));
     expect(h.announced).toEqual(['k']);
+    expect(onDecided).toHaveBeenCalledTimes(1);
     const html = await settle(node);
     expect(html).toContain('data-capture-action="undo"');
     expect(html).not.toContain('data-from-calls-count');

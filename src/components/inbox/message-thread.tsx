@@ -365,6 +365,25 @@ export function steppedInMessages(
 /** Remembered per browser: whether the thread hides its system event lines. */
 const HIDE_SYSTEM_KEY = 'inbox.hideSystemEvents';
 
+/** The calls at `url`; none without one. An extra: a failed read changes nothing. */
+function useThreadCalls(url: string | null, resyncToken: number | undefined): readonly AnyCallListItem[] {
+  const [found, setFound] = useState<{ url: string; calls: AnyCallListItem[] } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let cancelled = false;
+    authFetch(url, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { calls?: AnyCallListItem[] } | null;
+        if (!cancelled && res.ok && Array.isArray(json?.calls)) setFound({ url, calls: json.calls });
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [url, resyncToken]);
+  return found && found.url === url ? found.calls : [];
+}
+
 /** Timeline items grouped by their day in the workspace time zone. */
 export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
   const groups: { date: string; items: TimelineItem[] }[] = [];
@@ -560,22 +579,9 @@ export function MessageThread({
   // ca2-e: with AI calls also the phone calls of its contact, even while WhatsApp calling is off.
   const voiceCalls = voiceCallsShown(workspaceChannels);
   const mayHaveCalls = conversationChannel(conversation) === 'whatsapp';
-  const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: AnyCallListItem[] } | null>(null);
-  useEffect(() => {
-    const url = handlingFor && mayHaveCalls ? threadCallsUrl(handlingFor, { whatsapp: callingPublicEnabled(), voice: voiceCalls }) : null;
-    if (!handlingFor || !url) return;
-    let cancelled = false;
-    authFetch(url, { cache: 'no-store' })
-      .then(async (res) => {
-        const json = (await res.json().catch(() => null)) as { calls?: AnyCallListItem[] } | null;
-        if (!cancelled && res.ok && Array.isArray(json?.calls)) setThreadCalls({ conversationId: handlingFor, calls: json.calls });
-      })
-      // An extra: a failed read shows no call lines.
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [handlingFor, mayHaveCalls, voiceCalls, resyncToken]);
+  const callsFor = mayHaveCalls ? handlingFor : null;
+  const whatsappCalls = useThreadCalls(callsFor && callingPublicEnabled() ? threadCallsUrl(callsFor, 'whatsapp') : null, resyncToken);
+  const phoneCalls = useThreadCalls(callsFor && voiceCalls ? threadCallsUrl(callsFor, 'voice') : null, resyncToken);
   // v2.0-c: nothing while outbound calling is off.
   const { state: callPermission } = useCallPermission(handlingFor, mayHaveCalls ? 'whatsapp' : null);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
@@ -1747,7 +1753,7 @@ export function MessageThread({
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
     showNotesOnly ? buildTimeline([], threadNotes.notes, false) : buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
-      threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
+      [...whatsappCalls, ...phoneCalls],
       callPermission?.events),
     workspaceZone
   );

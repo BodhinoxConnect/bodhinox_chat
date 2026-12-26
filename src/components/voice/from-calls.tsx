@@ -2,7 +2,7 @@
 
 // ca2-e in the contact panel of a chat: the contact details heard in AI phone calls that wait for a person, closed like Tickets. Only their
 // number is asked for at first, which holds no value; the values load when the section is opened, because that is audited.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { PhoneCall } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -33,7 +33,14 @@ export async function fetchWaitingCount(fetcher: Fetch, contactId: string): Prom
 
 interface Known { waiting: number; shown: Shown | null }
 
-interface Props { contactId: string; refreshToken: number; summaryClassName: string }
+interface Props {
+  contactId: string;
+  /** A new number reads again. */
+  refreshToken: number;
+  summaryClassName: string;
+  /** A decision or an undo changed the contact, so what the panel shows of it is to be read again. */
+  onDecided: () => void;
+}
 
 /** Give it the contact's id as its key. The list is for agents and up who may view contacts, as its route is. */
 export function FromCalls(props: Props) {
@@ -43,32 +50,40 @@ export function FromCalls(props: Props) {
   return voiceCallsShown(channels) && mayDecide && isOpen('/contacts') ? <Waiting {...props} /> : null;
 }
 
-function Waiting({ contactId, refreshToken, summaryClassName }: Props) {
+function Waiting({ contactId, refreshToken, summaryClassName, onDecided }: Props) {
   const [open, setOpen] = useState(false);
   const [known, setKnown] = useState<Known>({ waiting: 0, shown: null });
   const [problem, setProblem] = useState<'off' | 'forbidden' | 'failed' | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    void fetchWaitingCount(authFetch, contactId).then((waiting) => { if (live && waiting !== null) setKnown((before) => ({ ...before, waiting })); });
-    return () => { live = false; };
-  }, [contactId, refreshToken]);
+  const [attempt, setAttempt] = useState(0);
+  // The refresh that the number, and the rows, were last read for.
+  const read = useRef<{ count: number | null; rows: number | null }>({ count: null, rows: null });
 
-  // The first opening, and a later count that no longer fits the rows shown here.
-  const wanted = open && !problem && known.shown?.total !== known.waiting;
+  // Closed: the number once per refresh. Open: the rows once per refresh, which hold the number too. A decision in between stops neither.
   useEffect(() => {
-    if (!wanted) return;
+    if (read.current.rows === refreshToken || (!open && read.current.count === refreshToken)) return;
     let live = true;
-    void fetchWaiting(authFetch, 0, contactId).then((result) => {
+    if (open) void fetchWaiting(authFetch, 0, contactId).then((result) => {
       if (!live) return;
-      if (typeof result === 'string') return setProblem(result);
+      if (typeof result === 'string') {
+        if (result !== 'failed') setOpen(false);
+        return setProblem(result);
+      }
+      read.current.rows = refreshToken;
+      setProblem(null);
       setKnown((before) => {
         const shown = withRead(before.shown, result);
         return { waiting: shown.total, shown };
       });
     });
+    else void fetchWaitingCount(authFetch, contactId).then((waiting) => {
+      if (!live || waiting === null) return;
+      read.current.count = refreshToken;
+      setProblem(null);
+      setKnown((before) => ({ ...before, waiting }));
+    });
     return () => { live = false; };
-  }, [wanted, contactId]);
+  }, [contactId, refreshToken, open, attempt]);
 
   function onChange(field: CapturedField) {
     if (!known.shown) return;
@@ -78,10 +93,12 @@ function Waiting({ contactId, refreshToken, summaryClassName }: Props) {
       const shown = withDecision(now.shown, field);
       return { waiting: shown.total, shown };
     });
-    if (before?.state !== field.state) announceContactRecordsChanged(contactId);
+    if (before?.state === field.state) return;
+    announceContactRecordsChanged(contactId);
+    onDecided();
   }
 
-  return <FromCallsView {...known} problem={problem} summaryClassName={summaryClassName} onOpen={setOpen} onRetry={() => setProblem(null)} onChange={onChange} />;
+  return <FromCallsView {...known} problem={problem} summaryClassName={summaryClassName} onOpen={setOpen} onRetry={() => { setProblem(null); setAttempt((n) => n + 1); }} onChange={onChange} />;
 }
 
 export function FromCallsView({ waiting, shown, problem, summaryClassName, onOpen, onRetry, onChange }: Known & {
@@ -109,7 +126,8 @@ export function FromCallsView({ waiting, shown, problem, summaryClassName, onOpe
           )}
         </summary>
         <div className="space-y-2 [&_dl]:grid-cols-1">
-          {shown && <CapturedFieldList fields={shown.items} onChange={onChange} inList />}
+          {shown && (shown.items.length ? <CapturedFieldList fields={shown.items} onChange={onChange} inList />
+            : <p className="text-muted-foreground text-xs">{tCapture('nothing')}</p>)}
           {problem ? <InlineError className="py-4" message={tCapture('failed')} onRetry={onRetry} />
             : !shown && <p role="status" className="text-muted-foreground text-xs">{tCapture('loading')}</p>}
           {shown && shown.items.filter((field) => field.open).length < shown.total && (
