@@ -41,6 +41,16 @@ describe('/api/v1/webhooks/samples/{event}', () => {
     expect((await response.json()).data).toMatchObject({ channel: 'instagram', data: { text: 'Sample comment' } });
   });
 
+  it('is 404 for an event of AI phone calls while their switch is off (ca2-e)', async () => {
+    requireApiKey.mockResolvedValue(ctx);
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    for (const event of ['voice_call.completed', 'voice_call.missed', 'voice_field.proposed']) expect((await get(event)).status, event).toBe(404);
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    const response = await get('voice_call.completed');
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).not.toHaveProperty('channel');
+  });
+
   it('is 404 for a ticket event while CUSTOMER_TICKETS_ENABLED is off (v2.2-e)', async () => {
     requireApiKey.mockResolvedValue(ctx);
     vi.stubEnv('CUSTOMER_TICKETS_ENABLED', '');

@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { CALL_EVENT_TYPES } from '@/lib/events/types';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { CALL_EVENT_TYPES, VOICE_EVENT_TYPES } from '@/lib/events/types';
 import {
   CALL_WEBHOOK_EVENTS,
   CRM_WEBHOOK_EVENTS,
   SOURCE_WEBHOOK_EVENTS,
+  VOICE_WEBHOOK_EVENTS,
   WEBHOOK_CHANNELS,
   TICKET_WEBHOOK_EVENTS,
   WEBHOOK_EVENTS,
@@ -15,6 +16,7 @@ import {
   isWebhookEvent,
   normalizeEvents,
   normalizeWebhookChannels,
+  voiceWebhookEventOn,
   webhookCrmEventsEnabled,
 } from './events';
 
@@ -40,6 +42,30 @@ describe('call events (v2.0-g)', () => {
     ]);
     expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
     for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');
+  });
+});
+
+describe('events of AI phone calls (ca2-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('are about the workspace and count as known only while their switch is on, or when asked for', () => {
+    expect(VOICE_WEBHOOK_EVENTS).toEqual(['voice_call.completed', 'voice_call.missed', 'voice_field.proposed']);
+    for (const event of VOICE_WEBHOOK_EVENTS) {
+      expect(isWebhookEvent(event)).toBe(true);
+      expect(WEBHOOK_EVENT_SCOPE[event]).toBe('workspace');
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      expect(normalizeEvents(['message.received', event])).toBeNull();
+      expect(normalizeEvents([event], { voiceEvents: true })).toEqual([event]);
+      vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+      vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true');
+      expect(normalizeEvents([event])).toEqual([event]);
+    }
+  });
+  it('the field event also needs the reading of ended calls', () => {
+    const on = (env: Record<string, string>) => VOICE_EVENT_TYPES.map((event) => voiceWebhookEventOn(event, env));
+    expect(on({})).toEqual([false, false, false]);
+    expect(on({ VOICE_CAPTURE_ENABLED: 'true' })).toEqual([false, false, false]);
+    expect(on({ VOICE_AGENT_ENABLED: 'true' })).toEqual([true, true, false]);
+    expect(on({ VOICE_AGENT_ENABLED: 'true', VOICE_CAPTURE_ENABLED: 'true' })).toEqual([true, true, true]);
   });
 });
 

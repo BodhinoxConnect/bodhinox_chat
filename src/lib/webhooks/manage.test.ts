@@ -116,6 +116,34 @@ describe('call events (fix-j)', () => {
   });
 });
 
+describe('events of AI phone calls (ca2-e)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['message.received', 'voice_call.missed'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('switch off: cannot be added, but an endpoint keeps the ones it has', async () => {
+    for (const crm of ['', 'true']) {
+      writes.length = 0;
+      vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', crm);
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      storedEvents = ['voice_call.missed'];
+      await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+      await expect(updateWebhook(db, 'acct', 'w1', { events: ['voice_call.missed', 'voice_call.completed'] })).rejects.toBeInstanceOf(WebhookInputError);
+      expect(writes).toEqual([]);
+      await updateWebhook(db, 'acct', 'w1', { events: body.events });
+      expect(writes).toHaveLength(1);
+    }
+  });
+  it('AI calling on: the call events pass, the field event only with the reading of ended calls', async () => {
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    vi.stubEnv('VOICE_CAPTURE_ENABLED', '');
+    storedEvents = ['message.received'];
+    await createWebhook(db, 'acct', 'user', body);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['voice_field.proposed'] })).rejects.toBeInstanceOf(WebhookInputError);
+    vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true');
+    await updateWebhook(db, 'acct', 'w1', { events: ['voice_field.proposed'] });
+    expect(writes.map((write) => write.values.events)).toEqual([body.events, ['voice_field.proposed']]);
+  });
+});
+
 describe('CRM events (v1.2-c)', () => {
   const body = { url: 'https://hooks.example.com/x', events: ['contact.created'] };
   afterEach(() => vi.unstubAllEnvs());

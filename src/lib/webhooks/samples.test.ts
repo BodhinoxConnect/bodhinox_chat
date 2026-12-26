@@ -58,6 +58,12 @@ describe('webhook samples', () => {
     expect(buildSampleEnvelope('instagram.comment_received', ACCOUNT).channel).toBe('instagram');
   });
 
+  it('an AI phone call: exactly these fields, never a number, a name or a value (ca2-e)', () => {
+    const call = ['agent_id', 'answered_at', 'call_id', 'contact_id', 'direction', 'duration_seconds', 'ended_at', 'line_id', 'occurred_at', 'started_at', 'status'];
+    for (const event of ['voice_call.completed', 'voice_call.missed'] as const) expect(Object.keys(WEBHOOK_SAMPLE_DATA[event]).sort()).toEqual(call);
+    expect(Object.keys(WEBHOOK_SAMPLE_DATA['voice_field.proposed']).sort()).toEqual(['call_id', 'contact_id', 'field', 'field_id', 'occurred_at', 'reason']);
+  });
+
   it('carries only made-up ids, numbers and addresses', () => {
     const text = JSON.stringify(WEBHOOK_SAMPLE_DATA);
     for (const uuid of text.match(/[0-9a-f]{8}-[0-9a-f-]{27}/g) ?? []) expect(uuid).toMatch(/^00000000-0000-4000-8000-0000000000\d\d$/);

@@ -9,8 +9,9 @@ import { apiLogsEnabled } from '@/lib/api/logs-config';
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
+import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, voiceWebhookEventOn, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
+import { isVoiceEventType } from '@/lib/events/types';
 import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
@@ -33,9 +34,9 @@ const channelsInvalid = () => webchatEnabled()
   : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
 
 const isCallEvent = (event: string) => (CALL_WEBHOOK_EVENTS as readonly string[]).includes(event);
-/** An event of a feature that is off (calling, customer tickets, comment webhooks): it cannot be added, and nothing is sent for it. */
+/** An event of a feature that is off (calling, customer tickets, comment webhooks, AI phone calls): it cannot be added, and nothing is sent for it. */
 const isOffEvent = (event: string) => (!callingEnabled() && isCallEvent(event)) || (!customerTicketsEnabled() && isTicketWebhookEvent(event))
-  || (!webhookSourceEnabled() && isSourceWebhookEvent(event));
+  || (!webhookSourceEnabled() && isSourceWebhookEvent(event)) || (isVoiceEventType(event) && !voiceWebhookEventOn(event));
 
 function asBody(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -69,7 +70,7 @@ export async function createWebhook(
   const body = asBody(input);
   const url = normalizeWebhookUrl(body.url);
   if (!url) throw new WebhookInputError(URL_INVALID);
-  const events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
+  const events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled(), voiceEvents: true });
   if (!events || events.some(isOffEvent)) throw new WebhookInputError(EVENTS_INVALID);
   // Omitted: the column default, WhatsApp only (what every endpoint received before Instagram).
   const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels, webchatEnabled());
@@ -99,17 +100,17 @@ export async function updateWebhook(
     updates.url = url;
   }
   if ('events' in body) {
-    let events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
+    let events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled(), voiceEvents: true });
     // Switch off (a rollback): an endpoint keeps the CRM events it already has on any edit; only adding one is refused.
     if (!events && !webhookCrmEventsEnabled()) {
-      const kept = normalizeEvents(body.events, { crmEvents: true });
+      const kept = normalizeEvents(body.events, { crmEvents: true, voiceEvents: true });
       if (kept) {
         const stored = await storedEvents(db, accountId, id);
         if (kept.every((event) => !isCrmWebhookEvent(event) || stored.includes(event))) events = kept;
       }
     }
     if (!events) throw new WebhookInputError(EVENTS_INVALID);
-    // Calling, customer tickets or comment webhooks off (never on, or a rollback): the events of it an endpoint already has may stay on any
+    // Calling, customer tickets, comment webhooks or AI phone calls off (never on, or a rollback): the events of it an endpoint already has may stay on any
     // edit; only adding one is refused. Nothing is sent for them while the feature is off.
     if (events.some(isOffEvent)) {
       const stored = await storedEvents(db, accountId, id);

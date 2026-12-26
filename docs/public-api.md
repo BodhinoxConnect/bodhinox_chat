@@ -588,6 +588,9 @@ things happen in your account.
 | `call.permission_updated` | A contact's permission to be called changed                  |
 | `call.recording_ready`    | The recording of a call can be played in the app             |
 | `call.transcript_ready`   | The text of a recorded call can be read in the app           |
+| `voice_call.completed`    | An AI phone call was answered and has ended                  |
+| `voice_call.missed`       | An AI phone call was missed (no `voice_call.completed` follows) |
+| `voice_field.proposed`    | A contact field heard in an AI phone call waits for staff    |
 | `contact.created`         | A contact was created                                        |
 | `contact.updated`         | A contact's name, phone, email or company changed            |
 | `contact.tag_added`       | A tag was added to a contact                                 |
@@ -610,6 +613,24 @@ outcome was not confirmed; if WhatsApp reports the result later, no second
 `call.ended` is sent, so read the final status and duration from
 `GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
 event; `expires_at` carries the time.
+
+The `voice_*` events are about phone calls an AI agent took. They need AI
+calling to be turned on for the installation (`voice_field.proposed` also
+needs the reading of ended calls), and go to every endpoint that subscribes,
+whatever its channels. While that is off, adding one to an endpoint is
+refused with `400`, and events an endpoint already has are kept. Good to know:
+
+- Each call sends one event, `voice_call.completed` or `voice_call.missed`,
+  and only after the phone company confirmed the call: usually within a few
+  minutes of its end. A call that never gets confirmed, or whose outcome is
+  not known, sends none. Browser test calls send none.
+- `status` can be `failed` on both: the call broke off after the answer
+  (`completed`), or before it (`missed`).
+- `duration_seconds` can be `null` on an answered call when the length was
+  not known yet.
+- No event holds a phone number, a name, a summary, the words of the call or
+  a value that was heard. `voice_field.proposed` says which field waits;
+  read and approve the value in the app.
 
 The seven events before the ticket ones (contacts, tags, assignment, closing, new deals)
 need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
@@ -736,6 +757,12 @@ absent on workspace events.
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
 // call.transcript_ready: never the text; language is null when the provider does not name one
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "language": "en", "occurred_at": "…" }
+// voice_call.completed, voice_call.missed: line_id, agent_id and contact_id can be null; answered_at is null on a missed call
+{ "call_id": "…", "direction": "inbound", "status": "completed", "line_id": "…", "agent_id": "…", "started_at": "…",
+  "answered_at": "…", "ended_at": "…", "duration_seconds": 120, "contact_id": "…", "occurred_at": "…" }
+// voice_field.proposed: field is a code (city, or custom:<id> for a custom field), never the value; reason is auto_off, different,
+// low_confidence or not_read_back
+{ "call_id": "…", "field_id": "…", "field": "city", "reason": "different", "contact_id": "…", "occurred_at": "…" }
 // contact.created, contact.updated: the contact as GET /api/v1/contacts/{id} returns it
 { "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
   "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }

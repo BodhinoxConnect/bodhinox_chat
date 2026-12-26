@@ -58,6 +58,12 @@ const call = (type: CallEventType, status: string, more: Record<string, string |
 });
 const answered = { answered_by_user_id: USER, answered_at: '2027-01-01T00:00:05.000Z' };
 
+/** ca2-e: the fields src/lib/voice records when an AI phone call has ended. */
+const voiceCall = (status: string, answeredAt: string | null, endedAt: string, seconds: number | null) => ({
+  call_id: id(32), direction: 'inbound', status, line_id: id(33), agent_id: id(34), started_at: AT, answered_at: answeredAt, ended_at: endedAt,
+  duration_seconds: seconds, ...feed,
+});
+
 const conversation = { id: CONVERSATION, contact_id: CONTACT, channel: 'whatsapp', assigned_agent_id: USER };
 
 const ticket: TicketWebhookRow = {
@@ -122,6 +128,9 @@ export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> 
   }),
   'call.recording_ready': callEvent('call.recording_ready', { call_id: CALL, recording_id: id(28), duration_seconds: 118, partial: false }),
   'call.transcript_ready': callEvent('call.transcript_ready', { call_id: CALL, recording_id: id(28), duration_seconds: 118, language: 'en' }),
+  'voice_call.completed': voiceCall('completed', '2027-01-01T00:00:03.000Z', '2027-01-01T00:02:03.000Z', 120),
+  'voice_call.missed': voiceCall('missed', null, '2027-01-01T00:00:30.000Z', null),
+  'voice_field.proposed': { call_id: id(32), field_id: id(35), field: 'city', reason: 'different', ...feed },
   'contact.created': buildContactData(contact),
   'contact.updated': buildContactData(contact),
   'contact.tag_added': buildContactTagData(contact, TAG, 'VIP'),

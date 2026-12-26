@@ -7,7 +7,8 @@
 // migration is needed — same model as API scopes).
 // ============================================================
 
-import { CALL_EVENT_TYPES } from '@/lib/events/types';
+import { CALL_EVENT_TYPES, isVoiceEventType, VOICE_EVENT_TYPES, type VoiceEventType } from '@/lib/events/types';
+import { voiceAgentEnabled, voiceCaptureEnabled } from '@/lib/voice/flag';
 
 export const WEBHOOK_EVENTS = [
   'message.received', // an inbound message landed (WhatsApp, or Instagram / website chat for endpoints that opted in)
@@ -41,6 +42,10 @@ export const WEBHOOK_EVENTS = [
   'call.permission_updated', // a contact's permission to be called changed
   'call.recording_ready', // the recording of a call can be played in the app
   'call.transcript_ready', // a recorded call was written out (ids only, never the text)
+  // AI phone calls (ca2-e): recorded once a call has ended and is confirmed, delivered by events.dispatch while AI calling is on.
+  'voice_call.completed', // an AI phone call was answered and has ended
+  'voice_call.missed', // an AI phone call ended without an answer
+  'voice_field.proposed', // a contact field heard in an AI phone call waits for staff (ids and codes only, never the value)
   // CRM changes (v1.2-c): queued by row triggers, delivered by webhooks.record_event while WEBHOOK_CRM_EVENTS_ENABLED is on.
   'contact.created', // a contact was created
   'contact.updated', // a contact's name, phone, email or company changed (at most one event per contact every 10 seconds)
@@ -60,6 +65,14 @@ export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 /** The call events, shown in Settings only while calling is on. */
 export const CALL_WEBHOOK_EVENTS: readonly WebhookEvent[] = CALL_EVENT_TYPES;
+
+/** The events of AI phone calls (ca2-e), selectable only while their switch is on (voiceWebhookEventOn). */
+export const VOICE_WEBHOOK_EVENTS: readonly WebhookEvent[] = VOICE_EVENT_TYPES;
+
+/** Server only (web and worker): whether this event may be subscribed to and is sent. */
+export function voiceWebhookEventOn(event: VoiceEventType, env: Record<string, string | undefined> = process.env): boolean {
+  return event === 'voice_field.proposed' ? voiceCaptureEnabled(env) : voiceAgentEnabled(env);
+}
 
 /** The CRM events (v1.2-c), selectable only while WEBHOOK_CRM_EVENTS_ENABLED is on. */
 export const CRM_WEBHOOK_EVENTS = [
@@ -133,6 +146,9 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'call.permission_updated': "A contact's permission to be called changed",
   'call.recording_ready': 'The recording of a WhatsApp call is ready to play in Bodhinox',
   'call.transcript_ready': 'A recorded WhatsApp call was written out in Bodhinox (ids only, never the text)',
+  'voice_call.completed': 'An AI phone call was answered and has ended',
+  'voice_call.missed': 'An AI phone call was missed',
+  'voice_field.proposed': 'A contact field heard in an AI phone call waits for approval (ids and codes only, never the value)',
   'contact.created': 'A contact was created',
   'contact.updated': "A contact's name, phone, email or company changed (at most one event per contact every 10 seconds)",
   'contact.tag_added': 'A tag was added to a contact',
@@ -158,14 +174,16 @@ export function isWebhookEvent(value: unknown): value is WebhookEvent {
  * cleaned list, or `null` if any entry is unknown (callers turn that
  * into a 400). An empty list is rejected as `null` too — an endpoint
  * subscribed to nothing is almost certainly a mistake. The CRM events
- * count as known only with `crmEvents` (WEBHOOK_CRM_EVENTS_ENABLED).
+ * count as known only with `crmEvents` (WEBHOOK_CRM_EVENTS_ENABLED), those
+ * of AI phone calls while their switch is on or with `voiceEvents`.
  */
-export function normalizeEvents(input: unknown, options: { crmEvents?: boolean } = {}): WebhookEvent[] | null {
+export function normalizeEvents(input: unknown, options: { crmEvents?: boolean; voiceEvents?: boolean } = {}): WebhookEvent[] | null {
   if (!Array.isArray(input) || input.length === 0) return null;
   const out: WebhookEvent[] = [];
   for (const entry of input) {
     if (!isWebhookEvent(entry)) return null;
     if (!options.crmEvents && isCrmWebhookEvent(entry)) return null;
+    if (!options.voiceEvents && isVoiceEventType(entry) && !voiceWebhookEventOn(entry)) return null;
     if (!out.includes(entry)) out.push(entry);
   }
   return out;
@@ -228,6 +246,9 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'call.permission_updated': 'whatsapp',
   'call.recording_ready': 'whatsapp',
   'call.transcript_ready': 'whatsapp',
+  'voice_call.completed': 'workspace',
+  'voice_call.missed': 'workspace',
+  'voice_field.proposed': 'workspace',
   'contact.created': 'workspace',
   'contact.updated': 'workspace',
   'contact.tag_added': 'workspace',
