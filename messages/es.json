@@ -12769,6 +12769,7 @@
         "number_unavailable": "El número de WhatsApp de este mensaje no está conectado.",
         "bot_paused": "Los mensajes automáticos están en pausa en este chat.",
         "checkout_completed": "El cliente completó el pedido, así que no se envió el recordatorio.",
+        "link_missing": "La tienda no envió el enlace al pago, así que el mensaje no se envió.",
         "contact_missing": "El contacto fue eliminado.",
         "provider_rejected": "WhatsApp rechazó el mensaje.",
         "outcome_unknown": "No pudimos confirmar si el mensaje se envió. Revisa el chat antes de volver a enviarlo.",

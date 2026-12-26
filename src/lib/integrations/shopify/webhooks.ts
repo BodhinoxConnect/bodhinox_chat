@@ -219,7 +219,9 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     payload.checkout_token = token;
     // The box can change until the order is placed: a no counts from this version of the checkout, not from when it was opened.
     if (consent === false) payload.consent_at ??= earliestStoreTime(storeDate(body.updated_at) ?? new Date());
-    payload.checkout_url = str(body.abandoned_checkout_url, 1000);
+    // Left out by Shopify when the app may not see it. One that is too long to keep whole would not work.
+    const link = str(body.abandoned_checkout_url, 1001);
+    payload.checkout_url = link && link.length <= 1000 ? link : null;
     dedupeKey = dedupe(shop, event, token);
   } else {
     const id = str(body.id, 40);

@@ -12769,6 +12769,7 @@
         "number_unavailable": "이 메시지에 사용할 WhatsApp 번호가 연결되어 있지 않습니다.",
         "bot_paused": "이 채팅에서는 자동 메시지가 일시 중지되었습니다.",
         "checkout_completed": "고객이 주문을 완료하여 알림을 보내지 않았습니다.",
+        "link_missing": "스토어에서 결제 링크를 보내지 않아 메시지를 보내지 않았습니다.",
         "contact_missing": "연락처가 삭제되었습니다.",
         "provider_rejected": "WhatsApp에서 메시지를 거부했습니다.",
         "outcome_unknown": "메시지가 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 채팅을 확인하세요.",

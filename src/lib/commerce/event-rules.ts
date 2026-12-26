@@ -69,7 +69,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
-  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
+  | 'link_missing' | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;
@@ -463,6 +463,9 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     // recordCommerceEvent, where this event's own answer is not stored yet. No answer at all keeps the rule above.
     if (isMarketingSend(event.event, category) && (await newestMarketingAnswerTx(tx, accountId, contact.id)) === false)
       return { kind: 'skip', reason: 'no_marketing_consent' };
+    // A message that shows the checkout link is not sent without a whole one (Shopify leaves it out when the app may not see it).
+    if (event.event === 'checkout_abandoned' && isVariableMap(rule.variable_map) && Object.values(rule.variable_map).includes('checkout_url')
+      && !/^https?:\/\/[^\s/]+\S*$/i.test(String(event.payload?.checkout_url ?? ''))) return { kind: 'skip', reason: 'link_missing' };
     let config;
     try {
       config = await getNumberConfig(tx, accountId, rule.whatsapp_config_id);
