@@ -3743,6 +3743,7 @@
       "schedulePlaceholder": "Expresión cron o HH:mm",
       "active": "Activa",
       "activeAria": "Activa",
+      "liveLocked": "Tu rol no puede guardar cambios mientras esta automatización está activada. Puedes desactivarla para guardar, pero no podrás volver a activarla tú. O pídeselo al propietario del espacio de trabajo.",
       "save": "Guardar",
       "saveDraft": "Guardar borrador",
       "untitled": "Automatización sin título",
@@ -6320,7 +6321,11 @@
       "setAway": "Marcar como ausente",
       "statusSaved": "Estado de {name} cambiado",
       "statusFailed": "No se pudo cambiar el estado",
-      "busyCount": "{count} ocupado(s)"
+      "busyCount": "{count} ocupado(s)",
+      "customRoles": "Roles personalizados",
+      "customRolesFailed": "No se pudieron cargar los roles personalizados. Recarga la página para intentarlo de nuevo.",
+      "keysKeepWorking": "{name} creó {count, plural, one {# clave de API. Sigue funcionando} other {# claves de API. Siguen funcionando}} con el nuevo rol. Elimina lo que ya no se necesite.",
+      "openApiKeys": "Claves de API"
     },
     "invite": {
       "inviteCreated": "Invitación creada",
@@ -6902,7 +6907,8 @@
       "shop-store": "Tienda",
       "shop-selling": "Ventas",
       "shop-customers": "Clientes",
-      "shop-other": "Otros"
+      "shop-other": "Otros",
+      "roles": "Roles"
     },
     "groups": {
       "account": "Cuenta",
@@ -7984,6 +7990,10 @@
       "addTitle": "Añadir equipo",
       "editTitle": "Editar equipo",
       "dialogDescription": "Ponle un nombre al equipo y elige sus miembros.",
+      "lead": "Líder",
+      "leadOf": "{name} lidera este equipo",
+      "leadName": "{name} (líder)",
+      "leadHint": "El líder también ve los chats del equipo cuando los agentes solo ven sus propios chats. Solo un agente puede ser líder.",
       "name": "Nombre",
       "members": "Miembros",
       "cancel": "Cancelar",
@@ -8749,7 +8759,105 @@
     "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda.",
     "paneForward": "Adelante",
     "advanced": "Avanzado",
-    "searchSettings": "Buscar en la configuración"
+    "searchSettings": "Buscar en la configuración",
+    "customRoles": {
+      "description": "Un rol define lo que un miembro puede ver y hacer. Un rol personalizado es un rol integrado con menos acceso.",
+      "loadFailed": "No se pudieron cargar los roles.",
+      "builtIn": "Roles integrados",
+      "custom": "Roles personalizados",
+      "empty": "Todavía no hay roles personalizados.",
+      "new": "Nuevo rol",
+      "billingAdmin": "Administrador de facturación",
+      "members": "{count, plural, =0 {Sin miembros} one {# miembro} other {# miembros}}",
+      "basedOn": "Basado en {role}",
+      "ownerOnly": "Solo el propietario puede cambiarlo",
+      "actions": "Más acciones para {name}",
+      "edit": "Editar",
+      "copy": "Copiar",
+      "copyName": "{name} (copia)",
+      "delete": "Eliminar",
+      "deleteInUse": "Eliminar: {count, plural, one {# miembro todavía tiene este rol} other {# miembros todavía tienen este rol}}",
+      "deleteTitle": "¿Eliminar el rol «{name}»?",
+      "deleteBody": "No se puede deshacer.",
+      "deleted": "{name} eliminado",
+      "tableTitle": "Todos los roles y funciones",
+      "compare": "Rol personalizado en la tabla",
+      "yes": "Sí",
+      "no": "No",
+      "newTitle": "Nuevo rol",
+      "editTitle": "Editar rol",
+      "editorDescription": "Elige lo que los miembros con este rol pueden ver y hacer.",
+      "name": "Nombre",
+      "base": "Rol base",
+      "baseFixed": "El rol base no se puede cambiar después.",
+      "baseHint": "El rol nunca puede hacer más que su rol base. No podrás cambiar el rol base después.",
+      "levelOf": "Acceso a {area}",
+      "levels": {
+        "none": "Sin acceso",
+        "viewer": "Ver",
+        "agent": "Usar",
+        "admin": "Administrar"
+      },
+      "areas": {
+        "chats": "Chats",
+        "contacts": "Contactos",
+        "shop": "Tienda",
+        "automation": "Automatización",
+        "campaigns": "Campañas",
+        "templates": "Plantillas",
+        "calls": "Llamadas",
+        "appointments": "Citas",
+        "deals": "Oportunidades",
+        "tasks": "Tareas",
+        "ads": "Anuncios",
+        "reports": "Informes",
+        "ai": "Khaga AI",
+        "channels": "Canales",
+        "settings": "Ajustes del espacio de trabajo",
+        "billing": "Plan y facturación"
+      },
+      "featureNeeds": "Requiere {level}",
+      "featureClosed": "Desactivado para todos con el rol {role} en este espacio de trabajo",
+      "summary": {
+        "title": "Lo que puede hacer este rol",
+        "admin": "Puede administrar: {areas}.",
+        "agent": "Puede usar: {areas}.",
+        "viewer": "Puede ver: {areas}.",
+        "none": "Sin acceso: {areas}.",
+        "off": "Desactivado: {features}."
+      },
+      "noPage": "Este rol no abre ninguna página. Aun así puedes guardarlo.",
+      "cancel": "Cancelar",
+      "save": "Guardar",
+      "saved": "{name} guardado",
+      "discardTitle": "Tienes cambios sin guardar. ¿Cerrar sin guardarlos?",
+      "confirm": {
+        "title": "¿Cambiar el rol «{name}»?",
+        "lost": "{count, plural, one {# miembro pierde} other {# miembros pierden}} el acceso a {areas} de inmediato.",
+        "lowered": "{count, plural, one {# miembro podrá} other {# miembros podrán}} hacer menos en {areas} de inmediato.",
+        "featuresLost": "{count, plural, one {# miembro pierde} other {# miembros pierden}} estas funciones de inmediato: {features}.",
+        "raised": "{count, plural, one {# miembro podrá} other {# miembros podrán}} hacer más en {areas} de inmediato.",
+        "featuresGained": "{count, plural, one {# miembro recibe} other {# miembros reciben}} estas funciones de inmediato: {features}.",
+        "forgets": "Una función que desactivaste a mano vuelve si más adelante subes otra vez el acceso de su área.",
+        "sameAccess": "{count, plural, one {# miembro tiene} other {# miembros tienen}} este rol. Lo que pueden hacer no cambia."
+      },
+      "errors": {
+        "name_empty": "Escribe un nombre.",
+        "name_taken": "Otro rol tiene este nombre. Elige uno diferente.",
+        "role_limit": "Un espacio de trabajo puede tener {limit} roles personalizados. Elimina uno para añadir otro.",
+        "owner_only": "Solo el propietario puede gestionar un rol basado en Administrador.",
+        "forbidden": "Ya no puedes gestionar roles. Pregunta al propietario del espacio de trabajo.",
+        "role_not_found": "Alguien eliminó este rol. Guarda otra vez para crearlo como un rol nuevo.",
+        "not_found": "Los roles personalizados no están disponibles ahora.",
+        "role_in_use": "Todavía hay miembros con este rol. Primero dales otro rol.",
+        "role_changed": "Este rol cambió después de que lo abriste. Ciérralo, ábrelo de nuevo y haz tu cambio.",
+        "level_above_base": "Un área tiene más acceso del que permite el rol base.",
+        "chats_need_contacts": "Un rol con chats necesita al menos Ver en Contactos.",
+        "invalid_input": "Revisa el nombre y las opciones y vuelve a intentarlo.",
+        "too_fast": "Demasiados cambios a la vez. Espera un minuto y vuelve a intentarlo.",
+        "failed": "No se pudo guardar el cambio. Inténtalo de nuevo."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",
@@ -10920,6 +11028,7 @@
     "teams": {
       "invalid_name": "Ponle al equipo un nombre de hasta 80 caracteres.",
       "invalid_members": "Revisa la lista de miembros del equipo.",
+      "invalid_leads": "Solo un agente que esté en el equipo puede liderarlo.",
       "unknown_member": "Los equipos solo pueden incluir miembros de este espacio de trabajo.",
       "duplicate_name": "Ya existe un equipo con ese nombre.",
       "limit": "Un espacio de trabajo puede tener como máximo 50 equipos.",
@@ -11606,6 +11715,8 @@
       "description": "Los administradores y propietarios siempre ven todas las conversaciones.",
       "all": "Todas las conversaciones",
       "assignedOrTeam": "Solo las suyas, las de su equipo y las sin asignar",
+      "assigned": "Solo sus propias conversaciones y las sin asignar",
+      "assignedHint": "Los líderes de equipo también ven las conversaciones de su equipo.",
       "save": "Guardar",
       "saved": "Visibilidad guardada.",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
@@ -30601,7 +30712,8 @@
       "shop-store": "Tienda",
       "shop-selling": "Ventas",
       "shop-customers": "Clientes",
-      "shop-other": "Otros"
+      "shop-other": "Otros",
+      "roles": "Roles"
     }
   },
   "Workspaces": {
@@ -33631,6 +33743,7 @@
   },
   "NoAccess": {
     "message": "No tienes acceso a esta página. Consulta al propietario del espacio de trabajo.",
+    "part": "Tu rol no tiene acceso a esta parte. Pregunta al propietario del espacio de trabajo.",
     "profile": "Abrir tu perfil"
   },
   "DatePicker": {
