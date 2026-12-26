@@ -12,7 +12,6 @@ import { aiDeploymentEnabled } from '@/lib/ai/gate';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { localParts } from '@/lib/appointments/time';
 import { retrieveKnowledge } from '@/lib/ai/knowledge';
-import { detectInjectionMarkers } from '@/lib/ai/safety/untrusted';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -24,6 +23,7 @@ import { captureGoals, clip, wantedFields, type CaptureGoal } from './capture-fi
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
 import { readCallMemory, type CallMemory } from './memory';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
+import { voiceInstructs } from './safety/instructs';
 import { storedWords, type VoiceWord } from './words';
 
 export const sessionSchema = z.strictObject({});
@@ -94,7 +94,7 @@ export function buildKnowledgePack(rows: readonly string[], total: number): { pa
   const pack: string[] = [];
   let bytes = 0, cut = total > rows.length;
   for (const content of rows) {
-    if (detectInjectionMarkers(content).length > 0) continue;
+    if (voiceInstructs(content)) continue;
     const item = clip(content, PACK_ITEM_CHARACTERS), size = Buffer.byteLength(item, 'utf8');
     if (item !== content) cut = true;
     if (pack.length >= PACK_MAX_ITEMS || bytes + size > PACK_MAX_BYTES) {
@@ -176,5 +176,6 @@ export async function searchKnowledge(ref: TokenRef, input: KnowledgeBody): Prom
 async function lookUp(accountId: string, { query, k }: KnowledgeBody): Promise<string[]> {
   const db = createAdminClient({ accountId, role: 'owner' });
   const { key } = await loadEmbeddingsKey(db, accountId).catch(() => ({ key: null }));
-  return retrieveKnowledge(db, accountId, { embeddingsApiKey: key }, query, k, 'customer');
+  // Here and not in knowledge.ts: live chats use that too.
+  return (await retrieveKnowledge(db, accountId, { embeddingsApiKey: key }, query, k, 'customer')).filter((chunk) => !voiceInstructs(chunk));
 }
