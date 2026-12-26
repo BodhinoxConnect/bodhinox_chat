@@ -310,12 +310,14 @@ function isSection(value: string | null): value is SettingsSection {
  * new home: Tags + Custom fields → the merged "Fields & tags" section, the old
  * Appearance page → Your profile (its accent colour lives there now), and the
  * old "All channels" page → WhatsApp (each channel page has its own on/off
- * switch). Anything unknown falls back to General.
+ * switch). The permissions table is on Roles with custom roles on, else a tab of Team members.
+ * Anything unknown falls back to General.
  */
-export function resolveSection(raw: string | null): SettingsSection {
+export function resolveSection(raw: string | null, customRolesOn = false): SettingsSection {
   if (raw === 'tags' || raw === 'custom-fields') return 'fields';
   if (raw === 'appearance') return 'profile';
   if (raw === 'channels') return 'whatsapp';
+  if (raw === 'permissions') return customRolesOn ? 'roles' : 'members';
   // Billing notices already sent link to ?tab=billing.
   if (raw === 'billing') return 'plan';
   if (isSection(raw)) return raw;

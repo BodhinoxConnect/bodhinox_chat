@@ -3,7 +3,8 @@
  * (ROUTE_AREAS in route-areas.ts). Pure. EVERY NEW PAGE NEEDS A RULE HERE: page-areas.test.ts fails for one without.
  *
  * own: open to every member. Home is one of them: it shows the workspace's name, plan and setup, and leaves out the
- * cards of a closed area, so there is always a start page.
+ * cards of a closed area, so there is always a start page. Only a role that opens nothing but Plan & billing starts there
+ * instead (billingOnly in member-access.ts).
  */
 import type { RouteArea } from './route-areas';
 

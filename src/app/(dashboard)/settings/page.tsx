@@ -9,12 +9,13 @@ import { AreaScope, useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { NoAccess } from '@/components/auth/no-access';
-import { atLeast } from '@/lib/auth/member-access';
+import { atLeast, billingOnly } from '@/lib/auth/member-access';
 import { areaOfPage, settingsArea } from '@/lib/auth/page-areas';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CircleAlert } from 'lucide-react';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
+import { InlineError } from '@/components/ui/inline-error';
+import { SettingsBlock, SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsList, SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -100,10 +101,12 @@ function SettingsPageInner() {
   const canReview = access ? adminOf.chats : canManageMembers;
   const canEditAi = access ? adminOf.ai : canEditSettings;
   const canBill = access ? adminOf.billing : canManageMembers;
-  // v3.2-b: Roles, for owners and full admins while the server offers custom roles. Its own address waits for the answer.
+  // v3.2-b: Roles, for owners and full admins while the server offers custom roles. Its own address (and the
+  // old Permissions one) waits for the answer, and says so when it cannot be read.
   const rawTab = searchParams.get('tab');
-  const customRolesOn = useCustomRolesOn(canManageMembers);
-  const rolesPending = rawTab === 'roles' && customRolesOn === null;
+  const { on: customRolesOn, failed: rolesUnknown, retry: askRolesAgain } = useCustomRolesOn(canManageMembers);
+  const rolesPending = (rawTab === 'roles' || rawTab === 'permissions') && customRolesOn === null && !rolesUnknown;
+  const rolesFailed = rawTab === 'roles' && rolesUnknown;
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
   const ready = (Boolean(accountId) || !profileLoading) && !rolesPending;
@@ -143,7 +146,7 @@ function SettingsPageInner() {
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
-    if (!customRolesOn) set.add('roles');
+    if (!customRolesOn && !rolesFailed) set.add('roles');
     if (!canBill) {
       // Invoices and the billing profile are for owners and admins (the server checks billing access too).
       set.add('invoices');
@@ -158,9 +161,11 @@ function SettingsPageInner() {
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, customRolesOn]);
-  // Settings opens on General; a custom role without the workspace settings starts on its own profile.
-  const section = !rawTab && !isOpen('/settings?tab=workspace') ? 'profile' : visibleSection(resolveSection(rawTab), hidden);
+  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, customRolesOn, rolesFailed]);
+  // Settings opens on General; a custom role without the workspace settings starts on its own profile, the billing admin on
+  // Plan & billing.
+  const section = !rawTab && !isOpen('/settings?tab=workspace') ? (billingOnly(access) ? 'plan' : 'profile')
+    : visibleSection(resolveSection(rawTab, customRolesOn === true), hidden);
   // v3.2-a: a section without access leaves the list and the search; its own address says why (below).
   const listHidden: ReadonlySet<SettingsSection> = access
     ? new Set([...hidden, ...SETTINGS_SECTIONS.filter((id) => !isOpen(`/settings?tab=${id}`))]) : hidden;
@@ -308,8 +313,14 @@ function SettingsPageInner() {
     'ai-usage': withAi(<AiUsageSection key={accountId} />),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
+    // Not known yet counts as off here: the Permissions tab stays as it always was, and only leaves once custom roles are on.
     members: <TeamSection key={accountId} customRolesOn={customRolesOn === true} />,
-    roles: <RolesSection key={accountId} />,
+    roles: rolesFailed ? (
+      <section>
+        <SettingsPanelHead title={t('sections.roles')} />
+        <SettingsGroup><SettingsBlock><InlineError message={t('customRoles.loadFailed')} onRetry={askRolesAgain} /></SettingsBlock></SettingsGroup>
+      </section>
+    ) : <RolesSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (

@@ -51,4 +51,8 @@ export function roleIn(member: { accountRole: AccountRole | null; access?: Membe
 export const hasFeature = (member: { access?: MemberAccess | null }, feature: FeaturePermission): boolean =>
   member.access?.features?.includes(feature) ?? true;
 
+/** Does the custom role open Plan & billing and nothing else (the billing admin, v3.2-b)? That is then the member's first page, not Home. */
+export const billingOnly = (access: MemberAccess | null | undefined): boolean =>
+  !!access?.levels.billing && Object.entries(access.levels).every(([area, level]) => area === 'billing' || level === null);
+
 export const atLeast = (role: AccountRole | null, min: AccountRole): boolean => role !== null && hasMinRole(role, min);

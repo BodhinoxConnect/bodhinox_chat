@@ -50,6 +50,11 @@ describe('settings sections per channel', () => {
     expect(resolveSection('appearance')).toBe('profile');
   });
 
+  it('opens the permissions table where it is: a tab of Team members, or Roles with custom roles on', () => {
+    expect(resolveSection('permissions')).toBe('members');
+    expect(resolveSection('permissions', true)).toBe('roles');
+  });
+
   it('opens Plan & billing for the link in billing notices', () => {
     expect(resolveSection('billing')).toBe('plan');
   });
