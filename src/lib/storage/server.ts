@@ -110,7 +110,8 @@ export async function putMedia(
  * message carries is readable only with that message's conversation (agent visibility
  * AND per-channel team access, conversationVisibleSql): an agent or viewer gets it when
  * the object is in the media library, when no message carries it (their own upload
- * before sending, a template header), or when a message carrying it is in a
+ * before sending, a template header; not a file left from a message the customer
+ * deleted or a clear removed, whose row message-revoke.ts or chat-delete-job.ts marks), or when a message carrying it is in a
  * conversation they can see. Owners, admins, the worker and the public shop (role
  * 'owner') read as before. Messages carry the object as mediaObjectUrl(bucket, key),
  * found through messages_media_url_idx.
@@ -123,7 +124,7 @@ export async function readableMediaObject(tx: TenantTransaction, context: MediaC
   return tx.$queryRaw<{ content_type: string }[]>`SELECT o.content_type FROM media_objects o
     WHERE o.account_id=${context.accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${path}
     ${guarded ? Prisma.sql`AND (o.in_library
-      OR NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried})
+      OR (o.conversation_id IS NULL AND o.contact_id IS NULL AND o.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM messages m WHERE ${carried}))
       OR EXISTS (SELECT 1 FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
         WHERE ${carried} AND ${conversationVisible('c')}))` : Prisma.empty}`;
 }

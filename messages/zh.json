@@ -1784,6 +1784,20 @@
       "shown": "团队可以重新看到此消息",
       "failed": "无法更改此消息。请重试。"
     },
+    "chatDelete": {
+      "clear": "清空消息",
+      "delete": "删除聊天",
+      "clearTitle": "清空所有消息？",
+      "clearBody": "此聊天中的所有消息和文件将对整个团队删除。此操作是永久性的，无法撤销。联系人、备注、标签、订单、工单、任务和付款会保留。在 WhatsApp 和 Instagram 上，客户仍保留自己的副本。客户发来新消息后，您才能再次自由回复。AI 摘要也会被删除，此聊天中正在运行的聊天机器人和等待中的自动化会结束，欢迎消息可能会再次发送。",
+      "deleteTitle": "删除此聊天？",
+      "deleteBody": "此聊天及其消息、文件、备注、标签、提醒和定时回复将对整个团队删除。此操作是永久性的，无法撤销。联系人、订单、工单、任务和付款会保留。在 WhatsApp 和 Instagram 上，客户仍保留自己的副本。客户发来新消息时会打开新的聊天。AI 摘要也会被删除，此聊天中正在运行的聊天机器人和等待中的自动化会结束，欢迎消息可能会再次发送。",
+      "clearStarted": "消息将在几分钟内移除。",
+      "deleteStarted": "聊天将在几分钟内删除。",
+      "failed": "操作未成功，请重试。",
+      "clearFailedTitle": "有一个聊天未能完全清空",
+      "deleteFailedTitle": "有一个聊天未能完全删除",
+      "failedBody": "仍有部分消息或文件。请在聊天菜单中再操作一次。"
+    },
     "chatExport": {
       "title": "导出对话",
       "description": "将此对话保存为文件。",
@@ -2832,7 +2846,7 @@
       "refused": {
         "phone_conflict": "这些联系人的 WhatsApp 号码不同。一位联系人只能有一个号码。",
         "identity_conflict": "两位联系人属于同一个 Instagram 账户。请先取消其中一个身份的关联。",
-        "contact_busy": "此联系人有自动化或消息正在进行。请一分钟后重试。",
+        "contact_busy": "此联系人有自动化或消息正在进行，或其某个聊天正在被移除。请几分钟后重试。",
         "not_found": "其中一位联系人已不存在。",
         "forbidden": "只有管理员和所有者可以合并联系人。"
       },
@@ -5385,6 +5399,94 @@
     "notice": {
       "title": "表单“{form}”已填写",
       "body": "打开回复即可查看答案。"
+    }
+  },
+  "ChatTools": {
+    "messageOptions": "消息选项",
+    "star": "加星标",
+    "unstar": "取消星标",
+    "starredMark": "已加星标",
+    "starred": "星标消息",
+    "starredEmpty": "此聊天中没有星标消息",
+    "starredHint": "只有你能看到自己的星标。",
+    "starFailed": "无法更新星标，请重试。",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "linkCopyFailed": "无法复制链接",
+    "chatUnavailable": "此聊天不可用。它可能已被删除，或者你没有访问权限。",
+    "messageUnavailable": "此消息不可用。它可能已被删除或隐藏。",
+    "finding": "正在查找消息…",
+    "stop": "停止",
+    "search": {
+      "open": "在此聊天中搜索",
+      "count": "第 {index} 条，共 {total} 条",
+      "countCapped": "第 {index} 条，共 {total}+ 条",
+      "none": "没有结果。请输入完整的词。",
+      "next": "较早的结果",
+      "previous": "较新的结果",
+      "close": "关闭搜索"
+    },
+    "files": {
+      "title": "文件",
+      "kinds": "文件类型",
+      "image": "照片",
+      "video": "视频",
+      "document": "文档",
+      "audio": "语音消息",
+      "search": "按文件名搜索",
+      "empty": "这里还没有内容",
+      "noMatch": "没有该名称的文件",
+      "showInChat": "在聊天中显示"
+    },
+    "forward": {
+      "action": "转发",
+      "title": "转发消息",
+      "hint": "仅列出回复窗口仍开放的 WhatsApp 聊天。",
+      "effect": "转发等同于回复：机器人会暂停，未分配的聊天会分配给你。",
+      "search": "搜索聊天",
+      "noChats": "未找到聊天",
+      "chosen": "已选 {count} 个聊天，最多 {max} 个",
+      "selected": "已选 {count} 条，最多 {max} 条",
+      "select": "选择：{text}",
+      "remove": "移除 {name}",
+      "send": "发送",
+      "progress": "已发送 {sent}/{total}",
+      "done": "完成",
+      "unclearAdvice": "部分消息可能已发送。再次转发前请先查看这些聊天。",
+      "gone": "该消息或聊天已不可用",
+      "targetUnsupported": "此聊天无法接收转发的消息",
+      "state": {
+        "waiting": "等待中",
+        "sending": "正在发送…",
+        "sent": "已发送",
+        "failed": "未发送",
+        "unclear": "可能已发送",
+        "not_sent": "未尝试"
+      },
+      "refusal": {
+        "hidden": "隐藏的消息无法转发",
+        "deleted": "已删除的消息无法转发",
+        "unsupported": "此类消息无法转发",
+        "file_not_stored": "文件已不再保存，无法转发",
+        "sending": "仍在发送"
+      }
+    },
+    "list": {
+      "sort": "排序",
+      "sortedBy": "排序：{order}",
+      "newest": "最新优先",
+      "oldest": "最早优先",
+      "waiting": "等待回复最久",
+      "open": "打开时间最长",
+      "sortFailed": "无法保存排序。请重试。",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "muted": "已静音",
+      "mutedDone": "已为你静音。提及、分配和来电仍会提醒你。",
+      "unmutedDone": "已取消静音",
+      "unreadForMe": "仅对我标为未读",
+      "unreadMark": "已为你标为未读",
+      "starredEmpty": "还没有星标消息"
     }
   },
   "Platform": {
