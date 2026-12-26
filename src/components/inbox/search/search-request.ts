@@ -7,7 +7,8 @@ import type { InboxSearchHitDto } from './inbox-search';
 export type SearchFailure = 'error' | 'rate_limited';
 
 export type SearchPageResult =
-  | { ok: true; results: InboxSearchHitDto[]; nextCursor: string | null }
+  /** `total` and `totalCapped` come only with the first page of a search inside one chat (A01). */
+  | { ok: true; results: InboxSearchHitDto[]; nextCursor: string | null; total?: number; totalCapped?: boolean }
   | { ok: false; failure: SearchFailure };
 
 /**
@@ -26,8 +27,8 @@ export async function fetchSearchPage(url: string, signal: AbortSignal): Promise
   if (res.status === 429) return { ok: false, failure: 'rate_limited' };
   if (!res.ok) return { ok: false, failure: 'error' };
   try {
-    const data = (await res.json()) as { results: InboxSearchHitDto[]; next_cursor: string | null };
-    return { ok: true, results: data.results, nextCursor: data.next_cursor };
+    const data = (await res.json()) as { results: InboxSearchHitDto[]; next_cursor: string | null; total?: number; total_capped?: boolean };
+    return { ok: true, results: data.results, nextCursor: data.next_cursor, total: data.total, totalCapped: data.total_capped };
   } catch (err) {
     if (signal.aborted) throw err;
     return { ok: false, failure: 'error' };

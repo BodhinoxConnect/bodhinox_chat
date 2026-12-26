@@ -63,7 +63,7 @@ const newestFirst = (a: Conversation, b: Conversation) => time(b.last_message_at
  * STRIP_MAX in all.
  *  - expiring: waiting on a reply with the window open, closing soonest first.
  *  - recent: newest message first.
- *  - unread: unread chats, newest first.
+ *  - unread: unread chats (A01: also the ones the member marked unread for themselves), newest first.
  *  - mine: assigned to this member, newest first.
  *  - pinned: the pins only.
  */
@@ -98,7 +98,7 @@ export function pickStripItems({
   } else if (mode === 'recent') {
     rest = [...conversations].sort(newestFirst);
   } else if (mode === 'unread') {
-    rest = conversations.filter((c) => c.unread_count > 0).sort(newestFirst);
+    rest = conversations.filter((c) => c.unread_count > 0 || c.unread_for_me === true).sort(newestFirst);
   } else if (mode === 'mine') {
     rest = userId ? conversations.filter((c) => c.assigned_agent_id === userId).sort(newestFirst) : [];
   }
