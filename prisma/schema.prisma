@@ -7126,6 +7126,8 @@ model voice_agent_profiles {
   /// ca2-a: contact fields the agent's calls are searched for (at most 20). Auto-write off: staff approve every value.
   capture_fields String[] @default([])
   capture_auto_write Boolean @default(false)
+  /// ca2-b: actions the agent may do in a call (src/lib/voice/actions). Empty: none.
+  allowed_actions String[] @default([])
   updated_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
@@ -7286,6 +7288,25 @@ model voice_captured_fields {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@unique([account_id, call_id, field], map: "voice_captured_fields_call_field_key")
+}
+
+/// ca2-b: one action of an AI agent in a call, once per call and step. Names, ids, codes and states only.
+model voice_action_runs {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String @db.Uuid
+  /// The voice service's own key for one attempt to do one thing.
+  step String
+  action String
+  /// 'started' | 'done' | 'refused' | 'uncertain' | 'simulated'
+  state String
+  code String
+  /// The booking, task or deal; no key.
+  ref_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, call_id, step], map: "voice_action_runs_call_step_key")
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).

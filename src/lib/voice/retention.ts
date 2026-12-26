@@ -32,7 +32,7 @@ export async function sweepVoiceData(accountId: string): Promise<number> {
   return words + await deleteAudio(accountId, days);
 }
 
-/** Turns, events, summaries and captured fields of calls past `days`, and the number of a caller who is no contact. */
+/** Turns, events, summaries, captured fields and action runs of calls past `days`, and the number of a caller who is no contact. */
 async function deleteOldWords(accountId: string, days: number): Promise<number> {
   let removed = 0;
   for (let pass = 0; pass < MAX_PASSES; pass++) {
@@ -44,7 +44,8 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
             OR EXISTS (SELECT 1 FROM voice_call_turns t WHERE t.account_id = c.account_id AND t.call_id = c.id)
             OR EXISTS (SELECT 1 FROM voice_call_events e WHERE e.account_id = c.account_id AND e.call_id = c.id)
             OR EXISTS (SELECT 1 FROM voice_call_summaries s WHERE s.account_id = c.account_id AND s.call_id = c.id)
-            OR EXISTS (SELECT 1 FROM voice_captured_fields f WHERE f.account_id = c.account_id AND f.call_id = c.id))
+            OR EXISTS (SELECT 1 FROM voice_captured_fields f WHERE f.account_id = c.account_id AND f.call_id = c.id)
+            OR EXISTS (SELECT 1 FROM voice_action_runs r WHERE r.account_id = c.account_id AND r.call_id = c.id))
         ORDER BY c.started_at LIMIT ${BATCH} FOR UPDATE OF c SKIP LOCKED`;
       if (!calls.length) return { calls: 0, rows: 0 };
       const ids = calls.map((call) => call.id);
@@ -55,7 +56,8 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
       // ca2-a: a summary and a quote are the caller's words too. A proposal nobody decided on goes with them.
       const summaries = await tx.$executeRaw`DELETE FROM voice_call_summaries WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
       const fields = await tx.$executeRaw`DELETE FROM voice_captured_fields WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
-      return { calls: calls.length, rows: turns + events + numbers + summaries + fields };
+      const actions = await tx.$executeRaw`DELETE FROM voice_action_runs WHERE account_id = ${accountId}::uuid AND call_id = ANY(${ids}::uuid[])`;
+      return { calls: calls.length, rows: turns + events + numbers + summaries + fields + actions };
     });
     removed += batch.rows;
     if (batch.calls < BATCH) break;
