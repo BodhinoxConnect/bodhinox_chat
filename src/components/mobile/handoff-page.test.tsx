@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../messages/en.json';
 
 const h = vi.hoisted(() => ({ handoff: null as unknown, ads: true, signup: true, read: [] as unknown[], configured: true, settings: null as unknown }));
-vi.mock('next-intl/server', () => ({ getMessages: async () => (await import('../../../messages/en.json')).default }));
+vi.mock('next-intl/server', () => ({ getLocale: async () => 'en', getMessages: async () => (await import('../../../messages/en.json')).default }));
 vi.mock('@/lib/mobile/handoff-integrations', () => ({
   integrationConfigured: () => h.configured, crmSettings: async () => h.settings, integrationName: () => 'The Service',
 }));

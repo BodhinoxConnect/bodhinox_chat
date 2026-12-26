@@ -2,7 +2,7 @@
 // button spends the code. An unknown, used or expired code, and the switch being off, all look the same.
 import { cookies } from 'next/headers';
 import { NextIntlClientProvider } from 'next-intl';
-import { getMessages } from 'next-intl/server';
+import { getLocale, getMessages } from 'next-intl/server';
 import { HandoffEnded } from '@/components/mobile/handoff-ended';
 import { IntegrationHandoff } from '@/components/mobile/integration-handoff';
 import { MetaAdsHandoff } from '@/components/mobile/meta-ads-handoff';
@@ -32,7 +32,7 @@ export default async function HandoffPage({ params }: { params: Promise<{ code: 
     const settings = await crmSettings(handoff, 'salesforce'), { MobileHandoff, Crm } = await getMessages();
     return (
       // The page's catalogue has only its own texts; these are the two choices the website asks for too.
-      <NextIntlClientProvider messages={{ MobileHandoff, Crm: { salesforce: Crm.salesforce } }}>
+      <NextIntlClientProvider locale={await getLocale()} messages={{ MobileHandoff, Crm: { salesforce: Crm.salesforce } }}>
         <IntegrationHandoff {...panel} salesforce={{ initial: salesforceOptionsOf(settings?.provider_options), connected: settings !== null }} />
       </NextIntlClientProvider>
     );
