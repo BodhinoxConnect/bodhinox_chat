@@ -204,6 +204,8 @@ async function sendClaimed(accountId: string, claim: Claim, clock: () => Date): 
     return verdict.instagram;
   };
   const provider = async (): Promise<{ whatsapp_message_id: string }> => {
+    // A new try after WhatsApp refused the last one for its rate: that one surely did not leave.
+    mayHaveLeft = tried = false;
     if (claim.instagram) {
       const { persist } = await import('@/lib/flows/channel-send');
       const target = await beforeSend();
