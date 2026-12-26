@@ -5332,7 +5332,8 @@
     },
     "reviews": {
       "reply": "Antwort des Shops",
-      "imported": "Importierte Bewertung"
+      "imported": "Importierte Bewertung",
+      "someImported": "Enthält vom Shop importierte Bewertungen."
     },
     "wishlist": {
       "title": "Gemerkte Artikel",

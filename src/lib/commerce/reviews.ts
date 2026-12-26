@@ -81,7 +81,10 @@ export function cleanReviewBody(text: string | null | undefined): string | null 
 /** "R." from the first letter of a contact's name; null when the name does not start with a letter. */
 export function reviewerInitial(name: string | null | undefined): string | null {
   const first = typeof name === 'string' ? Array.from(name.trim())[0] : undefined;
-  return first && /^\p{L}$/u.test(first) ? `${first.toUpperCase()}.` : null;
+  if (!first || !/^\p{L}$/u.test(first)) return null;
+  // Some letters have no capital of one letter (ß gives SS): they stay as they are, the column holds one letter.
+  const capital = first.toUpperCase();
+  return `${Array.from(capital).length === 1 ? capital : first}.`;
 }
 
 export interface RatingSummary { average: number; count: number }
@@ -108,16 +111,26 @@ export async function queueReviewRequestTx(tx: TenantTransaction, accountId: str
 }
 
 /**
- * The same for a Shopify or WooCommerce order, called when it first ships or completes (the caller checked
- * EXTERNAL_ORDERS_ENABLED). `shippedAt` is the store's own time: an order that shipped before an admin turned the setting
+ * The same for a Shopify or WooCommerce order, called whenever the store reports it as shipped or completed (the caller checked
+ * EXTERNAL_ORDERS_ENABLED); a request that is queued or was handled already stays the only one. `shippedAt` is the store's own time: an order that shipped before an admin turned the setting
  * on, or whose store does not say when it shipped, is never asked about. The job gets the time and checks it again.
  */
 export async function queueStoreReviewRequestTx(tx: TenantTransaction, accountId: string, orderId: string, shippedAt: Date | null): Promise<void> {
   if (!reviewToolsEnabled() || !shippedAt || Date.now() - shippedAt.getTime() > STORE_ORDER_MAX_AGE_MS) return;
   const [row] = await tx.$queryRaw<{ days: number }[]>`
     SELECT review_request_delay_days AS days FROM commerce_settings
-    WHERE account_id=${accountId}::uuid AND review_requests_enabled AND review_store_orders_since <= ${shippedAt}`;
+    WHERE account_id=${accountId}::uuid AND review_requests_enabled AND review_store_orders_since <= ${shippedAt}
+      AND NOT EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id=${accountId}::uuid AND m.order_id=${orderId}::uuid AND m.kind='review_request')`;
   if (row) await insertRequestJob(tx, accountId, { orderId, shippedAt: shippedAt.toISOString() }, shippedAt, row.days);
+}
+
+/**
+ * The store took the shipment back: nobody is asked about it, unless it ships again. Only a request that is still waiting goes. One a
+ * worker holds, or whose send was started, decides itself. Worker role (the app role may not delete jobs).
+ */
+export async function dropStoreReviewRequestTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
+  await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type=${REVIEW_REQUEST_JOB} AND dedupe_key=${`review:${orderId}`} AND status='pending'
+    AND NOT EXISTS (SELECT 1 FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:order:${orderId}:review_request`})`;
 }
 
 async function insertRequestJob(tx: TenantTransaction, accountId: string, payload: { orderId: string; shippedAt?: string }, from: Date, days: number) {

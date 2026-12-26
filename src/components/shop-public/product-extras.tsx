@@ -24,7 +24,7 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, li
     <div data-module="reviews" className={linked ? '[&>section]:scroll-mt-36' : undefined}>
       <ProductReviewsSection reviews={reviews} look={look} locale={locale} timeZone={timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
-        average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }), reply: t('reviews.reply'), imported: t('reviews.imported'),
+        average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }), reply: t('reviews.reply'), imported: t('reviews.imported'), someImported: t('reviews.someImported'),
       }} />
     </div>
   );

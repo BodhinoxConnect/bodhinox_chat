@@ -34,6 +34,7 @@ import type { InteractiveListPayload } from '@/lib/whatsapp/interactive';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { pickConversation, rejectedByProvider, windowOpen, type ContactRow } from './cart-followup-jobs';
 import {
@@ -53,14 +54,17 @@ export const reviewAckIntentKey = (reviewId: string) => `review:${reviewId}:ack`
 const LINE_VARIANT = Prisma.sql`COALESCE(i.variant_id, (SELECT s.id FROM orders so JOIN shop_variants s ON s.account_id=so.account_id AND s.sku=i.sku
   WHERE so.account_id=i.account_id AND so.id=i.order_id AND so.source IN ('shopify','woocommerce')))`;
 
-/** The order's highest-value product line (price times quantity), or null when no line is a catalogue product. */
+/**
+ * The order's highest-value product line (price times quantity), or null when no line is a catalogue product. Equal lines keep
+ * one order: the lines of a store order get new ids with every delivery, so those go by product.
+ */
 export async function reviewProductTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<{ id: string; name: string } | null> {
   const [row] = await tx.$queryRaw<{ id: string; name: string }[]>`
     SELECT p.id::text AS id, p.name FROM order_items i
     JOIN shop_variants v ON v.account_id=i.account_id AND v.id=${LINE_VARIANT}
     JOIN shop_products p ON p.account_id=v.account_id AND p.id=v.product_id
     WHERE i.account_id=${accountId}::uuid AND i.order_id=${orderId}::uuid
-    ORDER BY i.unit_price_minor * i.quantity DESC, i.id LIMIT 1`;
+    ORDER BY i.unit_price_minor * i.quantity DESC, CASE WHEN i.variant_id IS NOT NULL THEN i.id END, p.id LIMIT 1`;
   return row ?? null;
 }
 
@@ -88,7 +92,7 @@ type RequestPlan =
   | { kind: 'settle'; outcome: Outcome; uncertain?: boolean }
   | { kind: 'list'; contactId: string; conversationId: string; orderId: string; productId: string; productName: string }
   // A store buyer without a WhatsApp chat (conversationId null): it is opened on number `configId` just before the send.
-  | { kind: 'template'; contactId: string; conversationId: string | null; buyer: { phone: string | null; configId: string }; template: TemplateRow; values: string[] };
+  | { kind: 'template'; contactId: string; conversationId: string | null; buyer: { phone: string | null; configId: string }; productId: string; template: TemplateRow; values: string[] };
 
 async function settleRequest(accountId: string, orderId: string, outcome: Outcome) {
   await worker(accountId, (tx) => tx.$executeRaw`INSERT INTO order_messages(account_id,order_id,kind,status,reason)
@@ -148,6 +152,8 @@ async function planRequest(accountId: string, { orderId, shippedAt }: ReviewRequ
     if (!resolveContactSendTarget(contact)) return fail('no_address');
     const conversation = await pickConversation(tx, accountId, contact.id, order.conversation_id);
     if (!conversation && !external) return fail('no_conversation');
+    // Staff deleted this chat and the job has not run yet: a message now would keep it alive, and a store buyer gets no new one instead.
+    if (conversation && await chatBeingDeleted(tx, accountId, conversation.id)) return fail('no_conversation');
     // Decided before any outbound intent: an agent's takeover of the chat holds a marketing message back.
     const held = conversation ? agentHoldRefusal('review_request', conversation.bot_paused) : null;
     if (held) return block(held);
@@ -170,7 +176,7 @@ async function planRequest(accountId: string, { orderId, shippedAt }: ReviewRequ
     // {{1}} customer name, {{2}} product, {{3}} order reference. The template can only ask the buyer to reply with 1 to 5.
     // A WooCommerce external_id also holds the store's id: only the store's own number is shown.
     const number = external ? storeOrderNumber(order) : null;
-    return { kind: 'template', contactId: contact.id, conversationId: conversation?.id ?? null, buyer: { phone: contact.phone, configId: config.id }, template,
+    return { kind: 'template', contactId: contact.id, conversationId: conversation?.id ?? null, buyer: { phone: contact.phone, configId: config.id }, productId: product.id, template,
       values: [contact.name || '-', product.name, external ? (number ? `#${number}` : order.id.slice(0, 8).toUpperCase()) : orderReference(order)] };
   });
 }
@@ -212,10 +218,11 @@ export async function handleReviewRequestJob(
       const template = p.template;
       const body = followupBodyValues(template, p.values);
       const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-      await dispatchOnce(accountId, reviewRequestIntentKey(orderId), () => engineSendTemplate({
+      // The product is kept with the send: a typed 1 to 5 is about the one the message named, whatever the order looks like then.
+      await dispatchOnce(accountId, reviewRequestIntentKey(orderId), async () => ({ ...(await engineSendTemplate({
         ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
         messageParams: { body, ...(headerVar ? { headerText: (p.values[1] ?? '-').slice(0, 60) } : {}) },
-      }));
+      })), product_id: p.productId }));
     }
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
@@ -343,8 +350,11 @@ export async function handleReviewText(input: ReviewReplyInput & { text: string 
         WHERE m.account_id=${accountId}::uuid AND m.kind='review_request' AND m.status='sent' AND m.updated_at > ${since}
           AND o.contact_id=${contactId}::uuid ORDER BY m.updated_at DESC LIMIT 1`;
       if (asked?.reason !== 'template') return null;
-      const product = await reviewProductTx(tx, accountId, asked.order_id);
-      return product ? { orderId: asked.order_id, productId: product.id } : null;
+      const [sent] = await tx.$queryRaw<{ product_id: string | null }[]>`SELECT result->>'product_id' AS product_id FROM outbound_intents
+        WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${reviewRequestIntentKey(asked.order_id)}`}`;
+      // None for a request sent before this was kept, or one an admin confirmed.
+      const productId = sent?.product_id ?? (await reviewProductTx(tx, accountId, asked.order_id))?.id;
+      return productId ? { orderId: asked.order_id, productId } : null;
     });
     const reviewId = target ? await recordRating(accountId, contactId, messageId, target.orderId, target.productId, digit, true) : null;
     if (reviewId) {

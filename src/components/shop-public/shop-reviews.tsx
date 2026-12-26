@@ -53,10 +53,11 @@ function ReviewList({ values, ctx, label }: { values: FieldValues; ctx: SectionC
 
 /** "4.6 out of 5 · 128 reviews", of every review in the scope and not only those that are shown. */
 function Average({ values, ctx }: { values: FieldValues; ctx: SectionContext }) {
-  const summary = reviewsOf(values, ctx)?.summary;
+  const reviews = reviewsOf(values, ctx), summary = reviews?.summary;
   if (!summary || str(values, 'reviewAverage') === 'no') return null;
   const average = ctx.t('reviews.average', { average: summary.average });
-  return <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} look={ctx.theme.layout.look?.stars === 'outline' ? 'outline' : undefined} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
+  const line = <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} look={ctx.theme.layout.look?.stars === 'outline' ? 'outline' : undefined} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
+  return reviews?.someImported ? <div>{line}<p className="text-xs opacity-70">{ctx.t('reviews.someImported')}</p></div> : line;
 }
 
 export function ShopReviewsSection({ s, ctx }: SectionProps) {

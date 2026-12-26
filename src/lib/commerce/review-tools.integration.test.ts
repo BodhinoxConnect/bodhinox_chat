@@ -15,6 +15,7 @@ vi.mock('@/lib/automations/meta-send', () => ({ engineSendText: h.text, engineSe
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 import { saveShopifyStore, stopShopifyStore } from '@/lib/integrations/shopify/store';
 import { processShopifyWebhook } from '@/lib/integrations/shopify/webhooks';
 import { processWooWebhook } from '@/lib/integrations/woocommerce/process';
@@ -236,6 +237,43 @@ describe.skipIf(!db)('review tools on PostgreSQL (backlog 335)', { timeout: 120_
       await none((id) => paid(id, { fulfillment_status: 'partial', fulfillments: [{ status: 'success', created_at: at(-10) }] }));
     });
 
+    it('drops a waiting request when the shipment is cancelled in the store, and asks once it ships again', async () => {
+      const id = nextId(), wooId = nextId(), key = `${store.id}:${wooId}`;
+      await paid(id, shippedAt(-40));
+      await woo(wooId, { status: 'completed', date_completed_gmt: at(-40).slice(0, 19) });
+      const orders = [await orderOf(id), await orderOf(key)];
+      for (const o of orders) expect(await jobOf(o.id)).toBeDefined();
+      // An older delivery that arrives late changes nothing.
+      await paid(id, { updated_at: at(-5000) });
+      expect(await jobOf(orders[0].id)).toBeDefined();
+      await paid(id, { fulfillment_status: null, fulfillments: [{ status: 'cancelled', created_at: at(-40) }] });
+      await woo(wooId);
+      for (const o of orders) expect(await jobOf(o.id)).toBeUndefined();
+      expect(await q('SELECT status FROM orders WHERE id=ANY($1::uuid[]) ORDER BY status', [orders.map((o) => o.id)])).toEqual([{ status: 'dispatched' }, { status: 'fulfilled' }]);
+      // The late copy of the first shipment does not bring it back; a new shipment does.
+      await paid(id, { ...shippedAt(-40), updated_at: at(-5000) });
+      expect(await jobOf(orders[0].id)).toBeUndefined();
+      await paid(id, { fulfillment_status: 'fulfilled', fulfillments: [{ status: 'cancelled', created_at: at(-40) }, { status: 'success', created_at: at(-10) }] });
+      expect((await jobOf(orders[0].id)).days).toBeCloseTo(3, 1);
+    });
+
+    it('leaves a request alone that a worker holds, whose send was started, or that was already handled', async () => {
+      const back = (id: number) => paid(id, { fulfillment_status: null, fulfillments: [] });
+      const [running, started, handled] = [nextId(), nextId(), nextId()];
+      for (const id of [running, started, handled]) await paid(id, shippedAt(-30));
+      const [a, b, c] = [await orderOf(running), await orderOf(started), await orderOf(handled)];
+      await q("UPDATE jobs SET status='running', lease_until=now() + interval '1 minute' WHERE dedupe_key=$1", [`review:${a.id}`]);
+      await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [account, `${account}:order:${b.id}:review_request`]);
+      await back(running);
+      await back(started);
+      expect([Boolean(await jobOf(a.id)), Boolean(await jobOf(b.id))]).toEqual([true, true]);
+      // Handled, and its job cleaned up since: shipping again asks nobody twice.
+      await q("INSERT INTO order_messages(account_id,order_id,kind,status) VALUES($1,$2,'review_request','sent')", [account, c.id]);
+      await back(handled);
+      await paid(handled, shippedAt(-5));
+      expect(await jobOf(c.id)).toBeUndefined();
+    });
+
     it('queues nothing with a setting or a switch off', async () => {
       const queued = async () => { const id = nextId(); await paid(id, shippedAt(-30)); return Boolean(await jobOf((await orderOf(id)).id)); };
       expect(await queued()).toBe(true);
@@ -315,6 +353,38 @@ describe.skipIf(!db)('review tools on PostgreSQL (backlog 335)', { timeout: 120_
       expect(h.template).not.toHaveBeenCalled();
     });
 
+    it('writes nothing into a chat that waits to be deleted, so it does go, and opens no other', async () => {
+      const store = await shipped(), chatId = await chat(store.contact_id, 5);
+      const [{ id: contact }] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone,opted_in_at) VALUES($1,$2,'Own buyer','+919812345001',now()) RETURNING id", [account, owner]);
+      const [{ id: own }] = await q<{ id: string }>("INSERT INTO orders(account_id,source,contact_id,currency,subtotal_minor,status) VALUES($1,'manual',$2,'INR',100,'fulfilled') RETURNING id", [account, contact]);
+      await q(`INSERT INTO order_items(account_id,order_id,name,quantity,unit_price_minor,currency,variant_id)
+        SELECT $1,$2,'Neem',1,100,'INR',id FROM shop_variants WHERE account_id=$1 AND sku='NEEM'`, [account, own]);
+      const chats = [chatId, await chat(contact, 5)];
+      for (const id of chats) expect(await requestChatDelete(ctx as Staff & { role: 'owner' }, id, 'delete')).toBe(true);
+      await run(store);
+      await handleReviewRequestJob(account, { orderId: own }, meta);
+      for (const id of [store.id, own]) expect(await ledger(id)).toEqual({ status: 'failed', reason: 'no_conversation' });
+      expect(await q('SELECT 1 FROM outbound_intents WHERE idempotency_key=ANY($1::text[])', [[store.id, own].map((id) => `${account}:order:${id}:review_request`)])).toEqual([]);
+      expect([h.template, h.interactive, h.text].every((send) => send.mock.calls.length === 0)).toBe(true);
+      for (const id of chats) {
+        const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id::text AS id, payload FROM jobs WHERE type='inbox.chat_delete' AND payload->>'conversationId'=$1", [id]);
+        expect(await runChatDelete(account, job.payload, job.id)).toBe('deleted');
+      }
+      expect(await q('SELECT 1 FROM conversations WHERE contact_id=ANY($1::uuid[])', [[store.contact_id, contact]])).toEqual([]);
+    });
+
+    it('takes a typed number for the product the message named, also when the store sent the order again', async () => {
+      const two = (soapPrice: string) => ({ line_items: [{ title: 'Comb', sku: 'COMB', quantity: 1, price: '250.00' }, { title: 'Soap', sku: 'NEEM', quantity: 1, price: soapPrice }] });
+      const order = await shipped({ over: two('250.00') });
+      await run(order);
+      const [, asked] = h.template.mock.calls[0][0].params as string[];
+      const other = asked === 'Neem soap' ? 'Neem comb' : 'Neem soap';
+      // New line ids, and now the other line is worth more.
+      await paid(Number(order.number.slice(1)), { ...shippedAt(-30), ...two(other === 'Neem soap' ? '900.00' : '1.00') });
+      await handleReviewText({ accountId: account, contactId: order.contact_id, conversationId: (await chatOf(order.contact_id))!, messageId: randomUUID(), text: '5' });
+      expect(await q('SELECT p.name FROM shop_reviews r JOIN shop_products p ON p.id=r.product_id WHERE r.order_id=$1', [order.id])).toEqual([{ name: asked }]);
+    });
+
     it('takes the stars of the buyer alone, by list inside the window and by a typed number after the template', async () => {
       const [listed, asked, stranger] = [await shipped(), await shipped(), await shipped()];
       const conversation = await chat(listed.contact_id, 5);
@@ -358,6 +428,12 @@ describe.skipIf(!db)('review tools on PostgreSQL (backlog 335)', { timeout: 120_
 
       const stored = JSON.stringify([await q('SELECT * FROM shop_reviews WHERE account_id=$1', [account]), await q('SELECT * FROM audit_logs WHERE account_id=$1', [account])]);
       for (const secret of ['secret', '97000', 'Kumar', 'ORD-77']) expect(stored).not.toContain(secret);
+    });
+
+    it('takes a name whose first letter has no single capital', async () => {
+      const result = await importReviews(ctx, 'sku,stars,date,name\nNEEM,5,2026-08-01,ßeta\nNEEM,5,2026-08-02,ﬁona\nNEEM,5,2026-08-03,ärla');
+      expect(result).toMatchObject({ added: 3, skipped: 0 });
+      expect((await rows(result.import_id)).map((r) => r.reviewer_initial)).toEqual(['ß.', 'ﬁ.', 'Ä.']);
     });
 
     it('lists bad rows with the reason and keeps to the products of the workspace', async () => {
@@ -417,13 +493,16 @@ describe.skipIf(!db)('review tools on PostgreSQL (backlog 335)', { timeout: 120_
       const both = await worker(own);
       expect(both).toMatchObject({ summary: { average: 3.5, count: 2 }, fromOrders: { average: 5, count: 1 } });
       expect(both.latest.map((r) => r.imported)).toEqual([undefined, true]);
-      expect((await worker((tx) => loadShopReviews(tx, account, { best: false, productIds: [comb] }))).latest.map((r) => r.imported)).toEqual([undefined, true]);
+      const inShop = () => worker((tx) => loadShopReviews(tx, account, { best: false, productIds: [comb] }));
+      expect((await inShop()).latest.map((r) => r.imported)).toEqual([undefined, true]);
+      expect(await inShop()).toHaveProperty('someImported', true);
 
       const listed = (await listReviews(ctx, { status: null, before: null, productId: comb })).reviews;
       expect(listed.map((r) => r.imported)).toEqual([undefined, true]);
       expect(await replyReview(ctx, listed[1].id, 'Sorry, we send a new one.')).toMatchObject({ reply: 'Sorry, we send a new one.', imported: true });
       expect(await moderateReview(ctx, listed[1].id, 'hidden')).toMatchObject({ status: 'hidden' });
       expect(await worker(own)).not.toHaveProperty('fromOrders');
+      expect(await inShop()).not.toHaveProperty('someImported');
 
       await requestContactErasure(ctx as Staff & { role: 'owner' }, contact);
       const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id, payload FROM jobs WHERE tenant_id=$1 AND type='contact.erase' ORDER BY created_at DESC LIMIT 1", [account]);

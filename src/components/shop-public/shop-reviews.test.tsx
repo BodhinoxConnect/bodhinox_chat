@@ -27,15 +27,18 @@ const all = { [reviewsKey({})]: read };
 describe('the reviews buyers wrote', () => {
   it('say so when the shop imported them, here and on the product page', () => {
     const imported = { ...review(5, 'From a file.'), imported: true as const };
-    const some = { [reviewsKey({})]: { ...read, latest: [imported, review(4, 'Bought here.')] } };
+    const some = { [reviewsKey({})]: { ...read, someImported: true as const, latest: [imported, review(4, 'Bought here.')] } };
     for (const html of [draw(section(), some), draw(block(), some)]) {
       expect(html.split('reviews.imported')).toHaveLength(2);
+      expect(html.split('reviews.someImported')).toHaveLength(2);
       expect(html.indexOf('From a file.')).toBeLessThan(html.indexOf('reviews.imported'));
       expect(html.indexOf('reviews.imported')).toBeLessThan(html.indexOf('Bought here.'));
     }
-    const page = renderToStaticMarkup(<ReviewsBlock reviews={{ summary: read.summary, latest: [imported, review(4, '<b>Bought</b>')] }} locale="en" timeZone="UTC"
+    const page = renderToStaticMarkup(<ReviewsBlock reviews={{ summary: read.summary, fromOrders: null, latest: [imported, review(4, '<b>Bought</b>')] }} locale="en" timeZone="UTC"
       t={((key: string) => key) as unknown as ShopT} />);
     expect(page).toContain('R. · reviews.imported');
+    expect(page).toContain('reviews.someImported</p>');
+    expect(draw(section(), all)).not.toContain('reviews.someImported');
     expect(page.split('reviews.imported')).toHaveLength(2);
     expect(page).toContain('&lt;b&gt;Bought&lt;/b&gt;');
   });

@@ -5332,7 +5332,8 @@
     },
     "reviews": {
       "reply": "Réponse de la boutique",
-      "imported": "Avis importé"
+      "imported": "Avis importé",
+      "someImported": "Inclut des avis importés par la boutique."
     },
     "wishlist": {
       "title": "Articles enregistrés",

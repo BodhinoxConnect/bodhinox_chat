@@ -56,7 +56,7 @@ export async function loadProductReviews(tx: TenantTransaction, accountId: strin
 
 /** A published review beside the product it is about. `address`: the last part of that product's page. */
 export interface ShopReview extends PublicReview { product: { name: string; address: string } }
-export interface ShopReviews { summary: RatingSummary | null; latest: ShopReview[] }
+export interface ShopReviews { summary: RatingSummary | null; latest: ShopReview[]; /** The average counts reviews the shop imported. */ someImported?: true }
 /** `best`: five and then four stars, with words. A category counts with its sub-categories. Left out, the whole shop. */
 export interface ReviewScope { best: boolean; categoryId?: string; productIds?: string[] }
 
@@ -71,7 +71,7 @@ export async function loadShopReviews(tx: TenantTransaction, accountId: string, 
   const ofProducts = productIds ? Prisma.sql`AND r.product_id = ANY(${productIds}::uuid[])` : Prisma.empty;
   const scope = Prisma.sql`FROM shop_reviews r JOIN shop_products p ON p.account_id=r.account_id AND p.id=r.product_id
     WHERE r.account_id=${accountId}::uuid AND r.status='published' AND ${SELLABLE} ${inCategory} ${ofProducts}`;
-  const [all] = await tx.$queryRaw<{ n: number; avg: number | null }[]>(Prisma.sql`SELECT count(*)::int AS n, avg(r.rating)::float8 AS avg ${scope}`);
+  const [all] = await tx.$queryRaw<{ n: number; avg: number | null; imported: boolean | null }[]>(Prisma.sql`SELECT count(*)::int AS n, avg(r.rating)::float8 AS avg, bool_or(r.source='import') AS imported ${scope}`);
   if (!all?.n) return { summary: null, latest: [] };
   const rows = await tx.$queryRaw<(PublicRow & { name: string; address: string })[]>(Prisma.sql`
     SELECT r.rating::int AS rating, r.body, r.reviewer_initial, r.created_at, r.reply, r.source='import' AS imported, p.name, COALESCE(p.slug, p.id::text) AS address ${scope}
@@ -80,6 +80,7 @@ export async function loadShopReviews(tx: TenantTransaction, accountId: string, 
   return {
     summary: { average: Math.round((all.avg ?? 0) * 10) / 10, count: all.n },
     latest: rows.map((r) => ({ ...toPublic(r), product: { name: r.name, address: r.address } })),
+    ...(all.imported && { someImported: true as const }),
   };
 }
 

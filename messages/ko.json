@@ -17952,7 +17952,7 @@
       "import": {
         "title": "리뷰 가져오기",
         "description": "다른 앱의 리뷰를 CSV 파일로 가져옵니다. 승인하기 전에는 아무에게도 보이지 않습니다.",
-        "rules": "열: sku 또는 handle(상품), stars(1~5), date(예: 2026-03-31)는 필수이고 text와 name은 선택입니다. 이름은 첫 글자만 보관합니다. 이메일과 전화번호 열은 절대 저장하지 않습니다. 최대 1MB, 1,000행.",
+        "rules": "열: sku 또는 handle(상품), stars(1~5), date(예: 2026-03-31)는 필수이고 text와 name은 선택입니다. 이름은 첫 글자만 보관합니다. 이메일과 전화번호 열은 절대 저장하지 않습니다. 최대 1MB, 1,000행. 큰 파일을 여러 개로 나누면, 상품, 별점, 날짜, 첫 글자가 같고 내용이 없는 두 리뷰는 하나로 계산됩니다.",
         "result": "{added}개 추가, {duplicates}개는 이미 있음, {skipped}개 제외.",
         "errorsTitle": "제외된 행",
         "importedOn": "{date}에 가져옴",
@@ -30100,7 +30100,8 @@
       "customer": "고객",
       "stars": "5점 만점에 {rating}점",
       "reply": "매장 답변",
-      "imported": "가져온 리뷰"
+      "imported": "가져온 리뷰",
+      "someImported": "상점에서 가져온 리뷰가 포함되어 있습니다."
     },
     "boughtTogether": "함께 자주 구매하는 상품",
     "addOne": "추가",

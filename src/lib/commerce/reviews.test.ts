@@ -49,6 +49,8 @@ describe('review text rules', () => {
     expect(reviewerInitial('Ravi Kumar')).toBe('R.');
     expect(reviewerInitial('  éva')).toBe('É.');
     expect(reviewerInitial('प्रिया')).toBe('प.');
+    // No capital of one letter: the letter itself, as the database holds exactly one.
+    expect(['ßeta', 'և', 'ﬁona', 'ŉ'].map(reviewerInitial)).toEqual(['ß.', 'և.', 'ﬁ.', 'ŉ.']);
     for (const none of ['+919800000000', '👍 Sam', '', '   ', null, undefined]) expect(reviewerInitial(none)).toBeNull();
   });
 });

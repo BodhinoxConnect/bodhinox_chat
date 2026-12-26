@@ -76,8 +76,10 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
 
   // Backlog 335: the server leaves these fields out while REVIEW_TOOLS_ENABLED is off.
   const reviewTools = s.review_request_delay_days !== undefined;
+  // Checked and sent only where they can be seen, so another section in an old tab never turns requests to store buyers on again.
+  const reviewFields = part === "notifications" && reviewTools && s.review_requests_enabled;
   const reviewDelay = reviewDays.trim() ? Number(reviewDays) : NaN;
-  const reviewDelayInvalid = reviewTools && !(Number.isInteger(reviewDelay) && reviewDelay >= REVIEW_DELAY_DAYS.min && reviewDelay <= REVIEW_DELAY_DAYS.max);
+  const reviewDelayInvalid = reviewFields && !(Number.isInteger(reviewDelay) && reviewDelay >= REVIEW_DELAY_DAYS.min && reviewDelay <= REVIEW_DELAY_DAYS.max);
 
   async function save() {
     if (Number.isNaN(bps) || Number.isNaN(codFeeMinor) || abandonedInvalid || reviewDelayInvalid) return setError(t("errors.invalid"));
@@ -92,7 +94,7 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
       cod_enabled: s.cod_enabled, cod_fee_minor: codFeeMinor,
       cod_confirm_enabled: s.cod_confirm_enabled, abandoned_cart_delay_minutes: abandonedDelay,
       review_requests_enabled: s.review_requests_enabled,
-      ...(reviewTools && { review_request_delay_days: reviewDelay, review_store_orders: s.review_store_orders }),
+      ...(reviewFields && { review_request_delay_days: reviewDelay, review_store_orders: s.review_store_orders }),
     };
     try {
       const r = await storeApi.saveSettings(input);

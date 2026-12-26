@@ -17952,7 +17952,7 @@
       "import": {
         "title": "Importar reseñas",
         "description": "Reseñas de otra aplicación, en un archivo CSV. Esperan tu aprobación antes de que alguien las vea.",
-        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas.",
+        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas. Si divides una exportación grande en varios archivos, dos reseñas sin texto con el mismo producto, estrellas, fecha y primera letra cuentan como una.",
         "result": "{added} añadidas, {duplicates} ya estaban, {skipped} omitidas.",
         "errorsTitle": "Filas omitidas",
         "importedOn": "Importado el {date}",
@@ -30100,7 +30100,8 @@
       "customer": "Cliente",
       "stars": "{rating} de 5 estrellas",
       "reply": "Respuesta de la tienda",
-      "imported": "Reseña importada"
+      "imported": "Reseña importada",
+      "someImported": "Incluye reseñas importadas por la tienda."
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",

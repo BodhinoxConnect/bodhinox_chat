@@ -17952,7 +17952,7 @@
       "import": {
         "title": "Import reviews",
         "description": "Reviews from another app, as a CSV file. They wait for your approval before anyone sees them.",
-        "rules": "Columns: sku or handle (the product), stars (1 to 5) and date (like 2026-03-31) are needed; text and name are optional. Only the first letter of a name is kept. Email and phone columns are never saved. Up to 1 MB and 1,000 rows.",
+        "rules": "Columns: sku or handle (the product), stars (1 to 5) and date (like 2026-03-31) are needed; text and name are optional. Only the first letter of a name is kept. Email and phone columns are never saved. Up to 1 MB and 1,000 rows. When you split a large export into several files, two reviews without text that match in product, stars, date and first letter count as one.",
         "result": "{added} added, {duplicates} already here, {skipped} left out.",
         "errorsTitle": "Rows that were left out",
         "importedOn": "Imported {date}",
@@ -30100,7 +30100,8 @@
       "customer": "Customer",
       "stars": "{rating} out of 5 stars",
       "reply": "Reply from the shop",
-      "imported": "Imported review"
+      "imported": "Imported review",
+      "someImported": "Includes reviews the shop imported."
     },
     "boughtTogether": "Often bought together",
     "addOne": "Add",

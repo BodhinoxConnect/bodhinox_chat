@@ -17952,7 +17952,7 @@
       "import": {
         "title": "Importar avaliações",
         "description": "Avaliações de outro aplicativo, em um arquivo CSV. Elas aguardam sua aprovação antes que alguém as veja.",
-        "rules": "Colunas: sku ou handle (o produto), stars (1 a 5) e date (como 2026-03-31) são obrigatórias; text e name são opcionais. Só a primeira letra do nome é guardada. Colunas de e-mail e telefone nunca são salvas. Até 1 MB e 1.000 linhas.",
+        "rules": "Colunas: sku ou handle (o produto), stars (1 a 5) e date (como 2026-03-31) são obrigatórias; text e name são opcionais. Só a primeira letra do nome é guardada. Colunas de e-mail e telefone nunca são salvas. Até 1 MB e 1.000 linhas. Se você dividir uma exportação grande em vários arquivos, duas avaliações sem texto com o mesmo produto, estrelas, data e primeira letra contam como uma.",
         "result": "{added} adicionadas, {duplicates} já existiam, {skipped} ignoradas.",
         "errorsTitle": "Linhas ignoradas",
         "importedOn": "Importado em {date}",
@@ -30100,7 +30100,8 @@
       "customer": "Cliente",
       "stars": "{rating} de 5 estrelas",
       "reply": "Resposta da loja",
-      "imported": "Avaliação importada"
+      "imported": "Avaliação importada",
+      "someImported": "Inclui avaliações importadas pela loja."
     },
     "boughtTogether": "Frequentemente comprados juntos",
     "addOne": "Adicionar",

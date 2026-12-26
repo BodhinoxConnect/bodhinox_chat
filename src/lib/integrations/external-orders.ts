@@ -1,7 +1,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
 import { queueExternalReorderTx } from '@/lib/commerce/external-reorder';
-import { queueStoreReviewRequestTx } from '@/lib/commerce/reviews';
+import { dropStoreReviewRequestTx, queueStoreReviewRequestTx } from '@/lib/commerce/reviews';
 import type { OrderStatus } from '@/lib/commerce/order-format';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { storeDate as date } from './store-date';
@@ -394,9 +394,11 @@ export async function upsertExternalOrder(
   if (created && (row.status === 'partially_shipped' || row.status === 'dispatched')) await emit('shipped');
   if (created && row.status === 'fulfilled') await emit('delivered');
   const shipped = (status: OrderStatus | null) => status === 'dispatched' || status === 'fulfilled';
-  if (shipped(row.status) && !shipped(before) && row.contact_id) {
-    await queueExternalReorderTx(tx, accountId, row.id, input.createdAt);
-    await queueStoreReviewRequestTx(tx, accountId, row.id, input.shippedAt && notFuture(input.shippedAt));
+  if (shipped(row.status) && !shipped(before) && row.contact_id) await queueExternalReorderTx(tx, accountId, row.id, input.createdAt);
+  // The review request follows what the store says now: our own status stays "shipped" after a cancelled shipment.
+  if (fresh && shipped(row.status) && input.status) {
+    if (!shipped(input.status)) await dropStoreReviewRequestTx(tx, accountId, row.id);
+    else if (row.contact_id) await queueStoreReviewRequestTx(tx, accountId, row.id, input.shippedAt && notFuture(input.shippedAt));
   }
   return { orderId: row.id, created };
 }
