@@ -93,6 +93,8 @@ export interface CommentFlowCandidate {
   flowId: string;
   createdAt: string;
   config: IgCommentTriggerConfig;
+  /** A06: the flow's place in the workspace's own order (flows/settings.ts); the same for all without one. */
+  place?: number;
 }
 
 const SCOPE_RANK: Record<string, number> = { specific: 0, caption_code: 0, next: 2, any: 3 };
@@ -103,10 +105,10 @@ export function scopeRank(cfg: IgCommentTriggerConfig): number {
   return SCOPE_RANK[cfg.post_scope] ?? 9;
 }
 
-/** Specific posts (and caption-code posts) first, then any ad, then the next post, then any post; the oldest flow first within each. */
+/** Specific posts (and caption-code posts) first, then any ad, then the next post, then any post; within each the workspace's own order, then the oldest flow. */
 export function rankCommentFlows<T extends CommentFlowCandidate>(flows: readonly T[]): T[] {
   return [...flows].sort((a, b) =>
-    scopeRank(a.config) - scopeRank(b.config)
+    scopeRank(a.config) - scopeRank(b.config) || (a.place ?? 0) - (b.place ?? 0)
     || a.createdAt.localeCompare(b.createdAt) || a.flowId.localeCompare(b.flowId));
 }
 

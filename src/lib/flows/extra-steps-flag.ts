@@ -1,4 +1,4 @@
-// A05 switches for the web and worker, all off (unset or anything but `true`), read at run time.
+// A05 and A06 switches for the web and worker, all off (unset or anything but `true`), read at run time.
 // Kept in their own light module, like send-failure-flag.ts.
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 
@@ -21,6 +21,14 @@ export function flowEntryLimitEnabled(env: Record<string, string | undefined> = 
  */
 export function flowStepGatedOff(nodeType: unknown, env: Record<string, string | undefined> = process.env): boolean {
   return nodeType === 'send_contact' || (nodeType === 'send_location' && !flowExtraStepsEnabled(env)) || (nodeType === 'send_sms' && !smsCampaignsEnabled(env));
+}
+
+/**
+ * FLOW_MANAGE_TOOLS_ENABLED (A06): the workspace's switch for keyword replies, its own order of flows and starred flows
+ * (settings.ts). Off, nothing of it is read: the oldest flow answers first and stopped keyword replies answer again.
+ */
+export function flowManageToolsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.FLOW_MANAGE_TOOLS_ENABLED === 'true';
 }
 
 /** INBOX_START_AUTOMATION_ENABLED: a member starts a flow, rule or sequence from the chat. Off, the route answers 404 and queued starts end. */

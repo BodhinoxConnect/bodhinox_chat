@@ -8,6 +8,7 @@ import { scheduleFor } from "@/lib/inbox/hours";
 import { DEFAULT_INBOX_SETTINGS, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow, type FlowVersionRow } from "../versions";
 import { effectiveTriggers } from "../flow-triggers";
+import { flowSettingsForEngine, placeIn } from "../settings";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type ConversationChannel } from "@/lib/channels/capabilities";
@@ -133,6 +134,10 @@ export async function findEntryFlow(
     ...testing.filter((f) => isTestContact(f, digits) || isTestUsername(f, username)),
   ];
   if (!candidatesByStatus.length) return null;
+  // A06: keyword replies switched off count for words, written or spoken, never for a tap. A failed read throws and the job tries again.
+  const { keywordRepliesOff, flowOrder } = await flowSettingsForEngine(accountId);
+  const place = placeIn(flowOrder);
+  const wordsOff = keywordRepliesOff && message.kind !== "interactive_reply";
   // Stage 5: a flow listens on its primary trigger and each of its extra
   // triggers (effectiveTriggers; Instagram flows only). Every trigger is
   // ordered by its own tier, so a flow's story-reply trigger still outranks
@@ -141,8 +146,8 @@ export async function findEntryFlow(
   const typed = byPrecedence(candidatesByStatus.filter((f) => flowListensOnConversation(f, conversation)).flatMap((flow) =>
     effectiveTriggers(flow)
       .filter((trigger, i) => i === 0 || triggerAvailableOn(trigger.trigger_type, conversation.channel))
-      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))))
-    .filter((p) => !keywordsOnly || p.trigger_type === "keyword");
+      .map((trigger) => ({ flow, trigger, trigger_type: trigger.trigger_type, created_at: flow.created_at, status: flow.status }))), (p) => place(p.flow.id))
+    .filter((p) => (p.trigger_type === "keyword" ? !wordsOff : !keywordsOnly));
   if (webchat) {
     // "Pre-chat form sent" is the more specific of the two new-chat triggers: it is tried before a plain "New website chat".
     const firsts = typed.filter((p) => p.trigger_type === "first_inbound_message");

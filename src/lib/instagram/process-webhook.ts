@@ -63,6 +63,7 @@ import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
+import { flowPlaces } from '@/lib/flows/settings';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
 import { queueEchoPauseCheck } from './echo-pause';
@@ -663,18 +664,20 @@ interface CommentFlowRow {
   trigger_type: string;
   trigger_config: unknown;
   extra_triggers: unknown;
+  /** A06: its place in the workspace's own order. */
+  place: number;
 }
 
 /**
  * The flows that listen on `triggerType`: each active flow on its published
  * version (primary trigger or one of its extra triggers, Stage 5), plus the
  * drafts whose test usernames include this commenter's stored username on
- * this account (drafts first, as for messages). This workspace only.
+ * this account (drafts first, as for messages), in the workspace's own order (A06), then oldest first. This workspace only.
  */
 async function commentFlowRows(tx: TenantTransaction, owner: Owner, triggerType: 'ig_comment' | 'ig_live_comment',
   scopes: readonly string[], igsid: string): Promise<CommentFlowRow[]> {
   const extra = JSON.stringify([{ trigger_type: triggerType }]);
-  return tx.$queryRaw<CommentFlowRow[]>`
+  const rows = await tx.$queryRaw<Omit<CommentFlowRow, 'place'>[]>`
     SELECT f.id::text AS id, f.created_at, f.status, v.trigger_type, v.trigger_config, v.extra_triggers
     FROM flows f JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
     WHERE f.account_id=${owner.accountId}::uuid AND f.status='active'
@@ -689,6 +692,10 @@ async function commentFlowRows(tx: TenantTransaction, owner: Owner, triggerType:
       AND (f.trigger_type=${triggerType} OR f.extra_triggers @> ${extra}::jsonb)
     -- status DESC: 'draft' sorts before 'active', so a tester's draft comes first.
     ORDER BY 3 DESC, 2, 1 LIMIT 120`;
+  if (!rows.length) return [];
+  const place = await flowPlaces(tx, owner.accountId);
+  return rows.map((row) => ({ ...row, place: place(row.id) }))
+    .sort((a, b) => Number(b.status === 'draft') - Number(a.status === 'draft') || a.place - b.place);
 }
 
 /** The flow's triggers of one kind, with their index in effectiveTriggers order. */
@@ -766,7 +773,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
         ? await captionCodeBinding(tx, owner.accountId, flow.id, config.caption_code, owner.instagramAccountId) : null;
       const match = commentMatchesTrigger(config, facts, resolvedNext);
       if (match === 'no' || (best && (best.match === 'yes' || match === 'check'))) continue;
-      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), config, match, trigger: index, draft: flow.status === 'draft' };
+      best = { flowId: flow.id, createdAt: new Date(flow.created_at).toISOString(), place: flow.place, config, match, trigger: index, draft: flow.status === 'draft' };
     }
     if (best) candidates.push(best);
   }

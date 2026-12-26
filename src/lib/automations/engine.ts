@@ -50,6 +50,7 @@ import { fillWorkspace, workspaceValuesFor } from '@/lib/workspace/attributes'
 import { getT } from '@/lib/i18n/translate'
 import { ContactConversationLookupError, pickContactConversationId } from '@/lib/whatsapp/contact-conversation'
 import type { FlowSend } from '@/lib/flows/channel-send'
+import { flowSettingsForEngine } from '@/lib/flows/settings'
 import { NOTIFY_TEXT_MAX, WEBHOOK_MAPPINGS_MAX, WEBHOOK_METHODS, automationChannel, webhookHeaderProblem } from './validate'
 import { isEventTriggerType } from '@/lib/events/types'
 import { eventFiltersMatch } from '@/lib/events/trigger-filters'
@@ -151,9 +152,14 @@ export async function runAutomationById(input: {
  *
  * Must never throw — callers use fire-and-forget from the webhook.
  * All errors are caught and logged; per-automation failures are
- * recorded into automation_logs with status='failed'.
+ * recorded into automation_logs with status='failed'. One exception (A06):
+ * for a word in a message, when the switch for keyword replies cannot be
+ * read. Nothing ran yet, so the message's job tries again.
  */
 export async function runAutomationsForTrigger(input: DispatchInput): Promise<boolean> {
+  // A tap on a button is not a word, as in the flow engine (flows/engine/entry.ts).
+  const wordsOff = input.triggerType === 'keyword_match' && !input.context?.interactive_reply_id
+    && (await flowSettingsForEngine(input.accountId)).keywordRepliesOff
   let matched = false
   try {
     const db = databaseAdmin()
@@ -218,6 +224,8 @@ export async function runAutomationsForTrigger(input: DispatchInput): Promise<bo
         return false
       }
     }
+
+    if (wordsOff) return false
 
     const { data: automations, error } = await db
       .from('automations')

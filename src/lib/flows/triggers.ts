@@ -18,8 +18,8 @@
 //   it, behind IG_SHARE_TRIGGER_ENABLED.
 // ig_comment and ig_live_comment flows never start from a message: comments
 // start them (process-webhook.ts and private-reply.ts).
-// Within a tier a draft being tested wins for its testers, then the oldest
-// flow. `manual` flows never start here. A draft starts only for one of
+// Within a tier a draft being tested wins for its testers, then the workspace's
+// own order (A06, settings.ts), then the oldest flow. `manual` flows never start here. A draft starts only for one of
 // its test numbers (Instagram, Stage 5: or one of its test usernames).
 // Stage 5: a flow may listen on extra triggers (flow-triggers.ts); each is
 // ranked by its own tier. A keyword trigger with match_type "intent" is asked
@@ -74,12 +74,12 @@ export function isTestUsername(flow: Pick<FlowRow, "status" | "test_usernames">,
 /**
  * Flows ordered by trigger precedence; within a tier a draft being tested
  * comes first (its tester should see it, not the live flow it replaces),
- * then the oldest.
+ * then the lowest `place` (the workspace's own order, A06), then the oldest.
  */
-export function byPrecedence<T extends Pick<FlowRow, "trigger_type" | "created_at" | "status">>(flows: T[]): T[] {
+export function byPrecedence<T extends Pick<FlowRow, "trigger_type" | "created_at" | "status">>(flows: T[], place: (flow: T) => number = () => 0): T[] {
   const draftFirst = (f: T) => (f.status === "draft" ? 0 : 1);
   return [...flows].sort((a, b) =>
-    (TIER[a.trigger_type] ?? 9) - (TIER[b.trigger_type] ?? 9) || draftFirst(a) - draftFirst(b) || a.created_at.localeCompare(b.created_at));
+    (TIER[a.trigger_type] ?? 9) - (TIER[b.trigger_type] ?? 9) || draftFirst(a) - draftFirst(b) || place(a) - place(b) || a.created_at.localeCompare(b.created_at));
 }
 
 /**
