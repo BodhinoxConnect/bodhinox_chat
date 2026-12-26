@@ -23,7 +23,7 @@ export const TEMPLATE_UNAVAILABLE_CODES: ReadonlySet<number> = new Set([132015, 
  */
 export const MISSING_VALUE_SKIP_CODE = -4701;
 export const MEDIA_LINK_SKIP_CODE = -4702;
-/** The SMS provider or the operator refused this person's SMS (v2.3-b): their answer is final for the campaign. */
+/** The SMS provider, the operator or our own check before the call refused this person's SMS (v2.3-b): final for the campaign. */
 export const SMS_PROVIDER_REFUSED_CODE = -4703;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
 export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE,

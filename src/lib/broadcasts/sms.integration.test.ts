@@ -83,8 +83,10 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     const response = await callRoute(route as never, await signedRequest(t.users[role], 'POST', path, body, options), params as never) as Response;
     return { status: response.status, body: await response.json() as Record<string, unknown> };
   };
-  const create = (body: Record<string, unknown>, role: FixtureRole = 'agent', t = a, options = {}) =>
-    call(CREATE, '/api/broadcasts/sms', { name: 'Sale', audience: { type: 'all' }, variables: {}, ...body }, role, t, undefined, options);
+  /** The template as the wizard shows it now. */
+  const seen = async (id: unknown) => (await q('SELECT body, category, variables FROM sms_templates WHERE id=$1', [id]))[0];
+  const create = async (body: Record<string, unknown>, role: FixtureRole = 'agent', t = a, options = {}) =>
+    call(CREATE, '/api/broadcasts/sms', { name: 'Sale', template: await seen(body.templateId), audience: { type: 'all' }, variables: {}, ...body }, role, t, undefined, options);
   const estimate = (body: Record<string, unknown>, role: FixtureRole = 'agent', t = a) => call(ESTIMATE, '/api/broadcasts/sms/estimate', { audience: { type: 'all' }, ...body }, role, t);
   const campaign = async (templateId: string, extra: Record<string, unknown> = {}, role: FixtureRole = 'agent') => {
     const made = await create({ templateId, ...(templateId === ids.promo ? { optOutInText: true } : {}), ...extra }, templateId === ids.promo ? 'admin' : role);
@@ -308,20 +310,59 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(await countNeedsReview(a.users.admin.context)).toBe(0);
   });
 
-  it('consent withdrawn between create and send stops the SMS; "Retry failed" asks the rule again', async () => {
+  it('consent withdrawn between create and send stops the SMS for good: "Retry failed" does not offer that person', async () => {
     const [stays, leaves] = await people(2);
     const id = await campaign(ids.promo);
     await q('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [leaves.id]);
     await run(id);
     expect(sent).toEqual([stays.phone]);
-    expect((await persons(id)).find((p) => p.contact_id === leaves.id)).toMatchObject({ status: 'failed', error_message: 'Stopped promotional SMS', error_code: null });
-    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 1 });
+    expect((await persons(id)).find((p) => p.contact_id === leaves.id)).toMatchObject({ status: 'failed', error_message: 'Stopped promotional SMS', error_code: SMS_PROVIDER_REFUSED_CODE });
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 0 });
     await run(id);
     expect(sent).toEqual([stays.phone]);
     // Service SMS go to somebody who only stopped promotional ones.
     const service = await campaign(ids.service);
     await run(service);
     expect((await row(service)).sent_count).toBe(2);
+  });
+
+  it('a value that does not fit, missing consent and a block are final; the weekly limit can be tried again, and pause and resume keep them apart', async () => {
+    const variables = JSON.stringify([{ name: 'name', tag: 'alphanumeric' }]);
+    const text = await template(a, { category: 'promotional', body: 'Hi {#alphanumeric#}, sale today. STOP to 56161', variables });
+    const [fits, badName, noConsent, blocked, limited] = await Promise.all([contact(YES), contact({ ...YES, name: 'Raju 9876543210' }), contact(YES), contact(YES), contact(YES)]);
+    const id = (await create({ templateId: text, variables: { name: STOP_VALUES.name }, optOutInText: true }, 'admin')).body.id as string;
+    await q('UPDATE contacts SET sms_opted_in_at=NULL WHERE id=$1', [noConsent.id]);
+    await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.id]);
+    // As the weekly limit leaves a person.
+    await q("UPDATE broadcast_recipients SET status='failed', error_message=$2, error_code=NULL WHERE broadcast_id=$1 AND contact_id=$3", [id, MARKETING_LIMIT_SKIP_MESSAGE, limited.id]);
+    await pauseBroadcast(a.users.agent.context, id);
+    expect((await resume(id)).body).toMatchObject({ resuming: 4 });
+    await run(id);
+    const of = async (person: { id: string }) => (await persons(id)).find((p) => p.contact_id === person.id)!;
+    expect(await of(badName)).toMatchObject({ status: 'failed', error_code: SMS_PROVIDER_REFUSED_CODE, error_message: 'A value holds a link or a phone number' });
+    expect(await of(noConsent)).toMatchObject({ status: 'failed', error_code: SMS_PROVIDER_REFUSED_CODE, error_message: 'No SMS consent on record' });
+    expect(await of(blocked)).toMatchObject({ status: 'failed', error_code: SMS_PROVIDER_REFUSED_CODE, error_message: 'Contact is blocked' });
+    expect(sent).toEqual([fits.phone]);
+    sent = [];
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 1 });
+    await run(id);
+    expect(sent).toEqual([limited.phone]);
+    expect(await row(id)).toMatchObject({ status: 'sent', total_recipients: 5, sent_count: 2, failed_count: 3 });
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 0 });
+  });
+
+  it('a template edited while the wizard is open is refused, by the count too: nobody gets a text the member has not read', async () => {
+    await people(1, {});
+    const old = await seen(ids.service), body = { templateId: ids.service, template: old, clientRequestId: randomUUID() };
+    await q("UPDATE sms_templates SET body='Only 10% off today' WHERE id=$1", [ids.service]);
+    expect(await create(body)).toMatchObject({ status: 409, body: { code: 'template_changed' } });
+    expect(await estimate({ templateId: ids.service, template: old })).toMatchObject({ status: 409, body: { code: 'template_changed' } });
+    expect(await create({ templateId: ids.service, template: undefined })).toMatchObject({ status: 400, body: { code: 'campaign_input' } });
+    expect(await q('SELECT id FROM broadcasts WHERE account_id=$1', [a.accountId])).toEqual([]);
+    // Read again: it goes. "Try again" after a lost answer finds that campaign, also when the template or the time has changed since.
+    const made = await create({ ...body, template: await seen(ids.service) });
+    expect(made.status).toBe(202);
+    expect(await create({ ...body, scheduledAt: '2020-01-01T00:00:00.000Z' })).toEqual({ status: 200, body: made.body });
   });
 
   it.each([['09:59:00', '2027-04-13T10:00:00'], ['10:00:00', null], ['20:59:50', null], ['21:00:00', '2027-04-14T10:00:00']])('promotional at %s India time', async (clock, until) => {
@@ -914,7 +955,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     try {
       expect((await create(body)).status).toBe(403);
       expect((await estimate(body)).status).toBe(403);
-      await expect(createSmsBroadcast(a.users.agent.context, { name: 'Sale', audience: { type: 'all' }, variables: {}, ...body })).rejects.toThrow('turned off for your role');
+      await expect(createSmsBroadcast(a.users.agent.context, { name: 'Sale', template: await seen(ids.service), audience: { type: 'all' }, variables: {}, ...body })).rejects.toThrow('turned off for your role');
     } finally { await q('DELETE FROM role_permission_restrictions WHERE account_id=$1', [a.accountId]); }
     const id = await campaign(ids.service);
     expect((await resume(id, 'pending', 'agent', b)).status).toBe(404);

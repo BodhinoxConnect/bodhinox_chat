@@ -1,6 +1,7 @@
-// POST /api/broadcasts/sms { name, templateId, audience, variables, optOutInText?, scheduledAt?, sendWindow?, clientRequestId? } — create an
-// SMS campaign, now or for later (agent+ with campaigns.send, checked again in the transaction). The campaign, its people and the dispatch
-// job commit together; the worker sends (lib/broadcasts/sms). 404 while SMS_CAMPAIGNS_ENABLED is off.
+// POST /api/broadcasts/sms { name, templateId, template, audience, variables, optOutInText?, scheduledAt?, sendWindow?, clientRequestId? } — create
+// an SMS campaign, now or for later (agent+ with campaigns.send, checked again in the transaction). `template` is the text the member saw: 409
+// template_changed when it is another one by now. The campaign, its people and the dispatch job commit together; the worker sends
+// (lib/broadcasts/sms). 404 while SMS_CAMPAIGNS_ENABLED is off.
 import { NextResponse } from 'next/server';
 
 import { toErrorResponse } from '@/lib/auth/account';

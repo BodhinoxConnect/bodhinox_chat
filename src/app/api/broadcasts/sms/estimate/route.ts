@@ -1,4 +1,4 @@
-// POST /api/broadcasts/sms/estimate { templateId, audience, variables? } — who would get an SMS campaign now, who is left out and why. Counts
+// POST /api/broadcasts/sms/estimate { templateId, template?, audience, variables? } — who would get an SMS campaign now, who is left out and why. Counts
 // only. Agent+ with campaigns.send; rate-limited like the other estimates. 404 while SMS_CAMPAIGNS_ENABLED is off.
 import { NextResponse } from 'next/server';
 

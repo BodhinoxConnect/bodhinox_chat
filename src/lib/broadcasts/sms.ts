@@ -44,7 +44,7 @@ import { paceSms, smsIntervalMs } from '@/lib/sms/pacing';
 import { promoSmsHoldUntil, promoSmsNeverOpen } from '@/lib/sms/promo-hours';
 import { contactIndianMobile, renderSms, SmsRenderError } from '@/lib/sms/render';
 import { sendSms } from '@/lib/sms/send';
-import { SMS_PROVIDER_CODES, type SmsCategory, type SmsProvider, type SmsReasonCode, type SmsVariable } from '@/lib/sms/types';
+import { SMS_CATEGORIES, SMS_PROVIDER_CODES, SMS_TAGS, type SmsCategory, type SmsProvider, type SmsReasonCode, type SmsVariable } from '@/lib/sms/types';
 import { broadcastIntentKey, finalizeBroadcastStatus, MAX_THROTTLE_RETRIES, throttleDelayMs } from '@/lib/whatsapp/broadcast-core';
 import { FINAL_RECIPIENT_CODES, SMS_PROVIDER_REFUSED_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import {
@@ -69,9 +69,11 @@ export const SMS_REPORT_STOP_AFTER = 20;
 const smsVariable = z.union([variableMapping, z.object({ type: z.literal('stop_link') }).strict()]);
 type SmsMapping = z.infer<typeof smsVariable>;
 const variables = z.record(z.string().min(1).max(40), smsVariable);
-const estimateSchema = z.object({ templateId: z.string().uuid(), audience: audienceSchema, variables: variables.optional() }).strict();
+/** The template as the member saw it. An SMS never goes out with a text that differs from this one. */
+const seenTemplate = z.object({ body: z.string().max(5000), category: z.enum(SMS_CATEGORIES), variables: z.array(z.object({ name: z.string(), tag: z.enum(SMS_TAGS) })).max(100) });
+const estimateSchema = z.object({ templateId: z.string().uuid(), template: seenTemplate.optional(), audience: audienceSchema, variables: variables.optional() }).strict();
 const inputSchema = z.object({
-  name: z.string().trim().min(1).max(200), templateId: z.string().uuid(), audience: audienceSchema, variables,
+  name: z.string().trim().min(1).max(200), templateId: z.string().uuid(), template: seenTemplate, audience: audienceSchema, variables,
   /** An admin confirms that the approved text of a promotional template itself says how to stop (the operator's own way). */
   optOutInText: z.boolean().optional(),
   scheduledAt: z.string().datetime({ offset: true }).optional(),
@@ -86,13 +88,14 @@ function invalid(message: string): never { refuse('campaign_input', message); }
 interface Template { id: string; body: string; variables: SmsVariable[]; url_host: string | null; category: SmsCategory; is_code: boolean; tested: boolean; archived: boolean }
 
 /** The template of this workspace, locked against a change until the campaign is stored. */
-async function usableTemplate(tx: TenantTransaction, accountId: string, id: string): Promise<Template> {
+async function usableTemplate(tx: TenantTransaction, accountId: string, id: string, seen?: StoredTemplate): Promise<Template> {
   const [template] = await tx.$queryRaw<Template[]>`SELECT id::text AS id, body, variables, url_host, category, is_code, tested_at IS NOT NULL AS tested, archived_at IS NOT NULL AS archived
     FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR SHARE`;
   if (!template) refuse('sms_template_not_found', 'SMS template unavailable', 404);
   if (template.archived) refuse('sms_template_archived', 'This SMS template is archived; choose another one', 409);
   if (template.is_code) refuse('sms_template_code', 'A template for one-time codes cannot be sent as a campaign');
   if (!template.tested) refuse('sms_template_untested', 'Send a test SMS with this template first', 409);
+  if (seen && templateText(seen) !== templateText(template)) refuse('template_changed', 'The text of this SMS template has changed; read it again before you send', 409);
   return template;
 }
 
@@ -150,10 +153,10 @@ export interface SmsAudienceCount {
 export async function countSmsAudience(scope: TenantContext, raw: unknown): Promise<SmsAudienceCount> {
   const parsed = estimateSchema.safeParse(raw);
   if (!parsed.success) invalid('Invalid audience');
-  const { audience, templateId, variables: mappings } = parsed.data;
+  const { audience, templateId, template: seen, variables: mappings } = parsed.data;
   const accountId = scope.accountId;
   return withTenant(scope, async (tx) => {
-    const template = await usableTemplate(tx, accountId, templateId);
+    const template = await usableTemplate(tx, accountId, templateId, seen);
     if (mappings) checkMappings(template, { variables: mappings, audience });
     const missing = mappings ? missingSql(accountId, { variables: frozen(mappings) }, template.variables.map((v) => v.name)) : null;
     let source: { from: Prisma.Sql; where: Prisma.Sql };
@@ -188,7 +191,6 @@ export async function createSmsBroadcast(scope: TenantContext, raw: unknown, now
   if (!csv && audience.allowDuplicates) invalid('Duplicates can only be allowed for a CSV audience');
   if (csv && audience.consentConfirmed !== true) invalid('Confirm that these people agreed to get SMS from you');
   if (!csv && audience.consentConfirmed) invalid('Consent is confirmed only for a CSV audience');
-  const scheduledAt = parseSchedule(input.scheduledAt, now);
   return withTenant(scope, async (tx) => {
     const role = await memberAreaRole(tx, accountId, userId!, 'campaigns');
     if (!role || !hasMinRole(role, 'agent')) throw new ForbiddenError('Campaign creation requires an active agent membership');
@@ -201,13 +203,15 @@ export async function createSmsBroadcast(scope: TenantContext, raw: unknown, now
     };
     const existing = await again();
     if (existing) return existing;
+    // After the look-up: "Try again" may come when the chosen time has passed, and the campaign is there already.
+    const scheduledAt = parseSchedule(input.scheduledAt, now);
     await requireSendingAllowed(tx, accountId);
     await requireFeature(tx, accountId, 'broadcasts');
     await requireFeature(tx, accountId, 'sms');
     if (scheduledAt) await requireFeature(tx, accountId, 'campaign_scheduling');
     const [connection] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM sms_connections WHERE account_id=${accountId}::uuid`;
     if (connection?.status !== 'active') refuse('sms_not_connected', 'Connect your SMS provider in Settings first', 409);
-    const template = await usableTemplate(tx, accountId, input.templateId);
+    const template = await usableTemplate(tx, accountId, input.templateId, input.template);
     checkMappings(template, input);
     const names = template.variables.map((v) => v.name);
     if (template.category === 'promotional' && !Object.values(input.variables).some((m) => m.type === 'stop_link')) {
@@ -458,7 +462,7 @@ const SMS_RETRY_GROUP = 2_000;
 
 /**
  * "Retry failed": the people the provider never got go back to pending, once per request, and those it refused for the campaign's own fault. A
- * refusal of the person or a failed delivery is final for the campaign, and an unclear person waits for review. An SMS the provider took and the
+ * value that does not fit, missing consent, an opt-out, a block, a refusal of the person or a failed delivery is final for the campaign, and an unclear person waits for review. An SMS the provider took and the
  * operator then refused has a used send record, so that person gets a new one, as prepareFailedRetry does; never while a send record of theirs
  * is open: that SMS may have gone out, whatever a report about an earlier try said.
  *

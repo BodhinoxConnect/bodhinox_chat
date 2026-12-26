@@ -2,7 +2,7 @@
 // settleSmsRecipient in the transaction that holds the SMS row, so the two never disagree; the campaign's counts move by the trigger on
 // broadcast_recipients, only when the status really changes. Kept apart from ./sms, which imports the sender.
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { SMS_PROVIDER_CODES, type SmsReasonCode, type SmsStatus } from '@/lib/sms/types';
+import { SMS_PROVIDER_CODES, SMS_REFUSALS, SMS_RENDER_CODES, type SmsReasonCode, type SmsStatus } from '@/lib/sms/types';
 import { SMS_PROVIDER_REFUSED_CODE, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 
 export type SmsPauseReason = 'token_invalid' | 'payment_issue' | 'template_unavailable' | 'template_changed' | null;
@@ -14,6 +14,8 @@ export const SMS_PAUSE_REASONS: Partial<Record<SmsReasonCode, SmsPauseReason>> =
 };
 /** Refusals of the campaign's own template, sender or DLT registration, never of the person. */
 export const SMS_CAMPAIGN_FAULTS: readonly SmsReasonCode[] = ['template_mismatch', 'dlt_blocked', 'sender_not_registered', 'entity_not_registered'];
+/** Settled before the call, and a retry would end the same: the values are frozen, and who may get it does not change by trying. */
+const FINAL_BEFORE_THE_CALL: readonly SmsReasonCode[] = [...SMS_RENDER_CODES, ...SMS_REFUSALS];
 const waits = (reason: SmsReasonCode | null) => reason === 'daily_limit' || (!!reason && Object.hasOwn(SMS_PAUSE_REASONS, reason));
 
 /** broadcast_recipients.error_message, for a person who did not get the SMS. */
@@ -21,6 +23,8 @@ export const SMS_RECIPIENT_TEXT: Partial<Record<SmsReasonCode, string>> = {
   no_consent: 'No SMS consent on record', opted_out: 'Stopped promotional SMS', contact_blocked: 'Contact is blocked',
   no_phone: 'No Indian mobile number', number_removed: 'The contact was deleted', missing_value: 'A value for the template is missing',
   value_too_long: 'A value is too long for the template', contact_details_in_value: 'A value holds a link or a phone number',
+  invalid_number_value: 'A value must hold only digits', invalid_phone_value: 'A value is not a phone number', invalid_email_value: 'A value is not an email address',
+  link_not_allowed: 'A link does not go to the allowed address', text_too_long: 'The text with its values is too long', invalid_value: 'A value has characters that cannot be sent',
   do_not_disturb: 'The person is on the do-not-disturb list', invalid_number: 'The number is not valid', phone_unreachable: 'The phone could not be reached',
   spam_blocked: 'The operator blocked the SMS as spam', template_mismatch: 'The operator says the text does not match the DLT template',
   dlt_blocked: 'The operator blocked the SMS (DLT)', rejected: 'The SMS provider refused the SMS', provider_failed: 'The SMS was not delivered',
@@ -52,7 +56,8 @@ export async function settleSmsRecipient(tx: TenantTransaction, accountId: strin
   const unclear = status === 'unclear';
   // The campaign's own fault is not final: once it is repaired, "Retry failed" reaches these people. Not while a send record is open: the report
   // may be about an earlier try, and the last one may have gone out.
-  const final = status === 'failed' && !!reason && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) && (sms.open || !SMS_CAMPAIGN_FAULTS.includes(reason));
+  const final = !unclear && !!reason && (FINAL_BEFORE_THE_CALL.includes(reason)
+    || (status === 'failed' && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) && (sms.open || !SMS_CAMPAIGN_FAULTS.includes(reason))));
   await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${unclear ? UNCERTAIN_SEND_MESSAGE : SMS_RECIPIENT_TEXT[reason ?? 'internal_error'] ?? OTHER},
       error_code=${final ? SMS_PROVIDER_REFUSED_CODE : null}::int, outcome_uncertain_at=CASE WHEN ${unclear} THEN COALESCE(outcome_uncertain_at, now()) END
     WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'sent', 'failed') OR (status='cancelled' AND ${unclear}))`;
