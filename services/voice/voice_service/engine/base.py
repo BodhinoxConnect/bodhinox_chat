@@ -101,6 +101,14 @@ class Goal:
 
 
 @dataclass(frozen=True)
+class Word:
+    """A name of the business, and per language how the voice should say it (ca2-d). Never in the prompt."""
+
+    word: str
+    say: Mapping[Language, str]
+
+
+@dataclass(frozen=True)
 class Acted:
     """What the model is told about an action, and the tools it may use at once in its answer."""
 
@@ -137,6 +145,7 @@ class CallSettings:
     today: date | None = None  # the workspace's own date, when the app sent it
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)  # none unless the caller is proven
+    words: tuple[Word, ...] = field(default=(), repr=False)
 
     @property
     def recording_enabled(self) -> bool:
