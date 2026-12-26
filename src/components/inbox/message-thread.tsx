@@ -23,6 +23,8 @@ import { resolveWithFollowUps } from './resolve-api';
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
+import { useCan } from '@/hooks/use-can';
 import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
@@ -416,7 +418,10 @@ export function MessageThread({
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const workspaceChannels = useWorkspaceChannels().data;
-  const tasksOn = workspaceChannels?.tasks === true;
+  const { isOpen } = useAreaAccess();
+  const canCall = useCan('send-messages', 'calls');
+  const canTask = useCan('send-messages', 'tasks');
+  const tasksOn = workspaceChannels?.tasks === true && isOpen('/tasks');
   // v2.4-j: hide a message from the team (HIDE_MESSAGE_ENABLED); the message Hide asks about, and those shown here.
   const hideOn = workspaceChannels?.hideMessages === true;
   const tHidden = useTranslations('Inbox.hiddenMessage');
@@ -425,7 +430,7 @@ export function MessageThread({
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
   // v2.2-d: customer tickets, and the message a new ticket is opened from.
-  const ticketsOn = workspaceChannels?.tickets === true;
+  const ticketsOn = workspaceChannels?.tickets === true && isOpen('/tickets');
   const tTickets = useTranslations('CustomerTickets');
   const [ticketFor, setTicketFor] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState(false);
@@ -1913,7 +1918,7 @@ export function MessageThread({
         </div>
 
         <div className="flex shrink-0 items-center gap-1 @md:gap-1.5">
-          {canSendMessages && <CallButton key={`call-${conversation.id}`} conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
+          {canCall && <CallButton key={`call-${conversation.id}`} conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -1933,7 +1938,7 @@ export function MessageThread({
             </button>
           )}
 
-          {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canSendMessages} />}
+          {tasksOn && <ChatTasksChip key={conversation.id} conversationId={conversation.id} canWrite={canTask} />}
 
           {/* Contact details panel (on small screens tap the contact's name instead). */}
           {onToggleContactPanel && (
@@ -2357,8 +2362,8 @@ export function MessageThread({
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
-                        onCreateTask={tasksOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
-                        onCreateTicket={ticketsOn && canSendMessages && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
+                        onCreateTask={tasksOn && canTask && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
+                        onCreateTicket={ticketsOn && canTask && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
                       >
                         {isInstagram ? (

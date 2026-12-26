@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
 import { useEdgeFade } from '@/components/ui/use-edge-fade';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
@@ -22,7 +23,7 @@ import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import { addChannelPrompt } from '@/components/layout/page-search-navigation';
-import { buildSections, featureForPath, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
+import { buildSections, featureForPath, openSections, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { SupportLauncher } from '@/components/support/support-button';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -84,7 +85,8 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const { data: channels } = useWorkspaceChannels();
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
-  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true });
+  const { isOpen } = useAreaAccess();
+  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true }), isOpen);
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);

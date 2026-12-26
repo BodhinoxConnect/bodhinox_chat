@@ -70,7 +70,7 @@ function WordRow({ label, builtIn, own }: { label: string; builtIn: readonly str
 /** The settings being edited and their save; shared by the WhatsApp form and the Instagram switch. */
 function useConsentForm(data: ConsentSettingsData) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'contacts');
   const [form, setForm] = useState(data.settings);
   const [saving, setSaving] = useState(false);
   const save = async (next: WhatsAppConsentSettings | (() => Promise<WhatsAppConsentSettings>)): Promise<boolean> => {

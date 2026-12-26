@@ -1,0 +1,339 @@
+// v3.2-a custom roles through the real session, routes and row rules. The tests give roles as the
+// identity role does; the role routes are in custom-role-routes.integration.test.ts.
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { disconnectDatabases, getAuthPrisma, getPlatformPrisma, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { encodeQuery } from '@/lib/data/transport';
+import type { QuerySpec } from '@/lib/data/types';
+import { encodeEventCursor } from '@/lib/realtime/cursor';
+import {
+  apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair,
+} from '@/test/tenancy/fixtures';
+import { callRoute } from '@/test/tenancy/request-scope';
+import { platformClearCustomRole } from '@/lib/platform/db';
+import { memberAreaRole, standingRole, type CustomBaseRole, type CustomRole } from './custom-roles';
+import { can } from './permissions';
+import { setRouteHeader } from './route-header';
+import { clearSessionCacheForTests, forgetCachedSessions } from './session-cache';
+
+vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+
+type Handler = (request: Request, context: { params: Promise<never> }) => Promise<Response> | Response;
+
+describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout: 120_000 }, () => {
+  let pair: TenantPair;
+  let member: FixtureUser;
+  const q = (sql: string, values: unknown[] = []) => fixtureOwnerPool().query(sql, values);
+
+  /** Gives `member` (of workspace A) this role, as saving and assigning one will. */
+  async function give(baseRole: CustomBaseRole, access: CustomRole['access'], restricted: string[] = [], user = member) {
+    const [role] = await getAuthPrisma().$queryRaw<{ id: string }[]>`INSERT INTO account_roles(account_id,name,base_role,access,restricted_permissions)
+      VALUES(${pair.a.accountId}::uuid,${`Role ${randomUUID().slice(0, 8)}`},${baseRole},${JSON.stringify(access)}::jsonb,${restricted}) RETURNING id::text AS id`;
+    await getAuthPrisma().$executeRaw`UPDATE account_memberships SET role=${standingRole({ baseRole, access })},custom_role_id=${role.id}::uuid
+      WHERE account_id=${pair.a.accountId}::uuid AND user_id=${user.userId}::uuid`;
+    clearSessionCacheForTests();
+    return role.id;
+  }
+  /** Calls a handler as the browser does: through the proxy's header. */
+  async function call(handler: unknown, user: FixtureUser, method: string, url: string, params = {}, body?: unknown) {
+    const request = await signedRequest(user, method, url, body);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    return callRoute(handler as never, request, params);
+  }
+  async function crm(user: FixtureUser, spec: Partial<QuerySpec> & { resource: string }) {
+    const { GET, POST, PATCH, DELETE } = await import('@/app/api/crm/[resource]/route');
+    const { url, init } = encodeQuery({ operation: 'select', filters: [], ...spec });
+    const handler = { GET, POST, PATCH, DELETE }[init.method as 'GET'];
+    const response = await call(handler, user, init.method!, url, { resource: spec.resource.replaceAll('_', '-') }, init.body ? JSON.parse(init.body as string) : undefined);
+    return { status: response.status, body: await response.json() };
+  }
+
+  beforeAll(async () => {
+    pair = await createTenantPair({ label: 'custom-roles' });
+    member = pair.a.users.agent;
+  }, 120_000);
+  beforeEach(async () => {
+    await q("UPDATE account_memberships SET custom_role_id=NULL,role='agent',mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2", [pair.a.accountId, member.userId]);
+    await q('DELETE FROM account_roles WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
+    await q('DELETE FROM role_permission_restrictions WHERE account_id=$1', [pair.a.accountId]);
+    clearSessionCacheForTests();
+  });
+  afterAll(async () => {
+    if (pair) await cleanupTenants([pair.a.accountId, pair.b.accountId]);
+    await closeFixture();
+    await disconnectDatabases();
+  }, 60_000);
+
+  it('refuses an area at none, reads at View, writes at Use, and keeps admin routes for Manage', async () => {
+    await give('admin', { deals: 'none', contacts: 'viewer', chats: 'agent' });
+    expect((await crm(member, { resource: 'deals' })).status).toBe(403);
+    const { GET: deal } = await import('@/app/api/deals/[id]/route');
+    expect((await call(deal, member, 'GET', `/api/deals/${pair.a.ids.deals}`, { id: pair.a.ids.deals })).status).toBe(403);
+
+    const read = await crm(member, { resource: 'contacts', projection: 'id' });
+    expect(read).toMatchObject({ status: 200, body: { data: [{ id: pair.a.contactId }] } });
+    const note = { resource: 'contact_notes', operation: 'insert' as const, values: { contact_id: pair.a.contactId, note_text: 'by hand' } };
+    expect((await crm(member, note)).status).toBe(403);
+
+    await give('admin', { contacts: 'agent' });
+    expect((await crm(member, note)).status).toBe(200);
+    const { GET: duplicates } = await import('@/app/api/contacts/duplicates/route');
+    expect((await call(duplicates, member, 'GET', '/api/contacts/duplicates')).status).toBe(403);
+    await give('admin', { contacts: 'admin' });
+    expect((await call(duplicates, member, 'GET', '/api/contacts/duplicates')).status).toBe(200);
+    // Manage everywhere is still no workspace administration.
+    const { POST: team } = await import('@/app/api/teams/route');
+    expect((await call(team, member, 'POST', '/api/teams', {}, { name: 'New' })).status).toBe(403);
+  });
+
+  it('never goes above the base role, and leaves the other members alone', async () => {
+    await give('agent', { contacts: 'admin' });
+    const { GET: duplicates } = await import('@/app/api/contacts/duplicates/route');
+    expect((await call(duplicates, member, 'GET', '/api/contacts/duplicates')).status).toBe(403);
+    expect((await call(duplicates, pair.a.users.admin, 'GET', '/api/contacts/duplicates')).status).toBe(200);
+    expect((await crm(pair.a.users.viewer, { resource: 'deals' })).status).toBe(200);
+  });
+
+  it('refuses without the proxy\'s header, and with a made-up one', async () => {
+    await give('admin', { deals: 'admin' });
+    const { GET: deal } = await import('@/app/api/deals/[id]/route');
+    const params = { id: pair.a.ids.deals }, path = `/api/deals/${params.id}`;
+    expect((await call(deal, member, 'GET', path, params)).status).toBe(200);
+    for (const headers of [{}, { 'x-bodhinox-route': path }, { 'x-bodhinox-route': `${'a'.repeat(64)}.${path}` }] as Record<string, string>[])
+      expect((await callRoute(deal, await signedRequest(member, 'GET', path, undefined, { headers }), params)).status).toBe(403);
+  });
+
+  it('checks a nested table in its own area, and shows its chats at the chats level', async () => {
+    const nested = { resource: 'contacts', projection: 'id,conversations(id)' };
+    await give('admin', { contacts: 'admin', chats: 'none' });
+    expect(await crm(member, nested)).toMatchObject({ status: 403, body: { data: null } });
+    expect((await crm(member, { resource: 'deals', projection: 'id,contacts(name)', filters: [{ field: 'contacts.name', op: 'ilike', value: '%' }] })).status).toBe(200);
+    await give('admin', { deals: 'admin', contacts: 'none' });
+    expect((await crm(member, { resource: 'deals', projection: 'id', filters: [{ field: 'contacts.name', op: 'ilike', value: '%' }] })).status).toBe(403);
+    expect((await crm(member, { resource: 'deals', projection: 'id' })).status).toBe(200);
+
+    // An agent under "assigned or team" sees no chat of another member, also below a table they manage.
+    await q(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')
+      ON CONFLICT (account_id) DO UPDATE SET agent_visibility='assigned_or_team'`, [pair.a.accountId]);
+    await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [pair.a.conversationId, pair.a.users.admin.userId]);
+    try {
+      await give('admin', { contacts: 'admin', chats: 'agent' });
+      expect((await crm(member, nested)).body.data).toEqual([{ id: pair.a.contactId, conversations: [] }]);
+      await give('admin', { contacts: 'agent', chats: 'admin' });
+      expect((await crm(member, nested)).body.data).toEqual([{ id: pair.a.contactId, conversations: [{ id: pair.a.conversationId }] }]);
+    } finally {
+      await q("UPDATE workspace_inbox_settings SET agent_visibility='all' WHERE account_id=$1", [pair.a.accountId]);
+      await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [pair.a.conversationId]);
+    }
+  });
+
+  it('hides the flow runs of chats the member may not see', async () => {
+    const run = { resource: 'flow_runs', projection: 'id', filters: [{ field: 'id', op: 'eq' as const, value: pair.a.ids.flow_runs }] };
+    await give('admin', { automation: 'admin', chats: 'viewer' });
+    expect((await crm(member, run)).body.data).toHaveLength(1);
+    await give('admin', { automation: 'admin', chats: 'none' });
+    expect(await crm(member, run)).toMatchObject({ status: 200, body: { data: [] } });
+  });
+
+  it('masks the numbers of a masked member also where the role is admin', async () => {
+    await q('UPDATE account_memberships SET mask_phone_numbers=true WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, member.userId]);
+    const [{ phone }] = (await q('SELECT phone FROM contacts WHERE id=$1', [pair.a.contactId])).rows;
+    for (const access of [{ contacts: 'admin' }, { deals: 'admin', contacts: 'viewer' }] as CustomRole['access'][]) {
+      await give('admin', access);
+      const answer = await crm(member, { resource: 'deals', projection: 'id,contacts(phone)' });
+      expect(answer.status).toBe(200);
+      expect(JSON.stringify(answer.body)).not.toContain(phone);
+      expect(JSON.stringify((await crm(member, { resource: 'contacts', projection: 'phone' })).body)).not.toContain(phone);
+    }
+  });
+
+  it('leaves the tables of closed areas out of the live updates', async () => {
+    await give('admin', { chats: 'agent', deals: 'none' });
+    const { GET } = await import('@/app/api/events/route');
+    const at = new Date(Date.now() - 1000).toISOString();
+    const id = { deals: randomUUID(), contacts: randomUUID() };
+    for (const table of ['deals', 'contacts'] as const)
+      await q(`INSERT INTO outbox_events(account_id,event_type,payload,created_at) VALUES($1,$2,$3,$4)`,
+        [pair.a.accountId, `${table}.UPDATE`, JSON.stringify({ table, eventType: 'UPDATE', new: { id: id[table] }, old: {} }), at]);
+    const cursor = encodeEventCursor({ at: new Date(Date.now() - 10_000).toISOString(), id: '00000000-0000-0000-0000-000000000000' });
+    const abort = new AbortController();
+    const signed = await signedRequest(member, 'GET', `/api/events?tables=deals,contacts,notifications&cursor=${cursor}`);
+    const response = await callRoute(() => GET(new Request(signed, { signal: abort.signal })), signed);
+    expect(response.status).toBe(200);
+    const reader = response.body!.getReader();
+    let output = '';
+    try {
+      for (let i = 0; i < 5 && !output.includes(id.contacts); i++) {
+        const item = await Promise.race([reader.read(), new Promise<{ done: true; value?: undefined }>((r) => setTimeout(() => r({ done: true }), 3000))]);
+        if (item.done) break;
+        output += new TextDecoder().decode(item.value);
+      }
+    } finally {
+      abort.abort();
+      await reader.cancel().catch(() => undefined);
+    }
+    expect(output).toContain(id.contacts);
+    expect(output).not.toContain(id.deals);
+  });
+
+  it('gives the header search and the phone app only the open areas', async () => {
+    const { GET: search } = await import('@/app/api/search/route');
+    const { GET: phone } = await import('@/app/api/account/mobile-config/route');
+    const found = async () => (await call(search, member, 'GET', '/api/search?q=custom-roles')).json();
+    const features = async () => (await (await call(phone, member, 'GET', '/api/account/mobile-config')).json()).features;
+    await give('admin', { contacts: 'viewer', campaigns: 'none', billing: 'admin', chats: 'viewer' });
+    expect((await found()).contacts).toHaveLength(1);
+    expect(await features()).toMatchObject({ campaigns: false, billing_details: true, saved_replies: true, needs_review: false, import_contacts: false, segments: true });
+    await give('agent', { contacts: 'none', campaigns: 'agent' });
+    expect((await found()).contacts).toEqual([]);
+    expect(await features()).toMatchObject({ campaigns: true, billing_details: false, segments: false, profile: true });
+  });
+
+  it('applies the role\'s own list and the base role\'s restrictions to can()', async () => {
+    const ask = (role: 'admin' | 'agent', permission: Parameters<typeof can>[2], userId = member.userId) =>
+      withTenant({ accountId: pair.a.accountId, userId, role }, (tx) => can(tx, { accountId: pair.a.accountId, role }, permission));
+    const restrict = (role: string, permission: string) => q('INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,$2,$3)', [pair.a.accountId, role, permission]);
+    await give('admin', { campaigns: 'agent' }, ['ai.assist']);
+    expect(await ask('agent', 'ai.assist')).toBe(false);
+    expect(await ask('agent', 'campaigns.send')).toBe(true);
+    await restrict('agent', 'campaigns.send');
+    // The base role is admin: the agents' restriction is not this member's, but it is every plain agent's.
+    expect(await ask('agent', 'campaigns.send')).toBe(true);
+    expect(await ask('agent', 'campaigns.send', pair.a.users.viewer.userId)).toBe(false);
+    await restrict('admin', 'campaigns.send');
+    expect(await ask('agent', 'campaigns.send')).toBe(false);
+    // In a job there is no signed-in member: the stored one is named.
+    const job = (memberId?: string) => withTenant({ accountId: pair.a.accountId, role: 'owner' },
+      (tx) => can(tx, { accountId: pair.a.accountId, role: 'agent', memberId }, 'ai.assist'), getWorkerPrisma());
+    expect(await job(member.userId)).toBe(false);
+    expect(await job()).toBe(true);
+  });
+
+  it('gives jobs the current role in one area', async () => {
+    const roleIn = (area: 'chats' | 'reports' | 'ai', user = member.userId) => withTenant({ accountId: pair.a.accountId, role: 'owner' },
+      (tx) => memberAreaRole(tx, pair.a.accountId, user, area), getWorkerPrisma());
+    expect(await roleIn('reports')).toBe('agent');
+    await give('admin', { reports: 'admin', chats: 'none' });
+    expect([await roleIn('reports'), await roleIn('chats'), await roleIn('ai')]).toEqual(['admin', null, 'agent']);
+    expect(await roleIn('chats', pair.b.users.owner.userId)).toBeNull();
+  });
+
+  it('closes every chat, assignment and call to a member without chats', async () => {
+    const allowed = async (role: string) => (await withTenant({ accountId: pair.a.accountId, userId: member.userId, role: 'agent' }, (tx) => tx.$queryRaw<{ ok: boolean }[]>`
+      SELECT member_channel_allows(${pair.a.accountId}::uuid,${member.userId}::uuid,${role},'whatsapp',${pair.a.whatsappConfigId}::uuid,NULL) AS ok`))[0].ok;
+    const { callTargets } = await import('@/lib/whatsapp/calling/notify-call');
+    const targets = () => withTenant({ accountId: pair.a.accountId, role: 'owner' },
+      (tx) => callTargets(tx, { accountId: pair.a.accountId, configId: pair.a.whatsappConfigId, conversationId: null }), getWorkerPrisma());
+    expect(await allowed('agent')).toBe(true);
+    expect(await targets()).toContain(member.userId);
+    await give('admin', { chats: 'agent', calls: 'none' }, ['calls.use']);
+    expect(await targets()).not.toContain(member.userId);
+    await give('admin', { chats: 'none', calls: 'admin', reports: 'admin' });
+    expect([await allowed('agent'), await allowed('admin'), await allowed('viewer')]).toEqual([false, false, false]);
+    expect(await targets()).not.toContain(member.userId);
+    // Also as an admin of another area: no chat is in anything they read.
+    const { conversationVisibleSql } = await import('@/lib/inbox/inbox-scope');
+    const seen = await withTenant({ accountId: pair.a.accountId, userId: member.userId, role: 'admin' }, (tx) =>
+      tx.$queryRawUnsafe<unknown[]>(`SELECT 1 FROM conversations c WHERE ${conversationVisibleSql('c')}`));
+    expect(seen).toEqual([]);
+  });
+
+  it('works on the next request after a role is edited', async () => {
+    const id = await give('agent', { deals: 'viewer' });
+    expect((await crm(member, { resource: 'deals' })).status).toBe(200);
+    await getAuthPrisma().$executeRaw`UPDATE account_roles SET access='{"deals":"none"}'::jsonb WHERE id=${id}::uuid`;
+    forgetCachedSessions({ accountId: pair.a.accountId });
+    expect((await crm(member, { resource: 'deals' })).status).toBe(403);
+  });
+
+  it('is only ever written by the identity service, and seen only in its workspace', async () => {
+    const id = await give('agent', {});
+    const owner = pair.a.context;
+    for (const prisma of [getPrisma(), getWorkerPrisma()]) {
+      const run = (sql: string) => withTenant(owner, (tx) => tx.$executeRawUnsafe(sql), prisma);
+      await expect(run(`UPDATE account_roles SET base_role='admin' WHERE id='${id}'`)).rejects.toThrow(/permission denied/);
+      await expect(run(`INSERT INTO account_roles(account_id,name,base_role) VALUES('${pair.a.accountId}','x','admin')`)).rejects.toThrow(/permission denied/);
+      await expect(run(`DELETE FROM account_roles WHERE id='${id}'`)).rejects.toThrow(/permission denied/);
+      await expect(run(`UPDATE account_memberships SET custom_role_id=NULL WHERE account_id='${pair.a.accountId}'`)).rejects.toThrow(/permission denied/);
+      const count = async (context: typeof owner) => (await withTenant(context, (tx) => tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM account_roles`, prisma))[0].n;
+      expect(await count(owner)).toBe(1);
+      expect(await count(pair.b.context)).toBe(0);
+    }
+  });
+
+  it('cannot be another workspace\'s, an owner\'s or an admin\'s, and cannot be deleted while in use', async () => {
+    const id = await give('agent', {});
+    const assign = (accountId: string, userId: string) => q('UPDATE account_memberships SET custom_role_id=$3 WHERE account_id=$1 AND user_id=$2', [accountId, userId, id]);
+    await expect(assign(pair.b.accountId, pair.b.users.agent.userId)).rejects.toThrow(/account_memberships_custom_role_fkey/);
+    await expect(assign(pair.a.accountId, pair.a.users.owner.userId)).rejects.toThrow(/account_memberships_custom_role_check/);
+    await expect(assign(pair.a.accountId, pair.a.users.admin.userId)).rejects.toThrow(/account_memberships_custom_role_check/);
+    await expect(q("UPDATE account_memberships SET role='admin' WHERE account_id=$1 AND user_id=$2", [pair.a.accountId, member.userId])).rejects.toThrow(/account_memberships_custom_role_check/);
+    await expect(q('DELETE FROM account_roles WHERE id=$1', [id])).rejects.toThrow(/account_memberships_custom_role_fkey/);
+    await expect(q("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Owner','owner')", [pair.a.accountId])).rejects.toThrow(/base_role_check/);
+    await q("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Desk','agent')", [pair.a.accountId]);
+    await expect(q("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,' DESK ','viewer')", [pair.a.accountId])).rejects.toThrow(/account_roles_account_name_key/);
+  });
+
+  it('ends with a plain role and with an ownership transfer; deleting the workspace still works', async () => {
+    const { executeMembershipRpc } = await import('@/lib/repositories/memberships');
+    const gone = await createTenantPair({ label: 'custom-gone' });
+    try {
+      const { a } = gone;
+      const target = a.users.agent.userId;
+      const assign = async () => q(`WITH r AS (INSERT INTO account_roles(account_id,name,base_role) VALUES($1,$3,'agent') RETURNING id)
+        UPDATE account_memberships SET role='viewer',custom_role_id=(SELECT id FROM r) WHERE account_id=$1 AND user_id=$2`, [a.accountId, target, randomUUID()]);
+      const now = async () => (await q('SELECT role,custom_role_id FROM account_memberships WHERE account_id=$1 AND user_id=$2', [a.accountId, target])).rows[0];
+      await assign();
+      await executeMembershipRpc('set_member_role', { p_user_id: target, p_new_role: 'admin' }, a.context);
+      expect(await now()).toEqual({ role: 'admin', custom_role_id: null });
+      await assign();
+      await executeMembershipRpc('transfer_account_ownership', { p_new_owner_user_id: target }, a.context);
+      expect(await now()).toEqual({ role: 'owner', custom_role_id: null });
+      await q(`UPDATE account_memberships SET role='agent',custom_role_id=(SELECT id FROM account_roles WHERE account_id=$1 LIMIT 1) WHERE account_id=$1 AND user_id=$2`,
+        [a.accountId, a.users.viewer.userId]);
+      await q('DELETE FROM accounts WHERE id=$1', [a.accountId]);
+      expect((await q('SELECT 1 FROM account_roles WHERE account_id=$1', [a.accountId])).rows).toEqual([]);
+    } finally {
+      await cleanupTenants([gone.a.accountId, gone.b.accountId]);
+    }
+  });
+
+  it('leaves API keys as they are', async () => {
+    await q('UPDATE api_keys SET created_by=$2 WHERE id=$1', [pair.a.apiKeyId, member.userId]);
+    await give('viewer', { contacts: 'none' });
+    const { GET } = await import('@/app/api/v1/contacts/route');
+    expect((await callRoute(GET as Handler as never, apiKeyRequest(pair.a.apiKey, 'GET', '/api/v1/contacts'))).status).toBe(200);
+  });
+
+  it('support can take the role away: a plain agent or viewer, which can open closed areas, written down twice', async () => {
+    const id = await give('admin', { chats: 'none', billing: 'admin' });
+    const clear = (userId: string, reason = 'Owner asked in writing') => getPlatformPrisma().$queryRaw<{ r: Record<string, unknown> }[]>`
+      SELECT crm_platform_clear_custom_role(${pair.a.accountId}::uuid,${userId}::uuid,'support@example.invalid',${reason}) AS r`.then((rows) => rows[0].r);
+    await expect(clear(member.userId, 'short')).rejects.toThrow(/reason_required/);
+    await signedRequest(member, 'GET', '/api/search');
+    expect(await clear(member.userId)).toEqual({ changed: true, role: 'viewer' });
+    expect((await q('SELECT role,custom_role_id FROM account_memberships WHERE account_id=$1 AND user_id=$2', [pair.a.accountId, member.userId])).rows).toEqual([{ role: 'viewer', custom_role_id: null }]);
+    expect((await q('SELECT 1 FROM auth_sessions WHERE account_id=$1 AND user_id=$2 AND revoked_at IS NULL', [pair.a.accountId, member.userId])).rows).toEqual([]);
+    expect((await q("SELECT metadata->>'custom_role_id' AS role FROM audit_logs WHERE account_id=$1 AND action='platform.member_custom_role_cleared'", [pair.a.accountId])).rows).toEqual([{ role: id }]);
+    expect((await q("SELECT admin_email FROM platform_audit_log WHERE target_account_id=$1 AND action='member.custom_role_cleared'", [pair.a.accountId])).rows).toEqual([{ admin_email: 'support@example.invalid' }]);
+    // Never above agent, but an area the role had closed (contacts at none) is open again until the owner sets a role.
+    expect(await clear(member.userId)).toEqual({ changed: false });
+    await q('UPDATE auth_sessions SET revoked_at=NULL WHERE user_id=$1', [member.userId]);
+    const contacts = () => crm(member, { resource: 'contacts', projection: 'id' });
+    await give('viewer', { chats: 'none', contacts: 'none' });
+    expect((await contacts()).status).toBe(403);
+    expect(await clear(member.userId)).toEqual({ changed: true, role: 'viewer' });
+    await q('UPDATE auth_sessions SET revoked_at=NULL WHERE user_id=$1', [member.userId]);
+    clearSessionCacheForTests();
+    expect((await contacts()).status).toBe(200);
+    expect(await clear(pair.b.users.agent.userId)).toMatchObject({ changed: false, code: 'not_member' });
+    // The console's wrapper: gives it again, removes it once.
+    await give('agent', { chats: 'agent' });
+    const wrapped = (userId: string) => platformClearCustomRole({ accountId: pair.a.accountId, userId, adminEmail: 'support@example.invalid', reason: 'Owner asked in writing' });
+    expect([await wrapped(member.userId), await wrapped(member.userId), await wrapped(pair.b.users.agent.userId)])
+      .toEqual([{ member: true, changed: true }, { member: true, changed: false }, { member: false, changed: false }]);
+    for (const prisma of [getPrisma(), getWorkerPrisma(), getAuthPrisma()])
+      await expect(prisma.$queryRaw`SELECT crm_platform_clear_custom_role(${pair.a.accountId}::uuid,${member.userId}::uuid,'a@b.c','ten characters')`).rejects.toThrow(/permission denied/);
+  });
+});

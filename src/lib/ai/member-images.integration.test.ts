@@ -5,6 +5,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { randomUUID } from 'node:crypto';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { setRouteHeader } from '@/lib/auth/route-header';
+import { clearSessionCacheForTests } from '@/lib/auth/session-cache';
+import { clearPlatformAiCache } from '@/lib/platform/ai';
+import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
@@ -52,14 +56,20 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
     Response.json({ candidates: [{ content: { parts: [{ inlineData: { data: picture(body.generationConfig.imageConfig.aspectRatio) } }] } }] });
 
   const q = async (sql: string, params: unknown[] = []) => (await fixtureOwnerPool().query(sql, params)).rows;
+  /** As it leaves the proxy: a custom role's level is read from the address. */
+  async function send(user: FixtureUser, method: string, path: string, body?: unknown) {
+    const request = await signedRequest(user, method, path, body);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    return request;
+  }
   async function make(user: FixtureUser, body: unknown = { prompt: 'A red kite', size: 'square' }): Promise<Answer> {
     const { POST } = await import('@/app/api/ai/images/route');
-    const response = await callRoute(POST, await signedRequest(user, 'POST', '/api/ai/images', body));
+    const response = await callRoute(POST, await send(user, 'POST', '/api/ai/images', body));
     return { status: response.status, ...(await response.json()) };
   }
   async function list(user: FixtureUser, cursor?: string | null): Promise<Page & { status: number; code?: string }> {
     const { GET } = await import('@/app/api/ai/images/route');
-    const response = await callRoute(GET, await signedRequest(user, 'GET', `/api/ai/images${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
+    const response = await callRoute(GET, await send(user, 'GET', `/api/ai/images${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`));
     return { status: response.status, ...(await response.json()) };
   }
   /** What was charged, what is still held, and what is stored: [charges, held, rows, files]. */
@@ -241,9 +251,10 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
       expect(await make(agent, body), JSON.stringify(body)?.slice(0, 60)).toMatchObject({ status: 400, code: 'invalid_request' });
     expect(await make(agent, { ...ok, size: 'tall' })).toMatchObject({ status: 400, code: 'size_not_supported' });
     await q("UPDATE ai_configs SET key_mode='managed' WHERE account_id=$1", [pair.a.accountId]);
-    vi.stubEnv('PLATFORM_AI_CHAT_PROVIDER', 'openai');
-    vi.stubEnv('PLATFORM_AI_CHAT_MODEL', 'platform-test-model');
-    vi.stubEnv('PLATFORM_AI_CHAT_API_KEY', 'platform-test-key');
+    await q("DELETE FROM platform_ai_settings WHERE kind='chat'");
+    await q(`INSERT INTO platform_ai_settings(kind,provider,model,api_key,key_hint,status,key_changed_at,updated_by)
+      VALUES('chat','openai','platform-test-model',$1,'test','active',now(),'ops@example.invalid')`, [encrypt('platform-test-key')]);
+    clearPlatformAiCache();
     expect(await make(agent, ok)).toMatchObject({ status: 400, code: 'image_not_supported' });
     expect((await list(agent)).sizes).toEqual([]);
     await q("UPDATE ai_configs SET key_mode='own', is_active=false WHERE account_id=$1", [pair.a.accountId]);
@@ -251,6 +262,8 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
     expect(await list(agent)).toMatchObject({ status: 200, sizes: [] });
     expect(asked).toEqual([]);
     expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+    await q("DELETE FROM platform_ai_settings WHERE kind='chat'");
+    clearPlatformAiCache();
   });
 
   it('is closed to viewers, to a role without ai.assist, and to everyone while switched off', async () => {
@@ -267,6 +280,37 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
       vi.stubEnv(name, name === 'S3_BUCKET' ? 'bucket' : '');
     }
     expect(asked).toEqual([]);
+  });
+
+  it('follows a custom role: its level in chats and the features taken away, whatever its AI level', async () => {
+    const { GET } = await import('@/app/api/account/mobile-config/route');
+    const { accountId } = pair.a;
+    /** Whether the member may make a picture, as the route and as the phone app's settings say it. */
+    async function may(access: Record<string, string>, restricted: string[] = [], base = 'agent') {
+      const [role] = await q('INSERT INTO account_roles(account_id,name,base_role,access,restricted_permissions) VALUES($1,$2,$3,$4,$5) RETURNING id',
+        [accountId, `Role ${randomUUID().slice(0, 8)}`, base, JSON.stringify(access), restricted]);
+      const standing = access.chats === 'agent' ? 'agent' : 'viewer';
+      await q('UPDATE account_memberships SET role=$3, custom_role_id=$4 WHERE account_id=$1 AND user_id=$2', [accountId, agent.userId, standing, role.id]);
+      clearSessionCacheForTests();
+      const { features } = await (await callRoute(GET, await send(agent, 'GET', '/api/account/mobile-config'))).json();
+      const [made, listed] = [await make(agent), await list(agent)];
+      expect(listed.status).toBe(made.status === 201 ? 200 : 403);
+      expect(features.create_image).toBe(made.status === 201);
+      return made.status;
+    }
+    try {
+      expect(await may({ chats: 'agent', ai: 'none' })).toBe(201);
+      expect(await may({ chats: 'agent' }, ['ai.assist'])).toBe(403);
+      expect(await may({ chats: 'viewer', ai: 'agent' }, ['ai.assist'])).toBe(403);
+      expect(await may({ chats: 'none', ai: 'admin' }, ['ai.assist'], 'admin')).toBe(403);
+      expect(asked).toHaveLength(1);
+      // What the workspace took away from the base role counts too.
+      await q("INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,'agent','ai.assist')", [accountId]);
+      expect(await may({ chats: 'agent' })).toBe(403);
+    } finally {
+      await q("UPDATE account_memberships SET role='agent', custom_role_id=NULL WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId]);
+      clearSessionCacheForTests();
+    }
   });
 
   it('gives the pictures page by page, each once', async () => {

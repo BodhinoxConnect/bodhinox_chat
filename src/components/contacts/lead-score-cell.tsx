@@ -32,7 +32,7 @@ const MAX_IDS = 100;
  * may use scores: only the server knows 'ai.assist' (a role can be restricted), so it is false until it has answered.
  */
 export function useLeadScores(contactIds: readonly string[]): { scores: Record<string, LeadScoreEntry>; allowed: boolean } {
-  const canUse = useCan('send-messages');
+  const canUse = useCan('send-messages', 'chats');
   const [scores, setScores] = useState<Record<string, LeadScoreEntry>>({});
   const [allowed, setAllowed] = useState(false);
   const key = contactIds.slice(0, MAX_IDS).join(',');

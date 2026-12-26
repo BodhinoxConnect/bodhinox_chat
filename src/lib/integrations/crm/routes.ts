@@ -2,7 +2,8 @@
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { ForbiddenError } from '@/lib/auth/errors';
-import { hasMinRole } from '@/lib/auth/roles';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession, type AuthContext } from '@/lib/auth/session';
 import { UUID_RE } from '@/lib/contacts/profile';
 import { getT } from '@/lib/i18n/translate';
@@ -23,17 +24,23 @@ export async function crmProviderOf(params: Promise<{ provider: string }>): Prom
 }
 
 /** A read only an admin may make. */
-export async function crmAdminRead(request: Request): Promise<CrmActor> {
+export async function crmAdminRead(request: Request, contacts?: AccountRole): Promise<CrmActor> {
   const session = await requireSession(request);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError('CRM settings require an admin role');
+  if (contacts) requireAreaRole(session, 'contacts', contacts);
   return crmActorOf(session);
 }
 
-/** A change by an admin: live session, Origin and CSRF proof, role, rate limit. Row-level security asks for an admin too. */
-export async function crmAdminMutation(request: Request): Promise<CrmActor | NextResponse> {
+/**
+ * `contacts`, here and below (v3.2-a): the level a custom role needs in contacts too, for a route that lists customers or starts
+ * sending them to another service.
+ * A change by an admin: live session, Origin and CSRF proof, role, rate limit. Row-level security asks for an admin too.
+ */
+export async function crmAdminMutation(request: Request, contacts?: AccountRole): Promise<CrmActor | NextResponse> {
   const session = await requireSession(request);
   await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError('CRM settings require an admin role');
+  if (contacts) requireAreaRole(session, 'contacts', contacts);
   const limit = await checkRateLimit(`crm:${session.userId}`, RATE_LIMITS.adminAction);
   return limit.success ? crmActorOf(session) : rateLimitResponse(limit);
 }

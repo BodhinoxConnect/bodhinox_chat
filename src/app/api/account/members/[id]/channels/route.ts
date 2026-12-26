@@ -9,6 +9,7 @@
 //   stored value is left alone.
 //   200 { channels: { whatsapp, instagram, webchat? } | null } (null: every channel);
 //   400 invalid_request / not_restrictable (owners and admins always have every channel);
+//   403 owner_only (an admin, for a member whose custom role is based on admin);
 //   404 not a member of this workspace. Audit-logged as members.channels_updated.
 // `:id` is the member's user id. Runs as the caller inside withTenant (RLS: admin writes only).
 // CSRF/mutation origin is enforced by src/proxy.ts.

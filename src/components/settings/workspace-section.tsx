@@ -27,6 +27,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { formatDate } from '@/lib/format/date';
 import { useAuth } from '@/hooks/use-auth';
+import { AreaScope } from '@/hooks/use-area';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -276,7 +277,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
       {loadFailed ? (
         <div className="space-y-8">
           <InlineError message={t('loadFailed')} />
-          <SettingsGroup title={t('regionTitle')}><CurrencyRow /></SettingsGroup>
+          <SettingsGroup title={t('regionTitle')}><AreaScope area="own"><CurrencyRow /></AreaScope></SettingsGroup>
           <AddWorkspaceCard />
           {accountRole === 'owner' ? <SettingsAdvanced><EmailTestCard /></SettingsAdvanced> : null}
           {/* Leaving or deleting the workspace must not depend on the card above loading. */}
@@ -380,7 +381,7 @@ export function WorkspaceSection({ focus }: { focus?: 'currency' } = {}) {
                 </div>
               </SettingsRow>
             )}
-            <CurrencyRow />
+            <AreaScope area="own"><CurrencyRow /></AreaScope>
             {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
             <SettingsRow label={tHours('hours')}>
               <div className="flex flex-col items-start">
