@@ -246,21 +246,31 @@ export async function startEmailChallenge(userId: string, accountId?: string, no
     return false;
   }
 }
+/** The ways a code reaches the person's login phone: one challenge flow, each with its own sender and limits. */
+type PhoneChannel = 'whatsapp';
+const PHONE_CHANNELS: Record<PhoneChannel, {
+  configured: () => boolean;
+  send: (phone: string, code: string) => Promise<'sent' | 'refused' | 'unclear'>;
+  hourlyLimit: () => number;
+  newNumberHourlyLimit: () => number;
+}> = {
+  whatsapp: { configured: whatsappSendConfigured, send: sendWhatsAppCode, hourlyLimit: otpHourlyLimit, newNumberHourlyLimit: otpNewNumberHourlyLimit },
+};
 /**
- * A WhatsApp code to this number that still works and went out under a minute ago. unclear: null while it is being
- * sent (longer than a send can take means that request died), then whether Meta's answer was unclear.
+ * A code to this number that still works and went out under a minute ago. unclear: null while it is being
+ * sent (longer than a send can take means that request died), then whether the provider's answer was unclear.
  */
-async function freshWhatsAppCode(db: Pick<AuthTransaction, '$queryRaw'>, userId: string, targetHash: string) {
+async function freshPhoneCode(db: Pick<AuthTransaction, '$queryRaw'>, channel: PhoneChannel, userId: string, targetHash: string) {
   const rows = await db.$queryRaw<{ unclear: boolean | null }[]>`
-    SELECT COALESCE(delivery_unclear,CASE WHEN created_at<NOW()-INTERVAL '10 seconds' THEN true END) AS unclear FROM auth_mfa_challenges WHERE user_id=${userId}::uuid AND channel='whatsapp'
+    SELECT COALESCE(delivery_unclear,CASE WHEN created_at<NOW()-INTERVAL '10 seconds' THEN true END) AS unclear FROM auth_mfa_challenges WHERE user_id=${userId}::uuid AND channel=${channel}
       AND target_hash=${targetHash} AND consumed_at IS NULL AND attempts<${EMAIL_CODE_MAX_ATTEMPTS}
       AND created_at>${new Date(Date.now() - EMAIL_CODE_RESEND_GAP_MS)} ORDER BY created_at DESC LIMIT 1`;
   return rows[0];
 }
 /** What became of the message another request is sending now. Waits without a lock or a transaction, at most ten seconds. */
-async function deliveryOfFreshCode(userId: string, targetHash: string): Promise<boolean> {
+async function deliveryOfFreshCode(channel: PhoneChannel, userId: string, targetHash: string): Promise<boolean> {
   for (;;) {
-    const fresh = await freshWhatsAppCode(getAuthPrisma(), userId, targetHash);
+    const fresh = await freshPhoneCode(getAuthPrisma(), channel, userId, targetHash);
     // Gone: refused, or already used.
     if (!fresh) return false;
     if (fresh.unclear !== null) return !fresh.unclear;
@@ -272,62 +282,62 @@ async function deliveryOfFreshCode(userId: string, targetHash: string): Promise<
  * anyone can list a stranger's number in their own workspace, and must not use up the limits that sign-ins need.
  * Once confirmed, the number's limit is this person's own.
  */
-async function limitWhatsAppSend(userId: string, phone: string, accountId: string | null | undefined): Promise<void> {
+async function limitPhoneSend(channel: PhoneChannel, userId: string, phone: string, accountId: string | null | undefined): Promise<void> {
   const [own] = await getAuthPrisma().$queryRaw<{ id: string }[]>`SELECT id FROM auth_mfa_factors
-    WHERE user_id=${userId}::uuid AND kind='whatsapp' AND verified_at IS NOT NULL AND whatsapp_phone=${phone}`;
-  await enforceAuthRateLimit('mfa-whatsapp-send', userId, 5, 900);
+    WHERE user_id=${userId}::uuid AND kind=${channel} AND verified_at IS NOT NULL AND whatsapp_phone=${phone}`;
+  await enforceAuthRateLimit(`mfa-${channel}-send`, userId, 5, 900);
   if (own) {
-    await enforceAuthRateLimit('mfa-whatsapp-phone', `${userId}:${phone}`, 10, 86_400);
-    await enforceAuthRateLimit('mfa-whatsapp-global', 'application', otpHourlyLimit(), 3600);
+    await enforceAuthRateLimit(`mfa-${channel}-phone`, `${userId}:${phone}`, 10, 86_400);
+    await enforceAuthRateLimit(`mfa-${channel}-global`, 'application', PHONE_CHANNELS[channel].hourlyLimit(), 3600);
     return;
   }
-  await enforceAuthRateLimit('mfa-whatsapp-new-user', userId, 5, 86_400);
-  await enforceAuthRateLimit('mfa-whatsapp-new-account', accountId ?? userId, 20, 86_400);
-  await enforceAuthRateLimit('mfa-whatsapp-new-phone', phone, 3, 86_400);
-  await enforceAuthRateLimit('mfa-whatsapp-new-global', 'application', otpNewNumberHourlyLimit(), 3600);
+  await enforceAuthRateLimit(`mfa-${channel}-new-user`, userId, 5, 86_400);
+  await enforceAuthRateLimit(`mfa-${channel}-new-account`, accountId ?? userId, 20, 86_400);
+  await enforceAuthRateLimit(`mfa-${channel}-new-phone`, phone, 3, 86_400);
+  await enforceAuthRateLimit(`mfa-${channel}-new-global`, 'application', PHONE_CHANNELS[channel].newNumberHourlyLimit(), 3600);
 }
 /**
  * Sends a new code to the person's number, with the same rules as startEmailChallenge: outside any transaction, only
- * after the first step was proven. True when Meta accepted it, now or under a minute ago. One message for each
+ * after the first step was proven. True when the provider accepted it, now or under a minute ago. One message for each
  * challenge, never repeated by the system: refused ends the challenge; unclear leaves it working, in case the message
  * arrived. Its outcome is stored only once it is known, so a crash in between is not shown as sent.
  * accountId: the workspace that lists the number.
  */
-async function startWhatsAppChallenge(userId: string, phone: string, accountId: string | null | undefined, note: CodeSendNote = {}): Promise<boolean> {
-  if (!whatsappSendConfigured()) return false;
+async function startPhoneChallenge(channel: PhoneChannel, userId: string, phone: string, accountId: string | null | undefined, note: CodeSendNote = {}): Promise<boolean> {
+  if (!PHONE_CHANNELS[channel].configured()) return false;
   try {
     const db = getAuthPrisma(), id = randomUUID(), target = phoneTargetHash(phone);
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    const fresh = await freshWhatsAppCode(db, userId, target);
-    if (fresh) return await deliveryOfFreshCode(userId, target);
-    await limitWhatsAppSend(userId, phone, accountId);
+    const fresh = await freshPhoneCode(db, channel, userId, target);
+    if (fresh) return await deliveryOfFreshCode(channel, userId, target);
+    await limitPhoneSend(channel, userId, phone, accountId);
     const next = await db.$transaction(async (tx) => {
       // Still this person's number (it may have been removed meanwhile), under the lock that every change takes.
       const [user] = await tx.$queryRaw<{ id: string }[]>`
         SELECT u.id FROM auth_users u WHERE u.id=${userId}::uuid AND u.disabled_at IS NULL
-          AND EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.kind='whatsapp') FOR UPDATE`;
+          AND EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=u.id AND f.kind=${channel}) FOR UPDATE`;
       if (!user) return 'stop';
       const [known] = await tx.$queryRaw<{ ok: boolean }[]>`
-        SELECT EXISTS(SELECT 1 FROM auth_mfa_factors WHERE user_id=${userId}::uuid AND kind='whatsapp' AND whatsapp_phone=${phone})
+        SELECT EXISTS(SELECT 1 FROM auth_mfa_factors WHERE user_id=${userId}::uuid AND kind=${channel} AND whatsapp_phone=${phone})
           OR EXISTS(SELECT 1 FROM auth_member_phones WHERE user_id=${userId}::uuid AND phone=${phone}) AS ok`;
       if (!known.ok) return 'stop';
       // Another request was first: its code is the one that works.
-      if (await freshWhatsAppCode(tx, userId, target)) return 'wait';
+      if (await freshPhoneCode(tx, channel, userId, target)) return 'wait';
       await tx.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE user_id=${userId}::uuid AND consumed_at IS NULL`;
       await tx.$executeRaw`INSERT INTO auth_mfa_challenges(id,user_id,channel,code_hash,target_hash,delivery_unclear,expires_at)
-        VALUES(${id}::uuid,${userId}::uuid,'whatsapp',${sentCodeHash(id, code).toString('hex')},${target},NULL,${new Date(Date.now() + EMAIL_CODE_TTL_MS)})`;
+        VALUES(${id}::uuid,${userId}::uuid,${channel},${sentCodeHash(id, code).toString('hex')},${target},NULL,${new Date(Date.now() + EMAIL_CODE_TTL_MS)})`;
       return 'send';
     });
     if (next === 'stop') return false;
-    if (next === 'wait') return await deliveryOfFreshCode(userId, target);
-    const outcome = await sendWhatsAppCode(phone, code);
+    if (next === 'wait') return await deliveryOfFreshCode(channel, userId, target);
+    const outcome = await PHONE_CHANNELS[channel].send(phone, code);
     if (outcome !== 'refused') await db.$executeRaw`UPDATE auth_mfa_challenges SET delivery_unclear=${outcome === 'unclear'} WHERE id=${id}::uuid`;
     else await db.$executeRaw`UPDATE auth_mfa_challenges SET consumed_at=NOW() WHERE id=${id}::uuid AND consumed_at IS NULL`;
     return outcome === 'sent';
   } catch (error) {
     // A limit is expected here. Names only, never the code or the number.
     if (isLimit(error)) note.limited = true;
-    console.error('[auth] whatsapp code not sent', error instanceof AuthError ? error.code : error instanceof Error ? error.name : 'unknown');
+    console.error(`[auth] ${channel} code not sent`, error instanceof AuthError ? error.code : error instanceof Error ? error.name : 'unknown');
     return false;
   }
 }
@@ -337,7 +347,7 @@ export async function startCodeChallenge(userId: string, accountId?: string, not
     SELECT kind,whatsapp_phone,whatsapp_account_id FROM auth_mfa_factors WHERE user_id=${userId}::uuid
       AND (verified_at IS NOT NULL OR created_at>NOW()-INTERVAL '10 minutes')`;
   if (factor?.kind === 'email') return startEmailChallenge(userId, accountId, note);
-  if (factor?.kind === 'whatsapp' && factor.whatsapp_phone) return startWhatsAppChallenge(userId, factor.whatsapp_phone, factor.whatsapp_account_id, note);
+  if (factor?.kind === 'whatsapp' && factor.whatsapp_phone) return startPhoneChallenge('whatsapp', userId, factor.whatsapp_phone, factor.whatsapp_account_id, note);
   return false;
 }
 /** Sends the code a refused step is waiting for, and says so on the error. */
@@ -364,7 +374,7 @@ export async function sendEmailCodeForSession(context: AuthContext, target?: 'ne
       : new AuthError('Not found', 404, 'not_found');
   if (target !== 'new-number') return startCodeChallenge(context.userId, context.accountId, note);
   if (!factor.list_phone) throw phoneMissing();
-  return startWhatsAppChallenge(context.userId, factor.list_phone, context.accountId, note);
+  return startPhoneChallenge('whatsapp', context.userId, factor.list_phone, context.accountId, note);
 }
 const phoneMissing = () =>
   new AuthError('Ask your workspace owner to add your phone number first', 409, 'login_phone_missing');
@@ -532,7 +542,7 @@ export async function enrollWhatsAppMfa(
         pending_created_at=NULL,whatsapp_phone=EXCLUDED.whatsapp_phone,whatsapp_account_id=EXCLUDED.whatsapp_account_id`;
     return listed.phone;
   });
-  return { method: 'whatsapp', sent: await startWhatsAppChallenge(context.userId, phone, context.accountId) };
+  return { method: 'whatsapp', sent: await startPhoneChallenge('whatsapp', context.userId, phone, context.accountId) };
 }
 /** The code was right: the workspace's list must still name this number, which is now confirmed. */
 async function confirmListedPhone(tx: AuthTransaction, userId: string, accountId: string | null, phone: string, ip?: string | null): Promise<void> {
