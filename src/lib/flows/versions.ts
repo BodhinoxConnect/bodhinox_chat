@@ -23,6 +23,7 @@ import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
 import type { CanvasNote, FlowChannelScope, FlowNodeRow, FlowNodeType, FlowRow, FlowTriggerConfig } from './types';
@@ -323,7 +324,7 @@ export async function publishFlow(tx: TenantTransaction, args: PublishArgs): Pro
     entry_node_id: flow.entry_node_id,
     fallback_policy: flow.fallback_policy ?? {},
     channel_scope: flow.channel_scope,
-  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+  }, nodes, { forms, caps: args.caps, otherFlows, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
   if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
 
   // Plan cap on live flows (testing drafts count, they run too); this flow does not count twice.
@@ -462,7 +463,7 @@ export async function moveToDraft(tx: TenantTransaction, args: { accountId: stri
     const issues = validateFlowForActivation({
       id: args.flowId, name: flow.name, trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
       extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.channel_scope,
-    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+    }, nodes, { forms, paidServices, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
     if (issues.some((i) => i.severity === 'error')) throw new FlowVersionError('invalid', 422, { issues });
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>(Prisma.sql`SELECT count(*)::int AS n FROM flows
       WHERE account_id=${args.accountId}::uuid AND id<>${args.flowId}::uuid

@@ -2731,6 +2731,14 @@ Product templates (backlog 75, `b/feat/b02-product-templates`): four additive mi
 - **Turning it off:** unset it on web first, then on the worker. Templates keep their kind; campaigns already created finish.
 - **Rollback:** unset the variable and let running or scheduled product campaigns finish, or cancel them, because older code does not send their products: `SELECT b.id, b.status FROM broadcasts b JOIN message_templates t ON t.account_id = b.account_id AND t.name = b.template_name WHERE t.template_kind IN ('product','product_list','catalog') AND b.status IN ('scheduled','sending','paused');`. Then redeploy the previous image. Leave the migrations in place.
 
+Date flows that start days before (backlog 73, `b/feat/b05-days-before`): no migration, no new job type, one new variable.
+- **Behaviour change:** none while the variable is unset. Flows that start on the day keep their records, keys and jobs.
+- **Turning it on:** `FLOW_DATE_DAYS_BEFORE_ENABLED=true` (exactly) on Bodhinox-Worker first, then on Bodhinox-Web, and only after **every** worker runs this release: an older worker does not know the setting and would start the flow on the day itself. `AUTOMATION_RULES_INTO_FLOWS_ENABLED` must be on too. Read at run time: a restart is enough.
+- **Check:** in an internal workspace give a team contact a date field seven days from today, build a flow on that field with "Days before" 7, a template step and a start hour that has passed, and set it live. Within about an hour the template arrives, once. Change 7 to 3: nothing comes for the same date.
+- **Known limits:** a date that is already nearer than the chosen number of days is left out until the next year; the same goes when the number is raised. A whole day with the worker down is not made up, as for flows on the day. People whose start was refused because the switch went off in between are not started later for that date.
+- **Turning it off:** unset it on web first, then on the worker. Live flows with days before stop; they never start on the day instead.
+- **Rollback:** first pause every live date flow with days before, because older code ignores the setting and would send its text on the day itself: `SELECT f.account_id, f.id FROM flows f JOIN flow_versions v ON v.account_id = f.account_id AND v.id = f.published_version_id WHERE f.status = 'active' AND v.trigger_type = 'contact_date' AND v.trigger_config ? 'days_before';`. Then unset the variable and redeploy the previous image.
+
 ### Shopify access that expires (B02), off by default
 
 - **Migration (additive, one):** `20270410121000_shopify_expiring_tokens`: five nullable columns on `shopify_stores`, one trigger and the function `crm_shopify_stores_for_token_upkeep(boolean)`. One transaction with `lock_timeout = '5s'`; if the table is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270410121000_shopify_expiring_tokens` and deploy again.

@@ -7,6 +7,7 @@ import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, makesDiscountCodes, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
@@ -344,7 +345,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), instagramOrders: instagramOrderFlowsEnabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

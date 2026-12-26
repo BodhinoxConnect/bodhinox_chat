@@ -655,7 +655,7 @@ export function FlowEditorProvider({
   // The channel palette, less the comment steps this flow cannot take (ig-node-config.ts).
   const nodeTypes = useMemo(() => placeableNodeTypes(nodeTypesForScope(channelScope), commentTrigger, state.nodes),
     [channelScope, commentTrigger, state.nodes]);
-  const { enabled: rulesIntoFlows } = useRulesIntoFlows();
+  const { enabled: rulesIntoFlows, dateDaysBefore } = useRulesIntoFlows();
   const { data: channelState } = useWorkspaceChannels();
   const paymentEvents = channelState?.paymentEvents === true;
   const instagramOrders = channelState?.instagramOrders === true;
@@ -727,9 +727,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, shopifyMessages },
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, shopifyMessages],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, dateDaysBefore, shopifyMessages],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
