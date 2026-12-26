@@ -1,12 +1,13 @@
 /**
  * Deletes one AI call for good (ca1-a): the way to erase a call that no contact erasure can find, such as a withheld
  * number (docs/runbooks/data-requests.md). Turns, events and metrics go by cascade; the audio loses its call and goes
- * with the hourly retention sweep. The app role cannot delete calls, so this runs as the worker, inside withTenant.
+ * with the hourly retention sweep. Its events in the feed go here (ca2-e). The app role cannot delete calls, so this runs as the worker, inside withTenant.
  */
 import { Prisma } from '@prisma/client';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { removeCallEventsTx } from '@/lib/voice/call-ended';
 import { voiceCallVisibleSql } from '@/lib/voice/call-list';
 import { noteRemovedCalls } from '@/lib/voice/removed-calls';
 
@@ -36,7 +37,9 @@ export async function deleteVoiceCall(ctx: TenantContext & { userId: string }, c
       WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid AND slot_until > now() LIMIT 1`;
     if (!call) throw new VoiceCallDeleteError('not_found', 404);
     if (!call.ended || talking.length) throw new VoiceCallDeleteError('call_running', 409);
-    await noteRemovedCalls(tx, Prisma.sql`c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid`);
+    const which = Prisma.sql`c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid`;
+    await noteRemovedCalls(tx, which);
+    await removeCallEventsTx(tx, which);
     // ca2-b: a task of a known caller is work of its own. An unknown caller's goes with the call: it holds their words, and no way to them is left.
     await tx.$executeRaw`UPDATE tasks SET voice_call_id = NULL WHERE account_id = ${ctx.accountId}::uuid AND voice_call_id = ${callId}::uuid AND contact_id IS NOT NULL`;
     await tx.$executeRaw`DELETE FROM voice_calls WHERE account_id = ${ctx.accountId}::uuid AND id = ${callId}::uuid`;

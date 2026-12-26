@@ -169,7 +169,9 @@ describe('[SEC-01] contact erasure', () => {
     // Noted, without the number, so a late report of the phone company is not taken for a missed call.
     expect(at("'erased'")).toBeLessThan(at('DELETE FROM voice_calls'));
     expect(step.values[2]).toEqual(expect.arrayContaining(['919000012345', '9109000012345']));
-    expect(counts).toMatchObject({ voiceCalls: 1 });
+    // ca2-e: events are found by the call too, so before it goes; one from the contact and one from the calls.
+    expect(at("e.subject_kind = 'voice_call'")).toBeLessThan(at('DELETE FROM voice_calls'));
+    expect(counts).toMatchObject({ voiceCalls: 1, domainEvents: 2 });
     const metadata = String(h.sql[at("'contact.erased'")].values.at(-1));
     expect(JSON.parse(metadata).voiceCalls).toBe(1);
     expect(metadata).not.toContain('9000012345');

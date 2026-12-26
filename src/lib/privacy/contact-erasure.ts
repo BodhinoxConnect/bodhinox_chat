@@ -38,6 +38,7 @@ import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 import { callerSpellings } from '@/lib/voice/caller-number';
+import { removeCallEventsTx } from '@/lib/voice/call-ended';
 import { noteRemovedCalls } from '@/lib/voice/removed-calls';
 
 export const CONTACT_ERASE_JOB = 'contact.erase';
@@ -291,6 +292,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
     await noteRemovedCalls(tx, theirCalls);
+    // ca2-e: also the events of calls that were never linked to the contact.
+    c.domainEvents += await removeCallEventsTx(tx, theirCalls);
     c.voiceCalls = await tx.$executeRaw`DELETE FROM voice_calls c WHERE ${theirCalls}`;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // ca1-d: Plivo's reports still waiting for a call from this number. After the calls, so the lock order is call, then receipt.

@@ -80,6 +80,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleteVoiceCall on PostgreS
     expect(await audits()).toHaveLength(1);
   });
 
+  it('takes the call\'s events and alert along, and leaves those of another call (ca2-e)', async () => {
+    const id = await call(), other = await call();
+    for (const callId of [id, other]) {
+      await q("INSERT INTO domain_events(account_id,type,subject_kind,subject_id) VALUES($1,'voice_call.completed','voice_call',$2)", [A, callId]);
+      await q("INSERT INTO notifications(account_id,user_id,type,title,dedupe_key) VALUES($1,$2,'handoff_unassigned','notice',$3)", [A, ownerA, `voice-alert:${callId}`]);
+    }
+    await deleteVoiceCall(admin, id);
+    expect(await q('SELECT subject_id FROM domain_events WHERE account_id=$1', [A])).toEqual([{ subject_id: other }]);
+    expect(await q('SELECT dedupe_key FROM notifications WHERE account_id=$1', [A])).toEqual([{ dedupe_key: `voice-alert:${other}` }]);
+    for (const table of ['domain_events', 'notifications', 'audit_logs']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [A]);
+  });
+
   it('takes an unknown caller\'s task along, and leaves a known caller\'s (ca2-b)', async () => {
     const id = await call();
     const [{ id: person }] = await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Caller') RETURNING id", [A, ownerA, PHONE]);

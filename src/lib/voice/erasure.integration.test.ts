@@ -37,6 +37,16 @@ async function call(o: { account?: string; contactId?: string; phone?: string; l
   await q('INSERT INTO voice_call_metrics(account_id,call_id) VALUES($1,$2)', [account, id]);
   return id;
 }
+/** What call-ended.ts and emergency-alert.ts leave of a call. */
+async function traces(callId: string, o: { account?: string; user?: string; contactId?: string } = {}) {
+  const account = o.account ?? A;
+  await q("INSERT INTO domain_events(account_id,type,subject_kind,subject_id,contact_id) VALUES($1,'voice_call.completed','voice_call',$2,$3),($1,'voice_field.proposed','voice_call',$2,$3)", [account, callId, o.contactId ?? null]);
+  await q("INSERT INTO notifications(account_id,user_id,type,contact_id,title,dedupe_key) VALUES($1,$2,'handoff_unassigned',$3,'notice',$4)", [account, o.user ?? ownerA, o.contactId ?? null, `voice-alert:${callId}`]);
+}
+const tracesLeft = async () => [
+  (await q('SELECT DISTINCT subject_id FROM domain_events WHERE account_id=ANY($1::uuid[])', [[A, B]])).map((r) => r.subject_id as string).sort(),
+  (await q('SELECT dedupe_key FROM notifications WHERE account_id=ANY($1::uuid[])', [[A, B]])).map((r) => r.dedupe_key.split(':')[1] as string).sort(),
+];
 const task = async (o: { callId?: string; contactId?: string }) => (await q("INSERT INTO tasks(account_id,kind,title,contact_id,voice_call_id) VALUES($1,'manual','private wish',$2,$3) RETURNING id", [A, o.contactId ?? null, o.callId ?? null]))[0].id as string;
 const tasksLeft = async () => (await q('SELECT id FROM tasks WHERE account_id=$1', [A])).map((r) => r.id as string).sort();
 const left = async (ids: string[]) => (await q('SELECT id FROM voice_calls WHERE id=ANY($1::uuid[])', [ids])).map((r) => r.id as string).sort();
@@ -61,7 +71,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI calls and contact erasure on Postgr
   });
   afterEach(async () => {
     store.deleted.length = 0;
-    for (const table of ['tasks', 'voice_calls', 'voice_call_recordings', 'contacts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [[A, B]]);
+    for (const table of ['tasks', 'domain_events', 'notifications', 'voice_calls', 'voice_call_recordings', 'contacts']) await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, [[A, B]]);
   });
 
   it('removes linked calls and unlinked ones with either form of the number, and nothing of anybody else', async () => {
@@ -76,6 +86,19 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI calls and contact erasure on Postgr
     const [audit] = await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='contact.erased' AND resource_id=$2", [A, person]);
     expect(audit.metadata.voiceCalls).toBe(3);
     expect(JSON.stringify(audit.metadata)).not.toContain(rest);
+  });
+
+  it('removes the events and alerts of those calls, also of an unknown caller, and nothing of anybody else (ca2-e)', async () => {
+    const person = await contact(A, ownerA, PHONE), other = await contact(A, ownerA, OTHER), foreign = await contact(B, ownerB, PHONE);
+    await traces(await call({ contactId: person }), { contactId: person });
+    await traces(await call({ phone: PHONE }));
+    const kept = [await call({ contactId: other }), await call({ phone: OTHER }), await call({ account: B, phone: PHONE }), await call({ account: B, contactId: foreign })];
+    await traces(kept[0], { contactId: other });
+    await traces(kept[1]);
+    await traces(kept[2], { account: B, user: ownerB });
+    await traces(kept[3], { account: B, user: ownerB, contactId: foreign });
+    expect(await erase(person)).toMatchObject({ voiceCalls: 2, domainEvents: 4 });
+    expect(await tracesLeft()).toEqual([[...kept].sort(), [...kept].sort()]);
   });
 
   it('erases an unknown caller once a contact with that number is created and erased', async () => {
