@@ -8,7 +8,8 @@
  *           that WABA pauses, and the numbers show the problem in Settings for a day (PAYMENT_ISSUE).
  *   132015, 132016 and a template stored as PAUSED, DISABLED or REJECTED: the campaign pauses.
  *
- * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, before a batch (jobs/handlers).
+ * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, or that has none for its template,
+ * before a batch (jobs/handlers).
  *
  * Final for the recipient (failed with a clear reason, left out of "Retry failed", campaign goes on):
  *   131049  Meta chose not to deliver: its marketing message limit for this person.
@@ -32,7 +33,7 @@ export function haltReasonFor(error: unknown): CampaignHaltReason | null {
   return error instanceof MetaApiError ? haltReasonForCode(error.code) : null;
 }
 
-function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: string): { title: string; body: string } {
+function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: string, productsMissing = false): { title: string; body: string } {
   const campaigns = names.length === 1 ? `"${names[0]}"` : `${names.length} campaigns`;
   const pending = 'The people not sent to yet stay pending; Resume sends to them.';
   if (reason === 'spam_limit')
@@ -47,6 +48,12 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
       body: 'Meta refused messages because of a payment problem on your WhatsApp Business Account (code 131042). ' +
         'Meta bills you directly: fix the payment method in WhatsApp Manager, Payment settings. ' +
         (names.length ? `${campaigns} paused. ${pending}` : 'Campaigns from this account pause until it is fixed.'),
+    };
+  if (reason === 'products_unavailable' && productsMissing)
+    return {
+      title: 'Campaign paused: no products chosen',
+      body: `${campaigns} has no products that fit its template. The people not sent to yet stay pending. ` +
+        'Resume cannot send it: duplicate the campaign and choose the products, or use another template.',
     };
   if (reason === 'products_unavailable')
     return {
@@ -68,6 +75,8 @@ export interface HaltTarget {
   /** template_unavailable: every sending campaign using this template pauses. */
   templateName?: string;
   templateLanguage?: string | null;
+  /** products_unavailable: no fitting products were ever chosen, so showing one again does not help. */
+  productsMissing?: boolean;
 }
 
 /**
@@ -121,7 +130,7 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
 
   if (!paused.length && !flagged) return [];
   const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
-    origin?.display_name?.trim() || 'your WhatsApp number');
+    origin?.display_name?.trim() || 'your WhatsApp number', target.productsMissing);
   const first = paused[0];
   await createNotification(tx, {
     accountId,

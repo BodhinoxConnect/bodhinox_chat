@@ -565,8 +565,8 @@ export default function BroadcastDetailPage() {
             {broadcast.pause_reason && (
               <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast)}`)}</p>
             )}
-            {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
-            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
+            {/* "Resume to keep sending" is wrong while its template is in review, once Meta changed it, or when it has no products. */}
+            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && pauseReasonKey(broadcast) !== 'products_missing' && (
               <p className="text-foreground">{tc('pausedHint', { count: unsentCount })}</p>
             )}
           </div>

@@ -5,7 +5,9 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { listProducts, type ProductPublic } from '@/lib/commerce/catalog';
 import { storedCampaignSendExtras, CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { campaignProductIds, type CampaignProducts, type SendProducts } from '@/lib/whatsapp/product-templates';
+import { campaignProductIds, isProductTemplateKind, productsFitKind, type CampaignProducts, type SendProducts } from '@/lib/whatsapp/product-templates';
+import { pickTemplateRow } from '@/lib/whatsapp/template-body';
+import { versionStillNeeded } from './ab-variants';
 import { campaignNumberId } from './api-campaign';
 
 /** The catalogue the inbox sends products from for this number (commerce/catalog-send prepare). */
@@ -41,11 +43,42 @@ export async function resolveCampaignProducts(tx: TenantTransaction, accountId: 
   return found === ids.length ? { sections: products.sections, catalogId: catalog.catalog_id } : null;
 }
 
-/** Whether a stored campaign has products that cannot be sent now, so Resume says so instead of pausing again at once. */
-export async function campaignProductsUnavailable(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<boolean> {
-  const [row] = await tx.$queryRaw<{ template_variables: Record<string, unknown> | null; whatsapp_config_id: string | null }[]>`
-    SELECT template_variables, whatsapp_config_id::text AS whatsapp_config_id FROM broadcasts
+/** 'products_missing': no products that fit its template were chosen, which only a new campaign can change. */
+export type CampaignProductsProblem = 'products_missing' | 'products_unavailable';
+
+/**
+ * What a campaign may send now: its products with the number's catalogue, nothing when no template of it shows products, or
+ * why it cannot send. `kinds` are the kinds of its template, or of each version of an A/B test. Those never have products, but
+ * a template can get a product kind after the campaign was made (deleted and made again, or found by the sync).
+ */
+export async function campaignProductsNow(tx: TenantTransaction, accountId: string,
+  campaign: { kinds: unknown[]; products?: CampaignProducts; whatsappConfigId: string | null | undefined }):
+  Promise<{ products?: SendProducts; problem?: CampaignProductsProblem }> {
+  const { products: chosen } = campaign;
+  const kind = campaign.kinds.find(isProductTemplateKind);
+  if (!kind && !chosen) return {};
+  if (!kind || !productsFitKind(kind, chosen)) return { problem: 'products_missing' };
+  const products = await resolveCampaignProducts(tx, accountId, campaign.whatsappConfigId, chosen);
+  return products ? { products } : { problem: 'products_unavailable' };
+}
+
+/** The same for a stored campaign, so Resume says why instead of pausing again at once; null when nothing is wrong. */
+export async function campaignProductsProblem(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<CampaignProductsProblem | null> {
+  const [row] = await tx.$queryRaw<{ template_name: string; template_language: string | null; template_variables: Record<string, unknown> | null; whatsapp_config_id: string | null }[]>`
+    SELECT template_name, template_language, template_variables, whatsapp_config_id::text AS whatsapp_config_id FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-  const products = storedCampaignSendExtras(row?.template_variables?.[CAMPAIGN_SEND_EXTRAS_KEY]).products;
-  return !!products && !(await resolveCampaignProducts(tx, accountId, row.whatsapp_config_id, products));
+  if (!row) return null;
+  const versions = await tx.$queryRaw<{ template_name: string; template_language: string | null }[]>`
+    SELECT v.template_name, v.template_language FROM broadcast_variants v
+    WHERE v.account_id=${accountId}::uuid AND v.broadcast_id=${broadcastId}::uuid AND ${versionStillNeeded}`;
+  const used = versions.length ? versions : [row];
+  const templates = await tx.$queryRaw<{ name: string; language: string | null; template_kind: string }[]>`
+    SELECT name, language, template_kind FROM message_templates
+    WHERE account_id=${accountId}::uuid AND name=ANY(${used.map((u) => u.template_name)}::text[])`;
+  return (await campaignProductsNow(tx, accountId, {
+    // The same copy the sender takes (resolveTemplateRow).
+    kinds: used.map((u) => pickTemplateRow(templates.filter((t) => t.name === u.template_name), u.template_language)?.template_kind),
+    products: storedCampaignSendExtras(row.template_variables?.[CAMPAIGN_SEND_EXTRAS_KEY]).products,
+    whatsappConfigId: row.whatsapp_config_id,
+  })).problem ?? null;
 }

@@ -238,7 +238,7 @@ function parseKind(t: MetaTemplate, oneTap = templateOneTapEnabled()): {
     }
   }
   // Backlog 75. A template for one or several products cannot be sent without them, so it is never stored as a normal one, with
-  // the switch off too. The full catalogue one can be: it stays normal until the switch is on, or a flow that sends it would stop.
+  // the switch off too. The full catalogue one can be: only one first seen with the switch on gets the new kind (see the update below).
   const types = new Set(findComponent(t.components, 'BUTTONS')?.buttons?.map((b) => b.type?.toUpperCase()))
   if (types.has('SPM') || findComponent(t.components, 'HEADER')?.format?.toUpperCase() === 'PRODUCT') return { ...none, template_kind: 'product' }
   if (types.has('MPM')) return { ...none, template_kind: 'product_list' }
@@ -264,6 +264,8 @@ function parseKind(t: MetaTemplate, oneTap = templateOneTapEnabled()): {
   }
   return { ...none, template_kind: 'standard' }
 }
+
+const isCatalogOrNormal = (kind: unknown) => kind === 'catalog' || kind === 'standard'
 
 /**
  * A stored one-tap login code whose answer from Meta does not read as one keeps its kind and settings, so it keeps sending
@@ -469,9 +471,10 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         ...row,
         ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
         ...keepOneTap(row, existing),
-        // Made while the switch was on: a campaign with it still needs its kind.
-        ...(existing.template_kind === 'catalog' && row.template_kind === 'standard'
-          && t.components?.some((c) => c.buttons?.some((b) => b.type?.toUpperCase() === 'CATALOG')) ? { template_kind: 'catalog' } : {}),
+        // Backlog 75: a template with the "View catalog" button keeps the kind it has, with the switch on or off. A normal one may
+        // be in use in flows, rules and campaigns that chose no products; one of the new kind has campaigns that did.
+        ...(isCatalogOrNormal(existing.template_kind) && isCatalogOrNormal(row.template_kind)
+          && t.components?.some((c) => c.buttons?.some((b) => b.type?.toUpperCase() === 'CATALOG')) ? { template_kind: existing.template_kind } : {}),
         // Meta drops the limit when it moves the template to another category, and this answer could not say so.
         ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
       }

@@ -1,5 +1,5 @@
-import { isProductTemplateKind, productsFitKind } from '@/lib/whatsapp/product-templates';
-import { resolveCampaignProducts } from '@/lib/broadcasts/campaign-products';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
+import { campaignProductsNow } from '@/lib/broadcasts/campaign-products';
 import { payloadRange, scheduledSlotsBetween, scheduleRange } from './schedule';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { createAdminClient } from '@/lib/data/admin';
@@ -412,14 +412,14 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         }
         // Backlog 75: every product must still be shown in the catalogue of the campaign's number, or nothing of this batch goes out.
         const chosen = plan.sendExtras?.products;
-        const productKind = plan.templateRow?.template_kind;
-        if (chosen || isProductTemplateKind(productKind)) {
-          const products = isProductTemplateKind(productKind) && productsFitKind(productKind, chosen)
-            ? await withTenant({ accountId, role: 'owner' }, (tx) => resolveCampaignProducts(tx, accountId, plan.whatsappConfigId, chosen), getWorkerPrisma())
-            : null;
-          if (!products) {
-            await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, { broadcastId, reason: 'products_unavailable' }), getWorkerPrisma());
-            console.warn('[worker] broadcast paused', { broadcastId, reason: 'products_unavailable' });
+        const kinds = (plan.versions ? [...plan.versions.values()] : [plan]).map((content) => content.templateRow?.template_kind);
+        if (chosen || kinds.some(isProductTemplateKind)) {
+          const { products, problem } = await withTenant({ accountId, role: 'owner' },
+            (tx) => campaignProductsNow(tx, accountId, { kinds, products: chosen, whatsappConfigId: plan.whatsappConfigId }), getWorkerPrisma());
+          if (problem) {
+            await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId,
+              { broadcastId, reason: 'products_unavailable', productsMissing: problem === 'products_missing' }), getWorkerPrisma());
+            console.warn('[worker] broadcast paused', { broadcastId, reason: problem });
             return;
           }
           plan.sendExtras = { ...plan.sendExtras, products };

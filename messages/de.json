@@ -2908,6 +2908,7 @@
         "empty": "Zurzeit ist niemand in dieser Gruppe."
       },
       "pauseReason": {
+        "products_missing": "Pausiert, weil keine Produkte gewählt wurden, die zur Vorlage dieser Kampagne passen. Duplizieren Sie die Kampagne und wählen Sie die Produkte, oder verwenden Sie eine andere Vorlage.",
         "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten."
       }
     },

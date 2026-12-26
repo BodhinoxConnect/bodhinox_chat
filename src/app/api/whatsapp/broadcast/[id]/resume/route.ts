@@ -12,7 +12,7 @@ import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-c
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
-import { campaignProductsUnavailable } from '@/lib/broadcasts/campaign-products'
+import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -63,8 +63,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // An A/B campaign needs every version's template.
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
-    if (!instagram && await withTenant({ accountId, userId, role }, (tx) => campaignProductsUnavailable(tx, accountId, id)))
-      return refused('products_unavailable', 'A product of this campaign is hidden or no longer in the catalogue of its number. Show it again and resume, or duplicate the campaign with other products.')
+    const productsProblem = instagram ? null : await withTenant({ accountId, userId, role }, (tx) => campaignProductsProblem(tx, accountId, id))
+    if (productsProblem === 'products_missing')
+      return refused(productsProblem, 'This campaign has no products that fit its template. Duplicate the campaign and choose the products, or use another template.')
+    if (productsProblem)
+      return refused(productsProblem, 'A product of this campaign is hidden or no longer in the catalogue of its number. Show it again and resume, or duplicate the campaign with other products.')
     const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are

@@ -2908,6 +2908,7 @@
         "empty": "Personne n'est dans ce groupe pour le moment."
       },
       "pauseReason": {
+        "products_missing": "En pause, car aucun produit adapté au modèle de cette campagne n’a été choisi. Dupliquez la campagne et choisissez les produits, ou utilisez un autre modèle.",
         "products_unavailable": "En pause, car un produit de cette campagne est masqué ou n’est plus dans le catalogue de son numéro. Affichez-le de nouveau et cliquez sur Reprendre, ou dupliquez la campagne avec d’autres produits."
       }
     },
