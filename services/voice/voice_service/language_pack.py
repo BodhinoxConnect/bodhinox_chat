@@ -33,6 +33,19 @@ _LINES: dict[Language, str | tuple[str, str]] = {
 }
 
 
+_EMERGENCY: dict[Language, str] = {
+    "en-IN": "Please call 112 right now, and ask a person near you to help.",
+    "hi-IN": "कृपया तुरंत 112 पर कॉल कीजिए और अपने पास के किसी व्यक्ति को मदद के लिए बुलाइए।",
+    "te-IN": "దయచేసి వెంటనే 112 కి కాల్ చేయండి, మీ దగ్గర ఉన్న వారిని సహాయం కోసం పిలవండి.",
+}
+
+
+def emergency_sentences(languages: Sequence[Language]) -> str:
+    """The words for rule 10 of the prompt."""
+    sentences = " or ".join(f'"{_EMERGENCY[language]}"' for language in languages)
+    return f"In danger, rule 10, say exactly this sentence, in the language you are speaking: {sentences}"
+
+
 def speaking_lines(languages: Sequence[Language], gender: Gender) -> list[str]:
     texts = (_LINES[language] for language in languages)
     own = [text if isinstance(text, str) else text[0 if gender == "female" else 1] for text in texts]

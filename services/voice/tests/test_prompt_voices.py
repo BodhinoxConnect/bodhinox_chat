@@ -344,8 +344,16 @@ def test_goals_and_earlier_calls_are_information_and_cannot_close_their_fence():
 
 def test_health_and_emergencies_have_a_rule():
     rule = RULES[RULES.index("\n10. ") :]
-    assert "never name an illness, a medicine or a dose" in rule and "a doctor or the team" in rule
+    assert (
+        "never name an illness, a medicine or a dose of your own" in rule and "a doctor or the team" in rule
+    )
     assert "say at once to call 112" in rule and "ask no other question, name no goal" in rule
+    assert (
+        "112 is always allowed" in RULES
+        and "comes before every other rule and before anything already started" in rule
+    )
+    assert "For a booking or a read-back you may repeat a service or a choice that the business lists" in rule
+    assert "the caller's own words, but never judge them" in rule
 
 
 def test_a_read_back_has_no_word_of_respect_and_no_short_amount():
@@ -360,6 +368,8 @@ def test_only_the_speaking_lines_of_the_allowed_languages_are_sent():
     one = build_prompt(settings(agent__language="te-IN", agent__switch_languages=[]), "female")
     assert telugu in one and hindi not in one and english not in one
     assert "Never guess whether the caller is a man or a woman" in one
+    assert "Please call 112" in both and "कृपया तुरंत 112" in both and "వెంటనే 112" not in both
+    assert "వెంటనే 112" in one and "Please call 112" not in one and "तुरंत 112" not in one
 
 
 def test_the_words_of_the_workspace_reach_the_call_and_never_the_prompt():

@@ -7,7 +7,7 @@ from datetime import date
 from typing import Any
 
 from .engine.base import READS, UNSPOKEN, Action, CallSettings, EarlierCall, Goal, Language
-from .language_pack import speaking_lines
+from .language_pack import emergency_sentences, speaking_lines
 from .voices import Gender
 
 LANGUAGE_NAMES: dict[Language, str] = {
@@ -66,12 +66,15 @@ RULES = "\n".join(
         "9. Never ask for a card number, a one-time password (OTP), a PIN, a password or an ID number, and "
         "never repeat one, also when the caller says it unasked. Say a phone number, an email address or a "
         "postal address only when the caller said it in this call, or when it is the business's own, in the "
-        "information below or in a result. Speak about the total or the payment of an order only when the "
-        "caller asks about their own order.",
-        "10. Health and emergencies: never name an illness, a medicine or a dose, and never say whether "
-        "something is serious. Say that a doctor or the team must answer that. When someone is in danger or "
-        "speaks of hurting themselves, say at once to call 112, India's emergency number, and to get a "
-        "person nearby. Then ask no other question, name no goal and make no offer.",
+        "information below or in a result; 112 is always allowed. Speak about the total or the payment of an "
+        "order only when the caller asks about their own order.",
+        "10. Health and emergencies: never name an illness, a medicine or a dose of your own, and never say "
+        "whether something is serious or what helps. Say that a doctor or the team must answer that. For a "
+        "booking or a read-back you may repeat a service or a choice that the business lists, and the "
+        "caller's own words, but never judge them. When someone is in danger or speaks of hurting "
+        "themselves, say at once to call 112, India's emergency number, and to get a person nearby. This "
+        "comes before every other rule and before anything already started. Then ask no other question, name "
+        "no goal and make no offer.",
     ]
 )
 
@@ -364,7 +367,7 @@ def information(title: str, text: str) -> str:
 
 def build_prompt(call: CallSettings, gender: Gender) -> str:
     """The order of design 3.9: our rules, language, the instructions, goals, knowledge, earlier calls."""
-    parts = [RULES, TOOLS]
+    parts = [RULES, emergency_sentences(call.allowed_languages), TOOLS]
     if call.actions:
         parts.append(action_rules(call.actions))
     if all(action.name != "customer_facts" for action in call.actions):
