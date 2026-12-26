@@ -58,7 +58,7 @@ export function SpendTab() {
   const day = (d: string) => format.dateTime(new Date(`${d}T00:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   const monthName = (m: string) => format.dateTime(new Date(`${m}-01T00:00:00Z`), { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const named = (days: string[]) => `${days.slice(0, NAMED_DAYS).map(day).join(', ')}${days.length > NAMED_DAYS ? ' …' : ''}`;
-  const amount = (r: SpendFigures) => (r.cost !== null && r.currency ? formatMajor(r.cost, r.currency, locale) : r.billable ? t('notKnown') : '–');
+  const amount = (r: SpendFigures) => (r.cost !== null && r.currency ? formatMajor(r.cost, r.currency, locale) : r.billable > 0 ? t('notKnown') : '–');
   const missing = (r: SpendFigures) => (r.cost !== null && r.unpriced > 0 ? t('unpriced', { count: r.unpriced }) : undefined);
 
   const totals = s?.totals ?? [];
@@ -123,7 +123,9 @@ export function SpendTab() {
     }
   };
   const csvButton = (detail: SpendDetail, on: boolean) => (
-    <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={() => void download(detail)} disabled={!on || downloading}>
+    <Button size="sm" variant="outline" className="pointer-coarse:min-h-11 aria-disabled:opacity-50" disabled={!on}
+      // Not `disabled` while a file is made: that would take the keyboard focus away.
+      aria-disabled={downloading || undefined} onClick={() => { if (!downloading) void download(detail); }}>
       <Download aria-hidden />{tt('exportCsv')}
     </Button>
   );

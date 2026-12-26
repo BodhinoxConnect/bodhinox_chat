@@ -2,7 +2,7 @@
 // What is stored: src/lib/analytics/whatsapp-spend.integration.test.ts.
 import { describe, expect, it } from 'vitest';
 import type { AnalyticsPage } from './message-cost-sync';
-import { scopeOf, spendPoints, spendUrl, weeksOf, type OwnNumber } from './spend-sync';
+import { scopeOf, spendPoints, spendUrl, weeksOf, type HeldElsewhere, type OwnNumber } from './spend-sync';
 
 const at = (iso: string) => Date.parse(iso) / 1000;
 const point = (start: string, end: string, extra: Record<string, unknown> = {}) =>
@@ -53,9 +53,9 @@ describe('the days of an answer', () => {
 });
 
 describe('whose number a figure belongs to', () => {
-  const own = (extra: Partial<OwnNumber> = {}): OwnNumber => ({ id: 'n1', phone_number_id: '500', digits: '911', connected: true, since: '2026-12-05', ...extra });
-  const who = (numbers: OwnNumber[], phone: string, day = '2026-12-06', held: string[] = []) =>
-    scopeOf(numbers, held.length > 0, held).numberOf({ phone, day, category: 'marketing', pricingType: 'regular', country: 'IN', volume: 1, cost: 1 });
+  const own = (extra: Partial<OwnNumber> = {}): OwnNumber =>
+    ({ id: 'n1', phone_number_id: '500', digits: '911', connected: true, addedFrom: '2026-12-05', addedTo: '2026-12-05', since: '2026-12-05', ...extra });
+  const who = (numbers: OwnNumber[], phone: string, day = '2026-12-06', held: HeldElsewhere = {}) => scopeOf(numbers, '2026-01-01', false, held).numberOf({ phone, day });
 
   it('is found by its digits or its id, and is nobody\'s otherwise', () => {
     expect([who([own()], '911'), who([own()], '500'), who([own()], '912'), who([own()], '')]).toEqual(['n1', 'n1', null, null]);
@@ -64,18 +64,40 @@ describe('whose number a figure belongs to', () => {
   });
 
   it('prefers the connected row of a number that was removed and added again', () => {
-    expect(who([own({ id: 'old', connected: false }), own({ id: 'new', phone_number_id: '501' })], '911')).toBe('new');
+    expect(who([own({ id: 'old', connected: false, since: null }), own({ id: 'new', phone_number_id: '501' })], '911')).toBe('new');
   });
 
-  it('counts from the day after it came when another workspace had it, and not at all once it left', () => {
-    expect([who([own()], '911', '2026-12-05', ['500']), who([own()], '911', '2026-12-06', ['500'])]).toEqual([null, 'n1']);
-    expect(who([own({ since: null })], '911', '2026-12-06', ['500'])).toBeNull();
-    expect(who([own({ connected: false })], '911', '2026-12-06', ['500'])).toBeNull();
+  it('counts for the workspace it came to from the day after it was connected; the day itself is not known', () => {
+    const held = { 500: { first: '2026-11-01', since: null } };
+    expect(['2026-12-04', '2026-12-05', '2026-12-06'].map((day) => who([own()], '911', day, held))).toEqual([null, undefined, 'n1']);
+    // Without a day it was connected nothing after it was added is certain.
+    expect(who([own({ since: null })], '911', '2026-12-06', held)).toBeUndefined();
+  });
+
+  it('keeps counting for the workspace it left, for the days it was its own', () => {
+    const left = own({ connected: false, since: null, addedFrom: '2026-10-01', addedTo: '2026-10-02' });
+    const held = { 500: { first: '2026-12-01', since: '2026-12-02' } };
+    expect(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03'].map((day) => who([left], '911', day, held))).toEqual(['n1', undefined, undefined, null]);
+    // Removed there too: who had it since then is not known.
+    expect(who([left], '911', '2026-12-03', { 500: { first: '2026-12-01', since: null } })).toBeUndefined();
+  });
+
+  it('does not know the days between when a number went and came back', () => {
+    const back = own({ addedFrom: '2026-10-01', addedTo: '2026-10-02', since: '2026-12-20' });
+    const held = { 500: { first: '2026-11-01', since: null } };
+    expect(['2026-10-31', '2026-11-01', '2026-12-20', '2026-12-21'].map((day) => who([back], '911', day, held))).toEqual(['n1', undefined, undefined, 'n1']);
+  });
+
+  it('counts whole days before the account was shared only for the workspace that was there first', () => {
+    const days = (first: boolean, from: string | null) => { const s = scopeOf([own()], from, first, {}); return [s.shared('2026-12-09'), s.shared('2026-12-10'), s.border]; };
+    expect(days(true, '2026-12-10')).toEqual([false, true, '2026-12-10']);
+    expect(days(false, '2026-12-10')).toEqual([true, true, null]);
+    expect(days(false, null)).toEqual([false, false, null]);
   });
 
   it('knows when a connected number cannot be recognised', () => {
-    expect(scopeOf([own()], true, []).allKnown).toBe(true);
-    expect(scopeOf([own({ digits: '' })], true, []).allKnown).toBe(false);
-    expect(scopeOf([own({ digits: '', connected: false })], true, []).allKnown).toBe(true);
+    expect(scopeOf([own()], null, false, {}).allKnown).toBe(true);
+    expect(scopeOf([own({ digits: '' })], null, false, {}).allKnown).toBe(false);
+    expect(scopeOf([own({ digits: '', connected: false })], null, false, {}).allKnown).toBe(true);
   });
 });

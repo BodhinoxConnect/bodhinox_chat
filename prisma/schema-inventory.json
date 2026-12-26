@@ -22428,6 +22428,14 @@
         "definition": "day date NOT NULL"
       },
       {
+        "name": "known",
+        "type": "boolean",
+        "nullable": false,
+        "default": "true",
+        "reference": null,
+        "definition": "known boolean NOT NULL DEFAULT true"
+      },
+      {
         "name": "complete",
         "type": "boolean",
         "nullable": false,
@@ -22450,6 +22458,14 @@
         "default": null,
         "reference": null,
         "definition": "own_numbers_only boolean NOT NULL"
+      },
+      {
+        "name": "tries",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "tries smallint NOT NULL DEFAULT 0"
       },
       {
         "name": "read_at",

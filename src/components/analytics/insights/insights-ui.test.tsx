@@ -42,6 +42,8 @@ describe('analytics redesign helpers', () => {
   it('writes formula-safe CSV with a BOM', () => {
     expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(csvCell('@cmd')).toBe("'@cmd");
+    // A computed number stays a number, also below zero; the same characters as text do not.
+    expect([csvCell(-13), csvCell(-0.5), csvCell('-13'), csvCell('+1'), csvCell(-Infinity), csvCell(new Date(NaN))]).toEqual(['-13', '-0.5', "'-13", "'+1", "'-Infinity", 'Invalid Date']);
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe('');
     expect(toCsvText(['A', 'B'], [[1, '-2']])).toBe("﻿A,B\r\n1,'-2\r\n");

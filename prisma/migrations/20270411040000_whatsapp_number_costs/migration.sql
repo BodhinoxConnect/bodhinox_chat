@@ -5,9 +5,11 @@
 --                        whatsapp_message_costs, and rows per number in there would count the same money twice.
 -- whatsapp_cost_reads    one row per WhatsApp account and day that was read, also for a day without messages: so the first reading
 --                        knows where to go on, and a day whose answer was cut off can be marked.
+--                          known             the figures stored for the day can be shown; false: whose they are is not certain
 --                          complete          Meta's answer by country was read to its end
 --                          numbers_complete  the same for the answer by number; empty: not read by number yet
---                          own_numbers_only  another workspace uses this WhatsApp account too, so only this workspace's numbers count
+--                          own_numbers_only  only this workspace's own numbers were counted
+--                          tries             how often an older day was asked for without a whole answer
 --
 -- Ids, counts and approximate money only. The worker writes; owners and admins read. Kept for 25 months (data-retention.ts).
 -- If this fails, nothing is applied: prisma migrate resolve --rolled-back 20270411040000_whatsapp_number_costs, then deploy again.
@@ -45,9 +47,11 @@ CREATE TABLE whatsapp_cost_reads (
     REFERENCES accounts(id) ON DELETE CASCADE,
   waba_id text NOT NULL CHECK (waba_id ~ '^[0-9]{1,32}$'),
   day date NOT NULL,
+  known boolean NOT NULL DEFAULT true,
   complete boolean NOT NULL,
   numbers_complete boolean,
   own_numbers_only boolean NOT NULL,
+  tries smallint NOT NULL DEFAULT 0,
   read_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, waba_id, day)
 );

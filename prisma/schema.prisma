@@ -5808,11 +5808,13 @@ model whatsapp_cost_reads {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   waba_id String
   day DateTime @db.Date
+  known Boolean @default(true)
   complete Boolean
   /// Null: not read by number yet.
   numbers_complete Boolean?
-  /// Another workspace uses this WhatsApp account too: only this workspace's numbers were counted.
+  /// Only this workspace's own numbers were counted.
   own_numbers_only Boolean
+  tries Int @default(0) @db.SmallInt
   read_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, waba_id, day])
 }

@@ -118,6 +118,11 @@ describe('spend page', () => {
     expect(text(render(null, { error: true }))).toMatch(/try again|retry/i);
   });
 
+  it('shows a remainder below zero as the file does', () => {
+    const html = render({ numbers: [{ ...f('INR', 27, 20), id: 'a', label: 'Shop' }, { ...f('INR', -13, -11.5), id: null, label: null }] });
+    expect(rows(html, t.numbersTitle)).toEqual([['Shop', '27', '0', '₹20.00'], ['Without a number', '-13', '0', '-₹11.50']]);
+  });
+
   it('downloads numbers and countries as two files, a missing amount and an incomplete day in words', async () => {
     render();
     expect(h.clicks).toHaveLength(2);

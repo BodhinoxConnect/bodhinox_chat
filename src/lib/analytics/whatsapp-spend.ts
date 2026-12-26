@@ -47,10 +47,10 @@ export interface SpendReport {
   incompleteDays: string[];
   /** The same for the split by number. */
   numbersIncompleteDays: string[];
-  /** Days of the range not read yet, and read but not by number yet. */
+  /** Days of the range without figures (not read yet, or not certain whose they are), and days not read by number yet. */
   unreadDays: number;
   numbersUnreadDays: number;
-  /** Only this workspace's numbers are counted, not the whole WhatsApp account. */
+  /** On some days only this workspace's own numbers are counted. */
   ownNumbersOnly: boolean;
   /** Meta charged messages in the range and sent no amount at all. */
   noAmounts: boolean;
@@ -70,19 +70,23 @@ const acc = (accountId: string) => Prisma.sql`${accountId}::uuid`;
 const inRange = (alias: string, range: AnalyticsRange) =>
   Prisma.sql`${Prisma.raw(alias)}.day BETWEEN ${range.startDay}::date AND ${range.endDay}::date`;
 
-/** Meta's figures by country, of days that were read. */
+/** Meta's figures by country, of days that were read and are certain. */
 const countryRows = (accountId: string, range: AnalyticsRange) => Prisma.sql`
   SELECT c.waba_id, c.day, c.category, c.pricing_type, c.country, c.currency, c.volume, c.cost, r.complete
   FROM whatsapp_cost_reads r JOIN whatsapp_message_costs c ON c.account_id=r.account_id AND c.waba_id=r.waba_id AND c.day=r.day
-  WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)}`;
+  WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)} AND r.known`;
 
-/** The same messages by number, plus a row without a number for what is left of each day, category and type. */
+/**
+ * The same messages by number, plus a row without a number for what is left of each day, category and type. Amounts are stored to the
+ * millionth per row, so a difference below a thousandth without a message is rounding. What is left can be below zero when Meta moved
+ * messages to another category between the two questions; it is kept, or the lines would not add up to the total.
+ */
 const numberRows = (accountId: string, range: AnalyticsRange) => Prisma.sql`
   WITH named AS (
     SELECT n.waba_id, n.day, n.whatsapp_config_id, n.category, n.pricing_type, n.currency, n.volume, n.cost,
       CASE WHEN n.cost IS NULL THEN n.volume ELSE 0 END AS unknown, r.numbers_complete AS complete
     FROM whatsapp_cost_reads r JOIN whatsapp_number_costs n ON n.account_id=r.account_id AND n.waba_id=r.waba_id AND n.day=r.day
-    WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)} AND r.numbers_complete IS NOT NULL
+    WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)} AND r.known AND r.numbers_complete IS NOT NULL
   ), total AS (
     SELECT waba_id, day, category, pricing_type, COALESCE(currency,'') AS cur, sum(volume) AS volume, sum(cost) AS cost,
       sum(CASE WHEN cost IS NULL THEN volume ELSE 0 END) AS unknown, bool_and(complete) AS complete
@@ -98,13 +102,11 @@ const numberRows = (accountId: string, range: AnalyticsRange) => Prisma.sql`
     CASE WHEN t.cost IS NULL AND t.volume IS NOT NULL THEN NULL ELSE COALESCE(t.cost,0)-COALESCE(p.cost,0) END,
     COALESCE(t.unknown,0)-COALESCE(p.unknown,0), COALESCE(t.complete,true) AND COALESCE(p.complete,true)
   FROM total t FULL JOIN placed p USING (waba_id, day, category, pricing_type, cur)
-  WHERE COALESCE(t.volume,0)<>COALESCE(p.volume,0) OR COALESCE(t.cost,0)<>COALESCE(p.cost,0)`;
+  WHERE COALESCE(t.volume,0)<>COALESCE(p.volume,0) OR abs(COALESCE(t.cost,0)-COALESCE(p.cost,0)) >= 0.001`;
 
 type Raw = { currency: string | null; billable: number; free: number; cost: number | null; unpriced: number };
 const figures = (r: Raw): SpendFigures =>
   ({ currency: r.currency, billable: Number(r.billable), free: Number(r.free), cost: money(r.cost), unpriced: Number(r.unpriced) });
-const notBelowZero = (r: SpendFigures): SpendFigures => ({ ...r, billable: Math.max(0, r.billable), free: Math.max(0, r.free), unpriced: Math.max(0, r.unpriced),
-  cost: r.cost === null ? null : Math.max(0, r.cost) });
 const mostFirst = (a: SpendFigures, b: SpendFigures) =>
   (a.currency ?? '').localeCompare(b.currency ?? '') || (b.cost ?? 0) - (a.cost ?? 0) || b.billable - a.billable || b.free - a.free;
 
@@ -126,7 +128,7 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
     LEFT JOIN whatsapp_config w ON w.account_id=${acc(accountId)} AND w.id=s.number::uuid`);
   // A day counts as read only when every connected WhatsApp account was read for it.
   const [reads] = await tx.$queryRaw<{ cut: string[]; numbers_cut: string[]; numbers_unread: number; own: boolean; unread: number; at: Date | null }[]>(Prisma.sql`
-    WITH r AS (SELECT * FROM whatsapp_cost_reads r WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)}),
+    WITH r AS (SELECT * FROM whatsapp_cost_reads r WHERE r.account_id=${acc(accountId)} AND ${inRange('r', range)} AND r.known),
     live AS (SELECT DISTINCT waba_id FROM whatsapp_config WHERE account_id=${acc(accountId)} AND status='connected' AND waba_id ~ '^[0-9]{1,32}$')
     SELECT ARRAY(SELECT DISTINCT day::text FROM r WHERE NOT complete ORDER BY 1) AS cut,
       ARRAY(SELECT DISTINCT day::text FROM r WHERE NOT numbers_complete ORDER BY 1) AS numbers_cut,
@@ -135,7 +137,7 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
       (SELECT count(DISTINCT d)::int FROM generate_series(${range.startDay}::date, LEAST(${range.endDay}::date, (now() AT TIME ZONE 'UTC')::date), interval '1 day') d
         CROSS JOIN live LEFT JOIN r ON r.waba_id=live.waba_id AND r.day=d::date WHERE r.day IS NULL) AS unread,
       (SELECT min(at) FROM (SELECT max(a.read_at) AS at FROM whatsapp_cost_reads a
-        WHERE a.account_id=${acc(accountId)} AND (a.waba_id IN (SELECT waba_id FROM live) OR NOT EXISTS (SELECT 1 FROM live)) GROUP BY a.waba_id) x) AS at`);
+        WHERE a.account_id=${acc(accountId)} AND a.known AND (a.waba_id IN (SELECT waba_id FROM live) OR NOT EXISTS (SELECT 1 FROM live)) GROUP BY a.waba_id) x) AS at`);
   const estimate = await tx.$queryRaw<{ month: string; amount: number; messages: number; unpriced: number }[]>`
     SELECT to_char(month,'YYYY-MM') AS month, sum(claimed_minor)::float8 AS amount, sum(messages)::int AS messages, sum(unpriced)::int AS unpriced
     FROM campaign_cost_spend WHERE account_id=${accountId}::uuid
@@ -152,9 +154,7 @@ export async function spendReport(tx: TenantTransaction, accountId: string, rang
     months: months.sort((a, b) => b.month.localeCompare(a.month) || mostFirst(a, b)),
     countries: of(5, (r) => ({ country: r.country! })),
     categories: of(6, (r) => ({ category: r.category! })),
-    // What is left without a number can only fall below zero when Meta corrected a day between the two questions: nothing is left then.
-    numbers: numbers.map((r) => ({ ...(r.number === null ? notBelowZero(figures(r)) : figures(r)), id: r.number, label: r.label }))
-      .filter((r) => r.id !== null || r.billable || r.free || r.cost)
+    numbers: numbers.map((r) => ({ ...figures(r), id: r.number, label: r.label }))
       .sort((a, b) => Number(a.id === null) - Number(b.id === null) || mostFirst(a, b)),
     incompleteDays: reads.cut,
     numbersIncompleteDays: reads.numbers_cut,

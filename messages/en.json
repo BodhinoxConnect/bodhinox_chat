@@ -21630,7 +21630,7 @@
       "unread": "{count, plural, one {# day of this period has no figures here.} other {# days of this period have no figures here.}} Older days are added month by month, up to one year back.",
       "cutOff": "Meta's answer was cut off for these days, so their figures are too low: {days}",
       "numbersCutOff": "The split by number is incomplete for these days: {days}",
-      "numbersUnread": "{count, plural, one {# day is not split by number yet.} other {# days are not split by number yet.}} Its messages are under \"Without a number\".",
+      "numbersUnread": "{count, plural, one {# day is not split by number yet.} other {# days are not split by number yet.}} Their messages are under \"Without a number\".",
       "ownNumbers": "Only the numbers in this workspace are counted, not the whole WhatsApp account.",
       "monthsTitle": "By month",
       "month": "Month",

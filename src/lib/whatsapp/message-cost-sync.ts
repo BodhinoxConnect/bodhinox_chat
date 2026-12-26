@@ -117,14 +117,15 @@ export class MetaReadError extends Error {
 }
 
 /**
- * Reads one pricing analytics question (every page, bounded). `cutOff`: Meta had more pages than were read.
+ * Reads one pricing analytics question (every page, bounded). `cutOff`: Meta had more pages than were read. `answered`: the first page had
+ * the figures' field; without it nothing is known, which is not the same as no messages.
  * Throws MetaReadError for a Meta error or timeout.
  */
 export async function readPricingPages(url: string, token: string, apiBase: string) {
   const pages: AnalyticsPage[] = [];
   let currency: string | null = null;
   let next: string | null = url;
-  let cutOff = false;
+  let cutOff = false, answered = false;
   for (let n = 0; next && n < PAGE_CAP; n++) {
     let res: Response;
     try {
@@ -138,13 +139,14 @@ export async function readPricingPages(url: string, token: string, apiBase: stri
     if (!body || typeof body !== 'object') throw new MetaReadError('meta_body');
     // The first page nests the analytics under pricing_analytics; following pages are the edge itself.
     const page = n === 0 ? body.pricing_analytics ?? {} : body;
+    if (n === 0) answered = typeof body.pricing_analytics === 'object' && body.pricing_analytics !== null;
     if (n === 0 && typeof body.currency === 'string' && /^[A-Z]{3}$/.test(body.currency)) currency = body.currency;
     pages.push(page);
     const link = page.paging?.next;
     next = typeof link === 'string' && link.startsWith(`${apiBase}/`) ? link : null;
     cutOff = typeof link === 'string' && (!next || n === PAGE_CAP - 1);
   }
-  return { currency, pages, cutOff };
+  return { currency, pages, cutOff, answered };
 }
 
 /** Upserts one WABA's rows (worker role, the workspace's scope). Idempotent. */
@@ -153,16 +155,17 @@ export async function storeMessageCosts(accountId: string, wabaId: string, curre
   return withTenant({ accountId, role: 'owner' }, (tx) => insertMessageCosts(tx, accountId, wabaId, currency, rows), getWorkerPrisma());
 }
 
-/** The upsert itself, inside the caller's worker transaction. */
-export function insertMessageCosts(tx: TenantTransaction, accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[]): Promise<number> {
+/** The upsert itself, inside the caller's worker transaction. `raiseOnly`: a stored volume or amount never gets smaller. */
+export function insertMessageCosts(tx: TenantTransaction, accountId: string, wabaId: string, currency: string | null, rows: MessageCostRow[], raiseOnly = false): Promise<number> {
   return tx.$executeRaw`
-    INSERT INTO whatsapp_message_costs (account_id, waba_id, day, category, pricing_type, country, volume, cost, currency)
+    INSERT INTO whatsapp_message_costs AS t (account_id, waba_id, day, category, pricing_type, country, volume, cost, currency)
     SELECT ${accountId}::uuid, ${wabaId}, x.day, x.category, x.pricing_type, x.country, x.volume, x.cost, ${currency}
     FROM jsonb_to_recordset(${JSON.stringify(rows.map((r) => ({
       day: r.day, category: r.category, pricing_type: r.pricingType, country: r.country, volume: r.volume, cost: r.cost,
     })))}::jsonb) AS x(day date, category text, pricing_type text, country text, volume bigint, cost numeric)
     ON CONFLICT (account_id, waba_id, day, category, pricing_type, country) DO UPDATE SET
-      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()`;
+      volume = EXCLUDED.volume, cost = EXCLUDED.cost, currency = EXCLUDED.currency, synced_at = now()
+    WHERE NOT ${raiseOnly} OR (EXCLUDED.volume >= t.volume AND (t.cost IS NULL OR (EXCLUDED.cost >= t.cost AND EXCLUDED.currency IS NOT DISTINCT FROM t.currency)))`;
 }
 
 /** The workspace's numbers, and one connected number with a token per WABA (default number's WABA first). */
