@@ -146,6 +146,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Shopify store on PostgreSQL
     expect(second).toMatchObject({ status: 'skipped', reason: 'no_marketing_consent' });
   });
 
+  it('stores a checkout without its link, and sends no message that would show the link', async () => {
+    vi.mocked(engineSendTemplate).mockClear();
+    const event = async (token: string) => (await events()).find((e) => e.external_id === token);
+    const run = async (token: string, extra: Record<string, unknown>) => {
+      expect(await deliver('checkouts/create', { token, phone: `+9194${seed}${token.at(-1)}`, buyer_accepts_marketing: true, ...extra })).toBe('recorded');
+      expect(await event(token)).toMatchObject({ event: 'checkout_abandoned', status: 'scheduled' });
+      await handleCommerceEventJob(accountA, { eventId: (await event(token)).id });
+      const { status, reason } = await event(token);
+      return { status, reason };
+    };
+    expect(await run(`nolink-${seed}-1`, {})).toEqual({ status: 'skipped', reason: 'link_missing' });
+    expect(await run(`nolink-${seed}-2`, { abandoned_checkout_url: 'not a link' })).toEqual({ status: 'skipped', reason: 'link_missing' });
+    expect(engineSendTemplate).not.toHaveBeenCalled();
+    // A message that does not show the link goes out as before.
+    const rule = (map: string) => owner.query("UPDATE commerce_event_rules SET variable_map=$2::jsonb WHERE account_id=$1 AND source='shopify' AND event='checkout_abandoned'", [accountA, map]);
+    await rule('{"1":"customer_first_name"}');
+    try {
+      expect(await run(`nolink-${seed}-3`, {})).toEqual({ status: 'sent', reason: null });
+    } finally {
+      await rule('{"1":"checkout_url"}');
+    }
+  });
+
   it('a repeated checkout ends its yes only when the buyer said no, not when it says nothing (opt-in-only store)', async () => {
     const never = { sms_marketing_consent: { state: 'not_subscribed' }, email_marketing_consent: { state: 'not_subscribed' } };
     const cases = [
