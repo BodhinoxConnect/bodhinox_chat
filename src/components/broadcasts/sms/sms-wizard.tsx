@@ -55,7 +55,6 @@ export function copiedMappings(template: SmsTemplateDto, host: string, row: Para
 export function SmsWizard() {
   const t = useTranslations('Campaigns.sms');
   const tc = useTranslations('Campaigns');
-  const tb = useTranslations('Broadcasts.new');
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
@@ -117,7 +116,7 @@ export function SmsWizard() {
   const steps = smsSteps(template);
   const step = template && steps.includes(stepKey) ? stepKey : 'template';
   const index = steps.indexOf(step);
-  const go = (to: number) => { setError(null); setStepKey(steps[to]); };
+  const go = (to: number) => { setError(null); setCount(null); setStepKey(steps[to]); };
   useEffect(() => { document.querySelector('.studio-main')?.scrollTo({ top: 0 }); }, [step]);
 
   // The app shows India time when the zone could not be read, so a send time asks for it again.
@@ -150,7 +149,6 @@ export function SmsWizard() {
   useEffect(() => {
     if (!reviewing || !templateId) return;
     let live = true;
-    setCount(null);
     estimateSms(templateId, audience, variables).then((n) => { if (live) setCount(n); },
       (failed) => { if (live) setCount(failed instanceof SmsCampaignError ? failed : new SmsCampaignError('generic')); });
     return () => { live = false; };
@@ -236,7 +234,7 @@ export function SmsWizard() {
             ) : template && (
               <SmsReviewStep name={name} onNameChange={setOwnName} template={template} audienceLabel={tc(`wizard.audience.${audience.type === 'custom_field' ? 'customField' : audience.type}`)}
                 when={when} window={windowText} count={count} sending={sending} error={error} settings={canConnect} onSend={() => void send()} onBack={nav.onBack}
-                countView={<SmsCount count={count} parts={text ? smsParts(text).parts : 0} promotional={promotional} csv={audience.type === 'csv'} settings={canConnect} onRetry={() => setRecount((n) => n + 1)} />} />
+                countView={<SmsCount count={count} parts={text ? smsParts(text).parts : 0} promotional={promotional} csv={audience.type === 'csv'} settings={canConnect} onRetry={() => { setCount(null); setRecount((n) => n + 1); }} />} />
             )}
         </div>
         <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="self-start lg:sticky lg:top-4">

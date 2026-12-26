@@ -222,7 +222,6 @@ export function SmsTimeStep({ time, onChange, scheduled, timeZone, canSchedule, 
   /** The chosen time as an instant; null when none is picked or the clock skips it that day. */
   scheduled: Date | null; timeZone: string | null; canSchedule: boolean; promotional: boolean; onNext: () => void; onBack: () => void;
 }) {
-  const t = useTranslations('Campaigns.sms');
   const tw = useTranslations('Broadcasts.wizard.scheduleSend');
   const tc = useTranslations('Campaigns.sendControls');
   const locale = useLocale();

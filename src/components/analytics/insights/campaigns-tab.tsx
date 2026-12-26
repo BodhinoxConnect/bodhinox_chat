@@ -98,8 +98,9 @@ function useInstagramCampaigns(ids: string[]): ReadonlySet<string> | null {
   return result?.key === key ? result.ids : null;
 }
 
+type Sends = Pick<FunnelCounts, 'sent' | 'delivered'>;
 /** What answers are a share of: the figures without the Instagram campaigns. */
-export function replyBase(totals: FunnelCounts, broadcasts: readonly (FunnelCounts & { id: string })[], instagram: ReadonlySet<string>): { sent: number; delivered: number } {
+export function replyBase(totals: Sends, broadcasts: readonly (Sends & { id: string })[], instagram: ReadonlySet<string>): Sends {
   return broadcasts.reduce((left, b) => (instagram.has(b.id) ? { sent: left.sent - b.sent, delivered: left.delivered - b.delivered } : left),
     { sent: totals.sent, delivered: totals.delivered });
 }
@@ -128,7 +129,7 @@ function useFunnelSteps() {
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const percent = usePercent();
-  return (counts: FunnelCounts, orders: number | null | undefined, ordersOf: number, answers: { sent: number; delivered: number } = counts): FunnelStep[] => {
+  return (counts: FunnelCounts, orders: number | null | undefined, ordersOf: number, answers: Sends = counts): FunnelStep[] => {
     const ofDelivered = (value: number, whole = counts.delivered) => (whole ? t('ofDelivered', { percent: percent(value, whole) }) : undefined);
     const step = (key: 'sent' | 'delivered' | 'read'): FunnelStep => ({ key, name: ts(key), value: counts[key], kind: 'step' });
     return [
