@@ -10,6 +10,8 @@ import { databaseAdmin } from '@/lib/flows/admin-client';
 import { applyConsentAllChannels } from './channel-consent';
 import { applyConsentKeyword } from './consent';
 import { mergeContacts } from './merge';
+import { setWhatsAppConsent } from './whatsapp-consent';
+import { CHAT_DELETE_JOB, requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
@@ -84,7 +86,7 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
     const said = await contact('a', "opted_out_at=now(), opt_out_source='keyword'");
     const flow = await contact('a', 'opted_out_at=now()');
     const file = await contact('a', "opted_out_at=now(), opt_out_source='import'");
-    const member = await contact('a', "opted_out_at=now(), opt_out_source='agent'");
+    const member = await contact('a', "opted_out_at=now(), opt_out_source='agent', opt_out_by_member_at=now()");
     expect((await bulk(pair.a.users.agent, 'opt_in', { contactIds: [said, flow, file, member] }, 4)).body).toEqual({ matched: 4, changed: 1, kept_opted_out: 3 });
     for (const id of [said, flow, file]) {
       expect(await state(id)).toMatchObject({ out: true, in: false });
@@ -96,8 +98,10 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
   describe("a member's opt-out, then the customer's own STOP", () => {
     const optIn = async (id: string) => (await bulk(pair.a.users.agent, 'opt_in', { contactIds: [id] }, 1)).body;
     const KEPT = { matched: 1, changed: 0, kept_opted_out: 1 }, CLEARED = { matched: 1, changed: 1, kept_opted_out: 0 };
-    /** Opted out by a member two hours ago. */
-    const optedOut = () => contact('a', "opted_out_at=now()-interval '2 hours', opt_out_source='agent'");
+    /** Opted out by a member two hours ago, with the switch on. */
+    const optedOut = () => contact('a', "opted_out_at=now()-interval '2 hours', opt_out_source='agent', opt_out_by_member_at=now()-interval '2 hours'");
+    /** The same before this release: whether a STOP came after it, nobody can tell. */
+    const before = () => contact('a', "opted_out_at=now()-interval '2 hours', opt_out_source='agent'");
     const wrote = async (id: string, age: string, hidden = false) => {
       const { accountId, users, whatsappConfigId } = pair.a;
       // Somebody else's chat: this agent does not see it once visibility is limited.
@@ -109,9 +113,49 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
 
     it('clears it when nobody wrote since, also when they wrote before it', async () => {
       expect(await optIn(await optedOut())).toEqual(CLEARED);
-      const before = await optedOut();
-      await wrote(before, '3 hours');
-      expect(await optIn(before)).toEqual(CLEARED);
+      const earlier = await optedOut();
+      await wrote(earlier, '3 hours');
+      expect(await optIn(earlier)).toEqual(CLEARED);
+    });
+
+    it('never clears one from before this release, or made while the switch was off', async () => {
+      const { accountId, users } = pair.a;
+      const member = { accountId, userId: users.agent.userId, role: 'agent' as const };
+      expect(await optIn(await before())).toEqual(KEPT);
+      const [off, on] = [await contact(), await contact()];
+      vi.stubEnv('CONTACT_BULK_CONSENT_ENABLED', '');
+      await setWhatsAppConsent(member, off, 'opted_out');
+      vi.stubEnv('CONTACT_BULK_CONSENT_ENABLED', 'true');
+      await setWhatsAppConsent(member, on, 'opted_out');
+      expect(await optIn(off)).toEqual(KEPT);
+      expect(await optIn(on)).toEqual(CLEARED);
+      // A server without this release knows no mark: what it writes over a marked opt-out does not count as marked.
+      const again = await optedOut();
+      await q("UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL WHERE id=$1", [again]);
+      await q("UPDATE contacts SET opted_out_at=now(), opt_out_source='agent' WHERE id=$1", [again]);
+      expect(await optIn(again)).toEqual(KEPT);
+    });
+
+    it.each(['clear', 'delete'] as const)('a STOP an older worker received stays known when its chat goes (%s)', async (action) => {
+      const { accountId, users } = pair.a;
+      const id = await optedOut();
+      // The older worker stored the message and left the contact as it was.
+      await wrote(id, '1 hour');
+      const [{ id: chat }] = await q<{ id: string }>('SELECT id FROM conversations WHERE contact_id=$1', [id]);
+      await requestChatDelete({ accountId, userId: users.admin.userId, role: 'admin' }, chat, action);
+      const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id, payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3", [accountId, CHAT_DELETE_JOB, chat]);
+      await runChatDelete(accountId, job.payload, job.id);
+      expect(await q('SELECT 1 FROM messages WHERE conversation_id=$1', [chat])).toEqual([]);
+      expect(await optIn(id)).toEqual(KEPT);
+      // A chat without a message after the opt-out takes nothing away.
+      const quiet = await optedOut();
+      await wrote(quiet, '3 hours');
+      const [{ id: other }] = await q<{ id: string }>('SELECT id FROM conversations WHERE contact_id=$1', [quiet]);
+      await requestChatDelete({ accountId, userId: users.admin.userId, role: 'admin' }, other, action);
+      const [next] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id, payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'conversationId'=$3", [accountId, CHAT_DELETE_JOB, other]);
+      await runChatDelete(accountId, next.payload, next.id);
+      expect(await optIn(quiet)).toEqual(CLEARED);
+      await q('DELETE FROM jobs WHERE tenant_id=$1 AND type=$2', [accountId, CHAT_DELETE_JOB]);
     });
 
     it('a STOP on WhatsApp makes it theirs', async () => {
@@ -163,8 +207,12 @@ describe.skipIf(!fixtureDatabaseUrls())('bulk opt-in and block', { timeout: 180_
       expect(await optIn(await merge(await optedOut(), await flow()))).toEqual(KEPT);
       expect(await optIn(await merge(await stopped(), await optedOut()))).toEqual(KEPT);
       expect(await optIn(await merge(await optedOut(), await optedOut()))).toEqual(CLEARED);
+      expect(await optIn(await merge(await contact(), await optedOut()))).toEqual(CLEARED);
+      expect(await optIn(await merge(await optedOut(), await contact()))).toEqual(CLEARED);
+      for (const [keep, merged] of [[before, optedOut], [optedOut, before], [contact, before]])
+        expect(await optIn(await merge(await keep(), await merged()))).toEqual(KEPT);
       // Both by a member, and the STOP (known only by its message) is older than the kept contact's opt-out.
-      const late = await contact('a', "opted_out_at=now(), opt_out_source='agent'"), early = await optedOut();
+      const late = await contact('a', "opted_out_at=now(), opt_out_source='agent', opt_out_by_member_at=now()"), early = await optedOut();
       await wrote(early, '1 hour');
       expect(await optIn(await merge(late, early))).toEqual(KEPT);
     });

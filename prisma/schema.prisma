@@ -63,6 +63,8 @@ model contacts {
   source String?
   /// S7c (20270411170002): the first text a new contact wrote, for segments only. Server-only: never returned (contracts.ts).
   first_message_text String?
+  /// S7a (20270411170005): equals opted_out_at when a member opted the contact out with the bulk consent switch on. Server-only.
+  opt_out_by_member_at DateTime? @db.Timestamptz(6)
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
   messages_removed_at DateTime? @db.Timestamptz(6)

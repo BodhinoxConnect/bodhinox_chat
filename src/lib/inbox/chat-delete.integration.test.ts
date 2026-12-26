@@ -63,8 +63,8 @@ const one = async (sql: string, params: unknown[] = []) => (await q(sql, params)
 const count = async (sql: string, params: unknown[] = []) => Number((await one(`SELECT count(*) AS n FROM ${sql}`, params)).n);
 
 async function chat(channel = 'whatsapp') {
-  const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
-    [A, adminA, `9198${seed}${String(++serial).padStart(2, '0')}`, 'Erase test'])).id as string;
+  const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name,first_message_text) VALUES($1,$2,$3,$4,$5) RETURNING id',
+    [A, adminA, `9198${seed}${String(++serial).padStart(2, '0')}`, 'Erase test', SECRET])).id as string;
   const instagram = channel === 'instagram' ? (await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
     VALUES($1,$2,'erase','synthetic',$3) RETURNING id`, [A, `${seed}${++serial}`, adminA])).id : null;
   const id = (await one(`INSERT INTO conversations(account_id,user_id,contact_id,status,channel,last_message_text,last_message_at,unread_count,ai_handoff_summary,instagram_account_id)
@@ -307,6 +307,26 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
     expect(await count('message_stars WHERE message_id=$1', [elsewhere.id])).toBe(1);
     expect(await count('conversation_member_state WHERE conversation_id=$1 AND muted_at IS NOT NULL AND unread_marked_at IS NOT NULL', [other.id])).toBe(1);
+  });
+
+  it.each(['clear', 'delete'] as const)('%s: the contact forgets what they first wrote, unless a message that stays says the same (S7c)', async (action) => {
+    const first = async (id: string) => (await one('SELECT first_message_text AS t FROM contacts WHERE id=$1', [id])).t;
+    const alone = await chat();
+    await message(alone.id);
+    await requestChatDelete(asAdmin, alone.id, action);
+    await work(alone.id);
+    expect(await first(alone.contactId)).toBeNull();
+    // The first message is in the contact's other chat: it stays with that chat and goes with it.
+    const both = await chat(), other = await chat('instagram');
+    await message(both.id);
+    await message(other.id);
+    await q('UPDATE conversations SET contact_id=$1 WHERE id=$2', [both.contactId, other.id]);
+    await requestChatDelete(asAdmin, both.id, action);
+    await work(both.id);
+    expect(await first(both.contactId)).toBe(SECRET);
+    await requestChatDelete(asAdmin, other.id, action);
+    await work(other.id);
+    expect(await first(both.contactId)).toBeNull();
   });
 
   it('after a delete the contact can have a new chat', async () => {

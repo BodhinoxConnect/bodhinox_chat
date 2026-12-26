@@ -308,14 +308,15 @@ const CONSENT_BATCH = 2_000;
 type ConsentAction = 'opt_in' | 'opt_out' | 'block' | 'unblock';
 /**
  * Who a consent action changes and how: the same columns as setWhatsAppConsent and updateContactField. One difference: an
- * opt-in for many clears only an opt-out a member recorded, and only when the customer has not written since: before S7a a
- * STOP after a member's opt-out left no mark on the contact. Someone who said STOP, or came in opted out from a flow, a file
+ * opt-in for many clears only an opt-out a member recorded with this switch on (opt_out_by_member_at, the same moment; any other
+ * writer of opted_out_at leaves them different), and only when the customer has not written since. Before that, a STOP after a
+ * member's opt-out left no mark on the contact, and its message may be gone with a deleted chat. Someone who said STOP, or came in opted out from a flow, a file
  * or the API, must not be contacted, and stays opted out until a member opens that one contact. The check reads every message of
  * the workspace, also in chats this member cannot see or that are hidden from agents (those limits are not row rules).
  */
 const CONSENT_CHANGES: Record<ConsentAction, { due: Prisma.Sql; set: Prisma.Sql; kind: string; detail: Record<string, string> }> = {
   opt_in: {
-    due: Prisma.sql`((c.opted_out_at IS NULL AND c.opted_in_at IS NULL) OR (c.opted_out_at IS NOT NULL AND c.opt_out_source='agent'
+    due: Prisma.sql`((c.opted_out_at IS NULL AND c.opted_in_at IS NULL) OR (c.opted_out_at IS NOT NULL AND c.opt_out_source='agent' AND c.opt_out_by_member_at=c.opted_out_at
       AND NOT EXISTS (SELECT 1 FROM conversations v JOIN messages m ON m.account_id=v.account_id AND m.conversation_id=v.id
         WHERE v.account_id=c.account_id AND v.contact_id=c.id AND m.sender_type='customer' AND m.created_at >= date_trunc('second', c.opted_out_at))))`,
     set: Prisma.sql`opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='agent'`,
@@ -323,7 +324,7 @@ const CONSENT_CHANGES: Record<ConsentAction, { due: Prisma.Sql; set: Prisma.Sql;
   },
   opt_out: {
     due: Prisma.sql`c.opted_out_at IS NULL`,
-    set: Prisma.sql`opted_out_at=now(), opt_out_source='agent'`,
+    set: Prisma.sql`opted_out_at=now(), opt_out_source='agent', opt_out_by_member_at=now()`,
     kind: 'consent_changed', detail: { channel: 'whatsapp', state: 'opted_out' },
   },
   block: { due: Prisma.sql`c.blocked_at IS NULL`, set: Prisma.sql`blocked_at=now()`, kind: 'blocked', detail: {} },
@@ -334,7 +335,7 @@ const isConsentAction = (type: BulkAction['type']): type is ConsentAction => Obj
 export interface BulkResult {
   matched: number;
   changed: number;
-  /** opt_in only: how many of them are still opted out, because the opt-out was not a member's or they wrote after it. */
+  /** opt_in only: how many of them are still opted out, because the opt-out was not a member's, is older than the switch, or they wrote after it. */
   kept_opted_out?: number;
 }
 

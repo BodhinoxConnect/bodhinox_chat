@@ -69,6 +69,7 @@ interface Carried {
   first_message_text: string | null;
   opted_out_at: Date | null;
   opt_out_source: string | null;
+  by_member: boolean;
   sms_opted_in_at: Date | null;
   sms_opted_out_at: Date | null;
   privacy_consent_at: Date | null;
@@ -107,11 +108,13 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
     // v1.1-i, S7b, S7c: crm_merge_contacts predates the SMS and privacy consent columns, the source and the first message, so
     // they are carried over here in the same transaction, with its rule: an opt-out on either contact wins, a missing value is filled.
     // S7a: the function keeps the kept contact's opt-out source. A member's opt-out gives way to the other contact's own STOP,
-    // and of two members' opt-outs the earlier time counts, so a STOP written after it is still found (bulk.ts).
+    // and of two members' opt-outs the earlier time counts, so a STOP written after it is still found (bulk.ts). An opt-in for
+    // many contacts may clear the result only when it could have cleared each opt-out before.
+    const byMember = (c: Prisma.Sql) => Prisma.sql`COALESCE(${c}.opt_out_source='agent' AND ${c}.opt_out_by_member_at=${c}.opted_out_at, false)`;
     const [carry] = apply ? await tx.$queryRaw<Carried[]>(Prisma.sql`
       SELECT m.source, m.first_message_text, m.opted_out_at, m.opt_out_source, m.sms_opted_in_at, m.sms_opted_out_at, m.privacy_consent_at,
-        m.privacy_policy_version, m.messages_removed_at
-      FROM contacts m
+        m.privacy_policy_version, m.messages_removed_at, ${byMember(Prisma.raw('m'))} AND (k.opted_out_at IS NULL OR ${byMember(Prisma.raw('k'))}) AS by_member
+      FROM contacts m JOIN contacts k ON k.account_id=m.account_id AND k.id=${keepId}::uuid
       WHERE m.account_id=${actor.accountId}::uuid AND m.id=${mergedId}::uuid
         AND num_nonnulls(m.source, m.first_message_text, m.opted_out_at, m.sms_opted_in_at, m.sms_opted_out_at, m.privacy_consent_at, m.messages_removed_at) > 0`) : [];
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
@@ -130,6 +133,8 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
           first_message_text=COALESCE(first_message_text, ${carry.first_message_text}::text),
           opt_out_source=CASE WHEN opt_out_source='agent' AND ${carry.opted_out_at}::timestamptz IS NOT NULL
             THEN ${carry.opt_out_source}::text ELSE opt_out_source END,
+          opt_out_by_member_at=CASE WHEN ${carry.opted_out_at}::timestamptz IS NULL THEN opt_out_by_member_at
+            WHEN ${carry.by_member}::boolean THEN LEAST(opted_out_at, ${carry.opted_out_at}::timestamptz) END,
           opted_out_at=CASE WHEN opt_out_source='agent' THEN LEAST(opted_out_at, ${carry.opted_out_at}::timestamptz) ELSE opted_out_at END,
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),
           sms_opted_out_at=COALESCE(sms_opted_out_at, ${carry.sms_opted_out_at}::timestamptz),

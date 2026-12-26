@@ -69,6 +69,8 @@ export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
   // S7c: what a contact first wrote, for the segment rule only. A member may not see that chat, so it is never returned.
   'first_message_text',
+  // S7a: which opt-outs an opt-in for many contacts may clear (bulk.ts).
+  'opt_out_by_member_at',
 ]);
 /** Longest contacts.source (contacts_source_check). */
 const MAX_CONTACT_SOURCE = 60;
