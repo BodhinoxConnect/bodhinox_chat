@@ -13,6 +13,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
+import { dailyLimitOf, fullDays, type FullDay } from './daily-limit';
 import { addDays, isCalendarDate, isoWeekday, isValidTimeZone, localParts, minutesOf, weekdayKey, zonedWallToUtc, hhmmOf } from './time';
 import {
   AppointmentError, DEFAULT_APPOINTMENT_SETTINGS, EXTERNAL_BOOKING_SOURCES,
@@ -213,7 +214,7 @@ export interface AvailabilityConfig {
 }
 
 const SERVICE_COLUMNS = `id, name, mode, duration_minutes, buffer_minutes, slot_step_minutes, capacity, price_minor, currency,
-  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, archived_at`;
+  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, daily_limit, archived_at`;
 
 export async function loadSettings(tx: TenantTransaction, accountId: string): Promise<AppointmentSettingsRow> {
   const [row] = await tx.$queryRawUnsafe<AppointmentSettingsRow[]>(
@@ -325,10 +326,14 @@ export interface ListSlotsInput {
   staffId?: string;
   now?: Date;
   excludeAppointmentId?: string;
+  /** For the team: days over the service's daily limit stay in the list and come back as `fullDays`. */
+  keepFullDays?: boolean;
 }
 
-/** Slots for staff and public endpoints (read-only; booking re-checks under locks). */
-export async function listSlots(tx: TenantTransaction, accountId: string, input: ListSlotsInput): Promise<{ timezone: string; slots: Slot[] }> {
+/** Slots for staff and public endpoints (read-only; booking re-checks under locks). A full day is left out unless keepFullDays. */
+export async function listSlots(
+  tx: TenantTransaction, accountId: string, input: ListSlotsInput,
+): Promise<{ timezone: string; slots: Slot[]; fullDays?: FullDay[] }> {
   const now = input.now ?? new Date();
   const days = Math.min(Math.max(1, Math.floor(input.days)), MAX_SLOT_DAYS);
   const location = await loadLocation(tx, accountId, input.locationId);
@@ -347,5 +352,10 @@ export async function listSlots(tx: TenantTransaction, accountId: string, input:
     timezone: config.location.timezone, locationId: config.location.id, service: config.service, offerings, hoursByKey: config.hoursByKey,
     exceptions: config.exceptions, busy, settings: config.settings, fromDay, days, now, excludeAppointmentId: input.excludeAppointmentId,
   });
-  return { timezone: config.location.timezone, slots };
+  const { timezone } = config.location;
+  if (dailyLimitOf(config.service) === null) return { timezone, slots };
+  const full = await fullDays(tx, accountId, config, { fromDay, days }, now, input.excludeAppointmentId);
+  if (input.keepFullDays) return { timezone, slots, fullDays: full };
+  const closed = new Set(full.map((d) => d.date));
+  return { timezone, slots: slots.filter((s) => !closed.has(s.localDate)) };
 }

@@ -19,6 +19,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { AppointmentFieldError } from '@/lib/appointments/config';
+import { dailyLimitEnabled } from '@/lib/appointments/daily-limit';
 import { AppointmentError, isAppointmentError } from '@/lib/appointments/types';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -106,9 +107,11 @@ export function publicRow<T extends { hold_code?: unknown; outcome_note?: unknow
   return out;
 }
 
-/** BigInt-safe row mapping for services (price_minor is bigint in the database). */
-export function serviceJson<T extends { price_minor?: unknown }>(row: T) {
-  return { ...row, price_minor: typeof row.price_minor === 'bigint' ? Number(row.price_minor) : row.price_minor };
+/** BigInt-safe row mapping for services (price_minor is bigint in the database); no daily limit while that is off. */
+export function serviceJson<T extends { price_minor?: unknown; daily_limit?: unknown }>(row: T) {
+  const out = { ...row, price_minor: typeof row.price_minor === 'bigint' ? Number(row.price_minor) : row.price_minor };
+  if (!dailyLimitEnabled()) delete out.daily_limit;
+  return out;
 }
 
 // ------------------------------------------------------------ configuration route factories
@@ -123,6 +126,8 @@ export function configCollection<T>(spec: {
   list: (tx: Tx, accountId: string, request: Request) => Promise<T[]>;
   create?: (tx: Tx, accountId: string, userId: string, body: unknown) => Promise<T>;
   map?: (row: T) => unknown;
+  /** More top-level keys of the list answer. */
+  extra?: () => Record<string, unknown>;
 }) {
   const map = spec.map ?? ((row: T) => row);
   return {
@@ -130,7 +135,7 @@ export function configCollection<T>(spec: {
       try {
         const caller = await staffCaller(request, { min: 'viewer' });
         const rows = await inTenantOpen(caller, (tx) => spec.list(tx, caller.accountId, request));
-        return json({ [spec.key]: rows.map(map) });
+        return json({ [spec.key]: rows.map(map), ...spec.extra?.() });
       } catch (error) {
         return appointmentErrorResponse(error);
       }

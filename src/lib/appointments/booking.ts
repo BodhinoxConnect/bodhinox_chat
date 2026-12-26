@@ -22,6 +22,8 @@ import {
   computeSlots, loadAvailabilityConfig, loadBusy, loadSettings, MAX_CANDIDATE_STAFF,
   type AvailabilityConfig, type BusyRow,
 } from './availability';
+import { visitorTimezoneEnabled } from './customer-zone';
+import { assertDayHasRoom } from './daily-limit';
 import { applyAttribution, resolveAttribution, whatsappConversationFor } from './attribution';
 import { lockKeys, lockOrder } from './keys';
 import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, scheduleReminders } from './schedule-jobs';
@@ -29,7 +31,7 @@ import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
 import { enqueueCalendarSync } from '@/lib/integrations/google-calendar/sync';
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
-import { localParts } from './time';
+import { isValidTimeZone, localParts } from './time';
 import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 import { deriveManageToken, manageTokenHash } from './tokens';
 import {
@@ -239,6 +241,8 @@ export interface BookInput {
   /** Public holds only: keyed hash of the client IP (public.ts holdClientHash), for the per-client hold cap. */
   clientHash?: string | null;
   intake?: BookingIntake | null;
+  /** Public holds only: the customer's own zone (customerTimeZoneName); kept for online services while that is on. */
+  customerTimezone?: string | null;
   /** Staff member who booked (audit identity). */
   actorUserId?: string | null;
   /** The chat the booking is made in (flow bookings: the run's conversation, WhatsApp or Instagram). */
@@ -271,6 +275,7 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
     || Number.isNaN(input.startAt.getTime())) throw new AppointmentError('invalid');
   if (source === 'public' ? (input.contactId || !input.bookingPageId || !input.sourceRef) : (!input.contactId || input.clientHash))
     throw new AppointmentError('invalid');
+  if (input.customerTimezone && (source !== 'public' || !isValidTimeZone(input.customerTimezone))) throw new AppointmentError('invalid');
   if (input.clientHash && !CLIENT_HASH.test(input.clientHash)) throw new AppointmentError('invalid');
   if (input.conversationId && (source === 'public' || !UUID.test(input.conversationId))) throw new AppointmentError('invalid');
 
@@ -328,6 +333,8 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
 
   // 4. Recount after the locks.
   const { freeStaff, busy, localDate } = await recheckSlot(tx, accountId, config, { startAt: input.startAt, staffIds: candidates, now });
+  // The daily limit binds customers; the team may go over it (backlog 330 a).
+  if (source !== 'staff') await assertDayHasRoom(tx, accountId, config, localDate, now);
   const staffId = config.pooled ? null : leastLoaded(freeStaff, busy, localDate, config.location.timezone);
   const startAt = input.startAt;
   const endAt = new Date(startAt.getTime() + config.service.duration_minutes * MINUTE);
@@ -369,18 +376,22 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
   // Confirmed now: the campaign click and ad that led here go in the INSERT (B11/B12).
   const attribution = held ? { broadcastId: null, adReferralId: null } : await resolveAttribution(tx, accountId, input.contactId ?? null, now);
   const s = config.service;
+  // Only what differs from the location: null means the location's zone (backlog 330 b).
+  const customerTimezone = visitorTimezoneEnabled() && s.mode === 'online' && input.customerTimezone !== config.location.timezone
+    ? input.customerTimezone ?? null : null;
   const [appointment] = await tx.$queryRawUnsafe<AppointmentRow[]>(
     `INSERT INTO appointments(id,contact_id,service_id,staff_id,location_id,start_at,end_at,timezone,status,source,source_ref,
        booking_page_id,hold_expires_at,hold_code,intake,confirmed_at,price_minor,currency,meeting_url,service_name,manage_token_hash,created_by,
-       hold_client_hash,payment_status,conversation_id,broadcast_id,ad_referral_id)
+       hold_client_hash,payment_status,conversation_id,broadcast_id,ad_referral_id,customer_timezone)
      VALUES($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::uuid,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22::uuid,$23,$24,
-       $25::uuid,$26::uuid,$27::uuid)
+       $25::uuid,$26::uuid,$27::uuid,$28)
      RETURNING ${APPOINTMENT_COLUMNS}`,
     id, input.contactId ?? null, s.id, staffId, config.location.id, startAt, endAt, config.location.timezone,
     held ? 'held' : 'confirmed', source, input.sourceRef ?? null, input.bookingPageId ?? null, holdExpiresAt, holdCode,
     intake ? JSON.stringify(intake) : null, held ? null : now, s.price_minor ?? null, s.currency ?? null,
     s.mode === 'online' ? s.meeting_url : null, s.name, tokenHash, input.actorUserId ?? null, publicHold ? input.clientHash ?? null : null,
-    paidHold ? 'pending' : 'none', input.conversationId ?? null, attribution.broadcastId, attribution.adReferralId);
+    paidHold ? 'pending' : 'none', input.conversationId ?? null, attribution.broadcastId, attribution.adReferralId,
+    customerTimezone);
 
   // 8. History and durable jobs in the same transaction.
   const actor: AppointmentActor = source === 'staff' ? 'staff' : 'customer';
@@ -482,6 +493,11 @@ export async function confirmHold(tx: TenantTransaction, input: ConfirmHoldInput
   // The hold already reserved the slot; re-check (excluding itself) in case it expired and was taken.
   await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
     externalBusy: false });
+  // A running hold keeps its place of the day; one that ran out is counted again. The clock is read after the locks, so a
+  // booking that already saw this hold as over is always seen here too.
+  const lockedAt = input.now ?? new Date();
+  if (!row.hold_expires_at || row.hold_expires_at.getTime() <= lockedAt.getTime())
+    await assertDayHasRoom(tx, accountId, config, localParts(row.start_at, config.location.timezone).date, lockedAt, row.id);
   if (await contactConflict(tx, accountId, input.contactId, row.start_at, row.end_at, now, row.id))
     throw new AppointmentError('customer_conflict');
 
@@ -610,6 +626,7 @@ export async function confirmPaidHold(tx: TenantTransaction, input: ConfirmPaidH
       // paid hold or a non-confirmed row before locking.
       const { config } = await lockWithConfig(tx, accountId, configBefore,
         [...slotKeys(accountId, configBefore, staffIds), lockKeys.contact(accountId, contactId)], staffIds);
+      // The time itself must still be free; the daily limit never refuses someone who has paid.
       await recheckSlot(tx, accountId, config, { startAt: row.start_at, staffIds, now, excludeAppointmentId: row.id, ignoreNotice: true,
         externalBusy: false });
       if (await contactConflict(tx, accountId, contactId, row.start_at, row.end_at, now, row.id)) return lost();
@@ -707,8 +724,11 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   if (!timeChanged && staffId === row.staff_id) return row;
   // Staff may move or reassign inside the notice window and past the horizon
   // (a practitioner off sick an hour before), never into the past.
-  await recheckSlot(tx, accountId, config, { startAt, staffIds: staffId ? [staffId] : [], now, excludeAppointmentId: row.id,
-    ignoreNotice: input.actor === 'staff' });
+  const { localDate } = await recheckSlot(tx, accountId, config, { startAt, staffIds: staffId ? [staffId] : [], now,
+    excludeAppointmentId: row.id, ignoreNotice: input.actor === 'staff' });
+  // A customer may always move within the same day, and to another day only while it has room.
+  if (input.actor === 'customer' && localDate !== localParts(row.start_at, config.location.timezone).date)
+    await assertDayHasRoom(tx, accountId, config, localDate, now, row.id);
   if (row.contact_id && await contactConflict(tx, accountId, row.contact_id, startAt, endAt, now, row.id))
     throw new AppointmentError('customer_conflict');
 

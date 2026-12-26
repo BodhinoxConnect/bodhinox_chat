@@ -199,6 +199,8 @@ export interface ServiceRow {
   meeting_url: string | null;
   feedback_delay_minutes: number | null;
   rebook_after_days: number | null;
+  /** Backlog 330 a: most bookings per day of a location; null = no limit. */
+  daily_limit: number | null;
   archived_at: Date | null;
 }
 
@@ -369,4 +371,6 @@ export const BOOKING_DURABLE_LIMITS = {
 
 /** Public slot endpoints never return more days than this; staff endpoints up to 14. */
 export const PUBLIC_SLOT_DAYS_MAX = 7;
+/** With the visitor's own zone (backlog 330 b): their 7 days can touch up to 9 days of the location. */
+export const PUBLIC_SLOT_DAYS_MAX_VISITOR = 9;
 export const STAFF_SLOT_DAYS_MAX = 14;

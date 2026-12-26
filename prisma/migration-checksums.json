@@ -828,5 +828,9 @@
   "20270410180100_shop_reviews_import": "b383bd8817a5cdeb2b0e32b4847406a9775c050b554fabe6b5749ed0419ce0da",
   "20270410180200_review_request_settings_validate": "10ca9a057d63d681ca4a357a91f700b31b7e45cf741a598754cc213bf61df78a",
   "20270410180300_shop_reviews_import_key_idx": "76a74733f57d4cf29fd3eb4aa744d09756cd720479367be44523c46072de7d66",
-  "20270410180400_shop_reviews_import_validate": "8bd9910605421df1bb2dbc422cd543af83ef960064f13cb352518d9aa189f31e"
+  "20270410180400_shop_reviews_import_validate": "8bd9910605421df1bb2dbc422cd543af83ef960064f13cb352518d9aa189f31e",
+  "20270410230000_booking_service_daily_limit": "ef2c4c3d5b53e6c90d5501324d40abe4abc061325db8b4e79957a2467573dbb1",
+  "20270410230100_appointments_customer_timezone": "c25d30664fa3c5cb943c9bfa0ec5fe0a52bfff50c4f737f0705606ef52b312db",
+  "20270410230200_booking_service_daily_limit_validate": "d9d89e77a0117241f481760f3c0812929d5dd2e833c9a0d14965f9bc4f3b354f",
+  "20270410230300_appointments_customer_timezone_validate": "1d326888c9d0daca5f58ba44a7edcf1b48b9aee09c5ce9a3b8e37e994458ccf7"
 }

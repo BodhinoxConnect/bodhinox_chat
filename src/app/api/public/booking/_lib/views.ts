@@ -8,6 +8,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { loadSettings } from '@/lib/appointments/availability';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { paidBookingReady } from '@/lib/appointments/booking';
+import { visitorTimezoneEnabled } from '@/lib/appointments/customer-zone';
 import { sourceRefs } from '@/lib/appointments/keys';
 import { deriveManageToken, MANAGE_PATH, manageTokenHash } from '@/lib/appointments/tokens';
 import { isExternalBookingSource, type AppointmentStatus, type LocationKind, type ServiceMode } from '@/lib/appointments/types';
@@ -41,6 +42,8 @@ export interface PublicPage {
   title: string;
   businessName: string;
   services: PublicService[];
+  /** Online services may be shown in the visitor's own zone (backlog 330 b); absent while that is off. */
+  visitorTimezone?: true;
 }
 
 interface PageRow { id: string; title: string; location_id: string | null; whatsapp_config_id: string | null; business_name: string }
@@ -88,7 +91,7 @@ export async function loadPublicPage(tx: TenantTransaction, accountId: string, p
     out.push({ id: s.id, name: s.name, mode: s.mode, durationMinutes: s.duration_minutes, priceMinor: num(s.price_minor),
       currency: s.currency, group: s.capacity > 1, paymentRequired: s.payment_required, locations: [...locations.values()] });
   }
-  return { title: page.title, businessName: page.business_name, services: out };
+  return { title: page.title, businessName: page.business_name, services: out, ...(visitorTimezoneEnabled() ? { visitorTimezone: true as const } : {}) };
 }
 
 /** Whether the page lists this service at this location (slot lookups refuse anything else). */
@@ -157,6 +160,8 @@ export interface ManageView {
   startAt: string;
   endAt: string;
   timezone: string;
+  /** The zone the customer booked in: online services only, absent while that is off (backlog 330 b). */
+  customerTimezone?: string;
   priceMinor: number | null;
   currency: string | null;
   /** Only when confirmed, online and starting within 24 hours (and not over). */
@@ -192,10 +197,10 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
   const [row] = await tx.$queryRaw<{ status: AppointmentStatus; version: number; service_name: string; staff_name: string | null;
     location_name: string | null; location_address: string | null; location_kind: LocationKind | null; start_at: Date; end_at: Date;
     timezone: string; price_minor: bigint | null; currency: string | null; meeting_url: string | null; business_name: string;
-    service_mode: string | null; source: string }[]>`
+    service_mode: string | null; source: string; customer_timezone: string | null }[]>`
     SELECT a.status, a.version, a.service_name, st.display_name AS staff_name, l.name AS location_name, l.address AS location_address,
       l.kind AS location_kind, a.start_at, a.end_at, a.timezone, a.price_minor, a.currency, a.meeting_url, acc.name AS business_name,
-      sv.mode AS service_mode, a.source
+      sv.mode AS service_mode, a.source, a.customer_timezone
     FROM appointments a JOIN accounts acc ON acc.id=a.account_id
       LEFT JOIN appointment_services sv ON sv.account_id=a.account_id AND sv.id=a.service_id
       LEFT JOIN appointment_staff st ON st.account_id=a.account_id AND st.id=a.staff_id
@@ -226,6 +231,7 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
     startAt: row.start_at.toISOString(),
     endAt: row.end_at.toISOString(),
     timezone: row.timezone,
+    ...(visitorTimezoneEnabled() && row.service_mode === 'online' && row.customer_timezone ? { customerTimezone: row.customer_timezone } : {}),
     priceMinor: num(row.price_minor),
     currency: row.currency,
     meetingUrl: linkWindow && row.meeting_url ? row.meeting_url : null,

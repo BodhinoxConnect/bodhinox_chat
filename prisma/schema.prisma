@@ -2640,6 +2640,8 @@ model appointment_services {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   intake_form_id String? @db.Uuid
+  /// Backlog 330 a: most bookings per day of a location; null = no limit.
+  daily_limit Int? @db.SmallInt
   @@unique([account_id, id])
 }
 
@@ -2750,6 +2752,8 @@ model appointments {
   ad_referral_id String? @db.Uuid
   conversation_id String? @db.Uuid
   attendance_confirmed_at DateTime? @db.Timestamptz(6)
+  /// Backlog 330 b: the zone the customer booked in (online services); null = the location's zone.
+  customer_timezone String?
   @@unique([account_id, id])
   @@unique([account_id, source_ref])
   @@index([account_id, contact_id, start_at], map: "appointments_contact_idx")
