@@ -170,6 +170,7 @@ const FEATURE_NAMES: Record<Feature, string> = {
   shop_unbranded: 'Shop pages without Bodhinox branding',
   link_page_plus: 'Link page: more links',
   link_page: 'Link page without a shop',
+  sms: 'SMS',
 };
 const LIMIT_NAMES: Record<LimitKey, string> = {
   seats: 'team members',

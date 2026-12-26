@@ -4,6 +4,7 @@
 // role, so RLS decides read (any member) and write (agent and above).
 // ============================================================
 
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { checkPastedNumbers, PASTE_LIMITS } from '@/lib/broadcast-csv';
@@ -39,13 +40,17 @@ function parse<T>(schema: z.ZodType<T>, input: unknown): T {
 /** The filter that selects one list's members (lists reuse the audience engine). */
 export const listFilter = (listId: string): AudienceFilter => ({ conditions: [{ field: 'list', op: 'in_any', listIds: [listId] }] });
 
-/** A copy still 'pending' after 30 minutes reads as failed (its worker died); the stored state stays, so a late job still fills the list. */
+/**
+ * A list's state and size, over `contact_lists`; also what GET /api/v1/lists shows. A copy still 'pending' after 30 minutes
+ * reads as failed (its worker died); the stored state stays, so a late job still fills the list.
+ */
+export const LIST_STATE_COLUMNS = `CASE WHEN freeze_state='pending' AND created_at < now() - interval '30 minutes' THEN 'failed' ELSE freeze_state END AS freeze_state,
+      (SELECT count(*)::int FROM contact_list_members m WHERE m.account_id=contact_lists.account_id AND m.list_id=contact_lists.id) AS member_count`;
+
 export function listLists(ctx: TenantContext): Promise<ContactList[]> {
   return withTenant(ctx, (tx) => tx.$queryRaw<ContactList[]>`
-    SELECT l.id::text, l.name, l.created_at,
-      CASE WHEN l.freeze_state='pending' AND l.created_at < now() - interval '30 minutes' THEN 'failed' ELSE l.freeze_state END AS freeze_state,
-      (SELECT count(*)::int FROM contact_list_members m WHERE m.account_id=l.account_id AND m.list_id=l.id) AS member_count
-    FROM contact_lists l WHERE l.account_id=${ctx.accountId}::uuid ORDER BY l.name`);
+    SELECT id::text, name, created_at, ${Prisma.raw(LIST_STATE_COLUMNS)}
+    FROM contact_lists WHERE account_id=${ctx.accountId}::uuid ORDER BY name`);
 }
 
 /** Refuses when the plan has no room for one more list. */
