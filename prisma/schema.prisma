@@ -59,6 +59,8 @@ model contacts {
   sms_opted_out_at DateTime? @db.Timestamptz(6)
   privacy_consent_at DateTime? @db.Timestamptz(6)
   privacy_policy_version String?
+  /// S7b (20270411170000): where the contact came from, typed by a member or sent by the phone app; at most 60 characters.
+  source String?
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
   @@unique([account_id, id])
 }

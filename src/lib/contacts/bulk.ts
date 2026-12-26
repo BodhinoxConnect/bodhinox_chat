@@ -220,7 +220,7 @@ async function scopeWhere(tx: TenantTransaction, ctx: TenantContext, scope: Bulk
 
 const CONTACT_COLUMNS = Prisma.sql`c.id::text, c.user_id::text, c.account_id::text, c.phone, c.name, c.email, c.company,
   c.avatar_url, c.created_at, c.updated_at, c.wa_user_id, c.wa_username, c.opted_out_at, c.opt_out_source, c.blocked_at,
-  c.opted_in_at, c.instagram_opted_out_at, c.city, c.owner_id::text`;
+  c.opted_in_at, c.instagram_opted_out_at, c.city, c.owner_id::text, c.source`;
 
 /**
  * One page of the contacts a bulk action on `scope` would reach, with the

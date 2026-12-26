@@ -119,6 +119,8 @@ export interface Contact {
   company?: string;
   /** Contacts redesign (20261121000200). */
   city?: string | null;
+  /** Where the contact came from (S7b), at most 60 characters. */
+  source?: string | null;
   /** The member responsible for the contact; set through PATCH /api/contacts/[id] only. */
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */

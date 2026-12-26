@@ -801,5 +801,7 @@
   "20270410110110_conversation_member_state_member_fkey": "5262718c627b6bb3e2201df8eaea3a62e4bf17e0367083f3841ca1578f80cb09",
   "20270410110120_conversation_member_state_conversation_fkey": "27e39b0f0006f5cc9d126fb49d0dcaafdb3e6653d18ccd71b74ee6ac18c42045",
   "20270410110200_chat_tools_keys_validate": "414b3001a85b2a84dab67273afffeb7d751ae6f8f42e3a13e4649bd1329341e8",
-  "20270410110300_member_preferences_inbox_sort": "ca48070e2c388d6bc95abecb13c4bcb27786a953bc37124a3f186006d9d6de8a"
+  "20270410110300_member_preferences_inbox_sort": "ca48070e2c388d6bc95abecb13c4bcb27786a953bc37124a3f186006d9d6de8a",
+  "20270411170000_contacts_source": "ea6060f3c8b227af07b8dbb60bdea39e43bb42421ba697b0dc5bd0d19fe7eab1",
+  "20270411170001_contacts_source_validate": "5dc1ab16b2bfd92df0bf920183dcf4a1b2abc47c33604353d5b7b3cbe5695b4b"
 }

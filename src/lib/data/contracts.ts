@@ -68,6 +68,8 @@ const tables = [
 export const internalFields: ReadonlySet<string> = new Set([
   'inbound_created_meta_id',
 ]);
+/** Longest contacts.source (contacts_source_check). */
+const MAX_CONTACT_SOURCE = 60;
 const sensitive = new Set([
   ...internalFields,
   'access_token',
@@ -653,6 +655,8 @@ export function validateWrite(
     // and the bulk "assign owner" action check (src/lib/contacts/profile.ts, bulk.ts).
     if (browser && name === 'contacts' && field === 'owner_id')
       throw new ContractError(`Field ${field} is server-managed`);
+    if (name === 'contacts' && field === 'source' && typeof value === 'string' && value.length > MAX_CONTACT_SOURCE)
+      throw new ContractError(`Source is at most ${MAX_CONTACT_SOURCE} characters`);
     // A custom field's type and choices are checked by /api/custom-fields (custom-field-types.ts).
     if (browser && name === 'custom_fields' && ['field_type', 'field_options'].includes(field) && !(operation === 'insert' && field === 'field_type' && value === 'text'))
       throw new ContractError(`Field ${field} is server-managed`);

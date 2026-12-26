@@ -114,7 +114,8 @@ const RULES = {
   keyed_sends: notYet,
   keyed_schedule: notYet,
   bulk_consent: notYet,
-  contact_source: notYet,
+  // Reading it; writing it follows the same rules as the contact's other fields (agent and above).
+  contact_source: always('viewer', 'contacts'),
   import_history: notYet,
   quick_reply_media: notYet,
   display_name: notYet,

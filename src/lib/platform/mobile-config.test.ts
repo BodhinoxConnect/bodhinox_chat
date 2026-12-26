@@ -44,7 +44,7 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ AI_MEMBER_IMAGES_ENABLED: 'true' }, ['create_image']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
-const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
+const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'import_history', 'quick_reply_media',
   'display_name', 'usage_by_day', 'badge_apply', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration',
   'ad_request_key', 'support_actions', 'sign_up', 'google_sign_in'];
 
@@ -75,7 +75,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'contact_source', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);
