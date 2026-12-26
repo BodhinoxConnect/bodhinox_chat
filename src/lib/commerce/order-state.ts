@@ -220,12 +220,12 @@ export const ADMIN_ACTIONS: ReadonlySet<OrderAction> = new Set(['record_payment'
  * What the order's state allows, for a member who may act (agent) and may administer (admin).
  * The server checks the role, the permission and the state again.
  */
-export function allowedActions(o: OrderFacts, who: { canAct: boolean; canAdmin: boolean; canRefund?: boolean }): OrderAction[] {
+export function allowedActions(o: OrderFacts, who: { canAct: boolean; canAdmin: boolean; canRefund?: boolean; canRecord?: boolean }): OrderAction[] {
   if (!who.canAct || isStoreOrderSource(o.source)) return [];
   const all: Array<[OrderAction, boolean]> = [
     ['confirm', o.status === 'new' && canChangeStatusByHand('new', 'confirmed', transitionOpts(o))],
     ['send_payment_link', canTakeLinkPayment(o) && !!o.priced_at],
-    ['record_payment', canRecordPayment(o)],
+    ['record_payment', who.canRecord !== false && canRecordPayment(o)],
     ['ship', canShip(o)],
     ['deliver', canDeliver(o)],
     ['send_update', !!o.conversation_id],

@@ -9,6 +9,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
+import { useAreaAccess } from "@/hooks/use-area";
 import { useFeature } from "@/hooks/use-feature";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
@@ -59,11 +60,14 @@ type Tab = (typeof TABS)[number];
  * matching CSV export), the returns queue and the quotes sent. Admins can select orders to create courier shipments or print labels in bulk.
  */
 export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode; aiSource?: boolean } = {}) {
+  const { isOpen } = useAreaAccess();
+  const mayCreate = useFeature("commerce.checkout");
   const t = useTranslations("Commerce.orders");
   const tl = useTranslations("Commerce.orders.listing");
   const ts = useTranslations("Sales.orders");
   const canAct = useCan("send-messages");
   const canAdmin = useCan("edit-settings");
+  const canCreate = canAct && mayCreate;
 
   const [tab, setTab] = useState<Tab>("orders");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -93,16 +97,16 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
         titleInBar
         title={t("title")}
         moreActions={[
-          ...(canAct ? [tab === "quotes"
+          ...(canCreate ? [tab === "quotes"
             ? { label: ts("newOrder"), icon: Plus, onSelect: () => setCreating("order") }
             : { label: t("quote.open"), icon: FileText, onSelect: () => setCreating("quote") }] : []),
           ...(canAdmin ? [
-            { label: t("counter.open"), icon: ShoppingBag, href: "/commerce/orders/counter" },
+            ...(isOpen("/commerce/orders/counter") ? [{ label: t("counter.open"), icon: ShoppingBag, href: "/commerce/orders/counter" }] : []),
             { label: t("exportCsv"), icon: exporting ? Loader2 : Download, disabled: exporting, onSelect: () => void runExport() },
           ] : []),
           ...(canAct ? [{ label: t("settings.open"), icon: Settings2, onSelect: () => setSettingsOpen(true) }] : []),
         ]}
-        primaryAction={canAct ? (
+        primaryAction={canCreate ? (
           <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(tab === "quotes" ? "quote" : "order")}>
             <Plus className="h-4 w-4" />
             {tab === "quotes" ? t("quote.open") : ts("newOrder")}
@@ -122,7 +126,7 @@ export function OrdersList({ banners, aiSource = false }: { banners?: ReactNode;
       {tab === "quotes" && <QuotesList reloadKey={reloadKey} onNewQuote={() => setCreating("quote")} />}
 
       {settingsOpen && <OrderSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />}
-      {canAct && (
+      {canCreate && (
         <NewOrderDialog open={creating !== null} mode={creating ?? "order"} onOpenChange={(v) => !v && setCreating(null)}
           onCreated={(order) => { refresh(); openOrder(order.id); }} />
       )}
@@ -149,6 +153,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   const locale = useLocale();
   const canAct = useCan("send-messages");
   const canAdmin = useCan("edit-settings");
+  const mayCreate = useFeature("commerce.checkout");
   // Phones get grouped rows; the table (and its sideways scroll) starts at the sm breakpoint.
   const wide = useMatchMedia("(min-width: 640px)");
 
@@ -237,9 +242,10 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
   ];
   const clearAll = () => chips.forEach((chip) => chip.clear());
   const canRefund = useFeature("commerce.refunds") && canAdmin;
-  const selectable = canAdmin;
+  const canRecord = useFeature("commerce.record_payments") && canAdmin;
+  const selectable = useFeature("commerce.shipments") && canAdmin;
   // A connected store ships its own orders, so they take no checkbox.
-  const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin, canRefund });
+  const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin, canRefund, canRecord, canShip: selectable });
   const tickable = orders.filter((o) => offers(o).selectable);
   const allSelected = tickable.length > 0 && tickable.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {
@@ -336,7 +342,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
           icon={ShoppingBag}
           title={filtered ? t("noMatches") : t("emptyTitle")}
           body={filtered ? undefined : t("emptyDesc")}
-          action={canAct && !filtered ? <Button className="min-h-11 sm:min-h-9" variant="outline" onClick={onNewOrder}><Plus className="h-4 w-4" /> {ts("newOrder")}</Button> : undefined}
+          action={mayCreate && canAct && !filtered ? <Button className="min-h-11 sm:min-h-9" variant="outline" onClick={onNewOrder}><Plus className="h-4 w-4" /> {ts("newOrder")}</Button> : undefined}
         />
       ) : !wide ? (
         <GroupedList

@@ -117,6 +117,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const canAdmin = useCan("edit-settings");
   const { isOpen } = useAreaAccess();
   const canRefund = useFeature("commerce.refunds") && canAdmin;
+  const canRecord = useFeature("commerce.record_payments") && canAdmin;
+  const canCheckout = useFeature("commerce.checkout") && canAct;
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
@@ -303,7 +305,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   useEffect(() => {
     if (!order || !intent || handledIntent.current === `${order.id}:${intent}`) return;
     handledIntent.current = `${order.id}:${intent}`;
-    const allowed = allowedActions(order, { canAct, canAdmin, canRefund });
+    const allowed = allowedActions(order, { canAct, canAdmin, canRefund, canRecord });
     const want: OrderAction | null = intent === "step" ? nextStepAction(nextStep(order), allowed)
       : intent === "update" ? "send_update" : intent === "link" ? "send_payment_link" : intent === "pay" ? "record_payment"
         : intent === "cancel" ? "cancel" : allowed.includes("cancel_and_refund") ? "cancel_and_refund" : null;
@@ -345,7 +347,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const due = amountDue(order);
   const prepaid = order.prepaid_offer ?? null;
   const refundable = amountRefundable(order);
-  const allowed = allowedActions(order, { canAct, canAdmin, canRefund });
+  const allowed = allowedActions(order, { canAct, canAdmin, canRefund, canRecord });
   const step = nextStep(order);
   const primary = nextStepAction(step, allowed);
   const moves = selectableStatuses(order).filter((s) => s !== "confirmed");
@@ -470,7 +472,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       </div>
       {order.priced_at && !readOnly && (
         <div>
-          <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canAct} onChanged={() => void reload()} />
+          <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canCheckout} onChanged={() => void reload()} />
         </div>
       )}
     </Section>
