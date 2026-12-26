@@ -15,7 +15,7 @@ import {
 import { callRoute } from '@/test/tenancy/request-scope';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
-const s3 = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), failPut: false }));
+const s3 = vi.hoisted(() => ({ files: new Map<string, Uint8Array>(), failPut: false, failDelete: false }));
 vi.mock('@aws-sdk/client-s3', async (original) => ({
   ...(await original<typeof import('@aws-sdk/client-s3')>()),
   S3Client: class {
@@ -24,7 +24,10 @@ vi.mock('@aws-sdk/client-s3', async (original) => ({
       if (command.constructor.name === 'PutObjectCommand') {
         if (s3.failPut) throw new Error('storage is down');
         s3.files.set(Key, Body!);
-      } else if (command.constructor.name === 'DeleteObjectCommand') s3.files.delete(Key);
+      } else if (command.constructor.name === 'DeleteObjectCommand') {
+        if (s3.failDelete) throw new Error('storage is down');
+        s3.files.delete(Key);
+      }
       else return { Body: { transformToByteArray: async () => s3.files.get(Key)! } };
       return {};
     }
@@ -91,7 +94,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
   beforeAll(async () => {
     pair = await createTenantPair({ label: 'ai-images' });
     agent = pair.a.users.agent;
-    await q('INSERT INTO plans(id,name,features,limits) VALUES($1,$2,$3,$4)', [plan, 'Images', '{"ai_assistant":true}', '{"ai_messages":100,"storage_bytes":100000}']);
+    await q('INSERT INTO plans(id,name,features,limits) VALUES($1,$2,$3,$4)', [plan, 'Images', '{"ai_assistant":true}', '{"ai_messages":100,"storage_bytes":20000000}']);
   }, 120_000);
   beforeEach(async () => {
     for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, 'https://test-only.invalid');
@@ -102,6 +105,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
     provider = paint;
     s3.files.clear();
     s3.failPut = false;
+    s3.failDelete = false;
     vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
       if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) return realFetch(url, init);
       const body = JSON.parse(String(init?.body));
@@ -167,6 +171,14 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
     provider = async (body) => { await q('DELETE FROM ai_images WHERE account_id=$1', [pair.a.accountId]); return paint(body); };
     expect(await make(agent)).toMatchObject({ status: 502, code: 'image_failed' });
     expect(await counts()).toEqual([0, 0, 0, 0, 0]);
+    // A file that cannot be removed is still not charged, and is written down.
+    s3.failDelete = true;
+    expect(await make(agent)).toMatchObject({ status: 502, code: 'image_failed' });
+    expect((await counts()).slice(0, 3)).toEqual([0, 0, 0]);
+    expect(JSON.stringify([log.mock.calls, info.mock.calls])).toContain('file_remove_failed');
+    s3.failDelete = false;
+    s3.files.clear();
+    await q('DELETE FROM media_objects WHERE account_id=$1', [pair.a.accountId]);
     expect(JSON.stringify([log.mock.calls, info.mock.calls])).not.toMatch(/secret|kite|iVBOR/);
     provider = paint;
     expect((await make(agent)).status).toBe(201);
@@ -174,18 +186,18 @@ describe.skipIf(!fixtureDatabaseUrls())('AI pictures for a member on PostgreSQL'
   });
 
   it('refuses before the provider when AI messages or storage are used up', async () => {
-    await q("UPDATE plans SET limits='{\"ai_messages\":0,\"storage_bytes\":100000}' WHERE id=$1", [plan]);
+    await q("UPDATE plans SET limits='{\"ai_messages\":0,\"storage_bytes\":20000000}' WHERE id=$1", [plan]);
     try {
       expect(await make(agent)).toMatchObject({ status: 402, code: 'plan_limit' });
       await q("UPDATE plans SET limits='{\"ai_messages\":100,\"storage_bytes\":0}' WHERE id=$1", [plan]);
       expect(await make(agent)).toMatchObject({ status: 402, code: 'plan_limit' });
-      expect(asked).toEqual([]);
-      // Room for something, but not for this picture.
-      await q("UPDATE plans SET limits='{\"ai_messages\":100,\"storage_bytes\":10}' WHERE id=$1", [plan]);
+      // Some room, but one byte too little for the largest picture.
+      await q("UPDATE plans SET limits='{\"ai_messages\":100,\"storage_bytes\":5242879}' WHERE id=$1", [plan]);
       expect(await make(agent)).toMatchObject({ status: 402, code: 'plan_limit' });
+      expect(asked).toEqual([]);
       expect(await counts()).toEqual([0, 0, 0, 0, 0]);
     } finally {
-      await q("UPDATE plans SET limits='{\"ai_messages\":100,\"storage_bytes\":100000}' WHERE id=$1", [plan]);
+      await q("UPDATE plans SET limits='{\"ai_messages\":100,\"storage_bytes\":20000000}' WHERE id=$1", [plan]);
     }
   });
 

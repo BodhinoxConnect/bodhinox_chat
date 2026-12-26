@@ -18,7 +18,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { addToLibrary, decodeCursor, encodeCursor, MEDIA_LIBRARY_BUCKET, MEDIA_LIBRARY_SUBFOLDER } from '@/lib/inbox/media-library';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { getMedia, putMedia, removeMedia } from '@/lib/storage/server';
-import { buildMediaPath } from '@/lib/storage/upload-media';
+import { buildMediaPath, MEDIA_MAX_BYTES_BY_KIND } from '@/lib/storage/upload-media';
 import { AD_IMAGE_PROMPT_MAX, canGenerateImages, GEMINI_IMAGE_MODEL, IMAGE_TIMEOUT_MS, imageError, MAX_IMAGE_BASE64, OPENAI_IMAGE_MODEL } from './ad-creative';
 import { requestMeter } from './budget';
 import { assertProviderCallAllowed } from './gate';
@@ -114,11 +114,11 @@ async function readLogo(member: Member, mediaId: string): Promise<Logo> {
   return { type: row.content_type, base64: Buffer.from(await object.Body.transformToByteArray()).toString('base64') };
 }
 
-/** Takes the member's one place for a picture. Storage that is already full refuses here, before anything is spent. */
+/** Takes the member's one place for a picture. Storage without room for the largest picture the library takes refuses here, before the provider is paid. */
 async function claim(member: Member, input: MemberImageInput): Promise<string> {
   const { accountId, userId } = member;
   return withTenant(member, async (tx) => {
-    await requireStorageRoom(tx, accountId, 1);
+    await requireStorageRoom(tx, accountId, MEDIA_MAX_BYTES_BY_KIND.image);
     await tx.$executeRaw`DELETE FROM ai_images WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid AND media_id IS NULL
       AND created_at < now() - ${CLAIM_MINUTES} * interval '1 minute'`;
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO ai_images(account_id,user_id,prompt,size)
@@ -155,7 +155,8 @@ export async function makeMemberImage(member: Member, config: AiConfig, input: M
     // Nothing is left behind and nothing is charged, so the app may say that this picture was not made.
     const failed = error instanceof AiError || error instanceof AuthError ? error : imageError(502);
     await meter.finish(failed);
-    if (path) await removeMedia(member, MEDIA_LIBRARY_BUCKET, path).catch(() => undefined);
+    if (path) await removeMedia(member, MEDIA_LIBRARY_BUCKET, path).catch((removal: unknown) =>
+      logAiEvent({ feature: 'member_image', reason: 'file_remove_failed', accountId, error: removal }));
     await withTenant(member, (tx) => tx.$executeRaw`DELETE FROM ai_images
       WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid AND id=${id}::uuid AND media_id IS NULL`).catch(() => undefined);
     logAiEvent({ feature: 'member_image', reason: failed.code, accountId, provider: config.provider, error });
