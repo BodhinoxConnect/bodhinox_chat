@@ -115,9 +115,9 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
       { ...zero, id: v1, version: 1, live: false, started: 2, completed: 2 },
       { ...zero, id: NO_VERSION, version: null, live: false, started: 1, failed: 1 },
     ]);
-    const { dropOff: _, ...present } = await runAnalytics(viewer, (tx) => flowStats(tx, A, range, flow));
+    const present = await runAnalytics(viewer, (tx) => flowStats(tx, A, range, flow));
     const sum = Object.fromEntries(Object.keys(zero).map((key) => [key, versions.reduce((n, v) => n + v[key as keyof typeof zero], 0)]));
-    expect(sum).toEqual(present);
+    expect({ ...sum, dropOff: present.dropOff }).toEqual(present);
   });
 
   it('counts the runs that got to each step once, and says which version has the step', async () => {

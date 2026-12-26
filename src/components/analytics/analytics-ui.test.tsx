@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ConversationStats } from '@/lib/analytics/queries';
 import { FlowDropOff } from './flow-dropoff';
+import { AnalyticsFiltersProvider } from './insights/context';
 import { OverviewTiles, percentChange, type OverviewReport } from './overview-section';
 import { NumberFilter, rangeParams } from './range-picker';
 import { reportQuery } from './shared';
@@ -79,10 +80,10 @@ describe('analytics panels', () => {
   });
 
   it('lists the flow drop-off as a table', () => {
-    const flows = render(<FlowDropOff loading={false} error={false} onRetry={noop} flowId="" onFlowChange={noop}
+    const flows = render(<AnalyticsFiltersProvider><FlowDropOff loading={false} error={false} onRetry={noop} flowId="" onFlowChange={noop}
       flows={[{ id: 'f1', name: 'Welcome' }]}
       stats={{ started: 5, completed: 2, handedOff: 1, timedOut: 1, failed: 1, cancelled: 0, active: 0,
-        dropOff: [{ flowId: 'f1', nodeKey: 'ask_name', nodeType: 'question', runs: 2 }] }} />);
+        dropOff: [{ flowId: 'f1', nodeKey: 'ask_name', nodeType: 'question', runs: 2 }] }} /></AnalyticsFiltersProvider>);
     expect(flows).toContain('Welcome · ask_name (question)');
     expect(flows).toContain('data-slot="select-trigger"');
     expect(flows).toContain('Analytics.flows.allFlows');
