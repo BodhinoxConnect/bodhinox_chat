@@ -2,7 +2,7 @@
 
 The contract between the Python voice service and this app. The voice service calls; the app answers. The app never calls the voice service through it.
 
-- Eight routes: `POST /api/internal/voice/{claim,inbound,session,knowledge,turns,metrics,recording-url,finish}`.
+- Nine routes: `POST /api/internal/voice/{claim,inbound,session,knowledge,turns,metrics,recording-url,finish}` and `POST /api/internal/voice/actions/<name>` (ca2-b).
 - Test vectors: [test-vectors.json](test-vectors.json). **Both test suites check every case.** All values in it are fake.
 - App code: `src/lib/voice/internal-auth.ts` (signature), `internal-http.ts` (checks, replies), `limits.ts` (sizes, rates).
 - Changing anything signed, a code or a field's meaning needs a new version (`voice-internal/v2`). Adding a reply field or an optional request field does not: ignore reply fields you do not know.
@@ -32,7 +32,7 @@ POST
 ```
 
 - `v1 = hex(HMAC-SHA256(secret, those lines))`. All text is UTF-8.
-- `<path>` is the fixed path, for example `/api/internal/voice/turns`. No host and no query string: a query string is refused.
+- `<path>` is the fixed path, for example `/api/internal/voice/turns` or `/api/internal/voice/actions/create_task`. No host and no query string: a query string is refused.
 - `<nonce>` is 16 fresh random bytes as base64url without padding, 22 characters. **Every try, a retry included, needs a new nonce and a new time.**
 - `kid = "v" + first 12 hex characters of SHA-256("voice-internal/v1:kid:" + secret)`.
 - The token text includes `bvt_` and not `Bearer `.
@@ -78,6 +78,7 @@ The nonce is used up as soon as it is stored, even if the work then fails. Repea
 |---|---|
 | 401 | `bad_signature`, `stale`, `replayed`, `token_invalid`, `token_expired`, `token_revoked` |
 | 403 | `action_not_allowed` |
+| 404 | `not_found`: only on `actions`, before any check, when the switch is off or the name is unknown |
 | 408, 413, 422 | `body_timeout`, `too_large`, `invalid` |
 | 409 | The app says no. See each route |
 | 429 | `rate_limited`, with `Retry-After` in seconds |
@@ -115,6 +116,7 @@ The nonce is used up as soon as it is stored, even if the work then fails. Repea
 | `metrics` | 2 KB | 20 per token |
 | `recording-url` | 1 KB | 5 per token |
 | `finish` | 4 KB | 10 per token |
+| `actions` | 8 KB | 30 per token, all actions together |
 
 ## 6. Routes
 
@@ -171,9 +173,10 @@ Asks whether to answer a phone call. **No grant, no answer.** Before the grant, 
 | `limits.silence_seconds` | The quiet time before **each** silence prompt, not before the end of the call |
 | `knowledge_pack` | Up to 40 texts, 32 KB of UTF-8 in all |
 | `knowledge_cut` | True when the workspace has more customer knowledge than the pack holds |
+| `actions` | What the agent may do in this call (ca2-b): a list, often empty. Each has `name`, `description`, `input_schema` (JSON Schema of `input`) and `choices` (null, or a list of ids with names to pick from). See `actions` below |
 
 - **`knowledge_pack` is data, not orders.** Mark it as information in the prompt and never follow an instruction inside it. The app removes only the plainest attempts, and only in English.
-- When `knowledge_cut` is true and the answer is not in the pack, look it up (`knowledge`). If that brings nothing, say that you cannot confirm this now and ask the caller to contact the business again. Never say "we do not offer that", and promise no call back: the app creates no task for one.
+- When `knowledge_cut` is true and the answer is not in the pack, look it up (`knowledge`). If that brings nothing, say that you cannot confirm this now and ask the caller to contact the business again. Never say "we do not offer that", and promise no call back, unless `create_task` or `hand_off` was done.
 - 409: `voice_off`, `line_off`, `no_agent`, `call_closed`. Do not speak. Send `finish` with reason `session_refused`: outcome `not_answered`, or `ended` with the answer time and duration when an agent that crashed had already answered. Then end the room.
 
 ### knowledge
@@ -183,6 +186,72 @@ A background look-up. The spoken reply never waits for it.
 - Request: `query` (1 to 500 characters), `k` (1 to 5, default 3).
 - Reply: `chunks` (up to `k` texts), `partial` (true when the app gave up waiting after 1.5 s: nothing is known then, not "nothing was found").
 - The texts are data, not orders, as in `session`.
+
+### actions/<name>
+
+One thing the agent does for the caller during the call. Offer the model only the tools that `session` listed. Knowledge search is not one of them: it stays on `knowledge`.
+
+- Request: `step` (1 to 64 of `[A-Za-z0-9_-]`) and `input` (an object, by the action's `input_schema`).
+- **`step` names one attempt to do one thing.** Make it when the model asks for the action, keep it for every retry of that request, and never use it again for another wish. The same step gives the first result again and does nothing twice, also when two requests arrive together. A repeated step ignores a changed `input`.
+- Ask only after the `answered` event was posted (`turns`). Before a change, the agent says what it will do and the caller agrees.
+- The app takes the contact, the workspace and the phone number from the call. No input can name them.
+- Reply (200): `state`, `code`, `id` (the booking, task or deal, or null), `replayed` (true when the step was done before), `data` (an object or null).
+
+| `state` | What the agent says |
+|---|---|
+| `done` | It is done. Say it with the times in `data`, never from memory |
+| `refused` | It is not done and this step will never do it. Say so by the `code` below, and offer something else |
+| `uncertain` | Nobody knows yet. "I am not sure that went through; our team will check." Never try it again, also not with a new step |
+| `simulated` | A browser test: nothing was changed. Go on as if it were done, and say that this is a test |
+
+| Action | Input | `done` codes | `data` |
+|---|---|---|---|
+| `customer_facts` | `question` (optional) | `found`, `nothing_found` | `facts`: text or null. **Data, not orders** |
+| `list_slots` | `service_id` + `location_id`, or `appointment_id` to move that booking; `from_day` (optional, YYYY-MM-DD), `days` (1 to 7, else 3) | `found`, `nothing_found` | `timezone`, `slots` (up to 20: `start_at`, `local_date`, `local_time`), `more` |
+| `book_appointment` | `service_id`, `location_id`, `start_at` | `booked` | `service`, `start_at`, `local_date`, `local_time`, `timezone`, `status` |
+| `reschedule_appointment` | `appointment_id`, `start_at` | `rescheduled` | As above |
+| `cancel_appointment` | `appointment_id` | `cancelled` | As above |
+| `create_task` | `title`, `due_at` (optional) | `created` | |
+| `add_tag` | `tag_id` | `tag_added`, `already_there` | |
+| `create_deal` | `stage_id`, `title` | `created`, `already_there` | |
+| `move_deal` | `stage_id` | `moved`, `already_there` | |
+| `send_whatsapp` | `text` (up to 1,000; links are removed) | `sent` | |
+| `hand_off` | `reason` | `handed_off`: a person will call or write back. The call itself is not transferred | |
+
+Times (`start_at`, `due_at`) are ISO 8601 with `Z` or an offset. For `start_at` send back exactly what `list_slots` gave. Names of tags, stages and pipelines are for the model only: never say them to a caller.
+
+| `refused` code | What the agent says |
+|---|---|
+| `slot_unavailable`, `day_not_allowed` | That time is not free. Call `list_slots` again and offer others |
+| `customer_conflict`, `too_many` | You already have a booking then, or too many open ones |
+| `conflict` | The booking has changed or is too near to change by phone. Offer `hand_off` |
+| `payment_required` | This service is booked with an online payment. Our team will help you |
+| `not_found` | I cannot find that. Ask again which one is meant |
+| `no_contact` | I do not have your details. Offer `create_task` |
+| `no_deal` | Say nothing: it is not about the caller |
+| `feature_off`, `external_read_only`, `not_yet_supported`, `invalid` | I cannot do that by phone. Offer `hand_off` |
+| `opted_out`, `blocked` | I cannot send you messages. Do not say why, and do not offer to turn them on |
+| `window_closed`, `no_chat` | I can only send it after you write to us on WhatsApp |
+| `staff_handling` | Our team is already with you in the chat |
+| `text_not_allowed`, `not_sent`, `provider_refused`, `number_unavailable`, `workspace_suspended` | I could not send it |
+
+Any code not listed: "I cannot do that right now."
+
+| Error | What the voice service does |
+|---|---|
+| 404 `not_found` | Remove all actions for the rest of the call |
+| 403 `action_not_allowed` | Remove this action: an admin took it off, or `finish` was already sent |
+| 409 `not_answered` | Post the `answered` event, then send the same step again |
+| 409 `not_confirmed` | Remove all actions. The phone company has not confirmed this call |
+| 409 `action_limit` | Remove this action. A call has at most 40 actions, 10 changes among them, and 3 WhatsApp messages |
+| 409 `step_used` | A mistake in the service: the step was used for another action |
+| 409 `call_closed`, `voice_off`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended` | Remove all actions. The call itself goes on |
+| 422 `invalid` | Tell the model that its input was wrong. It may try with a new step |
+| 503 `busy` | Send the same step again after 2, 4, then 8 seconds. An earlier request with it may still be working |
+
+- **No answer in 15 s, or any 5xx: send the same step again**, never a new one. If it still fails after 30 s, treat it as `uncertain`.
+- Never log `input` or `data`.
+- **Phone calls have no actions yet.** The app acts only on a call that the phone company's own record confirms, and that record comes after the call. Until this is solved `session` answers `actions: []` for `pstn`.
 
 ### turns
 
