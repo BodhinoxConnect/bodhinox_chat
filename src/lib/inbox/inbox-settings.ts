@@ -1,6 +1,7 @@
 import { CURRENT_ZONE_NAMES } from '@/lib/appointments/time-zone-names';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { CLOSE_REASON_MODES, hasActiveReason, type CloseReasonMode } from '@/lib/inbox/close-reasons';
+import { hasActiveReason } from '@/lib/inbox/close-reasons';
+import { AUTO_RESOLVE_MINUTES, CLOSE_REASON_MODES, type CloseReasonMode } from '@/lib/inbox/close-reasons-contract';
 import { QUIET_MESSAGE_KINDS, type QuietMessageKind } from '@/lib/inbox/inbox-rules-contract';
 import { closeToolsEnabled, inboxRulesEnabled } from '@/lib/inbox/resolve-flags';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
@@ -38,7 +39,6 @@ import {
 
 export const MAX_AWAY_MESSAGE = 1024;
 export const MAX_AUTO_RESOLVE_HOURS = 720;
-export const AUTO_RESOLVE_MINUTES = { min: 10, max: MAX_AUTO_RESOLVE_HOURS * 60 };
 export const MAX_SLA_MINUTES = 10080;
 
 export type InboxSettingsErrorCode =

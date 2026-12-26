@@ -5,21 +5,11 @@
 import { Prisma } from '@prisma/client';
 
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { MAX_CLOSE_REASONS, MAX_CLOSE_REASON_NAME, type CloseReason, type CloseReasonMode } from './close-reasons-contract';
 
-export const CLOSE_REASON_MODES = ['off', 'ask', 'compulsory'] as const;
-/** off: never asked; ask: can be skipped; compulsory: a member cannot close without one. */
-export type CloseReasonMode = (typeof CLOSE_REASON_MODES)[number];
-/** Active reasons per workspace; the table's trigger holds it, and 200 with the archived ones. */
-export const MAX_CLOSE_REASONS = 20;
-export const MAX_CLOSE_REASON_NAME = 40;
+export * from './close-reasons-contract';
+
 export const CLOSE_REASON_WRITE_LIMIT = { limit: 60, windowMs: 60_000 };
-
-export interface CloseReason {
-  id: string;
-  name: string;
-  position: number;
-  archived: boolean;
-}
 
 export type CloseReasonErrorCode =
   | 'close_reason_required' | 'invalid_close_reason'

@@ -340,9 +340,11 @@ export const INBOX_BEHAVIOUR_KEYS = [
 /**
  * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
- * 'note' and customers would get away messages again.
+ * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
+ * messages have cards of their own too, and the working hours card leaves them out as well.
  */
-export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
+export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages'] as const;
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
 export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
