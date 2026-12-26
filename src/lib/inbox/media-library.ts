@@ -300,7 +300,8 @@ export async function prepareLibraryDelete(tx: TenantTransaction, accountId: str
  * object can be changed only by an admin or its uploader, only when it is not
  * a library item, not under a retention date and not referenced by anything.
  */
-export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer, now = new Date()): Promise<void> {
+export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer,
+  mode: 'write' | 'delete' = 'write', now = new Date()): Promise<void> {
   const root = `account-${accountId}/`;
   if (objectKey.startsWith(`${root}${MEDIA_LIBRARY_SUBFOLDER}/`) || objectKey.startsWith(`${root}inbound/`))
     throw new MediaLibraryError('Library and inbound media can only be changed through the media library', 'forbidden', 403);
@@ -308,8 +309,8 @@ export async function assertDirectObjectChange(tx: TenantTransaction, accountId:
     SELECT uploaded_by, in_library, retain_until FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey} AND deleted_at IS NULL FOR UPDATE`;
   const row = rows[0];
-  // Files of the public API (v3.2-e) are checked by their bytes when they come in, so this address never adds one.
-  if (!row && objectKey.startsWith(`${root}${API_MEDIA_SUBFOLDER}/`)) throw new MediaLibraryError('This folder belongs to the public API', 'forbidden', 403);
+  // Files of the public API (v3.2-e) are checked by their bytes when they come in, so this address never adds or replaces one.
+  if ((mode !== 'delete' || !row) && objectKey.startsWith(`${root}${API_MEDIA_SUBFOLDER}/`)) throw new MediaLibraryError('This folder belongs to the public API', 'forbidden', 403);
   if (!row) return;
   if (row.in_library) throw new MediaLibraryError('Library media can only be changed through the media library', 'forbidden', 403);
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can change this file', 'forbidden', 403);

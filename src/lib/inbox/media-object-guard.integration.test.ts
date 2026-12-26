@@ -28,9 +28,9 @@ async function media(objectKey: string, uploader: string, opts: { account?: stri
      VALUES($1,$2,'chat-media',$3,'image/png',100,$4,CASE WHEN $5 THEN now() + interval '1 day' END)`,
     [opts.account ?? accountA, uploader, objectKey, opts.inLibrary ?? false, opts.retain ?? false]);
 }
-async function outcome(context: TenantContext, objectKey: string): Promise<string> {
+async function outcome(context: TenantContext, objectKey: string, mode: 'write' | 'delete' = 'write'): Promise<string> {
   try {
-    await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, 'chat-media', objectKey, { userId: context.userId, role: context.role }));
+    await withTenant(context, (tx) => assertDirectObjectChange(tx, context.accountId, 'chat-media', objectKey, { userId: context.userId, role: context.role }, mode));
     return 'allowed';
   } catch (error) {
     return `${(error as { status?: number }).status}:${(error as { code?: string }).code}`;
@@ -67,12 +67,13 @@ describe.skipIf(!ownerUrl || !appUrl)('direct media object guard on PostgreSQL',
     }
   });
 
-  it('never adds a file to the public API folder; an admin can still remove one (v3.2-e)', async () => {
-    expect(await outcome(asAdmin, key('x.png', 'api'))).toBe('403:forbidden');
+  it('never adds or replaces a file in the public API folder; an admin can still remove one (v3.2-e)', async () => {
+    for (const mode of ['write', 'delete'] as const) expect(await outcome(asAdmin, key('x.png', 'api'), mode)).toBe('403:forbidden');
     const k = key('uploaded.png', 'api');
     await media(k, adminA);
-    expect(await outcome(asAgent, k)).toBe('403:forbidden');
-    expect(await outcome(asAdmin, k)).toBe('allowed');
+    expect(await outcome(asAdmin, k)).toBe('403:forbidden');
+    expect(await outcome(asAgent, k, 'delete')).toBe('403:forbidden');
+    expect(await outcome(asAdmin, k, 'delete')).toBe('allowed');
   });
 
   it('refuses a library item stored outside the library folder', async () => {
