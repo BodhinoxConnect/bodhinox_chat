@@ -27,6 +27,7 @@ import { effectiveMaxCallSeconds, voiceSettingsOrDefault, type VoiceSettings } f
 import { voiceAgentEnabled, voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { nextVoiceState } from '@/lib/voice/state';
 import { holdForCall, reserveCheck, type CallHold, type MoneyRefusal } from '@/lib/voice/wallet/hold';
+import { rentRefusal } from '@/lib/voice/wallet/rent';
 import { applyVoiceEvent } from './apply-event';
 import {
   endCallTokens, issueInboundToken, lockCall, redeemClaim, reissueInboundToken, resolveClaim, takeLiveSlot, VOICE_CLAIM_PATTERN, voiceSecretHash,
@@ -274,6 +275,7 @@ async function decideInbound(tx: TenantTransaction, { accountId, lineId, dialled
     WHERE id=${lineId}::uuid AND account_id=${accountId}::uuid AND deleted_at IS NULL`;
   if (!held) throw refuse('line_unknown');
   let refused: GateCode | null = !voiceOn() ? 'voice_off' : held.status === 'paused' ? 'line_paused' : await setupRefusal(tx, accountId, setup);
+  if (withFallback) refused ??= await rentRefusal(tx, accountId, lineId);
   let hold: CallHold | null = null;
   if (!refused && voiceWalletEnabled()) {
     // The money before the live-call lock, and written after it, so a refusal by any gate leaves no hold.

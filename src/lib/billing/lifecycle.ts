@@ -63,7 +63,9 @@ export interface ProviderSnapshot {
 export const BILLING_NOTICES = ['activated', 'payment_failed', 'grace_started', 'grace_ending', 'suspended', 'recovered', 'cancelled', 'invoice_issued',
   'checkout_superseded', 'usage_warning', 'usage_reached', 'trial_ending', 'trial_ended', 'addon_renewal_failed',
   // ca3-a, the calling balance (src/lib/voice/wallet/notices.ts).
-  'voice_balance_low', 'voice_balance_empty', 'voice_cap_reached'] as const;
+  'voice_balance_low', 'voice_balance_empty', 'voice_cap_reached',
+  // ca3-b, the rent of a phone number (src/lib/voice/wallet/rent.ts).
+  'voice_rent_soon', 'voice_rent_due', 'voice_rent_last'] as const;
 export type BillingNotice = (typeof BILLING_NOTICES)[number];
 
 export interface Transition {

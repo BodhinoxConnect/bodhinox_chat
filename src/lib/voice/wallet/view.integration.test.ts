@@ -64,7 +64,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the calling balance on the screens, on 
     const seen = await ask(a.users.admin);
     expect(JSON.parse(seen.text)).toEqual({
       on: true, balance_paise: 110_000, held_paise: 3_000, free_paise: 107_000, paise_per_minute: PRICE, minutes: 178, level: 'ok', limit: null,
-      daily_cap_rupees: null, monthly_cap_rupees: null, last_topup: seq, topup: null,
+      daily_cap_rupees: null, monthly_cap_rupees: null, number_rent: false, last_topup: seq, topup: null,
     });
     const history = await ask(a.users.admin, '/entries');
     for (const secret of ['order_', 'pay_', top, STAFF]) expect(seen.text + history.text).not.toContain(secret);

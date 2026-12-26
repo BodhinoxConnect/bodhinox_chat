@@ -17,8 +17,9 @@ import {
   DEFAULT_VOICE_LANGUAGE, DEFAULT_VOICE_SPEED, isListedSpeed, isListedVoice, isVoiceLanguage, VOICE_LANGUAGES, VOICE_SETTINGS_DEFAULTS,
   voiceConsentNeeded, type VoiceFormality, type VoiceLanguage, type VoiceSettings,
 } from '@/lib/voice/config';
-import { voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
+import { voiceLinesEnabled } from '@/lib/voice/flag';
 import { voiceNotice } from '@/lib/voice/session';
+import { numberMonthPrice } from '@/lib/voice/wallet/price';
 
 export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed'
   | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed' | 'too_many';
@@ -270,12 +271,12 @@ type LineRow = Omit<VoiceLineView, 'agent' | keyof VoiceLineOnboarding> & Omit<V
   & { agent_id: string | null; agent_name: string | null; release_requested_at: Date | null; unpaid: boolean | null };
 
 async function readLines(tx: TenantTransaction, accountId: string, lineId: string | null): Promise<VoiceLineView[]> {
+  const charged = (await numberMonthPrice(tx)) !== null;
   // Columns by name: the app role may not read sip_trunk_id. Unpaid: rent is taken in India time, on the day itself.
   const rows = await tx.$queryRaw<LineRow[]>`SELECT l.id::text AS id, l.label, l.phone_number, l.status, a.id::text AS agent_id, a.name AS agent_name,
       COALESCE(a.enabled AND p.enabled, false) AS agent_answers,
       l.fallback, l.forward_number, COALESCE(l.forward_number = l.forward_allowed_number, false) AS forward_tested, l.release_requested_at,
-      l.rent_paid_to::text AS rent_paid_to, ${voiceWalletEnabled()}::boolean AND l.rent_paid_to < (${new Date()}::timestamptz AT TIME ZONE 'Asia/Kolkata')::date
-        AND crm_voice_number_price(now()) IS NOT NULL AS unpaid
+      l.rent_paid_to::text AS rent_paid_to, ${charged}::boolean AND l.rent_paid_to < (${new Date()}::timestamptz AT TIME ZONE 'Asia/Kolkata')::date AS unpaid
     FROM voice_lines l
     LEFT JOIN ai_agents a ON a.account_id = l.account_id AND a.id = l.agent_id
     LEFT JOIN voice_agent_profiles p ON p.account_id = l.account_id AND p.agent_id = l.agent_id
@@ -294,10 +295,9 @@ async function onboardingPage(tx: TenantTransaction, accountId: string): Promise
   const removed = await tx.$queryRaw<{ id: string; label: string; phone_number: string; status: VoiceLineView['status']; given_back: boolean }[]>`
     SELECT id::text AS id, label, phone_number, status, provider_released_at IS NOT NULL AS given_back FROM voice_lines
     WHERE account_id = ${accountId}::uuid AND deleted_at IS NOT NULL AND release_requested_at IS NOT NULL ORDER BY deleted_at DESC, id LIMIT 20`;
-  const [price] = await tx.$queryRaw<{ paise: bigint | null }[]>`SELECT crm_voice_number_price(now()) AS paise`;
   return {
     former_lines: removed.map(({ status, given_back, ...line }) => ({ ...line, stage: lineStage({ status, given_back, giving_back: true }) })),
-    rent_paise: !voiceWalletEnabled() || price?.paise == null ? null : Number(price.paise),
+    rent_paise: await numberMonthPrice(tx),
   };
 }
 

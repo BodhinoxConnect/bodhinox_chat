@@ -303,6 +303,9 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     vi.stubEnv('VOICE_WALLET_ENABLED', 'true');
     expect(await page()).toMatchObject({ rent_paise: null, lines: [{ stage: 'live', rent_paid_to: day(-2) }] });
     await q('SELECT crm_platform_voice_number_price_set($1, NULL, $2, $3)', [RENT, STAFF, REASON]);
+    // Without a price for calls nobody can add money, so no rent is asked.
+    expect(await page()).toMatchObject({ rent_paise: null, lines: [{ stage: 'live' }] });
+    await q('SELECT crm_platform_voice_price_set(600, NULL, $1, $2)', [STAFF, REASON]);
     expect(await page()).toMatchObject({ rent_paise: RENT, lines: [{ stage: 'unpaid' }] });
     expect(await stage(`rent_paid_to = '${day(2)}'`)).toBe('live');
     // The first day not paid is today: rent may still come. The day is India's, where it is 5 h 30 min later than UTC.

@@ -1,0 +1,535 @@
+// ca3-b on PostgreSQL through the real worker role, route and jobs: the monthly price of a phone number. One charge per line and month whatever runs at
+// once or again, only from free money, never below zero; the days of grace, their end and the way back; no price or switch, no rent and no debt later;
+// and another workspace's line. The prices are invented.
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import type { PoolClient } from 'pg';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { istDay } from '@/lib/billing/reconciliation';
+import { creditTopup } from '@/lib/billing/voice-topups';
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
+import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { activateVoiceLine, pauseVoiceLine } from '../lines';
+import { resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
+import { settleWallet } from './settle';
+import { getWallet, walletEntries } from './view';
+
+const RENT = 5_000, MINUTE = 600, STAFF = `rent-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
+const noon = (day: string) => new Date(`${day}T06:30:00Z`);
+/** A day in India, `days` from today. */
+const day = (days = 0) => istDay(new Date(Date.now() + days * 86_400_000));
+const prices = {
+  drop: () => q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]),
+  minute: () => q('SELECT crm_platform_voice_price_set($1, NULL, $2, $3)', [MINUTE, STAFF, REASON]),
+  /** Written directly: staff cannot set a price in the past. */
+  number: (paise = RENT, from = day(-90)) => q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES('number_month', $1, $2::date::timestamp AT TIME ZONE 'Asia/Kolkata', $3)", [paise, from, STAFF]),
+};
+const staff = (t: TenantFixture, kind: string, paise: number, topup: string | null = null) =>
+  q('SELECT crm_platform_voice_wallet_entry($1, $2, $3, $4, $5, $6, $7)', [t.accountId, kind, paise, topup, randomUUID(), STAFF, REASON]);
+const money = async (t: TenantFixture) => (await q<{ balance: number; ledger: number; held: number }>(`SELECT
+    COALESCE((SELECT balance_paise FROM voice_wallets WHERE account_id = $1), 0)::int AS balance,
+    COALESCE((SELECT sum(amount_paise) FROM voice_wallet_ledger WHERE account_id = $1), 0)::int AS ledger,
+    COALESCE((SELECT sum(amount_paise) FROM voice_wallet_holds WHERE account_id = $1 AND state = 'open'), 0)::int AS held`, [t.accountId]))[0];
+const rents = (t: TenantFixture, lineId?: string) => q<{ start: string; paise: number }>(`SELECT period_start::text AS start, amount_paise::int AS paise FROM voice_wallet_ledger
+  WHERE account_id = $1 AND kind = 'rent' AND ($2::uuid IS NULL OR line_id = $2::uuid) ORDER BY seq`, [t.accountId, lineId ?? null]);
+const paidTo = async (lineId: string) => (await q<{ d: string | null }>('SELECT rent_paid_to::text AS d FROM voice_lines WHERE id = $1', [lineId]))[0].d;
+const setPaidTo = (lineId: string, date: string | null) => q('UPDATE voice_lines SET rent_paid_to = $2::date WHERE id = $1', [lineId, date]);
+const hold = async (t: TenantFixture, paise: number) => (await q<{ id: string }>(`INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds)
+  VALUES($1, $2, $3, 600, 300) RETURNING id::text`, [t.accountId, randomUUID(), paise]))[0].id;
+const addLine = async (t: VoiceTenant, status = 'active') => (await q<{ id: string }>(`INSERT INTO voice_lines(account_id, label, phone_number, sip_trunk_id, status, agent_id)
+  VALUES($1, 'Second desk', $2, $3, $4, $5) RETURNING id::text`, [t.accountId, `9180${randomInt(10 ** 7, 10 ** 8)}`, `ST_${randomBytes(6).toString('hex')}`, status, t.agentId]))[0].id;
+/** The kinds of the notices in the app, each once per owner and admin, with one email job. */
+async function told(t: TenantFixture): Promise<string[]> {
+  const bell = await q<{ key: string; members: number }>(`SELECT dedupe_key AS key, count(*)::int AS members FROM notifications
+    WHERE account_id = $1 AND dedupe_key LIKE 'billing:voice-rent-%' GROUP BY dedupe_key ORDER BY min(created_at), dedupe_key`, [t.accountId]);
+  for (const row of bell) expect(row.members).toBe(2);
+  const mails = await q<{ key: string }>("SELECT payload->>'dedupeKey' AS key FROM jobs WHERE type = 'billing.email' AND tenant_id = $1 AND dedupe_key LIKE '%:voice-rent-%'", [t.accountId]);
+  expect(mails.map((row) => `billing:${row.key}`).sort()).toEqual(bell.map((row) => row.key).sort());
+  return bell.map((row) => row.key.replace(/^billing:voice-rent-(\w+):.*$/, '$1'));
+}
+const items = (t: TenantFixture) => q<{ source_ref: string; detail: Record<string, unknown> }>(
+  "SELECT source_ref, detail FROM billing_reconciliation_items WHERE account_id = $1 AND kind = 'line_rent_unpaid'", [t.accountId]);
+/** Runs the waiting voice.rent jobs of a workspace as the worker does. */
+async function runJobs(t: TenantFixture): Promise<string[]> {
+  const jobs = await q<Job & { dedupe_key: string }>("DELETE FROM jobs WHERE type = 'voice.rent' AND tenant_id = $1 RETURNING *", [t.accountId]);
+  for (const job of jobs) await handleJob(job);
+  return jobs.map((job) => job.dedupe_key);
+}
+/** An order that can still be paid. */
+async function order(t: TenantFixture, credit: number): Promise<string> {
+  const id = randomUUID();
+  await q("INSERT INTO voice_topups(id, account_id, credit_paise, charge_paise, status, provider_order_id) VALUES($1, $2, $3, $4, 'created', $5)",
+    [id, t.accountId, credit, credit * 1.18, `order_${id.slice(0, 13).replace('-', '')}`]);
+  return id;
+}
+const pay = async (t: TenantFixture, topupId: string) => {
+  const [{ charge }] = await q<{ charge: number }>('SELECT charge_paise::int AS charge FROM voice_topups WHERE id = $1', [topupId]);
+  return creditTopup(t.accountId, topupId, { id: `pay_${topupId.slice(0, 13).replace('-', '')}`, amountMinor: charge, refundedMinor: 0, currency: 'INR' });
+};
+/** The workspace asked for this line, which staff have added; and the phone company's record that activation needs. */
+async function requested(t: VoiceTenant, lineId: string) {
+  const [{ id }] = await q<{ id: string }>(`INSERT INTO voice_line_requests(account_id, label, legal_name, document_type, emergency_ack_at)
+    VALUES($1, 'Desk', 'Example Ltd', 'gst', now()) RETURNING id::text`, [t.accountId]);
+  for (const step of ['checking', 'approved']) await q('UPDATE voice_line_requests SET status = $2 WHERE id = $1', [id, step]);
+  await q("UPDATE voice_line_requests SET status = 'connected', line_id = $2 WHERE id = $1", [id, lineId]);
+}
+const tested = (lineId: string) => q(`INSERT INTO voice_webhook_receipts(source, dedupe_key, call_uuid, direction, line_number, initiated_at, ended_at, duration_seconds, outcome, processed_at, line_id)
+  SELECT 'record', $2, $3, 'inbound', phone_number, now() - interval '31 minutes', now() - interval '30 minutes', 0, 'not_active', now(), id FROM voice_lines WHERE id = $1`,
+[lineId, randomBytes(32).toString('hex'), randomUUID()]);
+const activate = (t: VoiceTenant, lineId = t.lineId) => activateVoiceLine({ accountId: t.accountId },
+  { lineId, agentId: t.agentId, directSipRefusedAt: new Date(Date.now() - 3_600_000), callRangAt: new Date(Date.now() - 1_800_000) });
+const status = async (lineId: string) => (await q<{ status: string }>('SELECT status FROM voice_lines WHERE id = $1', [lineId]))[0].status;
+
+/** An open transaction of another connection. Rolled back at the end, unless the work committed it. */
+async function meanwhile<T>(work: (db: PoolClient) => Promise<T>): Promise<T> {
+  const db = await fixtureOwnerPool().connect();
+  try {
+    await db.query('BEGIN');
+    return await work(db);
+  } finally {
+    await db.query('ROLLBACK');
+    db.release();
+  }
+}
+const lockWaits = (atLeast: number) => vi.waitFor(async () => {
+  expect((await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).length).toBeGreaterThanOrEqual(atLeast);
+}, { timeout: 4_000, interval: 20 });
+
+describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on PostgreSQL (ca3-b)', { timeout: 120_000 }, () => {
+  let a: VoiceTenant, b: VoiceTenant;
+  const all = () => [a.accountId, b.accountId];
+  const closing = (due = "now() + interval '30 days'") => q(`INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after)
+    VALUES($1, 'closing', now() - interval '31 days', ${due})`, [a.accountId]);
+
+  // New workspaces each time: a ledger cannot be emptied.
+  beforeEach(async () => {
+    for (const [name, value] of Object.entries({
+      VOICE_INTERNAL_SECRET: VOICE_TEST_SECRET, VOICE_INTERNAL_SECRET_NEXT: '', VOICE_AGENT_ENABLED: 'true', AI_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true',
+      VOICE_MAX_LIVE_CALLS: '500', VOICE_MAX_LIVE_CALLS_PER_WORKSPACE: '500',
+    })) vi.stubEnv(name, value);
+    const pair = await createTenantPair({ label: 'voicerent' });
+    [a, b] = [await setUpVoice(pair.a), await setUpVoice(pair.b)];
+    await resetVoice([a, b]);
+    await prices.drop();
+    await prices.minute();
+    await prices.number();
+  }, 60_000);
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    for (const t of [a, b]) {
+      const { balance, ledger, held } = await money(t);
+      expect(balance).toBe(ledger);
+      expect(balance).toBeGreaterThanOrEqual(held);
+    }
+    await q('DELETE FROM voice_webhook_receipts WHERE line_id IN (SELECT id FROM voice_lines WHERE account_id = ANY($1::uuid[]))', [all()]);
+    await q('DELETE FROM billing_reconciliation_items WHERE account_id = ANY($1::uuid[])', [all()]);
+    await cleanupTenants(all());
+  });
+  afterAll(async () => {
+    await prices.drop();
+    await closeFixture();
+    await disconnectDatabases();
+  });
+
+  describe('the month', () => {
+    it('is taken on its first day, once, and keeps its day of the month through short months', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      const short = await addLine(a);
+      await setPaidTo(a.lineId, '2027-01-31');
+      await setPaidTo(short, '2027-02-28');
+      await runVoiceRent(a.accountId, undefined, noon('2027-01-30'));
+      expect(await rents(a)).toEqual([]);
+      const seen: (string | null)[] = [];
+      for (const today of ['2027-01-31', '2027-02-28', '2027-03-28', '2027-03-31', '2027-04-28', '2027-04-30']) {
+        for (let run = 0; run < 2; run += 1) await runVoiceRent(a.accountId, undefined, noon(today));
+        seen.push(await paidTo(a.lineId));
+      }
+      expect(seen).toEqual(['2027-02-28', '2027-03-31', '2027-03-31', '2027-04-30', '2027-04-30', '2027-05-31']);
+      expect((await rents(a, a.lineId)).map((row) => row.start)).toEqual(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
+      // Began on the 28th itself: it stays there.
+      expect((await rents(a, short)).map((row) => row.start)).toEqual(['2027-02-28', '2027-03-28', '2027-04-28']);
+      expect(await money(a)).toMatchObject({ balance: 3 * RENT });
+    });
+
+    it('begins at midnight in India', async () => {
+      await staff(a, 'credit', RENT);
+      await setPaidTo(a.lineId, '2027-03-10');
+      await runVoiceRent(a.accountId, undefined, new Date('2027-03-09T18:29:00Z'));
+      expect(await rents(a)).toEqual([]);
+      await runVoiceRent(a.accountId, undefined, new Date('2027-03-09T18:31:00Z'));
+      expect(await rents(a)).toEqual([{ start: '2027-03-10', paise: -RENT }]);
+    });
+
+    it('costs the price of the day it began, also when the run is late and the price has changed since', async () => {
+      await staff(a, 'credit', 20 * RENT);
+      await prices.number(RENT + 1_000, day(-2));
+      const [second, third] = [await addLine(a), await addLine(a)];
+      await setPaidTo(a.lineId, day(-3));
+      await setPaidTo(second, day(-2));
+      // Unpaid for longer than a month: its month begins today.
+      await setPaidTo(third, day(-40));
+      await runVoiceRent(a.accountId);
+      expect([await rents(a, a.lineId), await rents(a, second), await rents(a, third)]).toEqual([
+        [{ start: day(-3), paise: -RENT }], [{ start: day(-2), paise: -RENT - 1_000 }], [{ start: day(), paise: -RENT - 1_000 }]]);
+    });
+
+    it('a first price, set by staff during a day, counts from the next day on', async () => {
+      await staff(a, 'credit', RENT);
+      await prices.drop();
+      await prices.minute();
+      await setPaidTo(a.lineId, day(-3));
+      await q('SELECT crm_platform_voice_number_price_set($1, NULL, $2, $3)', [RENT, STAFF, REASON]);
+      await runVoiceRent(a.accountId);
+      expect([await rents(a), await paidTo(a.lineId), await told(a)]).toEqual([[], day(), []]);
+      // The next day's first run moves the date on, the second one takes the month.
+      for (let run = 0; run < 2; run += 1) await runVoiceRent(a.accountId, undefined, noon(day(1)));
+      expect(await rents(a)).toEqual([{ start: day(1), paise: -RENT }]);
+    });
+
+    it('three runs at once, and a run after a date that was set back, charge it once', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      await setPaidTo(a.lineId, day());
+      await Promise.all([1, 2, 3].map(() => runVoiceRent(a.accountId)));
+      const next = await paidTo(a.lineId);
+      expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
+      await setPaidTo(a.lineId, day());
+      await runVoiceRent(a.accountId);
+      expect(await rents(a)).toHaveLength(1);
+      expect(await paidTo(a.lineId)).toBe(next);
+    });
+
+    it('a run that dies between two lines, or fails on one, is made good by the next', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      const second = await addLine(a);
+      for (const id of [a.lineId, second]) await setPaidTo(id, day());
+      let lines = 0;
+      await expect(runVoiceRent(a.accountId, () => { lines += 1; if (lines === 2) throw new Error('lease lost'); })).rejects.toThrow('lease lost');
+      expect(await rents(a)).toHaveLength(1);
+      await runVoiceRent(a.accountId);
+      expect((await rents(a, a.lineId)).length + (await rents(a, second)).length).toBe(2);
+      expect(await rents(a)).toHaveLength(2);
+
+      // A date inside a paid month: the database refuses it, the other line is paid all the same, and the job is reported as failed.
+      const third = await addLine(a);
+      await setPaidTo(a.lineId, day(-1));
+      await setPaidTo(third, day());
+      await expect(runVoiceRent(a.accountId)).rejects.toThrow(/voice_rent_overlap/);
+      expect(await rents(a, a.lineId)).toHaveLength(1);
+      expect(await rents(a, third)).toHaveLength(1);
+    });
+
+    it('is queued for a workspace once an hour, also with the switches off, and runs in it alone', async () => {
+      await staff(a, 'credit', RENT);
+      await staff(b, 'credit', RENT);
+      await setPaidTo(a.lineId, day());
+      const queued = async (now: number) => {
+        resetVoiceRentScheduleForTests();
+        await scheduleVoiceRent(now);
+        return (await q('SELECT 1 FROM jobs WHERE type = $1 AND tenant_id = ANY($2::uuid[])', ['voice.rent', all()])).length;
+      };
+      const now = Date.now();
+      expect([await queued(now), await queued(now), await queued(now + 3_600_000)]).toEqual([1, 1, 2]);
+      vi.stubEnv('VOICE_LINES_ENABLED', '');
+      vi.stubEnv('VOICE_WALLET_ENABLED', '');
+      expect(await queued(now + 7_200_000)).toBe(3);
+      vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+      vi.stubEnv('VOICE_WALLET_ENABLED', 'true');
+      await setPaidTo(b.lineId, day());
+      expect(await runJobs(a)).toHaveLength(3);
+      expect([await rents(a), await rents(b)]).toEqual([[{ start: day(), paise: -RENT }], []]);
+    });
+  });
+
+  describe('only free money', () => {
+    it('never what is held for a call, and never the last paisa it does not have', async () => {
+      await staff(a, 'credit', 2 * RENT);
+      const held = await hold(a, RENT + 1);
+      await setPaidTo(a.lineId, day());
+      await runVoiceRent(a.accountId);
+      expect([await rents(a), await paidTo(a.lineId)]).toEqual([[], day()]);
+      expect(await money(a)).toEqual({ balance: 2 * RENT, ledger: 2 * RENT, held: RENT + 1 });
+      await q("UPDATE voice_wallet_holds SET state = 'released', settled_at = now(), reason = 'missed' WHERE id = $1", [held]);
+      await hold(a, RENT);
+      await runVoiceRent(a.accountId);
+      expect(await rents(a)).toHaveLength(1);
+      expect(await money(a)).toEqual({ balance: RENT, ledger: RENT, held: RENT });
+    });
+
+    it('money that is taken for a call while the run waits is not free any more', async () => {
+      await staff(a, 'credit', RENT);
+      await setPaidTo(a.lineId, day());
+      await meanwhile(async (db) => {
+        await db.query('SELECT 1 FROM voice_wallets WHERE account_id = $1 FOR UPDATE', [a.accountId]);
+        const run = runVoiceRent(a.accountId);
+        await lockWaits(1);
+        await db.query('INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds) VALUES($1, $2, 1, 600, 300)', [a.accountId, randomUUID()]);
+        await db.query('COMMIT');
+        await run;
+      });
+      expect([await rents(a), await paidTo(a.lineId), await told(a)]).toEqual([[], day(), ['due']]);
+    });
+
+    it('two lines and money for one: one is paid, whatever runs at once', async () => {
+      await staff(a, 'credit', 2 * RENT - 1);
+      const second = await addLine(a);
+      for (const id of [a.lineId, second]) await setPaidTo(id, day());
+      await Promise.all([1, 2, 3].map(() => runVoiceRent(a.accountId)));
+      expect(await rents(a)).toHaveLength(1);
+      expect(await money(a)).toMatchObject({ balance: RENT - 1 });
+    });
+  });
+
+  it.each<[string, () => Promise<unknown>, () => Promise<unknown>]>([
+    ['the numbers are switched off', async () => vi.stubEnv('VOICE_LINES_ENABLED', ''), async () => vi.stubEnv('VOICE_LINES_ENABLED', 'true')],
+    ['the balance is switched off', async () => vi.stubEnv('VOICE_WALLET_ENABLED', ''), async () => vi.stubEnv('VOICE_WALLET_ENABLED', 'true')],
+    ['numbers have no price', async () => { await prices.drop(); await prices.minute(); }, () => prices.number()],
+    ['calls have no price, so nobody can add money', async () => { await prices.drop(); await prices.number(); }, prices.minute],
+    ['the workspace is being deleted', () => closing(), () => q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.accountId])],
+    ['it is the demo workspace', () => q('UPDATE accounts SET is_demo = true WHERE id = $1', [a.accountId]), () => q('UPDATE accounts SET is_demo = false WHERE id = $1', [a.accountId])],
+  ])('while %s there is no rent and no notice, and that time is never charged later', async (_why, off, on) => {
+    await staff(a, 'credit', 10 * RENT);
+    await setPaidTo(a.lineId, day(-60));
+    await off();
+    expect(await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => rentRefusal(tx, a.accountId, a.lineId), getWorkerPrisma())).toBeNull();
+    await runVoiceRent(a.accountId);
+    expect([await rents(a), await paidTo(a.lineId), await told(a), await items(a)]).toEqual([[], day(), [], []]);
+    await on();
+    await runVoiceRent(a.accountId);
+    expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
+  });
+
+  describe('too little money', () => {
+    const at = async (days: number, times = 2) => { await setPaidTo(a.lineId, day(-days)); for (let i = 0; i < times; i += 1) await runVoiceRent(a.accountId); };
+    const ring = async () => { const { status: code, body } = await postVoice('inbound', inboundBody(a)); return code === 200 ? 'granted' : body; };
+
+    it('tells owners and admins 3 days before, on the day and on the 7th day, each once, and staff after 30 days', async () => {
+      const due = '2027-05-10', on = (today: string) => runVoiceRent(a.accountId, undefined, noon(today));
+      await setPaidTo(a.lineId, due);
+      const seen: string[][] = [];
+      for (const today of ['2027-05-06', '2027-05-07', '2027-05-09', '2027-05-10', '2027-05-15', '2027-05-16', '2027-06-08']) {
+        await Promise.all([on(today), on(today)]);
+        seen.push(await told(a));
+      }
+      expect(seen.map((kinds) => kinds.length)).toEqual([0, 1, 1, 2, 2, 3, 3]);
+      expect(seen.at(-1)).toEqual(['soon', 'due', 'last']);
+      expect(await items(a)).toEqual([]);
+      for (let run = 0; run < 2; run += 1) await on('2027-06-09');
+      expect(await items(a)).toEqual([{ source_ref: `${a.lineId}:${due}`, detail: { line_id: a.lineId, last4: a.number.slice(-4), unpaid_since: due, to_do: expect.any(String) } }]);
+      expect([await paidTo(a.lineId), await rents(a), await told(b)]).toEqual([due, [], []]);
+      const texts = await q<{ title: string; body: string }>("SELECT DISTINCT ON (dedupe_key) title, body FROM notifications WHERE account_id = $1 AND dedupe_key LIKE 'billing:voice-rent-%' ORDER BY dedupe_key", [a.accountId]);
+      // due, last, soon
+      for (const [i, date] of ['17 May 2027', '17 May 2027', '10 May 2027'].entries()) {
+        expect(texts[i].body).toContain(date);
+        expect(texts[i].body).toContain(a.number.slice(-4));
+        expect(texts[i].body).not.toContain(a.number);
+      }
+    });
+
+    it('says nothing 3 days before when there is enough', async () => {
+      await staff(a, 'credit', RENT);
+      await at(-3);
+      expect([await told(a), await rents(a)]).toEqual([[], []]);
+    });
+
+    it('the line works for 7 days, then callers hear the message and are never forwarded, also on a paused line; a top-up brings it back at once', async () => {
+      await staff(a, 'credit', RENT - 1);
+      await q("UPDATE voice_lines SET fallback = 'forward', forward_number = '919876543210', forward_allowed_number = '919876543210' WHERE id = $1", [a.lineId]);
+      await at(6);
+      expect(await ring()).toBe('granted');
+      await q("UPDATE voice_wallet_holds SET state = 'released', settled_at = now(), reason = 'missed' WHERE account_id = $1 AND state = 'open'", [a.accountId]);
+      await q("UPDATE voice_lines SET status = 'paused' WHERE id = $1", [a.lineId]);
+      expect(await ring()).toMatchObject({ error: 'line_paused', fallback: { mode: 'forward' } });
+
+      await at(7);
+      expect(await ring()).toMatchObject({ error: 'line_paused', fallback: { mode: 'message', transfer_to: null } });
+      await q("UPDATE voice_lines SET status = 'active' WHERE id = $1", [a.lineId]);
+      expect(await ring()).toMatchObject({ error: 'rent_due', fallback: { mode: 'message', transfer_to: null } });
+      expect(await q("SELECT 1 FROM voice_calls WHERE account_id = $1 AND end_reason = 'rent_due' AND status = 'missed'", [a.accountId])).toHaveLength(1);
+      // As before while the switch is off.
+      vi.stubEnv('VOICE_LINES_ENABLED', '');
+      expect(await ring()).toBe('granted');
+      await q("UPDATE voice_wallet_holds SET state = 'released', settled_at = now(), reason = 'missed' WHERE account_id = $1 AND state = 'open'", [a.accountId]);
+      vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+
+      await q("DELETE FROM jobs WHERE type = 'voice.rent'");
+      const topup = await order(a, 10_000);
+      expect(await pay(a, topup)).toBe('credited');
+      expect(await pay(a, topup)).toBe('already_credited');
+      expect(await runJobs(a)).toEqual([`voice-rent:topup:${topup}`]);
+      expect(await rents(a)).toEqual([{ start: day(-7), paise: -RENT }]);
+      expect(await ring()).toBe('granted');
+      // Nothing waits any more: money alone queues no job.
+      await pay(a, await order(a, 10_000));
+      expect(await runJobs(a)).toEqual([]);
+    });
+
+    it('unpaid for more than a month: the new month starts today, and the time without calls is no debt', async () => {
+      await at(40);
+      await staff(a, 'credit', 10 * RENT);
+      await runVoiceRent(a.accountId);
+      expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
+      expect((await paidTo(a.lineId))! > day()).toBe(true);
+    });
+  });
+
+  describe('activating a line', () => {
+    beforeEach(async () => {
+      await q("UPDATE voice_lines SET status = 'pending' WHERE id = $1", [a.lineId]);
+      await tested(a.lineId);
+    });
+
+    it('takes the first month with it, or neither happens', async () => {
+      await requested(a, a.lineId);
+      await staff(a, 'credit', RENT - 1);
+      await expect(activate(a)).rejects.toMatchObject({ code: 'rent_unpaid' });
+      expect([await status(a.lineId), await paidTo(a.lineId), await rents(a)]).toEqual(['pending', null, []]);
+      expect(await q("SELECT 1 FROM audit_logs WHERE account_id = $1 AND action = 'voice.line.activated'", [a.accountId])).toEqual([]);
+      await staff(a, 'credit', 1);
+      await activate(a);
+      expect([await status(a.lineId), await rents(a), await money(a)]).toEqual(['active', [{ start: day(), paise: -RENT }], { balance: 0, ledger: 0, held: 0 }]);
+      expect((await paidTo(a.lineId))! > day(26)).toBe(true);
+      // Paused and back within the paid month: nothing more.
+      await pauseVoiceLine({ accountId: a.accountId }, a.lineId);
+      await activate(a);
+      expect(await rents(a)).toHaveLength(1);
+    });
+
+    it('a paused line that is due comes back without money only within its days of grace', async () => {
+      await q("UPDATE voice_lines SET status = 'paused' WHERE id = $1", [a.lineId]);
+      await setPaidTo(a.lineId, day(-7));
+      await expect(activate(a)).rejects.toMatchObject({ code: 'rent_unpaid' });
+      await setPaidTo(a.lineId, day(-6));
+      await activate(a);
+      expect([await status(a.lineId), await paidTo(a.lineId), await rents(a)]).toEqual(['active', day(-6), []]);
+    });
+
+    it('our own line pays none; one that was asked for while numbers have no price pays from the day they have one', async () => {
+      await activate(a);
+      expect([await status(a.lineId), await paidTo(a.lineId)]).toEqual(['active', null]);
+      await runVoiceRent(a.accountId);
+      expect(await paidTo(a.lineId)).toBeNull();
+
+      await prices.drop();
+      await prices.minute();
+      const second = await addLine(a, 'pending');
+      await requested(a, second);
+      await tested(second);
+      await activate(a, second);
+      expect([await status(second), await paidTo(second), await rents(a)]).toEqual(['active', day(), []]);
+      await prices.number();
+      await staff(a, 'credit', RENT);
+      await runVoiceRent(a.accountId);
+      expect(await rents(a, second)).toEqual([{ start: day(), paise: -RENT }]);
+    });
+  });
+
+  it('another workspace cannot pay for, charge, stop or see a line, and its history names no other', async () => {
+    await staff(a, 'credit', 10 * RENT);
+    await staff(b, 'credit', 10 * RENT);
+    await setPaidTo(a.lineId, day(-7));
+    const asB = <T>(work: Parameters<typeof withTenant<T>>[1]) => withTenant({ accountId: b.accountId, role: 'owner' }, work, getWorkerPrisma());
+    await runVoiceRent(b.accountId);
+    await expect(asB((tx) => takeRent(tx, b.accountId, a.lineId, null))).rejects.toThrow(/voice_rent_line/);
+    await expect(asB((tx) => takeRent(tx, a.accountId, a.lineId, day()))).resolves.toBe('unpaid');
+    expect(await asB((tx) => rentRefusal(tx, a.accountId, a.lineId))).toBeNull();
+    expect(await asB((tx) => rentRefusal(tx, b.accountId, a.lineId))).toBeNull();
+    expect([await rents(a), await rents(b), await paidTo(a.lineId)]).toEqual([[], [], day(-7)]);
+
+    await runVoiceRent(a.accountId);
+    const member = (t: VoiceTenant) => ({ accountId: t.accountId, userId: t.users.owner.userId, role: 'owner' as const });
+    expect((await walletEntries(member(a), null))?.entries[0]).toMatchObject({ kind: 'rent', amount_paise: -RENT, call_id: null, seconds: null });
+    expect((await walletEntries(member(b), null))?.entries.map((entry) => entry.kind)).toEqual(['credit']);
+    expect(await getWallet(member(a))).toMatchObject({ number_rent: true });
+    vi.stubEnv('VOICE_LINES_ENABLED', '');
+    expect(await getWallet(member(a))).toMatchObject({ number_rent: false });
+  });
+
+  describe('at the same time', () => {
+    it('rent, activating, settling, a refund, a top-up and a new call: no deadlock, each month once, and what is held stays', async () => {
+      const first = await order(a, 40_000);
+      await pay(a, first);
+      const ended = await grantCall(a), running = await grantCall(a);
+      expect((await postVoice('finish', finish({ answered_at_ms: Date.now(), duration_seconds: 60 }), ended.token)).status).toBe(200);
+      await q('UPDATE voice_calls SET provider_confirmed_at = now(), provider_duration_seconds = 60 WHERE id = $1', [ended.callId]);
+      const kept = () => q("SELECT state, amount_paise::int FROM voice_wallet_holds WHERE call_id = $1", [running.callId]);
+      const before = await kept();
+      const second = await addLine(a, 'pending'), later = await order(a, 10_000);
+      await requested(a, second);
+      await tested(second);
+      await setPaidTo(a.lineId, day());
+      const work = await meanwhile(async (db) => {
+        // Everyone meets at the wallet.
+        await db.query('SELECT 1 FROM voice_wallets WHERE account_id = $1 FOR UPDATE', [a.accountId]);
+        const all = Promise.allSettled([runVoiceRent(a.accountId), activate(a, second), settleWallet(a.accountId), staff(a, 'refund', 2_000, first), pay(a, later), runVoiceRent(a.accountId)]);
+        await lockWaits(4);
+        await db.query('COMMIT');
+        return all;
+      });
+      expect(work.filter((result) => result.status === 'rejected')).toEqual([]);
+      expect([await rents(a, a.lineId), await rents(a, second)]).toEqual([[{ start: day(), paise: -RENT }], [{ start: day(), paise: -RENT }]]);
+      expect(await kept()).toEqual(before);
+      expect((await money(a)).balance).toBe(40_000 - 2 * RENT - MINUTE - 2_000 + 10_000);
+      // Again from the start, without anybody in the way.
+      await Promise.all([runVoiceRent(a.accountId), settleWallet(a.accountId), activate(a, second).catch(() => null), grantCall(a), runVoiceRent(a.accountId)]);
+      expect(await rents(a)).toHaveLength(2);
+    });
+
+    it('rent and a call want the last money: one of them gets it', async () => {
+      await staff(a, 'credit', RENT + 100);
+      await setPaidTo(a.lineId, day());
+      const [, reply] = await meanwhile(async (db) => {
+        await db.query('SELECT 1 FROM voice_wallets WHERE account_id = $1 FOR UPDATE', [a.accountId]);
+        const both = Promise.all([runVoiceRent(a.accountId), postVoice('inbound', inboundBody(a))]);
+        await lockWaits(2);
+        await db.query('COMMIT');
+        return both;
+      });
+      expect([(await rents(a)).length, reply.status]).toEqual(reply.status === 200 ? [0, 200] : [1, 409]);
+    });
+
+    it('rent and activating wait for the workspace first, without holding the line that a purge needs next', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      const second = await addLine(a, 'pending');
+      await requested(a, second);
+      await tested(second);
+      await setPaidTo(a.lineId, day());
+      const done = await meanwhile(async (db) => {
+        await db.query('SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE', [a.accountId]);
+        const both = Promise.all([runVoiceRent(a.accountId), activate(a, second)]);
+        await lockWaits(2);
+        await db.query('SELECT 1 FROM voice_lines WHERE account_id = $1 FOR UPDATE NOWAIT', [a.accountId]);
+        await db.query('COMMIT');
+        return both;
+      });
+      expect(done).toHaveLength(2);
+      expect(await rents(a)).toHaveLength(2);
+    });
+
+    it('a purge: no deadlock, and nothing is left', async () => {
+      await staff(a, 'credit', 10 * RENT);
+      const second = await addLine(a, 'pending');
+      await requested(a, second);
+      await tested(second);
+      await setPaidTo(a.lineId, day());
+      await closing("now() - interval '1 day'");
+      vi.spyOn(console, 'info').mockImplementation(() => {});
+      const purge = await meanwhile(async (db) => {
+        await db.query('SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE', [a.accountId]);
+        const all = Promise.allSettled([runWorkspacePurge(a.accountId, { WORKSPACE_PURGE_ENABLED: 'true' }), runVoiceRent(a.accountId), activate(a, second), runVoiceRent(a.accountId)]);
+        await lockWaits(3);
+        await db.query('COMMIT');
+        return all;
+      });
+      expect(purge[0]).toMatchObject({ status: 'fulfilled', value: { state: 'purged' } });
+      for (const result of [purge[1], purge[3]]) expect(result.status).toBe('fulfilled');
+      expect(JSON.stringify(purge.map((r) => (r.status === 'rejected' ? String(r.reason) : '')))).not.toMatch(/deadlock|40P01/);
+      for (const table of ['voice_lines', 'voice_wallets', 'voice_wallet_ledger']) expect(await q(`SELECT 1 FROM ${table} WHERE account_id = $1`, [a.accountId]), table).toEqual([]);
+      await q('DELETE FROM workspace_purges WHERE account_id = $1', [a.accountId]);
+    });
+  });
+});

@@ -4,12 +4,11 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST } from '@/app/api/internal/voice/inbound/route';
-import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { disconnectDatabases } from '@/lib/db/prisma';
 import { checkRateLimit, rateLimitStorageKey } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { grantCall, inboundBody, nonce, postVoice, privateIn, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, voiceRequest, type VoiceTenant } from '@/test/tenancy/voice';
-import { FALLBACK_LINE_MESSAGE_RATE, FALLBACK_MESSAGE_RATE, fallbackTx, FORWARD_RATE } from './fallback';
+import { FALLBACK_LINE_MESSAGE_RATE, FALLBACK_MESSAGE_RATE, FORWARD_RATE } from './fallback';
 import { settleWallet } from './wallet/settle';
 
 const STAFF = `fallback-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
@@ -151,12 +150,13 @@ describe.skipIf(!fixtureDatabaseUrls())('what a refused caller gets on PostgreSQ
       expect(await ring(a)).toEqual({ error: code, fallback: { mode: 'message', language: 'en-IN', voice: null, text: expect.stringContaining('112'), transfer_to: null, failed_text: null } });
       expect(await tasks(a)).toHaveLength(1);
     });
-    it('rent_due, which job 4 will give: the message and a task, never a forward', async () => {
+    it('rent_due (wallet/rent.ts): the message and a task, never a forward', async () => {
       await forwarding(a);
-      const { callId } = await grantCall(a);
-      const reply = await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) =>
-        fallbackTx(tx, { accountId: a.accountId, lineId: a.lineId, callId, caller: mobile() }, 'rent_due'), getWorkerPrisma());
-      expect([reply?.mode, (await tasks(a)).length]).toEqual(['message', 1]);
+      await paid(a, 100_000, null);
+      await q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES('number_month', 5000, now() - interval '30 days', $1)", [STAFF]);
+      await q("UPDATE voice_lines SET rent_paid_to = $2::date - 7 WHERE id = $1", [a.lineId, await day()]);
+      expect(await ring(a)).toMatchObject({ error: 'rent_due', fallback: { mode: 'message', transfer_to: null } });
+      expect(await tasks(a)).toHaveLength(1);
     });
     it('a call that is answered has no such field, and the language, the voice and the name are the line\'s own, also while its agent is off', async () => {
       expect(await ring(a)).not.toHaveProperty('fallback');

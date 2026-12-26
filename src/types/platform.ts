@@ -779,7 +779,7 @@ export type VoiceWalletKind = (typeof VOICE_WALLET_KINDS)[number];
 
 export interface PlatformVoiceWalletEntry {
   seq: number;
-  kind: VoiceWalletKind | 'topup' | 'call';
+  kind: VoiceWalletKind | 'topup' | 'call' | 'rent';
   /** Below zero when it lowers the balance. */
   paise: number;
   seconds: number | null;

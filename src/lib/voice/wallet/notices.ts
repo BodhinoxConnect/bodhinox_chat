@@ -6,9 +6,11 @@
  * India-time day, or month when the month's limit is the one that is reached, and once more for each other amount of the limit. A refused call
  * is judged by the money of its own day. It raises no notice after a newer notice about a limit, nor once a member has saved other limits.
  * A transaction of its own that never throws: the money is settled by then, and the next run tries again.
+ *
+ * notifyRent (ca3-b) is for the rent of a phone number that is not covered (rent.ts): each stage once per line and first day not paid.
  */
 import { errorName } from '@/lib/ai/log';
-import { recordBillingNotice } from '@/lib/billing/billing-notify';
+import { recordBillingNotice, type NoticeValues } from '@/lib/billing/billing-notify';
 import type { BillingNotice } from '@/lib/billing/lifecycle';
 import { istDay } from '@/lib/billing/reconciliation';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -17,11 +19,18 @@ import { walletLevel, walletLimit, walletMoney } from './hold';
 import { walletMinutePrice } from './price';
 
 /** The bell keeps a notice for good, but the job and email behind recordBillingNotice are forgotten after 30 days: so the bell decides. */
-async function once(tx: TenantTransaction, accountId: string, notice: BillingNotice, key: string): Promise<void> {
+async function once(tx: TenantTransaction, accountId: string, notice: BillingNotice, key: string, values?: NoticeValues): Promise<void> {
   const told = await tx.$queryRaw<unknown[]>`SELECT 1 FROM notifications
     WHERE account_id = ${accountId}::uuid AND type = 'billing' AND dedupe_key = ${`billing:${key}`} LIMIT 1`;
-  if (!told.length) await recordBillingNotice(tx, accountId, notice, key);
+  if (!told.length) await recordBillingNotice(tx, accountId, notice, key, values);
 }
+
+/**
+ * 'soon': the balance does not cover the rent of a day to come (`date`). 'due': it could not be taken, and the line stops on `date`. 'last': the
+ * day before that, or later. In the caller's transaction, which holds the workspace.
+ */
+export const notifyRent = (tx: TenantTransaction, accountId: string, stage: 'soon' | 'due' | 'last', line: { lineId: string; last4: string; paidTo: string }, date: string): Promise<void> =>
+  once(tx, accountId, `voice_rent_${stage}`, `voice-rent-${stage}:${line.lineId}:${line.paidTo}`, { number: line.last4, date });
 
 export async function notifyWallet(accountId: string, now: Date = new Date()): Promise<void> {
   try {

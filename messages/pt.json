@@ -19996,6 +19996,18 @@
       "voice_cap_reached": {
         "title": "Limite de gastos com chamadas atingido",
         "body": "Uma chamada não foi atendida porque seu limite de gastos do dia ou do mês foi atingido. Aumente o limite para voltar a atender chamadas agora."
+      },
+      "voice_rent_soon": {
+        "title": "The monthly price of your phone number is due on {date}",
+        "body": "The monthly price of your phone number ending in {number} is taken from your calling balance (without GST) on {date}. The balance is too low for it now. Add money before that day."
+      },
+      "voice_rent_due": {
+        "title": "The monthly price of your phone number is not paid",
+        "body": "The monthly price of your phone number ending in {number} could not be taken from your calling balance (without GST). Add money before {date}. From that day on, callers hear the message instead of the AI until it is paid."
+      },
+      "voice_rent_last": {
+        "title": "From {date} callers hear the message instead of the AI",
+        "body": "The monthly price of your phone number ending in {number} is still not paid. From {date} callers hear the message instead of the AI until it is paid. Add money to your calling balance: the AI then answers again by itself."
       }
     },
     "downgrade": {
@@ -27040,7 +27052,8 @@
         "call": "Chamada",
         "credit": "Crédito grátis",
         "refund": "Reembolso",
-        "correction": "Correção"
+        "correction": "Correção",
+        "rent": "Phone number, one month"
       },
       "callDetail": "{seconds, plural, one {# segundo} other {# segundos}} a {price} por minuto",
       "refundDetail": "{gross} com GST",
@@ -34149,9 +34162,10 @@
         "service_never_joined": "A IA não entrou na chamada.",
         "test_cancelled": "O teste foi cancelado antes de começar.",
         "dispatch_failed": "Não foi possível iniciar a chamada de teste.",
-        "technical": "A chamada terminou por um motivo técnico.",
         "no_balance": "O saldo de chamadas estava baixo demais, então a chamada não foi atendida.",
-        "spend_cap": "O limite de gastos foi atingido, então a chamada não foi atendida."
+        "spend_cap": "O limite de gastos foi atingido, então a chamada não foi atendida.",
+        "rent_due": "The monthly price of the phone number was not paid: callers hear the message instead of the AI until it is.",
+        "technical": "A chamada terminou por um motivo técnico."
       },
       "noReview": "Você não tem permissão para ouvir nem ler esta chamada.",
       "pastKeeping": "Gravações e transcrições mais antigas que o período de retenção são removidas.",
@@ -34561,6 +34575,7 @@
         "day": "Limite por dia",
         "month": "Limite por mês",
         "hint": "Em rúpias, sem GST. Vazio: sem limite. Só impede novas chamadas.",
+        "rent": "The monthly price of phone numbers is also taken from your calling balance (without GST). The limits do not count it.",
         "invalid": "Digite rúpias inteiras ou deixe vazio.",
         "saved": "Limites salvos",
         "failed": "Não foi possível salvar os limites.",
@@ -34576,7 +34591,8 @@
           "call": "Chamada",
           "credit": "Crédito grátis",
           "refund": "Reembolso",
-          "correction": "Correção"
+          "correction": "Correção",
+          "rent": "Monthly price of a phone number"
         }
       }
     }

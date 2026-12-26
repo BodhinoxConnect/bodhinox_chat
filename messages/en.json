@@ -19996,6 +19996,18 @@
       "voice_cap_reached": {
         "title": "Spending limit for calls reached",
         "body": "A call was not answered because your spending limit for the day or month was reached. Raise the limit to answer calls again now."
+      },
+      "voice_rent_soon": {
+        "title": "The monthly price of your phone number is due on {date}",
+        "body": "The monthly price of your phone number ending in {number} is taken from your calling balance (without GST) on {date}. The balance is too low for it now. Add money before that day."
+      },
+      "voice_rent_due": {
+        "title": "The monthly price of your phone number is not paid",
+        "body": "The monthly price of your phone number ending in {number} could not be taken from your calling balance (without GST). Add money before {date}. From that day on, callers hear the message instead of the AI until it is paid."
+      },
+      "voice_rent_last": {
+        "title": "From {date} callers hear the message instead of the AI",
+        "body": "The monthly price of your phone number ending in {number} is still not paid. From {date} callers hear the message instead of the AI until it is paid. Add money to your calling balance: the AI then answers again by itself."
       }
     },
     "downgrade": {
@@ -27040,7 +27052,8 @@
         "call": "Call",
         "credit": "Free credit",
         "refund": "Refund",
-        "correction": "Correction"
+        "correction": "Correction",
+        "rent": "Phone number, one month"
       },
       "callDetail": "{seconds, plural, one {# second} other {# seconds}} at {price} a minute",
       "refundDetail": "{gross} with GST",
@@ -34151,6 +34164,7 @@
         "dispatch_failed": "The test call could not be started.",
         "no_balance": "The calling balance was too low, so the call was not answered.",
         "spend_cap": "The spending limit was reached, so the call was not answered.",
+        "rent_due": "The monthly price of the phone number was not paid: callers hear the message instead of the AI until it is.",
         "technical": "The call ended for a technical reason."
       },
       "noReview": "You do not have permission to hear or read this call.",
@@ -34561,6 +34575,7 @@
         "day": "Limit per day",
         "month": "Limit per month",
         "hint": "In rupees, without GST. Empty: no limit. It stops new calls only.",
+        "rent": "The monthly price of phone numbers is also taken from your calling balance (without GST). The limits do not count it.",
         "invalid": "Enter whole rupees, or leave it empty.",
         "saved": "Limits saved",
         "failed": "The limits could not be saved.",
@@ -34576,7 +34591,8 @@
           "call": "Call",
           "credit": "Free credit",
           "refund": "Refund",
-          "correction": "Correction"
+          "correction": "Correction",
+          "rent": "Monthly price of a phone number"
         }
       }
     }

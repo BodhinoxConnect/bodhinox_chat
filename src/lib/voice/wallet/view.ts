@@ -9,7 +9,7 @@ import { billingConfig } from '@/lib/billing/razorpay-billing';
 import { TOPUP_RUPEES } from '@/lib/billing/voice-topups';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { walletLevel, walletLimit, walletMoney } from './hold';
-import { affordableSeconds, walletMinutePrice } from './price';
+import { affordableSeconds, numberMonthPrice, walletMinutePrice } from './price';
 
 type Member = TenantContext & { userId: string };
 
@@ -29,6 +29,8 @@ export interface WalletView {
   limit: 'day' | 'month' | null;
   daily_cap_rupees: number | null;
   monthly_cap_rupees: number | null;
+  /** Phone numbers are paid from this balance too now (ca3-b). The limits count calls only. */
+  number_rent: boolean;
   /** The newest top-up that arrived. After a payment the screen waits until it changes. */
   last_topup: string | null;
   /** Null: money cannot be added now. */
@@ -37,7 +39,7 @@ export interface WalletView {
 
 export interface WalletEntry {
   id: string;
-  kind: 'topup' | 'call' | 'credit' | 'refund' | 'correction';
+  kind: 'topup' | 'call' | 'credit' | 'refund' | 'correction' | 'rent';
   /** Below 0 when money was taken. */
   amount_paise: number;
   /** Of a call: the seconds that were charged. */
@@ -74,6 +76,7 @@ async function readWallet(tx: TenantTransaction, accountId: string): Promise<Wal
     level: price === null ? null : walletLevel(money, price),
     limit: price === null ? null : walletLimit(money, price),
     daily_cap_rupees: rupees(money.dayCap), monthly_cap_rupees: rupees(money.monthCap),
+    number_rent: (await numberMonthPrice(tx)) !== null,
     last_topup: topup?.seq ?? null,
     topup: price !== null && billingConfig() && sellerStateCode()
       ? { min_rupees: TOPUP_RUPEES.min, max_rupees: TOPUP_RUPEES.max, gst_bps: GST_RATE_BPS } : null,

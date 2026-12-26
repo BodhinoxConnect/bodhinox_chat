@@ -9,6 +9,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { requireItemRoom } from '@/lib/billing/limits';
+import { rentGraceOver, takeRent } from './wallet/rent';
 
 /** In every audit row here: the operator command (line-cli.ts) is the only caller of these steps. */
 const BY_COMMAND = { via: 'operator_command' };
@@ -59,7 +60,7 @@ export async function createVoiceLine(ctx: { accountId: string; userId?: string 
 // ------------------------------------------------------------------------------------------------- activate, pause, remove (ca1-d)
 
 export type VoiceLineStepCode = 'invalid_test_times' | 'line_not_found' | 'wrong_status' | 'no_trunk' | 'voice_off' | 'agent_not_ready'
-  | 'no_unanswered_record' | 'answered_elsewhere' | 'calls_running';
+  | 'no_unanswered_record' | 'answered_elsewhere' | 'calls_running' | 'rent_unpaid';
 
 /** Why a line was not activated, paused or removed. Never holds a number. */
 export class VoiceLineStepError extends Error {
@@ -72,9 +73,12 @@ export class VoiceLineStepError extends Error {
 /** Both outside tests and the phone company's record must be newer than this. */
 const LINE_TEST_MS = 24 * 60 * 60 * 1000;
 
+/** The workspace first, as a purge does: the audit row, and the rent, need it after the line. */
 async function lockLine(tx: import('@/lib/db/tenant').TenantTransaction, accountId: string, lineId: string) {
-  const [line] = await tx.$queryRaw<{ status: 'pending' | 'active' | 'paused'; has_trunk: boolean }[]>`
-    SELECT status, sip_trunk_id IS NOT NULL AS has_trunk FROM voice_lines
+  await tx.$queryRaw`SELECT 1 FROM accounts WHERE id=${accountId}::uuid FOR KEY SHARE`;
+  const [line] = await tx.$queryRaw<{ status: 'pending' | 'active' | 'paused'; has_trunk: boolean; rent_paid_to: string | null; requested: boolean }[]>`
+    SELECT status, sip_trunk_id IS NOT NULL AS has_trunk, rent_paid_to::text,
+      EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id) AS requested FROM voice_lines
     WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;
   if (!line) throw new VoiceLineStepError('line_not_found');
   return line;
@@ -95,6 +99,9 @@ export interface VoiceLineActivation {
  * operator's word. The phone company's own record of an unanswered call on this line is proof that records are read and that
  * the number has the right form. Throws VoiceLineStepError, or 402 plan_limit without the voice_agent feature; a refusal
  * writes nothing.
+ *
+ * A line that a workspace asked for (ca3-b) pays its first month here, or is not activated; our own line pays none. One that was paused pays what is
+ * due, and without money comes back only within its days of grace.
  */
 export async function activateVoiceLine(ctx: { accountId: string; userId?: string }, input: VoiceLineActivation): Promise<void> {
   const { accountId, userId } = ctx, { lineId, agentId, directSipRefusedAt, callRangAt } = input;
@@ -128,6 +135,8 @@ export async function activateVoiceLine(ctx: { accountId: string; userId?: strin
       WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${oldest}
         AND (answered_at IS NOT NULL OR duration_seconds > 0) AND outcome IN ('not_active', 'unseen', 'disagrees', 'waiting') LIMIT 1`;
     if (elsewhere.length) throw new VoiceLineStepError('answered_elsewhere');
+    if ((line.requested || line.rent_paid_to !== null) && (await takeRent(tx, accountId, lineId, line.rent_paid_to)) === 'unpaid'
+      && (line.rent_paid_to === null || rentGraceOver(line.rent_paid_to))) throw new VoiceLineStepError('rent_unpaid');
     await tx.$executeRaw`UPDATE voice_lines SET status='active', agent_id=${agentId}::uuid
       WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
     const tests = { ...BY_COMMAND, direct_sip_refused_at: directSipRefusedAt.toISOString(), call_rang_at: callRangAt.toISOString() };

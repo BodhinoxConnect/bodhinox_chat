@@ -21,6 +21,7 @@ import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, type VoiceLanguage } from './c
 import type { VoiceErrorCode } from './internal-http';
 import { MIN_SHORT_CALL_SECONDS, walletMoney } from './wallet/hold';
 import { affordableSeconds, walletMinutePrice } from './wallet/price';
+import { rentRefusal } from './wallet/rent';
 
 /**
  * The strongest thing a refusal allows. A code that is not listed gives the caller nothing. Money, plan and suspension never forward: a
@@ -170,7 +171,7 @@ async function choose(tx: TenantTransaction, call: FallbackCall, code: FallbackC
   const facts = await fallbackFacts(tx, call);
   let mode: 'message' | 'forward' | null = 'message';
   if (FALLBACK_RULES[code] === 'forward' && facts.forward_to !== null && !facts.own_caller && suspended === null
-    && (await getEntitlements(tx, accountId)).features.voice_agent && !(await outOfMoney(tx, accountId, facts, code))) mode = 'forward';
+    && (await getEntitlements(tx, accountId)).features.voice_agent && !(await rentRefusal(tx, accountId, lineId)) && !(await outOfMoney(tx, accountId, facts, code))) mode = 'forward';
 
   // Until the transaction ends: two calls at once must see each other's forward and task. What follows are statements of their own.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`voice_fallback:${lineId}`}))`;

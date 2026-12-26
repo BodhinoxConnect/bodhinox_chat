@@ -17,6 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { walletMinutePrice } from '@/lib/voice/wallet/price';
+import { queueRentTx } from '@/lib/voice/wallet/rent';
 import type { ReconciliationKind, VoiceTopupCheck } from '@/types/platform';
 import { packChargeMinor } from './addons';
 import { recordBillingNotice } from './billing-notify';
@@ -236,6 +237,8 @@ export async function creditTopup(accountId: string, topupId: string, captured: 
     await tx.$executeRaw`UPDATE voice_topups SET status='paid', provider_payment_id=${payment.id}, paid_at=now()
       WHERE account_id=${accountId}::uuid AND id=${topupId}::uuid`;
     await invoiceTopup(tx, accountId, topupId, topup, payment);
+    // ca3-b: a phone number that waits for its rent.
+    await queueRentTx(tx, accountId, `topup:${topupId}`);
     return 'credited';
   });
 }

@@ -175,6 +175,7 @@ export function Limits({ wallet, onSaved }: { wallet: WalletView; onSaved: (next
           </SettingsRow>
         );
       })}
+      {wallet.number_rent && <SettingsBlock className="py-2"><p className="text-sm text-muted-foreground">{t('rent')}</p></SettingsBlock>}
       {maySetCalls && <SettingsBlock className="py-2"><Link href="/settings?tab=voice" className={LINK}>{t('longest')}</Link></SettingsBlock>}
     </>
   );

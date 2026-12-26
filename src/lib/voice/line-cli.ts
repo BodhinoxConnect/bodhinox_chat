@@ -40,6 +40,7 @@ const HELP: Record<VoiceLineError['code'] | VoiceLineStepError['code'], string> 
   no_unanswered_record: 'no call record from Plivo in the last 24 hours shows an unanswered call on this line: wait for the record of the outside call, or repeat it',
   answered_elsewhere: 'Plivo has a call of the last 24 hours on this line that was answered, but not by our agent, or is still being checked: check what the number is connected to, or wait 15 minutes',
   calls_running: 'a call on this line is still running: wait until it has ended',
+  rent_unpaid: 'the calling balance of this workspace does not cover the monthly price of the number: the customer must add money first',
 };
 
 class UsageError extends Error {}

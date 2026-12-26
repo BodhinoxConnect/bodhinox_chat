@@ -67,7 +67,7 @@ function mount<P>(component: (props: P) => ReactNode, props: P) {
   return { render, find: (type: unknown) => render().find((e) => e.type === type)?.props as Record<string, (value?: unknown) => unknown> | undefined };
 }
 const WALLET: WalletView = { on: true, balance_paise: 60_000, held_paise: 0, free_paise: 60_000, paise_per_minute: 600, minutes: 100, level: 'ok', limit: null,
-  daily_cap_rupees: 500, monthly_cap_rupees: 9_000, last_topup: '1', topup: { min_rupees: 100, max_rupees: 100_000, gst_bps: 1_800 } };
+  daily_cap_rupees: 500, monthly_cap_rupees: 9_000, number_rent: false, last_topup: '1', topup: { min_rupees: 100, max_rupees: 100_000, gst_bps: 1_800 } };
 const answer = (body: unknown, status = 200) => Response.json(body, { status });
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
