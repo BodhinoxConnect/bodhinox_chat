@@ -568,6 +568,7 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       expect(await state(failed.id)).toMatchObject({ meeting_url: OWN, meet_url: null, meet_state: null, meet_error_code: null });
       const given = await q<{ n: number }>('SELECT count(*)::int AS n FROM appointments WHERE id=ANY($1::uuid[]) AND meeting_url=$2 AND meet_url IS NULL', [many.map((m) => m.id), OWN]);
       expect(given[0].n).toBe(110);
+      expect(await state(ready.id)).toMatchObject({ meet_url: google.rooms[0], meet_state: 'ready' });
       const links = async () => [(await state(ready.id)).meeting_url, (await state(typed.id)).meeting_url, (await state(past.id)).meeting_url, (await state(gone.id)).meeting_url];
       expect(await links()).toEqual([google.rooms[0], 'https://typed.example/x', null, null]);
       const calls = google.calls.length;
@@ -649,7 +650,9 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
     await disconnect(admin());
     await connect(admin(), RT2);
     row = await move(row, plus(day, HOUR), ids.s2);
-    // Google goes away right after the event was found: the next try finds it too.
+    // Google goes away before the event was found, then right after: the next try finds it each time.
+    google.hook = (c) => (c.method === 'GET' ? json(503, {}) : undefined);
+    await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
     google.hook = (c) => (c.method === 'PATCH' ? json(503, {}) : undefined);
     await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
     google.hook = undefined;
@@ -692,7 +695,8 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       // Unclear answers leave the customer the link they have.
       google.hook = (c) => (c.conference ? json(503, {}) : undefined);
       await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
-      expect((await state(row.id)).meeting_url).toBe(link);
+      await sync(row.id, 5);
+      expect(await state(row.id)).toMatchObject({ meeting_url: link, meet_url: link, meet_state: 'failed', meet_error_code: 'http_503' });
       google.hook = (c) => (c.conference ? json(403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }) : undefined);
       await sync(row.id, 2);
       expect(await state(row.id)).toMatchObject({ meeting_url: own, meet_url: null, meet_state: 'failed', meet_error_code: 'meet_permission' });
