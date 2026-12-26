@@ -261,7 +261,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 
-  it("[TEN-01] covers tasks (v1.3-h, v1.3-i): forced RLS, a tenant policy, and no role rewrites what a task is about or that it was about a chat", async () => {
+  it("[TEN-01] covers tasks (v1.3-h, v1.3-i): forced RLS, a tenant policy, and no role rewrites what a task is about or that it was about a chat; the worker unties a deleted AI call (ca2-b)", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
         (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
@@ -272,7 +272,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
           AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'UPDATE')) AS worker_columns
       FROM pg_class c WHERE c.oid = 'public.tasks'::regclass`);
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, app_deletes: false,
-      app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["closing_date", "note", "reminded_at", "status", "updated_at"] }]);
+      app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["closing_date", "note", "reminded_at", "status", "updated_at", "voice_call_id"] }]);
   });
 
   it("[TEN-01] covers customer tickets (v2.2-d): forced RLS, tenant policies, a fixed number and links, an append-only history, the worker only reads, erases and (v2.2-e) stamps the due marks", async () => {

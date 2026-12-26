@@ -196,7 +196,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     const row = await withTenant(as(agentA, 'agent'), (tx) => createTask(tx, A, agentA, { title: 'Plain', contact_id: ids.contactA, note: 'ignored' }));
     const shape = ['appointment_id', 'assigned_to', 'contact_id', 'created_at', 'created_by', 'due_at', 'id', 'kind', 'status', 'title', 'updated_at'];
     expect(Object.keys(row).sort()).toEqual(shape);
-    expect(Object.keys((await withTenant(as(agentA, 'agent'), (tx) => listTasks(tx, A)))[0]).sort()).toEqual(shape);
+    expect(Object.keys((await withTenant(as(agentA, 'agent'), (tx) => listTasks(tx, A)))[0]).sort()).toEqual([...shape, 'voice_call_id']);
   });
 
   it('lists mine: assigned to me, or unassigned and made by me', async () => {
