@@ -19,6 +19,7 @@ import { igCommentCatchupEnabled, instagramEnabled } from '@/lib/instagram/confi
 import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
+import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
@@ -71,6 +72,8 @@ export interface WorkspaceChannels {
   crm?: true;
   /** v2.4-j: present only while HIDE_MESSAGE_ENABLED is on; the thread then offers hide and unhide. */
   hideMessages?: true;
+  /** A01 225: present only while INBOX_CHAT_DELETE_ENABLED is on; the chat menu then offers Clear messages and Delete chat to admins. */
+  chatDelete?: true;
   /** A01: present only while INBOX_CHAT_TOOLS_ENABLED is on; the inbox then offers stars, mute and mark unread for me. */
   chatTools?: true;
   /** A01: present only while INBOX_FORWARD_ENABLED is on; the inbox then offers forwarding. */
@@ -177,7 +180,7 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
