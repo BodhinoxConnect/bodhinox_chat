@@ -58,7 +58,7 @@ const HELP: Record<VoiceLineError['code'] | VoiceLineStepError['code'], string> 
   link_changed: 'the link to Plivo was changed in the console at this moment: look at it there, then run the command again',
   kyc_not_accepted: 'the application of this workspace is not accepted at Plivo, or not linked: look in the console under Voice health > Lines',
   not_connected: 'the line is not connected yet: use "connect" first, then call it and listen to the message',
-  no_fallback_test: 'no call that heard the message or was forwarded is stored within 10 minutes of --fallback-heard-at: call the paused line, listen, and give the time',
+  no_fallback_test: 'no call that heard the message or was forwarded is stored within 10 minutes of --fallback-heard-at, or none since the last change of the trunk: call the paused line, listen, and give the time',
   tests_before_trunk_change: 'a test is older than the last change of the trunk: repeat both outside tests and the call that hears the message',
   forward_number_changed: 'this is not the staff phone the workspace has set now: ask them, and test the right number',
   forward_to_our_line: 'this number is a line of ours: calls would come back to us',
@@ -157,7 +157,7 @@ async function run(argv: string[], write: (line: string) => void): Promise<void>
         return;
       }
       const line = await createVoiceLine({ accountId }, { label: get('label'), phoneNumber, sipTrunkId });
-      await print(`Added ${line.id}. It is pending: every call is refused until you activate it.`);
+      await print(`Added ${line.id}. It is pending: every call is refused until you activate it.${voiceLinesEnabled() ? '' : ' NOTE: VOICE_LINES_ENABLED is off here, so Plivo was not asked whose number this is.'}`);
       return;
     }
     case 'connect':
@@ -186,7 +186,7 @@ async function run(argv: string[], write: (line: string) => void): Promise<void>
       return;
     case 'pause':
       await pauseVoiceLine({ accountId }, id('line'));
-      await print(voiceLinesEnabled() ? 'Paused. The agent takes no new calls: callers hear the message, or the tested staff phone rings. Running calls go on.'
+      await print(voiceLinesEnabled() ? 'Paused. The agent takes no new calls: callers hear the message, or the tested staff phone rings. In a workspace that is suspended or being deleted they are only refused. Running calls go on.'
         : 'Paused. New calls are refused; running calls go on.');
       return;
     case 'remove':

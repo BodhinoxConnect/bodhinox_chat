@@ -145,6 +145,14 @@ describe('voice line command', () => {
     vi.unstubAllEnvs();
   });
 
+  it('says that Plivo was not asked when our own line is added with the switch off', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    expect((await cli(...ADD)).out).not.toContain('Plivo was not asked');
+    vi.stubEnv('VOICE_LINES_ENABLED', '');
+    expect((await cli(...ADD)).out).toContain('Plivo was not asked');
+    vi.unstubAllEnvs();
+  });
+
   it('names the open request when a customer\'s line is added as our own', async () => {
     vi.mocked(createVoiceLine).mockRejectedValueOnce(new VoiceLineError('request_needed', REQUEST));
     expect(await cli(...ADD)).toMatchObject({ code: 1, out: '', err: expect.stringMatching(new RegExp(`request_needed.*${REQUEST}`)) });
