@@ -3,12 +3,14 @@
 // The inbox folder rail (ManyChat's left column, desktop xl+): the main folders,
 // then labels, tags, saved views and the team, each a filter the list already has.
 // Presentational only: the list builds the sections from its own state and counts.
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   ChevronDown,
   ChevronsLeft,
   ChevronsRight,
+  Ellipsis,
+  LayoutList,
   Plus,
   Trash2,
   type LucideIcon,
@@ -36,6 +38,11 @@ export interface RailItem {
   onDelete?: () => void;
   /** The delete button's accessible name ("Delete label Urgent"). */
   deleteLabel?: string;
+  /** In place of delete: a window with everything the member may do with it (a saved view, A03). */
+  onOptions?: () => void;
+  optionsLabel?: string;
+  /** A small heading above this item and those after it with the same one (a folder of saved views). */
+  group?: string;
 }
 
 export interface RailSection {
@@ -135,6 +142,7 @@ export function InboxFolderRail({
   label,
   collapseLabel,
   expandLabel,
+  arrange,
 }: {
   sections: readonly RailSection[];
   collapsed: boolean;
@@ -142,10 +150,19 @@ export function InboxFolderRail({
   label: string;
   collapseLabel: string;
   expandLabel: string;
+  /** A03: opens "Arrange inbox"; the button sits beside the one that folds the rail. */
+  arrange?: { label: string; onOpen: () => void };
 }) {
   const [folds, setFold] = useSectionFolds();
   const toggle =
     'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 items-center justify-center rounded-lg transition-colors duration-150';
+  const arrangeButton = arrange && (
+    <RailTip label={arrange.label}>
+      <button type="button" onClick={arrange.onOpen} aria-label={arrange.label} data-arrange-open className={cn(toggle, 'focus-visible:outline-2')}>
+        <LayoutList className="size-4" aria-hidden />
+      </button>
+    </RailTip>
+  );
 
   if (collapsed) {
     return (
@@ -249,6 +266,7 @@ export function InboxFolderRail({
           </ul>
         )}
         <div className="min-h-0 flex-1" />
+        {arrangeButton}
         <RailTip label={expandLabel}>
           <button
             type="button"
@@ -345,7 +363,12 @@ export function InboxFolderRail({
                     <ul
                       className={cn('space-y-px', section.title && 'pb-1 ps-2')}
                     >
-                      {section.items.map((item) => item.href ? (
+                      {section.items.map((item, at) => (
+                      <Fragment key={item.key}>
+                      {item.group && item.group !== section.items[at - 1]?.group && (
+                        <li data-rail-group-title className="text-muted-foreground truncate px-2 pt-2 pb-0.5 text-[11px] font-semibold">{item.group}</li>
+                      )}
+                      {item.href ? (
                         <li key={item.key}>
                           <Link
                             href={item.href}
@@ -368,6 +391,7 @@ export function InboxFolderRail({
                             className={cn(
                               // Grey icons, text in the text colour; the open folder has a blue icon on a soft grey pill.
                               'text-foreground flex h-8 w-full min-w-0 items-center gap-2 rounded-[8px] px-2 text-start text-[13px] transition-colors duration-150 focus-visible:outline-2',
+                              item.onOptions && 'pe-8',
                               item.selected
                                 ? 'bg-foreground/[0.08] font-medium dark:bg-foreground/[0.12]'
                                 : 'hover:bg-foreground/[0.04] dark:hover:bg-foreground/[0.06]'
@@ -413,7 +437,21 @@ export function InboxFolderRail({
                               <Trash2 className="size-3.5" aria-hidden />
                             </button>
                           )}
+                          {item.onOptions && (
+                            <button
+                              type="button"
+                              onClick={item.onOptions}
+                              aria-label={item.optionsLabel}
+                              title={item.optionsLabel}
+                              data-rail-options={item.key}
+                              className="text-muted-foreground hover:bg-muted hover:text-foreground absolute top-1/2 end-1 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-md opacity-0 transition-[opacity,color,background-color] duration-150 group-hover/item:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 pointer-coarse:opacity-100"
+                            >
+                              <Ellipsis className="size-3.5" aria-hidden />
+                            </button>
+                          )}
                         </li>
+                      )}
+                      </Fragment>
                       ))}
                     </ul>
                   )}
@@ -424,6 +462,7 @@ export function InboxFolderRail({
         ))}
       </div>
       <div className="border-separator flex shrink-0 justify-end border-t px-2 py-1.5">
+        {arrangeButton && <span className="me-auto inline-flex">{arrangeButton}</span>}
         <button
           type="button"
           onClick={() => onCollapsedChange(true)}

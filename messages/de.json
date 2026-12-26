@@ -5877,5 +5877,69 @@
       "number_removed": "Die Testnummer wurde mit den Daten eines Kontakts gelöscht.",
       "internal_error": "Vor dem Senden ist bei uns etwas schiefgelaufen."
     }
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "Nur ich",
+      "onlyMeHint": "Niemand sonst sieht sie.",
+      "team": "Ganzes Team",
+      "teamHint": "Alle im Workspace können sie nutzen.",
+      "who": "Wer sie sehen kann",
+      "folder": "Ordner (optional)",
+      "folderPlaceholder": "z. B. Vertrieb",
+      "default": "Team-Standard",
+      "defaultHint": "Der Posteingang öffnet diese Ansicht für alle, die nichts anderes gewählt haben.",
+      "options": "Optionen für Ansicht {name}",
+      "newTitle": "Ansicht speichern",
+      "newDescription": "Speichert die Filter, die Sie gerade nutzen.",
+      "editTitle": "Optionen der Ansicht",
+      "editDescription": "Benennen Sie sie um, legen Sie sie in einen Ordner oder wählen Sie, wer sie sieht.",
+      "readOnly": "Jemand aus dem Team hat diese Ansicht geteilt. Sie können eine eigene Kopie speichern.",
+      "manageDescription": "Ihre Ansichten und die, die Ihr Team teilt.",
+      "copy": "Kopie speichern",
+      "copyName": "{name} (Kopie)",
+      "deleteShared": "„{name}“ wird für das ganze Team entfernt.",
+      "errors": {
+        "phone_search": "Diese Ansicht enthält eine Telefonnummer und kann deshalb nicht geteilt werden.",
+        "folder_invalid": "Ein Ordnername darf bis zu 40 Zeichen haben.",
+        "invalid_request": "Die Ansicht konnte nicht gespeichert werden. Prüfen Sie die Felder und versuchen Sie es erneut.",
+        "default_not_shared": "Teilen Sie die Ansicht zuerst mit dem ganzen Team.",
+        "share_forbidden": "Mit Ihrer Rolle können Sie keine Ansichten teilen.",
+        "view_forbidden": "Das kann nur, wer diese Ansicht erstellt hat.",
+        "default_forbidden": "Nur Admins können den Team-Standard ändern.",
+        "shared_limit": "Ihr Team hat schon 50 geteilte Ansichten. Löschen Sie zuerst eine."
+      }
+    },
+    "arrange": {
+      "title": "Posteingang anordnen",
+      "description": "Nur Sie sehen diese Änderungen, auf allen Ihren Geräten.",
+      "opensOn": "Posteingang öffnet mit",
+      "opensOnHint": "Ein Link zu einem Chat oder einem Filter öffnet immer diesen.",
+      "sections": "Bereiche im Menü",
+      "sectionsHint": "Ein ausgeblendeter Bereich fehlt nur im Menü. Seine Filter funktionieren weiter.",
+      "cardsTitle": "Karten neben dem Chat",
+      "moveUp": "{card} nach oben",
+      "moveDown": "{card} nach unten",
+      "moved": "{card}: Platz {place} von {total}",
+      "reset": "Zurücksetzen",
+      "failed": "Konnte nicht gespeichert werden. Versuchen Sie es erneut."
+    },
+    "counts": {
+      "open": "{open} offen",
+      "openOfLimit": "{open} von {limit} offen"
+    },
+    "search": {
+      "hint": "Suchen Sie nach Nachrichten, Personen, Notizen und Tickets oder einer Telefonnummer.",
+      "searching": "Personen, Notizen und Tickets werden gesucht…",
+      "people": "Personen",
+      "tickets": "Tickets",
+      "messages": "Nachrichten",
+      "failed": {
+        "error": "Personen, Notizen und Tickets konnten nicht durchsucht werden.",
+        "rate_limited": "Zu viele Suchen. Personen, Notizen und Tickets: Versuchen Sie es in einer Minute erneut.",
+        "timeout": "Die Suche nach Personen, Notizen und Tickets hat zu lange gedauert.",
+        "offline": "Sie sind offline. Personen, Notizen und Tickets wurden nicht durchsucht."
+      }
+    }
   }
 }

@@ -1057,7 +1057,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // What the header's search box held when "Search in messages" was picked.
   const [searchSeed, setSearchSeed] = useState('');
   const handleOpenSearchResult = useCallback(
-    async (conversationId: string, messageId: string) => {
+    async (conversationId: string, messageId?: string) => {
       setSearchOpen(false);
       setStarredOpen(false);
       let conv = conversations.find((c) => c.id === conversationId) ?? null;
@@ -1075,7 +1075,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         if (!inScope(scope, fetched)) {
           // A hit in another channel's conversation opens it in that channel's inbox.
           const path = conversationInboxPath(conversationChannelOf(fetched), enabledChannels ?? [], fetched.id);
-          router.push(chatToolsOn ? `${path}&m=${encodeURIComponent(messageId)}` : path);
+          router.push(chatToolsOn && messageId ? `${path}&m=${encodeURIComponent(messageId)}` : path);
           return;
         }
         conv = fetched;
@@ -1084,6 +1084,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         );
       }
       handleSelectConversation(conv);
+      // A person, a note or a ticket (A03): the chat itself, at its newest message.
+      if (!messageId) return;
       // Set after selecting (which clears any earlier request). The nonce
       // only ever grows, so picking the same hit again still re-jumps.
       jumpNonceRef.current += 1;
@@ -1466,6 +1468,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
               onOpen={(conversationId, messageId) =>
                 void handleOpenSearchResult(conversationId, messageId)
               }
+              onOpenChat={workspaceChannels?.findTools === true ? (conversationId) => void handleOpenSearchResult(conversationId) : undefined}
             />
           </div>
         </DialogContent>

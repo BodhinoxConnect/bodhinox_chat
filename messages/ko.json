@@ -34034,5 +34034,69 @@
     "close": "플레이어 닫기",
     "failed": "이 음성 메모를 재생할 수 없습니다. 다시 시도하세요.",
     "offline": "오프라인 상태입니다. 인터넷에 연결한 후 다시 시도하세요."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "나만",
+      "onlyMeHint": "다른 사람에게는 보이지 않습니다.",
+      "team": "팀 전체",
+      "teamHint": "워크스페이스의 모든 사람이 사용할 수 있습니다.",
+      "who": "볼 수 있는 사람",
+      "folder": "폴더 (선택 사항)",
+      "folderPlaceholder": "예: 영업",
+      "default": "팀 기본값",
+      "defaultHint": "다른 것을 선택하지 않은 모든 사람에게 받은편지함이 이 보기로 열립니다.",
+      "options": "{name} 보기 옵션",
+      "newTitle": "보기 저장",
+      "newDescription": "지금 사용 중인 필터를 저장합니다.",
+      "editTitle": "보기 옵션",
+      "editDescription": "이름을 바꾸거나, 폴더에 넣거나, 볼 수 있는 사람을 선택하세요.",
+      "readOnly": "팀원이 공유한 보기입니다. 내 사본을 저장할 수 있습니다.",
+      "manageDescription": "내 보기와 팀이 공유하는 보기입니다.",
+      "copy": "사본 저장",
+      "copyName": "{name} (사본)",
+      "deleteShared": "“{name}” 보기가 팀 전체에서 삭제됩니다.",
+      "errors": {
+        "phone_search": "이 보기에는 전화번호가 있어 공유할 수 없습니다.",
+        "folder_invalid": "폴더 이름은 최대 40자입니다.",
+        "invalid_request": "보기를 저장하지 못했습니다. 입력란을 확인하고 다시 시도하세요.",
+        "default_not_shared": "먼저 보기를 팀 전체와 공유하세요.",
+        "share_forbidden": "내 역할로는 보기를 공유할 수 없습니다.",
+        "view_forbidden": "이 보기를 만든 사람만 할 수 있습니다.",
+        "default_forbidden": "관리자만 팀 기본값을 바꿀 수 있습니다.",
+        "shared_limit": "팀에 공유 보기가 이미 50개 있습니다. 먼저 하나를 삭제하세요."
+      }
+    },
+    "arrange": {
+      "title": "받은편지함 정리",
+      "description": "이 변경 사항은 나에게만, 내 모든 기기에서 보입니다.",
+      "opensOn": "받은편지함 시작 화면",
+      "opensOnHint": "채팅이나 필터로 가는 링크는 항상 그것을 엽니다.",
+      "sections": "메뉴 섹션",
+      "sectionsHint": "숨긴 섹션은 메뉴에서만 사라집니다. 필터는 계속 작동합니다.",
+      "cardsTitle": "채팅 옆 카드",
+      "moveUp": "{card} 위로 이동",
+      "moveDown": "{card} 아래로 이동",
+      "moved": "{card}: {total}개 중 {place}번째",
+      "reset": "초기화",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    },
+    "counts": {
+      "open": "{open}개 열림",
+      "openOfLimit": "{limit}개 중 {open}개 열림"
+    },
+    "search": {
+      "hint": "메시지, 사람, 메모, 티켓 또는 전화번호를 검색하세요.",
+      "searching": "사람, 메모, 티켓 검색 중…",
+      "people": "사람",
+      "tickets": "티켓",
+      "messages": "메시지",
+      "failed": {
+        "error": "사람, 메모, 티켓을 검색하지 못했습니다.",
+        "rate_limited": "검색이 너무 많습니다. 사람, 메모, 티켓은 1분 후에 다시 시도하세요.",
+        "timeout": "사람, 메모, 티켓 검색이 너무 오래 걸렸습니다.",
+        "offline": "오프라인 상태입니다. 사람, 메모, 티켓은 검색되지 않았습니다."
+      }
+    }
   }
 }

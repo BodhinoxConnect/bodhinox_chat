@@ -120,6 +120,7 @@ function windowTimeLeft(ms: number): string {
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
@@ -454,6 +455,7 @@ export function MessageThread({
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const workspaceChannels = useWorkspaceChannels().data;
+  const openCounts = useOpenCounts(workspaceChannels?.findTools === true && canSendMessages);
   const { isOpen } = useAreaAccess();
   const canCall = useCan('send-messages', 'calls');
   const canTask = useCan('send-messages', 'tasks');
@@ -1971,7 +1973,7 @@ export function MessageThread({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
-                <DropdownMenu>
+                <DropdownMenu onOpenChange={openCounts.load}>
                   <DropdownMenuTrigger
                     title={t('assign')}
                     data-assignee
@@ -2023,6 +2025,8 @@ export function MessageThread({
                                 {p.user_id === user?.id && <span className="text-muted-foreground font-normal">{t('me')}</span>}
                               </span>
                               <span className="text-muted-foreground truncate text-[11px]">{seen}</span>
+                              {/* A03: how many open chats they have. */}
+                              {openCounts.textOf(p.user_id) && <span data-open-count className="text-muted-foreground truncate text-[11px]">{openCounts.textOf(p.user_id)}</span>}
                             </span>
                             {isSelected && <Check className="text-primary size-4 shrink-0" aria-hidden />}
                           </DropdownMenuItem>
