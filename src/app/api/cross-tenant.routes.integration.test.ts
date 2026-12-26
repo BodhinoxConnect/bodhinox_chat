@@ -586,6 +586,7 @@ export const EXEMPT: Record<string, string> = {
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
+  'commerce/reviews/import/[id]/publish': 'needs REVIEW_TOOLS_ENABLED; another workspace\'s file is not_found: src/lib/commerce/review-tools.integration.test.ts',
   'reports/shared/[shareId]': 'public share link (token-authorized)',
   'reports/shared/[shareId]/info': 'public share link (token-authorized)',
   'instagram/flows/[id]/comment-catchup/[runId]/start': 'needs a preview run, which needs Meta; another workspace\'s flow or run is not_found: src/lib/instagram/comment-catchup.integration.test.ts (keeps workspaces apart)',
