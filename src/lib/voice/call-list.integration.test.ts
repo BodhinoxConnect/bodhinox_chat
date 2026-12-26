@@ -1,12 +1,15 @@
 // ca1-e: AI calls in the Calls list on PostgreSQL as the app role: who sees which call, tenancy, one order over two tables,
-// paging, the Missed tab, the filters, the confirmation, masking and what is never returned.
+// paging, the Missed tab, the filters, the confirmation, masking and what is never returned. ca2-e: the same rules for the
+// calls of one chat, the contact timeline and the numbers of the last 30 days.
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountRole } from '@/lib/auth/roles';
 import { parseCallFilter } from '@/lib/calls/call-list';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { contactTimeline } from '@/lib/events/timeline';
 import { listAllCalls, type AnyCallListItem, type VoiceCallListItem } from './call-list';
+import { voiceStats } from './stats';
 
 const ownerUrl = process.env.TEST_DATABASE_URL;
 const appUrl = process.env.TEST_APP_DATABASE_URL;
@@ -242,7 +245,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI calls in the Calls list 
     await ai(c, { channel: 'whatsapp', whatsappCall: whatsapp });
     const expected: Record<string, string[]> = {
       '': [elsewhere, voice, whatsapp], 'source=all': [elsewhere, voice, whatsapp], 'source=whatsapp': [whatsapp], 'source=voice': [elsewhere, voice], [`line_id=${line}`]: [voice],
-      [`number_id=${main}`]: [whatsapp], [`agent_id=${ownerA}`]: [], [`conversation_id=${c.conversation}`]: [whatsapp], [`contact_id=${c.contact}`]: [elsewhere, voice, whatsapp],
+      [`number_id=${main}`]: [whatsapp], [`agent_id=${ownerA}`]: [], [`conversation_id=${c.conversation}`]: [elsewhere, voice, whatsapp], [`contact_id=${c.contact}`]: [elsewhere, voice, whatsapp],
       'tab=outgoing': [], 'tab=incoming': [elsewhere, voice, whatsapp], [`to=${at(2).toISOString()}`]: [whatsapp], [`from=${at(2).toISOString()}`]: [elsewhere, voice],
     };
     for (const [query, wanted] of Object.entries(expected)) expect(ids(await list(owner, query)), query).toEqual(wanted);
@@ -254,6 +257,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI calls in the Calls list 
     const forged = await ai(c, { minutes: 1, confirmed: false }), real = await ai(c, { minutes: 2 });
     expect(ids(await list(owner))).toEqual([forged, real]);
     expect(ids(await list(owner, `contact_id=${c.contact}`))).toEqual([real]);
+  });
+
+  it("gives a chat its own calls and its contact's confirmed phone calls without a chat, and an agent only the first (ca2-e)", async () => {
+    const c = await chat(), other = await chat(), bare = { contact: c.contact };
+    const sameContact = (await one("INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4) RETURNING id", [A, ownerA, c.contact, second])).id as string;
+    const account = (await one("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,'voice.test','unused',$3) RETURNING id",
+      [A, `1784${seed}`, ownerA])).id as string;
+    const insta = (await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id) VALUES($1,$2,$3,'instagram',$4) RETURNING id", [A, ownerA, c.contact, account])).id as string;
+    const own = await ai(c, { minutes: 5 }), phone = await ai(bare, { minutes: 4 }), whatsapp = await wa(c, { minutes: 3 });
+    const ofInsta = await ai({ contact: c.contact, conversation: insta }, { minutes: 2 });
+    // Never: not confirmed, a browser test, a call of nobody, of another contact, and one that is a WhatsApp call already.
+    await ai(bare, { confirmed: false });
+    await ai(c, { confirmed: false });
+    await ai(bare, { channel: 'web_test', startedBy: ownerA });
+    await ai(null, { phone: '919000012345' });
+    await ai({ contact: other.contact });
+    await ai(c, { channel: 'whatsapp', whatsappCall: whatsapp });
+    const of = async (ctx: Member, conversation: string, query = '') => ids(await list(ctx, `conversation_id=${conversation}${query}`));
+    for (const member of [owner, admin]) {
+      expect(await of(member, c.conversation)).toEqual([whatsapp, phone, own]);
+      expect(await of(member, sameContact)).toEqual([phone]);
+      expect(await of(member, insta)).toEqual([ofInsta]);
+    }
+    expect(await of(owner, c.conversation, '&source=voice')).toEqual([phone, own]);
+    expect(ids(await pagesOf(owner, `conversation_id=${c.conversation}&limit=1`))).toEqual([whatsapp, phone, own]);
+    // The phone call without a chat is for owners and admins only (voiceCallVisibleSql), also through the chat.
+    expect(await of(agent, c.conversation)).toEqual([whatsapp, own]);
+    expect(await of(agent, sameContact)).toEqual([]);
+    expect(await of(scoped, c.conversation)).toEqual([]);
+    expect(await of(viewer, c.conversation)).toEqual([whatsapp]);
+    expect(await of(otherOwner, c.conversation)).toEqual([]);
+    expect(await of(owner, randomUUID())).toEqual([]);
   });
 
   it('says "not confirmed" only after the provider records were read past the end of the call', async () => {
@@ -282,5 +317,81 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI calls in the Calls list 
       expect(JSON.stringify(shown)).not.toContain(digits);
     }
     expect((shown[2] as VoiceCallListItem).remote_phone).toBeTruthy();
+  });
+
+  describe('the contact timeline (ca2-e)', () => {
+    beforeEach(() => vi.stubEnv('VOICE_AGENT_ENABLED', 'true'));
+    afterEach(async () => {
+      vi.unstubAllEnvs();
+      await db.query('DELETE FROM domain_events WHERE account_id=ANY($1::uuid[])', [[A, B]]);
+    });
+    const voiceIds = async (ctx: Member, contact: string) => (await contactTimeline(ctx, contact, null))!.voice_calls?.map((call) => call.id);
+
+    it('lists each confirmed call once, not its event, and has no key while AI calling is off', async () => {
+      const c = await chat(), bare = { contact: c.contact };
+      const own = await ai(c, { minutes: 2 }), phone = await ai(bare, { minutes: 1, status: 'missed' }), whatsapp = await wa(c, { minutes: 3 });
+      await ai(bare, { confirmed: false });
+      await ai(bare, { channel: 'web_test', startedBy: ownerA });
+      await ai(c, { channel: 'whatsapp', whatsappCall: whatsapp });
+      for (const type of ['voice_call.missed', 'voice_field.proposed'])
+        await db.query("INSERT INTO domain_events(account_id,type,subject_kind,subject_id,contact_id,data) VALUES($1,$2,'voice_call',$3,$4,'{}')", [A, type, phone, c.contact]);
+      const shown = (await contactTimeline(owner, c.contact, null))!;
+      expect(shown).toEqual({ events: [], voice_calls: [expect.objectContaining({ kind: 'voice', id: phone, returned: true, confirmation: 'confirmed' }), expect.objectContaining({ id: own })], next_cursor: null });
+      expect(JSON.stringify(shown)).not.toMatch(/SCL_|prov_|secret_engine/);
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      expect(await contactTimeline(owner, c.contact, null)).toEqual({ events: [], next_cursor: null });
+    });
+
+    it('gives an agent only the calls of the chats they see, a member without voice.use no key, and another workspace nothing', async () => {
+      const c = await chat();
+      const own = await ai(c, { minutes: 2 }), phone = await ai({ contact: c.contact }, { minutes: 1 });
+      expect(await voiceIds(admin, c.contact)).toEqual([phone, own]);
+      expect(await voiceIds(agent, c.contact)).toEqual([own]);
+      expect(await voiceIds(scoped, c.contact)).toEqual([]);
+      expect(await contactTimeline(viewer, c.contact, null)).not.toHaveProperty('voice_calls');
+      expect(await contactTimeline(otherOwner, c.contact, null)).toBeNull();
+      const [seen] = (await contactTimeline(masked, c.contact, null))!.voice_calls!;
+      expect(seen.id).toBe(own);
+      expect(seen.contact!.phone).not.toBe((await contactTimeline(agent, c.contact, null))!.voice_calls![0].contact!.phone);
+      await db.query("INSERT INTO role_permission_restrictions(account_id,role,permission,created_by) VALUES($1,'agent','voice.use',$2)", [A, ownerA]);
+      expect(await contactTimeline(agent, c.contact, null)).not.toHaveProperty('voice_calls');
+      expect(await voiceIds(owner, c.contact)).toEqual([phone, own]);
+    });
+
+    it('puts every call on exactly one page, also one at the time where a page ends', async () => {
+      const c = await chat();
+      const events: Date[] = Array.from({ length: 35 }, (_, i) => at(i * 10));
+      for (const time of events) await db.query("INSERT INTO domain_events(account_id,type,subject_kind,subject_id,contact_id,data,occurred_at) VALUES($1,'deal.stage_changed','deal',$2,$3,'{}',$4)",
+        [A, randomUUID(), c.contact, time]);
+      const calls: string[] = [];
+      for (const startedAt of [new Date(BASE + 60_000), events[29], at(295), at(5000)]) calls.push(await ai({ contact: c.contact }, { startedAt }));
+      const first = (await contactTimeline(owner, c.contact, null))!, next = (await contactTimeline(owner, c.contact, first.next_cursor))!;
+      expect([first.voice_calls!.map((call) => call.id), next.voice_calls!.map((call) => call.id)]).toEqual([calls.slice(0, 2), calls.slice(2)]);
+      expect(next.next_cursor).toBeNull();
+    });
+  });
+
+  it('counts the last 30 days: confirmed calls the member may see, without browser tests (ca2-e)', async () => {
+    const none = { calls: 0, answered: 0, missed: 0, returned: 0, talk_seconds: 0 };
+    expect(await voiceStats(owner)).toEqual(none);
+    const c = await chat(), d = await chat(), b = await chat({ account: B });
+    await ai(c, { minutes: 50, talk: 40 });
+    await ai(c, { minutes: 40, status: 'missed' });
+    // Without a length: 60 seconds between the answer and the end. It also returns the missed call above.
+    await ai({ contact: c.contact }, { minutes: 30 });
+    await ai(d, { minutes: 20, status: 'failed', answered: false });
+    await ai(null, { minutes: 10, status: 'unknown', phone: '919000012345' });
+    // Not counted: not confirmed, a browser test, older than 30 days, another workspace.
+    await ai(c, { confirmed: false });
+    await ai(null, { channel: 'web_test', startedBy: ownerA });
+    await ai(c, { startedAt: new Date(Date.now() - 30 * 86_400_000 - 60_000) });
+    await ai(b, { account: B, talk: 7 });
+    expect(await voiceStats(owner)).toEqual({ calls: 5, answered: 2, missed: 2, returned: 1, talk_seconds: 100 });
+    expect(await voiceStats(agent)).toEqual({ calls: 3, answered: 1, missed: 2, returned: 1, talk_seconds: 40 });
+    expect(await voiceStats(scoped)).toEqual(none);
+    expect(await voiceStats(otherOwner)).toEqual({ calls: 1, answered: 1, missed: 0, returned: 0, talk_seconds: 7 });
+    // Just inside the 30 days.
+    await ai(c, { startedAt: new Date(Date.now() - 30 * 86_400_000 + 60_000), talk: 1 });
+    expect((await voiceStats(owner)).calls).toBe(6);
   });
 });

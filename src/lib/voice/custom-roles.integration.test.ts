@@ -120,6 +120,45 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     expect((await detail(extra, 'DELETE')).status).toBe(200);
   });
 
+  it('gives the chat, the timeline and the numbers the same calls, by the level of calls and of chats (ca2-e)', async () => {
+    const [{ id: phoneCall }] = await q<{ id: string }>(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
+      VALUES($1,'pstn','inbound','completed',$2,$3,300,now(),now(),now()) RETURNING id::text`, [a.accountId, a.contactId, `app_${randomUUID()}`]);
+    await q('UPDATE voice_calls SET provider_confirmed_at=now() WHERE id=$1', [chatCall]);
+    const ofChat = async () => {
+      const answer = await call(() => import('@/app/api/calls/route'), `/api/calls?include=voice&conversation_id=${a.conversationId}`);
+      return answer.status === 200 ? [chatCall, phoneCall].map((id) => answer.text.includes(id)) : answer.status;
+    };
+    const onTimeline = async () => {
+      const answer = await call(() => import('@/app/api/contacts/[id]/timeline/route'), `/api/contacts/${a.contactId}/timeline`, { id: a.contactId });
+      const page = answer.status === 200 ? JSON.parse(answer.text) as { voice_calls?: { id: string }[] } : null;
+      return page ? page.voice_calls && [chatCall, phoneCall].map((id) => page.voice_calls!.some((row) => row.id === id)) : answer.status;
+    };
+    const counted = async () => {
+      const answer = await call(() => import('@/app/api/voice/stats/route'), '/api/voice/stats');
+      return answer.status === 200 ? JSON.parse(answer.text).calls : answer.status;
+    };
+    const all = async () => [await ofChat(), await onTimeline(), await counted()];
+    const BOTH = [true, true], OWN = [true, false], NONE = [false, false];
+    const every = async () => (await q<{ n: number }>("SELECT count(*)::int AS n FROM voice_calls WHERE account_id=$1 AND provider_confirmed_at IS NOT NULL", [a.accountId]))[0].n;
+    await give('admin', { calls: 'admin', chats: 'admin', contacts: 'admin' });
+    expect(await all()).toEqual([BOTH, BOTH, await every()]);
+    // Manage on contacts or calls does not open a call without a chat: that takes every chat.
+    await give('admin', { calls: 'admin', chats: 'agent', contacts: 'admin' });
+    expect(await all()).toEqual([OWN, OWN, 1]);
+    await give('admin', { calls: 'admin', chats: 'none', contacts: 'admin' });
+    expect(await all()).toEqual([NONE, NONE, 0]);
+    // View on calls, no access, and the feature taken away.
+    await give('admin', { calls: 'viewer', chats: 'admin', contacts: 'admin' });
+    expect(await all()).toEqual([NONE, undefined, 403]);
+    await give('admin', { calls: 'none', chats: 'admin', contacts: 'admin' });
+    expect(await all()).toEqual([403, undefined, 403]);
+    await give('admin', { calls: 'admin', chats: 'admin', contacts: 'admin' }, ['voice.use']);
+    expect(await all()).toEqual([NONE, undefined, 403]);
+    await give('agent', { calls: 'agent', chats: 'agent', contacts: 'none' });
+    expect(await all()).toEqual([OWN, 403, 1]);
+    await q('DELETE FROM voice_calls WHERE id=$1', [phoneCall]);
+  });
+
   describe('captured fields (ca2-a)', () => {
     const waitingList = () => call(() => import('@/app/api/voice/captures/route'), '/api/voice/captures');
     const ofCall = () => call(() => import('@/app/api/voice/calls/[id]/capture/route'), `/api/voice/calls/${chatCall}/capture`, { id: chatCall });

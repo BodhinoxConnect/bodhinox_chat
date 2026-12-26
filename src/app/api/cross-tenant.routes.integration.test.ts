@@ -1238,12 +1238,22 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       expect((await read('calls', '?include=voice')).status).toBe(404);
       // ca1-e: AI calls alone while WhatsApp calling is off, then both kinds; B's of neither kind, and none without include=voice.
       process.env.VOICE_AGENT_ENABLED = 'true';
-      for (const query of ['?include=voice', '?include=voice&source=voice', `?include=voice&line_id=${b.extra.voiceLine}`, `?include=voice&contact_id=${b.contactId}`]) {
+      for (const query of ['?include=voice', '?include=voice&source=voice', `?include=voice&line_id=${b.extra.voiceLine}`, `?include=voice&contact_id=${b.contactId}`, `?include=voice&conversation_id=${b.conversationId}`]) {
         const response = await read('calls', query);
         expect(response.status, query).toBe(200);
         expect(response.text.includes(a.extra.voiceCall), query).toBe(!query.includes('_id='));
         for (const value of [own, theirs, b.extra.voiceCall, b.extra.voiceTest, b.extra.voiceLine, b.conversationId, b.contactId]) expect(response.text, query).not.toContain(value);
       }
+      // ca2-e: A's own chat, the contact timeline and the numbers hold A's calls only.
+      expect((await read('calls', `?include=voice&conversation_id=${a.conversationId}`)).text).toContain(a.extra.voiceCall);
+      const { GET: timeline } = (await routeModules['/src/app/api/contacts/[id]/timeline/route.ts']()) as { GET: (r: Request, c: unknown) => Promise<Response> };
+      const timelineOf = async (contactId: string) => callRoute(timeline, await signedRequest(a.users.owner, 'GET', `/api/contacts/${contactId}/timeline`), { id: contactId });
+      const page = JSON.parse(await (await timelineOf(a.contactId)).text());
+      expect(page.voice_calls.map((c: { id: string }) => c.id)).toContain(a.extra.voiceCall);
+      for (const value of [b.extra.voiceCall, b.contactId]) expect(JSON.stringify(page)).not.toContain(value);
+      expect((await timelineOf(b.contactId)).status).toBe(404);
+      const mineOnly = await fixtureOwnerPool().query("SELECT count(*)::int AS calls FROM voice_calls WHERE account_id=$1 AND channel='pstn'", [a.accountId]);
+      expect(JSON.parse((await read('voice/stats')).text)).toMatchObject(mineOnly.rows[0]);
       process.env.WHATSAPP_CALLING_ENABLED = 'true';
       const both = (await read('calls', '?include=voice')).text;
       for (const value of [own, a.extra.voiceCall]) expect(both).toContain(value);
@@ -1251,7 +1261,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       expect((await read('calls')).text).not.toContain(a.extra.voiceCall);
       delete process.env.VOICE_AGENT_ENABLED;
       delete process.env.WHATSAPP_CALLING_ENABLED;
-      for (const route of ['calls', 'calls/missed', 'calls/export']) expect((await read(route)).status, route).toBe(404);
+      for (const route of ['calls', 'calls/missed', 'calls/export', 'voice/stats']) expect((await read(route)).status, route).toBe(404);
       process.env.WHATSAPP_CALLING_ENABLED = 'true';
       for (const query of [`?conversation_id=${b.conversationId}`, `?contact_id=${b.contactId}`]) {
         const response = await read('calls', query);
