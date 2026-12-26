@@ -40,6 +40,10 @@ the outside tests before activation. Write no phone number, name or spoken words
 | 30 | Forward with `VOICE_SIP_TRANSFER_DOMAIN` removed | Message only, `transfer_not_possible` in the log | | | |
 | 31 | Two calls at once to a paused line | Each has its own room; the end of one does not end the other | | | |
 | 32 | Service process killed during a message | Note what the caller hears and how long the old agent stays visible | | | |
+| 33 | Say "stop calling me" (ca3-d1), once in each language, `VOICE_LINES_ENABLED` on | "Your number is on our do-not-call list", the call goes on, and the page of the call says the same. Then take it off the list | | | |
+| 34 | Press 9, hear the question, press 9 again. Then a 9 inside a longer number | The first puts the number on the list; the second does nothing | | | |
+| 35 | Tests 33 and 34 with a hidden number | The caller hears that we cannot see the number; nothing is on the list | | | |
+| 36 | First pilot call: the form of the caller's number, as in the [runbook](../runbooks/voice-line.md#to-check-on-the-first-pilot-call) | 12 digits that start with 91 | | | |
 
 A load test with ten calls comes later, only after Sarvam's plan and both limits have been raised on purpose.
 
@@ -62,6 +66,7 @@ is filled.**
 | Health and emergency words | `src/lib/voice/safety/sensitive.ts` | | | | |
 | Tries to instruct the AI | `src/lib/voice/safety/instructs.ts` | | | | |
 | Digit words | `src/lib/voice/safety/spoken-numbers.ts` | | | | |
+| Sentences that ask for no more calls (ca3-d1) | `src/lib/voice/safety/opt-out.ts` | | | | |
 | Words no listed name may hold | `src/lib/voice/words.ts`, `services/voice/voice_service/app_client.py` | | | | |
 | Screen texts: `Voice.words` and `Voice.capture.healthTopic` | `messages/hi.json`, `messages/te.json` | | | | |
 

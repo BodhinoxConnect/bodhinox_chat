@@ -947,6 +947,7 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 2. Both lists "To prove before `VOICE_LINES_ENABLED` goes on" in [voice-line](../runbooks/voice-line.md) are ticked. Until then the switch may be on only for tests with our own numbers.
 3. `media_timeout` of every inbound trunk, and one room for each call ("Voice service" below, points 4 and 5).
 4. The Hindi and Telugu messages are read by a native speaker.
+5. The calling terms (ca3-d1, below): the text and `VOICE_TERMS_VERSION` on web and worker. Without them no customer's line can be activated.
 
 **Switch on, in this order. Each one stays off until the one before it is checked:**
 
@@ -962,6 +963,18 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 **Switch off:** `VOICE_LINES_ENABLED` on web, then on the worker. Refused calls are again not answered; active lines go on. No month is charged from then on. Numbers stay rented: Plivo goes on asking for its money, and the daily check does not remind anybody. Only the forwards: remove `VOICE_SIP_TRANSFER_DOMAIN` and restart the voice service.
 
 **Rollback to an older release:** switch off first. Leave the tables and columns: older code ignores them. **An older worker erases a workspace without leaving items about its numbers:** stop `WORKSPACE_PURGE_ENABLED` and order no deletion for as long as it runs, or note the numbers and sub-accounts first.
+
+### AI calling: calling terms, do-not-call list and complaints (ca3-d1), off by default
+
+- **What ships:** the owner of a workspace accepts the calling terms before a customer's line goes live; the form for a number asks for the field of the business; a caller can ask for no more calls, by voice or with key 9; a do-not-call list and complaints in the settings and on the page of a call; Voice health > Complaints for our staff. **Nothing calls out yet.** Steps: [voice-line](../runbooks/voice-line.md#calling-terms-do-not-call-list-and-complaints-ca3-d1). Not checked with a real call.
+- **Migrations (additive, in this order, after those of ca3-b):** `20270421100500_voice_dnc` and `20270421100600_voice_complaints_terms` (three empty tables with forced row security), `20270421100700_voice_line_sector` (one column on `voice_line_requests`), `20270421100800_voice_complaint_functions` (four functions for the console). Each takes short locks (`lock_timeout = '5s'`). If one fails on a lock: `prisma migrate resolve --rolled-back <its name>`, then run the job again.
+- **Switch:** none of its own. It comes with `VOICE_LINES_ENABLED` and `VOICE_AGENT_ENABLED`. The console tab is there without them.
+- **Terms:** `VOICE_TERMS_VERSION`, the same value on Bodhinox-Web and Bodhinox-Worker, in one deployment of both with the text `content/legal/calling-terms.md`. The version without the text changes nothing.
+- **Jobs:** no new one. The hourly `data.retention_sweep` also deletes numbers that were taken off the list 365 days ago, and `contact.erase` also handles the list.
+- **Order:** migrations, then Bodhinox-Worker, then Bodhinox-Web. The voice service can be deployed before or after, with a new `VERSION` (`services/voice/voice_service/version.py`): an older one never offers the list, and a newer one offers it only when the app says so.
+- **While the web app is being deployed** with the switches on, a wish for no more calls can reach the old version, which refuses it. Look for `opt_out_lost` in the log of the voice service afterwards ([what to do](../runbooks/voice-line.md#the-do-not-call-list)).
+- **Check:** as an owner of a test workspace, accept the terms, add a number to the list and take it off, record a complaint and close it. In the console the same complaint is under Voice health > Complaints.
+- **Rollback to an older release:** leave the tables and the column: older code ignores them. An older worker does not check the terms and does not hide the number of an erased contact on the list: activate no line and erase no contact for as long as it runs.
 
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 

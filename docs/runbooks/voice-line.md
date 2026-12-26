@@ -1,6 +1,6 @@
 # Runbook: AI calling lines
 
-For Bodhinox's own line (ca1-d) and for the lines of customers (ca3-b). It covers connecting, activating, pausing and removing a line, giving a number back, what Voice health tells you, and what to do when a call is not confirmed.
+For Bodhinox's own line (ca1-d) and for the lines of customers (ca3-b), with the calling terms, the do-not-call list and complaints (ca3-d1). It covers connecting, activating, pausing and removing a line, giving a number back, what Voice health tells you, and what to do when a call is not confirmed.
 
 **A customer's line:** go to [A line for a customer](#a-line-for-a-customer-ca3-b). The parts before it are about our own line; steps 7 and 8 and the refusals of `activate` are the same for both.
 
@@ -25,7 +25,7 @@ npx tsx src/lib/voice/line-cli.ts remove   --account <workspace id> --line <line
 
 Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints the name of the workspace (check it), line ids and the last four digits, never the whole number. Exit code 0 is done, 1 refused or failed, 2 wrong use.
 
-`add` refuses a trunk id that is not `ST_` followed by letters or digits (`invalid_trunk`) and stores nothing. Copy the id from LiveKit. While `VOICE_LINES_ENABLED` is on, `add --label` also asks Plivo and takes only a number of our main account.
+`add` refuses a trunk id that is not `ST_` followed by letters or digits (`invalid_trunk`) and stores nothing. Copy the id from LiveKit. While `VOICE_LINES_ENABLED` is on, `add --label` also asks Plivo and takes only a number of our main account, and `activate` checks a line of our own in the same way again, also after a pause (see [Our own line](#our-own-line)).
 
 `activate` refuses unless all of this is true:
 
@@ -87,13 +87,13 @@ The calls of a removed line stay. There is no undo: add the line again. Removing
 
 **Not checked with a real call or a real Plivo account.** The app only reads from Plivo. A person does everything that rents, pays or gives back.
 
-**Every working day:** look at Voice health > Lines for new requests (nothing else tells us of them), and at Billing reconciliation for new items about numbers.
+**Every working day:** look at Voice health > Lines for new requests (nothing else tells us of them), at Voice health > Complaints for open ones, and at Billing reconciliation for new items about numbers.
 
 ### Who does what
 
 | # | Who | Step |
 |---|---|---|
-| 1 | Customer | Settings > AI phone calls: asks for a number. Needs the plan feature `voice_agent` and room under `voice_lines` |
+| 1 | Customer | Settings > AI phone calls: asks for a number and answers the [question about the field of the business](#the-question-about-the-field-of-the-business). Needs the plan feature `voice_agent` and room under `voice_lines`. The owner of the workspace also accepts the [calling terms](#the-calling-terms) there, at the latest before `activate` |
 | 2 | Staff | Console, Voice health > Lines: put the request to **checking**. Get the customer's document outside the app; it is never stored here |
 | 3 | Owner | Plivo: one sub-account and one application for this workspace |
 | 4 | Staff | Console: **link** both ids. The app then reads the state every hour. Accepted: the request becomes **approved**. Rejected: it becomes **needs customer**; choose the reason, so that the customer can read it |
@@ -115,21 +115,25 @@ Run them on the worker, with the worker's own variables. `VOICE_LINES_ENABLED`, 
 | 2 | `connect --account <id> --line <line id> --direct-sip-refused-at <time> --call-rang-at <time>` | Both outside tests (steps 7 and 8 above) are done and Plivo's record of the unanswered call has been read. The line is `paused`: callers hear the message |
 | 3 | No command: **call the number and listen to the message** | Write down the time |
 | 4 | Optional: `allow-forward --account <id> --line <line id> --number +91XXXXXXXXXX --answered-at <time>` | The customer has chosen this staff phone, and staff **called that phone directly** and somebody answered. Then call the line again: the staff phone must ring. If it does not: `stop-forward --account <id> --line <line id>` |
-| 5 | `activate --account <id> --line <line id> --agent <agent id> --direct-sip-refused-at <time> --call-rang-at <time> --fallback-heard-at <time>` | At most 24 hours after the tests, and about 10 minutes after the **last** test call, one of step 4 too: Plivo's record of it must have been read (until then `answered_elsewhere` or `no_unanswered_record`). **The calling balance must cover the first month.** It takes the month and says so. When it says that the owner has asked to give the number back, ask them first |
+| 5 | `activate --account <id> --line <line id> --agent <agent id> --direct-sip-refused-at <time> --call-rang-at <time> --fallback-heard-at <time>` | At most 24 hours after the tests, and about 10 minutes after the **last** test call, one of step 4 too: Plivo's record of it must have been read (until then `answered_elsewhere` or `no_unanswered_record`). **The owner has accepted the calling terms, and the calling balance covers the first month.** It takes the month and says so. When it says that the owner has asked to give the number back, ask them first |
 
-- To stop: `pause`. To start again: step 3 and `activate`. On a paused line the test call is answered with the message, so `--call-rang-at` and `--fallback-heard-at` may be the same call.
+- To stop: `pause`. To start again: step 3 and `activate`. A paused line of a customer needs the calling terms in the version that counts at that moment. On a paused line the test call is answered with the message, so `--call-rang-at` and `--fallback-heard-at` may be the same call.
 - **Another trunk:** `pause`, then `trunk --account <id> --line <line id> --trunk <LiveKit trunk id>`, then from step 2. The number, the calls and the paid month stay. As proof, only tests, Plivo's record of the unanswered call and message calls that **began after** the change count. But a call that was answered elsewhere, also one on the old trunk, blocks `connect` and `activate` (`answered_elsewhere`) until it is 24 hours old: waiting 15 minutes is not enough. A new password on the same trunk needs no command, but both outside tests again.
 - `add` can be run again with the same request, number and trunk: it finds the line it made before and says what that line does now.
-- The label form of `add` is for our own line only. It is refused (`request_needed`) for a workspace that asked for a number or is linked at Plivo, so leave no request open in our own workspace. Only with `VOICE_LINES_ENABLED` on does it ask Plivo whose number it is: always run it where the switch is on. With the switch on and no Plivo variables (as on staging), no line can be added at all, not even our own (`provider_not_checked`).
+- The label form of `add` is for our own line only. It is refused (`request_needed`) for a workspace that asked for a number or is linked at Plivo: see [Our own line](#our-own-line). Only with `VOICE_LINES_ENABLED` on does it ask Plivo whose number it is: always run it where the switch is on. With the switch on and no Plivo variables (as on staging), no line can be added at all, not even our own (`provider_not_checked`).
 - While a workspace is being deleted, `add`, `connect` and `activate` are refused. `pause`, `stop-forward`, `remove`, `trunk` and `allow-forward` work.
 
 | Refusal | Do |
 |---|---|
 | `kyc_not_accepted`, `link_changed` | Look at the application and the link in the console, then run the command again |
 | `number_not_in_subaccount` | Plivo does not have this number in the sub-account of this workspace. Check number, sub-account and link. Never go on |
-| `number_not_in_main_account` | `add --label` was used for a number that is not in our main account. A customer's number is added with `--request` |
+| `number_not_in_main_account` | From `add --label`, or from `activate` of a line that was added so: the number is not in our main account. It is a customer's: the same steps as for `request_needed` |
+| `request_needed` | From `add --label`, or from `activate` of a line that was added so: this workspace is a customer. Add the number with `--request`. If the line is there already: `remove` it, the customer asks for a number, and when that request is approved, `add --request` with the same number |
+| `terms_not_ready` | `VOICE_TERMS_VERSION` is missing or mistyped where the command runs, or the text is not in that build. See [The calling terms](#the-calling-terms). Nothing was charged |
+| `terms_not_accepted` | Ask the owner of the workspace to accept the terms in Settings > AI phone calls, then run `activate` again. Nothing was charged |
+| `sector_not_answered` | The request is from before the question about the field of the business. See [there](#the-question-about-the-field-of-the-business). Nothing was charged |
 | `workspace_closing` | The workspace is being deleted. Do not go on; see [Giving a number back](#giving-a-number-back) |
-| `provider_not_checked` | Plivo gave no clear answer, or its variables are missing where the command runs. Nothing was changed. Try again later |
+| `provider_not_checked` | Plivo gave no clear answer, or its variables are missing where the command runs. Nothing was changed. Try again later. With `VOICE_LINES_ENABLED` on and Plivo not reachable, no line can be added or activated, our own ones too, also after a pause. So do not pause a line only to try something |
 | `not_connected`, `no_fallback_test` | Do step 2, or call the paused line and give that time (within 10 minutes) |
 | `tests_before_trunk_change` | The trunk was changed after a test began: test again. `no_unanswered_record` and `no_fallback_test` can mean the same |
 | `forward_number_changed`, `forward_to_our_line` | The customer has set another staff phone, or it is one of our own lines |
@@ -221,6 +225,8 @@ With real calls:
 - [ ] Ending the room after a taken transfer does not cut the call.
 - [ ] Which number the staff phone shows.
 - [ ] How long a crashed agent stays visible, and whether LiveKit sends a new one.
+- [ ] **On the first pilot call: the form of the caller's number** ([how](#to-check-on-the-first-pilot-call)).
+- [ ] Key 9 pressed on the caller's phone reaches the voice service.
 - [ ] A native speaker has read the Hindi and the Telugu message. **No outside caller before that.**
 
 ### Known limits
@@ -228,6 +234,123 @@ With real calls:
 - **All daily checks start at 00:00 UTC**, one after the other, beside timers and reminders. While Plivo is down each one takes up to half a minute. Fine for a few customers. Before many customers it needs a shared pause after an error, and times spread over the day.
 - The item of a removal comes at once, but says where the number is only after a daily check that got an answer. When Plivo cannot be reached, the item stays as it is; the error word is in the console. When staff have closed it, a second one comes 3 days after the removal only if Plivo still shows the number or its answer cannot be read.
 - When the app or the voice service is down, the caller hears busy, not the message. The alert for calls we missed fires.
+
+### Our own line
+
+- With `VOICE_LINES_ENABLED` on, `add --label` and every `activate` of a line that was added so ask Plivo again. The number must be in our main account, and the workspace must not be a customer. With the switch off Plivo is not asked, but a customer is still refused.
+- A workspace is a customer when it has an open or a connected request for a number, or a linked sub-account. An open request can be taken back and a link undone. **A connected request stays for good**, also when its line is removed.
+- So **never try the customer's steps in the workspace that has our real line**: use another workspace for tests. And never put a line of our own into the workspace of a customer.
+- A line of our own needs no calling terms, no answer about the field of the business, and pays no monthly price.
+
+## Calling terms, do-not-call list and complaints (ca3-d1)
+
+All of it needs `VOICE_LINES_ENABLED` and `VOICE_AGENT_ENABLED`. With one of them off, the customer's screens do not show it and the routes answer 404. **Nothing calls out yet.** Not checked with a real call.
+
+### The calling terms
+
+The text is `content/legal/calling-terms.md`, shown to everybody at `/calling-terms`. Its first line, `# ...`, is the title. `VOICE_TERMS_VERSION` names its version. Without the text or the version nobody can accept, and no customer's line can be activated.
+
+**To bring the first text or a new one:**
+
+1. Put the text, checked by the owner's advisers, into the file.
+2. Choose a new version, for example `2027-01` (1 to 40 letters, digits, dots, `_` or `-`). **Every change of the text needs a new version**, a small one too. Otherwise what was accepted before counts for the new text.
+3. Set the same `VOICE_TERMS_VERSION` on Bodhinox-Web and Bodhinox-Worker, and deploy both with the text. The worker reads the text too, because `activate` runs there. The version alone changes nothing.
+4. Open `/calling-terms`, then Settings > AI phone calls as an owner: the new version is offered.
+5. Tell the owners of the workspaces that have a line. Only an owner can accept, once for each version; the time and the person are stored, and the audit log gets `voice.terms.accepted`.
+
+A new version stops no active line. It counts at the next activation, also after a pause.
+
+### The question about the field of the business
+
+The form for a number asks whether the business is in lending or debt collection, insurance, investment or broking. With "Yes" nothing is sent or saved. With "No" the time of the answer is stored with the request.
+
+A request from before this question has no answer. While it is open, the customer reads that they have to take it back and ask again: do not rent a number for it. When it is connected already, `activate` says `sector_not_answered`:
+
+1. Ask the customer. If the business is in one of these fields, the line does not go live: `remove` it and give the number back.
+2. If it is not: `remove` the line, but do not give the number back.
+3. The customer asks for a number again and answers the question. Take the new request through the usual steps until it is approved.
+4. `add --request <the new request>` with the same number and trunk, then go on from step 2 of [the commands](#the-commands-in-this-order). Resolve the item that the removal opened: the number is in use again.
+
+A connected request cannot be taken back, so there is no shorter way.
+
+### The do-not-call list
+
+Every workspace has its own list, kept by number and not by contact. It is about phone calls only: the opt-out for WhatsApp messages is something else. **A person on the list who phones us is still answered.**
+
+**How a number gets on it:**
+
+| Way | Shown as |
+|---|---|
+| The caller says clearly that they want no more calls. The agent notices it, and the app also looks for clear sentences in English, Hindi and Telugu | The caller asked for it |
+| The caller presses 9, hears a question and presses 9 again within 10 seconds. A 9 counts only without another key 1.5 seconds before and after it | The caller pressed 9 |
+| An agent or admin uses **Do not call this number** on the page of the call, or an admin types the number in Settings > AI phone calls | Added by a member |
+| A complaint about an unwanted call that is recorded on the page of the call | Added by a member |
+| Our staff record a complaint with a number (below) | Added after a complaint |
+
+**The caller hears** that the number is on the list only when the app has confirmed it. Without that answer the caller hears that the wish is noted. A caller with a hidden number, or with one too short for the list, hears that we cannot see the number.
+
+**Taking a number off:** an admin of the workspace, only when the person asked to be called again. A number from a complaint that our staff recorded, or whose contact was erased, can be taken off by our staff only. What stays, and for how long: [data requests](data-requests.md).
+
+**The number of a known contact is the one the contact has now.** The call keeps no number of its own then. So when somebody changes the phone of the contact during the call, or before a member adds the number, the new number goes on the list and not the one that called. The page of the call says so. An admin adds the old number by hand.
+
+**No country is guessed.** A typed number needs `+` or `00` and the country code. A contact that was saved without the country code goes on the list just as it is saved, and then does not match the caller: correct the contact first.
+
+| Refusal | Do |
+|---|---|
+| `invalid_phone` | Type the whole number with `+` and the country code, for example `+91 98765 43210`. Leave out `(0)`: a number from abroad with `(0)` is refused |
+| `no_number` | The caller's number is hidden or too short, or it was a browser test. There is nothing to put on the list |
+| `list_busy` | The same call or number is being written at this moment. Try again |
+| `from_complaint` | Only our staff take this number off (below) |
+| `not_found` | The call or the entry is gone, or this member may not see the call. Load the page again |
+| `terms_changed` (when accepting the terms) | A new version came meanwhile. Load the page, read it, accept it |
+
+A number that is on the list already is not listed twice. When its contact was erased, it counts but is not shown: "The number is on the list" is true, and nothing new appears.
+
+**When a wish was not stored.** Two words in the logs need a person, on the same day:
+
+| Word | Where | Meaning |
+|---|---|---|
+| `opt_out_lost` (error) | Voice service (LiveKit) | The app did not confirm the wish until the end of the call. The caller heard that it is noted, or that we cannot see the number. It can be on the list all the same, when only the answer was lost |
+| `opt_out_no_number` | Web, route `turns` | The contact lost the phone number during the call. **The caller heard that the number is on the list, but there is no entry** |
+
+1. Find the call. For `opt_out_lost`: `call` in the log line is `voice_calls.livekit_call_id`. For `opt_out_no_number`: by the time; the log holds only a hash of the workspace. Use a read-only query and select only the id, the workspace, the time and the line.
+2. Ask an admin of that workspace to open `/inbox/calls/ai/<call id>`. **Look first:** when the page says "On the do-not-call list", nothing is missing. When it shows nothing about the list, the number is hidden and there is nothing to add.
+3. Otherwise, for `opt_out_lost`: the admin uses **Do not call this number** there.
+4. For `opt_out_no_number`, or when the call is gone or the contact's number was changed: take the caller's number from Plivo's console, by line and time, and tell it to the admin by phone. The admin types it into the list. Never put it in a ticket, a chat or a log.
+
+**During a deployment of the web app** one call can meet both versions: the new one offers the list, the old one refuses the wish with 422. The caller hears that it is noted, and `opt_out_lost` is logged. So deploy when few calls are running, and look for `opt_out_lost` afterwards.
+
+### Complaints
+
+**In the workspace:** an admin with `voice.settings` records a complaint in Settings > AI phone calls or on the page of the call: what it is about and who complained, no words and no number. An unwanted call that is recorded on the page of the call also puts the number on the list. In Settings no number is added. The page of a call with a hidden number has no button for it: record that complaint in Settings, without the call. An admin closes it as solved, not about our calls, or not true. A closed complaint cannot be opened again (`complaint_closed`: somebody closed it already). One that we recorded is closed by us only (`complaint_by_staff`).
+
+**For our staff:** Console, Voice health > Complaints. Super admins and support see it, billing does not. It holds the complaints of every workspace, open ones first, the oldest on top. It works also while `VOICE_LINES_ENABLED` is off, because a phone company or an authority can write to us at any time.
+
+| Action | When |
+|---|---|
+| **Record a complaint** | It reached us. Choose the workspace, what it is about, who complained, and the number if there is one. The number goes on the list of that workspace, and only we can take it off |
+| **Close** | It is dealt with: solved, not about our calls, or not true. This is final. We can close the complaints of a workspace too |
+| **Take a number off the list** | Only when **the person** has asked for it in writing, and has not asked again since then to be left alone. A request from the workspace is not enough |
+
+- Each needs a reason of 10 to 500 characters, which stays in the audit trail for good. **Write no phone number into it, also not a part of one, and also not another person's.** The app refuses only the number that you typed beside it.
+- The page never shows a number, and we cannot look up whose number is on a list.
+- The audit entry of a complaint with a number names the entry on the list (`entry_id`), never the number.
+
+| Refusal | Do |
+|---|---|
+| `reason_has_number` | The reason holds the number or its last 8 digits, in whatever way they are written. Take them out |
+| `invalid_phone` | `+` and the country code first, without `(0)`, and all digits |
+| `reason_required` | 10 to 500 characters |
+| `voice_complaint_closed` | Somebody closed it with another result, which stays |
+| `unknown_account`, `unknown_voice_complaint` | The workspace was erased meanwhile, or the complaint is not of this workspace. Load the page again |
+| `try_again` | Somebody changed the same thing at this moment. Nothing was saved |
+| No answer after **Record a complaint** | Look at the list before you try again: sending twice makes two complaints. The two other actions can be repeated safely |
+
+### To check on the first pilot call
+
+Call our own line from an Indian mobile whose number no contact has. Then look with a read-only query at `length(remote_phone)` and `left(remote_phone, 2)` of that row in `voice_calls`: it must be 12 digits that start with 91.
+
+If it is ten digits, Plivo sends the number without the country code, and the list would hold it in that form. Stop, and tell a developer: 91 has to be added for calls on Indian lines only, never by a general rule, because numbers of other countries can have ten digits too. **This must be settled before anything calls out.**
 
 ## What Voice health means
 
