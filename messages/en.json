@@ -26908,7 +26908,7 @@
           "title": "Set the rent to {price} a month?",
           "from": "It starts on",
           "now": "It starts at once.",
-          "body": "It applies to every line of every workspace. Each month of a line that begins after that is charged at this price. Months already paid stay as they are."
+          "body": "It applies to every line of every workspace. Each month of a line that begins from then on is charged at this price. Months already paid stay as they are."
         },
         "columns": {
           "price": "Per month",
@@ -26958,7 +26958,7 @@
           "checkingNotLinked": "Next: link the sub-account and the application. Without both ids Plivo cannot be asked. Do not rent a number yet.",
           "needs_customer": "Next: solve it with the customer. Send the application again at Plivo, or link a new one, before you go back to checking. Otherwise the next check returns the request to this step.",
           "approved": "Next: rent the number for this sub-account at Plivo, set up the trunk, and add the line with the operator command.",
-          "notAccepted": "Next: look at the application in Plivo's console. It is not accepted. Do not rent a number yet."
+          "notAccepted": "Next: look at the application in Plivo's console. It is not accepted, or we have not asked Plivo again yet. Do not rent a number yet."
         },
         "reasonMissing": "Plivo refused the application. Choose the reason that the customer reads.",
         "lineStatus": {

@@ -76,7 +76,7 @@ describe('the list', () => {
     const next = (status: 'checking' | 'approved', over: Partial<PlatformVoiceProvider> | null) => view({ requests: [request({ status, provider: over && { ...PROVIDER, ...over } })] });
     for (const html of [...(['unknown', 'draft', 'submitted', 'rejected', 'suspended', 'expired'] as const).map((kycStatus) => next('approved', { kycStatus })),
       ...(['draft', 'suspended', 'expired'] as const).map((kycStatus) => next('checking', { kycStatus })), next('checking', { kycStatus: 'unknown', lastError: 'not_found' })]) {
-      expect(html).toContain('It is not accepted. Do not rent a number yet.');
+      expect(html).toContain('It is not accepted, or we have not asked Plivo again yet. Do not rent a number yet.');
       expect(html).not.toContain('Next: rent the number');
       expect(html).not.toContain('Next: nothing');
     }
