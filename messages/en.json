@@ -34532,7 +34532,128 @@
       "refusedAgentOff": "Its agent is off or does not answer calls.",
       "save": "Save line",
       "saved": "Line saved",
-      "saveFailed": "The line could not be saved. Try again."
+      "saveFailed": "The line could not be saved. Try again.",
+      "stages": {
+        "requested": "Requested",
+        "needs_customer": "We need something from you",
+        "checking": "Being checked",
+        "connecting": "Being connected",
+        "rejected": "Not accepted",
+        "live": "Live",
+        "paused": "Paused",
+        "unpaid": "Not paid",
+        "giving_back": "Being given back",
+        "given_back": "Given back"
+      },
+      "about": {
+        "connecting": "Our team is connecting and testing this number. Do not give it to callers yet.",
+        "paused": "This number is paused by our team. The AI does not answer it now. Do not give it to new callers until it is live."
+      },
+      "notAnswered": "The AI cannot answer calls to this number.",
+      "notEmergency": "These numbers are not emergency lines. Keep another phone for emergency calls to 112.",
+      "close": "Close",
+      "former": "Numbers no longer in use",
+      "fallback": {
+        "title": "When no AI agent can answer",
+        "message": "Play a message",
+        "messageHint": "Callers hear that nobody can take the call right now. The call is in your call list as missed.",
+        "forward": "Ring a staff phone",
+        "forwardHint": "Callers can still hear the message: when the phone does not answer, the calling balance is used up, a limit is reached or the monthly price stays unpaid.",
+        "phone": "Staff phone",
+        "untested": "Not tested yet: callers hear the message. Our team tests a new number first.",
+        "tested": "Tested: our team has reached this phone through your number.",
+        "phoneHint": "10 digits, beginning with 6 to 9.",
+        "stored": "Saved staff phone, not used now:",
+        "remove": "Remove this phone",
+        "removing": "The staff phone is removed when you save the line."
+      },
+      "rent": {
+        "next": "Next payment: {date}. {amount} a month from your calling balance (without GST).",
+        "unpaid": "The monthly price is unpaid since {date}. Add money to your calling balance: {amount} a month (without GST). 7 days after this date, callers hear the message instead of the AI until it is paid.",
+        "rules": "The monthly price of a number is taken from your calling balance. The calling limits per day and month do not count it. If it stays unpaid, callers hear the message instead of the AI."
+      },
+      "errors": {
+        "invalid": "Check the name. It needs a letter or a digit, and no hidden characters.",
+        "invalid_forward_number": "This number cannot be used. Enter another staff phone.",
+        "forward_number_required": "Enter a staff phone, or choose the message.",
+        "too_many": "The staff phone was changed too often. Try again in an hour."
+      },
+      "problems": {
+        "forbidden": "You are not allowed to do this. Reload the page and try again.",
+        "not_found": "This is no longer here. Reload the page.",
+        "slow_down": "Too many tries. Wait a minute and try again.",
+        "failed": "That did not work. Check your connection and try again."
+      },
+      "request": {
+        "title": "Get a phone number",
+        "askAgain": "Ask again",
+        "intro": "Tell us about your business. Our team then contacts you for the document and connects the number.",
+        "price": "A number costs {amount} a month from your calling balance (without GST). The first month is taken when the number goes live, so add money before that.",
+        "label": "Name for this number",
+        "legalName": "Business name as on the document",
+        "document": "Document you can show",
+        "documents": {
+          "gst": "GST certificate",
+          "udyam": "Udyam certificate",
+          "cin": "Company registration (CIN)"
+        },
+        "area": "Area",
+        "areas": {
+          "any": "Any area",
+          "022": "Mumbai (022)",
+          "080": "Bengaluru (080)"
+        },
+        "areaHint": "We cannot promise a number from this area.",
+        "ack": "This number only receives calls and depends on the internet. It is not an emergency line. Keep another phone for emergency calls to 112.",
+        "required": "Fill in this field.",
+        "ackRequired": "Read this and tick the box to go on.",
+        "send": "Send request",
+        "sent": "Request sent",
+        "asked": "Asked on {date}.",
+        "gaveName": "Business name you gave:",
+        "cancel": "Take back the request",
+        "cancelTitle": "Take back this request?",
+        "cancelBody": "Our team stops working on it. You can ask again.",
+        "cancelled": "Request taken back",
+        "progress": {
+          "submitted": "We have your request. Our team will contact you for the document.",
+          "checking": "Our team is working on your request. If we need your document or anything else, we contact you.",
+          "needs_customer": "We cannot go on without your help. Our team will contact you. To change the name or the area, take back the request and ask again.",
+          "approved": "Your document is accepted. Our team is connecting your number.",
+          "rejected": "We could not accept this request."
+        },
+        "reasons": {
+          "document_missing": "We do not have your document.",
+          "document_unreadable": "Your document cannot be read. A clear and complete copy is needed.",
+          "document_not_accepted": "Your document was not accepted. A valid document is needed.",
+          "name_mismatch": "The business name you gave is not the same as on the document. Both must be the same.",
+          "details_missing": "Some details of your business are missing.",
+          "area_not_available": "There is no free number in the area you chose.",
+          "not_possible": "We cannot connect a number for this business.",
+          "other": "Our team will contact you and explain it."
+        },
+        "errors": {
+          "request_open": "There is already an open request for this workspace.",
+          "too_many": "Too many requests in 24 hours. Try again later.",
+          "plan_required": "Your plan does not include AI phone calls, or has no room for one more number.",
+          "invalid": "Check both names. Each needs a letter or a digit, and no hidden characters.",
+          "request_closed": "This request is already closed. It can no longer be taken back."
+        }
+      },
+      "release": {
+        "title": "Give back this number",
+        "warning": "You cannot get this number back later. Nothing changes until our team ends it, and until then you can still keep it.",
+        "rent": "The monthly price is taken until then, and what was already paid is not returned.",
+        "last4": "Last 4 digits of this number",
+        "confirm": "Give back",
+        "asked": "The owner asked on {date} to give this number back. Nothing changes until our team ends it. After that you cannot get it back.",
+        "keep": "Keep this number",
+        "kept": "You keep this number",
+        "sent": "We will give this number back",
+        "ownerOnly": "Only the workspace owner can give this number back.",
+        "ownerOnlyKeep": "Only the workspace owner can keep this number.",
+        "last4_mismatch": "These are not the last 4 digits of this number."
+      }
     },
     "words": {
       "title": "Names to hear and say correctly",

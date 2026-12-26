@@ -48,6 +48,12 @@ export function voiceMinutesIncluded(entitlements: Pick<Entitlements, 'limits'>)
   return entitlements.limits.voice_minutes_included ?? 0;
 }
 
+/**
+ * ca3-b: why we need something for a phone number, or said no (voice_line_requests.reason_code). Staff choose one of these; the customer reads
+ * Voice.lines.request.reasons in messages. Any other code reads as "other".
+ */
+export const LINE_REASONS = ['document_missing', 'document_unreadable', 'document_not_accepted', 'name_mismatch', 'details_missing', 'area_not_available', 'not_possible'] as const;
+
 // ---- what the voice screens may save (ca1-e) ------------------------------------------------------------------------
 
 /** The range of the voice_settings.retention_days CHECK. */

@@ -71,7 +71,7 @@ describe('the form', () => {
 
 describe('lines', () => {
   const line: VoiceLinesPage['lines'][number] = { id: 'l1', label: 'Front desk', phone_number: '918012345678', status: 'active', agent: { id: 'a1', name: 'Mira' }, agent_answers: true };
-  const view = (page: VoiceLinesPage | 'failed' | null) => renderToStaticMarkup(<VoiceLinesView page={page} onRetry={() => {}} />);
+  const view = (page: VoiceLinesPage | 'failed' | null) => renderToStaticMarkup(<VoiceLinesView page={page} onRetry={() => {}} onPage={() => {}} />);
   const agents = [{ id: 'a1', name: 'Mira' }];
 
   it('shows the number, the status in words, and a warning only when calls are refused', () => {
