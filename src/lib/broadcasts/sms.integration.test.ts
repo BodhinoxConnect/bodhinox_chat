@@ -616,6 +616,46 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(sent.length).toBe(SMS_REPORT_STOP_AFTER + 4 + 2);
   });
 
+  it('"Retry failed" reaches the people refused for the campaign\'s own fault, each once; not one refused as a person, nor an unclear one', async () => {
+    const [taken, refusedOnCall, unclear, dnd] = await people(4, {});
+    const id = await campaign(ids.service);
+    reply = (to) => (to === refusedOnCall.phone ? refusal(23070) : to === unclear.phone ? { ok: false, error: 'timeout' } : took());
+    await run(id);
+    const of = async (person: { id: string }) => (await persons(id)).find((p) => p.contact_id === person.id)!;
+    const index = async (person: { id: string }) => { const p = await of(person); return (await messages(id)).findIndex((m) => m.recipient === p.id); };
+    await report(id, 'failed', { reason: 'template_mismatch', providerCode: '23070' }, await index(taken));
+    await report(id, 'failed', { reason: 'do_not_disturb' }, await index(dnd));
+    expect((await of(taken)).error_code).toBeNull();
+    expect((await of(refusedOnCall)).error_code).toBeNull();
+    expect((await of(dnd)).error_code).toBe(SMS_PROVIDER_REFUSED_CODE);
+    sent = []; reply = took;
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 2 });
+    await run(id);
+    expect([...sent].sort()).toEqual([taken.phone, refusedOnCall.phone].sort());
+    expect((await of(taken)).status).toBe('sent');
+    expect(await of(unclear)).toMatchObject({ status: 'failed', unclear: true });
+    // A late repeat of the old report does not touch the new SMS, and nobody is left to retry.
+    await report(id, 'failed', { reason: 'template_mismatch' }, await index(taken));
+    expect((await of(taken)).status).toBe('sent');
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 0 });
+  });
+
+  it('five people refused alike stop the campaign and are not lost to it', async () => {
+    await people(6, {});
+    const id = await campaign(ids.service);
+    reply = () => refusal(99999);
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'paused', failed_count: 5 });
+    sent = []; reply = took;
+    await resume(id);
+    await run(id);
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 5 });
+    await run(id);
+    expect(new Set(sent).size).toBe(6);
+    expect(sent.length).toBe(6);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 6, failed_count: 0 });
+  });
+
   it('a pause that is not about our own switch tells the admins, also when it has no reason of its own', async () => {
     await people(1, {});
     const id = await campaign(ids.service);

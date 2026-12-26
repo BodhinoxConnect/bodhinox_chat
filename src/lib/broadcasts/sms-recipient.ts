@@ -48,7 +48,8 @@ export async function settleSmsRecipient(tx: TenantTransaction, accountId: strin
     return outcome;
   }
   const unclear = status === 'unclear';
-  const final = status === 'failed' && (SMS_PROVIDER_CODES as readonly string[]).includes(reason ?? '');
+  // The campaign's own fault is not final: once it is repaired, "Retry failed" reaches these people.
+  const final = status === 'failed' && !!reason && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) && !SMS_CAMPAIGN_FAULTS.includes(reason);
   await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${unclear ? UNCERTAIN_SEND_MESSAGE : SMS_RECIPIENT_TEXT[reason ?? 'internal_error'] ?? OTHER},
       error_code=${final ? SMS_PROVIDER_REFUSED_CODE : null}::int, outcome_uncertain_at=CASE WHEN ${unclear} THEN COALESCE(outcome_uncertain_at, now()) END
     WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'sent', 'failed') OR (status='cancelled' AND ${unclear}))`;

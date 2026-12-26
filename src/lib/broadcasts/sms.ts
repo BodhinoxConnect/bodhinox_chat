@@ -45,7 +45,7 @@ import { contactIndianMobile, renderSms, SmsRenderError } from '@/lib/sms/render
 import { sendSms } from '@/lib/sms/send';
 import { SMS_PROVIDER_CODES, type SmsCategory, type SmsProvider, type SmsReasonCode, type SmsVariable } from '@/lib/sms/types';
 import { broadcastIntentKey, finalizeBroadcastStatus, MAX_THROTTLE_RETRIES, throttleDelayMs } from '@/lib/whatsapp/broadcast-core';
-import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { FINAL_RECIPIENT_CODES, SMS_PROVIDER_REFUSED_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import {
   assertOwnedIds, audienceSchema, audienceSource, CAMPAIGN_LIMITS, csvSendRows, existingCampaign, missingSql, paramsSql, parseSchedule, sendableConditions,
   sendWindowSchema, variableMapping, type CampaignInput,
@@ -434,6 +434,11 @@ const SILENT: readonly string[] = ['sms_off', 'workspace_paused'];
 /** Pauses a campaign the system cannot go on with; the people not sent to yet stay pending. Admins are told, except as in SILENT. */
 async function pauseSmsCampaign(accountId: string, broadcastId: string, code: string, reason: SmsPauseReason): Promise<void> {
   await smsWorkerTx(accountId, async (tx) => {
+    // The same refusal for so many people is not about them, so "Retry failed" may take them. Only refusals of the call itself: nothing was sent.
+    if ((SMS_PROVIDER_CODES as readonly string[]).includes(code)) await tx.$executeRaw`UPDATE broadcast_recipients r SET error_code=NULL FROM sms_messages m
+      WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='failed' AND r.outcome_uncertain_at IS NULL AND r.error_code=${SMS_PROVIDER_REFUSED_CODE}::int
+        AND m.account_id=r.account_id AND m.source='campaign' AND m.source_ref=r.broadcast_id AND split_part(m.intent_key, ':', 3)=r.id::text
+        AND m.status='failed' AND m.reason_code=${code} AND m.provider_message_id IS NULL`;
     const [paused] = await tx.$queryRaw<{ name: string | null; paused_at: Date }[]>`UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=${reason}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending', 'scheduled') RETURNING name, paused_at`;
     if (!paused) return;
@@ -448,14 +453,21 @@ async function pauseSmsCampaign(accountId: string, broadcastId: string, code: st
 }
 
 /**
- * "Retry failed": the people the provider never got go back to pending, once per request. A refusal or a failed delivery from the provider is
- * final for the campaign, and an unclear person waits for review.
+ * "Retry failed": the people the provider never got go back to pending, once per request, and those it refused for the campaign's own fault. A
+ * refusal of the person or a failed delivery is final for the campaign, and an unclear person waits for review. An SMS the provider took and the
+ * operator then refused has a used send record, so that person gets a new one, as prepareFailedRetry does; never while any SMS of theirs may
+ * have gone out.
  */
 async function reopenFailedSmsPeople(accountId: string, broadcastId: string, retryId: string): Promise<void> {
   await smsWorkerTx(accountId, async (tx) => {
     const claimed = await tx.$executeRaw`UPDATE broadcasts SET retry_request_id=${retryId}::uuid
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND retry_request_id IS DISTINCT FROM ${retryId}::uuid`;
-    if (claimed) await tx.$executeRaw`UPDATE broadcast_recipients SET status='pending', error_message=NULL, error_code=NULL
+    if (claimed) await tx.$executeRaw`WITH refused AS MATERIALIZED (
+        SELECT split_part(intent_key, ':', 3) AS person FROM sms_messages
+        WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid
+        GROUP BY 1 HAVING bool_and(status IN ('failed', 'skipped')) AND bool_or(status='failed' AND provider_message_id IS NOT NULL))
+      UPDATE broadcast_recipients SET status='pending', error_message=NULL, error_code=NULL,
+        retry_generation=retry_generation + CASE WHEN id::text IN (SELECT person FROM refused) THEN 1 ELSE 0 END
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='failed' AND outcome_uncertain_at IS NULL
         AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))`;
   });
