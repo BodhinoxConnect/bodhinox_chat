@@ -69,6 +69,7 @@ describe('areaOfPath', () => {
     expect(areaOfPath('/api/contacts/abc/payments')).toBe('shop');
     expect(areaOfPath('/api/contacts/abc')).toBe('contacts');
     expect(areaOfPath('/api/voice/calls/abc/transcript')).toBe('calls');
+    for (const path of ['', '/entries', '/topups']) expect(areaOfPath(`/api/voice/wallet${path}`)).toBe('billing');
     expect(areaOfPath('/api/voice/hooks/plivo')).toBe('outside');
     expect(areaOfPath('/api/internal/voice/claim')).toBe('outside');
     expect(areaOfPath('/api/internal/other')).toBeNull();

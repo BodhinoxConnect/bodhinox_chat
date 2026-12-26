@@ -53,7 +53,7 @@ export interface VoiceAccess {
   permission: FeaturePermission;
   /** Counted per member under `voice:<name>:<user>`. */
   limit: { name: string; rule: RateLimitOptions };
-  /** Deleting a call only: a person may ask for erasure after voice was switched off. */
+  /** Deleting a call, as a person may ask for erasure after voice was switched off, and seeing the calling balance, which decides itself. */
   evenWhenOff?: true;
   /** ca2-a: also needs VOICE_CAPTURE_ENABLED. */
   capture?: true;

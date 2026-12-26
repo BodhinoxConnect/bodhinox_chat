@@ -128,6 +128,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['web-forms', 'automation'],
   ['broadcasts', 'campaigns'],
   ['calls', 'calls'],
+  // The calling balance is money (ca3-a): a role that manages billing, not calls.
+  ['voice/wallet', 'billing'],
   ['voice', 'calls'],
   ['appointments', 'appointments'],
   ['deals', 'deals'],

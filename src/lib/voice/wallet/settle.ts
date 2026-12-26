@@ -15,6 +15,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
 import { voiceCheckedTo } from '@/lib/voice/provider-check';
 import { VOICE_WALLET_JOB, WALLET_JOB_ATTEMPTS } from './hold';
+import { notifyWallet } from './notices';
 
 const SETTLE_INTERVAL_MS = 300_000;
 // The last slot queued by this process. Several workers meet at the dedupe key.
@@ -79,4 +80,6 @@ export async function settleWallet(accountId: string): Promise<void> {
   if (sums && sums.balance !== sums.ledger)
     await openReconciliationItem(getWorkerPrisma(), { accountId, kind: 'wallet_mismatch', sourceRef: `wallet:${accountId}:${istDay(new Date())}`,
       detail: { balance_paise: Number(sums.balance), ledger_paise: Number(sums.ledger) } });
+
+  await notifyWallet(accountId);
 }

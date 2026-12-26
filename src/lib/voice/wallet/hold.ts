@@ -8,6 +8,7 @@
  * the wallet and keeps it until the transaction ends, so two calls never hold the same money; whoever writes the hold must have
  * called it in the same transaction. Every new kind of phone call must call it before it dials or answers.
  */
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { errorName } from '@/lib/ai/log';
 import { affordableSeconds, callPaise, walletMinutePrice } from './price';
@@ -22,12 +23,24 @@ export const MIN_SHORT_CALL_SECONDS = 120;
 export type MoneyRefusal = 'no_balance' | 'spend_cap';
 export interface CallHold { seconds: number; paise: number; paisePerMinute: number }
 
-/** How long the call may be and what is held for it, or why it may not start. Null: calls are not charged now. Writes nothing. */
-export async function reserveCheck(tx: TenantTransaction, accountId: string, maxSeconds: number): Promise<CallHold | MoneyRefusal | null> {
-  const paisePerMinute = await walletMinutePrice(tx);
-  if (paisePerMinute === null) return null;
+/** All in paise. */
+export interface WalletMoney {
+  balance: number;
+  /** Kept for calls that are not settled yet. */
+  held: number;
+  free: number;
+  /** The limits; null when not set. */
+  dayCap: number | null;
+  monthCap: number | null;
+  /** What each limit still allows; Infinity without one. */
+  dayLeft: number;
+  monthLeft: number;
+}
+
+/** The balance, what is held and what the limits still allow. `lock` keeps the wallet until the transaction ends. */
+export async function walletMoney(tx: TenantTransaction, accountId: string, lock = false): Promise<WalletMoney> {
   const [wallet] = await tx.$queryRaw<{ balance_paise: bigint; daily_cap_paise: bigint | null; monthly_cap_paise: bigint | null }[]>`
-    SELECT balance_paise, daily_cap_paise, monthly_cap_paise FROM voice_wallets WHERE account_id = ${accountId}::uuid FOR UPDATE`;
+    SELECT balance_paise, daily_cap_paise, monthly_cap_paise FROM voice_wallets WHERE account_id = ${accountId}::uuid ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
   // A statement of its own: it must see what the last holder of the lock committed. Day and month are India's, by the start of a call.
   const [used] = await tx.$queryRaw<{ held: bigint; day: bigint; month: bigint }[]>`
     SELECT COALESCE(sum(amount_paise) FILTER (WHERE state = 'open'), 0)::bigint AS held,
@@ -37,10 +50,34 @@ export async function reserveCheck(tx: TenantTransaction, accountId: string, max
         FILTER (WHERE created_at >= date_trunc('month', now(), 'Asia/Kolkata')), 0)::bigint AS month
     FROM voice_wallet_holds
     WHERE account_id = ${accountId}::uuid AND (state = 'open' OR created_at >= date_trunc('month', now(), 'Asia/Kolkata'))`;
+  const paise = (value: bigint | null | undefined) => (value == null ? null : Number(value));
+  const balance = Number(wallet?.balance_paise ?? 0), held = Number(used.held);
+  const dayCap = paise(wallet?.daily_cap_paise), monthCap = paise(wallet?.monthly_cap_paise);
+  return {
+    balance, held, free: balance - held, dayCap, monthCap,
+    dayLeft: dayCap === null ? Infinity : dayCap - Number(used.day),
+    monthLeft: monthCap === null ? Infinity : monthCap - Number(used.month),
+  };
+}
 
-  const free = Number(wallet?.balance_paise ?? 0) - Number(used.held);
-  const under = (cap: bigint | null | undefined, spent: bigint) => (cap == null ? Infinity : Number(cap) - Number(spent));
-  const cap = Math.min(under(wallet?.daily_cap_paise, used.day), under(wallet?.monthly_cap_paise, used.month));
+/** Below this much call time the balance is low. */
+const LOW_SECONDS = 1_800;
+
+/**
+ * 'empty': not even the shortest call is left. That counts the whole balance, because held money may come back when its call ends.
+ * 'low': the free money covers less than 30 minutes.
+ */
+export function walletLevel({ balance, free }: Pick<WalletMoney, 'balance' | 'free'>, paisePerMinute: number): 'ok' | 'low' | 'empty' {
+  if (affordableSeconds(balance, paisePerMinute) < MIN_SHORT_CALL_SECONDS) return 'empty';
+  return affordableSeconds(free, paisePerMinute) < LOW_SECONDS ? 'low' : 'ok';
+}
+
+/** How long the call may be and what is held for it, or why it may not start. Null: calls are not charged now. Writes nothing. */
+export async function reserveCheck(tx: TenantTransaction, accountId: string, maxSeconds: number): Promise<CallHold | MoneyRefusal | null> {
+  const paisePerMinute = await walletMinutePrice(tx);
+  if (paisePerMinute === null) return null;
+  const { free, dayLeft, monthLeft } = await walletMoney(tx, accountId, true);
+  const cap = Math.min(dayLeft, monthLeft);
   const room = Math.min(free, cap);
   const seconds = callPaise(maxSeconds, paisePerMinute) <= room ? maxSeconds : affordableSeconds(room, paisePerMinute);
   if (seconds < Math.min(MIN_SHORT_CALL_SECONDS, maxSeconds)) return free <= cap ? 'no_balance' : 'spend_cap';

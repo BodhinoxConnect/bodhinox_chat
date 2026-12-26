@@ -1,0 +1,153 @@
+// ca3-a: the notices about the calling balance on PostgreSQL, through settleWallet and the real worker role: when each one comes, that it comes
+// once, that another workspace gets none, and that a fault in them never undoes or stops the settling. The price of 600 paise is invented.
+import { randomUUID } from 'node:crypto';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { istDay } from '@/lib/billing/reconciliation';
+import { disconnectDatabases } from '@/lib/db/prisma';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, type TenantFixture } from '@/test/tenancy/fixtures';
+import { q } from '@/test/tenancy/voice';
+import { settleWallet } from './settle';
+
+const PRICE = 600, MINUTE = PRICE, STAFF = `notices-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
+const dropPrices = () => q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]);
+const staff = (t: TenantFixture, kind: string, paise: number) =>
+  q('SELECT crm_platform_voice_wallet_entry($1, $2, $3, NULL, $4, $5, $6)', [t.accountId, kind, paise, randomUUID(), STAFF, REASON]);
+const caps = (t: TenantFixture, day: number | null, month: number | null) =>
+  q('UPDATE voice_wallets SET daily_cap_paise = $2, monthly_cap_paise = $3 WHERE account_id = $1', [t.accountId, day, month]);
+/** A call that was refused for money, as inbound.ts leaves it. */
+const refuse = (t: TenantFixture, reason: 'no_balance' | 'spend_cap', ago = '0 seconds') => q(`INSERT INTO voice_calls(account_id, channel, direction, status, livekit_call_id,
+  max_call_seconds, started_at, ended_at, end_reason, created_at) VALUES($1, 'pstn', 'inbound', 'missed', $2, 300, now() - $4::interval, now() - $4::interval, $3, now() - $4::interval)`,
+[t.accountId, `app_${randomUUID()}`, reason, ago]);
+/** The kinds and keys of the notices of a workspace: each once per owner and admin in the app, and one email job. */
+async function told(t: TenantFixture): Promise<string[]> {
+  const bell = await q<{ key: string; members: string[] }>(`SELECT dedupe_key AS key, array_agg(user_id::text ORDER BY user_id) AS members
+    FROM notifications WHERE account_id = $1 AND type = 'billing' GROUP BY dedupe_key ORDER BY dedupe_key`, [t.accountId]);
+  for (const row of bell) expect(row.members).toEqual([t.users.owner.userId, t.users.admin.userId].sort());
+  const mails = await q<{ key: string }>("SELECT payload->>'dedupeKey' AS key FROM jobs WHERE type = 'billing.email' AND tenant_id = $1 ORDER BY 1", [t.accountId]);
+  expect(mails.map((row) => `billing:${row.key}`)).toEqual(bell.map((row) => row.key));
+  return bell.map((row) => row.key.replace(/^billing:voice-/, '').replace(/^(balance-\w+):\d+$/, '$1'));
+}
+
+describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on PostgreSQL (ca3-a)', { timeout: 60_000 }, () => {
+  let a: TenantFixture, b: TenantFixture;
+  beforeAll(() => { vi.stubEnv('VOICE_AGENT_ENABLED', 'true'); });
+  // New workspaces each time: a ledger cannot be emptied.
+  beforeEach(async () => {
+    ({ a, b } = await createTenantPair({ label: 'walletnotice' }));
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    vi.stubEnv('VOICE_WALLET_ENABLED', 'true');
+    await dropPrices();
+    await q('SELECT crm_platform_voice_price_set($1, NULL, $2, $3)', [PRICE, STAFF, REASON]);
+  }, 60_000);
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    await cleanupTenants([a.accountId, b.accountId]);
+  });
+  afterAll(async () => {
+    await dropPrices();
+    await closeFixture();
+    await disconnectDatabases();
+  });
+
+  it('low: under 30 free minutes, once until money comes in, also after the job and its email are long gone', async () => {
+    await staff(a, 'credit', 30 * MINUTE);
+    await settleWallet(a.accountId);
+    expect(await told(a)).toEqual([]);
+    await staff(a, 'correction', 1);
+    await Promise.all([settleWallet(a.accountId), settleWallet(a.accountId)]);
+    expect(await told(a)).toEqual(['balance-low']);
+    await q("DELETE FROM jobs WHERE tenant_id = $1 AND type = 'billing.email'", [a.accountId]);
+    await staff(a, 'correction', MINUTE);
+    await settleWallet(a.accountId);
+    expect(await q("SELECT 1 FROM jobs WHERE tenant_id = $1 AND type = 'billing.email'", [a.accountId])).toEqual([]);
+
+    await staff(a, 'credit', 1);
+    await settleWallet(a.accountId);
+    expect(await q("SELECT 1 FROM notifications WHERE account_id = $1 AND dedupe_key LIKE 'billing:voice-balance-low:%'", [a.accountId])).toHaveLength(4);
+    expect(await told(b)).toEqual([]);
+  });
+
+  it('used up: under 2 minutes left, and then not low as well; money that a call holds is not used up', async () => {
+    await staff(a, 'credit', 2 * MINUTE);
+    await q('INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds) VALUES($1, $2, $3, 600, 120)', [b.accountId, randomUUID(), 2 * MINUTE]);
+    await staff(b, 'credit', 2 * MINUTE);
+    await settleWallet(a.accountId);
+    expect(await told(a)).toEqual(['balance-low']);
+    await staff(a, 'correction', 1);
+    await settleWallet(a.accountId);
+    expect(await told(a)).toEqual(['balance-empty', 'balance-low']);
+
+    await staff(b, 'credit', 1);
+    await staff(b, 'correction', 1);
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual(['balance-low']);
+  });
+
+  it('used up: a refused call counts until money comes in, also for a workspace that never had any', async () => {
+    await refuse(b, 'no_balance');
+    await settleWallet(b.accountId);
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual(['balance-empty']);
+    await staff(b, 'credit', 60 * MINUTE);
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual(['balance-empty']);
+    await refuse(b, 'no_balance');
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual(['balance-empty', 'balance-empty']);
+  });
+
+  it('a limit: once per day, or per month when the month\'s limit is the one reached, by the India day of the refused call', async () => {
+    await staff(a, 'credit', 100 * MINUTE);
+    await staff(b, 'credit', 100 * MINUTE);
+    await caps(a, MINUTE, 90 * MINUTE);
+    await refuse(a, 'spend_cap');
+    await settleWallet(a.accountId);
+    await refuse(a, 'spend_cap');
+    await settleWallet(a.accountId);
+    const today = istDay(new Date());
+    expect(await told(a)).toEqual([`cap:${today}`]);
+
+    await caps(b, null, MINUTE);
+    await refuse(b, 'spend_cap', '2 days');
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual([]);
+    await refuse(b, 'spend_cap');
+    await settleWallet(b.accountId);
+    await settleWallet(b.accountId);
+    expect(await told(b)).toEqual([`cap:${today.slice(0, 7)}`]);
+  });
+
+  it('says nothing while calls are not charged, or for a workspace that is gone', async () => {
+    await refuse(a, 'no_balance');
+    vi.stubEnv('VOICE_WALLET_ENABLED', '');
+    await settleWallet(a.accountId);
+    vi.stubEnv('VOICE_WALLET_ENABLED', 'true');
+    await dropPrices();
+    await settleWallet(a.accountId);
+    expect(await told(a)).toEqual([]);
+    await q('SELECT crm_platform_voice_price_set($1, NULL, $2, $3)', [PRICE, STAFF, REASON]);
+    const gone = randomUUID();
+    await settleWallet(gone);
+    expect(await q('SELECT 1 FROM jobs WHERE tenant_id = $1', [gone])).toEqual([]);
+  });
+
+  it('a fault in a notice leaves the settling as it is and throws nothing; the next run tells it', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await staff(a, 'credit', 5 * MINUTE);
+    const call = randomUUID();
+    // Its call is gone, its length was read before: it is charged.
+    await q('INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds, seconds) VALUES($1, $2, 3000, 600, 300, 60)', [a.accountId, call]);
+    const notify = await import('@/lib/billing/billing-notify');
+    const broken = vi.spyOn(notify, 'recordBillingNotice').mockImplementation(async (tx) => { await tx.$executeRaw`SELECT 1 / 0`; });
+    await settleWallet(a.accountId);
+    expect(broken).toHaveBeenCalledTimes(1);
+    expect(await q('SELECT state, charged_paise::int AS charged FROM voice_wallet_holds WHERE call_id = $1', [call])).toEqual([{ state: 'charged', charged: PRICE }]);
+    expect(await q('SELECT balance_paise::int AS n FROM voice_wallets WHERE account_id = $1', [a.accountId])).toEqual([{ n: 4 * MINUTE }]);
+    expect(await told(a)).toEqual([]);
+    expect(logged).toHaveBeenCalledWith('[voice] balance notice failed', { error: expect.any(String) });
+    broken.mockRestore();
+    await settleWallet(a.accountId);
+    expect(await told(a)).toEqual(['balance-low']);
+  });
+});
