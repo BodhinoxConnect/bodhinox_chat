@@ -38,8 +38,8 @@ test.beforeEach(async () => {
   await cleanUp();
   const { encrypt } = await import('../src/lib/whatsapp/encryption');
   const { accountA, users } = fixtures();
-  [{ id: numberId }] = await db(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,display_name,messaging_limit_tier)
-    VALUES($1,$2,$3,$4,$5,'connected',$6,'TIER_250') RETURNING id`, [accountA, users.owner.id, `9${randomInt(1e10, 9e10)}`, WABA, encrypt('e2e-only-token'), NUMBER]);
+  for (const name of ['Other time shop', NUMBER]) [{ id: numberId }] = await db(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,display_name,messaging_limit_tier)
+    VALUES($1,$2,$3,$4,$5,'connected',$6,'TIER_250') RETURNING id`, [accountA, users.owner.id, `9${randomInt(1e10, 9e10)}`, WABA, encrypt('e2e-only-token'), name]);
   await db(`INSERT INTO message_templates(account_id,user_id,name,body_text,category,language,status,waba_id)
     VALUES($1,$2,$3,'Our new pieces are here','Marketing','en_US','APPROVED',$4)`, [accountA, users.owner.id, TEMPLATE, WABA]);
   const [{ id: list }] = await db('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id', [accountA, users.owner.id, nameOf('list')]);
@@ -54,12 +54,12 @@ test.beforeEach(async () => {
 test.afterAll(cleanUp);
 
 /** Both widths in light and dark: the page and an open dialog do not scroll sideways. The pictures are for a reader. */
-async function look(page: Page, info: TestInfo, name: string, shown: Locator) {
+async function look(page: Page, info: TestInfo, name: string, shown: Locator, tall = false) {
   await settled(page);
   for (const mode of ['light', 'dark']) for (const width of [320, 1440]) {
     // The app's own light and dark (Settings > Appearance), not the browser's.
     await page.evaluate((value) => { document.documentElement.dataset.mode = value; }, mode);
-    await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
+    await page.setViewportSize({ width, height: tall ? 2400 : width === 320 ? 720 : 900 });
     await expect.poll(() => page.evaluate(() => Math.max(document.documentElement.scrollWidth - window.innerWidth,
       ...[...document.querySelectorAll('[role=dialog], main')].map((el) => el.scrollWidth - el.clientWidth))), { message: `${name} at ${width}` }).toBeLessThanOrEqual(0);
     await shown.scrollIntoViewIfNeeded();
@@ -69,7 +69,7 @@ async function look(page: Page, info: TestInfo, name: string, shown: Locator) {
   await page.evaluate(() => { document.documentElement.dataset.mode = 'light'; });
 }
 
-test('the wizard: a time where each person is, what it means for whom, the draft, and the campaign it makes', async ({ page }, info) => {
+test('the wizard: a time where each person is, what it means for whom, and the campaign it makes', async ({ page }, info) => {
   await login(page, fixtures().users.agent);
   const next = page.getByRole('button', { name: 'Next', exact: true });
   await page.goto('/broadcasts/new');
@@ -81,19 +81,23 @@ test('the wizard: a time where each person is, what it means for whom, the draft
   await next.click();
   await page.getByPlaceholder('e.g., Summer Promo').fill(nameOf('wizard'));
 
+  // With the number's own daily limit, whose note stands in the same step.
+  await db('INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,2)', [fixtures().accountA, numberId]);
+  await pickOption(page, page.locator('#broadcast-send-from'), NUMBER);
   const field = page.getByTestId('campaign-send-time');
   const mode = field.locator('#campaign-send-time-mode');
   await expect(field).toContainText('Same moment for everyone');
   await expect(page.getByRole('switch', { name: /Quiet hours/ })).toBeVisible();
-  await pickOption(page, mode, 'A set time where each person is');
+  await pickOption(page, mode, "Each person's local time");
   await expect(field.getByText(/For 1 person the number does not tell the time zone/)).toBeVisible();
   // Its own latest time replaces the campaign's window.
   await expect(page.getByRole('switch', { name: /Quiet hours/ })).toHaveCount(0);
   await look(page, info, 'time-local', field);
+  await look(page, info, 'time-step', field, true);
   await pickOption(page, mode, "Each person's best time");
   await expect(field.getByText(/The hour a person writes to you most/)).toBeVisible();
   await look(page, info, 'time-best', field);
-  await pickOption(page, mode, 'A set time where each person is');
+  await pickOption(page, mode, "Each person's local time");
 
   // Later: a day, not a time.
   await page.getByRole('radio', { name: 'Schedule for later' }).click();

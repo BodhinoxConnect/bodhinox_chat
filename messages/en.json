@@ -28745,7 +28745,7 @@
       "hint": "The country code of a number tells the person's time zone. If it does not, your workspace's time zone is used.",
       "mode": {
         "same": "Same moment for everyone",
-        "local": "A set time where each person is",
+        "local": "Each person's local time",
         "best": "Each person's best time"
       },
       "bestHint": "The hour a person writes to you most, from your chats of the last 90 days. People who wrote too little get it at the time below.",
