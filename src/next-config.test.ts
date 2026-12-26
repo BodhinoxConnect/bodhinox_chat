@@ -94,6 +94,11 @@ describe("next.config security headers (v1.2-w4 website chat frame)", () => {
   });
 });
 
+// Without it the standalone server has no text, and no owner could accept the calling terms (src/lib/voice/terms-text.ts).
+it("next.config puts the legal texts into the bundle of /api/voice/terms (ca3-d1)", () => {
+  expect(nextConfig.outputFileTracingIncludes?.["/api/voice/terms"]).toEqual(["./content/legal/*.md"]);
+});
+
 describe("next.config headers for the installable app (v1.1-j)", () => {
   it.each(["/sw.js", "/manifest.webmanifest"])("keeps %s out of caches, sniffing and frames", async (pathname) => {
     const headers = await headersFor(pathname);

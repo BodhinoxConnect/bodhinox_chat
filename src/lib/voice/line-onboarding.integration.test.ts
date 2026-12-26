@@ -437,6 +437,15 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       expect(await rents(a)).toHaveLength(1);
     });
 
+    it('the answer about the sector belongs to one request: the next one of the same workspace needs its own (ca3-d1)', async () => {
+      await removeVoiceLine({ accountId: a.t.accountId }, await heard(a));
+      a.requestId = await request(a.t, 'checking', 'approved');
+      await q('UPDATE voice_line_requests SET not_regulated_at = NULL WHERE id = $1', [a.requestId]);
+      const id = await heard(a);
+      expect(await q("SELECT 1 FROM voice_line_requests WHERE account_id = $1 AND status = 'connected' AND not_regulated_at IS NOT NULL", [a.t.accountId])).toHaveLength(1);
+      await refused(() => activate(a, id), 'sector_not_answered');
+    });
+
     it('a new version of the terms stops no active line: it takes calls and pays, and only the next activation needs the new acceptance (ca3-d1)', async () => {
       plivo.applications.set(`${a.sub}/${a.application}`, 'accepted');
       const id = await heard(a);
@@ -769,6 +778,71 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await removeVoiceLine(ctx, id);
       expect(await items(b)).toEqual([]);
       expect(plivo.asked).toEqual([]);
+    });
+  });
+
+  describe('a line that was added as our own, activated with the switch on (ca3-d1)', () => {
+    /** Nobody has asked for a number or linked anything; our main account has one. Ready for activation but for whose line it is. */
+    async function own(c: Customer, number = newNumber()) {
+      await q('DELETE FROM voice_line_requests WHERE account_id = $1', [c.t.accountId]);
+      await link(c.t, null, null);
+      await q('DELETE FROM voice_terms_acceptances WHERE account_id = $1', [c.t.accountId]);
+      if (!plivo.numbers.has(number)) plivo.numbers.set(number, null);
+      const { id } = await createVoiceLine({ accountId: c.t.accountId }, { label: 'Ours', phoneNumber: number, sipTrunkId: newTrunk() }, plivo);
+      await record(id);
+      return { id, number };
+    }
+    const activateOwn = (c: Customer, id: string, provider: NumberProvider | null = plivo) => activate(c, id, { fallbackHeardAt: undefined }, provider);
+
+    it('ours goes live, and again after a pause, without terms or a month', async () => {
+      await prices();
+      const { id } = await own(a);
+      for (let run = 0; run < 2; run += 1) {
+        expect(await activateOwn(a, id)).toEqual({ rent: null, releaseRequested: false });
+        await pauseVoiceLine({ accountId: a.t.accountId }, id);
+      }
+      // A request that was refused or taken back makes nobody a customer.
+      await q('UPDATE voice_line_requests SET cancelled_at = now() WHERE id = $1', [await request(a.t)]);
+      await activateOwn(a, id);
+      expect(await line(id)).toMatchObject({ status: 'active', paid_to: null });
+      expect(await rents(a)).toEqual([]);
+    });
+
+    it('is refused when the workspace has become a customer since, by its request or its link, also when it was paused', async () => {
+      const { id, number } = await own(a);
+      await activateOwn(a, id);
+      await pauseVoiceLine({ accountId: a.t.accountId }, id);
+      a.requestId = await request(a.t);
+      await expect(activateOwn(a, id)).rejects.toMatchObject({ code: 'request_needed', openRequest: a.requestId });
+      await refused(() => activateOwn(a, id), 'request_needed');
+      for (const step of ['checking', 'approved']) await q('UPDATE voice_line_requests SET status = $2 WHERE id = $1', [a.requestId, step]);
+      await link(a.t, a.sub, a.application);
+      await kyc(a.t, 'accepted');
+      plivo.numbers.set(number, a.sub);
+      await refused(() => activateOwn(a, id), 'request_needed');
+      await q('UPDATE voice_line_requests SET cancelled_at = now() WHERE id = $1', [a.requestId]);
+      await refused(() => activateOwn(a, id), 'request_needed');
+      // The way out: the same number, asked for.
+      await removeVoiceLine({ accountId: a.t.accountId }, id);
+      a.requestId = await request(a.t, 'checking', 'approved');
+      expect((await add(a, { phoneNumber: number })).status).toBe('pending');
+    });
+
+    it('is refused when it was added with the switch off and its number is not in our main account', async () => {
+      vi.stubEnv('VOICE_LINES_ENABLED', 'false');
+      // Rented for this workspace, which is not linked and has taken its request back.
+      const { id } = await own(a, a.number);
+      await q('UPDATE voice_line_requests SET cancelled_at = now() WHERE id = $1', [await request(a.t)]);
+      vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+      await refused(() => activateOwn(a, id), 'number_not_in_main_account');
+      plivo.numbers.delete(a.number);
+      await refused(() => activateOwn(a, id), 'number_not_in_main_account');
+      plivo.numbers.set(a.number, { error: 'unavailable' });
+      await refused(() => activateOwn(a, id), 'provider_not_checked');
+      await refused(() => activateOwn(a, id, null), 'provider_not_checked');
+      // With the switch off nobody is asked, as before.
+      vi.stubEnv('VOICE_LINES_ENABLED', 'false');
+      expect(await activateOwn(a, id, null)).toEqual({ rent: null, releaseRequested: false });
     });
   });
 
