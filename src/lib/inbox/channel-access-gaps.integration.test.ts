@@ -147,6 +147,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('per-channel team access gap
     expect(await read(asLimited, keys.own)).toBe(1);
     expect(await read(asLimited, keys.library)).toBe(1);
     expect(await read(asLimited, keys.upload)).toBe(1);
+    // Left from a message the customer deleted (message-revoke.ts): not a member's own upload, so only a chat that still has it opens it.
+    await owner.query('UPDATE media_objects SET conversation_id=(SELECT id FROM conversations WHERE account_id=$1 LIMIT 1) WHERE account_id=$1 AND object_key=ANY($2::text[])',
+      [account, [keys.own, keys.upload]]);
+    expect(await read(asLimited, keys.own)).toBe(1);
+    for (const mark of ['conversation_id', 'deleted_at']) {
+      if (mark === 'deleted_at') await owner.query('UPDATE media_objects SET conversation_id=NULL, deleted_at=now() WHERE account_id=$1 AND object_key=$2', [account, keys.upload]);
+      for (const ctx of [asLimited, asFree]) expect(await read(ctx, keys.upload), mark).toBe(0);
+      expect(await read(asAdmin, keys.upload), mark).toBe(1);
+    }
+    await owner.query('UPDATE media_objects SET conversation_id=NULL, deleted_at=NULL WHERE account_id=$1', [account]);
     // Unlimited agents and admins read everything, as before.
     for (const ctx of [asFree, asAdmin]) for (const key of Object.values(keys)) expect(await read(ctx, key)).toBe(1);
   });

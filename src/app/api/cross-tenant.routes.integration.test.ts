@@ -115,6 +115,8 @@ const TICKETS_ON = { CUSTOMER_TICKETS_ENABLED: 'true' };
 // v2.4-f and v2.4-j: both answer 404 to everyone while their switch is off, so their cases run with it on.
 const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
+// A01: stars, mute and mark unread for me answer 404 to everyone while their switch is off.
+const CHAT_TOOLS_ON = { INBOX_CHAT_TOOLS_ENABLED: 'true' };
 // v3.0-h: answers 404 to everyone while its switch is off.
 const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
@@ -201,9 +203,20 @@ export const CASES: Case[] = [
   // v3.0-a: another workspace's conversation cannot be resolved, archived or taken out of the archive.
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), env: { RESOLVE_HANDBACK_ENABLED: 'true' } },
   { route: 'conversations/[id]/archive', method: 'POST', params: id('conversationId'), body: () => ({ archived: false }), env: { INBOX_ARCHIVE_ENABLED: 'true' } },
+  // A01 225: another workspace's chat can be neither cleared nor deleted.
+  { route: 'conversations/[id]/erase', method: 'POST', params: id('conversationId'), body: () => ({ action: 'clear' }), env: { INBOX_CHAT_DELETE_ENABLED: 'true' } },
+  { route: 'conversations/[id]/erase', method: 'POST', params: id('conversationId'), body: () => ({ action: 'delete' }), env: { INBOX_CHAT_DELETE_ENABLED: 'true' } },
   // Pinned chats (decision D1): another workspace's conversation cannot be pinned or unpinned, even by a viewer.
   { route: 'conversations/[id]/pin', method: 'PUT', params: id('conversationId') },
   { route: 'conversations/[id]/pin', method: 'DELETE', params: id('conversationId'), as: 'viewer' },
+  // A01: nor muted, marked unread or starred.
+  { route: 'conversations/[id]/mute', method: 'PUT', params: id('conversationId'), env: CHAT_TOOLS_ON },
+  { route: 'conversations/[id]/mute', method: 'DELETE', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
+  { route: 'conversations/[id]/files', method: 'GET', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
+  { route: 'conversations/[id]/unread-for-me', method: 'PUT', params: id('conversationId'), env: CHAT_TOOLS_ON },
+  { route: 'conversations/[id]/unread-for-me', method: 'DELETE', params: id('conversationId'), as: 'viewer', env: CHAT_TOOLS_ON },
+  { route: 'inbox/messages/[messageId]/star', method: 'PUT', params: (b) => ({ messageId: b.messageId }), env: CHAT_TOOLS_ON },
+  { route: 'inbox/messages/[messageId]/star', method: 'DELETE', params: (b) => ({ messageId: b.messageId }), as: 'viewer', env: CHAT_TOOLS_ON },
   { route: 'conversations/[id]/export', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/export', method: 'GET', params: id('conversationId'), query: () => 'format=txt', env: CHAT_EXPORT_ON, as: 'agent' },
   { route: 'conversations/[id]/exports', method: 'POST', params: id('conversationId'), body: () => ({ format: 'csv' }), env: CHAT_EXPORT_QUEUE_ON, as: 'agent' },
@@ -1086,7 +1099,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['account/roles', 'GET'], ['account/my-access', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
-      ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
+      ['inbox/pins', 'GET'], ['inbox/stars', 'GET'], ['inbox/muted', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
       ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
@@ -1100,7 +1113,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...CUSTOM_ROLES_ON, ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {

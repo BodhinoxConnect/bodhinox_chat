@@ -12,6 +12,7 @@ import { validateRpc } from './rpc-contracts';
 import { executeMembershipRpc } from './memberships';
 import { dataError } from '@/lib/data/errors';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
+import { clearUnreadForMe } from '@/lib/inbox/member-state';
 import { queueReadReceipts } from '@/lib/whatsapp/read-receipts';
 import { isOpen } from '@/lib/inbox/hours';
 import { agentStatusV2Enabled } from '@/lib/presence-away';
@@ -115,6 +116,9 @@ export async function executeRpc<T = LegacyData>(
               'RECORD_NOT_FOUND',
               404
             );
+          // A01: opening the chat also clears the member's own unread mark.
+          if (name === 'mark_conversation_read')
+            await clearUnreadForMe(tx, context.accountId, [rows[0].id]);
           return { data: null, error: null };
         }
         if (
