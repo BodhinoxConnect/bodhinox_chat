@@ -59,6 +59,7 @@ import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { recipientFailure } from '@/lib/broadcasts/recipient-failure';
+import { csvText } from '@/lib/audience/csv-cell';
 import { RescheduleRow } from '@/components/broadcasts/reschedule-row';
 
 // Chip order follows the prototype: furthest along first.
@@ -75,15 +76,6 @@ const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'cancelled',
 ];
 const RECIPIENT_PAGE = 12;
-
-/**
- * CSV export helper — RFC 4180 quoting. Quote every field so
- * commas/newlines/quotes round-trip cleanly.
- */
-function toCsv(rows: string[][]): string {
-  const escape = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  return rows.map((r) => r.map(escape).join(',')).join('\n');
-}
 
 /** A recipient Meta did not confirm (GET /api/whatsapp/broadcast/[id]/reconcile). */
 interface UncertainRecipient {
@@ -295,7 +287,7 @@ export default function BroadcastDetailPage() {
       recipientReason(r, true) ?? '',
       ...(ab ? [versionLabel(r)] : []),
     ]);
-    const csv = toCsv([header, ...rows]);
+    const csv = csvText([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
     downloadBlob(`broadcast-${safeName}-${broadcastId.slice(0, 8)}.csv`, csv);
   }

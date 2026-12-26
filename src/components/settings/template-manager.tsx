@@ -71,6 +71,7 @@ import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
 import {
   ArchivedTemplates, TemplateArchivedButton, TemplateBulkBar, TemplateOrganiseBadges, TemplateSelect, useTemplateOrganise,
 } from '@/components/templates/template-organise';
+import { hasAdvice, TemplateAdvice, UnpauseTemplateButton, useReasonText } from '@/components/templates/template-help';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import {
   TEMPLATE_TABS,
@@ -250,6 +251,8 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
 
   // Bulk archive, delete and team limits (v3.1-d): renders nothing while the switch is off.
   const organise = useTemplateOrganise(canEdit, fetchTemplates);
+
+  const reasonText = useReasonText();
 
   function openEditor(next: Omit<EditorState, 'key'>) {
     setEditor((prev) => ({ ...next, key: (prev?.key ?? 0) + 1 }));
@@ -450,7 +453,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       status: (templateStatusConfig[statusKey] ?? { label: statusKey }).label,
       look: STATUS_LOOK[statusKey] ?? STATUS_LOOK.DRAFT,
       health: templateHealth(template.quality_score),
-      issue: template.rejection_reason || template.submission_error,
+      issue: (organise.help && template.rejection_reason ? reasonText(template.rejection_reason) : template.rejection_reason) || template.submission_error,
       canResend: canEdit && !local && (templateTabOf(template.status) === 'rejected' || statusKey === 'PAUSED'),
       about: [
         categoryLabel(template.category),
@@ -573,13 +576,16 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           className={inSheet ? 'max-w-[clamp(228px,calc(47.8dvh-110px),280px)]' : undefined}
         />
         <div className="flex justify-center empty:hidden">{mainAction(template)}</div>
+        {organise.unpause && template.status === 'PAUSED' && (
+          <div className="flex justify-center"><UnpauseTemplateButton key={template.id} template={template} onChanged={fetchTemplates} /></div>
+        )}
         {!local && (
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground" title={t('qualityScoreTitle')}>
             <span aria-hidden className={cn('size-1.5 rounded-full', healthDot[health])} />
             {t('health.label', { level: healthLabel[health] })}
           </p>
         )}
-        {issue && (
+        {organise.help && hasAdvice(template) ? <TemplateAdvice template={template} canEdit={canEdit} /> : issue && (
           <p className="flex items-start gap-1.5 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
             <AlertCircle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -803,7 +809,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
               {t('historyDesc', { name: historyFor?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
-          {historyFor && <TemplateTimeline templateId={historyFor.id} />}
+          {historyFor && <TemplateTimeline templateId={historyFor.id} reasonText={organise.help ? reasonText : undefined} />}
         </DialogContent>
       </Dialog>
 
