@@ -24,14 +24,14 @@ REVOKE ALL ON sms_kept_opt_outs FROM PUBLIC;
 CREATE POLICY sms_kept_opt_outs_migration_owner ON sms_kept_opt_outs FOR ALL TO CURRENT_USER USING (true) WITH CHECK (true);
 
 -- The digits as contacts.phone_normalized has them; that column is not filled yet in a BEFORE trigger. An Indian mobile number gets one code in
--- every notation (9712345678, 09712345678, +91 97123 45678, 0091...): a code is one-way, so it cannot be made again for a better notation later.
+-- every notation (9712345678, 09712345678, +91 97123 45678, 0091..., 091...): a code is one-way, so it cannot be made again for a better notation later.
 -- A number with a plus sign has its country code, so ten digits of another country (+65 8123 4567) stay their own number. Without the plus sign
 -- they cannot be told from an Indian number and get its code: that can only hold back an SMS, never send one.
 CREATE FUNCTION sms_number_code(p_account uuid, p_phone text) RETURNS bytea
 LANGUAGE sql IMMUTABLE SET search_path = public, pg_temp AS $$
   SELECT sha256(convert_to(p_account::text || ':' || ltrim(regexp_replace(
     CASE WHEN p_phone ~ '^\s*\+' THEN '+' ELSE '' END || regexp_replace(p_phone, '\D', '', 'g'),
-    '^(?:\+910?|(?:(?:00)?91)?0?)([6-9]\d{9})$', '91\1'), '+'), 'UTF8'))
+    '^(?:\+?0{0,2}910?|0?)([6-9]\d{9})$', '91\1'), '+'), 'UTF8'))
 $$;
 REVOKE ALL ON FUNCTION sms_number_code(uuid, text) FROM PUBLIC;
 

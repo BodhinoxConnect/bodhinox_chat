@@ -463,11 +463,12 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
     });
 
     it('the same Indian number in another notation keeps the stop; a foreign number is another one', async () => {
-      const ten = `97${String(Date.now()).slice(-8)}`, indian = [ten, `0${ten}`, `91${ten}`, `+91${ten}`, `+91 ${ten.slice(0, 5)}-${ten.slice(5)}`, `910${ten}`, `0091${ten}`];
+      const ten = `97${String(Date.now()).slice(-8)}`, indian = [ten, `0${ten}`, `91${ten}`, `+91${ten}`, `+91 ${ten.slice(0, 5)}-${ten.slice(5)}`, `910${ten}`, `0091${ten}`,
+        `091${ten}`, `+091${ten}`, `+0091${ten}`];
       const code = async (phone: string) => (await q<{ code: string }>("SELECT encode(sms_number_code($1,$2),'hex') AS code", [a.accountId, phone]))[0].code;
       expect(new Set(await Promise.all(indian.map(code))).size).toBe(1);
       // Written with its country code, a number of ten digits of another country (Singapore, Iraq) is not the Indian one with the same digits.
-      for (const [foreign, same] of [['+6581234567', '916581234567'], ['+9647812345', '919647812345'], ['+14155550100', '914155550100'], ['006581234567', '916581234567']])
+      for (const [foreign, same] of [['+6581234567', '916581234567'], ['+9647812345', '919647812345'], ['+14155550100', '914155550100'], ['006581234567', '916581234567'], ['+006581234567', '916581234567']])
         expect(await code(foreign), foreign).not.toBe(await code(same));
       expect(await code('+14155550100')).toBe(await code('14155550100'));
       for (const [before, after] of [[ten, `+91${ten}`], [`+91${ten}`, ten]]) {
