@@ -4781,7 +4781,18 @@
         }
       },
       "deleteRateTitle": "حذف {name}؟",
-      "deleteRateBody": "تحتفظ الطلبات السابقة برسوم الشحن. لن تحصل السلات الجديدة على هذا السعر."
+      "deleteRateBody": "تحتفظ الطلبات السابقة برسوم الشحن. لن تحصل السلات الجديدة على هذا السعر.",
+      "cartCheckout": {
+        "label": "إكمال سلال WhatsApp في",
+        "help": "العميل الذي يرسل سلة من كتالوج WhatsApp الخاص بك يتلقى رسالة واحدة فيها رابط لإكمالها هناك.",
+        "options": {
+          "bodhinox": "الدفع في Bodhinox",
+          "shopify": "Shopify",
+          "none": "لا شيء"
+        },
+        "shopifyHelp": "يجب أن يكون كل منتج في السلة من متجر Shopify المتصل ومعروضًا للبيع فيه. إذا لم يكن أحدها كذلك، فلا يُرسل أي رابط ويُبلَّغ فريقك.",
+        "shopifyMissing": "لا يوجد متجر Shopify متصل، لذلك لا يمكن إنشاء رابط. صِل متجرًا وأبقِ منتجاته متزامنة أولًا."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5437,7 +5448,9 @@
           "shopify_cancel_refused": "لم يُلغَ في Shopify",
           "shopify_cancel_done": "ألغى Shopify الطلب",
           "shopify_cancel_not_done": "لم يُلغِ Shopify الطلب",
-          "shopify_cancel_unclear": "لا يُعرف ما إذا ألغى Shopify الطلب. تحقق منه في Shopify"
+          "shopify_cancel_unclear": "لا يُعرف ما إذا ألغى Shopify الطلب. تحقق منه في Shopify",
+          "finished_in_store": "اكتملت السلة في Shopify",
+          "shopify_link_failed": "تعذّر إنشاء رابط Shopify"
         },
         "shopifyCancelReasons": {
           "with_email": "يرسل Shopify بريدًا إلكترونيًا إلى العميل",
@@ -5456,8 +5469,28 @@
           "edited": "عُدّل أحد الطلبين في Shopify، لذا قد يختلفان",
           "payment_pending": "ربما لا تزال هناك دفعة عبر الإنترنت قيد التنفيذ في أحد الطلبين. لا يمكن هنا إلغاء سوى الطلبات بالدفع عند الاستلام أو بدفع يدوي آخر",
           "no_sku": "قد يختلف منتج بلا SKU في المقاس أو اللون"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "أحد المنتجات غير موجود في متجر Shopify المتصل",
+          "shopify_item_unavailable": "أحد المنتجات غير معروض للبيع في Shopify الآن، أو ليس بهذه الكمية",
+          "shopify_sync_off": "مزامنة المنتجات مع Shopify متوقفة مؤقتًا أو معطلة",
+          "shopify_not_connected": "متجر Shopify غير متصل",
+          "shopify_unreachable": "لم يستجب Shopify",
+          "shopify_cart_too_long": "في السلة منتجات أكثر مما يتسع له رابط واحد",
+          "payment_open": "يستطيع العميل بالفعل الدفع لهذه السلة هنا",
+          "no_cart_link": "لا تتلقى سلال WhatsApp أي رابط (إعدادات المتجر)",
+          "shopify_link_off": "روابط Shopify متوقفة"
         }
+      },
+      "finished": {
+        "withOrder": "اكتمل في Shopify، الطلب {reference}",
+        "noOrder": "اكتمل في Shopify"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "تعذّر إنشاء رابط Shopify",
+      "body": "الطلب {reference}: {reason}. لم يُرسل أي رابط إلى العميل.",
+      "bodyProduct": "الطلب {reference}، {product}: {reason}. لم يُرسل أي رابط إلى العميل."
     }
   },
   "ShopPublic": {

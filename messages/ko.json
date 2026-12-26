@@ -10881,6 +10881,8 @@
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
       "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
       "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "shopify_cart": "이 장바구니는 Shopify 스토어에서 결제되므로 여기에서 결제를 요청할 수 없습니다.",
+      "wp_shopify_cart": "이 장바구니는 Shopify 스토어에서 결제되므로 여기에서 결제를 요청할 수 없습니다.",
       "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
       "payuInvalidSettings": "가맹점 키, 솔트, 클라이언트 ID, 클라이언트 시크릿, 가맹점 ID, 모드를 입력하세요.",
       "payuKeyRejected": "PayU가 이 클라이언트 ID와 시크릿을 승인하지 않았습니다.",
@@ -11023,7 +11025,8 @@
       "not_found": "이 워크스페이스에서 해당 회의를 찾을 수 없습니다.",
       "conflict": "그동안 회의가 변경되었습니다. 새로 고친 후 다시 시도하세요.",
       "feature_unavailable": "온라인 회의는 현재 요금제에 포함되어 있지 않습니다.",
-      "not_implemented": "이 작업은 아직 사용할 수 없습니다."
+      "not_implemented": "이 작업은 아직 사용할 수 없습니다.",
+      "calendar_not_connected": "이 팀원의 Google Calendar 연결이 작동하지 않아 Meet 링크를 만들 수 없습니다."
     },
     "shipments": {
       "not_connected": "먼저 설정 → 회의 및 배송에서 Shiprocket을 연결하세요.",
@@ -13147,7 +13150,9 @@
           "shopify_cancel_refused": "Shopify에서 취소되지 않음",
           "shopify_cancel_done": "Shopify가 주문을 취소함",
           "shopify_cancel_not_done": "Shopify가 주문을 취소하지 않음",
-          "shopify_cancel_unclear": "Shopify가 주문을 취소했는지 알 수 없습니다. Shopify에서 확인하세요"
+          "shopify_cancel_unclear": "Shopify가 주문을 취소했는지 알 수 없습니다. Shopify에서 확인하세요",
+          "finished_in_store": "Shopify에서 장바구니 완료",
+          "shopify_link_failed": "Shopify 링크를 만들 수 없음"
         },
         "documents": "문서",
         "documentKinds": {
@@ -13234,6 +13239,15 @@
           "no_product": "리뷰할 상품이 없음",
           "already_reviewed": "이미 리뷰를 작성함",
           "store_disconnected": "스토어 연결이 끊김",
+          "shopify_item_missing": "연결된 Shopify 스토어에 없는 상품이 있습니다",
+          "shopify_item_unavailable": "지금 Shopify에서 판매하지 않거나 이 수량으로 살 수 없는 상품이 있습니다",
+          "shopify_sync_off": "Shopify 상품 동기화가 일시 중지되었거나 꺼져 있습니다",
+          "shopify_not_connected": "Shopify 스토어가 연결되어 있지 않습니다",
+          "shopify_unreachable": "Shopify가 응답하지 않았습니다",
+          "shopify_cart_too_long": "장바구니의 상품이 너무 많아 링크 하나에 담을 수 없습니다",
+          "payment_open": "고객이 이미 여기에서 이 장바구니를 결제할 수 있습니다",
+          "no_cart_link": "WhatsApp 장바구니에 링크를 보내지 않습니다(스토어 설정)",
+          "shopify_link_off": "Shopify 링크가 꺼져 있습니다",
           "other": "보낼 수 없음"
         },
         "shopifyCancelReasons": {
@@ -13612,6 +13626,10 @@
         "requested": "Shopify에 이 주문의 취소를 요청했습니다. Shopify가 확인하면 여기에 반영됩니다.",
         "unclear": "Shopify가 명확하게 답하지 않았습니다. 주문이 취소되었는지 확인해 기록에 표시합니다.",
         "failed": "주문이 취소되지 않았습니다: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify에서 완료됨, 주문 {reference}",
+        "noOrder": "Shopify에서 완료됨"
       }
     },
     "attention": {
@@ -14682,6 +14700,17 @@
       "perContactLimit": "고객당 사용 횟수",
       "startsAt": "시작",
       "endsAt": "종료",
+      "cartCheckout": {
+        "label": "WhatsApp 장바구니를 완료할 곳",
+        "help": "고객이 WhatsApp 카탈로그에서 장바구니를 보내면 그곳에서 주문을 완료할 수 있는 링크가 담긴 메시지를 한 번 받습니다.",
+        "options": {
+          "bodhinox": "Bodhinox 결제",
+          "shopify": "Shopify",
+          "none": "없음"
+        },
+        "shopifyHelp": "장바구니의 모든 상품이 연결된 Shopify 스토어의 상품이고 그곳에서 판매 중이어야 합니다. 하나라도 아니면 링크를 보내지 않고 팀에 알립니다.",
+        "shopifyMissing": "연결된 Shopify 스토어가 없어 링크를 만들 수 없습니다. 먼저 스토어를 연결하고 상품을 동기화하세요."
+      },
       "cod": {
         "title": "착불 결제",
         "enabled": "착불 결제(COD) 제공",
@@ -19176,6 +19205,11 @@
       "deleteTitle": "이 파일을 삭제할까요?",
       "deleteBody": "라이브러리에서 제거됩니다. 메시지나 다른 기능에서 사용 중이면 파일은 보관됩니다.",
       "deleteUsedBody": "샵에서 사용 중인 파일입니다. 라이브러리에서는 제거되지만, 샵에서 교체할 때까지 계속 표시됩니다."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify 링크를 만들 수 없음",
+      "body": "주문 {reference}: {reason}. 고객에게 링크를 보내지 않았습니다.",
+      "bodyProduct": "주문 {reference}, {product}: {reason}. 고객에게 링크를 보내지 않았습니다."
     }
   },
   "Payments": {
@@ -19781,6 +19815,7 @@
       "attention": "Google에서 이 연결을 더 이상 허용하지 않습니다. 다시 연결하세요.",
       "notLinked": "아직 나와 연결된 담당자가 없어 효과가 없습니다. 관리자에게 담당자 목록에서 연결해 달라고 요청하세요.",
       "readFailed": "지난번에 바쁜 시간을 읽지 못했습니다. 예약은 계속 가능하며 다시 시도합니다.",
+      "meetPermission": "Meet 링크를 사용하려면 Google을 다시 연결하세요.",
       "unavailable": "이 서버에서는 Google Calendar가 꺼져 있습니다. 연결은 제거할 수 있습니다.",
       "loadFailed": "Google Calendar 연결 정보를 불러오지 못했습니다.",
       "retry": "다시 시도",
@@ -23990,11 +24025,19 @@
       "step": "예약 시작 간격(분)",
       "stepHelp": "비워 두면 소요 시간을 사용합니다.",
       "capacity": "시간당 고객 수",
+      "dailyLimit": "하루 최대 예약 수",
+      "dailyLimitHelp": "비워 두면 제한이 없습니다. 장소별로 계산합니다. 팀원은 더 추가할 수 있습니다.",
       "price": "가격",
       "currency": "통화",
       "free": "무료",
       "meetingUrl": "회의 링크",
       "meetingUrlHelp": "예약이 확정된 뒤에만 고객에게 보이는 https 링크입니다.",
+      "linkKind": "링크를 만드는 방법",
+      "linkKinds": {
+        "auto": "내 링크 또는 Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "팀원마다 Google Calendar를 연결해야 합니다. 연결이 없으면 아래 회의 링크를 사용합니다. 참가자를 들여보낼 수 있도록 제시간에 참석하세요.",
       "allowedWeekdays": "예약 가능 요일",
       "allDays": "매일",
       "mondayPreset": "대면 무료 상담: 월요일만",
@@ -24132,6 +24175,8 @@
       "loading": "시간을 불러오는 중…",
       "remaining": "{count}자리 남음",
       "timesIn": "{zone} 기준 시간",
+      "full": "마감",
+      "dayFull": "예약이 마감된 날입니다({limit}건 중 {booked}건). 고객은 더 예약할 수 없지만 팀원은 예약할 수 있습니다.",
       "previousDays": "이전 날짜",
       "nextDays": "다음 날짜"
     },
@@ -24155,6 +24200,7 @@
       "mode_in_use": "현재 설정으로 진행 중인 예약이 있습니다. 공유 캘린더와 담당자 간에 전환하기 전에 예약을 옮기거나 취소하세요.",
       "price_required": "선결제 서비스에는 0보다 큰 가격과 통화가 필요합니다.",
       "payments_not_ready": "선결제를 요청하려면 Razorpay를 연결하고 요금제에 스토어가 포함되어 있는지 확인하세요.",
+      "meet_not_possible": "Google Meet에는 지정된 담당자(공유 캘린더 불가)와 시간당 한 명이 필요합니다.",
       "timezone": "이 시간대를 인식할 수 없습니다. 다른 시간대를 선택하세요(예: Asia/Kolkata)."
     },
     "form": {
@@ -24175,6 +24221,14 @@
       "registrationUnavailable": "Zoom에서 등록을 받지 않아 고객은 공유 링크로 참여합니다.",
       "recreate": "다시 만들기",
       "useLink": "제공된 링크 사용"
+    },
+    "meet": {
+      "make": "Meet 링크 만들기",
+      "tryAgain": "다시 시도",
+      "useOwnLink": "내 링크 사용",
+      "failed": "Google에서 Meet 링크를 만들지 못했습니다. 예약은 정상입니다.",
+      "permission": "Google에서 Meet 링크를 허용하지 않았습니다. 해당 팀원이 팀에서 Google Calendar를 다시 연결해야 합니다.",
+      "noCalendar": "이 팀원의 Google Calendar 연결이 작동하지 않아 Meet 링크를 만들 수 없습니다."
     },
     "settings": {
       "reminderButtons": {
@@ -24423,6 +24477,11 @@
     "online": "온라인",
     "inPerson": "대면",
     "timesShownIn": "시간은 {zone} 기준으로 표시됩니다.",
+    "timeZone": "시간대",
+    "myTime": "내 시간",
+    "businessTime": "업체 시간",
+    "businessTimeIs": "업체 시간: {when}",
+    "myTimeIs": "내 시간: {when}",
     "details": "내 정보(선택 사항)",
     "name": "이름",
     "city": "도시",
@@ -24591,6 +24650,7 @@
     "payment": {
       "linkDescription": "주문 {reference}",
       "checkoutMessage": "주문 {reference} 감사합니다. 여기에서 주소를 입력하고 안전하게 결제하세요:",
+      "shopifyCheckoutMessage": "주문 {reference} 감사합니다. 여기 온라인 스토어에서 주문을 완료하고 결제해 주세요. 최종 가격은 스토어에 표시됩니다:",
       "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:",
       "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:",
       "aiConfirmIntro": "주문 내용을 확인해 주세요:",

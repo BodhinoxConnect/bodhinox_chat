@@ -72,6 +72,7 @@ describe('worker lanes', () => {
 
   it('writes to Google Calendar on the bulk lane (v2.2-g)', () => {
     expect(jobLane('appointments.calendar_sync')).toBe('bulk');
+    expect(jobLane('appointments.service_links')).toBe('bulk');
   });
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {

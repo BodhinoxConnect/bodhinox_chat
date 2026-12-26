@@ -4791,7 +4791,18 @@
         }
       },
       "deleteRateTitle": "{name} löschen?",
-      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr."
+      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr.",
+      "cartCheckout": {
+        "label": "WhatsApp-Warenkörbe abschließen in",
+        "help": "Wer einen Warenkorb aus Ihrem WhatsApp-Katalog sendet, erhält eine Nachricht mit einem Link, um ihn dort abzuschließen.",
+        "options": {
+          "bodhinox": "Bodhinox-Checkout",
+          "shopify": "Shopify",
+          "none": "Nirgends"
+        },
+        "shopifyHelp": "Jedes Produkt im Warenkorb muss aus Ihrem verbundenen Shopify-Shop stammen und dort verkäuflich sein. Trifft das auf eines nicht zu, wird kein Link gesendet und Ihr Team informiert.",
+        "shopifyMissing": "Es ist kein Shopify-Shop verbunden, daher kann kein Link erstellt werden. Verbinden Sie zuerst einen Shop und halten Sie seine Produkte synchron."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5466,7 +5477,9 @@
           "shopify_cancel_refused": "In Shopify nicht storniert",
           "shopify_cancel_done": "Shopify hat die Bestellung storniert",
           "shopify_cancel_not_done": "Shopify hat die Bestellung nicht storniert",
-          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify"
+          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify",
+          "finished_in_store": "Warenkorb in Shopify abgeschlossen",
+          "shopify_link_failed": "Shopify-Link konnte nicht erstellt werden"
         },
         "shopifyCancelReasons": {
           "with_email": "Shopify schickt dem Kunden eine E-Mail",
@@ -5485,8 +5498,28 @@
           "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
           "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",
           "no_sku": "ein Artikel ohne SKU kann eine andere Größe oder Farbe haben"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
+          "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
+          "shopify_sync_off": "Der Produktabgleich mit Shopify ist pausiert oder aus",
+          "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
+          "shopify_unreachable": "Shopify hat nicht geantwortet",
+          "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
+          "payment_open": "Der Kunde kann diesen Warenkorb bereits hier bezahlen",
+          "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
+          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
         }
+      },
+      "finished": {
+        "withOrder": "In Shopify abgeschlossen, Bestellung {reference}",
+        "noOrder": "In Shopify abgeschlossen"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify-Link konnte nicht erstellt werden",
+      "body": "Bestellung {reference}: {reason}. Es wurde kein Link an den Kunden gesendet.",
+      "bodyProduct": "Bestellung {reference}, {product}: {reason}. Es wurde kein Link an den Kunden gesendet."
     }
   },
   "ShopPublic": {

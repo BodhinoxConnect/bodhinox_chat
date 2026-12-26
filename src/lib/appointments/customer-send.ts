@@ -44,6 +44,7 @@ import type { MessageTemplate } from '@/types';
 import { loadSettings } from './availability';
 import { getAppointment } from './booking';
 import { googleCalendarUrl } from './calendar';
+import { customerZone } from './customer-zone';
 import { actionButtonIndexes, REMINDER_ACTIONS, REMINDER_ACTIONS_TEMPLATE, reminderActionId } from './reminder-actions-id';
 import { appointmentTemplateRefusal, manageButtonIndex, type AppointmentCheckedTemplate } from './template-check';
 import { zoneLabel } from './time';
@@ -92,7 +93,7 @@ export interface CustomerMessageSpec {
 
 export interface MessageContext {
   serviceName: string;
-  /** Local date and time in the appointment's zone, with the zone label. */
+  /** Date and time in the zone the customer booked in, else the appointment's, with the zone label. */
   time: string;
   /** Location name, or the translated "online". */
   location: string;
@@ -276,7 +277,7 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
       SELECT name, kind FROM appointment_locations WHERE account_id=${accountId}::uuid AND id=${row.location_id}::uuid`;
     const ctx: PlainContext = {
       serviceName: row.service_name,
-      time: formatAppointmentTime(row.start_at, row.timezone),
+      time: formatAppointmentTime(row.start_at, await customerZone(tx, accountId, row)),
       location: !location || location.kind === 'online' ? getT('AppointmentNotices')('online') : location.name,
     };
 

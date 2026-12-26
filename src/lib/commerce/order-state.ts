@@ -7,7 +7,7 @@
  * row it locked; the screens only use them to decide what to offer.
  */
 import type { OrderStatus, RefundState } from './order-format';
-import { isStoreOrderSource, storeOrderNumber } from './store-order';
+import { isManagedInStore, storeOrderNumber } from './store-order';
 
 // ---------------------------------------------------------------------------
 // Status transitions
@@ -85,6 +85,8 @@ export interface OrderFacts {
   status: OrderStatus;
   /** An order of a connected store (Shopify, WooCommerce) is read-only here: no step, no action (store-order.ts). */
   source?: string | null;
+  /** When the customer finished this WhatsApp cart in the Shopify store (340): from then on it is read-only too. */
+  finished_at?: When;
   priced_at?: When;
   payment_method?: string | null;
   paid_at?: When;
@@ -146,8 +148,8 @@ export const canCancelAndRefund = (status: OrderStatus): boolean => status === '
 const TAKES_PAYMENT: readonly OrderStatus[] = ['new', 'confirmed', 'awaiting_payment'];
 
 /** May the customer still pay online (a payment link)? */
-export function canTakeLinkPayment(o: Pick<OrderFacts, 'status' | 'source' | 'paid_at' | 'payment_method'>): boolean {
-  return !isStoreOrderSource(o.source) && TAKES_PAYMENT.includes(o.status) && !o.paid_at && o.payment_method !== 'cod';
+export function canTakeLinkPayment(o: Pick<OrderFacts, 'status' | 'source' | 'finished_at' | 'paid_at' | 'payment_method'>): boolean {
+  return !isManagedInStore(o) && TAKES_PAYMENT.includes(o.status) && !o.paid_at && o.payment_method !== 'cod';
 }
 
 /**
@@ -157,7 +159,7 @@ export function canTakeLinkPayment(o: Pick<OrderFacts, 'status' | 'source' | 'pa
  * the cash at the door (the server refuses too).
  */
 export function canRecordPayment(o: OrderFacts): boolean {
-  if (isStoreOrderSource(o.source) || !o.priced_at || amountDue(o) <= 0) return false;
+  if (isManagedInStore(o) || !o.priced_at || amountDue(o) <= 0) return false;
   const unpaidCod = isUnpaidCodOrder(o);
   if (unpaidCod && (o.status === 'confirmed' || o.status === 'partially_shipped') && shipmentLive(o)) return false;
   if (TAKES_PAYMENT.includes(o.status)) return true;
@@ -174,7 +176,7 @@ export function isWaitingForPayment(o: OrderFacts): boolean {
  * or an unpaid cash-on-delivery parcel that came back (dispatched, return to origin).
  */
 export function canCancelUnpaid(o: OrderFacts): boolean {
-  return !isStoreOrderSource(o.source) && canChangeStatusByHand(o.status, 'cancelled', transitionOpts(o)) && !o.paid_at && !(o.amount_paid_minor ?? 0);
+  return !isManagedInStore(o) && canChangeStatusByHand(o.status, 'cancelled', transitionOpts(o)) && !o.paid_at && !(o.amount_paid_minor ?? 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -184,7 +186,7 @@ export function canCancelUnpaid(o: OrderFacts): boolean {
 export type NextStep = 'confirm' | 'collect_payment' | 'ship' | 'deliver';
 
 export function nextStep(o: OrderFacts): NextStep | null {
-  if (isStoreOrderSource(o.source) || refundedBeforeShipping(o)) return null;
+  if (isManagedInStore(o) || refundedBeforeShipping(o)) return null;
   const opts = transitionOpts(o);
   if (canTransition(o.status, 'dispatched', opts)) return 'ship';
   if ((o.status === 'dispatched' || o.status === 'confirmed') && canTransition(o.status, 'fulfilled', opts)) return 'deliver';
@@ -194,7 +196,7 @@ export function nextStep(o: OrderFacts): NextStep | null {
 }
 
 /** May staff record the dispatch / the delivery by hand? */
-const mayLeave = (o: OrderFacts): boolean => !isStoreOrderSource(o.source) && !refundedBeforeShipping(o);
+const mayLeave = (o: OrderFacts): boolean => !isManagedInStore(o) && !refundedBeforeShipping(o);
 export const canShip = (o: OrderFacts): boolean => mayLeave(o) && canTransition(o.status, 'dispatched', transitionOpts(o));
 export const canDeliver = (o: OrderFacts): boolean => mayLeave(o) && canTransition(o.status, 'fulfilled', transitionOpts(o));
 
@@ -203,7 +205,7 @@ export const canDeliver = (o: OrderFacts): boolean => mayLeave(o) && canTransiti
  * cancelling has its own (cancel, or cancel and refund), and a paid order is never cancelled here.
  */
 export function selectableStatuses(o: OrderFacts): OrderStatus[] {
-  if (isStoreOrderSource(o.source)) return [];
+  if (isManagedInStore(o)) return [];
   const opts = transitionOpts(o);
   return nextStatuses(o.status, opts)
     .filter((s) => s !== 'dispatched' && s !== 'fulfilled' && s !== 'cancelled' && canChangeStatusByHand(o.status, s, opts));
@@ -221,7 +223,7 @@ export const ADMIN_ACTIONS: ReadonlySet<OrderAction> = new Set(['record_payment'
  * The server checks the role, the permission and the state again.
  */
 export function allowedActions(o: OrderFacts, who: { canAct: boolean; canAdmin: boolean }): OrderAction[] {
-  if (!who.canAct || isStoreOrderSource(o.source)) return [];
+  if (!who.canAct || isManagedInStore(o)) return [];
   const all: Array<[OrderAction, boolean]> = [
     ['confirm', o.status === 'new' && canChangeStatusByHand('new', 'confirmed', transitionOpts(o))],
     ['send_payment_link', canTakeLinkPayment(o) && !!o.priced_at],
@@ -261,9 +263,9 @@ export function paymentState(o: Pick<OrderFacts, 'status' | 'paid_at' | 'refund_
   return 'pending';
 }
 
-/** A cancelled or expired order nobody paid: no payment is awaited, so the screens show no payment state for it. */
-export const closedUnpaid = (o: Parameters<typeof paymentState>[0]): boolean =>
-  (o.status === 'cancelled' || o.status === 'expired') && paymentState(o) === 'pending';
+/** A cancelled or expired order nobody paid, or a cart finished in the store: no payment is awaited, so the screens show no payment state for it. */
+export const closedUnpaid = (o: Parameters<typeof paymentState>[0] & Pick<OrderFacts, 'finished_at'>): boolean =>
+  (o.status === 'cancelled' || o.status === 'expired' || !!o.finished_at) && paymentState(o) === 'pending';
 
 export function fulfilmentState(status: OrderStatus): FulfilmentState {
   switch (status) {

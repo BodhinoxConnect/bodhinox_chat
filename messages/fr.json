@@ -4791,7 +4791,18 @@
         }
       },
       "deleteRateTitle": "Supprimer {name} ?",
-      "deleteRateBody": "Les commandes passées gardent leurs frais de livraison. Les nouveaux paniers n’auront plus ce tarif."
+      "deleteRateBody": "Les commandes passées gardent leurs frais de livraison. Les nouveaux paniers n’auront plus ce tarif.",
+      "cartCheckout": {
+        "label": "Finaliser les paniers WhatsApp dans",
+        "help": "Le client qui envoie un panier depuis votre catalogue WhatsApp reçoit un message avec un lien pour le finaliser à cet endroit.",
+        "options": {
+          "bodhinox": "Paiement Bodhinox",
+          "shopify": "Shopify",
+          "none": "Nulle part"
+        },
+        "shopifyHelp": "Chaque produit du panier doit provenir de votre boutique Shopify connectée et y être en vente. Si ce n’est pas le cas, aucun lien n’est envoyé et votre équipe est prévenue.",
+        "shopifyMissing": "Aucune boutique Shopify n’est connectée, le lien ne peut donc pas être créé. Connectez d’abord une boutique et gardez ses produits synchronisés."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5466,7 +5477,9 @@
           "shopify_cancel_refused": "Non annulée dans Shopify",
           "shopify_cancel_done": "Shopify a annulé la commande",
           "shopify_cancel_not_done": "Shopify n’a pas annulé la commande",
-          "shopify_cancel_unclear": "On ne sait pas si Shopify a annulé la commande. Vérifiez dans Shopify"
+          "shopify_cancel_unclear": "On ne sait pas si Shopify a annulé la commande. Vérifiez dans Shopify",
+          "finished_in_store": "Panier finalisé dans Shopify",
+          "shopify_link_failed": "Impossible de créer le lien Shopify"
         },
         "shopifyCancelReasons": {
           "with_email": "Shopify envoie un e-mail au client",
@@ -5485,8 +5498,28 @@
           "edited": "l’une des deux commandes a été modifiée dans Shopify, elles peuvent donc être différentes",
           "payment_pending": "un paiement en ligne est peut-être encore en cours sur l’une des deux commandes. Seules les commandes payées à la livraison ou par un autre moyen manuel peuvent être annulées ici",
           "no_sku": "un article sans SKU peut avoir une autre taille ou couleur"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "Un produit n’est pas dans la boutique Shopify connectée",
+          "shopify_item_unavailable": "Un produit n’est pas en vente dans Shopify actuellement, ou pas dans cette quantité",
+          "shopify_sync_off": "La synchronisation des produits avec Shopify est en pause ou désactivée",
+          "shopify_not_connected": "La boutique Shopify n’est pas connectée",
+          "shopify_unreachable": "Shopify n’a pas répondu",
+          "shopify_cart_too_long": "Le panier contient trop de produits pour un seul lien",
+          "payment_open": "Le client peut déjà payer ce panier ici",
+          "no_cart_link": "Les paniers WhatsApp ne reçoivent pas de lien (paramètres de la boutique)",
+          "shopify_link_off": "Les liens vers Shopify sont désactivés"
         }
+      },
+      "finished": {
+        "withOrder": "Finalisé dans Shopify, commande {reference}",
+        "noOrder": "Finalisé dans Shopify"
       }
+    },
+    "shopifyLinkFailed": {
+      "title": "Impossible de créer le lien Shopify",
+      "body": "Commande {reference} : {reason}. Aucun lien n’a été envoyé au client.",
+      "bodyProduct": "Commande {reference}, {product} : {reason}. Aucun lien n’a été envoyé au client."
     }
   },
   "ShopPublic": {

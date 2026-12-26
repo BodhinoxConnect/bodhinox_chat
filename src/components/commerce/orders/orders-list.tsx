@@ -37,6 +37,7 @@ import {
   closedUnpaid, COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
 } from "@/lib/commerce/order-state";
 import { isStoreOrderSource } from "@/lib/commerce/store-order";
+import { FinishedBadge } from "./finished-badge";
 import { StateBadge } from "./state-badge";
 import { BulkDispatchSheet, type BulkOrder } from "./bulk-dispatch-sheet";
 import { RowPlaceholders } from "./list-states";
@@ -372,7 +373,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                     <span>{ref}</span>
                     {isStoreOrderSource(order.source) && <Badge variant="outline">{tSource(order.source)}</Badge>}
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
-                    <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>
+                    {order.finished_at ? <FinishedBadge order={order} /> : <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>}
                     {!closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>}
                     {order.cod_confirmation && (
                       <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{t(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
@@ -454,7 +455,7 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
                         {order.possible_duplicate && <span className="text-xs text-muted-foreground">{t("duplicate.badge")}</span>}
                       </div>
                     </TableCell>
-                    <TableCell><StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge></TableCell>
+                    <TableCell>{order.finished_at ? <FinishedBadge order={order} /> : <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>}</TableCell>
                     <TableCell className="w-px text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                       <OrderRowMenu order={order} offer={offer} onOpenOrder={onOpenOrder} />
                     </TableCell>
