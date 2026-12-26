@@ -42,7 +42,7 @@ import { CAMPAIGN_LIMITS } from './create-campaign';
 import { broadcastChannel, knownChannel } from './instagram';
 import { cancelRemainingBroadcast, pauseBroadcast } from './pause';
 import { cancelScheduledBroadcast, lockBroadcastDelivery, rescheduleBroadcast, startScheduledNow, unlockBroadcastDelivery } from './schedule';
-import { createSmsBroadcast, deliverSmsBroadcast, SMS_REPORT_STOP_AFTER } from './sms';
+import { createSmsBroadcast, deliverSmsBroadcast, reopenFailedSmsPeople, SMS_REPORT_STOP_AFTER } from './sms';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 const NOON = '12:00:00';
@@ -661,6 +661,101 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     await report(id, 'failed', { reason: 'template_mismatch' }, await index(taken));
     expect((await of(taken)).status).toBe('sent');
     expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 0 });
+  });
+
+  it('"Retry failed" never takes somebody whose last try is unclear, also when a late report about an earlier try ended their SMS', async () => {
+    await people(1, {});
+    const id = await campaign(ids.service);
+    reply = () => ({ ok: false, error: 'timeout' });
+    await run(id);
+    expect((await reconcile(id, [(await persons(id))[0].id], 'not_sent')).body).toEqual({ resolved: 1 });
+    await resume(id, 'failed');
+    await run(id);
+    expect(sent.length).toBe(2);
+    // The report is about the first try; what became of the second nobody knows.
+    await report(id, 'failed', { reason: 'template_mismatch', providerCode: '23070' });
+    expect((await persons(id))[0]).toMatchObject({ status: 'failed', unclear: false, error_code: SMS_PROVIDER_REFUSED_CODE });
+    reply = took;
+    // Whatever the person's row says, and also without the SMS row: the open send record decides.
+    await q('UPDATE broadcast_recipients SET error_code=NULL WHERE broadcast_id=$1', [id]);
+    for (const open of ['pending', 'dispatching', 'unknown']) {
+      await q("UPDATE outbound_intents SET status=$2 WHERE idempotency_key LIKE $1", [`${a.accountId}:broadcast:${id}:%`, open]);
+      await resume(id, 'failed');
+      await run(id);
+      expect((await persons(id))[0].status, open).toBe('failed');
+    }
+    await q('DELETE FROM sms_messages WHERE source_ref=$1', [id]);
+    await resume(id, 'failed');
+    await run(id);
+    expect((await persons(id))[0].status).toBe('failed');
+    expect(sent.length).toBe(2);
+  });
+
+  it('"Retry failed" goes on after a crash in the middle and after a second press, and everybody gets one SMS; its time is that of the new SMS', async () => {
+    const five = await people(5, {});
+    const id = await campaign(ids.service), states = () => q<{ status: string; generation: number; sent_at: Date | null }>('SELECT status, retry_generation AS generation, sent_at FROM broadcast_recipients WHERE broadcast_id=$1', [id]);
+    const pending = async () => (await states()).filter((p) => p.status === 'pending').length;
+    const request = async () => (await q<{ retry_request_id: string | null }>('SELECT retry_request_id FROM broadcasts WHERE id=$1', [id]))[0].retry_request_id;
+    await run(id);
+    for (let i = 0; i < 5; i++) await report(id, 'failed', { reason: 'template_mismatch', providerCode: '23070' }, i);
+    await q("UPDATE broadcast_recipients SET sent_at=now() - interval '8 days' WHERE broadcast_id=$1", [id]);
+    sent = [];
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 5 });
+    const first = (await waiting(id))[0].payload.retryId as string, second = randomUUID();
+    let groups = 0;
+    await expect(reopenFailedSmsPeople(a.accountId, id, first, () => { if (groups++ === 1) throw new Error('worker died'); }, 2)).rejects.toThrow('worker died');
+    expect([await pending(), await request()]).toEqual([2, null]);
+    await reopenFailedSmsPeople(a.accountId, id, second, () => {}, 2);
+    expect([await pending(), await request()]).toEqual([5, second]);
+    expect((await states()).every((p) => p.generation === 1 && p.sent_at === null)).toBe(true);
+    // The first request's job runs again, as the worker does after a crash.
+    await run(id);
+    expect([...sent].sort()).toEqual(five.map((p) => p.phone).sort());
+    expect((await states()).every((p) => p.status === 'sent' && p.generation === 1 && Date.now() - p.sent_at!.getTime() < 3_600_000)).toBe(true);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 5, failed_count: 0 });
+  });
+
+  it('a campaign cancelled while "Retry failed" puts people back gets nobody back', async () => {
+    await people(1, {});
+    const id = await campaign(ids.service);
+    await run(id);
+    await report(id, 'failed', { reason: 'template_mismatch', providerCode: '23070' });
+    await q("UPDATE broadcasts SET status='cancelled' WHERE id=$1", [id]);
+    await reopenFailedSmsPeople(a.accountId, id, randomUUID(), () => {});
+    expect(await statuses(id)).toEqual(['failed']);
+  });
+
+  it('"delivered" after "failed" for the same SMS counts: the person has it and is not sent to again', async () => {
+    await people(1, {});
+    const id = await campaign(ids.service);
+    await run(id);
+    await report(id, 'failed', { reason: 'dlt_blocked' });
+    expect(await statuses(id)).toEqual(['failed']);
+    await report(id, 'delivered');
+    expect(await statuses(id)).toEqual(['delivered']);
+    expect(await row(id)).toMatchObject({ status: 'sent', delivered_count: 1, failed_count: 0 });
+    expect((await resume(id, 'failed')).body).toMatchObject({ resuming: 0 });
+    await run(id);
+    expect(sent.length).toBe(1);
+  });
+
+  it('a wake-up from before a resume does not pause the campaign again for refusals from before it', async () => {
+    await people(SMS_REPORT_STOP_AFTER + 2, {});
+    const id = await campaign(ids.service);
+    reply = (_to, n) => (n === SMS_REPORT_STOP_AFTER + 1 ? answer(429, {}) : took());
+    await run(id);
+    for (let i = 0; i < SMS_REPORT_STOP_AFTER; i++) await report(id, 'failed', { reason: 'dlt_blocked' }, i);
+    // Sent half an hour ago, by a campaign that started an hour ago; the job of then still waits.
+    await q("UPDATE sms_messages SET dispatched_at=now() - interval '30 minutes' WHERE source_ref=$1 AND dispatched_at IS NOT NULL", [id]);
+    const [old] = await waiting(id);
+    await q("UPDATE jobs SET payload=payload || jsonb_build_object('since', to_jsonb(now() - interval '1 hour')) WHERE id=$1", [old.id]);
+    await pauseBroadcast(a.users.admin.context, id);
+    await resume(id);
+    // The resume's own job has not run yet in this case, only the old one.
+    await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`broadcast:${id}:initial`]);
+    reply = took;
+    await run(id);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 2, failed_count: SMS_REPORT_STOP_AFTER });
   });
 
   it('five people refused alike stop the campaign and are not lost to it', async () => {

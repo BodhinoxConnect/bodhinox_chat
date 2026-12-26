@@ -32,8 +32,10 @@ export interface SmsRecipientOutcome { status: SmsStatus; reason: SmsReasonCode 
 /** Brings the campaign's person in line with their SMS. Null when the SMS is not one of a campaign. Never takes back a delivery. Somebody who was
  * cancelled while the call ran shows what became of it: the SMS went out, or may have. */
 export async function settleSmsRecipient(tx: TenantTransaction, accountId: string, messageId: string): Promise<SmsRecipientOutcome | null> {
-  const [sms] = await tx.$queryRaw<{ status: SmsStatus; reason: SmsReasonCode | null; at_provider: boolean; broadcast_id: string; recipient_id: string }[]>`
-    SELECT status, reason_code AS reason, provider_message_id IS NOT NULL AS at_provider, source_ref::text AS broadcast_id, split_part(intent_key, ':', 3) AS recipient_id
+  const [sms] = await tx.$queryRaw<{ status: SmsStatus; reason: SmsReasonCode | null; at_provider: boolean; broadcast_id: string; recipient_id: string; open: boolean }[]>`
+    SELECT status, reason_code AS reason, provider_message_id IS NOT NULL AS at_provider, source_ref::text AS broadcast_id, split_part(intent_key, ':', 3) AS recipient_id,
+      EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=sms_messages.account_id AND i.idempotency_key=sms_messages.account_id::text || ':' || intent_key
+        AND i.status IN ('pending', 'dispatching', 'unknown')) AS open
     FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND source='campaign' AND intent_key LIKE 'broadcast:%' FOR UPDATE`;
   if (!sms) return null;
   const { status, reason } = sms;
@@ -48,8 +50,9 @@ export async function settleSmsRecipient(tx: TenantTransaction, accountId: strin
     return outcome;
   }
   const unclear = status === 'unclear';
-  // The campaign's own fault is not final: once it is repaired, "Retry failed" reaches these people.
-  const final = status === 'failed' && !!reason && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) && !SMS_CAMPAIGN_FAULTS.includes(reason);
+  // The campaign's own fault is not final: once it is repaired, "Retry failed" reaches these people. Not while a send record is open: the report
+  // may be about an earlier try, and the last one may have gone out.
+  const final = status === 'failed' && !!reason && (SMS_PROVIDER_CODES as readonly string[]).includes(reason) && (sms.open || !SMS_CAMPAIGN_FAULTS.includes(reason));
   await tx.$executeRaw`UPDATE broadcast_recipients SET status='failed', error_message=${unclear ? UNCERTAIN_SEND_MESSAGE : SMS_RECIPIENT_TEXT[reason ?? 'internal_error'] ?? OTHER},
       error_code=${final ? SMS_PROVIDER_REFUSED_CODE : null}::int, outcome_uncertain_at=CASE WHEN ${unclear} THEN COALESCE(outcome_uncertain_at, now()) END
     WHERE account_id=${accountId}::uuid AND id=${sms.recipient_id}::uuid AND (status IN ('pending', 'sent', 'failed') OR (status='cancelled' AND ${unclear}))`;

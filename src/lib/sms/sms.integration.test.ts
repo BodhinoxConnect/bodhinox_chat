@@ -350,10 +350,13 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(JSON.stringify(jobs)).not.toMatch(/98765|Order/);
     await deliver(mine.id);
     expect(await row(mine.id)).toMatchObject({ status: 'failed', reason_code: 'invalid_number', delivered_at: null });
-    // Late: it changes nothing.
-    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20005' });
+    // Late: "handed to the operator" changes nothing, "delivered" does.
+    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20006' });
     await deliver(mine.id);
     expect((await row(mine.id)).status).toBe('failed');
+    await report(ca, mine.id, { SmsSid: 'sid1', Status: 'sent', DetailedStatusCode: '20005' });
+    await deliver(mine.id);
+    expect(await row(mine.id)).toMatchObject({ status: 'delivered', reason_code: null });
   });
 
   it('keeps "delivered" when the report comes before the send is stored', async () => {
@@ -512,8 +515,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     if (when === 'before') await told('first1', '20005');
     await told('sid2', '23010');
     if (when === 'after') {
-      // The same id: too late. The other attempt handed to the operator only: no proof either.
-      await told('sid2', '20005');
+      // The other attempt handed to the operator only: no proof.
       await told('first1', '20006');
       expect(await row(id)).toMatchObject({ status: 'failed', reason_code: 'invalid_number', provider_message_id: 'sid2' });
       await told('first1', '20005');

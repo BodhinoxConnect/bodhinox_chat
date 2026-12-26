@@ -28,6 +28,7 @@ import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { likePrefix } from '@/lib/flows/replay';
 import { createNotification } from '@/lib/inbox/notify';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { enqueueJob, JobHeldError } from '@/lib/jobs/queue';
@@ -301,7 +302,9 @@ export async function deliverSmsBroadcast(accountId: string, broadcastId: string
       WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='sms'`;
     const people = Prisma.sql`FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='pending' AND outcome_uncertain_at IS NULL`;
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n ${people}`;
-    const [{ since }] = await tx.$queryRaw<{ since: string }[]>`SELECT COALESCE(${options.since ?? null}::text, to_jsonb(now()) #>> '{}') AS since`;
+    // A wake-up from before a resume still carries the old start. Every resume queues the campaign's first job again, so that one's time counts too.
+    const [{ since }] = await tx.$queryRaw<{ since: string }[]>`SELECT to_jsonb(GREATEST(COALESCE(${options.since ?? null}::timestamptz, now()),
+      (SELECT LEAST(run_at, now()) FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${`broadcast:${broadcastId}:initial`}))) #>> '{}' AS since`;
     // The newest reports, without refusals that are about one person only.
     const reports = await tx.$queryRaw<{ code: SmsReasonCode | null }[]>`SELECT CASE WHEN status='failed' THEN reason_code END AS code FROM sms_messages
       WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid AND provider_message_id IS NOT NULL AND status IN ('delivered', 'failed')
@@ -420,7 +423,7 @@ const PAUSE_TEXT: Record<Exclude<SmsPauseReason, null>, string> = {
 const PAUSE_CODE_TEXT: Partial<Record<string, string>> = {
   outcome_unknown: `The SMS provider gave no clear answer for ${SMS_STOP_AFTER} people in a row. Check those people on the campaign page, then resume it.`,
   rate_limited: 'The SMS provider took no more SMS for about an hour. Resume the campaign later.',
-  template_mismatch: 'The operator refuses its SMS: the text does not match the approved DLT template. Correct the template, then resume the campaign.',
+  template_mismatch: 'The operator refuses its SMS: the text does not match the approved DLT template. Correct the DLT template ID or the registration with your operator, send a test SMS, then resume the campaign. If the text itself must change, create a new campaign.',
   dlt_blocked: 'The operator refuses its SMS because of the DLT registration. Correct it with your operator, then resume the campaign.',
   not_in_plan: 'Your plan does not include SMS.',
   blocked: 'The address of the SMS provider cannot be used at the moment.',
@@ -450,25 +453,45 @@ async function pauseSmsCampaign(accountId: string, broadcastId: string, code: st
   console.warn('[worker] SMS campaign paused', { broadcastId, code });
 }
 
+/** People "Retry failed" puts back per transaction: the campaign's counts move once per person, each time slower than the last. */
+const SMS_RETRY_GROUP = 2_000;
+
 /**
  * "Retry failed": the people the provider never got go back to pending, once per request, and those it refused for the campaign's own fault. A
  * refusal of the person or a failed delivery is final for the campaign, and an unclear person waits for review. An SMS the provider took and the
- * operator then refused has a used send record, so that person gets a new one, as prepareFailedRetry does; never while any SMS of theirs may
- * have gone out.
+ * operator then refused has a used send record, so that person gets a new one, as prepareFailedRetry does; never while a send record of theirs
+ * is open: that SMS may have gone out, whatever a report about an earlier try said.
+ *
+ * In groups, each in its own transaction, under the delivery lock, so nothing is sent in between. The request is marked as done with the last
+ * group: after a crash, or beside a second press, the next run takes whoever is still failed, and nobody who is pending already.
  */
-async function reopenFailedSmsPeople(accountId: string, broadcastId: string, retryId: string): Promise<void> {
-  await smsWorkerTx(accountId, async (tx) => {
-    const claimed = await tx.$executeRaw`UPDATE broadcasts SET retry_request_id=${retryId}::uuid
-      WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND retry_request_id IS DISTINCT FROM ${retryId}::uuid`;
-    if (claimed) await tx.$executeRaw`WITH refused AS MATERIALIZED (
-        SELECT split_part(intent_key, ':', 3) AS person FROM sms_messages
-        WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid
-        GROUP BY 1 HAVING bool_and(status IN ('failed', 'skipped')) AND bool_or(status='failed' AND provider_message_id IS NOT NULL))
-      UPDATE broadcast_recipients SET status='pending', error_message=NULL, error_code=NULL,
-        retry_generation=retry_generation + CASE WHEN id::text IN (SELECT person FROM refused) THEN 1 ELSE 0 END
-      WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='failed' AND outcome_uncertain_at IS NULL
-        AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))`;
-  });
+export async function reopenFailedSmsPeople(accountId: string, broadcastId: string, retryId: string, assertLease: () => void, group = SMS_RETRY_GROUP): Promise<void> {
+  const prefix = `${accountId}:broadcast:${broadcastId}:`;
+  for (let full = true; full;) {
+    assertLease();
+    full = await smsWorkerTx(accountId, async (tx) => {
+      // The campaign first, as "Cancel remaining" does; a cancelled one gets nobody back.
+      const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid
+        AND status<>'cancelled' AND retry_request_id IS DISTINCT FROM ${retryId}::uuid FOR UPDATE`;
+      if (!open.length) return false;
+      const reopened = await tx.$executeRaw`WITH people AS MATERIALIZED (
+          SELECT id FROM broadcast_recipients
+          WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status='failed' AND outcome_uncertain_at IS NULL
+            AND (error_code IS NULL OR error_code NOT IN (${Prisma.join([...FINAL_RECIPIENT_CODES])}))
+            AND id::text NOT IN (SELECT split_part(substr(idempotency_key, ${prefix.length + 1}::int), ':', 1) FROM outbound_intents
+              WHERE account_id=${accountId}::uuid AND idempotency_key LIKE ${likePrefix(prefix)} AND status IN ('pending', 'dispatching', 'unknown'))
+          LIMIT ${group}
+        ), refused AS MATERIALIZED (
+          SELECT split_part(intent_key, ':', 3) AS person FROM sms_messages
+          WHERE account_id=${accountId}::uuid AND source='campaign' AND source_ref=${broadcastId}::uuid
+          GROUP BY 1 HAVING bool_and(status IN ('failed', 'skipped')) AND bool_or(status='failed' AND provider_message_id IS NOT NULL))
+        UPDATE broadcast_recipients SET status='pending', error_message=NULL, error_code=NULL, sent_at=NULL,
+          retry_generation=retry_generation + CASE WHEN id::text IN (SELECT person FROM refused) THEN 1 ELSE 0 END
+        WHERE account_id=${accountId}::uuid AND id IN (SELECT id FROM people)`;
+      if (reopened < group) await tx.$executeRaw`UPDATE broadcasts SET retry_request_id=${retryId}::uuid WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+      return reopened >= group;
+    });
+  }
 }
 
 function storedStreak(value: unknown): Streak | null {
@@ -484,7 +507,7 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
   // Switched off: nothing is lost, everybody not sent to yet stays pending until a member resumes.
   if (!smsCampaignsEnabled()) return pauseSmsCampaign(accountId, broadcastId, 'sms_off', null);
   if (!(await claimBroadcastStart(accountId, broadcastId))) return;
-  if (job.payload.scope !== 'pending' && typeof job.payload.retryId === 'string') await reopenFailedSmsPeople(accountId, broadcastId, job.payload.retryId);
+  if (job.payload.scope !== 'pending' && typeof job.payload.retryId === 'string') await reopenFailedSmsPeople(accountId, broadcastId, job.payload.retryId, options.assertLease);
   const throttles = Number.isInteger(job.payload.throttles) ? job.payload.throttles as number : 0;
   const pass = await deliverSmsBroadcast(accountId, broadcastId, { ...options, streak: storedStreak(job.payload.streak), since: storedSince(job.payload.since) });
   const payload = { broadcastId, scope: 'pending', since: pass.since, ...(pass.streak ? { streak: { ...pass.streak } } : {}) };

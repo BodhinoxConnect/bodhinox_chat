@@ -28469,7 +28469,7 @@
       "pauseReason": {
         "token_invalid": "Exotel no longer accepts the saved key. An admin has to enter a new one in the SMS settings. Then resume.",
         "payment_issue": "The Exotel account has no balance. Add balance in Exotel, then resume.",
-        "template_unavailable": "The operators refuse the template or its sender, or it was archived. Check it in the SMS settings and on the DLT portal, then resume.",
+        "template_unavailable": "The operators refuse the template or its sender, or it was archived. Check it in the SMS settings and on the DLT portal, then resume. If the text itself must change, create a new campaign.",
         "template_changed": "The template was changed after this campaign was made, so it cannot go on. Duplicate the campaign to send the new text.",
         "other": "If nobody in your team paused it, the notice to the admins has the cause."
       },
