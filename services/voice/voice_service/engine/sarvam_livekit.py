@@ -29,7 +29,6 @@ from livekit.agents import (
 from livekit.agents.voice import SpeechHandle, io
 from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.plugins import krisp, sarvam
-from livekit.plugins.sarvam._utils import merge_keyterms
 
 from ..language import language_of, look_ahead
 from ..opener import GREETING
@@ -62,6 +61,12 @@ from .base import (
     Turn,
     Usage,
 )
+
+merge_keyterms: Any
+try:
+    from livekit.plugins.sarvam._utils import merge_keyterms
+except ImportError:  # a private part of the plugin: key_terms() does without it
+    merge_keyterms = None
 
 NAME = "sarvam_livekit"
 RATE = 24_000  # the voice's own rate; the recording uses the same, so nothing is converted
@@ -101,8 +106,13 @@ def pieces(frame: rtc.AudioFrame, seconds: float = FRAME_SECONDS) -> list[rtc.Au
 def key_terms(call: CallSettings) -> list[str] | None:
     """The words the caller will say, the agent's name first. A list that is too big, or one wrong term, would
     stop the call; the plugin's own function leaves out what does not fit."""
-    wanted = [call.agent_name, *(one.word for one in call.words)]
-    return merge_keyterms(None, [term.strip()[:64].strip() for term in wanted], HEARING_MODEL)
+    terms = [term.strip()[:64].strip() for term in (call.agent_name, *(one.word for one in call.words))]
+    try:
+        merged: list[str] | None = merge_keyterms(None, terms, HEARING_MODEL)
+        return merged
+    except Exception:
+        log_event("plugin_part_missing", level=logging.WARNING, status="keyterms")
+        return terms[:1] if terms[0] else None
 
 
 def heard_language(code: object) -> Language | None:
@@ -193,6 +203,19 @@ class Sentences(tokenize.basic.SentenceTokenizer):
         return stream
 
 
+def use_our_splitter(tts: Any) -> bool:
+    """The plugin has no public way for it. False: a private part is gone, and its own splitter stays."""
+    try:
+        works = Sentences().stream()._tokenize_fnc(f"{HELD}x") == [("x", 0, 2)]  # type: ignore[attr-defined]
+        if works and hasattr(tts._opts, "word_tokenizer"):
+            tts._opts.word_tokenizer = Sentences()
+            return True
+    except Exception:  # noqa: S110 - told below
+        pass
+    log_event("plugin_part_missing", level=logging.WARNING, status="splitter")
+    return False
+
+
 class CallAgent(Agent):
     """The model's side of the call. Before a reply is spoken, its first letters choose language and voice."""
 
@@ -218,6 +241,7 @@ class SarvamLiveKitEngine:
         self._voices: dict[Language, Voice] = {}
         self._language: Language = "en-IN"
         self._prompt = ""
+        self._marks = False  # only our splitter takes the mark HELD out again
         self._session: AgentSession | None = None
         self._agent: CallAgent | None = None
         self._line_tts: Any = None
@@ -280,7 +304,7 @@ class SarvamLiveKitEngine:
             max_chunk_length=150,
             api_key=self._api_key,
         )
-        made._opts.word_tokenizer = Sentences()  # the plugin has no public way
+        self._marks = use_our_splitter(made)
         return made
 
     def make_session(self, call: CallSettings, voice: Voice) -> AgentSession:
@@ -492,7 +516,7 @@ class SarvamLiveKitEngine:
 
     def spoken(self, text: AsyncIterable[str]) -> AsyncIterator[str]:
         """A reply as the voice gets it. The conversation and the turn keep the original."""
-        return speak(text, self._call.words if self._call else (), self._language)
+        return speak(text, self._call.words if self._call else (), self._language, self._marks)
 
     # ---- the two tools (3.10, 3.16) ----
 

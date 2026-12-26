@@ -35,9 +35,12 @@ one means none, and the call goes on. The read-back forms in `prompt.py` are tho
 call; the voice reads them by itself. `session` may send names of the business (`words`). They help the hearing
 (as many as the provider takes) and never enter the prompt.
 
-`spoken.py` changes only what the voice gets: a listed name as `say` spells it, and a code of 5 or more digits or
-a phone number digit by digit. Amounts, dates, times and decimals stay. The two notices are never changed, and the
-stored turn keeps the original text. An error there speaks the original text (`spoken_failed` in the log).
+`spoken.py` changes only what the voice gets: a listed name as `say` spells it, and a phone number or a code digit
+by digit. Five digits count as a code only after a word such as PIN or order. With a word about money or a count
+near it a number stays as written: a misread price does more harm than a misread code. Amounts, dates, times and
+decimals stay. The two notices are never changed, and the stored turn keeps the original text. An error there
+speaks the original text (`spoken_failed` in the log). `plugin_part_missing`: an upgrade removed a private part of
+the Sarvam plugin or of LiveKit that `engine/sarvam_livekit.py` uses; calls go on without it.
 
 `tests/spoken_table.json` holds 200 sentences per language for a native listener. This makes the sound files. It
 costs money, so only the owner runs it, with `SARVAM_API_KEY` set and `voice_service`'s packages installed:

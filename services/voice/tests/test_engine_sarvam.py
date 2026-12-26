@@ -2,7 +2,9 @@
 
 import asyncio
 import base64
+import importlib.util
 import logging
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 from typing import Any
@@ -665,7 +667,14 @@ async def test_the_first_sentence_never_waits_for_a_word_after_it(second, said):
     assert ours == plain == len(first) + 2 and " ".join(sentences) == f"{first} {said}"
 
 
-async def test_the_real_plugin_sends_the_sentences_without_our_mark():
+def _no_private_split(self: Any, *, language: str | None = None) -> Any:
+    raise AttributeError("_tokenize_fnc")
+
+
+@pytest.mark.parametrize("ours", [True, False])
+async def test_the_real_plugin_sends_the_sentences_without_our_mark(ours, monkeypatch, caplog):
+    if not ours:  # as after an upgrade that renamed a private part: the call goes on with the plain splitter
+        monkeypatch.setattr(sarvam_livekit.Sentences, "stream", _no_private_split)
     sent: list[dict[str, Any]] = []
 
     async def provider(request: web.Request) -> web.WebSocketResponse:
@@ -700,6 +709,65 @@ async def test_the_real_plugin_sends_the_sentences_without_our_mark():
         await tts.aclose()
     texts = [message["data"]["text"] for message in sent if message["type"] == "text"]
     assert texts == ["Yes, we are open today.", "Aasha Traders sells tea."]
+    assert ("code=plugin_part_missing" in caplog.text) != ours
+
+
+async def test_a_renamed_option_of_the_plugin_leaves_its_own_splitter_and_no_mark(monkeypatch, caplog):
+    class Renamed(sarvam_livekit.sarvam.TTS):
+        def __init__(self, **options: Any) -> None:
+            super().__init__(**options)
+            self._opts = SimpleNamespace(sentence_tokenizer="its own")
+
+    monkeypatch.setattr(sarvam_livekit.sarvam, "TTS", Renamed)
+    engine = SarvamLiveKitEngine("no-key")
+    engine._call = settings(words=WORDS)
+    tts = engine.make_tts(voices.default_voice("en-IN"), 1.0)
+    assert vars(tts._opts) == {"sentence_tokenizer": "its own"}
+
+    async def letters() -> Any:
+        for letter in "Open. Asha Traders":
+            yield letter
+
+    assert "".join([piece async for piece in engine.spoken(letters())]) == "Open. Aasha Traders"
+    assert "code=plugin_part_missing" in caplog.text
+
+
+async def test_a_splitter_that_answers_in_another_form_is_not_used(monkeypatch, caplog):
+    stream = SimpleNamespace(_tokenize_fnc=lambda text: [text])  # texts without their places
+    monkeypatch.setattr(
+        sarvam_livekit.tokenize.basic.SentenceTokenizer, "stream", lambda self, language=None: stream
+    )
+    engine = SarvamLiveKitEngine("no-key")
+    tts = engine.make_tts(voices.default_voice("en-IN"), 1.0)
+    assert engine._marks is False and not isinstance(tts._opts.word_tokenizer, sarvam_livekit.Sentences)
+    assert "code=plugin_part_missing" in caplog.text
+
+
+@pytest.mark.parametrize("part", [None, lambda terms: terms])
+@pytest.mark.parametrize("name, terms", [("Asha", ["Asha"]), (" ", None)])
+async def test_without_the_function_for_key_terms_only_the_name_is_sent(
+    part, name, terms, monkeypatch, caplog
+):
+    monkeypatch.setattr(sarvam_livekit, "merge_keyterms", part)
+    call = settings(words=WORDS, name=name)
+    session = SarvamLiveKitEngine("no-key").make_session(call, voices.default_voice("en-IN"))
+    try:
+        assert session.stt._opts.keyterms == terms
+    finally:
+        await session.aclose()
+    assert "code=plugin_part_missing" in caplog.text and "Marked" not in caplog.text
+
+
+@pytest.mark.parametrize("gone", ["function", "module"])
+def test_the_engine_loads_without_the_private_module(gone, monkeypatch):
+    if gone == "function":
+        monkeypatch.delattr("livekit.plugins.sarvam._utils.merge_keyterms")
+    else:
+        monkeypatch.setitem(sys.modules, "livekit.plugins.sarvam._utils", None)
+    spec = importlib.util.spec_from_file_location("voice_service.engine.again", sarvam_livekit.__file__)
+    again = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(again)
+    assert again.key_terms(settings(words=WORDS)) == ["Asha"]
 
 
 def test_the_language_the_recogniser_heard():
