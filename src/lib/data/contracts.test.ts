@@ -528,6 +528,8 @@ describe('fixed CRM resource authorization', () => {
       'conversation_notes',
       'routing_rules',
       'inbox_rules',
+      // A06: the switch for keyword replies and the order of flows, through /api/flows/settings.
+      'automation_settings',
       'media_objects',
       'saved_filters',
       'notification_preferences',

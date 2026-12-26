@@ -105,6 +105,7 @@ const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_
 const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 // Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
+const FLOW_MANAGE_ON = { FLOW_MANAGE_TOOLS_ENABLED: 'true' };
 const CLOSE_TOOLS_ON = { INBOX_CLOSE_TOOLS_ENABLED: 'true' };
 const INBOX_RULES_ON = { INBOX_RULES_ENABLED: 'true' };
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
@@ -439,6 +440,9 @@ export const CASES: Case[] = [
   // Quick replies, templates, knowledge, forms, numbers
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
+  // A06: another workspace's flow gets no place in the caller's order and no star.
+  { route: 'flows/settings', method: 'PUT', params: () => ({}), body: (_a, b) => ({ flow_order: [b.ids.flows], previous_order: [] }), env: FLOW_MANAGE_ON },
+  { route: 'flows/favourites', method: 'PUT', params: () => ({}), body: (_a, b) => ({ flow_id: b.ids.flows, favourite: true }), env: FLOW_MANAGE_ON },
   // A04: another workspace's closing reason is not found, and its chat cannot be closed with one.
   { route: 'inbox/close-reasons/[id]', method: 'PATCH', params: extra('closeReason'), body: () => ({ name: 'p15 tamper', archived: true }), env: CLOSE_TOOLS_ON },
   { route: 'conversations/[id]/resolve', method: 'POST', params: id('conversationId'), body: (a) => ({ close_reason_id: a.extra.closeReason }), env: CLOSE_TOOLS_ON },
@@ -794,7 +798,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'sms_connections', 'sms_senders', 'sms_templates', 'sms_messages', 'sms_opt_out_links', 'sms_kept_opt_outs', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules'];
+  'external_booking_connections', 'account_roles', 'conversation_close_reasons', 'inbox_rules', 'automation_settings'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -1247,6 +1251,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
+    { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules/[id]', method: 'PATCH', as: 'agent', params: extra('inboxRule'), body: () => ({ enabled: false }), env: INBOX_RULES_ON, target: extra('inboxRule') },
