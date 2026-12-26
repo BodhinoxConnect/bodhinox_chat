@@ -26,6 +26,7 @@ import type {
   TemplateSampleValues,
 } from '@/types';
 import { getT } from '@/lib/i18n/translate';
+import { isProductTemplateKind, PRODUCT_TEMPLATE_LIMITS, type ProductTemplateKind } from './product-templates';
 import { TEMPLATE_TTL_RANGES, ttlProblem } from './template-ttl';
 import { LIBRARY_PHONE_PLACEHOLDER, LIBRARY_URL_PLACEHOLDER } from './template-library';
 
@@ -69,6 +70,9 @@ export const TEMPLATE_KINDS: readonly TemplateKind[] = [
   'carousel',
   'authentication',
   'limited_time_offer',
+  'product',
+  'product_list',
+  'catalog',
 ];
 
 export interface TemplatePayload {
@@ -740,6 +744,23 @@ function validateLimitedTimeOffer(payload: TemplatePayload) {
   return { bodyVarCount: bodyVars.length, headerVarCount: headerResult.variableCount };
 }
 
+/** Backlog 75: marketing only; the product header and the button come with the kind, only several products have a text header. */
+function validateProductTemplate(payload: TemplatePayload, kind: ProductTemplateKind) {
+  if (payload.category !== 'Marketing') throw new Error(t('productCategory'));
+  if (present(payload.buttons)) throw new Error(t('productNoButtons'));
+  if (kind === 'product_list' ? payload.header_type !== 'text' : payload.header_type)
+    throw new Error(t(kind === 'product_list' ? 'productListHeader' : 'productNoHeader'));
+  // A campaign has no value for a header variable, so such a template could never be sent.
+  if (validateHeader(payload).variableCount > 0) throw new Error(t('productHeaderVariable'));
+  const length = (payload.body_text ?? '').length;
+  if (kind === 'product' && length > PRODUCT_TEMPLATE_LIMITS.productBody)
+    throw new Error(t('bodyTooLong', { max: PRODUCT_TEMPLATE_LIMITS.productBody, got: length }));
+  const bodyVars = validateBody(payload.body_text);
+  validateFooter(payload.footer_text);
+  validateSampleValues(payload, bodyVars.length, 0);
+  return { bodyVarCount: bodyVars.length, headerVarCount: 0 };
+}
+
 /** The delivery time limit for the template's category; marketing templates keep Meta's default. */
 export function validateTemplateTtl(category: MessageTemplate['category'], value: unknown): void {
   const problem = ttlProblem(category, value);
@@ -773,6 +794,7 @@ export function validateTemplatePayload(payload: TemplatePayload): {
   if (payload.header_type === 'location' && kind !== 'standard') {
     throw new Error(t('locationHeaderCategory'));
   }
+  if (isProductTemplateKind(kind)) return validateProductTemplate(payload, kind);
   switch (kind) {
     case 'carousel':
       return validateCarousel(payload);

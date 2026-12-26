@@ -253,12 +253,30 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
       .toMatchObject({ tasks: true, webchat: { inUse: false } });
   });
 
+  it('adds paymentEvents: true only while PAYMENT_EVENT_TRIGGERS_ENABLED is exactly "true" (backlog 348)', async () => {
+    for (const env of [{}, { PAYMENT_EVENT_TRIGGERS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('paymentEvents');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { PAYMENT_EVENT_TRIGGERS_ENABLED: 'true' })).paymentEvents).toBe(true);
+  });
+
+  it('adds instagramOrders: true only while INSTAGRAM_ORDER_FLOWS_ENABLED is exactly "true", with Instagram on (backlog 339)', async () => {
+    for (const env of [{}, { INSTAGRAM_ORDER_FLOWS_ENABLED: 'true' }, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_ORDER_FLOWS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('instagramOrders');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_ORDER_FLOWS_ENABLED: 'true' })).instagramOrders).toBe(true);
+  });
+
   it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
     for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
       expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');
     const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { CUSTOMER_TICKETS_ENABLED: 'true' });
     expect(on.tickets).toBe(true);
     expect(on).not.toHaveProperty('tasks');
+  });
+
+  it('adds salesReports: true only while SALES_REPORTS_ENABLED is exactly "true" (backlog 319)', async () => {
+    for (const env of [{}, { SALES_REPORTS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('salesReports');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { SALES_REPORTS_ENABLED: 'true' })).salesReports).toBe(true);
   });
 
   it('reports availability by plan while the switch is on', async () => {

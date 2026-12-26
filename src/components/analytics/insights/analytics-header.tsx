@@ -30,12 +30,12 @@ const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_m
 const PICK_DATES = '__pick_dates';
 /** Presets whose range ends today (so the shown end day is the workspace's today). */
 const ENDS_TODAY = new Set(['today', '7d', '30d', '90d', 'this_week', 'this_month']);
-export type AnalyticsTab = 'overview' | 'custom' | 'conversations' | 'team' | 'campaigns' | 'failures' | 'calls' | 'webchat' | 'messageLog';
+export type AnalyticsTab = 'overview' | 'custom' | 'conversations' | 'team' | 'campaigns' | 'failures' | 'calls' | 'webchat' | 'messageLog' | 'sales';
 
 export function tabOf(pathname: string): AnalyticsTab {
   const sub = pathname.split('/')[2];
   if (sub === 'message-log') return 'messageLog';
-  return sub === 'custom' || sub === 'conversations' || sub === 'team' || sub === 'campaigns' || sub === 'failures' || sub === 'calls' || sub === 'webchat' ? sub : 'overview';
+  return sub === 'custom' || sub === 'conversations' || sub === 'team' || sub === 'campaigns' || sub === 'failures' || sub === 'calls' || sub === 'webchat' || sub === 'sales' ? sub : 'overview';
 }
 
 /** Today in the browser's zone, YYYY-MM-DD (the server clamps to the workspace's today). */
@@ -209,7 +209,7 @@ export function RangeCaption({ channelName }: { channelName?: string }) {
   );
 }
 
-const IN_TABS: string[] = ['overview', 'custom', 'conversations', 'campaigns', 'team'];
+const IN_TABS: string[] = ['overview', 'custom', 'conversations', 'campaigns', 'team', 'sales'];
 
 export function AnalyticsHeader() {
   const t = useTranslations('Analytics.insights');
@@ -218,7 +218,8 @@ export function AnalyticsHeader() {
   const { channel } = useAnalyticsFilters();
   // Calls are WhatsApp only (v2.0-f): no channel menu, the number filter always, WhatsApp in the caption.
   // Website chat (v1.2-w8): neither the channel menu nor the number filter applies. Failures and the log have no period before.
-  const hide: Hidden[] = tab === 'webchat' ? ['channel', 'number'] : tab === 'calls' ? ['channel']
+  // Sales (backlog 319) counts leads of one pipeline: only the period applies.
+  const hide: Hidden[] = tab === 'sales' ? ['channel', 'number', 'compare'] : tab === 'webchat' ? ['channel', 'number'] : tab === 'calls' ? ['channel']
     : tab === 'failures' || tab === 'messageLog' ? (channel === 'instagram' ? ['compare', 'number'] : ['compare']) : channel === 'instagram' ? ['number'] : [];
   return (
     <>
@@ -227,7 +228,7 @@ export function AnalyticsHeader() {
         ? <PageHeader title={t(`tabs.${tab}.title`)} className="mb-0 lg:sr-only" />
         : <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0" />}
       <FilterBar hide={hide} />
-      <RangeCaption channelName={tab === 'webchat' ? tc('webchat') : tab === 'calls' ? tc('whatsapp') : channel ? tc(channel) : tc('all')} />
+      <RangeCaption channelName={tab === 'sales' ? undefined : tab === 'webchat' ? tc('webchat') : tab === 'calls' ? tc('whatsapp') : channel ? tc(channel) : tc('all')} />
     </>
   );
 }

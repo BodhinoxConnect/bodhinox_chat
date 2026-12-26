@@ -53,13 +53,16 @@ export default async function ShopProductPage({ params, searchParams }: Props) {
   const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
   // v1.4-b: only a buyer with an account cookie reports the view (the server checks the session).
   const remind = !page.shop.preview && shouldReportBrowse((await headers()).get('cookie'));
-  // What the search engines are told: the product (with its brand, barcode and latest reviews; the shop's answers stay out) and the trail to it.
-  const [productLd, ...otherLd] = productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo }, shopOrigin(), link);
+  // What the search engines are told: the product (with its brand, barcode and latest reviews; the shop's answers and imported reviews stay out)
+  // and the trail to it.
+  const ordered = reviews.latest.filter((r) => !r.imported);
+  const [productLd, ...otherLd] = productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, seo: page.seo,
+    product: reviews.fromOrders === undefined ? product : { ...product, rating: reviews.fromOrders } }, shopOrigin(), link);
   const ld = [{
     ...productLd,
     ...(page.seo.brand && { brand: { '@type': 'Brand', name: page.seo.brand } }),
     ...(page.seo.gtin && { gtin: page.seo.gtin }),
-    ...(on('reviews') && reviews.latest.length && { review: reviews.latest.slice(0, 5).map((r) => ({
+    ...(on('reviews') && ordered.length && { review: ordered.slice(0, 5).map((r) => ({
       '@type': 'Review', reviewRating: { '@type': 'Rating', ratingValue: r.rating, bestRating: 5, worstRating: 1 },
       author: { '@type': 'Person', name: r.reviewer ?? t('reviews.customer') }, datePublished: r.date, ...(r.body && { reviewBody: r.body }),
     })) }),

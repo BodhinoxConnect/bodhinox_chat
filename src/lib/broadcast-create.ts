@@ -1,6 +1,7 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
 export type VariableMapping = {
@@ -46,6 +47,9 @@ export interface BroadcastCreationInput {
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** Pause the campaign before its estimated cost passes this many paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */

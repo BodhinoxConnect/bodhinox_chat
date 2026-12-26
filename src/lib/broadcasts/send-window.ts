@@ -7,6 +7,7 @@
 // busy-loops. The maths is pure and DST-safe; unit-tested.
 // ============================================================
 
+import { workspaceTimezone } from '@/lib/analytics/range';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
@@ -94,6 +95,28 @@ export function nextWindowOpening(now: Date, window: SendWindow): Date | null {
   return new Date(Math.max(opening, now.getTime() + 1000));
 }
 
+/** The calendar day of an instant in a zone, as YYYY-MM-DD. */
+export function localDay(at: Date, timeZone: string): string {
+  const p = zonedParts(at.getTime(), timeZone);
+  return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
+}
+
+/** The hours in which a campaign without a window of its own goes on after it waited for the next day (backlog 79). */
+const NEXT_DAY_HOURS = { start: 9 * 60, end: 21 * 60 };
+
+/** When a campaign goes on the next day of `timeZone`: at the start of its window, or 09:00 when it has none. */
+export function nextDayStart(now: Date, timeZone: string, window: SendWindow | null): Date {
+  const { start, timeZone: zone } = window ?? { ...NEXT_DAY_HOURS, timeZone };
+  const today = localDay(now, timeZone);
+  const p = zonedParts(now.getTime(), zone);
+  // The window may be in another zone, so its day can begin before or after the workspace's.
+  for (let offset = 0; ; offset++) {
+    const day = new Date(Date.UTC(p.y, p.m - 1, p.d + offset));
+    const at = new Date(zonedInstant(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), start, zone));
+    if (localDay(at, timeZone) > today) return at;
+  }
+}
+
 /** A window from stored columns; null when the campaign has none (or a stored zone is no longer valid). */
 export function windowFromRow(row: { send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null }): SendWindow | null {
   if (row.send_window_start === null || row.send_window_end === null || !row.send_window_time_zone) return null;
@@ -111,14 +134,20 @@ export function sendWindowError(start: number, end: number): string | null {
 
 /**
  * Read by the dispatcher: the time a campaign's window next opens, or null when
- * it has no window or is inside it now.
+ * it has no window or is inside it now. A campaign that waits for the next day
+ * (waiting_until, lib/broadcasts/daily-limit) waits until then, whichever job asks;
+ * when that job runs late, it goes on only in its window, or by day when it has none.
  */
 export async function broadcastWindowWait(accountId: string, broadcastId: string, now = new Date()): Promise<Date | null> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
-    send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
-  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone FROM broadcasts
+    send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null; waiting_until: Date | null;
+  }[]>`SELECT send_window_start, send_window_end, send_window_time_zone, waiting_until FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  const window = rows[0] ? windowFromRow(rows[0]) : null;
+  const waiting = rows[0]?.waiting_until;
+  if (waiting && waiting > now) return waiting;
+  let window = rows[0] ? windowFromRow(rows[0]) : null;
+  if (waiting && !window)
+    window = { ...NEXT_DAY_HOURS, timeZone: await withTenant({ accountId, role: 'owner' }, (tx) => workspaceTimezone(tx, accountId), getWorkerPrisma()) };
   return window ? nextWindowOpening(now, window) : null;
 }
 

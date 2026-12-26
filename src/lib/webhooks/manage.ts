@@ -11,6 +11,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { CALL_WEBHOOK_EVENTS, endpointChannels, isCrmWebhookEvent, isSourceWebhookEvent, isTicketWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
+import { isPaymentSwitchEvent, paymentEventTriggersEnabled } from '@/lib/events/payment-events-flag';
 import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
@@ -33,9 +34,9 @@ const channelsInvalid = () => webchatEnabled()
   : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
 
 const isCallEvent = (event: string) => (CALL_WEBHOOK_EVENTS as readonly string[]).includes(event);
-/** An event of a feature that is off (calling, customer tickets, comment webhooks): it cannot be added, and nothing is sent for it. */
+/** An event of a feature that is off (calling, customer tickets, comment webhooks, payment events): it cannot be added, and nothing is sent for it. */
 const isOffEvent = (event: string) => (!callingEnabled() && isCallEvent(event)) || (!customerTicketsEnabled() && isTicketWebhookEvent(event))
-  || (!webhookSourceEnabled() && isSourceWebhookEvent(event));
+  || (!webhookSourceEnabled() && isSourceWebhookEvent(event)) || (!paymentEventTriggersEnabled() && isPaymentSwitchEvent(event));
 
 function asBody(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))

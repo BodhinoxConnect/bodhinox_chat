@@ -25,6 +25,7 @@ import { withDryRun } from '@/lib/runtime/dry-run-guard';
 import { loadPhoneMask, maskContactRow } from '@/lib/inbox/masking-apply';
 import { fillPlaceholders } from './placeholders';
 import type { BuilderNode } from '@/components/flows/shared';
+import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { loadWorkspaceCapabilities } from './capabilities';
 import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
@@ -32,6 +33,8 @@ import { choose, startPreview, type PreviewMessage, type PreviewOptions, type Pr
 import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { flowDateDaysBeforeEnabled } from '@/lib/flows/date-days-before';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -347,7 +350,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() },
+    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), dateDaysBefore: flowDateDaysBeforeEnabled(), sendFailurePath: flowSendFailurePathEnabled(), instagramOrders: instagramOrderFlowsEnabled() },
   );
   return {
     trace: state.messages,

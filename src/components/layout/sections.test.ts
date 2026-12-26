@@ -40,6 +40,16 @@ describe('sections', () => {
     expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsCustom', 'analyticsConversations', 'store', 'campaignResults', 'analyticsTeam', 'reports']);
   });
 
+  it('lists Sales under Analytics only while its switch is on (backlog 319)', () => {
+    const tabs = (sales?: boolean) => buildSections(['whatsapp'], { sales }).find((s) => s.id === 'analytics')!.tabs;
+    expect(tabs(false)).toEqual(tabs());
+    expect(tabs().map((t) => t.href)).not.toContain('/analytics/sales');
+    expect(tabs(true)).toContainEqual({ href: '/analytics/sales', labelKey: 'sales', more: true });
+    expect(tabs(true).length).toBeLessThanOrEqual(MAX_TABS);
+    // The page shows the plan notice itself: a rule here would answer for it while the switch is off.
+    expect(featureForPath('/analytics/sales')).toBeNull();
+  });
+
   it('shows at most four tabs in a row, the rest under More', () => {
     for (const s of both) expect(s.tabs.filter((t) => !t.more).length, s.id).toBeLessThanOrEqual(4);
   });

@@ -37,6 +37,7 @@
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -252,6 +253,14 @@ export async function repeatPurchaseDueAt(tx: TenantTransaction, accountId: stri
   return row?.days ? new Date(deliveredAt.getTime() + row.days * 86_400_000) : null;
 }
 
+/** The Shopify or WooCommerce store the order came from is still connected. A disconnected one no longer reports what happens to its orders. */
+export async function storeConnectedTx(tx: TenantTransaction, accountId: string, order: { source: string; external_store_id: string | null }): Promise<boolean> {
+  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
+    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
+    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
+  return connected;
+}
+
 /** Why a store order's reorder reminder no longer applies (a skip code), or null. */
 async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
   order: FollowupOrderRow & { id: string; contact_id: string | null; created_at: Date; source: string; external_store_id: string | null }): Promise<string | null> {
@@ -259,10 +268,7 @@ async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
   if (order.status !== 'dispatched' && order.status !== 'fulfilled') return 'stale_status';
   if (order.refund_state === 'full') return 'refunded';
   // Queued up to a year ahead. A store disconnected since then no longer reports new orders, and its merchant is done with it.
-  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
-    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
-    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
-  if (!connected) return 'store_disconnected';
+  if (!(await storeConnectedTx(tx, accountId, order))) return 'store_disconnected';
   const [{ newer }] = await tx.$queryRaw<{ newer: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id=${accountId}::uuid
     AND contact_id=${order.contact_id}::uuid AND id<>${order.id}::uuid AND created_at >= ${order.created_at}
     AND status NOT IN ('cancelled','expired')) AS newer`;
@@ -333,6 +339,8 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
         AND (c.channel='whatsapp' OR c.id=${order.conversation_id}::uuid)
       ORDER BY (c.id=${order.conversation_id}::uuid) DESC NULLS LAST, last_customer_at DESC NULLS LAST, c.created_at DESC LIMIT 1`;
     if (!conversation && !external) return fail('no_conversation');
+    // Staff deleted this chat and the job has not run yet: marketing now would keep it alive.
+    if (kind === 'repeat_purchase' && conversation && await chatBeingDeleted(tx, accountId, conversation.id)) return fail('no_conversation');
     // Decided here, before any outbound intent: the send path would refuse it
     // later inside dispatchOnce and leave an ambiguous intent for a message that never left.
     const held = conversation ? agentHoldRefusal(kind, conversation.bot_paused) : null;

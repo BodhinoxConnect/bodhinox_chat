@@ -81,6 +81,7 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
     expect(tabOf('/analytics/webchat')).toBe('webchat');
+    expect(tabOf('/analytics/sales')).toBe('sales');
   });
 
   it('hides the channel menu and the number filter on the Website chat tab (v1.2-w8)', () => {
@@ -89,6 +90,14 @@ describe('analytics redesign helpers', () => {
     expect(html).toContain('Analytics.insights.tabs.webchat.title');
     expect(html).not.toContain('aria-label="Analytics.channel.label"');
     expect(html).not.toContain('data-number-filter');
+  });
+
+  it('leaves only the period on the Sales tab (backlog 319)', () => {
+    nav.path = '/analytics/sales';
+    const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    expect(html).toContain('Analytics.insights.tabs.sales.title');
+    expect(html).toContain('aria-label="Analytics.range.label"');
+    for (const gone of ['aria-label="Analytics.channel.label"', 'data-number-filter', 'Analytics.kit.compare']) expect(html).not.toContain(gone);
   });
 
   it('hides the channel menu and always shows the number filter on the Calls tab (v2.0-f)', () => {
