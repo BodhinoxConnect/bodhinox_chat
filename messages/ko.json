@@ -19998,16 +19998,16 @@
         "body": "하루 또는 월 지출 한도에 도달해 전화를 받지 않았습니다. 지금 다시 전화를 받으려면 한도를 올리세요."
       },
       "voice_rent_soon": {
-        "title": "The monthly price of your phone number is due on {date}",
-        "body": "The monthly price of your phone number ending in {number} is taken from your calling balance (without GST) on {date}. The balance is too low for it now. Add money before that day."
+        "title": "전화번호의 월 요금 결제일은 {date}입니다",
+        "body": "끝자리 {number} 전화번호의 월 요금이 {date}에 통화 잔액에서 차감됩니다(GST 별도). 지금은 잔액이 부족합니다. 그 전에 금액을 충전하세요."
       },
       "voice_rent_due": {
-        "title": "The monthly price of your phone number is not paid",
-        "body": "The monthly price of your phone number ending in {number} could not be taken from your calling balance (without GST). Add money before {date}. From that day on, callers hear the message instead of the AI until it is paid."
+        "title": "전화번호의 월 요금이 미납입니다",
+        "body": "끝자리 {number} 전화번호의 월 요금을 통화 잔액에서 차감하지 못했습니다(GST 별도). {date} 전에 금액을 충전하세요. 그날부터는 결제될 때까지 발신자가 AI 대신 안내 메시지를 듣습니다."
       },
       "voice_rent_last": {
-        "title": "From {date} callers hear the message instead of the AI",
-        "body": "The monthly price of your phone number ending in {number} is still not paid. From {date} callers hear the message instead of the AI until it is paid. Add money to your calling balance: the AI then answers again by itself."
+        "title": "{date}부터 발신자는 AI 대신 안내 메시지를 듣습니다",
+        "body": "끝자리 {number} 전화번호의 월 요금이 아직 미납입니다. {date}부터 결제될 때까지 발신자는 AI 대신 안내 메시지를 듣습니다. 통화 잔액을 충전하면 AI가 자동으로 다시 전화를 받습니다."
       }
     },
     "downgrade": {
@@ -27328,7 +27328,7 @@
         "credit": "무료 크레딧",
         "refund": "환불",
         "correction": "정정",
-        "rent": "Phone number, one month"
+        "rent": "전화번호, 1개월"
       },
       "callDetail": "{seconds, plural, one {#초} other {#초}}, 1분에 {price}",
       "refundDetail": "{gross}(GST 포함)",
@@ -34439,7 +34439,7 @@
         "dispatch_failed": "테스트 통화를 시작하지 못했습니다.",
         "no_balance": "통화 잔액이 부족해 전화를 받지 않았습니다.",
         "spend_cap": "지출 한도에 도달해 전화를 받지 않았습니다.",
-        "rent_due": "The monthly price of the phone number was not paid: callers hear the message instead of the AI until it is.",
+        "rent_due": "전화번호의 월 요금이 결제되지 않아 AI가 전화를 받지 않았습니다.",
         "technical": "기술적인 이유로 통화가 종료되었습니다."
       },
       "noReview": "이 통화를 듣거나 읽을 권한이 없습니다.",
@@ -34971,7 +34971,7 @@
         "day": "하루 한도",
         "month": "월 한도",
         "hint": "루피, GST 별도. 비워 두면 한도가 없습니다. 새 통화만 막습니다.",
-        "rent": "The monthly price of phone numbers is also taken from your calling balance (without GST). The limits do not count it.",
+        "rent": "전화번호의 월 요금도 통화 잔액에서 차감됩니다(GST 별도). 한도에는 포함되지 않습니다.",
         "invalid": "루피 정수를 입력하거나 비워 두세요.",
         "saved": "한도를 저장했습니다",
         "failed": "한도를 저장하지 못했습니다.",
@@ -34988,7 +34988,7 @@
           "credit": "무료 크레딧",
           "refund": "환불",
           "correction": "정정",
-          "rent": "Monthly price of a phone number"
+          "rent": "전화번호 월 요금"
         }
       }
     }
