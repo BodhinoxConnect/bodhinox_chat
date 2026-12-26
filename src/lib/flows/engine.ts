@@ -36,7 +36,7 @@ import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormN
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
-import { FlowSettingsUnreadError } from "./settings";
+import { isFlowSettingsUnread } from "./settings";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
 import { evaluateConditionNode, executeApiRequest, executeAssignAgent, executeConnectFlow, executeHandoff, formAnswerVars, sendAskPrompt, sendFormForNode } from "./engine/crm";
 import { catchUpPaymentStep, errorDetail, handleAppointmentReply, paymentEnd, resumeInterruptedBooking, sendPaymentLinkText, setRunVars, startAppointmentStep, startPaymentLinkNode } from "./engine/commerce";
@@ -1211,7 +1211,7 @@ export async function dispatchInboundToFlows(
   } catch (err) {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     // A06: read before any flow was chosen, so nothing was sent: the job tries again.
-    if (err instanceof FlowSettingsUnreadError) throw err;
+    if (isFlowSettingsUnread(err)) throw err;
     console.error(
       "[flows] dispatchInboundToFlows threw:",
       err instanceof Error ? err.message : err,

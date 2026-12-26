@@ -22,13 +22,9 @@ export const MAX_FAVOURITE_FLOWS = 100;
 
 export interface EngineFlowSettings { keywordRepliesOff: boolean; flowOrder: readonly string[] }
 
-/** The settings could not be read. Nothing was decided or sent, so the job tries again: "on" is never guessed. */
-export class FlowSettingsUnreadError extends NotDispatchedError {
-  constructor() {
-    super('Automation settings lookup failed');
-    this.name = 'FlowSettingsUnreadError';
-  }
-}
+const UNREAD = 'Automation settings lookup failed';
+/** Whether this is the engine's failed read of the settings. Nothing was decided or sent, so the job tries again: "on" is never guessed. */
+export const isFlowSettingsUnread = (error: unknown): boolean => error instanceof Error && error.message === UNREAD;
 
 async function engineSettings(tx: TenantTransaction, accountId: string): Promise<EngineFlowSettings> {
   const [row] = await tx.$queryRaw<{ off: boolean; flow_order: string[] }[]>`SELECT keyword_replies_off AS off,flow_order::text[] AS flow_order
@@ -43,7 +39,7 @@ export async function flowSettingsForEngine(accountId: string): Promise<EngineFl
     return await withTenant({ accountId, role: 'owner' }, (tx) => engineSettings(tx, accountId), getWorkerPrisma());
   } catch {
     console.error('[flows] automation settings lookup failed', { accountId });
-    throw new FlowSettingsUnreadError();
+    throw new NotDispatchedError(UNREAD);
   }
 }
 
