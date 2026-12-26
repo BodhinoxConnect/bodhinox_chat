@@ -59,6 +59,11 @@ export function metaAdsStatusIdentityEnabled(env: Env = process.env): boolean {
   return env.META_ADS_STATUS_IDENTITY_ENABLED === 'true';
 }
 
+/** Cost per qualified lead in "From ad to customer" (backlog 314, ADS_QUALIFIED_LEADS_ENABLED, exactly "true", web only). */
+export function adsQualifiedLeadsEnabled(env: Env = process.env): boolean {
+  return env.ADS_QUALIFIED_LEADS_ENABLED === 'true';
+}
+
 /** The full config, or null unless the flag is on and every required value is set. */
 export function metaAdsConfig(env: Env = process.env): MetaAdsConfig | null {
   if (!metaAdsEnabled(env)) return null;

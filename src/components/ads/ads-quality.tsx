@@ -2,7 +2,8 @@
 
 // "From ad to customer": for each ad, the chats it started in Bodhinox, how
 // many your team or a bot answered, the deals opened afterwards and the deals
-// won, with cost per chat and per won deal. From Bodhinox's own records
+// won, with cost per chat and per won deal, and cost per qualified lead while
+// the rows carry it (backlog 314). From Bodhinox's own records
 // (GET /api/meta-ads/quality), beside the ad's stored spend.
 
 import { useCallback, useEffect, useState } from 'react';
@@ -10,6 +11,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import type { ChatQualityRow } from '@/lib/meta-ads/reports';
+import { cn } from '@/lib/utils';
 import { formatMoneyValue, formatPercent, ratio, type AdsRange } from './ads-shared';
 import { LoadingRows, MetricHeader } from './ads-ui';
 
@@ -36,6 +38,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
   useEffect(() => { void load(); }, [load]);
 
   const shown = (rows ?? []).filter((r) => r.chats > 0 || r.spend > 0).slice(0, 15);
+  const withQualified = shown.some((r) => r.qualified !== undefined);
   const pct = (part: number, whole: number) => formatPercent(whole > 0 ? (part / whole) * 100 : null);
 
   return (
@@ -65,6 +68,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
                     {[[t('chats'), r.chats], [t('replied'), r.replied], [t('deals'), r.deals], [t('won'), r.won]].map(([label, n]) => `${label} ${n.toLocaleString()}`).join(' · ')}
                   </p>
                   {r.chats > 0 && <p className="text-xs text-muted-foreground tabular-nums">{t('costPerChat')} {formatMoneyValue(ratio(r.spend || null, r.chats), r.currency)}</p>}
+                  {!!r.qualified && <p className="text-xs text-muted-foreground tabular-nums">{t('costPerQualified')} {formatMoneyValue(ratio(r.spend || null, r.qualified), r.currency)} · {t('people', { count: r.qualified })}</p>}
                   {r.won > 0 && <p className="text-xs text-muted-foreground tabular-nums">{t('costPerWon')} {formatMoneyValue(ratio(r.spend || null, r.won), r.currency)}</p>}
                 </div>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">{r.spend ? formatMoneyValue(r.spend, r.currency) : '-'}</span>
@@ -73,8 +77,10 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
           </ul>
         )}
         {shown.length > 0 && (
-          <div className="overflow-x-auto max-sm:hidden">
-            <table className="w-full min-w-[720px] text-sm">
+          // Wider with the extra column, so the keyboard can scroll it too.
+          <div className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden"
+            {...(withQualified && { tabIndex: 0, role: 'group', 'aria-labelledby': 'ads-quality-title' })}>
+            <table className={cn('w-full text-sm', withQualified ? 'min-w-[900px]' : 'min-w-[720px]')}>
               <thead className="text-start text-xs text-muted-foreground">
                 <tr>
                   <th className="py-1.5 pe-3 text-start font-medium">{t('ad')}</th>
@@ -84,6 +90,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
                   <th className="py-1.5 pe-3 text-end font-medium"><MetricHeader label={t('deals')} help={t('help.deals')} /></th>
                   <th className="py-1.5 pe-3 text-end font-medium">{t('won')}</th>
                   <th className="py-1.5 pe-3 text-end font-medium">{t('costPerChat')}</th>
+                  {withQualified && <th className="py-1.5 pe-3 text-end font-medium">{t('costPerQualified')}</th>}
                   <th className="py-1.5 text-end font-medium">{t('costPerWon')}</th>
                 </tr>
               </thead>
@@ -97,6 +104,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
                     <td className="py-2 pe-3 text-end tabular-nums">{r.deals.toLocaleString()}</td>
                     <td className="py-2 pe-3 text-end font-semibold tabular-nums">{r.won.toLocaleString()}</td>
                     <td className="py-2 pe-3 text-end tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.chats), r.currency)}</td>
+                    {withQualified && <td className="py-2 pe-3 text-end tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.qualified), r.currency)} <span className="text-xs text-muted-foreground">{t('people', { count: r.qualified ?? 0 })}</span></td>}
                     <td className="py-2 text-end tabular-nums">{formatMoneyValue(ratio(r.spend || null, r.won), r.currency)}</td>
                   </tr>
                 ))}
@@ -104,6 +112,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
             </table>
           </div>
         )}
+        {withQualified && <p className="mt-4 text-sm text-muted-foreground">{t('qualifiedNote')}</p>}
       </div>
       )}
     </section>

@@ -2946,6 +2946,12 @@ Versions of a flow side by side (backlog 316, `b/feat/b07-bot-reports`): one new
 - **Known limits:** a conversion event counts only when this flow logged it. Runs that started in the period and reached the goal after it count too. The address keeps the flow, the versions and the goal, not the period.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
+Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.
+- **Turning it on:** `ADS_QUALIFIED_LEADS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
+- **Check:** open **Ads > Results**: "From ad to customer" has the column **Cost per qualified lead** with the number of people, never more than the leads beside it, and a note below the table. The other figures are the same as before.
+- **Known limits:** a person who came from two ads counts for both. A deal opened long after the period still counts, so the figure of an old period can improve. It is not Meta's QualifiedLead count. People from lead forms are not in it.
+- **Turning it off / rollback:** unset it. Nothing is stored.
+
 WhatsApp spend report (backlog 321, `b/feat/b06-whatsapp-spend`): four additive migrations, one new variable, no new job type, build variable, dependency or Meta permission.
 - **Migrations:** `20270411040000_whatsapp_number_costs` creates `whatsapp_number_costs` (Meta's figures per day, number, category and type) and `whatsapp_cost_reads` (which days were read, and whether Meta's answer was whole), both with forced row-level security: owners and admins read, only the worker writes. `20270411040100` adds the key to the phone number NOT VALID, `20270411040200_whatsapp_spend_scope` adds the worker-only function that says from which day only the workspace's own numbers count, and lets the worker delete from `whatsapp_message_costs`, `20270411040300` validates. All with `lock_timeout = '5s'`; the two tables are new and empty.
 - **Without the variable:** no Spend page, no second question to Meta, and the message costs card, the price in the campaign wizard and the spend alert are as before. The daily sync asks the same question, stops at the same 10 pages and stores the same rows; the one new thing is a warning `[message-costs]` with category `cut_off` in the worker log when it stops there. **The repair of a cut-off answer (reading in weeks) works only with the variable on.**
