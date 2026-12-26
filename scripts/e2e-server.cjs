@@ -64,6 +64,8 @@ process.env.INBOX_FIND_TOOLS_ENABLED = 'true';
 // A04 closing tools and inbox rules are off by default; e2e/inbox-rules-settings.spec.ts needs them on.
 process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
 process.env.INBOX_RULES_ENABLED = 'true';
+// A03 (233): the setting "Send new chats to the contact's owner"; off in every workspace until a test turns it on.
+process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.

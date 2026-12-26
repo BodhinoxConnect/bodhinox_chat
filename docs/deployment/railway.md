@@ -2715,6 +2715,15 @@ Topic label, inbox rules and quiet Instagram messages, server side (A04 198, 206
 - **Watch:** four worker log lines, each with the workspace id, the error category and its code, no content: `rule_check_failed` (the chat opened as always), `label_rules_failed`, `quiet_chat_not_opened` and `quiet_chat_alert_failed`. "Messages are missing" usually means an ignore rule: look under Archived, or Closed without `INBOX_ARCHIVE_ENABLED`.
 - **Rollback:** unset it on web first, then on the worker. Every message opens its chat again; rules, topics and settings stay stored, and a flow that still waits on a quiet message opens its chat when it hands over. No migration rollback.
 
+New chats to the contact's owner, server side (A03 233): one additive migration and one new variable, `INBOX_TEAM_TOOLS_ENABLED`, default off.
+
+- **Migration:** `20270413220000_route_to_contact_owner` (one column with a constant default on `workspace_inbox_settings`, no rewrite). It waits at most 5 seconds for its lock. If it fails, its header has the command.
+- **Off (default):** chats, calls and settings are exactly as before.
+- **Turning it on:** `INBOX_TEAM_TOOLS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker gives out the chats; web has the setting and rings the calls. Nothing changes until an admin turns the setting on.
+- **Check:** in a test workspace make a member the owner of a contact, turn the setting on and write from that contact in a chat nobody has: the member gets it. Set the member to Away and write from a second contact of theirs: the assignment rules decide.
+- **Watch:** one worker log line, `[contact-owner-route] rules decide`, with the workspace id and an error code: the check failed and the rules gave the chat out.
+- **Rollback:** unset it on web first, then on the worker. The rules decide again; the stored choice stays. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
