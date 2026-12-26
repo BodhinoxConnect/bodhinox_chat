@@ -27,6 +27,10 @@ export interface ReviewLabels {
   /** "12 reviews"; null leaves it out. */
   count: string | null;
   customer: string;
+  /** Beside the name of a review the shop imported: it does not come from an order here. */
+  imported?: string;
+  /** Under the average, when it counts reviews the shop imported. */
+  someImported?: string;
   /** Above the shop's answer. */
   reply?: string;
   /** (rating) => "4 out of 5 stars" */
@@ -46,6 +50,7 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels, look 
           <Stars value={reviews.summary.average} label={labels.average} look={look === 'outline' ? look : undefined} />
           {labels.count === null ? <span>{labels.average}</span> : <span>{labels.average} · {labels.count}</span>}
         </p>
+        {reviews.fromOrders !== undefined && labels.someImported && <p className="w-full text-xs opacity-70">{labels.someImported}</p>}
       </div>
       <ul className="grid gap-3 @3xl:grid-cols-2">
         {reviews.latest.map((r, i) => (
@@ -55,7 +60,7 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels, look 
               <span className="text-xs opacity-60">{date.format(new Date(r.date))}</span>
             </div>
             {r.body && <p className="whitespace-pre-line break-words text-sm">{r.body}</p>}
-            <p className="text-xs opacity-70">{r.reviewer ?? labels.customer}</p>
+            <p className="text-xs opacity-70">{r.reviewer ?? labels.customer}{r.imported && labels.imported && ` · ${labels.imported}`}</p>
             {r.reply && (
               <div className="mt-2 border-s-2 border-[var(--shop-primary)] ps-3 text-sm">
                 {labels.reply && <p className="text-xs font-medium">{labels.reply}</p>}

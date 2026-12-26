@@ -2,7 +2,7 @@
  * Meta send refusals with a meaning of their own (lib/whatsapp/send-refusals explains each). No imports,
  * so the campaign page can use the codes too.
  */
-export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable';
+export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'products_unavailable';
 
 export const SPAM_LIMIT_CODE = 131048;
 export const PAYMENT_ISSUE_CODE = 131042;

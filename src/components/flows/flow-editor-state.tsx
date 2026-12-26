@@ -69,6 +69,7 @@ import type { ConversationChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
+import { useWorkspaceCapabilities } from "./palette";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
@@ -711,6 +712,7 @@ export function FlowEditorProvider({
   // The flows a Start-another-automation step can go to, with their channels (go-live.ts).
   const connectTargets = useFlowList();
   const consentV2 = useConsentV2();
+  const shopifyMessages = useWorkspaceCapabilities()?.shopifyMessages;
   const issues = useMemo<ValidationIssue[]>(
     () =>
       validateFlowForActivation(
@@ -725,9 +727,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders },
+        { consentV2, sendFailurePath, oneTimeCodes, instagramOrders, shopifyMessages },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name, target) => tGoLive(target === "webchat" ? "connectsToWebchat" : "connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath, oneTimeCodes, instagramOrders, shopifyMessages],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),

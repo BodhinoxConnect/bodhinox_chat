@@ -16,6 +16,7 @@ import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { BroadcastError, broadcastNumberError, resolveApiRecipients, type BroadcastRecipientInput } from '@/lib/whatsapp/broadcast-core';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
@@ -149,6 +150,9 @@ export async function addApiCampaignRecipients(
   } catch (error) {
     throw broadcastNumberError(error);
   }
+  // Refused, not accepted: the template got a product kind after the campaign was made (backlog 75), and an API campaign has no products.
+  if (isProductTemplateKind(template.row?.template_kind))
+    throw new BroadcastError('template_kind_not_allowed', templateSendRefusal(template.row, 'campaign')!, 422);
   const needed = extractVariableIndices(template.row?.body_text ?? '').length;
   const resolved = await resolveApiRecipients(db, accountId, auditUserId, recipients);
   const complete = resolved.deduped.filter((r) => r.params.length >= needed && r.params.slice(0, needed).every((p) => p.trim() !== ''));

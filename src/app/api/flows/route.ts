@@ -235,6 +235,7 @@ export async function POST(request: Request) {
         channel_scope: scope,
         // Stage 5: templates may ship with sticky notes explaining each step.
         ...(template.canvas_notes?.length ? { canvas_notes: template.canvas_notes } : {}),
+        ...(template.fallback_policy ? { fallback_policy: template.fallback_policy } : {}),
       })
       .select()
       .single();

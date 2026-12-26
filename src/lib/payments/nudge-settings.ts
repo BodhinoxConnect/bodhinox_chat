@@ -6,6 +6,7 @@
  * approval when a message is sent.
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 import { COD_PREPAID_LIMITS, codToPrepaidEnabled, instagramPaymentRemindersEnabled, paymentRemindersEnabled, REMINDER_LIMITS } from './nudge-flags';
 import { connectedLinkProviders } from './providers';
 
@@ -134,7 +135,7 @@ export async function getPaymentNudges(ctx: TenantContext): Promise<PaymentNudge
     const options = await tx.$queryRaw<PaymentNudgeView['options']>`
       SELECT DISTINCT name, language, upper(category) AS category FROM message_templates
       WHERE account_id=${ctx.accountId}::uuid AND upper(coalesce(status,''))='APPROVED' AND language IS NOT NULL
-        AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING')
+        AND upper(coalesce(category,'')) IN ('UTILITY','MARKETING') AND ${NOT_PRODUCT_TEMPLATE}
       ORDER BY name, language LIMIT 500`;
     return {
       cod_prepaid_available: codToPrepaidEnabled(), reminders_available: paymentRemindersEnabled(),
@@ -155,7 +156,7 @@ export async function getPaymentNudges(ctx: TenantContext): Promise<PaymentNudge
 async function assertTemplateTx(tx: TenantTransaction, accountId: string, choice: NudgeTemplate | null, category: 'UTILITY' | 'MARKETING'): Promise<void> {
   if (!choice) return;
   const [row] = await tx.$queryRaw<{ category: string | null }[]>`SELECT category FROM message_templates
-    WHERE account_id=${accountId}::uuid AND name=${choice.name} AND lower(language)=lower(${choice.language})
+    WHERE account_id=${accountId}::uuid AND name=${choice.name} AND lower(language)=lower(${choice.language}) AND ${NOT_PRODUCT_TEMPLATE}
     ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
   if (!row) throw new PaymentNudgeError('template_not_found');
   if ((row.category ?? '').toUpperCase() !== category) throw new PaymentNudgeError('wrong_category');

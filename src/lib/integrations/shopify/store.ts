@@ -97,10 +97,16 @@ export async function saveShopifyStore(
       INSERT INTO shopify_stores(account_id,shop_domain,access_token_enc,refresh_token_enc,access_token_expires_at,refresh_token_expires_at,scopes)
       VALUES(${accountId}::uuid,${input.shop},${tokenEnc},${refreshEnc},${accessUntil},${refreshUntil},${scopes})`;
   }
+  await stopProductSyncTx(tx, accountId);
   const row = await getShopifyStore(tx, accountId);
   if (!row) throw new ShopifyStoreError('not_connected');
   return row;
 }
+
+/** Backlog 333: a shop that is no longer installed has no product sync, and connecting it again does not start one. */
+const stopProductSyncTx = (tx: TenantTransaction, accountId: string) => tx.$executeRaw`
+  UPDATE shop_product_sync SET status='off', pause_code=NULL, paused_at=NULL WHERE account_id=${accountId}::uuid AND status<>'off'
+    AND shopify_store_id IN (SELECT id FROM shopify_stores WHERE account_id=${accountId}::uuid AND uninstalled_at IS NOT NULL)`;
 
 /** Admin setting: marketing only to customers the store reports as subscribed. */
 export async function setMarketingOptInOnly(tx: TenantTransaction, accountId: string, value: boolean): Promise<ShopifyStorePublic | null> {
@@ -280,6 +286,7 @@ export async function stopShopifyStore(tx: TenantTransaction, accountId: string,
     UPDATE shopify_stores SET uninstalled_at=now(), access_token_enc=NULL
     WHERE account_id=${accountId}::uuid AND uninstalled_at IS NULL AND (${before}::timestamptz IS NULL OR installed_at <= ${before}::timestamptz)`;
   if (stopped === 0) return false;
+  await stopProductSyncTx(tx, accountId);
   await tx.$executeRaw`UPDATE commerce_event_rules SET enabled=false WHERE account_id=${accountId}::uuid AND source='shopify' AND enabled`;
   await tx.$executeRaw`
     UPDATE commerce_events SET status='skipped', reason='store_disconnected'

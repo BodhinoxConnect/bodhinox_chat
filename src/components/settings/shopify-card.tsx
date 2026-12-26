@@ -37,7 +37,7 @@ const EVENTS = ["order_created", "order_paid", "order_fulfilled", "order_cancell
 type EventName = (typeof EVENTS)[number];
 const OUTCOMES = new Set([
   "connected", "webhooks_failed", "signed_out", "forbidden", "invalid_hmac", "invalid_shop", "invalid_state", "expired",
-  "exchange_failed", "missing_scopes", "connected_elsewhere", "save_failed",
+  "exchange_failed", "missing_scopes", "connected_elsewhere", "save_failed", "cancel_not_allowed",
 ]);
 const ERRORS = new Set([
   "not_configured", "invalid_shop", "invalid_request", "invalid_rule", "not_connected", "shopify_unreachable",
@@ -51,6 +51,8 @@ interface StoreDto {
   uninstalled_at: string | null;
   marketing_opt_in_only: boolean;
   reconnect_required: boolean;
+  /** Whether Shopify lets us cancel this store's orders; absent while that is off. */
+  cancel_allowed?: boolean;
 }
 interface RuleDto {
   event: EventName;
@@ -74,6 +76,8 @@ interface State {
   rules: RuleDto[];
   templates: TemplateDto[];
   fields: string[];
+  /** Backlog 329 a: the events a live flow answers too. */
+  flow_events?: string[];
 }
 
 const templateKey = (t: { name: string; language: string | null }) => `${t.name}::${t.language ?? ""}`;
@@ -118,18 +122,18 @@ export function ShopifyCard() {
   useEffect(() => {
     if (!outcome || !OUTCOMES.has(outcome)) return;
     if (outcome === "connected") toast.success(t("outcomes.connected"));
-    else if (outcome === "webhooks_failed") toast.warning(t("outcomes.webhooks_failed"));
+    else if (outcome === "webhooks_failed" || outcome === "cancel_not_allowed") toast.warning(t(`outcomes.${outcome}`));
     else toast.error(t(`outcomes.${outcome}`));
     if (appLeft) toast.warning(t("appLeft"));
   }, [outcome, appLeft, t]);
 
-  const connect = async (domain: string) => {
+  const connect = async (domain: string, allowCancel = false) => {
     setBusy(true);
     try {
       const res = await authFetch("/api/integrations/shopify/install", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ shop: domain }),
+        body: JSON.stringify({ shop: domain, ...(allowCancel && { allow_cancel: true }) }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || typeof json.url !== "string") throw new Error(errorText(json.error));
@@ -223,6 +227,17 @@ export function ShopifyCard() {
                 control={<Switch checked={store.marketing_opt_in_only} onCheckedChange={(v: boolean) => void setOptIn(v)} disabled={!canEdit || busy} aria-label={t("optInOnly")} />}
               />
             )}
+            {installed && !reconnect && store.cancel_allowed !== undefined && (
+              <SettingsSwitchRow
+                title={t("cancelTitle")}
+                description={t("cancelHelp")}
+                control={store.cancel_allowed ? <Badge variant="secondary">{t("cancelAllowed")}</Badge> : canEdit ? (
+                  <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => void connect(store.shop_domain, true)}>
+                    {t("cancelAllow")}
+                  </Button>
+                ) : null}
+              />
+            )}
             {installed && storeOrderTriggersOn() && (
               <SettingsBlock>
                 <p className="text-xs text-muted-foreground">
@@ -245,6 +260,7 @@ export function ShopifyCard() {
               initial={state.rules.find((r) => r.event === event) ?? emptyRule(event)}
               templates={state.templates}
               fields={state.fields}
+              flowAlsoOn={state.flow_events?.includes(event) ?? false}
               canEdit={canEdit && installed}
               errorText={errorText}
               onSaved={(rule) => setState((s) => s && { ...s, rules: [...s.rules.filter((r) => r.event !== rule.event), rule] })}
@@ -257,10 +273,11 @@ export function ShopifyCard() {
   );
 }
 
-function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }: {
+function RuleEditor({ initial, templates, fields, flowAlsoOn, canEdit, errorText, onSaved }: {
   initial: RuleDto;
   templates: TemplateDto[];
   fields: string[];
+  flowAlsoOn: boolean;
   canEdit: boolean;
   errorText: (code: unknown) => string;
   onSaved: (rule: RuleDto) => void;
@@ -316,6 +333,11 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
         control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
           aria-label={t("enableEvent", { event: eventName })} />}
       />
+      {flowAlsoOn && rule.enabled && (
+        <SettingsBlock>
+          <p role="status" className="rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300">{t("flowAlsoOn")}</p>
+        </SettingsBlock>
+      )}
       <SettingsRow label={t("number")} htmlFor={`${id}-number`}>
         <NumberSelect id={`${id}-number`} numbers={numbers} value={rule.whatsapp_config_id} disabled={disabled}
           onChange={(v) => setRule({ ...rule, whatsapp_config_id: v })} emptyLabel={t("defaultNumber")} />
