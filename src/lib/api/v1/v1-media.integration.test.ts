@@ -410,9 +410,12 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     const { messageId } = await chat(a, { url: (await received(a, new Uint8Array(200_000))).url });
     const reading = await get(key, messageId);
     expect(reading.status).toBe(200);
+    // Both uploads hold their place once their body is read; a call before that could take one of the places itself.
+    let reads = 0;
     const waiting = [1, 2].map(() => upload(new Request('https://crm.tenancy.test/api/v1/media', { method: 'POST', duplex: 'half', headers: { authorization: `Bearer ${key}`, 'content-type': 'multipart/form-data; boundary=x' },
-      body: new ReadableStream({ start: (c) => { hangUps.push(() => c.error(new Error('aborted'))); } }) } as RequestInit)));
-    await vi.waitFor(async () => expect(await answer(await post(key, PDF()))).toBe('429 too_many_transfers'), { timeout: 10_000, interval: 200 });
+      body: new ReadableStream({ start: (c) => { hangUps.push(() => c.error(new Error('aborted'))); }, pull: () => { reads += 1; } }, { highWaterMark: 0 }) } as RequestInit)));
+    await vi.waitFor(() => expect(reads).toBe(2), { timeout: 10_000 });
+    expect(await answer(await post(key, PDF()))).toBe('429 too_many_transfers');
     expect(await answer(await get(key, messageId))).toBe('429 too_many_transfers');
     // Another key is not held up.
     await stored(await newKey(a));

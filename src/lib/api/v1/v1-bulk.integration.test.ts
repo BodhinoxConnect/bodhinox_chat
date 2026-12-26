@@ -307,7 +307,7 @@ describe.skipIf(!databases)('[TEN-01] bulk contact update through the public API
   });
 
   it('takes an erased contact out of open jobs, by id, number or number with a trunk 0, and leaves the others', async () => {
-    const key = await newKey(a), gone = await contact(a, 'Before', `44${newPhone().slice(-9)}`), kept = await contact(a);
+    const key = await newKey(a), gone = await contact(a, 'Before', `447${newPhone().slice(-8)}`), kept = await contact(a);
     // Another contact with exactly the number written with a 0 keeps its row.
     const withZero = await contact(a, 'Before', `440${gone.phone.slice(2)}`);
     const byId = await accept(key, [{ id: kept.id, name: 'Kept' }, { id: gone.id, name: 'Secret name' }]);
@@ -323,7 +323,7 @@ describe.skipIf(!databases)('[TEN-01] bulk contact update through the public API
     expect(await status(key, byPhone)).toMatchObject({ status: 'done', updated: 1, errors: [{ index: 0, code: 'not_found' }] });
 
     // Alone, the number with the 0 names the erased contact too.
-    const second = await contact(a, 'Before', `44${newPhone().slice(-9)}`);
+    const second = await contact(a, 'Before', `447${newPhone().slice(-8)}`);
     const zero = await accept(key, [{ phone: `+440${second.phone.slice(2)}`, name: 'Secret name' }]);
     await runContactErasure(a.accountId, { contactId: second.id });
     expect((await row(zero)).items).toEqual([null]);
