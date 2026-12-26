@@ -34561,7 +34561,7 @@
         "forwardHint": "Quem liga ainda pode ouvir a mensagem: quando o telefone não atende, o saldo de chamadas acabou, um limite é atingido ou o preço mensal continua sem pagamento.",
         "phone": "Telefone da equipe",
         "untested": "Ainda não testado: quem liga ouve a mensagem. Nossa equipe testa um número novo primeiro.",
-        "tested": "Testado: nossa equipe conseguiu chegar a este telefone pelo seu número.",
+        "tested": "Testado: nossa equipe conseguiu chegar a este telefone.",
         "phoneHint": "10 dígitos, começando com 6 a 9.",
         "stored": "Telefone da equipe salvo, não usado agora:",
         "remove": "Remover este telefone",

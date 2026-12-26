@@ -34561,7 +34561,7 @@
         "forwardHint": "Callers can still hear the message: when the phone does not answer, the calling balance is used up, a limit is reached or the monthly price stays unpaid.",
         "phone": "Staff phone",
         "untested": "Not tested yet: callers hear the message. Our team tests a new number first.",
-        "tested": "Tested: our team has reached this phone through your number.",
+        "tested": "Tested: our team has reached this phone.",
         "phoneHint": "10 digits, beginning with 6 to 9.",
         "stored": "Saved staff phone, not used now:",
         "remove": "Remove this phone",
