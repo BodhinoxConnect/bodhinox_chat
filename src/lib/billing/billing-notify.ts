@@ -37,12 +37,12 @@ const dateText = (iso: string | null | undefined, locale?: AppLocale) =>
 
 /**
  * SQL boolean over the account_memberships row aliased `m`: this member is told about billing. Owners and admins, and
- * (v3.2-b) a member whose custom role has billing at Manage, unless 'settings.billing' was taken away from the role:
- * Plan & usage does not open for them then.
+ * (v3.2-b) a member whose custom role has billing at Manage, unless 'settings.billing' was taken away from the role or,
+ * by the workspace, from its base role: Plan & usage does not open for them then.
  */
-export const billingManager = Prisma.sql`(m.role IN ('owner','admin') OR EXISTS (SELECT 1 FROM account_roles bmr
-  WHERE bmr.account_id=m.account_id AND bmr.id=m.custom_role_id AND bmr.base_role='admin' AND bmr.access->>'billing'='admin'
-    AND NOT 'settings.billing'=ANY(bmr.restricted_permissions)))`;
+export const billingManager = Prisma.sql`(m.role IN ('owner','admin') OR (EXISTS (SELECT 1 FROM account_roles bmr
+  WHERE bmr.account_id=m.account_id AND bmr.id=m.custom_role_id AND bmr.base_role='admin' AND bmr.access->>'billing'='admin')
+    AND NOT member_feature_blocked(m.account_id, m.user_id, m.role, 'settings.billing')))`;
 
 /** Title and body for a notice, in the app's locale (or the given one, for email). */
 export function noticeText(notice: BillingNotice, values: NoticeValues, locale?: AppLocale): { title: string; body: string } {

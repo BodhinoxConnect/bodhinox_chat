@@ -177,6 +177,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the billing admin, on PostgreSQL', { ti
     await q("UPDATE messages SET media_url=$2 WHERE account_id=$1", [a, mediaObjectUrl('chat-media', key)]);
     const file = await call(member, (await load('media/object')).GET, mediaObjectUrl('chat-media', key));
     expect([403, 404]).toContain(file.status);
+    // The library is their "own" address, so the walk above does not ask it for a refusal.
+    const library = await load('media/library'), item = await load('media/library/[id]'), gone = randomUUID();
+    expect((await call(member, library.GET, '/api/media/library')).status).toBe(403);
+    expect((await call(member, library.POST, '/api/media/library', {}, 'POST', {})).status).toBe(403);
+    expect((await call(member, item.DELETE, `/api/media/library/${gone}`, { id: gone }, 'DELETE')).status).toBe(403);
   });
 
   it('reads and changes billing as the table of the design says, with the stricter reads of today', async () => {
@@ -231,8 +236,17 @@ describe.skipIf(!fixtureDatabaseUrls())('the billing admin, on PostgreSQL', { ti
       expect(await told()).toEqual(expected([owner, admin]));
       await change("access=jsonb_set(access,'{billing}','\"admin\"'),restricted_permissions=array_append(restricted_permissions,'settings.billing')");
       expect(await told()).toEqual(expected([owner, admin]));
+      // The same when the workspace took billing from admins, the base role: Plan & usage is closed then too. A plain admin is still told.
+      await change("restricted_permissions=array_remove(restricted_permissions,'settings.billing')");
+      expect(await told()).toEqual(expected([owner, admin, member]));
+      await q("INSERT INTO role_permission_restrictions(account_id,role,permission) VALUES($1,'admin','settings.billing')", [a]);
+      clearSessionCacheForTests();
+      expect((await ask('billing/profile')).status).toBe(403);
+      expect(await told()).toEqual(expected([owner, admin]));
     } finally {
       await change("access=jsonb_set(access,'{billing}','\"admin\"'),restricted_permissions=array_remove(restricted_permissions,'settings.billing')");
+      await q('DELETE FROM role_permission_restrictions WHERE account_id=$1', [a]);
+      clearSessionCacheForTests();
     }
     expect(viewer.userId).not.toBe(member.userId);
   });
