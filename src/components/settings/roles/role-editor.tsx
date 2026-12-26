@@ -159,9 +159,11 @@ export function RoleEditor({ start, role, view, limit, isOwner, onClose, onSaved
               <div key={area} role="group" aria-label={t(`areas.${area}`)}>
                 <SettingsGroup>
                   <SettingsRow label={<span className="font-medium">{t(`areas.${area}`)}</span>}>
-                    <SegmentedControl aria-label={t('levelOf', { area: t(`areas.${area}`) })} value={level}
-                      onValueChange={(next) => patch({ access: { ...draft.access, [area]: next } })}
-                      options={levelsFor(draft.base_role).map((value) => ({ value, label: t(`levels.${value}`) }))} />
+                    <div className="flex @xl:justify-end">
+                      <SegmentedControl aria-label={t('levelOf', { area: t(`areas.${area}`) })} value={level}
+                        onValueChange={(next) => patch({ access: { ...draft.access, [area]: next } })}
+                        options={levelsFor(draft.base_role).map((value) => ({ value, label: t(`levels.${value}`) }))} />
+                    </div>
                   </SettingsRow>
                   {featuresOf(area, view).filter((feature) => hasMinRole(draft.base_role, feature.minimum_role)).map((feature) => {
                     const { key, minimum_role } = feature;
