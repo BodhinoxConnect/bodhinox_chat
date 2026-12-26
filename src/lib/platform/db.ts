@@ -25,6 +25,8 @@ import {
   type PlatformWhatsAppNumberRow,
   type PlatformOverview,
   VOICE_PROBLEM_KINDS,
+  type PlatformVoiceComplaint,
+  type PlatformVoiceComplaints,
   type PlatformVoiceProblemKind,
   type PlatformVoiceLine,
   type PlatformVoiceLineRequest,
@@ -37,6 +39,9 @@ import {
   type PlatformVoiceTopup,
   type PlatformVoiceUsageDay,
   type PlatformVoiceWallet,
+  type VoiceComplaintKind,
+  type VoiceComplaintResult,
+  type VoiceComplaintSource,
   type VoiceWalletChange,
   type PlatformVoiceWalletEntry,
   type VoiceWalletKind,
@@ -80,6 +85,7 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   wallet_refund_too_high: 409, wallet_balance_too_low: 409, wallet_refund_free_credit: 409, wallet_free_credit_too_low: 409, wallet_history_differs: 409,
   unknown_voice_line_request: 404, invalid_voice_line_request: 400, voice_line_request_move: 409, invalid_provider_id: 400, provider_id_in_use: 409,
   unknown_voice_line: 404, invalid_voice_declaration: 400, voice_declaration_exists: 409, unknown_voice_declaration: 409,
+  invalid_voice_complaint: 400, unknown_voice_complaint: 404, voice_complaint_closed: 409, invalid_phone: 400, reason_has_number: 400,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -531,6 +537,40 @@ export async function platformVoiceNumberPriceSet(input: { paise: number; validF
   const rows = await call((db) => db.$queryRaw<{ id: string }[]>`
     SELECT crm_platform_voice_number_price_set(${BigInt(input.paise)}::bigint, ${input.validFrom}::timestamptz, ${input.adminEmail}, ${input.reason}) AS id`);
   return String(rows[0].id);
+}
+
+// ---------------------------------------------------------------- complaints about AI calls (ca3-d1)
+/** The complaints of every workspace (crm_platform_voice_complaints; at most 100 a page): codes, dates and the workspace's name. */
+export async function platformVoiceComplaints(openOnly: boolean, limit: number, offset: number): Promise<Pick<PlatformVoiceComplaints, 'total' | 'items'>> {
+  const rows = await call((db) => db.$queryRaw<{ found: { total: number; items: Record<string, unknown>[] } }[]>`
+    SELECT crm_platform_voice_complaints(${openOnly}::boolean, ${limit}::int, ${offset}::int) AS found`);
+  const { total, items } = rows[0].found;
+  return { total: num(total), items: items.map((c) => ({ id: String(c.id), accountId: String(c.account_id), accountName: String(c.account_name),
+    kind: c.kind as VoiceComplaintKind, source: c.source as VoiceComplaintSource, byStaff: c.by_staff === true, hasCall: c.has_call === true,
+    createdAt: new Date(String(c.created_at)).toISOString(), closedAt: c.closed_at == null ? null : new Date(String(c.closed_at)).toISOString(),
+    result: c.result as PlatformVoiceComplaint['result'] })) };
+}
+
+/** Writes a complaint down (audited in SQL, as the two below); its id. phone, in the list's spelling: goes on the workspace's do-not-call list too. */
+export async function platformVoiceComplaintAdd(input: { accountId: string; kind: VoiceComplaintKind; source: VoiceComplaintSource; phone: string | null;
+  adminEmail: string; reason: string }): Promise<string> {
+  const rows = await lineCall((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_voice_complaint_add(${input.accountId}::uuid, ${input.kind}, ${input.source}, ${input.phone}, ${input.adminEmail}, ${input.reason}) AS id`);
+  return String(rows[0].id);
+}
+
+/** False when it was closed with this result already. */
+export async function platformVoiceComplaintClose(input: { accountId: string; id: string; result: VoiceComplaintResult; adminEmail: string; reason: string }): Promise<boolean> {
+  const rows = await lineCall((db) => db.$queryRaw<{ changed: boolean }[]>`
+    SELECT crm_platform_voice_complaint_close(${input.accountId}::uuid, ${input.id}::uuid, ${input.result}, ${input.adminEmail}, ${input.reason}) AS changed`);
+  return rows[0].changed;
+}
+
+/** Takes a number off the do-not-call list, whoever put it there. False when it was not on it. */
+export async function platformVoiceDncRemove(input: { accountId: string; phone: string; adminEmail: string; reason: string }): Promise<boolean> {
+  const rows = await lineCall((db) => db.$queryRaw<{ changed: boolean }[]>`
+    SELECT crm_platform_voice_dnc_remove(${input.accountId}::uuid, ${input.phone}, ${input.adminEmail}, ${input.reason}) AS changed`);
+  return rows[0].changed;
 }
 
 /** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */
