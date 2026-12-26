@@ -422,8 +422,17 @@ async function startHandedBack(accountId: string, start: QueuedStart, startId: s
   return result.outcome;
 }
 
-/** The `flow.member_start` job. A start that is no longer possible ends quietly; its code is in the log. */
-export async function handleFlowMemberStart(accountId: string, payload: Record<string, unknown>): Promise<void> {
+/** For a chat that a stopped worker may have left with the bot on: it waits for a person again. */
+const pauseAgain = (accountId: string, conversationId: string) => inWorkspace(accountId, (tx) => tx.$executeRaw`UPDATE conversations
+  SET bot_paused=true WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND NOT bot_paused`);
+/** The bot belongs on after these: this start ran, or another flow has the chat. */
+const BOT_STAYS_ON = ['started', 'already_started', 'flow_running', 'conflict'];
+
+/**
+ * The `flow.member_start` job. A start that is no longer possible ends quietly; its code is in the log.
+ * repeated: an earlier try of this job did not finish, perhaps after the hand-back.
+ */
+export async function handleFlowMemberStart(accountId: string, payload: Record<string, unknown>, repeated = false): Promise<void> {
   const start = parseJob(payload);
   const { kind, targetId, conversationId, requestId } = start;
   const startId = `member-start:${requestId}`;
@@ -441,11 +450,11 @@ export async function handleFlowMemberStart(accountId: string, payload: Record<s
     else outcome = (await dispatchOnce(accountId, `contact-event:${targetId}:${start.contactId ?? chat.contact_id}:${requestId}`,
       async () => ({ outcome: await startHandedBack(accountId, start, startId) }), { retryRejected: true })
       .catch(async (error: unknown) => {
-        // A worker that stopped after the hand-back left the bot on. Nobody knows what was sent, so the chat waits for a person.
-        if (error instanceof UncertainDispatchError && start.botPaused) await inWorkspace(accountId, (tx) => tx.$executeRaw`UPDATE conversations
-          SET bot_paused=true WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND NOT bot_paused`);
+        // Nobody knows what was sent.
+        if (error instanceof UncertainDispatchError && start.botPaused) await pauseAgain(accountId, conversationId);
         throw error;
       })).outcome;
   }
+  if (repeated && kind !== 'sequence' && start.botPaused && !BOT_STAYS_ON.includes(outcome)) await pauseAgain(accountId, conversationId);
   console.info('[member start] done', { kind, conversationId, targetId, outcome });
 }

@@ -468,6 +468,42 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     expect(await paused(good.conversation)).toBe(false);
   });
 
+  it('a repeat that is refused after a worker stopped pauses the bot again', async () => {
+    const aFlow = await flow(say('no')), aRule = await rule([{ type: 'send_message', config: { text: 'no' } }]);
+    const run = async (conversation: string, target: string, attempts: number) => {
+      const job = (await queued(conversation)).find((j) => j.payload.targetId === target);
+      await handleJob({ ...job, attempts, lease_token: randomUUID(), lane_key: null } as Job);
+      return paused(conversation);
+    };
+    /** Pressed while paused; the worker stopped after the bot had the chat back. */
+    const handedBack = async (kind: string, target: string) => {
+      const c = await chat();
+      expect((await press(c.conversation, kind, target)).status).toBe(202);
+      await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [c.conversation]);
+      return c;
+    };
+    for (const [kind, target] of [['flow', aFlow], ['rule', aRule]] as const) {
+      const optedOut = await handedBack(kind, target);
+      await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [optedOut.contact]);
+      // A first try handed nothing back, so whoever turned the bot on keeps it on.
+      expect([kind, await run(optedOut.conversation, target, 1)]).toEqual([kind, false]);
+      expect([kind, await run(optedOut.conversation, target, 2)]).toEqual([kind, true]);
+
+      const off = await handedBack(kind, target);
+      vi.stubEnv('INBOX_START_AUTOMATION_ENABLED', '');
+      expect([kind, await run(off.conversation, target, 2)]).toEqual([kind, true]);
+      vi.stubEnv('INBOX_START_AUTOMATION_ENABLED', 'true');
+    }
+    expect(sent).toEqual([]);
+
+    const waiting = await flow(ask);
+    const { conversation } = await handedBack('flow', aFlow);
+    await press(conversation, 'flow', waiting);
+    await run(conversation, waiting, 1);
+    expect(await run(conversation, aFlow, 2)).toBe(false);
+    expect([(await runs(waiting)).map((r) => r.status), await runs(aFlow)]).toEqual([['active'], []]);
+  });
+
   it('a sequence starts once, leaves the pause alone, and one that runs is left as it is', async () => {
     const target = await sequence();
     const { conversation, contact } = await chat();
