@@ -12,9 +12,9 @@
  * never lower it, and marks the day; an answer without the day, or without the figures at all, changes nothing.
  * whatsapp_cost_reads notes each day read, also one without messages, and whether its figures can be shown.
  *
- * Meta answers for the whole WhatsApp account. From the first day another workspace may have used the account (whatsapp_spend_scope) only
- * this workspace's own numbers count, by country as well. Days before that stay as they are when this workspace was there first. A day of
- * which it is not certain whose number it was is not shown: the reader says that there are no figures.
+ * The report counts only the workspace's own numbers, by country as well: from the day whatsapp_spend_scope names each point is matched
+ * with a number that was ours on that day. Days before it stay as they are when this workspace was there first. A day of which it is not
+ * certain whose number it was is not shown: the reader says that there are no figures.
  *
  * A Meta error ends the reading of that account until tomorrow; a database error throws so the job retries. Tokens, Meta's answers and
  * numbers are never logged.
@@ -167,7 +167,7 @@ const inWorkspace = <T>(accountId: string, work: (tx: TenantTransaction) => Prom
 const lockAccount = (tx: TenantTransaction, { accountId, wabaId }: Account) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`whatsapp-spend:${accountId}:${wabaId}`}, 0))`;
 
-/** Whose days are whose. Days read as a whole that are shared after all are not shown until they were read by number. */
+/** Which days count by our own numbers only. Days that were not read that way yet are not shown until they were. */
 async function loadScope(account: Account): Promise<Scope> {
   const { accountId, wabaId } = account;
   return inWorkspace(accountId, async (tx) => {

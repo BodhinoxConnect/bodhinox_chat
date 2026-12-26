@@ -260,18 +260,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expectFits(r);
   });
 
-  it('counts only the own numbers of two workspaces on one WhatsApp account, from the first shared day on', async () => {
+  it('counts only the own numbers of a workspace, and keeps the days before', async () => {
     const waba = nextDigits(), one = await workspace('Shared one'), two = await workspace('Shared two');
     await number(one, waba, '911000000011', { name: 'One', connectedAt: `${ago(60)}T10:00:00Z` });
     for (let d = 1; d < 60; d++) meta.sent.push({ waba, phone: '911000000011', day: ago(d), volume: 10, cost: 10 });
     // A number that no workspace knows, before the second workspace came; and the second one's, after it.
-    meta.sent.push({ waba, phone: '911999999999', day: ago(20), volume: 4, cost: 4 });
+    meta.sent.push({ waba, phone: '911999999999', day: ago(20), volume: 4, cost: 4 }, { waba, phone: '911999999999', day: ago(62), volume: 6, cost: 6 });
     for (let d = 1; d < 5; d++) meta.sent.push({ waba, phone: '911000000012', day: ago(d), country: 'AE', volume: 500, cost: 999 });
     // The first one was here before.
     await q(`INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency,synced_at)
       VALUES($1,$2,$3,'marketing','regular','IN',10,10,'INR',$4)`, [one.id, waba, ago(50), `${ago(40)}T10:00:00Z`]);
     await number(two, waba, '911000000012', { name: 'Two', split: true, connectedAt: `${ago(5)}T12:00:00Z` });
-    for (let i = 0; i < 3; i++) { await sync(one); await sync(two); }
+    for (let i = 0; i < 4; i++) { await sync(one); await sync(two); }
     const mine = await report(one), theirs = await report(two);
     // 30 days: 29 of its own number, and the whole of day 20, before anybody else was here.
     expect(mine.totals).toEqual([{ currency: 'INR', billable: 294, free: 0, cost: 294, unpriced: 0 }]);
@@ -283,6 +283,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(theirs.numbers).toHaveLength(1);
     // Older days: the first workspace keeps them, the second has none of them.
     expect((await as(one, 'owner', (tx) => spendDetail(tx, one.id, YEAR(), 'countries'))).find((x) => x.day === ago(50))).toMatchObject({ cost: 10 });
+    expect((await as(one, 'owner', (tx) => spendDetail(tx, one.id, YEAR(), 'countries'))).find((x) => x.day === ago(62))).toMatchObject({ cost: 6 });
+    expect((await q('SELECT min(day)::text AS day FROM whatsapp_cost_reads WHERE account_id=$1', [two.id])).rows[0].day < ago(62)).toBe(true);
     expect(add((await report(two, YEAR())).totals).cost).toBe(3996);
     expect((await as(one, 'owner', (tx) => messageCostSummary(tx, one.id, LAST_30()))).totals).toEqual([{ currency: 'INR', billable: 294, cost: 294 }]);
     // It stays that way when the other workspace removes its number.
@@ -291,7 +293,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(add((await report(one)).totals).cost).toBe(294);
   });
 
-  it.each(['cut off', 'empty', 'without the figures'])('takes nothing away on a shared account when the answer is %s', async (kind) => {
+  it.each(['cut off', 'empty', 'without the figures'])('takes nothing away when the answer is %s and only own numbers count', async (kind) => {
     const waba = nextDigits(), one = await workspace(`Bad ${kind}`), two = await workspace(`Beside ${kind}`);
     await number(one, waba, '911000000031', { connectedAt: `${ago(60)}T10:00:00Z` });
     for (let d = 0; d < 30; d++) meta.sent.push({ waba, phone: '911000000031', day: ago(d), volume: 10, cost: 10 });
@@ -355,7 +357,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     // Alone: the figures by country come, the split by number is not claimed to be complete.
     expect((await sync(one)).history).toEqual({ wabas: 1, skipped: 1 });
     expect(await report(one)).toMatchObject({ totals: [{ cost: 10 }], numbersUnreadDays: 30, unreadDays: 0 });
-    // Shared: what the present card and the spend alert add up stays as it was, and the report shows none of it.
+    // With own numbers only: what the present card and the spend alert add up stays as it was, and the report waits.
     await number(two, waba, '911000000022', { split: true, connectedAt: `${ago(90)}T10:00:00Z` });
     const card = () => as(one, 'owner', (tx) => messageCostSummary(tx, one.id, LAST_30()));
     const before = await card();
@@ -365,7 +367,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expect(await report(one)).toMatchObject({ totals: [], unreadDays: 30 });
   });
 
-  it('counts an account as shared when another workspace only has old figures of it', async () => {
+  it('counts only the own numbers also when the only trace of an earlier use is old figures', async () => {
     const waba = nextDigits(), mine = await workspace('Newcomer'), gone = await workspace('Gone');
     await number(mine, waba, '911000000023');
     await q("INSERT INTO whatsapp_message_costs(account_id,waba_id,day,category,pricing_type,country,volume,cost,currency) VALUES($1,$2,$3,'marketing','regular','IN',7,7,'INR')", [gone.id, waba, ago(5)]);
@@ -396,7 +398,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     expectFits(less);
   });
 
-  it('shows the days of a shared account as not read while a number of ours cannot be recognised, instead of too little', async () => {
+  it('shows days as not read while a number of ours cannot be recognised, instead of too little', async () => {
     const waba = nextDigits(), one = await workspace('No digits'), two = await workspace('Neighbour');
     const mine = await number(one, waba, '911000000014');
     await number(two, waba, '911000000015', { split: true, connectedAt: `${ago(90)}T10:00:00Z` });
@@ -448,7 +450,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp spend on PostgreSQ
     const bad = `start(${Date.parse(`${addDays(ago(36), -7)}T00:00:00Z`) / 1000})`;
     meta.endless = bad;
     const asked = () => meta.asked.filter((url) => url.includes(bad) && url.includes('COUNTRY')).length;
-    for (let i = 0; i < 16; i++) await sync(ws);
+    // Its ten pages end the first run; the next one goes on with the weeks before it.
+    await sync(ws);
+    await sync(ws);
+    expect(asked()).toBe(1);
+    expect((await q('SELECT count(*)::int AS n FROM whatsapp_cost_reads WHERE account_id=$1 AND day=$2 AND complete', [ws.id, ago(45)])).rows[0].n).toBe(1);
+    for (let i = 0; i < 14; i++) await sync(ws);
     expect((await report(ws, YEAR())).incompleteDays).toContain(ago(40));
     expect(add((await report(ws, YEAR())).totals).cost).toBe(8);
     for (let i = 0; i < 8; i++) await sync(ws);

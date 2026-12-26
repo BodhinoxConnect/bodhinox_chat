@@ -1,5 +1,5 @@
--- Backlog 321: a WhatsApp account can belong to more than one workspace over time, and Meta answers for the whole account. The spend report
--- counts only the workspace's own numbers from the first shared day on, so the worker must know that day.
+-- Backlog 321: the spend report counts only the workspace's own numbers, on the days they were its own. This function tells the worker
+-- which days that rule needs a look at.
 --
 -- whatsapp_spend_scope(waba), for the workspace the worker is working for:
 --   shared_from  the first day another workspace may have used this account; empty: none did
