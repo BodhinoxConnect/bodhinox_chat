@@ -1035,6 +1035,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'platform.demo_seed')
       // Sample data for the demo workspace (console → Demo); re-checks is_demo under a row lock, fixed ids only.
       await (await import('@/lib/platform/demo')).runDemoSeed(accountId, job.payload);
+    else if (job.type === 'inbox.chat_delete')
+      // Messages and files of a cleared or deleted chat, in repeatable steps (A01 225); goes on whatever its switch says.
+      await (await import('@/lib/inbox/chat-delete-job')).runChatDelete(accountId, job.payload, job.id, assertLease, { lastAttempt: job.attempts >= job.max_attempts });
     else if (job.type === 'contact.erase')
       // Per-contact erasure requested by an admin; every step is idempotent.
       await (await import('@/lib/privacy/contact-erasure')).runContactErasure(accountId, job.payload, job.id);
