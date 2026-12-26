@@ -592,6 +592,7 @@ async function storeCustomerMessage(owner: Owner, auditUserId: string,
       mediaUrl: item.mediaUrl, mediaType: null, interactiveReplyId: item.interactiveReplyId,
       interactivePayload: item.ig ? { ig: item.ig } : null,
       replyToMessageId: first ? replyToMessageId : null, createdAt: event.createdAt,
+      ...(event.replyToMid ? { answers: true } : {}),
       wasContactCreated: first && thread.contactCreated, wasConversationCreated: first && thread.conversationCreated,
     });
     first = false;

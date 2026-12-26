@@ -4,13 +4,15 @@
 //     ignore  keeps the sender's new or closed chat closed and archived (silenceFor, in the transaction that stores the message).
 // - Quiet messages: the kinds of Instagram messages without words the workspace chose store in a new or closed chat without
 //   opening it. Flows and automations still run, and open it when they hand over or assign somebody (quiet-chats.ts).
-// Neither ever holds back a stop or start word, a form, an order, a button tap or a reply to an ad.
+// Neither ever holds back a stop or start word, a form, an order, a button tap or a reply to an ad, and neither holds back an
+// answer the business waits for: one to a flow, a rule or a review request, or to what the team wrote (businessWaits, staffAsked).
 // Admins manage the rules as themselves (RLS); the worker reads them. Conditions can hold a phone number: never logged or audited.
 import { Prisma } from '@prisma/client';
 
 import { parseHoldCodeMessage } from '@/lib/appointments/types';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { parseShopOrderMessage } from '@/lib/commerce/public-shop';
+import { awaitsReviewText } from '@/lib/commerce/review-jobs';
 import { parseStockAlertMessage } from '@/lib/commerce/stock-alerts';
 import { customKeywords, readConsentSettings } from '@/lib/contacts/channel-consent';
 import { consentKeyword } from '@/lib/contacts/consent';
@@ -27,9 +29,10 @@ import {
   type InboxRule, type InboxRuleResult, type QuietMessageKind,
 } from './inbox-rules-contract';
 import { readInboxSettings } from './inbox-settings';
+import { resolvePhoneMask } from './masking-apply';
 import { inboundRuleContext } from './lifecycle';
 import { inboxRulesEnabled } from './resolve-flags';
-import { assertConditionReferences, parseConditions, ruleMatches, withContactFacts, type RoutingConditions } from './routing';
+import { assertConditionReferences, maskRule, parseConditions, ruleMatches, unmaskedConditions, withContactFacts, type RoutingConditions } from './routing';
 
 export * from './inbox-rules-contract';
 
@@ -61,9 +64,9 @@ async function matching<R extends { conditions: RoutingConditions }>(tx: TenantT
 }
 
 /** Which kind of quiet Instagram message this is, or null: it has words, or is an answer, a tap, a file or anything else. */
-export function quietKindOf(input: Pick<IngestInboundInput, 'contentType' | 'contentText' | 'interactivePayload' | 'interactiveReplyId' | 'replyToMessageId'>): QuietMessageKind | null {
+export function quietKindOf(input: Pick<IngestInboundInput, 'contentType' | 'contentText' | 'interactivePayload' | 'interactiveReplyId' | 'replyToMessageId' | 'answers'>): QuietMessageKind | null {
   const facts = instagramFactsFrom(input.interactivePayload);
-  if (input.interactiveReplyId || input.replyToMessageId || facts.referral) return null;
+  if (input.interactiveReplyId || input.replyToMessageId || input.answers || facts.referral) return null;
   if (input.contentType === 'story_reply') return isEmojiOnly(input.contentText) ? 'story_emoji' : null;
   if (input.contentType !== 'share' || input.contentText?.trim() || facts.shareToStory) return null;
   return facts.storyMention ? 'story_mention' : 'shared_post';
@@ -71,8 +74,9 @@ export function quietKindOf(input: Pick<IngestInboundInput, 'contentType' | 'con
 
 /** Whether the customer's own act must always reach the team and the bots: never ignored and never quiet. */
 async function alwaysOpens(tx: TenantTransaction, input: IngestInboundInput, channel: string): Promise<boolean> {
-  // Every reply button, list, form, address, order and postback is stored as 'interactive'; a tap on an AI button as text.
-  if (input.contentType === 'interactive' || input.interactiveReplyId || input.templateQuickReply || input.formReply || input.order || input.referral) return true;
+  // Every reply button, list, form, address, order and postback is stored as 'interactive', and so is a contact card, which is
+  // no answer; a tap on an AI button is stored as text.
+  if ((input.contentType === 'interactive' && !isContactCards(input.interactivePayload)) || input.interactiveReplyId || input.templateQuickReply || input.formReply || input.order || input.referral) return true;
   const ig = (input.interactivePayload as { ig?: { quick_reply?: unknown; referral?: unknown } } | null | undefined)?.ig;
   if (ig?.quick_reply || ig?.referral) return true;
   const text = withoutRef(input.contentText ?? '');
@@ -83,6 +87,29 @@ async function alwaysOpens(tx: TenantTransaction, input: IngestInboundInput, cha
     : whatsappConsentSettingsEnabled() ? await readWhatsAppConsentSettings(tx, input.accountId).then((s) => ({ optOut: s.opt_out_keywords, optIn: s.opt_in_keywords }))
       : null;
   return consentKeyword(text, custom) !== null;
+}
+
+/**
+ * Whether the business waits for this sender's answer, so a rule must not swallow it: a flow or a rule is under way or waits for a
+ * reply, the team wrote after the chat was closed and nothing automatic did since, or the text answers a review request.
+ */
+async function businessWaits(tx: TenantTransaction, input: IngestInboundInput, channel: string): Promise<boolean> {
+  const { accountId, conversationId, contactId } = input;
+  const [row] = await tx.$queryRaw<{ waits: boolean }[]>`SELECT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=c.account_id AND r.conversation_id=c.id AND r.status='active')
+      OR EXISTS(SELECT 1 FROM automation_pending_executions p WHERE p.account_id=c.account_id AND p.contact_id=c.contact_id AND p.status='awaiting_reply' AND p.run_at>now())
+      OR COALESCE((SELECT m.sender_type='agent' AND m.created_at>c.resolved_at FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
+        AND m.sender_type<>'customer' ORDER BY m.created_at DESC,m.arrival_sequence DESC LIMIT 1),false) AS waits
+    FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid`;
+  if (row?.waits) return true;
+  return channel === 'whatsapp' && input.contentType === 'text' && !!input.contentText && awaitsReviewText(tx, { accountId, contactId, text: input.contentText });
+}
+
+/** Whether the newest message to the customer is the team's own, from the last 24 hours: a post or emoji may then be the answer. */
+async function staffAsked(tx: TenantTransaction, input: IngestInboundInput): Promise<boolean> {
+  const [last] = await tx.$queryRaw<{ asked: boolean }[]>`SELECT m.sender_type='agent' AND m.created_at>${input.createdAt}::timestamptz-interval '24 hours' AS asked
+    FROM messages m WHERE m.account_id=${input.accountId}::uuid AND m.conversation_id=${input.conversationId}::uuid AND m.sender_type<>'customer'
+    ORDER BY m.created_at DESC,m.arrival_sequence DESC LIMIT 1`;
+  return last?.asked === true;
 }
 
 /**
@@ -102,9 +129,9 @@ export async function silenceFor(tx: TenantTransaction, input: IngestInboundInpu
   const rules = (await enabledRules(tx, input.accountId, 'ignore')).filter((rule) => namesSenders(rule.conditions));
   const stored = rules.length ? await readChat(tx, input.accountId, input.conversationId) : undefined;
   if (stored && (await matching(tx, input.accountId, stored, rules, { conversationId: input.conversationId, contactId: input.contactId,
-    text: isContactCards(input.interactivePayload) ? '' : input.contentText ?? '', at: input.createdAt })).length) return 'ignored';
+    text: isContactCards(input.interactivePayload) ? '' : input.contentText ?? '', at: input.createdAt })).length && !await businessWaits(tx, input, chat.channel)) return 'ignored';
   const kind = chat.channel === 'instagram' ? quietKindOf(input) : null;
-  return kind && (await readInboxSettings(tx, input.accountId)).instagram_quiet_messages?.includes(kind) ? 'quiet' : null;
+  return kind && (await readInboxSettings(tx, input.accountId)).instagram_quiet_messages?.includes(kind) && !await staffAsked(tx, input) ? 'quiet' : null;
 }
 
 /**
@@ -202,12 +229,14 @@ async function assertReferences(tx: TenantTransaction, accountId: string, rule: 
 }
 
 export async function listInboxRules(tenant: TenantContext): Promise<InboxRule[]> {
-  return (await withTenant(tenant, (tx) => selectRules(tx, tenant.accountId))).map(toRule);
+  const mask = await resolvePhoneMask(tenant);
+  return (await withTenant(tenant, (tx) => selectRules(tx, tenant.accountId))).map((row) => maskRule(toRule(row), mask));
 }
 
 /** Adds a rule at the end of the list, always turned off. */
 export async function createInboxRule(tenant: TenantContext, body: unknown): Promise<InboxRule> {
   const rule = ruleValues(body, null);
+  if (await resolvePhoneMask(tenant)) unmaskedConditions(rule.conditions, null);
   return withTenant(tenant, async (tx) => {
     await lockRules(tx, tenant.accountId);
     const [now] = await tx.$queryRaw<{ n: number; next: number }[]>`SELECT count(*)::int AS n,COALESCE(max(position)+1,0)::int AS next
@@ -227,19 +256,21 @@ export async function createInboxRule(tenant: TenantContext, body: unknown): Pro
  */
 export async function updateInboxRule(tenant: TenantContext, id: string, body: unknown): Promise<InboxRule> {
   if (!UUID.test(id)) throw new InboxRuleError('not_found', 404);
+  const mask = await resolvePhoneMask(tenant);
   return withTenant(tenant, async (tx) => {
     const [stored] = await tx.$queryRaw<RuleRow[]>`SELECT ${COLUMNS} FROM inbox_rules WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
     if (!stored) throw new InboxRuleError('not_found', 404);
     const before = toRule(stored);
     const rule = ruleValues(body, before);
     const given = body as Record<string, unknown>;
+    if (mask && given?.conditions !== undefined) rule.conditions = unmaskedConditions(rule.conditions, before.conditions);
     if ((rule.enabled && !before.enabled) || ['conditions', 'result', 'label_id'].some((key) => given?.[key] !== undefined))
       await assertReferences(tx, tenant.accountId, rule);
     const [row] = await tx.$queryRaw<RuleRow[]>`UPDATE inbox_rules SET name=${rule.name},enabled=${rule.enabled},conditions=${JSON.stringify(rule.conditions)}::jsonb,
         result=${rule.result},label_id=${rule.label_id}::uuid,updated_at=now()
       WHERE account_id=${tenant.accountId}::uuid AND id=${before.id}::uuid RETURNING ${COLUMNS}`;
     await audit(tx, tenant, 'inbox.rule_updated', row.id, { result: rule.result, enabled: rule.enabled });
-    return toRule(row);
+    return maskRule(toRule(row), mask);
   });
 }
 
@@ -258,6 +289,7 @@ export async function reorderInboxRules(tenant: TenantContext, body: unknown): P
   const ids = (body as { ids?: unknown } | null)?.ids;
   if (!Array.isArray(ids) || ids.length > MAX_INBOX_RULES || !ids.every((id) => typeof id === 'string' && UUID.test(id))) throw new InboxRuleError('invalid_order');
   const order = [...new Set(ids.map((id: string) => id.toLowerCase()))];
+  const mask = await resolvePhoneMask(tenant);
   return withTenant(tenant, async (tx) => {
     await lockRules(tx, tenant.accountId);
     const rules = await selectRules(tx, tenant.accountId);
@@ -265,6 +297,6 @@ export async function reorderInboxRules(tenant: TenantContext, body: unknown): P
     await tx.$executeRaw`UPDATE inbox_rules r SET position=o.ord-1 FROM unnest(${order}::uuid[]) WITH ORDINALITY AS o(id,ord)
       WHERE r.account_id=${tenant.accountId}::uuid AND r.id=o.id AND r.position<>o.ord-1`;
     await audit(tx, tenant, 'inbox.rules_sorted', null, { count: order.length });
-    return (await selectRules(tx, tenant.accountId)).map(toRule);
+    return (await selectRules(tx, tenant.accountId)).map((row) => maskRule(toRule(row), mask));
   });
 }

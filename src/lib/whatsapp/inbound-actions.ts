@@ -24,7 +24,7 @@ import { asOrderMessagePayload, orderFlowVars, type OrderMessagePayload } from "
 import { sendOrderConfirmation } from "@/lib/commerce/order-confirmation";
 import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
 import { applyLabelRules } from "@/lib/inbox/inbox-rules";
-import { quietChatOpened } from "@/lib/inbox/quiet-chats";
+import { inQuietTurn, quietChatOpened } from "@/lib/inbox/quiet-chats";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
 import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
@@ -124,7 +124,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       const contactId=stored.contactId??input.contactId;
       if(contactId!==input.contactId) console.info("[inbound-actions] contact_rebound",{accountId:input.accountId,
         conversationId:input.conversationId,messageId:input.messageId});
-      await processInstagramActions(db,{...input,contactId},stage);
+      const run=()=>processInstagramActions(db,{...input,contactId},stage);
+      await (input.quiet ? inQuietTurn(run) : run());
       return;
     }
     if(stored.channel==="webchat") {
@@ -288,10 +289,14 @@ function alertTeam(input:MessageInput) {
 }
 
 /** A04: labels from the workspace's inbox rules, once the bots had their turn. Local and idempotent, so it needs no stage
- * checkpoint; before the away message, whose unclear send would stop the job. */
-function labelByRules(input:MessageInput,text:string) {
-  return applyLabelRules({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
-    messageId:input.messageId,text,opened:input.opened===true||input.quiet===true});
+ * checkpoint; before the away message, whose unclear send would stop the job. Never throws: a label holds nothing else back. */
+async function labelByRules(input:MessageInput,text:string): Promise<void> {
+  try {
+    await applyLabelRules({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+      messageId:input.messageId,text,opened:input.opened===true||input.quiet===true});
+  } catch(error) {
+    console.error("[inbound-actions] label_rules_failed",{category:error instanceof Error ? error.name : "Error"});
+  }
 }
 
 /**

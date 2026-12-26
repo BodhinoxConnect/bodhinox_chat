@@ -28,6 +28,8 @@ export interface IngestInboundInput {
   /** Structured location or address-form reply (messages.interactive_payload). */
   interactivePayload?: Record<string, unknown> | null;
   replyToMessageId: string | null; createdAt: Date;
+  /** A04: it answers a message of ours, also when that one is not stored here (replyToMessageId is null then). */
+  answers?: boolean;
   /** Meta id of the message this one replies to (a broadcast template, say). */
   contextMetaId?: string | null;
   /** A quick-reply button tap on a template message (Meta's 'button' type). */
@@ -193,13 +195,21 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
   return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
 }
 
-/** A04: whether the message leaves its chat closed (inbox-rules.ts). A new chat is closed here, before its first message. */
+/** A04: whether the message leaves its chat closed (inbox-rules.ts). A new chat is closed here, before its first message. A failed check opens the chat, as always. */
 async function silence(tx: TenantTransaction, input: IngestInboundInput,
   chat: { status: string; channel: string; assigned_agent_id: string | null; spam_at: Date | null }): Promise<"ignored" | "quiet" | null> {
-  const { silenceFor, closeNewChat } = await import("@/lib/inbox/inbox-rules");
-  const silenced = await silenceFor(tx, input, chat);
-  if (silenced && chat.status !== "closed") await closeNewChat(tx, input);
-  return silenced;
+  await tx.$executeRaw`SAVEPOINT inbox_rules`;
+  try {
+    const { silenceFor, closeNewChat } = await import("@/lib/inbox/inbox-rules");
+    const silenced = await silenceFor(tx, input, chat);
+    if (silenced && chat.status !== "closed") await closeNewChat(tx, input);
+    await tx.$executeRaw`RELEASE SAVEPOINT inbox_rules`;
+    return silenced;
+  } catch (error) {
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT inbox_rules`;
+    console.error("[inbox] rule_check_failed", { category: error instanceof Error ? error.name : "Error" });
+    return null;
+  }
 }
 
 /**

@@ -5,6 +5,8 @@
 // POST { name, conditions, result, label_id? (needed for label) }: 201 { rule }, last in the list and turned off (PATCH turns it on);
 //   400 invalid_name | invalid_enabled | invalid_conditions | invalid_result | invalid_label | ignore_needs_sender (ignore without a
 //   tag or a contact field with a value) | unknown_label | unknown_tag | unknown_number | unknown_field; 409 limit (30).
+// A member whose phone numbers are masked (a custom role) reads phone conditions masked, in every answer of these routes, and gets
+//   403 conditions_masked for setting or changing one; what they read may be sent back unchanged.
 // PUT { ids }, every rule exactly once: 200 { rules }; 400 invalid_order. CSRF/mutation origin is enforced by src/proxy.ts.
 import { NextResponse } from 'next/server';
 

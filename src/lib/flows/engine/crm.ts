@@ -4,6 +4,7 @@ import { igProfileSubject as igProfileSubjectOf, igProfileValue } from "../condi
 import { callApiOnce } from "@/lib/actions/webhook";
 import { assignConversations, resolveAssignee } from "@/lib/actions/assign";
 import { canOwnConversations } from "@/lib/automations/round-robin";
+import { openForHandOff } from "@/lib/inbox/quiet-chats";
 import { sendForm } from "@/lib/whatsapp/forms/send";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
@@ -181,6 +182,7 @@ export async function executeHandoff(
     console.warn("[flows] handoff assignee unavailable; left to routing", { runId: run.id });
   }
   if (run.conversation_id) {
+    const alertTeam = await openForHandOff(run.account_id, run.conversation_id);
     const update = (row: Record<string, unknown>) => db
       .from("conversations")
       .update(row)
@@ -194,6 +196,7 @@ export async function executeHandoff(
       ({ error } = await update(convUpdate));
     }
     if (error) throw new Error("Handoff conversation update failed");
+    await alertTeam();
   }
   await logEvent(db, run.id, "handoff", node.node_key, {
     note: cfg.note ?? null,

@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 const h = vi.hoisted(() => {
   const ran: string[] = [];
-  const state = { flow: null as null | (() => Promise<void>) };
+  const state = { flow: null as null | (() => Promise<void>), labelsFail: false, checkFails: false };
   const note = <T>(name: string, value: T) => async () => { ran.push(name); return value; };
   return { ran, note, state };
 });
@@ -14,6 +14,13 @@ vi.mock('@/lib/flows/engine', () => ({
   dispatchInboundToFlows: async () => { h.ran.push('flow'); if (!h.state.flow) return { consumed: false }; await h.state.flow(); return { consumed: true }; },
   startFlowById: h.note('flow', undefined),
 }));
+vi.mock('@/lib/inbox/inbox-rules', async (original) => {
+  const real = await original<typeof import('@/lib/inbox/inbox-rules')>();
+  return { ...real,
+    applyLabelRules: async (...args: Parameters<typeof real.applyLabelRules>) => { if (h.state.labelsFail) throw new Error('secret-words'); return real.applyLabelRules(...args); },
+    // A failed statement, so the transaction it runs in is broken like in life.
+    silenceFor: async (...args: Parameters<typeof real.silenceFor>) => { if (h.state.checkFails) await args[0].$queryRaw`SELECT 1/0`; return real.silenceFor(...args); } };
+});
 vi.mock('@/lib/automations/engine', () => ({ resumeAwaitingReply: h.note('resume', false), runAutomationsForTrigger: h.note('automations', undefined) }));
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.note('ai', undefined), recordUnreadableInbound: h.note('ai', undefined) }));
 vi.mock('@/lib/inbox/away-message', async (original) => ({ ...(await original<typeof import('@/lib/inbox/away-message')>()), sendAwayMessage: h.note('away', 'sent') }));
@@ -34,6 +41,10 @@ import { assignConversations } from '@/lib/actions/assign';
 import { attentionCounts } from '@/lib/analytics/insights';
 import { databaseAdmin } from '@/lib/ai/admin-client';
 import { pauseConversationForStaff } from '@/lib/ai/handoff';
+import { standingRole, type CustomRole } from '@/lib/auth/custom-roles';
+import { AREAS } from '@/lib/auth/route-areas';
+import { setRouteHeader } from '@/lib/auth/route-header';
+import { clearSessionCacheForTests } from '@/lib/auth/session-cache';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -104,10 +115,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
   const quietKinds = (...kinds: string[]) => q(`INSERT INTO workspace_inbox_settings(account_id,instagram_quiet_messages) VALUES($1,$2)
     ON CONFLICT(account_id) DO UPDATE SET instagram_quiet_messages=EXCLUDED.instagram_quiet_messages`, [a.accountId, kinds]);
 
-  const list = async (user = owner) => answer(await callRoute(getRules, await signedRequest(user, 'GET', '/api/inbox/rules')));
-  const add = async (body: unknown, user = owner) => answer(await callRoute(postRule, await signedRequest(user, 'POST', '/api/inbox/rules', body)));
-  const sort = async (ids: unknown, user = owner) => answer(await callRoute(putRules, await signedRequest(user, 'PUT', '/api/inbox/rules', { ids })));
-  const change = async (id: string, body: unknown, user = owner) => answer(await callRoute(patchRule, await signedRequest(user, 'PATCH', `/api/inbox/rules/${id}`, body), { id }));
+  /** Signed, with the path the proxy adds: a custom role's level is that of the route's area. */
+  const signed = async (...args: Parameters<typeof signedRequest>) => {
+    const request = await signedRequest(...args);
+    setRouteHeader(request.headers, new URL(request.url).pathname);
+    return request;
+  };
+  const list = async (user = owner) => answer(await callRoute(getRules, await signed(user, 'GET', '/api/inbox/rules')));
+  const add = async (body: unknown, user = owner) => answer(await callRoute(postRule, await signed(user, 'POST', '/api/inbox/rules', body)));
+  const sort = async (ids: unknown, user = owner) => answer(await callRoute(putRules, await signed(user, 'PUT', '/api/inbox/rules', { ids })));
+  const change = async (id: string, body: unknown, user = owner) => answer(await callRoute(patchRule, await signed(user, 'PATCH', `/api/inbox/rules/${id}`, body), { id }));
   const remove = async (id: string, user = owner) => answer(await callRoute(deleteRule, await signedRequest(user, 'DELETE', `/api/inbox/rules/${id}`), { id }));
   const link = async (label: string, c: Chat, user = agent) =>
     answer(await callRoute(linkLabel, await signedRequest(user, 'PUT', `/api/inbox/labels/${label}/conversations/${c.id}`), { id: label, conversationId: c.id }));
@@ -136,7 +153,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
     vi.stubEnv('INBOX_ARCHIVE_ENABLED', 'true');
     vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
     h.ran.length = 0;
-    h.state.flow = null;
+    Object.assign(h.state, { flow: null, labelsFail: false, checkFails: false });
     logs.length = 0;
     for (const level of ['log', 'info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...args) => { logs.push(...args); });
     await q('DELETE FROM inbox_rules WHERE account_id=$1', [a.accountId]);
@@ -251,6 +268,35 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       expect([(await list()).body.code, (await add(body)).body.code, (await sort([one])).body.code, (await change(one, {})).body.code, (await remove(one)).body.code]).toEqual(Array(5).fill('not_available'));
     });
 
+    it('shows phone conditions masked to a member whose numbers are masked, and never saves a masked value', async () => {
+      vi.stubEnv('ROUTING_V2_ENABLED', 'true');
+      const conditions = { contact_fields: [{ field: 'phone', op: 'starts_with', value: '919812345678' }] };
+      const id = await rule('ignore', conditions);
+      const access = Object.fromEntries(AREAS.map((area) => [area, area === 'contacts' ? 'none' : 'admin'])) as CustomRole['access'];
+      const [role] = await q(`INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,'Masked','admin',$2) RETURNING id::text`, [a.accountId, access]);
+      await q('UPDATE account_memberships SET role=$4,custom_role_id=$3 WHERE account_id=$1 AND user_id=$2', [a.accountId, admin.userId, role.id, standingRole({ baseRole: 'admin', access })]);
+      clearSessionCacheForTests();
+      try {
+        const stored = async () => (await q('SELECT name,conditions FROM inbox_rules WHERE id=$1', [id]))[0];
+        const read = await list(admin);
+        expect(read.status).toBe(200);
+        const shown = read.body.rules[0].conditions;
+        const answers = [read, await change(id, { name: 'One' }, admin), await change(id, { name: 'Two', conditions: shown }, admin), await sort([id], admin)];
+        expect(answers.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+        expect(JSON.stringify(answers)).not.toContain('919812345678');
+        expect(await stored()).toEqual({ name: 'Two', conditions });
+        for (const other of [{ contact_fields: [{ ...shown.contact_fields[0], op: 'equals' }] }, { contact_fields: [{ field: 'city', op: 'equals', value: 'pune' }] }])
+          expect(await change(id, { conditions: other }, admin)).toMatchObject({ status: 403, body: { code: 'conditions_masked' } });
+        expect(await add({ name: 'New', conditions: shown, result: 'ignore' }, admin)).toMatchObject({ status: 403, body: { code: 'conditions_masked' } });
+        expect((await stored()).conditions).toEqual(conditions);
+        expect((await list(owner)).body.rules[0].conditions).toEqual(conditions);
+      } finally {
+        await q("UPDATE account_memberships SET role='admin',custom_role_id=NULL WHERE account_id=$1 AND user_id=$2", [a.accountId, admin.userId]);
+        await q('DELETE FROM account_roles WHERE account_id=$1', [a.accountId]);
+        clearSessionCacheForTests();
+      }
+    });
+
     it('checks every part of a rule, and that all it names is of this workspace', async () => {
       const [label, tag] = [await newLabel(), await newTag()];
       const foreign = { label: await newLabel(false, pair.b.accountId), tag: await newTag(pair.b.accountId, pair.b.users.owner.userId) };
@@ -324,6 +370,15 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.id]);
       await handle(c, 'hello again');
       expect(await labelsOf(c)).toEqual([plain]);
+    });
+
+    it.each(['whatsapp', 'instagram'] as const)('a label rule that fails holds nothing else back on %s', async (channel) => {
+      await rule('label', EVERYTHING, await newLabel());
+      const c = await chat({ channel });
+      h.state.labelsFail = true;
+      expect(await handle(c, 'hello')).toEqual(expect.arrayContaining(['alerts', 'away', 'message.received']));
+      expect(await labelsOf(c)).toEqual([]);
+      expect(JSON.stringify(logs)).toContain('label_rules_failed');
     });
 
     it('nothing happens while the switch is off or for a blocked contact, and the job is as before', async () => {
@@ -422,6 +477,70 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       expect((await receive(igStop, 'stop')).ignored).toBeUndefined();
     });
 
+    it.each(['whatsapp', 'instagram'] as const)('never ignores what the business waits for on %s; ignores again after it', async (channel) => {
+      const closed = () => chat({ channel, status: 'closed' }).then((c) => tagged(c, tag));
+      const says = (c: Chat, sender: string, at = 'now()') => q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,$3,'text','x',${at})`, [a.accountId, c.id, sender]);
+      const opens = async (c: Chat, text = 'yes') => { const payload = await receive(c, text); return [payload.ignored === true, (await row(c)).status]; };
+      const [ignored, open] = [[true, 'closed'], [false, 'open']];
+      // The team wrote after the chat was closed; before it, or with a bot's message since, nobody waits.
+      const asked = await closed(), before = await closed(), bot = await closed();
+      await says(asked, 'agent');
+      await says(before, 'agent', "now()-interval '1 day'");
+      await says(bot, 'agent');
+      await says(bot, 'bot', "now()+interval '1 second'");
+      expect([await opens(asked), await opens(before), await opens(bot)]).toEqual([open, ignored, ignored]);
+      // A flow under way, and one that ended.
+      const [{ id: flow }] = await q("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Waits','manual') RETURNING id::text", [a.accountId, owner.userId]);
+      for (const [status, result] of [['active', open], ['completed', ignored]] as const) {
+        const c = await closed();
+        await q("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key) VALUES($1,$2,$3,$4,$5,$6,'ask')", [a.accountId, flow, owner.userId, c.contact, c.id, status]);
+        expect([status, ...await opens(c)]).toEqual([status, ...result]);
+      }
+      // An automation that waits for a reply, and one whose time is over.
+      const [{ id: automation }] = await q("INSERT INTO automations(account_id,user_id,name,trigger_type) VALUES($1,$2,'Waits','new_message_received') RETURNING id::text", [a.accountId, owner.userId]);
+      for (const [due, result] of [["now()+interval '1 hour'", open], ["now()-interval '1 hour'", ignored]] as const) {
+        const c = await closed();
+        await q(`INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,next_step_position,status,run_at) VALUES($1,$2,$3,$4,1,'awaiting_reply',${due})`, [a.accountId, automation, owner.userId, c.contact]);
+        expect([due, ...await opens(c)]).toEqual([due, ...result]);
+      }
+    });
+
+    it('never ignores a typed answer to a review request', async () => {
+      const c = await tagged(await chat({ status: 'closed' }), tag);
+      const [{ id: order }] = await q(`INSERT INTO orders(account_id,source,external_id,contact_id,conversation_id,currency,subtotal_minor,total_minor)
+        VALUES($1,'manual',$2,$3,$4,'INR',1000,1000) RETURNING id::text`, [a.accountId, randomUUID(), c.contact, c.id]);
+      expect((await receive(c, '5')).ignored).toBe(true);
+      await q("INSERT INTO order_messages(account_id,order_id,kind,status,reason) VALUES($1,$2,'review_request','sent','template')", [a.accountId, order]);
+      expect((await receive(c, 'an offer')).ignored).toBe(true);
+      expect((await receive(c, '5')).ignored).toBeUndefined();
+      expect((await row(c)).status).toBe('open');
+      // The words after a rating.
+      await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.id]);
+      const [{ id: product }] = await q("INSERT INTO shop_products(account_id,name) VALUES($1,'Cup') RETURNING id::text", [a.accountId]);
+      const [{ id: review }] = await q('INSERT INTO shop_reviews(account_id,product_id,order_id,contact_id,rating) VALUES($1,$2,$3,$4,5) RETURNING id::text', [a.accountId, product, order, c.contact]);
+      expect((await receive(c, 'lovely cup')).ignored).toBeUndefined();
+      await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.id]);
+      await q('UPDATE shop_reviews SET body_closed_at=now() WHERE id=$1', [review]);
+      expect((await receive(c, 'more words')).ignored).toBe(true);
+    });
+
+    it('a contact card is no tap: it is ignored too', async () => {
+      const c = await tagged(await chat({ status: 'closed' }), tag);
+      expect((await receive(c, 'Card', { contentType: 'interactive', interactivePayload: { contacts: [{ name: 'Card', phones: [] }] } })).ignored).toBe(true);
+    });
+
+    it('a check that fails opens the chat as always, and the message is stored', async () => {
+      for (const status of ['open', 'closed']) {
+        const c = await tagged(await chat({ status }), tag);
+        h.state.checkFails = true;
+        const payload = await receive(c, 'hello');
+        h.state.checkFails = false;
+        expect(payload.ignored).toBeUndefined();
+        expect(await row(c)).toMatchObject({ status: 'open', unread_count: 1, last_message_text: 'hello' });
+      }
+      expect(JSON.stringify(logs)).toContain('rule_check_failed');
+    });
+
     it('a stop word is still recorded when it became one after the message was ignored', async () => {
       const c = await tagged(await chat({ status: 'closed' }), tag);
       const payload = await receive(c, 'genug davon');
@@ -439,7 +558,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
       const kind = (over: object) => quietKindOf({ contentType: 'text', contentText: null, interactivePayload: null, interactiveReplyId: null, replyToMessageId: null, ...over } as never);
       expect([kind(mention), kind({ ...emoji, contentText: '😍' }), kind(post), kind({ contentType: 'share', interactivePayload: { ig: { url: 'x' } } })])
         .toEqual(['story_mention', 'story_emoji', 'shared_post', 'shared_post']);
-      for (const over of [{ ...mention, contentText: 'look' }, { ...emoji, contentText: 'nice 😍' }, { ...post, contentText: 'this one' }, { ...post, replyToMessageId: randomUUID() },
+      for (const over of [{ ...mention, contentText: 'look' }, { ...emoji, contentText: 'nice 😍' }, { ...post, contentText: 'this one' }, { ...post, replyToMessageId: randomUUID() }, { ...post, answers: true },
         { ...emoji, contentText: '😍', interactiveReplyId: 'x' }, { contentType: 'share', interactivePayload: { ig: { share_to_story: true } } }, { contentType: 'image' }, { contentText: '😍' },
         { contentType: 'share', interactivePayload: { ig: { shared_post: true, referral: { source: 'ADS' } } } }]) expect(kind(over)).toBeNull();
     });
@@ -492,6 +611,32 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] topic labels, inbox rules and quie
         expect([name, status, now.status !== 'closed', now.unread_count, ran.includes('alerts')]).toEqual([name, status, true, 1, true]);
         expect(await labelsOf(c)).toEqual([label]);
       }
+    });
+
+    it('a wordless post after a question of the team is an answer for 24 hours', async () => {
+      await quietKinds('shared_post');
+      const says = (c: Chat, sender: string, ago: string) => q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,$3,'text','x',now()-$4::interval)", [a.accountId, c.id, sender, ago]);
+      const [asked, late, bot] = [await ig(), await ig(), await ig()];
+      await says(asked, 'agent', '23 hours');
+      await says(late, 'agent', '25 hours');
+      await says(bot, 'agent', '2 hours');
+      await says(bot, 'bot', '1 hour');
+      const after = async (c: Chat) => { const payload = await receive(c, null, post); return [payload.quiet === true, (await row(c)).status]; };
+      expect([await after(asked), await after(late), await after(bot)]).toEqual([[false, 'open'], [true, 'closed'], [true, 'closed']]);
+    });
+
+    it('a late assignment opens it, also with the switch off by then, but not after the team reopened and closed it', async () => {
+      await quietKinds('story_mention');
+      const db = databaseAdmin({ accountId: a.accountId, userId: owner.userId, role: 'owner' });
+      const assign = (c: Chat) => assignConversations(db, { accountId: a.accountId, agentId: agent.userId, touch: true, scope: { conversationId: c.id } });
+      const [waits, done] = [await ig('open'), await ig('open')];
+      for (const c of [waits, done]) await handle(c, null, mention);
+      await q("UPDATE conversations SET status='open' WHERE id=$1", [done.id]);
+      await q("UPDATE conversations SET status='closed',unread_count=0 WHERE id=$1", [done.id]);
+      vi.stubEnv('INBOX_RULES_ENABLED', '');
+      for (const c of [waits, done]) await assign(c);
+      expect(await row(waits)).toMatchObject({ status: 'open', unread_count: 1 });
+      expect(await row(done)).toMatchObject({ status: 'closed', unread_count: 0 });
     });
 
     it('an assignment opens no other closed chat, and the next real message opens a quiet one', async () => {
