@@ -15,6 +15,7 @@
 // request does not resume a provider subscription that was set to cancel
 // (resume is unsupported); the owner chooses a plan again from Billing.
 
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 import { withTenant } from '@/lib/db/tenant';
@@ -26,6 +27,7 @@ import type { AuthContext } from '@/lib/auth/session';
 import { hasMinRole } from '@/lib/auth/roles';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
 import { BillingError, requestCancel } from '@/lib/billing/subscriptions';
+import { queueRent } from '@/lib/voice/wallet/rent';
 
 /** A refusal with a stable code the UI translates. */
 export class AccountActionError extends Error {
@@ -156,12 +158,21 @@ async function cancelBilling(context: AuthContext): Promise<BillingCancelOutcome
  */
 export async function cancelWorkspaceDeletion(context: AuthContext): Promise<WorkspaceLifecycle> {
   if (!hasMinRole(context.role, 'owner')) throw new AccountActionError('owner_required', 403);
+  let lifecycle: WorkspaceLifecycle;
   try {
-    return await cancelDeletionRequest(context);
+    lifecycle = await cancelDeletionRequest(context);
   } catch (error) {
     if (error instanceof Error && /\bworkspace_deletion_ordered\b/.test(error.message)) throw new AccountActionError('deletion_ordered', 409);
     throw error;
   }
+  // A phone number whose month was due before is paid at once (ca3-b). After the commit, so that it can never undo
+  // the cancelling: a failure here leaves it to the next hourly run.
+  try {
+    await queueRent(context.accountId, `cancelled:${randomUUID()}`);
+  } catch (error) {
+    console.error('[workspace-deletion] rent not queued after a cancel', error instanceof Error ? error.name : 'unknown');
+  }
+  return lifecycle;
 }
 
 async function cancelDeletionRequest(context: AuthContext): Promise<WorkspaceLifecycle> {

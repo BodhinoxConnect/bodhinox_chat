@@ -19,6 +19,7 @@ import { suspensionReason } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
+import { voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { walletMoney } from './hold';
 import { notifyRent, notifyWallet } from './notices';
 import { numberMonthPrice } from './price';
@@ -52,12 +53,15 @@ async function rentPrice(tx: TenantTransaction, accountId: string, at: Date | st
   return stopped === 'closing' || stopped === 'demo' ? null : price;
 }
 
-/** Only the deletion of the workspace keeps this month, which begins at `start`, from being taken, and it was due already on the day that was asked for. */
+/**
+ * No rent was asked for this month, which begins at `start`, only because the workspace is being deleted, and it was due already on the day that was
+ * asked for. The state is read again here: a deletion that was cancelled meanwhile leaves the month to the next run.
+ */
 async function dueBeforeDeletion(tx: TenantTransaction, accountId: string, paidTo: string, start: string): Promise<boolean> {
-  if ((await numberMonthPrice(tx, midnight(start))) === null || (await suspensionReason(tx, accountId)) !== 'closing') return false;
+  if ((await numberMonthPrice(tx, midnight(start))) === null || (await suspensionReason(tx, accountId)) === 'demo') return false;
   const [closing] = await tx.$queryRaw<{ since: Date }[]>`SELECT deletion_requested_at AS since FROM account_lifecycle
     WHERE account_id = ${accountId}::uuid AND status = 'closing'`;
-  return !!closing && paidTo <= istDay(closing.since);
+  return !closing || paidTo <= istDay(closing.since);
 }
 
 /** For a call that arrives, and before one is forwarded. Only reads, and locks nothing. */
@@ -137,8 +141,10 @@ async function moneyMissing(tx: TenantTransaction, accountId: string, paidTo: st
   return price !== null && (await suspensionReason(tx, accountId)) === null && (await walletMoney(tx, accountId)).balance < price;
 }
 
-/** The same, in a transaction of its own. */
-export const queueRent = (accountId: string, key: string): Promise<void> => worker(accountId, (tx) => queueRentTx(tx, accountId, key));
+/** The same, in a transaction of its own. Nothing while a switch is off: no rent is asked then. */
+export async function queueRent(accountId: string, key: string): Promise<void> {
+  if (voiceLinesEnabled() && voiceWalletEnabled()) await worker(accountId, (tx) => queueRentTx(tx, accountId, key));
+}
 
 /** One line: takes what is due, and tells owners, admins and later our staff when it cannot. True when a month was paid. */
 const rentOfLine = (accountId: string, lineId: string, now: Date): Promise<boolean> => worker(accountId, async (tx) => {

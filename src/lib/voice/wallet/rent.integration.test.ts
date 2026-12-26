@@ -4,10 +4,12 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cancelWorkspaceDeletion } from '@/lib/account/deletion';
+import type { AuthContext } from '@/lib/auth/session';
 import { istDay } from '@/lib/billing/reconciliation';
 import { creditTopup } from '@/lib/billing/voice-topups';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant } from '@/lib/db/tenant';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
@@ -26,8 +28,8 @@ const day = (days = 0) => istDay(new Date(Date.now() + days * 86_400_000));
 const prices = {
   drop: () => q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]),
   minute: () => q('SELECT crm_platform_voice_price_set($1, NULL, $2, $3)', [MINUTE, STAFF, REASON]),
-  /** Written directly: staff cannot set a price in the past. */
-  number: (paise = RENT, from = day(-90)) => q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES('number_month', $1, $2::date::timestamp AT TIME ZONE 'Asia/Kolkata', $3)", [paise, from, STAFF]),
+  /** Written directly: staff cannot set a price in the past. From before every fixed date here. */
+  number: (paise = RENT, from = '2026-01-01') => q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES('number_month', $1, $2::date::timestamp AT TIME ZONE 'Asia/Kolkata', $3)", [paise, from, STAFF]),
 };
 const staff = (t: TenantFixture, kind: string, paise: number, topup: string | null = null) =>
   q('SELECT crm_platform_voice_wallet_entry($1, $2, $3, $4, $5, $6, $7)', [t.accountId, kind, paise, topup, randomUUID(), STAFF, REASON]);
@@ -372,6 +374,66 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       await closing(undefined, `'2027-03-09T${time}:00Z'`);
       await runVoiceRent(a.accountId, undefined, noon('2027-03-12'));
       expect(await paidTo(a.lineId)).toBe(kept);
+    });
+
+    it.each([2, 3])('a deletion that is cancelled while a run looks at the line: the month stays due (before reading %i of the state)', async (reading) => {
+      await staff(a, 'credit', RENT);
+      await setPaidTo(a.lineId, day(-6));
+      await closing(undefined, now);
+      const result = await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => {
+        let readings = 0;
+        const query = async (sql: TemplateStringsArray, ...values: unknown[]) => {
+          if (sql.join('').includes('account_lifecycle') && (readings += 1) === reading) await cancelled();
+          return tx.$queryRaw(sql, ...values);
+        };
+        const watched = new Proxy(tx, { get: (target, key) => (key === '$queryRaw' ? query : Reflect.get(target, key)) }) as TenantTransaction;
+        return takeRent(watched, a.accountId, a.lineId, day(-6));
+      }, getWorkerPrisma());
+      expect([result, await paidTo(a.lineId), await q('SELECT 1 FROM account_lifecycle WHERE account_id = $1', [a.accountId])]).toEqual(['none', day(-6), []]);
+      await runs();
+      expect(await rents(a)).toEqual([{ start: day(-6), paise: -RENT }]);
+    });
+
+    describe('cancelling it', () => {
+      const cancel = () => cancelWorkspaceDeletion({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' } as AuthContext);
+      const again = async () => { await q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.accountId]); await closing(undefined, "now() - interval '10 days'"); };
+
+      it('pays a month that was due at once: calls are accepted again, and it is charged once', async () => {
+        await staff(a, 'credit', 10 * RENT);
+        await setPaidTo(a.lineId, day(-10));
+        await again();
+        await runs();
+        await cancel();
+        expect(await refusal()).toBe('rent_due');
+        expect(await runJobs(a)).toEqual([expect.stringMatching(/^voice-rent:cancelled:[0-9a-f-]{36}$/)]);
+        await grantCall(a);
+        await runs();
+        expect(await rents(a)).toEqual([{ start: day(-7), paise: -RENT }]);
+        // Nothing waits any more.
+        await again();
+        await cancel();
+        expect(await runJobs(a)).toEqual([]);
+      });
+
+      it('has a job of its own each time, none while a switch is off, and never fails because of it', async () => {
+        await setPaidTo(a.lineId, day(-10));
+        const keys: string[] = [];
+        for (let time = 0; time < 2; time += 1) { await again(); await cancel(); keys.push(...await runJobs(a)); }
+        expect(new Set(keys).size).toBe(2);
+        for (const name of ['VOICE_LINES_ENABLED', 'VOICE_WALLET_ENABLED', 'VOICE_AGENT_ENABLED']) {
+          vi.stubEnv(name, '');
+          await again();
+          await cancel();
+          expect(await runJobs(a), name).toEqual([]);
+          vi.stubEnv(name, 'true');
+        }
+        await again();
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.spyOn(getWorkerPrisma(), '$transaction').mockRejectedValueOnce(new TypeError('private text'));
+        expect(await cancel()).toMatchObject({ status: 'active' });
+        expect(log.mock.calls).toEqual([[expect.any(String), 'TypeError']]);
+        expect(await runJobs(a)).toEqual([]);
+      });
     });
 
     it('the demo workspace owes nothing afterwards', async () => {
