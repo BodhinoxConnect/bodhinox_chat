@@ -54,6 +54,8 @@ vi.mock('@/lib/db/tenant', () => ({
     });
   },
 }));
+// What it writes is tested on the real database (voice/line-purge.integration.test.ts); here only when it runs.
+vi.mock('@/lib/voice/line-check', () => ({ recordLinesLeft: async (_tx: unknown, accountId: string) => { h.sql.push(`record_lines_left ${accountId}`); } }));
 vi.mock('@/lib/storage/server', () => ({
   storageConfigured: () => h.storage.configured,
   deleteWorkspaceObjects: async () => { h.storage.calls++; return { deleted: 4, done: h.storage.done }; },
@@ -97,7 +99,7 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
   it('only counts and logs while the flag is off: nothing is copied, finished or deleted', async () => {
     const result = await runWorkspacePurge(A, {});
     expect(result).toEqual({ state: 'dry_run', reason: null, counts: { contacts: 3, messages: 12 } });
-    expect(h.sql.some((q) => q.includes('crm_workspace_purge_finish') || q.includes('purged_invoices'))).toBe(false);
+    expect(h.sql.some((q) => q.includes('crm_workspace_purge_finish') || q.includes('purged_invoices') || q.includes('record_lines_left'))).toBe(false);
     // The locking check runs last, so the row lock is held only until the commit.
     expect(h.sql.at(-1)).toContain('crm_workspace_purge_check');
     expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
@@ -110,8 +112,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     const result = await runWorkspacePurge(A, {});
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const order = h.sql.map((q) => (q.includes('deletion_ordered') ? 'order' : q.includes('purged_invoices') ? 'copy'
-      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count'));
-    expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'wallet', 'finish']);
+      : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : q.includes('record_lines_left') ? 'lines' : 'count'));
+    expect(order).toEqual(['order', 'check', 'count', 'copy', 'tickets', 'lines', 'wallet', 'finish']);
     expect(h.contexts).toEqual([{ accountId: A, role: 'owner' }]);
     expect(h.storage.calls).toBe(1);
     // With the flag on, the order is not consulted.
@@ -131,8 +133,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     const result = await runWorkspacePurge(A, ON);
     expect(result).toEqual({ state: 'purged', counts: { contacts: 3, messages: 12 }, invoicesRetained: 2, storageCleared: false });
     const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
-      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count');
-    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'wallet', 'finish']);
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : q.includes('record_lines_left') ? 'lines' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'lines', 'wallet', 'finish']);
     expect(h.contexts[0]).toEqual({ accountId: A, role: 'owner' });
     expect(h.options[0]).toEqual({ timeoutMs: 10 * 60_000 });
     expect(h.storage.calls).toBe(1);
@@ -143,8 +145,8 @@ describe('[BIL-03][SEC-01] workspace purge', () => {
     h.support = true;
     await runWorkspacePurge(A, ON);
     const step = (q: string) => (q.includes('purged_invoices') ? 'copy' : q.includes('purge_finish') ? 'finish' : q.includes('purge_check') ? 'check'
-      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : 'count');
-    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'link', 'wallet', 'finish']);
+      : q.includes('support_link_outbox') ? 'link' : q.includes('support_conversations') ? 'tickets' : q.includes('voice_wallets') ? 'wallet' : q.includes('record_lines_left') ? 'lines' : 'count');
+    expect(h.sql.map(step)).toEqual(['check', 'count', 'copy', 'tickets', 'link', 'lines', 'wallet', 'finish']);
   });
 
   it('leaves a staff item, before the delete, when the calling balance holds money or a payment has not reached it yet; none otherwise', async () => {
