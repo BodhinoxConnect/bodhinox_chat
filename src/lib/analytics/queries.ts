@@ -508,8 +508,9 @@ export interface TemplateDailyRow {
  *
  * A campaign also writes its message into the chat (broadcasts/thread-message.ts).
  * That row is left out while a counted recipient stands for it: the one with its
- * Meta id, or this contact's in the campaign it is marked with ("Retry failed"
- * clears the recipient's Meta id). With the campaign deleted, the chat counts.
+ * Meta id, or this contact's in the campaign it is marked with while that one has
+ * no Meta id ("Retry failed" clears it). Otherwise the chat counts: the campaign
+ * was deleted, or it is the failed first try of a message sent again.
  */
 export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   templateName?: string | null): Promise<TemplateDailyRow[]> {
@@ -543,7 +544,8 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
           AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM conversations c JOIN broadcast_recipients r ON r.account_id=c.account_id AND r.contact_id=c.contact_id
           WHERE c.account_id=${accountId}::uuid AND c.id=m.conversation_id
-            AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id' AND r.sent_at IS NOT NULL)
+            AND r.broadcast_id::text=m.interactive_payload->>'broadcast_id'
+            AND r.whatsapp_message_id IS NULL AND r.sent_at IS NOT NULL)
     )
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,

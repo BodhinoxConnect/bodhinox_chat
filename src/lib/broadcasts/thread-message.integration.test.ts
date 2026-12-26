@@ -219,35 +219,36 @@ describe.skipIf(!ownerUrl || !workerUrl)('broadcast sends in the Inbox thread on
     const once = { sent: 3, delivered: 1, read: 1, replied: 1, failed: 1 };
     expect(await report()).toEqual(once);
 
-    // "Retry failed" clears the recipient's Meta id; the first bubble stays in the chat and is not a second message.
+    // "Retry failed" clears the recipient's Meta id; until it is sent again, that is still one message.
     expect(await prepareFailedRetry(accountA, broadcastId, randomUUID())).toBe(1);
     expect(await report()).toEqual(once);
     const { plan } = await planBroadcastResume(dbA(), accountA, broadcastId, 'failed');
     await deliverBroadcast(dbA(), plan, { accountId: accountA, assertLease: () => {}, attemptId: randomUUID(), retryRejected: true });
     expect(await messagesIn((await threadsOf(refused))[0].id)).toHaveLength(2);
-    expect(await report()).toEqual({ ...once, failed: 0 });
+    // Sent again: a second message at Meta, beside the first one that failed.
+    expect(await report()).toEqual({ ...once, sent: 4 });
 
     // Deleted in the WhatsApp Business app: the bubble loses its campaign link and keeps its Meta id.
     const [readerThread] = await threadsOf(reader);
     await owner.query("UPDATE messages SET interactive_payload=NULL WHERE conversation_id=$1 AND sender_type='bot'", [readerThread.id]);
-    expect(await report()).toEqual({ ...once, failed: 0 });
+    expect(await report()).toEqual({ ...once, sent: 4 });
 
     // The same template sent from the inbox in the same chat is its own message, whatever its payload says.
     await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,template_name,status,message_id,interactive_payload)
       VALUES($1,$2,'agent','template',$3,'sent',$4,'{"broadcast_id":"not-a-campaign"}')`, [accountA, readerThread.id, templateName, `wamid.own.${randomUUID()}`]);
-    expect(await report()).toEqual({ ...once, sent: 4, failed: 0 });
+    expect(await report()).toEqual({ ...once, sent: 5 });
 
     // A recipient the report cannot count (the pass stopped before saving it), then none at all: the chat counts.
     const silentRow = "broadcast_id=$1 AND contact_id=(SELECT contact_id FROM conversations WHERE id=$2)";
     const [silentThread] = await threadsOf(silent);
     await owner.query(`UPDATE broadcast_recipients SET status='pending', sent_at=NULL, whatsapp_message_id=NULL WHERE ${silentRow}`, [broadcastId, silentThread.id]);
-    expect(await report()).toEqual({ ...once, sent: 4, failed: 0 });
+    expect(await report()).toEqual({ ...once, sent: 5 });
     await owner.query(`DELETE FROM broadcast_recipients WHERE ${silentRow}`, [broadcastId, silentThread.id]);
-    expect(await report()).toEqual({ ...once, sent: 4, failed: 0 });
+    expect(await report()).toEqual({ ...once, sent: 5 });
 
-    // Campaign deleted: every message in the chats counts, the refused first attempt too.
+    // Campaign deleted: the chats give the same numbers.
     await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcastId]);
-    expect(await report()).toEqual({ ...once, sent: 5, failed: 1 });
+    expect(await report()).toEqual({ ...once, sent: 5 });
   });
 
   it('another workspace never sees the broadcast messages', async () => {
