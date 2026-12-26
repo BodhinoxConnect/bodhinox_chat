@@ -1,5 +1,6 @@
 // POST /api/inbox/conversations/bulk — one action on many conversations (agent and above).
-//   { action: { type: 'assign', agentId: uuid | null } | { type: 'resolve' }
+//   { action: { type: 'assign', agentId: uuid | null } | { type: 'resolve', close_reason_id?: uuid | null } (A04: one
+//               reason for all the chats; invalid_request while INBOX_CLOSE_TOOLS_ENABLED is off)
 //             | { type: 'label', labelId } | { type: 'read' } | { type: 'unread' }
 //             | { type: 'archive' } | { type: 'unarchive' } (v3.0-a: invalid_request while INBOX_ARCHIVE_ENABLED is
 //               off; archive skips open chats, so changed can be below matched)
@@ -12,8 +13,8 @@
 //   too_many past that). Worked in chunks with an audit row each; the row
 //   triggers send the same realtime events, notifications and handling log as
 //   single edits.
-//   200 { matched, changed, refusedIds }; 400 invalid_request | too_many;
-//   401; 403 forbidden (viewer, or a failed Origin/CSRF check); 404 not_found
+//   200 { matched, changed, refusedIds }; 400 invalid_request | too_many | invalid_close_reason;
+//   409 close_reason_required (A04: compulsory and missing; nothing is closed); 401; 403 forbidden (viewer, or a failed Origin/CSRF check); 404 not_found
 //   (unknown label); 429. Origin/CSRF is checked here as well as in src/proxy.ts.
 
 import { NextResponse } from 'next/server';
@@ -22,6 +23,7 @@ import { toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { BulkConversationError, bulkConversationAction } from '@/lib/inbox/bulk-actions';
+import { CloseReasonError } from '@/lib/inbox/close-reasons';
 import { ConversationActionError } from '@/lib/inbox/conversation-actions';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
   } catch (error) {
     if (error instanceof BulkConversationError)
       return NextResponse.json({ error: error.code, code: error.code, ...(error.matched ? { matched: error.matched } : {}) }, { status: error.status, headers: NO_STORE });
-    if (error instanceof ConversationActionError)
+    if (error instanceof ConversationActionError || error instanceof CloseReasonError)
       return NextResponse.json({ error: error.code, code: error.code }, { status: error.status, headers: NO_STORE });
     return toErrorResponse(error);
   }

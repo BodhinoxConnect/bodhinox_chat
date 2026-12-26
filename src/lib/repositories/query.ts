@@ -458,7 +458,9 @@ export function compileSelect(
 export function compileMutation(
   spec: QuerySpec,
   context: TenantContext,
-  browser = false
+  browser = false,
+  /** Also selects each changed row's id beside its result, for a check that follows the write. */
+  withIds = false
 ): CompiledQuery {
   const c = new Compiler(context, browser);
   const resource = getResource(spec.resource, browser);
@@ -527,8 +529,13 @@ export function compileMutation(
     }
     statement += ' RETURNING *';
   }
-  const text = `WITH changed AS (${statement}) SELECT ${c.projection(resource, 't', projections(spec.projection ?? '*'))} AS result FROM changed t`;
+  const text = `WITH changed AS (${statement}) SELECT ${c.projection(resource, 't', projections(spec.projection ?? '*'))} AS result${withIds ? ', t.id::text AS id' : ''} FROM changed t`;
   return { text, values: c.values };
+}
+/** Whether a write of the data client closes chats (A04): a plain save of `status`, also as an insert or an upsert. */
+export function closesConversations(spec: QuerySpec): boolean {
+  if (spec.resource !== 'conversations' || !spec.values) return false;
+  return (Array.isArray(spec.values) ? spec.values : [spec.values]).some((row) => row.status === 'closed');
 }
 export function resourceReferences(name: string) {
   return getResource(name).columns.filter(

@@ -10850,7 +10850,10 @@
       "invalid_away_mode": "Escolha se a resposta de ausência vai para o cliente ou para uma nota privada.",
       "invalid_resolve_handback": "Escolha se um chat resolvido volta para o bot.",
       "invalid_resolve_summary": "Escolha se uma nota de resumo é escrita quando um chat é resolvido.",
-      "invalid_contact_owner_auto": "O dono automático do contato deve estar ativado ou desativado."
+      "invalid_contact_owner_auto": "O dono automático do contato deve estar ativado ou desativado.",
+      "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
+      "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
+      "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",

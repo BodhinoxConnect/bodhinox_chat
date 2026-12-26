@@ -13,7 +13,8 @@ import { loadPhoneMask, type PhoneMaskContext } from '@/lib/inbox/masking-apply'
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { handBackOnResolve } from '@/lib/inbox/automation-pause';
-import { archivedSql, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { requireCloseReason } from '@/lib/inbox/close-reasons';
+import { archivedSql, closeToolsEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { queueResolveSummary } from '@/lib/inbox/resolve-summary-queue';
 import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
@@ -117,12 +118,17 @@ export async function assignConversations(
   return rows.map((row) => row.id);
 }
 
-/** Resolve (status closed). Already resolved conversations are left alone. */
-export async function resolveConversations(tx: TenantTransaction, accountId: string, ids: readonly string[]): Promise<string[]> {
+/** Resolve (status closed), with a checked closing reason or none (A04). Already resolved conversations are left alone. */
+export async function resolveConversations(
+  tx: TenantTransaction,
+  accountId: string,
+  ids: readonly string[],
+  closeReasonId: string | null = null,
+): Promise<string[]> {
   const wanted = checkedIds(ids);
   if (!wanted.length) return [];
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    UPDATE conversations SET status = 'closed'
+    UPDATE conversations SET status = 'closed', close_reason_id = ${closeReasonId}::uuid
     WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND status <> 'closed'
       AND ${conversationVisible('conversations')}
     RETURNING id::text AS id`;
@@ -142,14 +148,16 @@ export interface ResolveOutcome {
  * single resolve only, queues the AI summary note (a bulk resolve of thousands would spend credits on each).
  * The close and the release are two statements on purpose: the handling log's trigger stores the assignee of the row that
  * closes as the person who held the chat.
+ * A04: `closeReasonId` is a reason checkCloseReason returned. Without one, a compulsory reason refuses the closing here.
  */
 export async function resolveWithFollowUps(
   tx: TenantTransaction,
   accountId: string,
   ids: readonly string[],
-  opts: { bulk: boolean },
+  opts: { bulk: boolean; closeReasonId?: string | null },
 ): Promise<ResolveOutcome> {
-  const changed = await resolveConversations(tx, accountId, ids);
+  const changed = await resolveConversations(tx, accountId, ids, opts.closeReasonId);
+  if (closeToolsEnabled() && !opts.closeReasonId) await requireCloseReason(tx, accountId, changed);
   const handback = resolveHandbackEnabled();
   const summary = resolveSummaryEnabled() && !opts.bulk;
   if (!changed.length || (!handback && !summary)) return { changed, handedBack: [], summaryQueued: 0 };

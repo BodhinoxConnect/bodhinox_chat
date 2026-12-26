@@ -94,6 +94,8 @@ const sensitive = new Set([
   'cost_micro_usd',
   'input_price',
   'output_price',
+  // Why a chat was closed (A04): set only by the resolve and bulk routes, shown only in the chat's history.
+  'close_reason_id',
 ]);
 const settings = new Set([
   'tags',

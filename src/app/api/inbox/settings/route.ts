@@ -22,12 +22,18 @@
 //   WORKING_HOURS_V2_ENABLED is off; both answers carry working_hours_v2_available, that switch.
 //   v3.0-d: auto_contact_owner (the assignee becomes the owner of a contact without one) is optional the same way, and
 //   ignored while CONTACT_OWNER_AUTO_ENABLED is off; both answers carry contact_owner_auto_available, that switch.
+//   A04, while INBOX_CLOSE_TOOLS_ENABLED is on (off: absent from both answers and ignored): auto_resolve_after_minutes
+//   (10-43200, or null = the hours count; a changed value also sets the hours, rounded up; absent or unchanged while the
+//   hours change clears it, so an older screen's hours count) and
+//   close_reason_mode (off | ask | compulsory; compulsory needs an active reason, /api/inbox/close-reasons). The answers
+//   then carry close_tools_available: true.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 //   200 { settings, the same *_available switches }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
 //   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
-//   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto.
+//   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
+//   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed.
 
 import { NextResponse } from 'next/server';
 
@@ -44,7 +50,7 @@ import {
   parseInboxSettingsInput,
   saveInboxSettings,
 } from '@/lib/inbox/inbox-settings';
-import { resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { closeToolsEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -53,7 +59,8 @@ const t = getT('Validation.inboxSettings');
 const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
-  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled() });
+  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(),
+  ...(closeToolsEnabled() ? { close_tools_available: true } : {}) });
 
 export async function GET() {
   try {

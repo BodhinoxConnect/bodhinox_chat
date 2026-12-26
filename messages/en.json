@@ -10850,7 +10850,10 @@
       "invalid_away_mode": "Choose whether the away reply goes to the customer or into a private note.",
       "invalid_resolve_handback": "Choose whether a resolved chat goes back to the bot.",
       "invalid_resolve_summary": "Choose whether a summary note is written when a chat is resolved.",
-      "invalid_contact_owner_auto": "The automatic contact owner must be on or off."
+      "invalid_contact_owner_auto": "The automatic contact owner must be on or off.",
+      "invalid_auto_resolve_minutes": "Auto-resolve must be a whole number of minutes between 10 and 43200.",
+      "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
+      "close_reason_needed": "Add at least one closing reason before you make it required."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",

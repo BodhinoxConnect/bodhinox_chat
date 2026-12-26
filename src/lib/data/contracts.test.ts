@@ -334,6 +334,12 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);
     expect(getResource('conversations', true).read).toContain('resolved_by');
   });
+  it('A04: no browser reads, filters by or sets the closing reason of a chat', () => {
+    expect(getResource('conversations', true).read).not.toContain('close_reason_id');
+    for (const operation of ['insert', 'update', 'upsert'] as const)
+      for (const value of [null, tenant.userId]) expect(() => validateWrite('conversations', { close_reason_id: value }, tenant, true, operation)).toThrow(/server-managed/);
+    expect(() => validateQuery('conversations', { projection: 'id', filters: [{ field: 'close_reason_id', op: 'is', value: null }] }, tenant, true)).toThrow();
+  });
   it('keeps conversation lifecycle and SLA stamps out of browser writes while status stays writable', () => {
     for (const [field, value] of [
       ['lifecycle_state', 'resolved'],

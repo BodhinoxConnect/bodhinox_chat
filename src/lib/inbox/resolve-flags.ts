@@ -1,10 +1,13 @@
-// v3.0-a: the three switches of the resolve and archive batch. Each is off unless exactly 'true', is read at run time,
+// v3.0-a: the switches of the resolve and archive batch, and (A04) of the closing tools. Each is off unless exactly 'true', is read at run time,
 // and is independent of the others.
 //   RESOLVE_HANDBACK_ENABLED (web): a member's resolve gives the chat back to the bot. Off: a resolve only closes it.
 //   RESOLVE_SUMMARY_ENABLED (web queues, worker runs): an AI summary note after a member resolves one chat. Off: nothing
 //     is queued, and a queued job ends without calling the AI.
 //   INBOX_ARCHIVE_ENABLED (web): archive resolved chats, and the Archived view. Off: nothing reads archived_at, so a chat
 //     archived earlier is back in the normal views, and the archive actions are refused.
+//   INBOX_CLOSE_TOOLS_ENABLED (A04 203, 229; worker first, then web): closing quiet chats after minutes and not while a
+//     scheduled reply waits, and closing reasons. Off: the hours count, no reason is asked for, stored or shown, the routes
+//     answer 404. What was stored stays.
 import { Prisma } from '@prisma/client';
 
 type Env = Record<string, string | undefined>;
@@ -19,6 +22,10 @@ export function resolveSummaryEnabled(env: Env = process.env): boolean {
 
 export function inboxArchiveEnabled(env: Env = process.env): boolean {
   return env.INBOX_ARCHIVE_ENABLED === 'true';
+}
+
+export function closeToolsEnabled(env: Env = process.env): boolean {
+  return env.INBOX_CLOSE_TOOLS_ENABLED === 'true';
 }
 
 /**

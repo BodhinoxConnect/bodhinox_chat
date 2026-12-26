@@ -268,6 +268,19 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, policies: ["((account_id = app_account_id()) AND (user_id = app_user_id()))"], app: ["INSERT", "SELECT"], worker: false }]);
   });
 
+  it("[TEN-01] covers closing reasons (A04): forced RLS, tenant policies, nobody deletes one, the worker only reads", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid)) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        (SELECT bool_and(pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%app_write_allowed(''admin''::text)%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polcmd <> 'r') AS admin_writes,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_columns,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS deletes,
+        has_any_column_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE') AS worker_writes
+      FROM pg_class c WHERE c.oid = 'public.conversation_close_reasons'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, admin_writes: true, app_columns: ["archived_at", "name", "position"], deletes: false, worker_writes: false }]);
+  });
+
   it("[TEN-01] covers the WhatsApp opt-out settings (v1.1-h): forced RLS, a tenant policy, read only for the worker", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
