@@ -4,6 +4,7 @@
 // send without the field leaves no row and no intent. Runs only against an isolated *test* database.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { listNeedsReview } from '@/lib/needs-review/review';
@@ -39,7 +40,9 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
   let igChat: string, webChat: string, igTemplate: string;
   const q = (sql: string, values: unknown[] = []) => fixtureOwnerPool().query(sql, values);
   const send = async (user: FixtureUser, body: unknown) => {
-    const res = await callRoute(POST, await signedRequest(user, 'POST', '/api/whatsapp/send', body));
+    const request = await signedRequest(user, 'POST', '/api/whatsapp/send', body);
+    setRouteHeader(request.headers, '/api/whatsapp/send'); // As the proxy does: a custom role is read for this address.
+    const res = await callRoute(POST, request);
     return { status: res.status, json: await res.json() };
   };
   const text = (over: Record<string, unknown> = {}) => ({ conversation_id: pair.a.conversationId, message_type: 'text',
@@ -418,6 +421,36 @@ describe.skipIf(!databases)('POST /api/whatsapp/send with client_request_id, on 
     expect((await send(pair.a.users.viewer, body)).status).toBe(403);
     expect(await stored(body.client_request_id)).toEqual([]);
     await expect(withTenant(pair.a.context, (tx) => tx.$queryRaw`SELECT 1 FROM send_requests`, getPrisma())).rejects.toThrow(/permission denied/i);
+  });
+
+  it('judges a custom role by its level in chats, for a new id and for a repeat', async () => {
+    const { accountId, users: { agent } } = pair.a;
+    const { clearSessionCacheForTests } = await import('@/lib/auth/session-cache');
+    const id = (await q("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Resend test','admin') RETURNING id", [accountId])).rows[0].id as string;
+    const access = async (levels: Record<string, string>) => {
+      await q('UPDATE account_roles SET access=$2 WHERE id=$1', [id, levels]);
+      clearSessionCacheForTests();
+    };
+    await q('UPDATE account_memberships SET custom_role_id=$3 WHERE account_id=$1 AND user_id=$2', [accountId, agent.userId, id]);
+    try {
+      const body = text();
+      await access({ chats: 'agent', channels: 'none' });
+      const first = await send(agent, body);
+      expect(first).toMatchObject({ status: 200, json: { success: true } });
+      expect(await send(agent, body)).toEqual({ status: 200, json: { ...first.json, repeated: true } });
+      for (const level of ['viewer', 'none']) {
+        await access({ chats: level, channels: 'admin' });
+        const fresh = text();
+        expect((await send(agent, body)).status, level).toBe(403);
+        expect((await send(agent, fresh)).status, level).toBe(403);
+        expect(await stored(fresh.client_request_id)).toEqual([]);
+      }
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await q('UPDATE account_memberships SET custom_role_id=NULL WHERE account_id=$1 AND user_id=$2', [accountId, agent.userId]);
+      await q('DELETE FROM account_roles WHERE id=$1', [id]);
+      clearSessionCacheForTests();
+    }
   });
 
   it('refuses an id that is not a UUID, before anything is sent', async () => {

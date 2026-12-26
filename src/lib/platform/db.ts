@@ -185,6 +185,14 @@ export async function platformResetMemberMfa(input: { accountId: string; userId:
   return { member: rows[0].result.code !== 'not_member', changed: rows[0].result.changed === true };
 }
 
+/** v3.2-a lock-out support: takes a member's custom role away and ends their sessions; they keep the standing role. */
+export async function platformClearCustomRole(input: { accountId: string; userId: string; adminEmail: string; reason: string }):
+  Promise<{ member: boolean; changed: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; code?: string } }[]>`
+    SELECT crm_platform_clear_custom_role(${input.accountId}::uuid, ${input.userId}::uuid, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { member: rows[0].result.code !== 'not_member', changed: rows[0].result.changed === true };
+}
+
 /** v1.4-s break-glass: turns off a workspace's list of allowed addresses and keeps its entries. `changed` false: it was off. */
 export async function platformDisableIpAllowlist(input: { accountId: string; adminEmail: string; reason: string }): Promise<{ changed: boolean }> {
   const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean } }[]>`

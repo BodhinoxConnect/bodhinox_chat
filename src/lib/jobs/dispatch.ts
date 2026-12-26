@@ -54,7 +54,8 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   }
   try {
     const result = await send();
-    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status='accepted',result=${JSON.stringify(result)}::jsonb,updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
+    // An open intent already has a result only when its contact was erased during the send (contact-erasure.ts): that stays empty.
+    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status='accepted',result=COALESCE(result,${JSON.stringify(result)}::jsonb),updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
     return result;
   } catch (error) {
     const rejected = (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || refusedBeforeProvider(error);

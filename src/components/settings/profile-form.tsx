@@ -50,7 +50,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
-  const { user, profile, refreshProfile, accountRole } = useAuth();
+  const { user, profile, refreshProfile, accountRole, access } = useAuth();
   const tRoles = useTranslations('Settings.roles');
   // The two-step code row shows only when two-step verification is on (as on Privacy & access).
   const mfa = useMfaState();
@@ -364,7 +364,7 @@ export function ProfileForm() {
           }
           meta={<p id="profile-photo-hint" className="text-xs">{t('photoHint')}</p>}
           facts={[
-            ...(accountRole ? [{ label: t('role'), value: tRoles(accountRole) }] : []),
+            ...(accountRole ? [{ label: t('role'), value: access?.name ?? tRoles(accountRole) }] : []),
             { label: t('joined'), value: joined },
           ]}
         />

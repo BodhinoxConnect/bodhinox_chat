@@ -18,6 +18,7 @@
 // `webchat` column lets a limited member see every web chat (default false).
 // The admin list reads and writes it only while WEBCHAT_ENABLED is on.
 import { Prisma } from '@prisma/client';
+import { hasAdminCustomRole } from '@/lib/auth/custom-roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { webchatEnabled } from '@/lib/webchat/config';
@@ -122,7 +123,7 @@ export async function membersWithChannelAccess(
 // ---------------------------------------------------------------- admin: a member's list
 
 export class ChannelAccessError extends Error {
-  constructor(readonly code: 'not_found' | 'invalid_request' | 'not_restrictable' | 'forbidden', readonly status: number) {
+  constructor(readonly code: 'not_found' | 'invalid_request' | 'not_restrictable' | 'forbidden' | 'owner_only', readonly status: number) {
     super(code);
     this.name = 'ChannelAccessError';
   }
@@ -196,6 +197,7 @@ export async function setMemberChannels(
     const [member] = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
       WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;
     if (!member) throw new ChannelAccessError('not_found', 404);
+    if (tenant.role !== 'owner' && (await hasAdminCustomRole(tx, tenant.accountId, memberId))) throw new ChannelAccessError('owner_only', 403);
     let stored: MemberChannels | null = null;
     if (input.mode === 'all') {
       await tx.$executeRaw`DELETE FROM member_channel_scopes WHERE account_id=${tenant.accountId}::uuid AND user_id=${memberId}::uuid`;

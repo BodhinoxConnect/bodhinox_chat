@@ -21,6 +21,7 @@ import { SetupGuideButton } from '@/components/dashboard/setup-guide';
 import { HomeStatusLine, InstagramStatusRow, useWhatsAppHealth, WhatsAppHealthStripView } from '@/components/dashboard/whatsapp-health-strip';
 import { buttonVariants } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { usePlanState } from '@/lib/billing/client';
@@ -38,14 +39,17 @@ function Home({ accountId }: { accountId: string | null }) {
   const tNav = useTranslations('Sidebar');
   const { profile } = useAuth();
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? '';
-  const canCreate = useCan('send-messages');
-  const canEdit = useCan('edit-settings');
+  // v3.2-a: Home is open to every member; the cards of an area the role has no access to stay out.
+  const { isOpen } = useAreaAccess();
+  const canCreate = useCan('send-messages', 'automation');
+  const canEdit = useCan('edit-settings', 'channels');
+  const channelsOpen = isOpen('/settings?tab=whatsapp');
   const { data: channels } = useWorkspaceChannels();
   // Until the channel state loads, WhatsApp shows (the default channel).
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true;
   const instagram = channels?.enabled.includes('instagram') ? channels.channels.instagram : null;
   const progress = useOnboardingProgress();
-  const { health, failed, retry } = useWhatsAppHealth(whatsapp ? accountId : null);
+  const { health, failed, retry } = useWhatsAppHealth(whatsapp && channelsOpen ? accountId : null);
   const { plan, reload } = usePlanState();
   const number = whatsapp ? (health?.displayPhoneNumber ?? null) : null;
   const setup = setupOpen(progress);
@@ -59,14 +63,14 @@ function Home({ accountId }: { accountId: string | null }) {
         <div className="min-w-0">
           {/* A greeting may take two lines on a phone; mobile.css keeps other titles on one. */}
           <h1 className="text-large-title text-foreground text-balance whitespace-normal! max-lg:mb-2">{firstName ? t('greeting', { name: firstName }) : tNav('home')}</h1>
-          <HomeStatusLine whatsapp={whatsapp} health={health} failed={failed} onRetry={retry} planName={plan?.planName ?? null} canEdit={canEdit} />
+          <HomeStatusLine whatsapp={whatsapp && channelsOpen} health={health} failed={failed} onRetry={retry} planName={plan?.planName ?? null} canEdit={canEdit} />
         </div>
         <nav aria-label={t('help')} className="flex flex-wrap items-center gap-x-5 gap-y-1">
           <SetupGuideButton guide={whatsapp ? 'whatsapp' : 'instagram'} className={QUIET}><BookOpen aria-hidden className="size-4" />{t('setupGuide')}</SetupGuideButton>
           <Link href="/support" className={QUIET}><LifeBuoy aria-hidden className="size-4" />{tNav('support')}</Link>
-          <Link href="/analytics" className={QUIET}><BarChart3 aria-hidden className="size-4" />{t('seeAnalytics')}</Link>
+          {isOpen('/analytics') && <Link href="/analytics" className={QUIET}><BarChart3 aria-hidden className="size-4" />{t('seeAnalytics')}</Link>}
           {/* The page's one filled button is the next setup step, else the first large card's; without either, the inbox. */}
-          {known && !setup && !promos.length && <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>{t('openInbox')}</Link>}
+          {known && !setup && !promos.length && isOpen('/inbox') && <Link href="/inbox" className={buttonVariants({ size: 'lg' })}>{t('openInbox')}</Link>}
         </nav>
       </header>
       {/* Once set up, the shortcuts come first, across the page. */}
@@ -78,7 +82,7 @@ function Home({ accountId }: { accountId: string | null }) {
           {known && !setup && <PromoCards promos={promos} lead />}
           <HomeChecklist progress={progress} canCreate={canCreate}>
             {setup && <QuickActions campaignShown={promos.includes('campaign')} />}
-            {setup ? <PromoCards promos={promos} lead={false} /> : (whatsapp || instagram) && (
+            {setup ? <PromoCards promos={promos} lead={false} /> : channelsOpen && (whatsapp || instagram) && (
               <section aria-labelledby="home-channels">
                 <h2 id="home-channels" className="text-headline text-foreground mb-2 px-4">{t('channels')}</h2>
                 <div data-slot="grouped-list-group" className={cn(GROUP_SURFACE, 'overflow-hidden')}>

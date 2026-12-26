@@ -39,6 +39,7 @@ import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { LABEL_COLORS } from '@/types';
@@ -134,6 +135,7 @@ import {
   Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
 import { format } from 'date-fns';
 
@@ -683,7 +685,9 @@ export function ConversationList({
 
   // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
   // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
-  const { user, accountId, canSendMessages, canManageMembers, canEditSettings } = useAuth();
+  const { user, accountId, canSendMessages, canEditSettings } = useAuth();
+  // v3.2-a: tags belong to contacts.
+  const canManageTags = useCan('edit-settings', 'contacts');
   // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
   const pins = usePinnedChats(accountId, user?.id);
   const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
@@ -1839,9 +1843,9 @@ export function ConversationList({
         mark: swatch(tag.color),
         selected: selectedTagIds.includes(tag.id),
         onPick: () => toggleTag(tag.id),
-        ...(canManageMembers ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
+        ...(canManageTags ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
       })),
-      ...(canManageMembers ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
+      ...(canManageTags ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
     },
     {
       key: 'views',
@@ -2566,15 +2570,7 @@ export function ConversationItem({
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
-        {contact?.avatar_url ? (
-          <img
-            src={contact.avatar_url}
-            alt={displayName}
-            className="size-10 rounded-full object-cover"
-          />
-        ) : (
-          avatarText
-        )}
+        <ContactPhoto src={contact?.avatar_url} alt={displayName} className="size-10 rounded-full object-cover" fallback={avatarText} />
         <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 

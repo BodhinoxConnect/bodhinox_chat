@@ -12,6 +12,7 @@
 //
 // inbox.chat_export_sweep (hourly, only for workspaces with something due, whatever the switch says) deletes files
 // whose 24 hours are over and fails requests stuck for two hours. Logs carry categories only.
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { authEmailTransport } from '@/lib/auth/email';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -278,9 +279,7 @@ export async function runChatExportJob(accountId: string, payload: Record<string
   let sink: PrivateObjectSink | null = null;
   let stored = false;
   try {
-    const membership = await asWorker(accountId, (tx) => tx.$queryRaw<{ role: AccountRole }[]>`
-      SELECT role::text AS role FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${run.requested_by}::uuid`);
-    const role = membership[0]?.role;
+    const role = await asWorker(accountId, (tx) => memberAreaRole(tx, accountId, run.requested_by, 'chats'));
     if (!role || !hasMinRole(role, 'agent')) return await markFailed(accountId, exportId, 'no_access');
     sink = chatExportSink(accountId, key, chatExportContentType(extension));
     const built = await buildChatExport({ accountId, userId: run.requested_by, role, clientIp: null }, run, sink);

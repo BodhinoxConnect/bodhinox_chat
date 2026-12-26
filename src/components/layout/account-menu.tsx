@@ -34,7 +34,7 @@ const STATUS_DOT: Record<ManualStatus, string> = { available: 'bg-emerald-500', 
 export function AccountMenu() {
   const t = useTranslations('Sidebar');
   const tHeader = useTranslations('Header');
-  const { profile, account, accountRole, signOut } = useAuth();
+  const { profile, account, accountRole, access, signOut } = useAuth();
   const status = useManualStatus();
   // v3.0-d: Busy is offered, and the end of a shift told, only while the server has the status route.
   const statusV2 = useStatusV2Available();
@@ -88,7 +88,7 @@ export function AccountMenu() {
                 {account?.name ?? profile?.email ?? ''}
               </p>
             </div>
-            <RoleChip role={accountRole} />
+            <RoleChip role={accountRole} name={access?.name} />
           </div>
           {/* Availability: tiles side by side; Busy and Away keep new chats from being auto-assigned to you. */}
           <DropdownMenuGroup className={cn('mt-1.5 grid gap-1', statusV2 ? 'grid-cols-3' : 'grid-cols-2')}>

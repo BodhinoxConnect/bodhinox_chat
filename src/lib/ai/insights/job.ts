@@ -24,7 +24,8 @@
 
 import type { PrismaClient } from '@prisma/client';
 import { can } from '@/lib/auth/permissions';
-import { isAccountRole, type AccountRole } from '@/lib/auth/roles';
+import { memberAreaRole } from '@/lib/auth/custom-roles';
+import type { AccountRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { ANALYTICS_STATEMENT_TIMEOUT_MS } from '@/lib/analytics/queries';
@@ -86,11 +87,9 @@ export async function handleInsightRunJob(
     // 2. The requester's live membership, permission and the workspace switch.
     const access = await withTenant(worker, async (tx) => {
       const key = claimed.insight_key;
-      const member = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
-        WHERE account_id=${accountId}::uuid AND user_id=${claimed.requested_by}::uuid`;
-      const role = member[0]?.role;
-      if (!isInsightKey(key) || !isAccountRole(role) || !insightAllowed(role, key)) return { ok: false as const, reason: 'no_permission' };
-      if (!(await can(tx, { accountId, role }, 'ai.insights'))) return { ok: false as const, reason: 'no_permission' };
+      const role = await memberAreaRole(tx, accountId, claimed.requested_by, 'ai');
+      if (!isInsightKey(key) || !role || !insightAllowed(role, key)) return { ok: false as const, reason: 'no_permission' };
+      if (!(await can(tx, { accountId, role, memberId: claimed.requested_by }, 'ai.insights'))) return { ok: false as const, reason: 'no_permission' };
       if (!(await readAiSettings(tx, accountId)).insights_enabled) return { ok: false as const, reason: 'feature_off' };
       return { ok: true as const, key, role };
     }, prisma);

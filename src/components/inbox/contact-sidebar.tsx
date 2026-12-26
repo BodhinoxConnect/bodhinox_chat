@@ -9,9 +9,12 @@ import { ArrowUp, Clock, RefreshCw, Copy, Check, ChevronRight, IdCard, ListCheck
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { NewTagForm, TAGS_CHANGED } from '@/components/inbox/new-tag-form';
 import { BotPauseControl } from '@/components/inbox/bot-pause-control';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { KhagaSection } from '@/components/inbox/khaga-section';
 import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assist';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
 import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
@@ -109,6 +112,11 @@ export function ContactSidebar({
   const now = useNow({ updateInterval: 60_000 });
   const tList = useTranslations('Inbox.conversationList');
   const { accountId, user, canSendMessages, canEditSettings } = useAuth();
+  // v3.2-a: the contact's own data follows the contacts level; labels and AI stay with the chat.
+  const canEditContact = useCan('send-messages', 'contacts');
+  const canAdminContact = useCan('edit-settings', 'contacts');
+  const canTask = useCan('send-messages', 'tasks');
+  const { isOpen } = useAreaAccess();
   // AI summary for staff, when the workspace turned it on.
   const assist = useAssistAvailability(canSendMessages);
   const [data, setData] = useState<ContactDetails | null>(null);
@@ -213,7 +221,7 @@ export function ContactSidebar({
     return () => window.removeEventListener(CONTACT_RECORDS_CHANGED, onChanged);
   }, [contactId, reloadSummary]);
   async function mutate(action: () => Promise<unknown>) {
-    if (busy || !canSendMessages) return;
+    if (busy || !canEditContact) return;
     setBusy(true);
     setError('');
     try {
@@ -255,7 +263,7 @@ export function ContactSidebar({
   // Masked members get "+91 98•••••210" from the server; copying that is
   // useless, so it is shown as plain text.
   const handleMasked = handle.includes(MASK_CHAR);
-  const disabled = busy || !canSendMessages || !data;
+  const disabled = busy || !canEditContact || !data;
   const inputClass =
     'w-full rounded-xl border border-border bg-card px-3 py-2 text-sm disabled:opacity-60';
   const countClass = 'bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums';
@@ -344,13 +352,7 @@ export function ContactSidebar({
                   avatarTone(current.name || handle || visitorName)
                 )}
               >
-                {current.avatar_url ? (
-                  // Existing contact avatars may come from connected WhatsApp accounts.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
-                ) : (
-                  initials(safeName(current.name) || handle || visitorName)
-                )}
+                <ContactPhoto src={current.avatar_url} className="size-16 rounded-full object-cover" fallback={initials(safeName(current.name) || handle || visitorName)} />
                 <ChannelGlyph channel={channel} className="ring-card absolute -end-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>
               <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
@@ -450,7 +452,7 @@ export function ContactSidebar({
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
                   {channel !== 'instagram' && channel !== 'webchat' && <ConsentSection
                     contact={current}
-                    canEdit={canSendMessages}
+                    canEdit={canEditContact}
                     onChanged={(fields) => {
                       setData((prev) => (prev ? { ...prev, contact: { ...prev.contact, ...fields } } : prev));
                       onUpdated?.({ ...current, ...fields, tags: data.tags });
@@ -482,7 +484,7 @@ export function ContactSidebar({
                   <h3>{t('tags')}</h3>
                   {data.tags.length > 0 && <span className={countClass}>{data.tags.length}</span>}
                   <span className="flex-1" />
-                  {canSendMessages && (
+                  {canEditContact && (
                     <Button
                       type="button"
                       size="icon-sm"
@@ -519,7 +521,7 @@ export function ContactSidebar({
                     !pickingTags && (
                       <p className="text-muted-foreground text-xs">
                         {t('emptyTags')}
-                        {canSendMessages && (
+                        {canEditContact && (
                           <>
                             {' · '}
                             <button type="button" onClick={() => setPickingTags(true)} className="text-primary font-medium hover:underline">
@@ -530,10 +532,10 @@ export function ContactSidebar({
                       </p>
                     )
                   )}
-                  {canSendMessages && pickingTags && (
+                  {canEditContact && pickingTags && (
                     <div className="border-border space-y-2 rounded-xl border p-2">
                       {lists && !lists.availableTags.length ? (
-                        !canEditSettings && <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
+                        !canAdminContact && <p className="text-muted-foreground text-xs">{t('noAvailableTags')}</p>
                       ) : (
                         <ul className="flex flex-wrap gap-1.5">
                           {(lists?.availableTags ?? []).map((tag) => {
@@ -563,7 +565,7 @@ export function ContactSidebar({
                           })}
                         </ul>
                       )}
-                      {canEditSettings && <NewTagForm key={contact.id} disabled={disabled} onCreate={createTag} />}
+                      {canAdminContact && <NewTagForm key={contact.id} disabled={disabled} onCreate={createTag} />}
                     </div>
                   )}
                 </div>
@@ -578,7 +580,7 @@ export function ContactSidebar({
                   <PanelIcon icon={IdCard} tone="slate" />
                   <h3>{t('details')}</h3>
                   <span className="flex-1" />
-                  {canSendMessages && !editing && (
+                  {canEditContact && !editing && (
                     <Button
                       type="button"
                       size="icon-sm"
@@ -645,7 +647,7 @@ export function ContactSidebar({
                       <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
                         {t('cancel')}
                       </Button>
-                      {!addressExists && canEditSettings && (
+                      {!addressExists && canAdminContact && (
                         <button
                           type="button"
                           disabled={disabled}
@@ -714,7 +716,7 @@ export function ContactSidebar({
                   <h3>{t('notes')}</h3>
                   {data.notes.length > 0 && <span className={countClass}>{data.notes.length}</span>}
                   <span className="flex-1" />
-                  {canSendMessages && (
+                  {canEditContact && (
                     <Button
                       type="button"
                       size="icon-sm"
@@ -733,7 +735,7 @@ export function ContactSidebar({
                   )}
                 </summary>
                 <div className="space-y-2">
-                  {canSendMessages && (
+                  {canEditContact && (
                     <form
                       className="border-border bg-card focus-within:border-ring/60 focus-within:ring-ring/20 flex items-end gap-1 rounded-xl border py-1 pe-1 ps-3 transition-shadow duration-150 focus-within:ring-2"
                       onSubmit={(event) => {
@@ -795,11 +797,11 @@ export function ContactSidebar({
                       ))}
                     </ul>
                   ) : (
-                    !canSendMessages && <p className="text-muted-foreground text-xs">{t('emptyNotes')}</p>
+                    !canEditContact && <p className="text-muted-foreground text-xs">{t('emptyNotes')}</p>
                   )}
                 </div>
               </details>
-              {tasksOn && (
+              {tasksOn && isOpen('/tasks') && (
                 <>
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tasks" data-support-area="inbox.contact-sidebar.tasks">
@@ -808,12 +810,12 @@ export function ContactSidebar({
                       <h3>{t('tasks')}</h3>
                       {!!openTasks && <span className={countClass}>{leadTaskCount(openTasks)}</span>}
                     </summary>
-                    <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
+                    <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canTask} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />
                   </details>
                 </>
               )}
-              {ticketsOn && (
+              {ticketsOn && isOpen('/tickets') && (
                 <>
                   <div aria-hidden className="studio-panel-gap" />
                   <details data-panel-section="tickets" data-support-area="inbox.contact-sidebar.tickets">
@@ -822,7 +824,7 @@ export function ContactSidebar({
                       <h3>{tTickets('title')}</h3>
                       {!!openTickets && <span className={countClass} title={tTickets('openCount', { count: openTickets })}>{ticketCount(openTickets)}</span>}
                     </summary>
-                    <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canSendMessages}
+                    <ContactTickets key={contact.id} contactId={contact.id} conversationId={conversationId ?? null} canWrite={canTask}
                       onCount={setOpenTickets} />
                   </details>
                 </>
@@ -832,7 +834,7 @@ export function ContactSidebar({
                 <SidebarCommerce
                   contactId={contact.id}
                   summary={summary}
-                  stagePicker={<LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} embedded />}
+                  stagePicker={<AreaScope area="deals"><LeadStageSection key={`${contact.id}|${panelToken}`} contactId={contact.id} embedded /></AreaScope>}
                 />
               ) : (
                 <div aria-hidden className="mt-3 space-y-2">
@@ -842,7 +844,7 @@ export function ContactSidebar({
               )}
               {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
               <CrmSection key={contact.id} contactId={contact.id} refreshToken={panelToken} variant="panel" />
-              <ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact />
+              <AreaScope area="appointments"><ContactAppointmentsCard contactId={contact.id} conversationId={conversationId} contactName={contact.name} compact /></AreaScope>
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <HandlingHistory conversationId={conversationId} refreshToken={`${panelToken}|${handlingKey ?? ''}`} />

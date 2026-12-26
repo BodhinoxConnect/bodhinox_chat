@@ -14,13 +14,13 @@ const ID = { adAccount: `81${seed}`, page: `82${seed}`, otherPage: `83${seed}`, 
 const graph = vi.hoisted(() => ({
   createCampaign: vi.fn(), createAdSet: vi.fn(), createCreative: vi.fn(), createAd: vi.fn(), rule: vi.fn(),
 }));
+vi.mock('@/lib/meta/page-subscription', () => ({ subscribePageFor: vi.fn(async () => {}), releasePageFor: vi.fn(async () => {}) }));
 vi.mock('./graph', async (original) => ({
   ...(await original<typeof import('./graph')>()),
   exchangeLoginToken: vi.fn(async () => ({ accessToken: 'user-token' })),
   getGrantedScopes: vi.fn(async () => ['ads_read', 'ads_management', 'pages_manage_ads', 'pages_show_list', 'business_management']),
   listAdAccounts: vi.fn(async () => [{ id: ID.adAccount, name: 'Main', currency: 'INR', businessId: null }]),
   listPages: vi.fn(async () => [{ id: ID.page, name: 'Main Page', accessToken: 'page-token' }, { id: ID.otherPage, name: 'Second Page', accessToken: 'other-token' }]),
-  subscribePageLeadgen: vi.fn(async () => {}),
   listCampaigns: vi.fn(async () => []),
   listAdObjects: vi.fn(async () => []),
   createCampaign: graph.createCampaign,

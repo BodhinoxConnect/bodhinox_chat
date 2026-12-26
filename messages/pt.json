@@ -10975,7 +10975,9 @@
         "maskInvalid": "'mask_phone_numbers' deve ser true ou false",
         "maskPrivileged": "Proprietários e administradores sempre veem os números completos",
         "oneChange": "Altere a função ou a ocultação de números, não ambos ao mesmo tempo",
-        "notFound": "Membro não encontrado"
+        "notFound": "Membro não encontrado",
+        "customRoleNotFound": "Função não encontrada",
+        "ownerOnly": "Somente o proprietário do espaço de trabalho pode fazer isso, porque a função é baseada em administrador"
       },
       "nameMustBeString": "O nome deve ser um texto",
       "nameEmpty": "O nome da conta não pode ficar vazio",
@@ -11403,6 +11405,7 @@
       "identity_busy": "Há um fluxo em andamento nesta conversa; tente novamente quando ele terminar",
       "state_mismatch": "O login do Instagram expirou; tente conectar novamente",
       "meta_error": "O Instagram retornou um erro",
+      "page_busy": "Outra alteração nesta Página do Facebook ainda está em andamento; tente novamente em um minuto",
       "delivery_uncertain": "Entrega incerta; verifique o Instagram antes de reenviar",
       "catchup_in_progress": "Já há outra execução em comentários recentes para esta conta do Instagram",
       "catchup_expired": "Esta prévia expirou; verifique os comentários de novo",
@@ -25119,6 +25122,21 @@
             "not_member": "Esta pessoa não está mais no espaço de trabalho.",
             "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente."
           }
+        },
+        "removeCustomRole": {
+          "button": "Remover função personalizada",
+          "buttonNamed": "Remover a função personalizada de {name}",
+          "title": "Remover a função personalizada de {name}?",
+          "body": "Use isto só quando o proprietário tiver pedido por escrito do próprio endereço de e-mail e não puder fazer isso sozinho. A pessoa passa a ser um agente ou visualizador comum e é desconectada deste espaço de trabalho. Áreas que a função personalizada havia fechado podem abrir de novo, então o proprietário deve definir a função correta imediatamente. O espaço de trabalho vê isso no registro de auditoria.",
+          "reason": "Motivo (pelo menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "A função personalizada foi removida. A pessoa precisa entrar novamente.",
+          "none": "Esta pessoa não tem função personalizada. Nada mudou.",
+          "errors": {
+            "invalid": "Informe um motivo de 10 a 500 caracteres.",
+            "not_member": "Esta pessoa não está mais no espaço de trabalho.",
+            "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente."
+          }
         }
       },
       "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
@@ -27440,6 +27458,7 @@
         "expired": "Este link de login expirou. Comece novamente.",
         "failed": "Não foi possível conectar pelo Facebook. Tente novamente.",
         "permissionMissing": "O Facebook não concedeu todas as permissões necessárias. Comece novamente e aceite todas.",
+        "pageRefused": "O Facebook recusou este login para a Página. Comece novamente com a conta do Facebook que conectou o Ads e aceite todas as permissões.",
         "alreadyConnected": "Esta conta do Instagram já está conectada a outro espaço de trabalho.",
         "planLimit": "Seu plano não comporta outra conta do Instagram."
       }
@@ -33509,6 +33528,10 @@
   "ApiKeyAlert": {
     "title": "A chave de API \"{name}\" expira em breve",
     "text": "Ela para de funcionar em {days, plural, one {# dia} other {# dias}}. Renove-a em Configurações, API e webhooks."
+  },
+  "NoAccess": {
+    "message": "Você não tem acesso a esta página. Fale com o proprietário do espaço de trabalho.",
+    "profile": "Abrir seu perfil"
   },
   "DatePicker": {
     "choose": "Escolha uma data",

@@ -9,7 +9,7 @@
 --   read joins them with account_id, and a row lives only 31 days (data.retention_sweep).
 -- Tenancy: forced row-level security. Only the worker role reads or writes the rows; the app role has no grant.
 -- Additive: one new table.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270401101200_send_requests, then deploy again.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270411100000_send_requests, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
