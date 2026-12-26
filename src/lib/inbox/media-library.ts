@@ -21,6 +21,8 @@ import { REPLAY_WINDOW_MS } from '@/lib/flows/replay';
 
 export const MEDIA_LIBRARY_BUCKET = 'chat-media';
 export const MEDIA_LIBRARY_SUBFOLDER = 'library';
+/** Files uploaded through POST /api/v1/media (src/lib/api/v1/media.ts). */
+export const API_MEDIA_SUBFOLDER = 'api';
 export const MEDIA_LIBRARY_KINDS = ['image', 'video', 'audio', 'document'] as const;
 export type MediaKind = (typeof MEDIA_LIBRARY_KINDS)[number];
 /** A message sent within this many days keeps its media from being deleted. */
@@ -306,6 +308,8 @@ export async function assertDirectObjectChange(tx: TenantTransaction, accountId:
     SELECT uploaded_by, in_library, retain_until FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey} AND deleted_at IS NULL FOR UPDATE`;
   const row = rows[0];
+  // Files of the public API (v3.2-e) are checked by their bytes when they come in, so this address never adds one.
+  if (!row && objectKey.startsWith(`${root}${API_MEDIA_SUBFOLDER}/`)) throw new MediaLibraryError('This folder belongs to the public API', 'forbidden', 403);
   if (!row) return;
   if (row.in_library) throw new MediaLibraryError('Library media can only be changed through the media library', 'forbidden', 403);
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can change this file', 'forbidden', 403);

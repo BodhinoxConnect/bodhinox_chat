@@ -67,6 +67,14 @@ describe.skipIf(!ownerUrl || !appUrl)('direct media object guard on PostgreSQL',
     }
   });
 
+  it('never adds a file to the public API folder; an admin can still remove one (v3.2-e)', async () => {
+    expect(await outcome(asAdmin, key('x.png', 'api'))).toBe('403:forbidden');
+    const k = key('uploaded.png', 'api');
+    await media(k, adminA);
+    expect(await outcome(asAgent, k)).toBe('403:forbidden');
+    expect(await outcome(asAdmin, k)).toBe('allowed');
+  });
+
   it('refuses a library item stored outside the library folder', async () => {
     const k = key('promoted.png');
     await media(k, agentA, { inLibrary: true });
