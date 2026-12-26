@@ -128,10 +128,12 @@ export async function bestHoursOf(tx: TenantTransaction, accountId: string, peop
   return new Map(rows.map((row) => [row.contact, row.hour]));
 }
 
+// The order of each keeps the planner on broadcast_recipients_send_after_idx, also for a campaign that is a large part of the table.
 export const withoutTimeSql = (accountId: string, broadcastId: string) => Prisma.sql`
   SELECT r.id::text AS id, r.contact_id::text AS contact, ${zoneKeySql} AS zone_key
   FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
-  WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending' AND r.send_after IS NULL LIMIT ${BATCH}`;
+  WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending' AND r.send_after IS NULL
+  ORDER BY r.send_after, r.id LIMIT ${BATCH}`;
 export const dueSql = (accountId: string, broadcastId: string, now: Date) => Prisma.sql`
   SELECT r.id::text AS id, r.send_after, ${zoneKeySql} AS zone_key
   FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
@@ -139,10 +141,10 @@ export const dueSql = (accountId: string, broadcastId: string, now: Date) => Pri
     AND r.outcome_uncertain_at IS NULL
   ORDER BY r.send_after, r.id LIMIT ${BATCH}`;
 export const nextTimeSql = (accountId: string, broadcastId: string) => Prisma.sql`
-  SELECT EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
-      AND r.status='pending' AND r.send_after IS NULL) AS unplanned,
+  SELECT (SELECT r.id FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
+      AND r.status='pending' AND r.send_after IS NULL ORDER BY r.send_after, r.id LIMIT 1) IS NOT NULL AS unplanned,
     (SELECT r.send_after FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
-      AND r.status='pending' AND r.send_after IS NOT NULL AND r.outcome_uncertain_at IS NULL ORDER BY r.send_after LIMIT 1) AS at`;
+      AND r.status='pending' AND r.send_after IS NOT NULL AND r.outcome_uncertain_at IS NULL ORDER BY r.send_after, r.id LIMIT 1) AS at`;
 
 /** Gives every waiting person without a time theirs; false when the time ran out first (the next pass goes on). Best times are not logged. */
 async function giveTimes(accountId: string, broadcastId: string, t: TimedCampaign, { deadline, assertLease }: PassLimits): Promise<boolean> {

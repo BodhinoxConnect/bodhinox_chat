@@ -161,11 +161,11 @@ function NewBroadcastWizard() {
   const tracksClicks = (t: MessageTemplate | null) => !!t && typeof window !== 'undefined' && trackedButtonIndex(t, window.location.origin) >= 0;
   const clicksTracked = tracksClicks(template) && tracksClicks(templateB);
   const holdout = usableHoldout(holdoutChoice, clicksTracked);
-  // Not with people held back, or a template still in review (step 4 says so).
-  const chosenSendTime = (abTest && templateB && holdout) || template?.status === 'PENDING' ? null : sendTime;
   const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp' && !productTemplate;
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
+  // Not with people held back, or a template still in review (step 4 says so).
+  const chosenSendTime = (abTest && templateB && holdout) || template?.status === 'PENDING' ? null : sendTime;
   const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
   // The chosen column counts only while the audience is a CSV that has it, the template has a media header and no test runs.
   const personMedia = channel === 'whatsapp' && !abTest && csvColumns.includes(headerMediaColumn) && ownMediaHeader(template) ? headerMediaColumn : '';
