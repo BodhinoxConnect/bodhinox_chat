@@ -248,7 +248,7 @@ describe('Stage 2 graph payloads', () => {
   it('reads the profile once more without the photo when Meta refuses a field, and only then', async () => {
     const refusal = (status: number, code: number, subcode?: number) => json({ error: { message: 'x', code, error_subcode: subcode } }, status);
     fetchMock.mockResolvedValueOnce(refusal(400, 100)).mockResolvedValueOnce(json({ name: 'Asha', username: 'asha' }));
-    await expect(getProfile('222', TOKEN, { photo: true, facts: true })).resolves.toMatchObject({ name: 'Asha', username: 'asha' });
+    await expect(getProfile('222', TOKEN, { photo: true, facts: true })).resolves.toMatchObject({ name: 'Asha', username: 'asha', photoRefused: true });
     expect(call(1).url.searchParams.get('fields'))
       .toBe('name,username,is_user_follow_business,is_business_follow_user,is_verified_user,follower_count');
     // Refused again: no third read.
