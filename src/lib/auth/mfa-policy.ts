@@ -12,7 +12,8 @@ import { forgetCachedSessions } from './session-cache';
  * During the 7-day grace a member who does not meet the rule gets a session that ends with the grace; after it, one
  * that may only set up two-step login (auth_sessions.enrollment_only). Sessions older than the rule live 7 days at
  * most, so none outlives the grace and no request needs an extra check. After a change to "Authenticator app only" once
- * the grace is over, people with email codes keep the sessions they have (7 days at most).
+ * the grace is over, people with email codes keep the sessions they have (7 days at most). A phone app session can live
+ * longer (session-lifetime.ts): saving the rule cuts it to the same ends, and each renewal applies the rule again.
  */
 export type MfaMethod = 'totp' | 'email' | 'whatsapp';
 /** `allowEmail` covers every code that is sent to the person: by email and, since v1.4-r, on WhatsApp. */
@@ -141,6 +142,14 @@ export async function saveMfaRule(tenant: TenantContext & { userId: string }, ne
     await getAuthPrisma().$executeRaw`UPDATE auth_sessions s SET enrollment_only=false
       WHERE s.account_id=${tenant.accountId}::uuid AND s.enrollment_only AND (${!saved.requireMfa}::boolean
         OR EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=s.user_id AND f.kind IN ('email','whatsapp') AND f.verified_at IS NOT NULL))`;
+  // Longer phone app sessions of people who do not meet the rule: they end with the grace; once it is over, after the
+  // 7 days a website session has. No filter on expires_at, so one being renewed right now is cut as well.
+  if (saved.requireMfa && saved.graceEndsAt)
+    await getAuthPrisma().$executeRaw`UPDATE auth_sessions s
+      SET expires_at=LEAST(s.expires_at,CASE WHEN ${saved.graceEndsAt}::timestamptz>NOW() THEN ${saved.graceEndsAt}::timestamptz ELSE s.created_at+INTERVAL '7 days' END)
+      WHERE s.account_id=${tenant.accountId}::uuid AND s.client_mode='token' AND s.revoked_at IS NULL
+        AND NOT EXISTS(SELECT 1 FROM auth_mfa_factors f WHERE f.user_id=s.user_id AND f.verified_at IS NOT NULL
+          AND (f.kind='totp' OR ${saved.allowEmail}::boolean))`;
   forgetCachedSessions({ accountId: tenant.accountId });
   return saved;
 }

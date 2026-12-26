@@ -44,8 +44,9 @@ import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
 import { insertAccountWithSlug } from '@/lib/account/account-slug';
 import { normalizeWorkspaceName } from '@/lib/account/workspaces';
 import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
+import { SESSION_LIFETIME_MS, sessionEndSql, tokenSessionEnd, tokenSessionSlidingEnabled } from './session-lifetime';
 
-export const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+export { SESSION_LIFETIME_MS };
 type AuthDatabase = ReturnType<typeof getAuthPrisma>;
 export type AuthTransaction = Pick<AuthDatabase, '$queryRaw' | '$executeRaw'>;
 type Identity = {
@@ -301,7 +302,7 @@ export async function login(input: {
   password: string;
   mfaCode?: string;
   accountId?: string;
-}, options: Pick<IssueSessionOptions, 'userAgent' | 'ip' | 'client'> = {}): Promise<NewSession> {
+}, options: Pick<IssueSessionOptions, 'userAgent' | 'ip' | 'client' | 'clientMode'> = {}): Promise<NewSession> {
   const email = normalizeEmail(input.email);
   await enforceAuthRateLimit('login', email);
   const users = await getAuthPrisma().$queryRaw<
@@ -328,6 +329,7 @@ export async function login(input: {
     userAgent: options.userAgent,
     ip: options.ip,
     client: options.client,
+    clientMode: options.clientMode,
     auditAction: 'auth.sign_in',
     expectedPasswordHash: user.password_hash,
   });
@@ -341,6 +343,8 @@ export interface IssueSessionOptions {
   ip?: string | null;
   /** v1.4-p: the browser signing in (signInClient), for new-device alerts and approval. Ignored while the switch is off. */
   client?: SignInClient;
+  /** token-login only: the session may live longer while it is used (session-lifetime.ts). Unset: a website session. */
+  clientMode?: 'token';
   /** Pick this membership instead of the last-used (else oldest) one. */
   accountId?: string;
   /** Password sign-in: refuse when the password changed after it was verified. */
@@ -435,11 +439,13 @@ export async function issueSession(
     // Two-step login required here but not set up: the session ends with the grace, or may only set it up.
     const policy = await mfaPolicyFor(tx, userId, membership.account_id);
     enrollmentOnly = policy.enrollmentOnly;
+    if (options.clientMode === 'token' && tokenSessionSlidingEnabled())
+      expiresAt = tokenSessionEnd({ createdAt: new Date(), endsAt: expiresAt }, policy);
     if (policy.dueAt && policy.dueAt < expiresAt) expiresAt = policy.dueAt;
     // Refuses (and rolls back) when this workspace wants the browser approved first.
     if (client) device = await decideDevice(tx, { userId, accountId: membership.account_id, client });
-    await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method,enrollment_only)
-      VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method},${enrollmentOnly})`;
+    await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method,enrollment_only,client_mode)
+      VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method},${enrollmentOnly},${options.clientMode ?? null})`;
     if (client && device)
       await tx.$executeRaw`UPDATE auth_sessions SET ip=${client.ip}::inet,country=${client.country},device_id=${device.deviceId}::uuid WHERE id=${sessionId}::uuid`;
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${randomUUID()}::uuid,${sessionId}::uuid,${hashToken(refreshToken)},${expiresAt})`;
@@ -497,9 +503,13 @@ export async function rotateRefreshToken(
         csrf_hash: string;
         revoked_at: Date | null;
         session_expires_at: Date;
+        stored_expires_at: Date;
+        session_created_at: Date;
+        client_mode: string | null;
       }[]
     >`
-      SELECT r.id,r.session_id,r.consumed_at,r.expires_at,s.user_id,s.account_id,s.csrf_hash,s.revoked_at,s.expires_at AS session_expires_at
+      SELECT r.id,r.session_id,r.consumed_at,r.expires_at,s.user_id,s.account_id,s.csrf_hash,s.revoked_at,
+        ${sessionEndSql()} AS session_expires_at,s.expires_at AS stored_expires_at,s.created_at AS session_created_at,s.client_mode
       FROM auth_refresh_tokens r JOIN auth_sessions s ON s.id=r.session_id WHERE r.token_hash=${hashToken(token)} FOR UPDATE OF s,r`;
     const row = rows[0];
     if (!row) return null;
@@ -513,6 +523,9 @@ export async function rotateRefreshToken(
         VALUES(${row.account_id}::uuid,${row.user_id}::uuid,'auth.refresh_reuse',${row.session_id},'{}'::jsonb)`;
       return null;
     }
+    const setEnd = (end: Date) => tx.$executeRaw`UPDATE auth_sessions SET expires_at=${end} WHERE id=${row.session_id}::uuid`;
+    // Renewed while TOKEN_SESSION_SLIDING_ENABLED was on: the 7 days it has now stay, also if the switch comes back on.
+    if (row.stored_expires_at > row.session_expires_at) await setEnd(row.session_expires_at);
     if (
       row.revoked_at ||
       row.expires_at <= new Date() ||
@@ -527,6 +540,16 @@ export async function rotateRefreshToken(
     if (!identity[0]) return null;
     // Before anything is consumed: the same token still works from an allowed address.
     if ((await accountsRefusingIp(tx, [row.account_id], requestIp(request))).size) throw new IpNotAllowedError();
+    // Only a session from token-login, renewed as one: a website session can never be made longer here.
+    if (tokenClient && row.client_mode === 'token' && tokenSessionSlidingEnabled()) {
+      row.session_expires_at = tokenSessionEnd({ createdAt: row.session_created_at, endsAt: row.session_expires_at },
+        await mfaPolicyFor(tx, row.user_id, row.account_id));
+      await setEnd(row.session_expires_at);
+      if (row.session_expires_at <= new Date()) {
+        forgetCachedSessions({ sessionId: row.session_id });
+        return null;
+      }
+    }
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${replacementId}::uuid,${row.session_id}::uuid,${hashToken(refreshToken)},${row.session_expires_at})`;
     await tx.$executeRaw`UPDATE auth_refresh_tokens SET consumed_at=NOW(),replacement_id=${replacementId}::uuid WHERE id=${row.id}::uuid`;
     return row;
@@ -543,6 +566,13 @@ export async function rotateRefreshToken(
     expiresAt: result.session_expires_at,
   };
 }
+/** Whose session an unused refresh token renews, for the per-member limit. Null for a used one: that must reach the reuse check. */
+export async function refreshTokenMember(token: string): Promise<string | null> {
+  const rows = await getAuthPrisma().$queryRaw<{ user_id: string }[]>`
+    SELECT s.user_id FROM auth_refresh_tokens r JOIN auth_sessions s ON s.id=r.session_id
+    WHERE r.token_hash=${hashToken(token)} AND r.consumed_at IS NULL AND s.revoked_at IS NULL`;
+  return rows[0]?.user_id ?? null;
+}
 export async function switchTenant(
   context: AuthContext,
   accountId: string,
@@ -551,8 +581,8 @@ export async function switchTenant(
   const expiresAt = await getAuthPrisma().$transaction(async (tx) => {
     const sessions = await tx.$queryRaw<
       { expires_at: Date }[]
-    >`SELECT expires_at FROM auth_sessions WHERE id=${context.sessionId}::uuid
-      AND user_id=${context.userId}::uuid AND account_id=${context.accountId}::uuid AND revoked_at IS NULL AND expires_at>NOW() FOR UPDATE`;
+    >`SELECT ${sessionEndSql()} AS expires_at FROM auth_sessions s WHERE s.id=${context.sessionId}::uuid
+      AND s.user_id=${context.userId}::uuid AND s.account_id=${context.accountId}::uuid AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW() FOR UPDATE`;
     if (!sessions[0]) throw new UnauthorizedError();
     const memberships = await tx.$queryRaw<
       { id: string }[]

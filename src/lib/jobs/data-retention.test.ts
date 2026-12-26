@@ -121,13 +121,13 @@ describe('[SEC-01] data retention sweep', () => {
     h.results.set('scheduleJobs', [40]);
     h.results.set('intents', [2, 3]);
     h.results.set('events', [4]);
-    h.results.set('sessions', [6]);
+    h.results.set('sessions', [DATA_RETENTION.sessionBatchSize, 6]);
     h.results.set('rateLimits', [8]);
     h.results.set('knownDevices', [9]);
     h.results.set('mfaChallenges', [3]);
     h.accounts = [{ account_id: A }, { account_id: B }];
     const result = await runDataRetentionSweep();
-    expect(result).toMatchObject({ scheduleJobs: 40, outboundIntents: 5, domainEvents: 4, authSessions: 6, rateLimits: 8, knownDevices: 9, mfaChallenges: 3 });
+    expect(result).toMatchObject({ scheduleJobs: 40, outboundIntents: 5, domainEvents: 4, authSessions: DATA_RETENTION.sessionBatchSize + 6, rateLimits: 8, knownDevices: 9, mfaChallenges: 3 });
     const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
     // Send records: per workspace, final states only, 30 days.
     expect(of('intents').map((s) => s.values[0])).toEqual([A, B]);
@@ -297,6 +297,15 @@ describe('[SEC-01] data retention sweep', () => {
     h.results.set('done', Array(DATA_RETENTION.maxBatches + 5).fill(DATA_RETENTION.batchSize));
     const result = await runDataRetentionSweep();
     expect(result.doneJobs).toBe(DATA_RETENTION.maxBatches * DATA_RETENTION.batchSize);
+  });
+
+  it('stops the session step after its time limit, and leaves the rest to the next hour', async () => {
+    let now = Date.now();
+    // Every look at the clock is 25 s later: the start, then after each batch.
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 25_000));
+    h.results.set('sessions', Array(10).fill(DATA_RETENTION.sessionBatchSize));
+    const result = await runDataRetentionSweep().finally(() => clock.mockRestore());
+    expect(result.authSessions).toBe(3 * DATA_RETENTION.sessionBatchSize);
   });
 
   it('counts files of deleted messages, per workspace (v1.1-r)', async () => {

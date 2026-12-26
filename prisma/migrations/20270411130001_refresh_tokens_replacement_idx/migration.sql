@@ -1,0 +1,11 @@
+-- The foreign keys on auth_refresh_tokens.replacement_id (ON DELETE SET NULL) look every deleted token up by this
+-- column. Without an index each one reads the whole table, or the whole session, so the clean-up of one long phone app
+-- session (20270411130000_token_session_mode) could take minutes. Built CONCURRENTLY: every renewal writes this table.
+--
+-- This file holds a single statement on purpose: CREATE INDEX CONCURRENTLY
+-- cannot run inside a transaction block. If a deploy is interrupted mid-build,
+-- PostgreSQL leaves an INVALID index; drop it (DROP INDEX CONCURRENTLY
+-- auth_refresh_tokens_replacement_idx) and mark the migration rolled back
+-- (prisma migrate resolve --rolled-back 20270411130001_refresh_tokens_replacement_idx)
+-- before re-running.
+CREATE INDEX CONCURRENTLY auth_refresh_tokens_replacement_idx ON auth_refresh_tokens (replacement_id) WHERE replacement_id IS NOT NULL;
