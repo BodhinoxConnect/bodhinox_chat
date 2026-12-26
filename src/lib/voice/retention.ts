@@ -71,9 +71,18 @@ async function deleteOldWords(accountId: string, days: number): Promise<number> 
 }
 
 /** ca3-d1: an entry that counts is never deleted (the database refuses it too). A complaint holds no words and no number, and stays. */
-const deleteOldDncProof = (accountId: string): Promise<number> => worker(accountId, (tx) => tx.$executeRaw`DELETE FROM voice_dnc_entries WHERE id IN (
-  SELECT id FROM voice_dnc_entries WHERE account_id = ${accountId}::uuid AND removed_at < now() - make_interval(days => ${DNC_PROOF_DAYS}::int)
-  FOR UPDATE SKIP LOCKED)`);
+async function deleteOldDncProof(accountId: string): Promise<number> {
+  let removed = 0;
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    // ARRAY: chosen and locked once, whatever the plan.
+    const rows = await worker(accountId, (tx) => tx.$executeRaw`DELETE FROM voice_dnc_entries WHERE account_id = ${accountId}::uuid AND id = ANY(ARRAY(
+      SELECT e.id FROM voice_dnc_entries e WHERE e.account_id = ${accountId}::uuid AND e.removed_at < now() - make_interval(days => ${DNC_PROOF_DAYS}::int)
+      ORDER BY e.removed_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED))`);
+    removed += rows;
+    if (rows < BATCH) break;
+  }
+  return removed;
+}
 
 /** Decides `pending` recordings from what storage holds: `ready` with exactly the declared size, otherwise `failed`. */
 async function settlePending(accountId: string): Promise<void> {

@@ -385,6 +385,24 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
       expect(await entries()).toEqual(before);
     });
 
+    it('erasing leaves a number alone that another contact has now, but for the link to the call that goes', async () => {
+      // The first contact had the number before; it came to the second one, who asked for no more calls too.
+      const FRESH = '919800000005', first = await newContact(`+${CALLER}`), firstCalls = [await newCall({ contact: first }), await newCall({ contact: first })];
+      await newEntry(CALLER, { call: firstCalls[0], removedDays: 1 });
+      await newEntry(OTHER, { call: firstCalls[1] });
+      await q('UPDATE contacts SET phone = $2 WHERE id = $1', [first, `+${FRESH}`]);
+      const second = await newContact(`+${CALLER}`), secondCall = await newCall({ contact: second });
+      await newContact(OTHER.replace(/^91/, '910'));
+      await newEntry(CALLER, { call: secondCall });
+      await newEntry(FRESH, { call: firstCalls[1] });
+      expect(await erase(first)).toMatchObject({ voiceCalls: 2, doNotCallKept: 1, doNotCallRemoved: 0 });
+      const seen = (phone_number: string, over: Partial<Entry> = {}): Entry => ({ phone_number, source: 'voice', call_id: null, created_by: null, removed: false, hidden: false, ...over });
+      expect(await entries()).toEqual([seen(CALLER, { removed: true }), seen(OTHER), seen(CALLER, { call_id: secondCall }), seen(FRESH, { hidden: true })]);
+      expect((await list()).items.map((item: { phone_number: string }) => item.phone_number).sort()).toEqual([CALLER, OTHER]);
+      // When the second one is erased, the number is nobody's: hidden, and its old proof goes.
+      expect(await erase(second)).toMatchObject({ doNotCallKept: 1, doNotCallRemoved: 1 });
+    });
+
     it('a complaint outlives the erasure and the clean-up, without its call', async () => {
       const person = await newContact(`+${CALLER}`), call = await newCall({ contact: person });
       await q("INSERT INTO voice_complaints(account_id, kind, source, call_id, created_at) VALUES($1, 'privacy', 'caller', $2, now() - interval '900 days')", [a.accountId, call]);
@@ -422,6 +440,10 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
       expect(await sweepVoiceData(a.accountId)).toBe(2);
       expect((await q<{ id: string }>('SELECT id::text FROM voice_dnc_entries WHERE account_id = ANY($1::uuid[])', [[a.accountId, b.accountId]])).map((row) => row.id).sort()).toEqual([...kept].sort());
       expect(await sweepVoiceData(a.accountId)).toBe(0);
+      // More than one batch, in one run.
+      await q("INSERT INTO voice_dnc_entries(account_id, phone_number, source, removed_at) SELECT $1, (919700000000 + n)::text, 'voice', now() - interval '400 days' FROM generate_series(1, 250) n", [a.accountId]);
+      expect(await sweepVoiceData(a.accountId)).toBe(250);
+      expect(await entries()).toHaveLength(3);
     });
   });
 });
