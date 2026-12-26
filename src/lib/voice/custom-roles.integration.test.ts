@@ -178,7 +178,7 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
       await give('admin', { calls: 'admin', chats: 'admin', contacts: 'none' });
       const shown = await ofCall();
       expect(shown.status).toBe(200);
-      expect(JSON.parse(shown.text)).toEqual({ summary: expect.objectContaining({ outcome: 'interested' }), fields: null });
+      expect(JSON.parse(shown.text)).toEqual({ summary: expect.objectContaining({ outcome: 'interested' }), fields: null, health_topic: false });
       const answers = [await waitingList(), await decide(city, APPROVE), await decide(email, UNDO), await decide(city, REJECT)];
       expect(answers.map((answer) => answer.status)).toEqual([403, 403, 403, 403]);
       for (const answer of [shown, ...answers]) for (const secret of ['Oldtown', 'Newtown', 'example.invalid', a.contactId]) expect(answer.text).not.toContain(secret);
