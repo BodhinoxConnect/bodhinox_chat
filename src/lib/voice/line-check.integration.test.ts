@@ -242,6 +242,92 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     expect((await left(a))[`${main.id}:removed`]).toMatchObject({ place: 'other_subaccount', found_subaccount_id: theirs.sub });
   });
 
+  it('corrects an open item when the number is in use here again, no longer in use, gone, and given back', async () => {
+    const own = await link(a, undefined, null), line = await newLine(a, 3), key = `${line.id}:removed`;
+    const item = async () => (await left(a))[key];
+    plivo.numbers.set(line.number, own.sub);
+    await check(a);
+    expect(await item()).toMatchObject({ place: 'expected', to_do: expect.stringMatching(/^Still rented/) });
+    const again = await newLine(a, null, line.number);
+    await check(a);
+    expect(await item()).toMatchObject({ place: 'in_use_here', to_do: expect.stringMatching(/^Do NOT .* in use again/) });
+    await q('UPDATE voice_lines SET deleted_at = now() WHERE id = $1', [again.id]);
+    plivo.numbers.set(line.number, { error: 'unavailable' });
+    await check(a);
+    expect(await item()).toMatchObject({ place: 'not_read' });
+    plivo.numbers.set(line.number, own.sub);
+    await check(a);
+    expect(await item()).toMatchObject({ place: 'expected', to_do: expect.stringMatching(/^Still rented/) });
+    plivo.numbers.delete(line.number);
+    await check(a);
+    expect(await item()).toMatchObject({ place: 'not_found', to_do: expect.stringContaining('really not rented') });
+    await q("UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = $2, resolution_note = 'x' WHERE source_ref = $1", [`${line.id}:not_found`, STAFF]);
+    await check(a);
+    expect(await released(line.id)).toBe(true);
+    expect(await item()).toMatchObject({ place: 'given_back', to_do: expect.stringMatching(/^Already given back/) });
+  });
+
+  it('takes back the request of an open item when the deletion was cancelled, also when it is asked for again', async () => {
+    const own = await link(a, undefined, null), line = await newLine(a);
+    plivo.numbers.set(line.number, own.sub);
+    const places = async () => (await items(a, 'line_left')).map((item) => item.detail.place);
+    await closing(a);
+    await check(a);
+    expect(await places()).toEqual(['expected']);
+    await q("UPDATE account_lifecycle SET status = 'active', deletion_requested_at = NULL, purge_after = NULL WHERE account_id = $1", [a.accountId]);
+    await check(a);
+    expect(await places()).toEqual(['deletion_cancelled']);
+    expect((await items(a, 'line_left'))[0].detail.to_do).toMatch(/was cancelled\. Do NOT give/);
+    // Said once: the next check does not write it again.
+    const version = () => q('SELECT xmin::text AS version FROM billing_reconciliation_items WHERE account_id = $1', [a.accountId]), before = await version();
+    await check(a);
+    expect(await version()).toEqual(before);
+    await closing(a);
+    await check(a);
+    expect(await places()).toEqual(['deletion_cancelled', 'expected']);
+    // Asked for once more, with no check in between.
+    await closing(a);
+    await check(a);
+    expect(await places()).toEqual(['deletion_cancelled', 'deletion_cancelled', 'expected']);
+  });
+
+  it('never replaces a known place by an unreadable answer, and still warns when another workspace takes the number', async () => {
+    const own = await link(a, undefined, null), theirs = await link(b, undefined, null), held = await newLine(a, 1), line = await newLine(a, 1);
+    plivo.numbers.set(held.number, theirs.sub); plivo.numbers.set(line.number, own.sub);
+    await closing(a);
+    await check(a);
+    const of = async (lineId: string) => Object.values(await left(a)).find((detail) => detail.line_id === lineId);
+    const warning = await of(held.id);
+    expect(warning).toMatchObject({ place: 'other_subaccount', found_subaccount_id: theirs.sub });
+    for (const { number } of [held, line]) plivo.numbers.set(number, { error: 'bad_reply' });
+    await check(a);
+    expect(await of(held.id)).toEqual(warning);
+    expect(await of(line.id)).toMatchObject({ place: 'expected', to_do: expect.stringMatching(/^Still rented/) });
+    await newLine(b, null, line.number);
+    await check(a);
+    expect(await of(line.id)).toMatchObject({ place: 'expected', used_by_another_workspace: true, to_do: expect.stringMatching(/^Do NOT/) });
+  });
+
+  it('leaves an ended item alone, and writes an open one only when it changes', async () => {
+    const own = await link(a, undefined, null), line = await newLine(a, 3);
+    const rows = () => q("SELECT source_ref, xmin::text AS version, detail FROM billing_reconciliation_items WHERE account_id = $1 ORDER BY source_ref", [a.accountId]);
+    await check(a);
+    plivo.numbers.set(line.number, own.sub);
+    await check(a);
+    const ended = (await rows())[0];
+    expect(ended).toMatchObject({ source_ref: `${line.id}:not_found`, detail: { ended_at: expect.any(String), to_do: expect.stringMatching(/shows this number again/) } });
+    await closing(a);
+    await check(a);
+    const before = await rows();
+    await check(a);
+    expect(before).toHaveLength(3);
+    expect(await rows()).toEqual(before);
+    plivo.numbers.delete(line.number);
+    await check(a);
+    expect((await rows()).find((row) => row.source_ref === ended.source_ref)).toEqual(ended);
+    expect(await rows()).toHaveLength(4);
+  });
+
   it('tells staff after 3 days that the answer about a removed number cannot be read, and later still what it says', async () => {
     const own = await link(a, undefined, null), line = await newLine(a, 3), fresh = await newLine(a, 1);
     for (const { number } of [line, fresh]) plivo.numbers.set(number, { error: 'bad_reply' });

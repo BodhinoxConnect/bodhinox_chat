@@ -13,6 +13,7 @@
  * still the ones that were asked. With VOICE_LINES_ENABLED off, or without credentials, nothing is asked and nothing changes. An error
  * of the phone company is stored as one word, not thrown: the next slot is the retry. Logged: that word.
  */
+import { Prisma } from '@prisma/client';
 import { openReconciliationItem } from '@/lib/billing/reconciliation';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -78,11 +79,15 @@ const TO_DO = {
   not_found: 'Plivo does not show this number. Check in the Plivo console that it is really not rented any more, then resolve the item with the reason not_found. Until then it counts as ours.',
   unreadable: 'We could not read the answer of Plivo. Check in the Plivo console whether the number is still rented, and by whom.',
   not_read: 'Plivo was not read. Check in the Plivo console whether the number is still rented, and by whom.',
+  in_use_here: 'Do NOT give this number back: it is in use again as a new line of this workspace. Resolve this item.',
+  given_back: 'Already given back. Nothing to do: resolve this item.',
+  deletion_cancelled: 'The deletion of the workspace this item was opened for was cancelled. Do NOT give the number back because of this item: resolve it.',
 };
 
 /**
  * The staff item for a number that may have to be given back at the phone company. `key` begins with the reason and makes the item unique: an
- * early one must not swallow the last. While the item is open, a later answer replaces the place in it.
+ * early one must not swallow the last. While the item is open, a later answer replaces the place in it, but an unreadable one never replaces a
+ * place that is known. An ended item stays as it is.
  */
 export async function openLineLeft(tx: TenantTransaction, accountId: string, line: Pick<CheckedLine, 'id' | 'phone_number' | 'sip_trunk_id' | 'used_elsewhere'>,
   subaccountId: string | null, key: 'removed' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}`, answer?: Answer): Promise<boolean> {
@@ -96,9 +101,18 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
     last4: line.phone_number.slice(-4) };
   if (await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef, detail })) return true;
   if (answer) await tx.$executeRaw`UPDATE billing_reconciliation_items SET detail = detail || ${JSON.stringify(detail)}::jsonb
-    WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND source_ref = ${sourceRef} AND status = 'open'`;
+    WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND source_ref = ${sourceRef} AND status = 'open'
+      AND detail->>'ended_at' IS NULL AND (${answer !== 'unreadable'}::boolean OR detail->>'place' IN ('not_read', 'unreadable'))
+      AND NOT detail @> ${JSON.stringify(detail)}::jsonb`;
   return false;
 }
+
+/** Changes what the open items of a line tell staff, where no new answer does it: `which` picks them. */
+const tellOpen = (tx: TenantTransaction, accountId: string, lineId: string, which: Prisma.Sql, detail: Record<string, unknown>) => tx.$executeRaw`
+  UPDATE billing_reconciliation_items SET detail = detail || ${JSON.stringify(detail)}::jsonb
+  WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND detail->>'line_id' = ${lineId} AND status = 'open' AND ${which}
+    AND NOT detail @> ${JSON.stringify(detail)}::jsonb`;
+const at = (place: keyof typeof TO_DO) => ({ place, to_do: TO_DO[place] });
 
 /** The phone company does not show a removed number. True when staff have confirmed it; else they are asked to, once. */
 async function confirmedGone(tx: TenantTransaction, accountId: string, line: CheckedLine, subaccountId: string | null, now: Date): Promise<boolean> {
@@ -197,11 +211,24 @@ export async function runVoiceLineCheck(accountId: string, assertLease: () => vo
           WHERE account_id = ${accountId}::uuid AND id = ${line.id}::uuid AND deleted_at IS NOT NULL AND provider_released_at IS NULL`;
         if (changed === 1) await tx.$executeRaw`INSERT INTO audit_logs(account_id, action, resource_id, metadata)
           VALUES(${accountId}::uuid, 'voice.line.provider_released', ${line.id}, '{"via":"line_check"}'::jsonb)`;
+        // The line is not looked at any more, so this is the last word on its items.
+        await tellOpen(tx, accountId, line.id, Prisma.sql`true`, at('given_back'));
         continue;
       }
       // The workspace is being deleted: every number not given back yet, whatever the phone company answered. A deletion that was cancelled
       // and asked for again is a new one.
-      if (closing) await openLineLeft(tx, accountId, line, subaccountId, `closing:${closing.since.toISOString()}`, answer);
+      const closingKey = closing ? `closing:${closing.since.toISOString()}` as const : null;
+      if (closingKey) await openLineLeft(tx, accountId, line, subaccountId, closingKey, answer);
+      await tellOpen(tx, accountId, line.id, Prisma.sql`detail->>'reason' = 'closing' AND source_ref <> ${`${line.id}:${closingKey}`}`, at('deletion_cancelled'));
+      const removed = Prisma.sql`detail->>'reason' = 'removed'`;
+      if (line.number_in_use) await tellOpen(tx, accountId, line.id, removed, at('in_use_here'));
+      else if (answer === 'not_ours') await tellOpen(tx, accountId, line.id, removed, at('not_found'));
+      else if (typeof answer !== 'object') {
+        // No clear answer, but our own rows say enough to correct an old text: not in use here any more, or in use by someone else.
+        await tellOpen(tx, accountId, line.id, Prisma.sql`${removed} AND detail->>'place' = 'in_use_here'`, at('not_read'));
+        if (line.used_elsewhere) await tellOpen(tx, accountId, line.id, Prisma.sql`detail->>'reason' IN ('removed', 'closing') AND detail->>'place' <> 'deletion_cancelled'`,
+          { to_do: TO_DO.elsewhere, used_by_another_workspace: true });
+      }
       if (!answer || (answer === 'not_ours' && line.deleted_at)) continue;
       if (line.deleted_at) {
         if (answer !== 'unreadable') await notGone(tx, accountId, line.id, now);
