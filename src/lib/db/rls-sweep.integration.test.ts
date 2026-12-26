@@ -49,6 +49,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   platform_workspace_notes: { reason: "Bodhinox staff's private notes about a workspace, never shown to it, so no tenant policy on purpose: owner policy only, crm_platform_note* definers (console); every role refused in console-insights.integration.test.ts", appAccess: "none" },
   platform_staff: { reason: "platform console team (staff emails and roles), owner policy only, crm_platform_staff_* definers", appAccess: "none" },
   rate_cards: { reason: "public price catalogue, read-only", appAccess: "select" },
+  sms_kept_opt_outs: { reason: "SMS opt-outs that outlive their contact (one-way code of the number and a time), owner policy only: written and read by the triggers on contacts, nobody else", appAccess: "none" },
   support_link_receipts: { reason: "Khaga Support link: inbound SOP event ids (dedupe, kept 30 days) before a workspace is resolved, worker only", appAccess: "none" },
   webhook_receipts: { reason: "provider webhook dedupe before a tenant is resolved, worker only", appAccess: "none" },
   whatsapp_unroutable_webhooks: { reason: "WhatsApp webhook entries no workspace took (Meta ids, enum names, counts; no content), owner policy only, crm_record_unroutable_webhook (worker) and crm_platform_unroutable_webhooks (console) definers", appAccess: "none" },
@@ -666,6 +667,21 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = 'sms_opt_out_links'::regclass`);
     expect(rows).toEqual([{ forced: true, policies: ["sms_opt_out_links_migration_owner", "worker_all"],
       granted: ["bodhinox_worker INSERT", "bodhinox_worker SELECT", "bodhinox_worker UPDATE"], deletes: false, resolves: ["bodhinox_worker"], narrow: true, valid: 2 }]);
+  });
+
+  it("[TEN-01] covers the kept SMS opt-outs (v2.3-b): forced RLS, and no role reads, writes or runs anything of it; only the triggers on contacts do", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p WHERE has_table_privilege(r, c.oid, p)
+          UNION ALL SELECT r || ' ' || f FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['sms_number_code(uuid,text)','keep_sms_opt_out()','restore_sms_opt_out()','forget_sms_opt_out()']) f WHERE has_function_privilege(r, f, 'EXECUTE')) AS granted,
+        (SELECT count(*)::int FROM pg_proc WHERE proname IN ('keep_sms_opt_out','restore_sms_opt_out','forget_sms_opt_out') AND prosecdef AND proconfig = ARRAY['search_path=public, pg_temp']) AS definers,
+        ARRAY(SELECT tgname::text FROM pg_trigger WHERE tgrelid = 'contacts'::regclass AND tgname LIKE 'contacts_sms_opt_out%' AND tgenabled = 'O' ORDER BY 1) AS triggers,
+        (SELECT convalidated FROM pg_constraint WHERE conname = 'sms_opt_out_links_contact_fkey') AS link_key_valid
+      FROM pg_class c WHERE c.oid = 'sms_kept_opt_outs'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["sms_kept_opt_outs_migration_owner"], granted: [], definers: 3,
+      triggers: ["contacts_sms_opt_out_forget", "contacts_sms_opt_out_keep", "contacts_sms_opt_out_keep_number", "contacts_sms_opt_out_restore"], link_key_valid: true }]);
   });
 
   it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {

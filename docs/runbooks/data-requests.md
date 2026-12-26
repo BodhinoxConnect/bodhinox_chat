@@ -51,12 +51,16 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
     - finally the contact itself, with its conversations, messages, notes, tags, list memberships and channel identities.
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
+  - **Kept after an erasure and after a plain Delete: a stopped promotional SMS** (v2.3-b, `sms_kept_opt_outs`). When a contact with an SMS opt-out goes away or gets another number, the database keeps the time of the opt-out and a one-way code of the number (SHA-256 over the workspace id and the number), in that workspace only: no number, name, contact id or text. Purpose: the stop must still count when the same number is imported or created again; the new contact is opted out from its first moment, with the first date, so the 90 days without a new opt-in cannot be avoided. A contact that never stopped SMS leaves nothing.
+    - **It is not anonymous.** There is no secret key in the code, and mobile numbers are few enough to try them all: whoever reads this table could find the numbers. Treat it as personal data, and name it among the retained data when you confirm an erasure (reason: respecting the person's own stop).
+    - No screen, API, export or database role of the app or the worker can read it; only triggers on `contacts` use it. It ends with an allowed new opt-in (after 90 days) or with the workspace. There is no other end date.
+    - Not kept: a general opt-out (`opted_out_at`, for example a WhatsApp STOP) or an Instagram one. Those still go with the contact.
   - A plain **Delete** (agents and above, also bulk and the data gateway) removes the contact row and what cascades from it only. Do not use it for an erasure request.
   - Unprocessed webhook receipts are left alone; processed copies older than 7 days are deleted by the retention sweep anyway.
 - **Opt-out:** this is recorded on `contacts.opted_out_at` when the customer sends an English stop keyword (`src/lib/contacts/consent.ts`). Other languages need a manual opt-out by an agent.
 - **Gap:** there is no opt-in evidence record. "Prove consent" requests cannot be answered from the product. This is listed in the pilot plan under "decide before live onboarding".
 
-**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
+**Retention (automatic).** The hourly `data.retention_sweep` job deletes done jobs after 30 days, failed jobs after 90, and processed raw webhook receipts and realtime outbox events after 7 days. It never touches the kept SMS opt-outs (see above). Pending jobs and unprocessed receipts are never deleted. It also clears the IP address on audit rows after 180 days, or at its next run once that person has deleted their account.
 
 **Customer communication.** Confirm receipt, then confirm completion, stating what was deleted and what was retained and why. Do not include message content in emails.
 

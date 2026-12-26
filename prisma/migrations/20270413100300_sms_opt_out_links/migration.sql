@@ -1,8 +1,8 @@
 -- v2.3-b: the short link in a promotional SMS (/u/<code>) by which a person stops them.
 --
 -- sms_opt_out_links  a random code per contact; worker role only. A link never expires: an old SMS must still be able to stop them. used_at is
---                    the last time it stopped anything. The rows go with the contact; crm_merge_contacts moves them by the foreign key, so
---                    after a merge a contact can have several and each still works (hence no unique contact_id).
+--                    the last time it stopped anything. The rows go with the contact; crm_merge_contacts moves them by the foreign key
+--                    (alone in 20270413100900), so after a merge a contact can have several and each still works (hence no unique contact_id).
 -- resolve_sms_opt_out(text)  the workspace and contact of a code, before a tenant is known (worker role only). Ids only.
 -- New, empty table. If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270413100300_sms_opt_out_links.
 BEGIN;
@@ -16,8 +16,7 @@ CREATE TABLE sms_opt_out_links (
   code text NOT NULL UNIQUE CHECK (code ~ '^[A-Za-z0-9]{10}$'),
   used_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (account_id, id),
-  FOREIGN KEY (account_id, contact_id) REFERENCES contacts(account_id, id) ON DELETE CASCADE
+  UNIQUE (account_id, id)
 );
 CREATE INDEX sms_opt_out_links_contact_idx ON sms_opt_out_links (account_id, contact_id);
 ALTER TABLE sms_opt_out_links ENABLE ROW LEVEL SECURITY;

@@ -347,6 +347,81 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
     expect((await person(keep)).sms_opted_out_at).not.toBeNull();
   });
 
+  describe('a stop outlives the contact: deleted or erased, then imported or created again', () => {
+    const phoneOf = async (id: string) => (await q<{ phone: string }>('SELECT phone FROM contacts WHERE id=$1', [id]))[0].phone;
+    const kept = async (t = a) => (await q<{ n: number }>('SELECT count(*)::int AS n FROM sms_kept_opt_outs WHERE account_id=$1', [t.accountId]))[0].n;
+    const remove = (id: string, t = a) => withTenant(t.users.agent.context, (tx) => tx.$executeRaw`DELETE FROM contacts WHERE id=${id}::uuid`);
+    const bring = async (phone: string, t = a) => {
+      vi.stubEnv('CONSENT_STATUS_V2_ENABLED', 'true');
+      await importContactBatch(t.users.admin.context as Parameters<typeof importContactBatch>[0], { rows: [{ phone, smsConsent: 'yes' }], updateExisting: false });
+      return (await q<{ id: string }>("SELECT id FROM contacts WHERE account_id=$1 AND phone_normalized=regexp_replace($2,'\\D','','g')", [t.accountId, phone]))[0].id;
+    };
+
+    it.each<[string, (id: string) => Promise<unknown>]>([
+      ['deleted by an agent', (id) => remove(id)],
+      ['erased', (id) => runContactErasure(a.accountId, { contactId: id })],
+    ])('%s: the import keeps the stop, its first time and the 90 days', async (_name, away) => {
+      const at = new Date(Date.now() - 10 * 86_400_000), id = await contact({ ...YES, sms_opted_out_at: at }), phone = await phoneOf(id);
+      await away(id);
+      expect(await person(id)).toBeUndefined();
+      const again = await bring(phone);
+      expect(await person(again)).toEqual({ sms_opted_in_at: expect.any(Date), sms_opted_out_at: at });
+      expect((await history(again)).at(-1)).toBe('opted_out import');
+      expect(await smsWorkerTx(a.accountId, (tx) => smsRefusal(tx, a.accountId, again, 'promotional'))).toBe('opted_out');
+      expect((await consent('agent', again, 'opted_in')).status).toBe(409);
+      // Away and back once more: still the first time.
+      await away(again);
+      expect((await person(await contact({ ...YES, phone }))).sms_opted_out_at).toEqual(at);
+    });
+
+    it('nor does it help to give the number to another contact, or to give the contact another number first', async () => {
+      const id = await contact({ ...YES, sms_opted_out_at: new Date() }), phone = await phoneOf(id);
+      await remove(id);
+      const other = await contact({ ...YES, phone: '' });
+      await withTenant(a.users.agent.context, (tx) => tx.$executeRaw`UPDATE contacts SET phone=${phone} WHERE id=${other}::uuid`);
+      expect((await person(other)).sms_opted_out_at).not.toBeNull();
+      await withTenant(a.users.agent.context, (tx) => tx.$executeRaw`UPDATE contacts SET phone='' WHERE id=${other}::uuid`);
+      expect((await person(await contact({ ...YES, phone }))).sms_opted_out_at).not.toBeNull();
+    });
+
+    it('an allowed new opt-in after 90 days ends it; a contact that never stopped leaves nothing; another workspace sees nothing', async () => {
+      const before = await kept(), never = await contact(YES), neverPhone = await phoneOf(never);
+      await remove(never);
+      expect(await kept()).toBe(before);
+      expect((await person(await contact({ ...YES, phone: neverPhone }))).sms_opted_out_at).toBeNull();
+
+      const id = await contact({ ...YES, sms_opted_out_at: new Date(Date.now() - 91 * 86_400_000) }), phone = await phoneOf(id);
+      await remove(id);
+      expect(await kept()).toBe(before + 1);
+      expect((await person(await bring(phone, b))).sms_opted_out_at).toBeNull();
+      const again = await contact({ ...YES, phone });
+      expect((await consent('agent', again, 'opted_in')).status).toBe(200);
+      expect(await kept()).toBe(before);
+      await remove(again);
+      expect((await person(await contact({ ...YES, phone }))).sms_opted_out_at).toBeNull();
+    });
+
+    it('keeps a code and a time only, not the same code in two workspaces, out of reach of the app and the worker; goes with the workspace', async () => {
+      const phone = `9197${String(Date.now()).slice(-8)}`, at = new Date();
+      for (const t of [a, b]) await remove(await contact({ ...YES, phone, sms_opted_out_at: at }, t), t);
+      const rows = await q('SELECT * FROM sms_kept_opt_outs WHERE opted_out_at=$1', [at]);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) expect(Object.keys(row).sort()).toEqual(['account_id', 'number_code', 'opted_out_at']);
+      expect(new Set(rows.map((r) => (r.number_code as Buffer).toString('hex'))).size).toBe(2);
+      expect(JSON.stringify(rows)).not.toContain(phone);
+      await expect(withTenant(a.users.owner.context, (tx) => tx.$queryRaw`SELECT 1 FROM sms_kept_opt_outs`)).rejects.toThrow(/permission denied/);
+      await expect(smsWorkerTx(a.accountId, (tx) => tx.$queryRaw`SELECT 1 FROM sms_kept_opt_outs`)).rejects.toThrow(/permission denied/);
+
+      // A whole workspace with a stopped contact and a kept stop goes at once.
+      const whole = await createTenantPair({ label: 'v23bgone' }), gone = [whole.a.accountId, whole.b.accountId];
+      await remove(await contact({ ...YES, sms_opted_out_at: at }, whole.a), whole.a);
+      await contact({ ...YES, sms_opted_out_at: at }, whole.a);
+      await q('DELETE FROM accounts WHERE id=$1', [whole.a.accountId]);
+      expect(await kept(whole.a)).toBe(0);
+      await cleanupTenants(gone);
+    });
+  });
+
   it('the provider\'s "opted out" (23020) opts the person out, by a report or by the answer to the send; "do not disturb" (23005) does not', async () => {
     const report = async (id: string, message: string, reason: string, providerCode: string) => {
       await handleSmsReportJob(a.accountId, { connectionId: connection, messageId: message, providerMessageId: 'sidreport1', state: 'failed', providerCode, reason });

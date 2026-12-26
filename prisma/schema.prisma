@@ -7394,3 +7394,12 @@ model sms_opt_out_links {
   @@unique([account_id, id])
   @@index([account_id, contact_id], map: "sms_opt_out_links_contact_idx")
 }
+
+/// v2.3-b (20270413100700_sms_kept_opt_outs): an SMS opt-out that outlives its contact, by a one-way code of the number. No role has any right
+/// on it: only the triggers on contacts write and read it. Checks, forced RLS and the FK to accounts are owned by the SQL.
+model sms_kept_opt_outs {
+  account_id String @db.Uuid
+  number_code Bytes
+  opted_out_at DateTime @db.Timestamptz(6)
+  @@id([account_id, number_code])
+}
