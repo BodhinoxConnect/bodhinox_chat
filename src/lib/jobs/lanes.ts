@@ -73,6 +73,8 @@ export const BULK_JOB_TYPES = [
   'appointments.calendar_sync',
   // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
   'inbox.resolve_summary',
+  // A01 225: the messages and files of a cleared or deleted chat, passes of about 20 s.
+  'inbox.chat_delete',
   // v3.0-e: open seconds of newly answered chats per workspace, every 15 minutes (nothing while the switch is off).
   'analytics.reply_open_times',
   // v3.1-d: one template deleted at Meta (a call of up to 15 s); a bulk delete queues up to 100.
@@ -124,11 +126,13 @@ export const TIMER_JOB_TYPES = [
 
 /**
  * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
- * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push) waits on someone else's server, so it runs without one: the claim still takes one job per connection at a
+ * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push) waits on someone else's server and an inbox.chat_delete
+ * pass (A01 225) takes about 20 s in the bulk lane, so they run without one: the claim still takes one job per connection at a
  * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
  */
+const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete']);
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
-  (job.type === 'crm.sync' || job.type === 'email_tools.push' ? null : job.lane_key ?? null);
+  (NO_RUN_LOCK.has(job.type) ? null : job.lane_key ?? null);
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
 export type JobLane = 'all' | 'inbound' | 'timers' | 'bulk';

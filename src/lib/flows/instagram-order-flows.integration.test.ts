@@ -7,6 +7,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { requestChatDelete } from '@/lib/inbox/chat-delete-job';
 import { createManualOrder, parseManualOrder } from '@/lib/commerce/manual-orders';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { handleEventDispatchJob } from '@/lib/events/dispatch';
@@ -200,6 +201,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('order and payment events st
     expect((await q('SELECT conversation_id FROM orders WHERE id=$1', [orderId]))[0].conversation_id).toBeNull();
     await dispatch(c.contact, 'order.created');
     expect((await runs(c.contact)).map((r) => r.conversation_id)).toEqual([c.whatsapp]);
+  });
+
+  it('starts nothing in a chat that waits to be deleted', async () => {
+    const leave = (chat: string | null) => requestChatDelete({ accountId: A, userId: adminA, role: 'owner' }, chat!, 'delete');
+    // The Instagram chat goes: WhatsApp, as for a deleted one.
+    const c = await customer();
+    await order(c.contact, c.instagram);
+    await leave(c.instagram);
+    await dispatch(c.contact, 'order.created');
+    expect((await runs(c.contact)).map((r) => r.conversation_id)).toEqual([c.whatsapp]);
+    // Both go: a failed payment (backlog 348) starts nothing at all.
+    const both = await customer();
+    const linkId = await link(both.contact, both.instagram, null);
+    await leave(both.instagram);
+    await leave(both.whatsapp);
+    const event = await id(`INSERT INTO domain_events(account_id,type,subject_kind,subject_id,contact_id,data,dedupe_key)
+      VALUES($1,'payment.failed','payment_link',$2::uuid,$3,jsonb_build_object('payment_link_id',$2::text),$4) RETURNING id::text AS id`, [A, linkId, both.contact, `leaving:${linkId}`]);
+    sent = [];
+    await run(event);
+    expect(await runs(both.contact)).toEqual([]);
+    expect(sent).toEqual([]);
   });
 
   it('sends nothing on either channel to a contact who sent STOP or is blocked', async () => {

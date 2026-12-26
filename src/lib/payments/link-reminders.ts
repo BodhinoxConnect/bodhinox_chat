@@ -32,6 +32,7 @@ import { channelConsent } from '@/lib/contacts/channel-consent';
 import { instagramFlowSend } from '@/lib/flows/channel-send';
 import { formatMoney } from '@/lib/format/money';
 import { getT } from '@/lib/i18n/translate';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { guardWakeAt, loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
@@ -155,13 +156,14 @@ export function linkClosed(link: LinkRow | null, now: Date): string | null {
 }
 
 /**
- * Why an automated message may not go to the link's Instagram chat now, or null. The chat is looked up again: a deleted one gets nothing.
+ * Why an automated message may not go to the link's Instagram chat now, or null. The chat is looked up again: one that is deleted, or about to be, gets nothing.
  * 23 hours only (windowOpen), whatever INSTAGRAM_CTD_WINDOW_ENABLED allows other messages. A pause is not a refusal: it holds the reminder (holdPaused).
  */
 async function instagramRefusalTx(tx: TenantTransaction, accountId: string, link: LinkRow | null, now: Date): Promise<string | null> {
   if (!link?.contact_id || !link.conversation_id) return 'channel';
   const conversation = await pickConversation(tx, accountId, link.contact_id, link.conversation_id);
   if (!conversation || conversation.id !== link.conversation_id || conversation.channel !== 'instagram') return 'channel';
+  if (await chatBeingDeleted(tx, accountId, conversation.id)) return 'channel';
   const [contact] = await tx.$queryRaw<{ blocked_at: Date | null; opted_out_at: Date | null; instagram_opted_out_at: Date | null }[]>`
     SELECT blocked_at, opted_out_at, instagram_opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${link.contact_id}::uuid`;
   if (!contact) return 'channel';

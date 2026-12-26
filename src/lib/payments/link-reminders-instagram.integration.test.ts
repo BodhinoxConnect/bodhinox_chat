@@ -20,6 +20,7 @@ vi.mock('@/lib/whatsapp/bot-pause', async (original) => {
 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 import { withJobScope } from '@/lib/jobs/scope';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error';
@@ -479,6 +480,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('payment link reminders on I
     expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'channel' });
     expect(sent).toEqual([]);
     expect(await schedulePaymentReminders(A)).toBe(0);
+  });
+
+  it('writes nothing into a chat that waits to be deleted, so it does go; a cleared chat still gets its reminder until the job runs', async () => {
+    const link = await queued(), cleared = await queued();
+    const ctx = { accountId: A, userId: admin, role: 'admin' as const };
+    expect(await requestChatDelete(ctx, link.conversation, 'delete')).toBe(true);
+    expect(await requestChatDelete(ctx, cleared.conversation, 'clear')).toBe(true);
+    expect(await run(link.reminderId)).toBe('channel');
+    expect((await remindersOf(link.id))[0]).toMatchObject({ status: 'skipped', reason: 'channel' });
+    expect(sent).toEqual([]);
+    const [job] = await q("SELECT id::text AS id, payload FROM jobs WHERE type='inbox.chat_delete' AND payload->>'conversationId'=$1", [link.conversation]);
+    expect(await runChatDelete(A, job.payload, job.id)).toBe('deleted');
+    expect(await run(cleared.reminderId)).toBe('sent');
+  });
+
+  it('goes to a chat the customer wrote in again after it was asked to be deleted', async () => {
+    const link = await queued();
+    await requestChatDelete({ accountId: A, userId: admin, role: 'admin' }, link.conversation, 'delete');
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','still there?')", [A, link.conversation]);
+    expect(await run(link.reminderId)).toBe('sent');
   });
 
   it('stays inside its workspace', async () => {
