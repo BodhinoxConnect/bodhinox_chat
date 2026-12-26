@@ -30,6 +30,7 @@ const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail', whatsapp: 'badge
 export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings.security.teamTwoStep');
   const tRoles = useTranslations('Settings.roles');
+  const tSms = useTranslations('MfaPage.sms');
   const format = useFormatter();
   const [state, setState] = useState<State | null>(null);
   const [saving, setSaving] = useState(false);
@@ -79,15 +80,16 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   if (!state) return null;
   const { requireMfa, allowEmail, allowSms } = state;
   const smsUi = smsCodesUiEnabled();
+  const description = t(smsUi ? 'descriptionSent' : 'description');
   const grace = state.graceEndsAt ? new Date(state.graceEndsAt) : null;
   const graceText = grace && t(grace.getTime() > Date.now() ? 'graceUntil' : 'inForceSince', { date: format.dateTime(grace, { dateStyle: 'medium' }) });
   return (
-    <SettingsGroup icon={UsersRound} title={t('title')} footer={canEdit ? t('description') : `${t('description')} ${t('readOnly')}`} testId="team-two-step">
+    <SettingsGroup icon={UsersRound} title={t('title')} footer={canEdit ? description : `${description} ${t('readOnly')}`} testId="team-two-step">
       <SettingsRow label={t('require')} hint={graceText} htmlFor="require-two-step">
         <Switch id="require-two-step" checked={requireMfa} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa: next, allowEmail })} />
       </SettingsRow>
-      <SettingsRow label={t(smsUi ? 'appOnlyNoSentCodes' : whatsappCodesUiEnabled() ? 'appOnlyNoCodes' : 'appOnly')} hint={t('appOnlyHint')} htmlFor="two-step-app-only">
+      <SettingsRow label={t(smsUi ? 'appOnlyNoSentCodes' : whatsappCodesUiEnabled() ? 'appOnlyNoCodes' : 'appOnly')} hint={t(smsUi ? 'appOnlyHintSent' : 'appOnlyHint')} htmlFor="two-step-app-only">
         <Switch id="two-step-app-only" checked={!allowEmail} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa, allowEmail: !next })} />
       </SettingsRow>
@@ -106,7 +108,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         </SettingsBlock>
       )}
       {pending && (
-        <SettingsRow label={t('codeLabel')} htmlFor="team-two-step-code">
+        <SettingsRow label={state.ownerMethod === 'sms' ? tSms('codeOrRecovery') : t('codeLabel')} htmlFor="team-two-step-code">
           <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); void save(pending, code.trim()); }}>
             <Input id="team-two-step-code" autoComplete="one-time-code" autoFocus value={code} maxLength={100} onChange={(event) => setCode(event.target.value)} />
             <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => { setPending(null); setCode(''); }}>{t('cancel')}</Button>

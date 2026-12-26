@@ -129,6 +129,18 @@ describe('the two-step page', () => {
     expect(page.html()).toContain('AAAA-1111');
   });
 
+  it('at the send limit during setup speaks of another method, and goes back to the choice', async () => {
+    h.answer = (url) => url.endsWith('/mfa') ? { enabled: false, method: null, sms, policy } : { method: 'sms', sent: false, limited: true };
+    const page = await mfaPage();
+    await page.set('currentPassword', 'onChange', typed('pw'));
+    await page.press(text.setUp);
+    // There are no recovery codes yet.
+    expect(page.html()).toContain(text.limitedSetup);
+    await page.press(text.other);
+    expect(page.html()).not.toContain(text.limitedSetup);
+    expect(buttonTag(page.html(), text.setUp)).not.toBeNull();
+  });
+
   it('is not offered where the team refuses it, and cannot be pressed without a number it can reach', async () => {
     for (const over of [{ allowSms: false }, { allowEmail: false }]) {
       h.answer = () => ({ enabled: false, method: null, sms, policy: { ...policy, ...over } });
@@ -201,6 +213,7 @@ describe('signing in', () => {
     h.params = 'google=mfa&method=sms';
     const html = (await open(GoogleSignIn as Component)).html();
     expect(html).toContain(en.LoginPage.smsCodeSent);
+    expect(html).toContain(`>${text.codeOrRecovery}</label>`);
     expect(buttonTag(html, en.LoginPage.sendNewCode)).not.toBeNull();
     h.params = 'google=mfa&method=sms&sent=0';
     expect((await open(GoogleSignIn as Component)).html()).toContain(en.LoginPage.codeNotDelivered);
@@ -217,6 +230,7 @@ describe('the team rule', () => {
     const html = (await open(TeamTwoStepCard as Component, { canEdit: true })).html();
     expect(html).not.toContain('two-step-allow-sms');
     expect(html).toContain(`>${t.appOnly}<`);
+    expect(html).toContain(t.description);
     expect(html).toContain(`>${t.methodSms}<`);
   });
   it('turns SMS off and on; the other switches leave it out', async () => {
@@ -225,6 +239,7 @@ describe('the team rule', () => {
     h.answer = (_url, body) => (saved = { ...saved, ...(body as object) });
     const card = await open(TeamTwoStepCard as Component, { canEdit: true });
     expect(card.html()).toContain(t.appOnlyNoSentCodes);
+    expect(card.html()).toContain(t.descriptionSent);
     expect(card.html()).toMatch(new RegExp(`<label[^>]*for="two-step-allow-sms"[^>]*><span[^>]*>${t.allowSms}<`));
     await card.set('two-step-allow-sms', 'onCheckedChange', false);
     expect(h.calls.at(-1)!.body).toEqual({ requireMfa: false, allowEmail: true, allowSms: false });

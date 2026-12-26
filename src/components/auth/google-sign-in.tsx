@@ -44,6 +44,7 @@ export function GoogleSignIn({ terms }: {
 } = {}) {
   const t = useTranslations('LoginPage.google');
   const tLogin = useTranslations('LoginPage');
+  const tSms = useTranslations('MfaPage.sms');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
   // v1.4-q, v1.4-r, v2.3-c: the second step is a code by email, on WhatsApp or by SMS, which the callback sent (&sent=0: it could not, &limited=1: for a send limit).
@@ -125,7 +126,7 @@ export function GoogleSignIn({ terms }: {
         }}
       >
         <p className="text-sm">{sentCode ? tLogin(codeNoteKey(method, codeSent, limited)) : t('mfaPrompt')}</p>
-        <Label htmlFor="google-mfa-code">{t('mfaLabel')}</Label>
+        <Label htmlFor="google-mfa-code">{pendingMfa && method === 'sms' ? tSms('codeOrRecovery') : t('mfaLabel')}</Label>
         <Input
           id="google-mfa-code"
           autoComplete="one-time-code"

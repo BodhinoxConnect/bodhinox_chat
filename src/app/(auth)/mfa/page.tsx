@@ -86,7 +86,7 @@ function MfaPageInner() {
       const channel = result.method ?? codeSetup ?? info?.method;
       if (result.sent !== undefined)
         setMessage(channel === 'whatsapp' ? t(result.sent ? 'whatsapp.sent' : 'whatsapp.notSent')
-          : channel === 'sms' ? t(result.sent ? 'sms.sent' : result.limited ? 'sms.limited' : 'sms.notSent')
+          : channel === 'sms' ? t(result.sent ? 'sms.sent' : result.limited ? (enabled ? 'sms.limited' : 'sms.limitedSetup') : 'sms.notSent')
           : t(result.sent ? 'codeSent' : 'codeNotSent'));
       if (endpoint === 'mfa-verify') {
         const method = codeSetup ?? 'totp';
@@ -190,8 +190,11 @@ function MfaPageInner() {
                 {t(secret ? 'codeApp' : codeSetup === 'email' ? 'codeEmail' : codeSetup === 'sms' ? 'sms.code' : codeSetup ? 'whatsapp.code'
                   : byEmail ? 'codeEmailOrRecovery' : byWhatsApp ? 'whatsapp.codeOrRecovery' : bySms ? 'sms.codeOrRecovery' : 'codeAppOrRecovery')}
               </Label>
+              {/* The button that asked for the code is gone by then: the field takes the focus. */}
               <Input
+                key={settingUp ? 'setup' : 'use'}
                 id="code"
+                autoFocus={settingUp}
                 autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -245,6 +248,11 @@ function MfaPageInner() {
           {(codeSetup || (bySentCode && !secret && !enforced)) && (
             <Button className="h-11 w-full text-[15px]" variant="ghost" disabled={busy} onClick={() => action('mfa-email-send', newNumber ? { target: 'new-number' } : {})}>
               {t(codeSetup ? 'sendNewCode' : byWhatsApp ? 'whatsapp.send' : bySms ? 'sms.send' : 'emailMeACode')}
+            </Button>
+          )}
+          {codeSetup === 'sms' && (
+            <Button className="h-11 w-full text-[15px]" variant="ghost" disabled={busy} onClick={() => { setCodeSetup(null); setCode(''); setMessage(''); }}>
+              {t(enabled ? 'sms.back' : 'sms.other')}
             </Button>
           )}
           {whatsapp?.needsConfirmation && whatsapp.available && whatsapp.phoneEnding && !settingUp && !enforced && recovery.length === 0 && (
