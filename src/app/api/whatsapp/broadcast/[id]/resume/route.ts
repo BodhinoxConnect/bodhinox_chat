@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -111,7 +111,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
     // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
-    const went = scope === 'pending' ? await goOnNow({ accountId, userId, role }, id) : false
+    const went = scope === 'pending' && data.waiting_until ? await goOnNow({ accountId, userId, role }, id) : false
     if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
     if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).

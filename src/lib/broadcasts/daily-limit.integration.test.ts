@@ -376,7 +376,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
   });
 
   it("a new month asks the plan again: with room it goes on, without room it pauses, and two old campaigns cannot share the same room", async () => {
-    const plan = `daily-${seed}`;
+    const plan = "dailylimit";
     const room = async (n: number) => {
       const used = await worker((tx) => outboundMessagesCommitted(tx, pair.a.accountId));
       await q('UPDATE plans SET limits=$2 WHERE id=$1', [plan, { messages_monthly: used + n }]);

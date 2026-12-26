@@ -2594,6 +2594,30 @@
         "default": null,
         "reference": null,
         "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "waiting_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "waiting_until timestamptz"
+      },
+      {
+        "name": "waiting_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "waiting_reason text"
+      },
+      {
+        "name": "plan_month",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "plan_month date"
       }
     ],
     "broadcast_recipients": [
