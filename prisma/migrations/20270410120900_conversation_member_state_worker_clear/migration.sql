@@ -3,6 +3,6 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 CREATE POLICY worker_clear ON conversation_member_state FOR UPDATE TO bodhinox_worker
-  USING (account_id = app_account_id()) WITH CHECK (account_id = app_account_id());
+  USING (account_id = app_account_id()) WITH CHECK (account_id = app_account_id()); -- additive-exception: the table is new in this release (20270410110100) and small
 GRANT UPDATE (muted_at, unread_marked_at) ON conversation_member_state TO bodhinox_worker;
 COMMIT;
