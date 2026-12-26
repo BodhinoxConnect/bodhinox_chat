@@ -82,6 +82,24 @@ class Action:
 
 
 @dataclass(frozen=True)
+class EarlierCall:
+    """The short summary of an earlier call with the same, proven caller (ca2-c)."""
+
+    date: str
+    outcome: str
+    summary: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class Goal:
+    """Something the business would like to know about the caller (ca2-c)."""
+
+    kind: str
+    label: str
+    choices: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
 class Acted:
     """What the model is told about an action, and the tools it may use at once in its answer."""
 
@@ -115,6 +133,8 @@ class CallSettings:
     opener: tuple[FixedLine, ...]  # must be sound before the call is answered
     saved: tuple[FixedLine, ...]  # turned into sound early, so the agent can end politely without speech
     actions: tuple[Action, ...] = ()  # often none: then the model has no such tool
+    goals: tuple[Goal, ...] = ()
+    earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)  # none unless the caller is proven
 
     @property
     def recording_enabled(self) -> bool:

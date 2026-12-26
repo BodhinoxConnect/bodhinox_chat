@@ -5,6 +5,7 @@ status.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import re
@@ -16,7 +17,7 @@ from typing import Any, Protocol
 import aiohttp
 
 from . import signing
-from .engine.base import Action
+from .engine.base import Action, EarlierCall, Goal
 from .quiet_logs import log_event
 from .version import VERSION
 
@@ -29,6 +30,9 @@ ACTION_DELAYS = (2.0, 4.0, 8.0)  # the last one repeats
 _ACTION_STATES = ("done", "refused", "uncertain", "simulated")
 _ACTION_NAME = re.compile(r"[a-z][a-z0-9_]{0,59}")  # it becomes a part of the path
 _OWN_TOOLS = ("look_up", "end_call")
+# The sizes of the contract. What is longer is cut, so that a wrong reply cannot fill the prompt.
+_MAX_EARLIER, _MAX_SUMMARY = 2, 500
+_MAX_GOALS, _MAX_LABEL, _MAX_CHOICES, _MAX_CHOICE = 20, 60, 50, 100
 
 
 class AppError(Exception):
@@ -99,6 +103,8 @@ class SessionInfo:
     knowledge_pack: tuple[str, ...] = field(repr=False)
     knowledge_cut: bool
     actions: tuple[Action, ...] = ()
+    goals: tuple[Goal, ...] = ()
+    earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)
 
 
 @dataclass(frozen=True)
@@ -474,6 +480,39 @@ def _actions(data: Mapping[str, Any]) -> tuple[Action, ...]:
     return tuple(found.values())
 
 
+def _earlier_calls(data: Mapping[str, Any]) -> tuple[EarlierCall, ...]:
+    """The optional `memory`. What cannot be read is left out, and never costs the call."""
+    memory = data.get("memory")
+    values = memory.get("earlier_calls") if isinstance(memory, dict) else memory
+    found: list[EarlierCall] = []
+    for value in values if isinstance(values, list) else ():
+        with contextlib.suppress(KeyError, TypeError):
+            summary = _get(value, "summary", str)[:_MAX_SUMMARY]
+            found.append(EarlierCall(_get(value, "date", str), _get(value, "outcome", str), summary))
+    if values is not None and (not isinstance(values, list) or len(found) < len(values)):
+        log_event("memory_unreadable", level=logging.WARNING)
+    return tuple(found[:_MAX_EARLIER])
+
+
+def _goals(data: Mapping[str, Any]) -> tuple[Goal, ...]:
+    """The optional `capture_goals`, read as `memory` is."""
+    values = data.get("capture_goals")
+    found: list[Goal] = []
+    for value in values if isinstance(values, list) else ():
+        with contextlib.suppress(KeyError, TypeError):
+            choices = None if value["choices"] is None else _texts(value, "choices")[:_MAX_CHOICES]
+            found.append(
+                Goal(
+                    _get(value, "kind", str),
+                    _get(value, "label", str)[:_MAX_LABEL],
+                    None if choices is None else tuple(choice[:_MAX_CHOICE] for choice in choices),
+                )
+            )
+    if values is not None and (not isinstance(values, list) or len(found) < len(values)):
+        log_event("goals_unreadable", level=logging.WARNING)
+    return tuple(found[:_MAX_GOALS])
+
+
 def _session_info(data: Mapping[str, Any]) -> SessionInfo:
     agent, notice = _get(data, "agent", dict), _get(data, "notice", dict)
     recording, limits = _get(data, "recording", dict), _get(data, "limits", dict)
@@ -496,4 +535,6 @@ def _session_info(data: Mapping[str, Any]) -> SessionInfo:
         knowledge_pack=_texts(data, "knowledge_pack"),
         knowledge_cut=_get(data, "knowledge_cut", bool),
         actions=_actions(data),
+        goals=_goals(data),
+        earlier_calls=_earlier_calls(data),
     )

@@ -23,6 +23,12 @@ prompt, tools and requests are those of a call without actions. This service has
 - A change that still runs when the call ends is finished before `finish` is sent, for at most 45 s.
 - That the agent repeats the details and gets a yes is a rule in the prompt. Code does not check it.
 
+## What the agent knows and asks
+
+`session` may send short summaries of earlier calls (`memory`) and what the business would like to know
+(`capture_goals`). Both are fenced as information. A missing or unreadable one means none, and the call goes
+on. The read-back forms in `prompt.py` are those of `docs/voice-internal/read-back.json`: the app believes no other.
+
 ## Tests
 
 From the repository root (the tests also read `docs/voice-internal/`). Git Bash on Windows needs
@@ -31,6 +37,9 @@ From the repository root (the tests also read `docs/voice-internal/`). Git Bash 
 ```sh
 docker build -q --target test -t voice-ca1c-test services/voice && docker run --rm -v "$PWD:/repo" -w /repo/services/voice voice-ca1c-test python -m pytest -q
 ```
+
+`tests/golden/` holds whole prompts, word for word. After a wanted change of `prompt.py` run the prompt tests
+with `-e UPDATE_GOLDEN=1` in `docker run`, and read the difference before you commit it.
 
 Lint and type check: replace `python -m pytest -q` with `ruff check .` or `mypy`. Image:
 `docker build -t voice-service services/voice`. On a pull request that touches this folder or

@@ -3,10 +3,11 @@ import traceback
 
 import pytest
 from fakes import T0, fast, now
-from fakes_app import CLAIM, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, Say, refuse
+from fakes_app import CLAIM, GOALS, MEMORY, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, Say, refuse
 
 from voice_service import signing
 from voice_service.app_client import AppClient, NoReply, Refused, encode
+from voice_service.engine.base import EarlierCall, Goal
 from voice_service.queue import Totals
 
 SIP = {
@@ -229,6 +230,59 @@ async def test_session_ignores_unknown_reply_fields(app):
     app.session_reply["later"] = 1
     app.session_reply["agent"]["later"] = 1
     await (await granted(app)).session()
+
+
+@fast
+async def test_memory_and_goals_are_read_and_never_shown_by_repr(app):
+    app.session_reply |= {"memory": MEMORY, "capture_goals": GOALS}
+    info = await (await granted(app)).session()
+    assert info.earlier_calls[0] == EarlierCall("2026-01-01", "booking", "Marked earlier wish: a haircut.")
+    assert [call.date for call in info.earlier_calls] == ["2026-01-01", "2025-12-20"]
+    assert info.goals == (
+        Goal("name", "Name"),
+        Goal("number", "Class"),
+        Goal("choice", "Course", ("Maths", "Music")),
+    )
+    assert "Marked" not in repr(info) and "Marked" not in repr(info.earlier_calls)
+
+
+@pytest.mark.parametrize("reply", [{}, {"memory": None, "capture_goals": None}])
+def test_an_app_without_memory_and_goals_gives_none_and_no_warning(app, caplog, reply):
+    @fast
+    async def run():
+        app.session_reply |= reply
+        info = await (await granted(app)).session()
+        assert info.earlier_calls == info.goals == ()
+
+    run()
+    assert "unreadable" not in caplog.text
+
+
+@pytest.mark.parametrize("wrong", [1, "Marked text", {}, ["Marked text"], [None], [{"date": "Marked"}]])
+def test_unreadable_memory_or_goals_never_cost_the_call_and_are_not_logged(app, caplog, wrong):
+    @fast
+    async def run():
+        client = await granted(app)
+        for memory in (wrong, {"earlier_calls": wrong}):
+            app.session_reply |= {"memory": memory, "capture_goals": wrong}
+            info = await client.session()
+            assert info.earlier_calls == info.goals == ()
+
+    run()
+    assert "code=memory_unreadable" in caplog.text and "Marked" not in caplog.text
+
+
+@fast
+async def test_one_bad_entry_costs_only_itself_and_what_is_too_long_is_cut(app):
+    call = {"date": "2026-01-01", "outcome": "other", "summary": "x" * 501}
+    goal = {"kind": "choice", "label": "y" * 61, "choices": ["z" * 101] * 51}
+    app.session_reply |= {
+        "memory": {"earlier_calls": [{**call, "summary": 1}, call, call, call]},
+        "capture_goals": [{**goal, "choices": [1]}, {**goal, "choices": "Marked"}, *[goal] * 21],
+    }
+    info = await (await granted(app)).session()
+    assert [len(one.summary) for one in info.earlier_calls] == [500, 500]
+    assert len(info.goals) == 20 and info.goals[0] == Goal("choice", "y" * 60, ("z" * 100,) * 50)
 
 
 @fast

@@ -108,6 +108,19 @@ ACTIONS: list[dict[str, Any]] = [  # as `session` lists them
     _listed("create_task", title="string", due_at="string"),
 ]
 
+# The two optional fields of `session` (ca2-c).
+MEMORY: dict[str, Any] = {
+    "earlier_calls": [
+        {"date": "2026-01-01", "outcome": "booking", "summary": "Marked earlier wish: a haircut."},
+        {"date": "2025-12-20", "outcome": "answered", "summary": "Asked for the opening hours."},
+    ]
+}
+GOALS: list[dict[str, Any]] = [
+    {"kind": "name", "label": "Name", "choices": None},
+    {"kind": "number", "label": "Class", "choices": None},
+    {"kind": "choice", "label": "Course", "choices": ["Maths", "Music"]},
+]
+
 _HEADER = re.compile(r"t=(\d{1,12}),kid=(v[0-9a-f]{12}),n=([A-Za-z0-9_-]{22}),v1=([0-9a-f]{64})")
 
 
