@@ -2657,3 +2657,16 @@ Store builder release (V1 redesign, part 8):
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Team leads and billing admin (v3.2-b), off by default
+
+- **Migrations (additive, three):** `20270411100000_team_leads` (column `team_members.is_lead`, default false), `20270411100100_agent_visibility_assigned` (the check on `workspace_inbox_settings.agent_visibility` also takes `assigned`, added `NOT VALID`) and `20270411100200_agent_visibility_assigned_validate`. Short locks only. Run them before the new code: it reads `is_lead` in every chat list.
+- **One new switch:** `TEAM_LEADS_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. The billing admin comes with `CUSTOM_ROLES_ENABLED`.
+- **Turning it off** (unset it on web, then on the worker): leads cannot be saved and `assigned` cannot be chosen. It never opens chats: a workspace that saved `assigned` keeps it until an admin chooses another value.
+- **Rolling back the code:** the older code does not know `assigned` and would show every chat to every agent of those workspaces. Before the rollback, move them to the stricter of the two older values, and tell their admins:
+
+  ```sql
+  UPDATE workspace_inbox_settings SET agent_visibility = 'assigned_or_team' WHERE agent_visibility = 'assigned';
+  ```
+
+  Leave the migrations in place.
