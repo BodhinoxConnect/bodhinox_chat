@@ -8,11 +8,20 @@ vi.mock('@/lib/webhooks/deliver', async (load) => ({
   ...(await load<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: vi.fn(async () => {}),
 }));
 
+/** Runs after the chat was handed back to the bot and before anything starts. */
+const between = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>) }));
+vi.mock('@/lib/whatsapp/quick-reply-actions', async (load) => {
+  const real = await load<typeof import('@/lib/whatsapp/quick-reply-actions')>();
+  const withBotHandedBack: typeof real.withBotHandedBack = (db, chat, start) => real.withBotHandedBack(db, chat, async () => { await between.run?.(); return start(); });
+  return { ...real, withBotHandedBack };
+});
+
 import { GET, POST } from '@/app/api/conversations/[id]/start/route';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import type { Job } from '@/lib/jobs/queue';
+import { mergeContacts } from '@/lib/contacts/merge';
+import { claimJob, finishJob, type Job } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { rateLimitStorageKey } from '@/lib/rate-limit';
 import { withBotHandedBack } from '@/lib/whatsapp/quick-reply-actions';
@@ -91,6 +100,13 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     await q('UPDATE conversations SET bot_paused=true,updated_at=now() WHERE id=$1', [conversation]);
   };
 
+  /** What requestChatDelete writes with its job (pull request 301). */
+  const clear = (conversation: string, action = 'clear') =>
+    q("INSERT INTO audit_logs(account_id,user_id,action,resource_id) VALUES($1,$2,$3,$4)", [a, author, `inbox.chat_${action}_requested`, conversation]);
+  /** Makes the starts of this chat older than the minute in which the same one is refused. */
+  const minutePassed = (conversation: string) =>
+    q("UPDATE audit_logs SET created_at=created_at - interval '61 seconds' WHERE account_id=$1 AND action='conversation.automation_started' AND metadata->>'conversation_id'=$2", [a, conversation]);
+
   const url = (conversation: string) => `https://crm.tenancy.test/api/conversations/${conversation}/start`;
   async function list(conversation: string, user = agent) {
     const response = await callRoute(GET, await signedRequest(user, 'GET', url(conversation)), { id: conversation });
@@ -124,6 +140,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
   beforeEach(async () => {
     vi.stubEnv('INBOX_START_AUTOMATION_ENABLED', 'true');
     sent.length = 0;
+    between.run = null;
     meta = () => Response.json({ messages: [{ id: `wamid.start.${randomUUID()}` }] });
     vi.stubGlobal('fetch', async (_url: unknown, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}')) as { text?: { body: string }; type?: string };
@@ -161,9 +178,107 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     // The window shows when the flow last ran; a member may start it again (its entry limit does not hold).
     expect((await list(conversation)).body.flows.find((f) => f.id === target)).toMatchObject({ reason: null, last_started_at: expect.stringMatching(/^\d{4}-.*Z$/) });
     vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', 'true');
+    await minutePassed(conversation);
     expect((await press(conversation, 'flow', target)).status).toBe(202);
     await work(conversation);
     expect(await runs(target)).toHaveLength(2);
+  });
+
+  it('the same one pressed by two members starts once; a minute later it starts again', async () => {
+    const targets = { flow: await flow(say('hi')), rule: await rule([{ type: 'send_message', config: { text: 'hi' } }]), sequence: await sequence() };
+    for (const [kind, target] of Object.entries(targets)) {
+      const { conversation } = await chat();
+      const requests = [randomUUID(), randomUUID()];
+      const members = [agent, pair.a.users.admin];
+      const answers = await Promise.all(requests.map((request, i) => press(conversation, kind, target, { request, user: members[i] })));
+      expect(answers.map((x) => x.status).sort()).toEqual([202, 409]);
+      const won = answers.findIndex((x) => x.status === 202);
+      expect(answers[1 - won].body).toEqual({ error: 'already_running', code: 'already_running', kind, id: target });
+      expect(await queued(conversation)).toHaveLength(1);
+      expect(await q("SELECT metadata->>'request_id' AS request FROM audit_logs WHERE account_id=$1 AND action='conversation.automation_started' AND metadata->>'conversation_id'=$2", [a, conversation])).toEqual([{ request: requests[won] }]);
+      // The same press again is still answered like the first one, and another chat is not held up.
+      expect((await press(conversation, kind, target, { request: requests[won], user: members[won] })).status).toBe(202);
+      expect((await press((await chat()).conversation, kind, target)).status).toBe(202);
+      await minutePassed(conversation);
+      expect((await press(conversation, kind, target)).status).toBe(202);
+    }
+  });
+
+  it('two starts in one chat run one after the other', async () => {
+    const { conversation } = await chat();
+    await press(conversation, 'flow', await flow(say('first')));
+    await press(conversation, 'flow', await flow(say('second')));
+    const jobs = await q("SELECT id::text AS id,lane_key FROM jobs WHERE type='flow.member_start' AND lane_key=$1 ORDER BY run_at,id", [`conversation:${conversation}`]);
+    expect(jobs).toHaveLength(2);
+    const claimed = async () => {
+      const mine: Job[] = [];
+      for (let job = await claimJob('inbound'); job; job = await claimJob('inbound')) if (job.lane_key === jobs[0].lane_key) mine.push(job);
+      return mine;
+    };
+    const first = await claimed();
+    expect(first.map((job) => job.id)).toEqual([jobs[0].id]);
+    await finishJob(first[0]);
+    expect((await claimed()).map((job) => job.id)).toEqual([jobs[1].id]);
+  });
+
+  it('a clear or delete of the chat ends a waiting start, and a press after it starts', async () => {
+    const targets = { flow: await flow(say('from the flow')), rule: await rule([{ type: 'send_message', config: { text: 'from the rule' } }]), sequence: await sequence() };
+    const begun = async (kind: string, contact: string) => (await q(kind === 'flow' ? 'SELECT id FROM flow_runs WHERE contact_id=$1'
+      : kind === 'rule' ? 'SELECT id FROM automation_logs WHERE contact_id=$1' : 'SELECT id FROM sequence_subscriptions WHERE contact_id=$1', [contact])).length;
+    for (const [kind, target] of Object.entries(targets)) for (const action of ['clear', 'delete']) {
+      const { conversation, contact } = await chat();
+      await press(conversation, kind, target);
+      await clear(conversation, action);
+      await work(conversation, 2);
+      expect([kind, await begun(kind, contact), await paused(conversation)]).toEqual([kind, 0, true]);
+      expect((await press(conversation, kind, target)).status).toBe(202);
+      await work(conversation);
+      expect([kind, await begun(kind, contact)]).toEqual([kind, 1]);
+    }
+    // Asked for at the moment the bot already has the chat back: nothing starts, and the bot is paused again.
+    sent.length = 0;
+    for (const kind of ['flow', 'rule'] as const) {
+      const { conversation, contact } = await chat();
+      await press(conversation, kind, targets[kind]);
+      let during: boolean | undefined;
+      between.run = async () => { during = await paused(conversation); await clear(conversation); };
+      await work(conversation);
+      between.run = null;
+      expect([kind, during, await begun(kind, contact), await paused(conversation)]).toEqual([kind, false, 0, true]);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it('a contact merge before a repeat: nothing runs twice, and a rule not yet run is for the kept contact', async () => {
+    const target = await rule([{ type: 'send_message', config: { text: 'from the rule' } }]);
+    const logs = async (...contacts: string[]) => (await q('SELECT contact_id::text AS contact FROM automation_logs WHERE automation_id=$1 AND contact_id=ANY($2)', [target, contacts])).map((x) => x.contact);
+    const merge = async (merged: string) => {
+      // Without a number of its own; the merge gives it the customer's.
+      const keep = await id("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,'','Asha kept')", [a, author]);
+      await mergeContacts({ accountId: a, userId: author, role: 'owner' }, keep, merged);
+      return keep;
+    };
+    // The worker stopped in the middle, then the merge: the repeat still finds the first try.
+    const stopped = await chat(), request = randomUUID();
+    await press(stopped.conversation, 'rule', target, { request });
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [a, `${a}:contact-event:${target}:${stopped.contact}:${request}`]);
+    const kept = await merge(stopped.contact);
+    await expect(work(stopped.conversation)).rejects.toThrow(/reconciliation/);
+    expect(await logs(kept, stopped.contact)).toEqual([]);
+
+    const waiting = await chat();
+    await press(waiting.conversation, 'rule', target);
+    const keep = await merge(waiting.contact);
+    await work(waiting.conversation, 2);
+    expect(await logs(keep, waiting.contact)).toEqual([keep]);
+    expect(sent).toEqual(['from the rule']);
+
+    const done = await chat(), aFlow = await flow(say('from the flow'));
+    await press(done.conversation, 'flow', aFlow);
+    await work(done.conversation);
+    await merge(done.contact);
+    await work(done.conversation);
+    expect(await runs(aFlow)).toHaveLength(1);
   });
 
   it('the list has the active ones for this chat only', async () => {
@@ -287,10 +402,10 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     expect(await paused(during.conversation)).toBe(true);
 
     // Between the hand-back and the start: the colleague's own pause stays, not ours from before.
-    const between = await chat({ pausedUntil: new Date(Date.now() + 3_600_000).toISOString() });
-    await withJobScope({ accountId: a, role: 'owner' }, () => withBotHandedBack(databaseAdmin(), { accountId: a, conversationId: between.conversation, contactId: between.contact },
-      async () => { await colleague(between.conversation); return { outcome: 'unavailable' }; }));
-    expect(await q('SELECT bot_paused,bot_paused_until FROM conversations WHERE id=$1', [between.conversation])).toEqual([{ bot_paused: true, bot_paused_until: null }]);
+    const halfway = await chat({ pausedUntil: new Date(Date.now() + 3_600_000).toISOString() });
+    await withJobScope({ accountId: a, role: 'owner' }, () => withBotHandedBack(databaseAdmin(), { accountId: a, conversationId: halfway.conversation, contactId: halfway.contact },
+      async () => { await colleague(halfway.conversation); return { outcome: 'unavailable' }; }));
+    expect(await q('SELECT bot_paused,bot_paused_until FROM conversations WHERE id=$1', [halfway.conversation])).toEqual([{ bot_paused: true, bot_paused_until: null }]);
   });
 
   it('a start that fails pauses the bot again, and a pause with an end keeps its end', async () => {
@@ -332,9 +447,18 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     const request = randomUUID();
     await press(stopped.conversation, 'rule', target, { request });
     await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [a, `${a}:contact-event:${target}:${stopped.contact}:${request}`]);
+    // It stopped after the bot had the chat back.
+    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [stopped.conversation]);
     await expect(work(stopped.conversation)).rejects.toThrow(/reconciliation/);
     expect(await q('SELECT id FROM automation_logs WHERE automation_id=$1 AND contact_id=$2', [target, stopped.contact])).toEqual([]);
     expect(await paused(stopped.conversation)).toBe(true);
+    // A bot that was on when the member pressed stays on.
+    const on = await chat(), other = randomUUID();
+    await q('UPDATE conversations SET bot_paused=false WHERE id=$1', [on.conversation]);
+    await press(on.conversation, 'rule', target, { request: other });
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'dispatching')", [a, `${a}:contact-event:${target}:${on.contact}:${other}`]);
+    await expect(work(on.conversation)).rejects.toThrow(/reconciliation/);
+    expect(await paused(on.conversation)).toBe(false);
 
     sent.length = 0;
     const good = await chat();
@@ -348,7 +472,6 @@ describe.skipIf(!fixtureDatabaseUrls())('Start from the chat (PostgreSQL)', { ti
     const target = await sequence();
     const { conversation, contact } = await chat();
     const subscription = () => q('SELECT status,subscribed_at FROM sequence_subscriptions WHERE sequence_id=$1 AND contact_id=$2', [target, contact]);
-    await press(conversation, 'sequence', target);
     await press(conversation, 'sequence', target);
     await work(conversation, 2);
     const [first] = await subscription();

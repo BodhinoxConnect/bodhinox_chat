@@ -2,15 +2,17 @@
 //
 // listMemberStarts gives the window its list, with a reason for each one that cannot start now. requestMemberStart checks,
 // queues the flow.member_start job and writes the audit row in one transaction; the job's key is the browser's request
-// id, so a double click queues once. handleFlowMemberStart checks everything again, because the chat may have changed.
+// id, so a double click queues once, and the same one pressed again within a minute (by anyone) is refused. The starts of
+// one chat run one after the other. handleFlowMemberStart checks everything again, because the chat may have changed.
 //
 // One start, also when the job runs twice: a flow's run carries the request id (startedRunStatus), a rule runs inside
 // dispatchOnce (an unclear result waits in Needs review), and a sequence joined since the request is left alone.
 // A flow or rule hands the chat back to the bot as a saved reply button does (withBotHandedBack), and the bot is paused
-// again if the start fails or a person wrote meanwhile. A sequence leaves the pause as it is.
+// again if the start fails, a person wrote or an admin cleared the chat meanwhile. A sequence leaves the pause as it is.
 //
 // The member's role and chat visibility are checked by the caller's session and in requestMemberStart. Everything else
 // is read on the worker connection inside the workspace (the web and the job read the same). Logs and audit: ids and codes only.
+import { Prisma } from '@prisma/client';
 import { suspensionReason } from '@/lib/billing/suspension';
 import { loadInstagramTarget } from '@/lib/channels/sender';
 import { scopeIncludes, type Channel } from '@/lib/channels/capabilities';
@@ -21,7 +23,8 @@ import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { instagramConfig } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
-import { dispatchOnce, NotDispatchedError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { conversationLaneKey } from '@/lib/jobs/lanes';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { startedRunStatus } from '@/lib/api/v1/start-flow';
 import { subscribeInTx } from '@/lib/sequences/subscriptions';
@@ -43,7 +46,7 @@ export type ChatRefusal = 'channel_not_supported' | 'workspace_suspended' | 'dem
   | 'chat_in_spam' | 'not_connected' | 'window_closed';
 /** This one is not for this chat, so the list leaves it out. */
 type NotOffered = 'not_active' | 'wrong_channel' | 'wrong_number' | 'needs_comment';
-/** This one cannot start now; the list shows it with the reason. */
+/** This one cannot start now; the list shows it with the reason. already_running: also the same one pressed in the last minute (not in the list). */
 export type TargetRefusal = 'flow_running' | 'needs_template' | 'already_running';
 export type MemberStartRefusal = ChatRefusal | NotOffered | TargetRefusal;
 
@@ -268,8 +271,13 @@ export async function listMemberStarts(actor: MemberStartActor, conversationId: 
 // ------------------------------------------------------------ the request
 
 interface StartRequest { conversationId: string; kind: MemberStartKind; targetId: string; requestId: string; userId: string }
-/** requestedAt: the database's time when the start was stored, to compare with what was written since. */
-type QueuedStart = StartRequest & { requestedAt: string };
+/**
+ * requestedAt: the database's time when the start was stored, to compare with what was written since.
+ * contactId and botPaused: the chat's contact and pause at that time (a merge or the hand-back may change them).
+ */
+type QueuedStart = StartRequest & { requestedAt: string; contactId?: string; botPaused?: boolean };
+/** The same start in the same chat is taken for a second press of it, whoever pressed. */
+const REPEAT_SECONDS = 60;
 
 export interface MemberStartInput { kind: MemberStartKind; id: string; requestId: string }
 
@@ -291,6 +299,11 @@ async function alreadyQueued(accountId: string, dedupeKey: string, wanted: Start
   return true;
 }
 
+/** An admin asked to clear or delete the chat after `since`: requestChatDelete writes this audit row with its job. */
+const clearedSince = (accountId: string, conversationId: string, since: Prisma.Sql) => Prisma.sql`EXISTS(SELECT 1 FROM audit_logs c
+  WHERE c.account_id=${accountId}::uuid AND c.created_at > ${since} AND c.resource_id=${conversationId}
+    AND c.action IN ('inbox.chat_clear_requested','inbox.chat_delete_requested'))`;
+
 /** Checks and queues one start. Returns once the job and its audit row are stored; throws MemberStartError otherwise. */
 export async function requestMemberStart(actor: MemberStartActor, conversationId: string, { kind, id, requestId }: MemberStartInput): Promise<void> {
   assertLiveEffects('job');
@@ -308,14 +321,29 @@ export async function requestMemberStart(actor: MemberStartActor, conversationId
     return target ? chat.refusal ?? target.reason : 'target_not_found';
   });
   if (refusal) throw new MemberStartError(refusal);
-  const queued = await withTenant(actor, async (tx) => {
-    const inserted = await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-      VALUES(${FLOW_MEMBER_START_JOB},${accountId}::uuid,${JSON.stringify(start)}::jsonb || jsonb_build_object('requestedAt',now()),${dedupeKey},5) ON CONFLICT(dedupe_key) DO NOTHING`;
-    if (inserted) await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+  // On the worker connection: an agent's own transaction reads nothing from the audit log.
+  const queued = await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    // The first lock, as for an incoming message (conversation, then jobs): two presses in one chat go one after the other.
+    const [chat] = await tx.$queryRaw<{ contact_id: string; bot_paused: boolean; bot_paused_until: Date | null }[]>`SELECT contact_id::text AS contact_id,
+      bot_paused, bot_paused_until FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
+    if (!chat) throw new MemberStartError('not_found');
+    const payload = JSON.stringify({ ...start, contactId: chat.contact_id, botPaused: pauseActive(chat) });
+    const inserted = await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
+      VALUES(${FLOW_MEMBER_START_JOB},${accountId}::uuid,${payload}::jsonb || jsonb_build_object('requestedAt',now()),${dedupeKey},5,
+        ${conversationLaneKey(start.conversationId)}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    if (!inserted) return false;
+    // A clear of the chat ended the earlier one, so a press after it counts as new.
+    const repeated = await tx.$queryRaw<unknown[]>`SELECT 1 FROM audit_logs s WHERE s.account_id=${accountId}::uuid
+      AND s.created_at > now() - make_interval(secs => ${REPEAT_SECONDS}::int) AND s.action='conversation.automation_started' AND s.resource_id=${id}
+      AND s.metadata->>'conversation_id'=${start.conversationId} AND s.metadata->>'kind'=${kind}
+      AND NOT ${clearedSince(accountId, start.conversationId, Prisma.sql`s.created_at`)} LIMIT 1`;
+    // Takes the job back too.
+    if (repeated.length) throw new MemberStartError('already_running');
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${userId}::uuid,'conversation.automation_started',${id},
         ${JSON.stringify({ conversation_id: start.conversationId, kind, request_id: requestId })}::jsonb)`;
-    return inserted > 0;
-  });
+    return true;
+  }, getWorkerPrisma());
   // Two clicks at the same moment: the other one queued it.
   if (!queued && !(await alreadyQueued(accountId, dedupeKey, start))) throw new Error('Job dedupe identity mismatch');
 }
@@ -323,16 +351,23 @@ export async function requestMemberStart(actor: MemberStartActor, conversationId
 // ------------------------------------------------------------ the job
 
 function parseJob(payload: Record<string, unknown>): QueuedStart {
-  const { conversationId, kind, targetId, requestId, userId, requestedAt } = payload;
+  const { conversationId, kind, targetId, requestId, userId, requestedAt, contactId, botPaused } = payload;
   if (!isUuid(conversationId) || !isKind(kind) || !isUuid(targetId) || !isUuid(requestId) || !isUuid(userId)
     || typeof requestedAt !== 'string' || !Number.isFinite(Date.parse(requestedAt))) throw new Error('Invalid flow.member_start contract');
-  return { conversationId, kind, targetId, requestId, userId, requestedAt };
+  return { conversationId, kind, targetId, requestId, userId, requestedAt, contactId: isUuid(contactId) ? contactId : undefined, botPaused: botPaused === true };
 }
 
-/** A person of the team (also from the phone app) wrote in the chat after the start was asked for: it is theirs again. */
-const personWrote = async (tx: TenantTransaction, accountId: string, start: QueuedStart): Promise<boolean> =>
-  (await tx.$queryRaw<unknown[]>`SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${start.conversationId}::uuid
-    AND sender_type='agent' AND created_at > ${start.requestedAt}::timestamptz LIMIT 1`).length > 0;
+/**
+ * What ends a start since it was asked for: a person of the team (also from the phone app) wrote, so the chat is theirs
+ * again, or an admin asked to clear or delete the chat.
+ */
+async function endedSince(tx: TenantTransaction, accountId: string, start: QueuedStart): Promise<'person_wrote' | 'chat_cleared' | null> {
+  const [since] = await tx.$queryRaw<{ wrote: boolean; cleared: boolean }[]>`SELECT
+    EXISTS(SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${start.conversationId}::uuid
+      AND sender_type='agent' AND created_at > ${start.requestedAt}::timestamptz) AS wrote,
+    ${clearedSince(accountId, start.conversationId, Prisma.sql`${start.requestedAt}::timestamptz`)} AS cleared`;
+  return since.cleared ? 'chat_cleared' : since.wrote ? 'person_wrote' : null;
+}
 
 type Checked = { refusal: string } | { refusal: null; contactId: string; target: Target };
 
@@ -343,7 +378,8 @@ async function checkAgain(tx: TenantTransaction, accountId: string, start: Queue
   const [target] = await loadTargets(tx, accountId, chat, start.kind, start.targetId);
   if (!target) return { refusal: 'target_gone' };
   if (target.reason) return { refusal: target.reason };
-  if (await personWrote(tx, accountId, start)) return { refusal: 'person_wrote' };
+  const ended = await endedSince(tx, accountId, start);
+  if (ended) return { refusal: ended };
   return { refusal: null, contactId: chat.contactId, target };
 }
 
@@ -373,7 +409,8 @@ async function startHandedBack(accountId: string, start: QueuedStart, startId: s
     import('@/lib/whatsapp/quick-reply-actions'), import('./admin-client'), import('@/lib/automations/engine'), import('./engine')]);
   const result = await withBotHandedBack<{ outcome: string }>(databaseAdmin(), { accountId, conversationId, contactId }, async () => {
     // Once more, now that the pause is lifted: whoever writes from here on pauses the bot, and the engines ask that before each send.
-    if (await read((tx) => personWrote(tx, accountId, start))) return { outcome: 'person_wrote' };
+    const ended = await read((tx) => endedSince(tx, accountId, start));
+    if (ended) return { outcome: ended };
     return start.kind === 'rule'
       ? runAutomationById({ accountId, automationId: target.id, contactId, context: { conversation_id: conversationId, message_text: '' } })
       // A clear choice by a member, so the flow's entry limit does not hold. startId is what startedRunStatus looks for.
@@ -399,9 +436,16 @@ export async function handleFlowMemberStart(accountId: string, payload: Record<s
     if (!chat) outcome = 'chat_gone';
     else if (kind === 'flow')
       outcome = await startedRunStatus(accountId, chat.contact_id, targetId, startId) ? 'already_started' : await startHandedBack(accountId, start, startId);
-    // The key has the form of a contact-event rule's, so Needs review shows the customer.
-    else outcome = (await dispatchOnce(accountId, `contact-event:${targetId}:${chat.contact_id}:${requestId}`,
-      async () => ({ outcome: await startHandedBack(accountId, start, startId) }), { retryRejected: true })).outcome;
+    // The key has the form of a contact-event rule's, so Needs review shows the customer. The contact of the request, so
+    // that a merge before a repeat does not make a new key; the rule itself runs for the chat's contact of now.
+    else outcome = (await dispatchOnce(accountId, `contact-event:${targetId}:${start.contactId ?? chat.contact_id}:${requestId}`,
+      async () => ({ outcome: await startHandedBack(accountId, start, startId) }), { retryRejected: true })
+      .catch(async (error: unknown) => {
+        // A worker that stopped after the hand-back left the bot on. Nobody knows what was sent, so the chat waits for a person.
+        if (error instanceof UncertainDispatchError && start.botPaused) await inWorkspace(accountId, (tx) => tx.$executeRaw`UPDATE conversations
+          SET bot_paused=true WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid AND NOT bot_paused`);
+        throw error;
+      })).outcome;
   }
   console.info('[member start] done', { kind, conversationId, targetId, outcome });
 }
