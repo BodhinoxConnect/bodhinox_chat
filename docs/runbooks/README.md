@@ -11,6 +11,7 @@ Operational procedures for the pilot and the release. Each runbook names its det
 | [provider-outage.md](provider-outage.md) | Meta, Razorpay, Zoom, Shiprocket, SMTP or S3 is down | deep `webhooks.unprocessed15m`, `intents.unknown`; console Integration health | OPS-01, WA-01, PAY-02 |
 | [template-rejected.md](template-rejected.md) | A WhatsApp template is rejected | template status webhook, template list | WA-04 |
 | [token-revocation.md](token-revocation.md) | A provider token is revoked or a secret rotates | number health `token`, Instagram `token_invalid` | WA-01, IG-01, ADS-01, APT-05, TEN-03 |
+| [custom-role-lockout.md](custom-role-lockout.md) | A member lost a page or button because of a custom role | member or owner request | SEC-03 |
 | [delayed-payments.md](delayed-payments.md) | Paid but unsettled orders, `unknown` intents, billing items | Payments → Exceptions, deep `intents.unknown`, console reconciliation | PAY-01..03, BIL-02 |
 | [refunds.md](refunds.md) | Refund questions, partial refunds, chargebacks | Payments → Exceptions | PAY-03, COM-05 |
 | [oversell.md](oversell.md) | A paid order has no stock | `late_payment_no_stock` exception | COM-02, PAY-02 |

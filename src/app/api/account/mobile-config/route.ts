@@ -9,8 +9,8 @@ import { mobileConfig } from '@/lib/platform/mobile-config';
 
 export async function GET() {
   try {
-    const { accountId, userId, role } = await getCurrentAccount();
-    return NextResponse.json(await mobileConfig({ accountId, userId, role }), { headers: { 'Cache-Control': 'private, no-store' } });
+    const { accountId, userId, role, customRole } = await getCurrentAccount();
+    return NextResponse.json(await mobileConfig({ accountId, userId, role, customRole }), { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     return toErrorResponse(error);
   }

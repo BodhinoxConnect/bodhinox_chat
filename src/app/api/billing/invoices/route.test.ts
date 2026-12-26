@@ -2,12 +2,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const ctx = { accountId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222', role: 'admin' };
 const INVOICE = '33333333-3333-4333-8333-333333333333';
-const h = vi.hoisted(() => ({ requireRole: vi.fn(), list: vi.fn(), get: vi.fn() }));
+const h = vi.hoisted(() => ({ requireRole: vi.fn(), requirePermission: vi.fn(), list: vi.fn(), get: vi.fn() }));
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: h.requireRole,
   toErrorResponse: (e: { status?: number }) => Response.json({ error: 'denied' }, { status: e?.status ?? 500 }),
 }));
+vi.mock('@/lib/auth/permissions', () => ({ requirePermission: h.requirePermission }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
 vi.mock('@/lib/billing/invoices', async (orig) => ({
   ...(await orig<typeof import('@/lib/billing/invoices')>()),
@@ -29,6 +30,7 @@ const detail = {
 beforeEach(() => {
   vi.clearAllMocks();
   h.requireRole.mockResolvedValue(ctx);
+  h.requirePermission.mockResolvedValue(undefined);
   h.list.mockResolvedValue([{ id: INVOICE, number: 'BX/2026-27/000007' }]);
   h.get.mockResolvedValue(detail);
 });
@@ -48,6 +50,16 @@ it('renders a printable page with a locked-down CSP and escaped values', async (
   const html = await res.text();
   expect(html).toContain('Acme &lt;b&gt;');
   expect(html).toContain('IGST @ 18%');
+});
+
+it("needs the 'settings.billing' permission, also for one invoice and its printable page", async () => {
+  h.requirePermission.mockRejectedValue(Object.assign(new Error('restricted'), { status: 403 }));
+  expect((await LIST()).status).toBe(403);
+  expect((await one(INVOICE)).status).toBe(403);
+  expect((await one(INVOICE, '?format=html')).status).toBe(403);
+  expect(h.requirePermission).toHaveBeenCalledWith(expect.objectContaining({ accountId: ctx.accountId, role: 'admin' }), 'settings.billing');
+  expect(h.list).not.toHaveBeenCalled();
+  expect(h.get).not.toHaveBeenCalled();
 });
 
 it('is admin only and hides other workspaces and bad ids as not found', async () => {

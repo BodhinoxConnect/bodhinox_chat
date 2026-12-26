@@ -4393,6 +4393,11 @@
       "autoHideSaved": "Regeln gespeichert.",
       "autoHiddenLastDay": "{count, plural, one {# Kommentar in den letzten 24 Stunden automatisch verborgen} other {# Kommentare in den letzten 24 Stunden automatisch verborgen}}",
       "autoHideFooter": "Ein verborgener Kommentar startet keine Automatisierung. Unter „Moderate“ können Sie ihn wieder anzeigen. In einem Live-Video werden Kommentare nicht wegen Links oder Wörtern verborgen."
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook hat diese Anmeldung für die Seite abgelehnt. Starte neu mit dem Facebook-Konto, das Ads verbunden hat, und akzeptiere alle Berechtigungen."
+      }
     }
   },
   "FailureReasons": {
@@ -5393,5 +5398,129 @@
       "title": "Das Formular \"{form}\" wurde ausgefüllt",
       "body": "Öffnen Sie die Antworten, um sie zu sehen."
     }
+  },
+  "ChatTools": {
+    "messageOptions": "Nachrichtenoptionen",
+    "star": "Mit Stern markieren",
+    "unstar": "Stern entfernen",
+    "starredMark": "Mit Stern markiert",
+    "starred": "Nachrichten mit Stern",
+    "starredEmpty": "Keine Nachrichten mit Stern in diesem Chat",
+    "starredHint": "Nur du siehst deine Sterne.",
+    "starFailed": "Der Stern konnte nicht geändert werden. Versuche es noch einmal.",
+    "copyLink": "Link kopieren",
+    "linkCopied": "Link kopiert",
+    "linkCopyFailed": "Der Link konnte nicht kopiert werden",
+    "chatUnavailable": "Dieser Chat ist nicht verfügbar. Er wurde vielleicht gelöscht, oder du hast keinen Zugriff.",
+    "messageUnavailable": "Diese Nachricht ist nicht verfügbar. Sie wurde vielleicht gelöscht oder ausgeblendet.",
+    "finding": "Nachricht wird gesucht…",
+    "stop": "Stopp",
+    "search": {
+      "open": "In diesem Chat suchen",
+      "count": "{index} von {total}",
+      "countCapped": "{index} von {total}+",
+      "none": "Keine Treffer. Gib ganze Wörter ein.",
+      "next": "Älterer Treffer",
+      "previous": "Neuerer Treffer",
+      "close": "Suche schließen"
+    },
+    "files": {
+      "title": "Dateien",
+      "kinds": "Dateityp",
+      "image": "Fotos",
+      "video": "Videos",
+      "document": "Dokumente",
+      "audio": "Sprachnachrichten",
+      "search": "Nach Dateinamen suchen",
+      "empty": "Hier ist noch nichts",
+      "noMatch": "Keine Datei hat diesen Namen",
+      "showInChat": "Im Chat zeigen"
+    },
+    "forward": {
+      "action": "Weiterleiten",
+      "title": "Nachrichten weiterleiten",
+      "hint": "Es werden nur WhatsApp-Chats mit offenem Antwortfenster angezeigt.",
+      "effect": "Weiterleiten zählt als Antwort: Der Bot wird pausiert, und ein Chat ohne Zuständigen wird dir zugewiesen.",
+      "search": "Chats suchen",
+      "noChats": "Kein Chat gefunden",
+      "chosen": "{count} von {max} Chats",
+      "selected": "{count} von {max} ausgewählt",
+      "select": "Auswählen: {text}",
+      "remove": "{name} entfernen",
+      "send": "Senden",
+      "progress": "{sent} von {total} gesendet",
+      "done": "Fertig",
+      "unclearAdvice": "Einige Nachrichten wurden vielleicht gesendet. Prüfe diese Chats, bevor du noch einmal weiterleitest.",
+      "gone": "Die Nachricht oder der Chat ist nicht mehr verfügbar",
+      "targetUnsupported": "Dieser Chat kann keine weitergeleiteten Nachrichten empfangen",
+      "state": {
+        "waiting": "Wartet",
+        "sending": "Wird gesendet…",
+        "sent": "Gesendet",
+        "failed": "Nicht gesendet",
+        "unclear": "Vielleicht gesendet",
+        "not_sent": "Nicht versucht"
+      },
+      "refusal": {
+        "hidden": "Ausgeblendete Nachrichten können nicht weitergeleitet werden",
+        "deleted": "Gelöschte Nachrichten können nicht weitergeleitet werden",
+        "unsupported": "Diese Art von Nachricht kann nicht weitergeleitet werden",
+        "file_not_stored": "Die Datei ist nicht mehr gespeichert und kann nicht weitergeleitet werden",
+        "sending": "Wird noch gesendet"
+      }
+    },
+    "list": {
+      "sort": "Sortieren",
+      "sortedBy": "Sortierung: {order}",
+      "newest": "Neueste zuerst",
+      "oldest": "Älteste zuerst",
+      "waiting": "Wartet am längsten auf Antwort",
+      "open": "Am längsten offen",
+      "sortFailed": "Die Reihenfolge wurde nicht gespeichert. Versuchen Sie es erneut.",
+      "mute": "Stummschalten",
+      "unmute": "Stummschaltung aufheben",
+      "muted": "Stumm",
+      "mutedDone": "Für Sie stummgeschaltet. Erwähnungen, Zuweisungen und Anrufe melden sich weiterhin.",
+      "unmutedDone": "Stummschaltung aufgehoben",
+      "unreadForMe": "Für mich als ungelesen markieren",
+      "unreadMark": "Für Sie als ungelesen markiert",
+      "starredEmpty": "Noch keine Nachrichten mit Stern"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Eine andere Änderung an dieser Facebook-Seite läuft noch; versuche es in einer Minute erneut"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rolle nicht gefunden",
+        "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
+      }
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Eigene Rolle entfernen",
+          "buttonNamed": "Eigene Rolle von {name} entfernen",
+          "title": "Eigene Rolle von {name} entfernen?",
+          "body": "Nutzen Sie dies nur, wenn der Inhaber schriftlich von seiner eigenen E-Mail-Adresse darum gebeten hat und es nicht selbst tun kann. Die Person wird ein gewöhnlicher Agent oder Betrachter und wird von diesem Arbeitsbereich abgemeldet. Bereiche, die ihre eigene Rolle gesperrt hatte, können sich wieder öffnen; der Inhaber sollte daher sofort die richtige Rolle vergeben. Der Arbeitsbereich sieht dies in seinem Audit-Protokoll.",
+          "reason": "Grund (mindestens 10 Zeichen)",
+          "cancel": "Abbrechen",
+          "done": "Die eigene Rolle wurde entfernt. Die Person muss sich neu anmelden.",
+          "none": "Diese Person hat keine eigene Rolle. Nichts wurde geändert.",
+          "errors": {
+            "invalid": "Geben Sie einen Grund mit 10 bis 500 Zeichen an.",
+            "not_member": "Diese Person ist nicht mehr im Arbeitsbereich.",
+            "rate_limited": "Zu viele Versuche. Warten Sie eine Minute und versuchen Sie es erneut."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
+    "profile": "Ihr Profil öffnen"
   }
 }

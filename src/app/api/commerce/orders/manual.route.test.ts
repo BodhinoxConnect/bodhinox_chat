@@ -7,11 +7,11 @@ const USER = '22222222-2222-4222-8222-222222222222';
 const CONTACT = '33333333-3333-4333-8333-333333333333';
 const VARIANT = '44444444-4444-4444-8444-444444444444';
 const ORDER = '77777777-7777-4777-8777-777777777777';
-const h = vi.hoisted(() => ({ role: 'agent', create: vi.fn(), getOrder: vi.fn() }));
+const h = vi.hoisted(() => ({ role: 'agent', mask: false, create: vi.fn(), getOrder: vi.fn(), counter: vi.fn() }));
 
 vi.mock('@/lib/inbox/masking-apply', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/masking-apply')>()),
-  resolvePhoneMask: async () => false,
+  resolvePhoneMask: async () => h.mask,
 }));
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }) }));
 vi.mock('@/lib/data/server', () => ({
@@ -29,6 +29,10 @@ vi.mock('@/lib/commerce/manual-orders', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/manual-orders')>()),
   createManualOrder: h.create,
 }));
+vi.mock('@/lib/commerce/counter-sale', async (original) => ({
+  ...(await original<typeof import('@/lib/commerce/counter-sale')>()),
+  createCounterSale: h.counter,
+}));
 vi.mock('@/lib/commerce/orders', async (original) => ({
   ...(await original<typeof import('@/lib/commerce/orders')>()),
   getOrder: h.getOrder,
@@ -36,6 +40,7 @@ vi.mock('@/lib/commerce/orders', async (original) => ({
 
 import { ManualOrderError } from '@/lib/commerce/manual-orders';
 import { StockError } from '@/lib/commerce/stock';
+import { POST as COUNTER } from './counter/route';
 import { POST } from './route';
 
 const post = (body: unknown) => POST(new Request('http://localhost/api/commerce/orders', {
@@ -48,11 +53,28 @@ const valid = (extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   h.role = 'agent';
+  h.mask = false;
   h.create.mockResolvedValue({ orderId: ORDER, created: true });
   h.getOrder.mockResolvedValue({ id: ORDER, contact: null });
 });
 
 describe('POST /api/commerce/orders (manual order)', () => {
+  it('masks the numbers of the order it answers with, a counter sale too', async () => {
+    h.role = 'admin';
+    h.counter.mockResolvedValue({ orderId: ORDER, created: true, paymentError: null });
+    h.getOrder.mockResolvedValue({ id: ORDER, contact: { id: CONTACT, phone: '+919876543210' }, shipping_address: { city: 'Pune', phone: '+919812345678' } });
+    const answers = async () => [await post(valid()), await COUNTER(new Request('http://localhost/api/commerce/orders/counter', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(valid({ method: 'cash' })),
+    }))];
+    for (const res of await answers()) {
+      expect(res.status).toBe(201);
+      expect((await res.json()).order.shipping_address.phone).toBe('+919812345678');
+    }
+    h.mask = true;
+    for (const res of await answers())
+      expect((await res.json()).order).toEqual({ id: ORDER, contact: { id: CONTACT, phone: '+91 98•••••210' }, shipping_address: { city: 'Pune', phone: '+91 98•••••678' } });
+  });
+
   it('creates the order as the signed-in member and answers 201', async () => {
     const res = await post(valid());
     expect(res.status).toBe(201);

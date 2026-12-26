@@ -17,6 +17,7 @@ import { archivedSql, resolveHandbackEnabled, resolveSummaryEnabled } from '@/li
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { queueResolveSummary } from '@/lib/inbox/resolve-summary-queue';
 import { visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { clearUnreadForMe } from '@/lib/inbox/member-state';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { eligibleMembers } from '@/lib/inbox/routing';
 import { toZonedIso } from '@/lib/time/workspace-time';
@@ -65,7 +66,7 @@ function checkedIds(ids: readonly string[]): string[] {
   return [...new Set(ids.map((id) => id.toLowerCase()))];
 }
 
-/** Unread (at least one) or read (0). Returns each changed conversation with its new count. */
+/** Unread (at least one) or read (0; the member's own unread mark goes too, A01). Returns each changed conversation with its new count. */
 export async function markConversationsUnread(
   tx: TenantTransaction,
   accountId: string,
@@ -79,6 +80,7 @@ export async function markConversationsUnread(
       updated_at = NOW()
     WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid AND ${conversationVisible('conversations')}
     RETURNING id::text AS id, unread_count`;
+  if (!unread) await clearUnreadForMe(tx, accountId, rows.map((row) => row.id));
   return rows.map((row) => ({ id: row.id, unread_count: Number(row.unread_count) }));
 }
 

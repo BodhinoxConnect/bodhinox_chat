@@ -91,7 +91,7 @@ export interface FolderContext {
 type QueueConversation = Pick<
   Conversation,
   'status' | 'unread_count' | 'assigned_agent_id' | 'last_customer_message_at'
-> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null; ad_referral_at?: string | null; archived_at?: string | null; resolved_at?: string | null; contact_blocked?: boolean };
+> & { unread_for_me?: boolean; id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null; ad_referral_at?: string | null; archived_at?: string | null; resolved_at?: string | null; contact_blocked?: boolean };
 /** v3.0-a: archived, and not reopened or resolved again since (resolve-flags.ts archivedSql is the same rule in SQL). */
 export function isArchived(c: { status?: string | null; archived_at?: string | null; resolved_at?: string | null }): boolean {
   return !!c.archived_at && c.status === 'closed' && (!c.resolved_at || Date.parse(c.archived_at) >= Date.parse(c.resolved_at));
@@ -149,7 +149,8 @@ export function matchesInboxFilter(
     const window = getSessionWindow(c.last_customer_message_at, now);
     return waiting && window.active && window.remainingMs <= 2 * 60 * 60 * 1000;
   }
-  if (filter === 'unread') return c.unread_count > 0;
+  // A01: a row carries unread_for_me only while the chat tools are on.
+  if (filter === 'unread') return c.unread_count > 0 || c.unread_for_me === true;
   if (filter.startsWith('lifecycle-'))
     return `lifecycle-${lifecycleOf(c)}` === filter;
   // Open includes legacy rows still stored as 'pending' (the UI never shows that status).
@@ -189,6 +190,15 @@ export type ListCustomFieldOp = 'is' | 'contains' | 'set';
 /** v3.0-b: one condition on a contact custom field; `value` is '' for 'set' (has a value). */
 export type ListCustomField = { id: string; op: ListCustomFieldOp; value: string };
 
+/**
+ * A01 (INBOX_CHAT_TOOLS_ENABLED): the member's order of the list. 'waiting': the customer who has waited longest for a
+ * reply first (since their first unanswered message); 'open': the chat open longest first (since it started or was
+ * reopened). A sort never leaves a chat out: after those come the other chats, newest first.
+ */
+export const LIST_SORTS = ['newest', 'oldest', 'waiting', 'open'] as const;
+export type ListSort = (typeof LIST_SORTS)[number];
+export const isListSort = (value: unknown): value is ListSort => (LIST_SORTS as readonly unknown[]).includes(value);
+
 export interface InboxListQuery {
   /** The inbox page: one channel, or 'all' (the All view). */
   scope: 'all' | ListScopeChannel;
@@ -217,6 +227,15 @@ export interface InboxListQuery {
   campaign: 'any' | string | null;
   customField: ListCustomField | null;
   lastReplyBy: ListLastBy | null;
+  /** A01: absent for the usual order (newest). */
+  sort?: ListSort;
+}
+
+/** The order of the rows: the chosen sort, else the open-window queue (closing soonest first), else newest first. */
+export type ListOrder = 'recent' | 'window' | Exclude<ListSort, 'newest'>;
+export function listOrder(query: Pick<InboxListQuery, 'session' | 'sort'>): ListOrder {
+  if (query.sort && query.sort !== 'newest') return query.sort;
+  return query.session === 'active' ? 'window' : 'recent';
 }
 
 /**
@@ -298,6 +317,7 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
     if (query.customField.value) params.set('cf_v', query.customField.value);
   }
   if (query.lastReplyBy) params.set('last_by', query.lastReplyBy);
+  if (query.sort && query.sort !== 'newest') params.set('sort', query.sort);
   return params;
 }
 
@@ -305,9 +325,10 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
  * The query from URL parameters. Lenient like parseInboxFilter: an unknown or
  * malformed value is left at its default, never passed on. `channel=webchat` is kept only when the
  * caller passes `webchat: webchatEnabled()` (v1.2-w3); `scope` is never 'webchat'.
- * The v3.0-b parameters are read only when the caller passes `filtersV2: inboxFiltersV2Enabled()`.
+ * The v3.0-b parameters are read only when the caller passes `filtersV2: inboxFiltersV2Enabled()`, and `sort` (A01) only
+ * with `chatTools: chatToolsEnabled()`.
  */
-export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; filtersV2?: boolean }): InboxListQuery {
+export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; filtersV2?: boolean; chatTools?: boolean }): InboxListQuery {
   const v2 = opts?.filtersV2 === true;
   const channels = opts?.webchat ? CHANNELS_WITH_WEBCHAT : CHANNELS;
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
@@ -316,6 +337,7 @@ export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boole
   const igAccount = params.get('ig_account');
   const agent = params.get('agent');
   const company = params.get('company');
+  const sort = opts?.chatTools ? params.get('sort') : null;
   return {
     scope: pick(params.get('scope'), CHANNELS, 'all'),
     filter: parseInboxFilter(params.get('filter')),
@@ -335,6 +357,7 @@ export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boole
     campaign: v2 ? parseListCampaign(params.get('campaign')) : null,
     customField: v2 ? parseListCustomField(params.get('cf'), params.get('cf_op'), params.get('cf_v')) : null,
     lastReplyBy: v2 ? parseListLastBy(params.get('last_by')) : null,
+    ...(isListSort(sort) && sort !== 'newest' ? { sort } : {}),
   };
 }
 

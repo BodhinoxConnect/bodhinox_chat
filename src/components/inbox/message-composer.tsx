@@ -57,6 +57,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCan } from "@/hooks/use-can";
+import { useAreaAccess } from "@/hooks/use-area";
 import { shouldSendOnEnter } from '@/lib/inbox/composer-keyboard';
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -443,6 +444,9 @@ export function MessageComposer({
   // For solo users this is always true — single-owner accounts pass
   // every capability — so the disabled branch is a no-op there.
   const canSend = useCan("send-messages");
+  // v3.2-a: a custom role without the shop or the forms does not get their entries in the + menu.
+  const { isOpen, limited } = useAreaAccess();
+  const canPay = useCan("send-messages", "shop");
   const readOnly = !canSend;
   // Translation (an assistant feature, off until an admin turns it on): on request only.
   const translate = useAiTranslate(conversationId, !readOnly);
@@ -1499,25 +1503,25 @@ export function MessageComposer({
                 <PanelIcon icon={Zap} tone="amber" className="size-6 rounded-md" />
                 {t("quickReplies")}
               </DropdownMenuItem>
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/forms") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendFormOpen(true)}>
                   <PanelIcon icon={ClipboardList} tone="violet" className="size-6 rounded-md" />
                   {t("sendForm")}
                 </DropdownMenuItem>
               )}
-              {!wc && (
+              {!wc && (!limited || canPay) && (
               <DropdownMenuItem disabled={windowClosed} onClick={() => setPaymentLinkOpen(true)}>
                 <PanelIcon icon={CreditCard} tone="green" className="size-6 rounded-md" />
                 {t("sendPaymentLink")}
               </DropdownMenuItem>
               )}
-              {!isInstagram && !isWebchat && (
+              {!isInstagram && !isWebchat && isOpen("/commerce/products") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendProductOpen(true)}>
                   <PanelIcon icon={ShoppingBag} tone="pink" className="size-6 rounded-md" />
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
-              {canSend && !wc && (
+              {canSend && !wc && isOpen("/commerce/store") && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
                   <PanelIcon icon={Store} tone="orange" className="size-6 rounded-md" />
                   {t("sendStorefrontLink")}

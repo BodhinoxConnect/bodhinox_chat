@@ -24,7 +24,7 @@ export function MessageFailure({ message, channel, className, onSendTemplate, on
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
   const tAction = useTranslations('FailureReasons.actions');
-  const canManage = useCan('edit-settings');
+  const canManage = useCan('edit-settings', 'channels');
   const [pressed, setPressed] = useState(() => wasSentAgain(message.id));
   const done = pressed || resent;
 

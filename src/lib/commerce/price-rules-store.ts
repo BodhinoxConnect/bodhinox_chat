@@ -12,6 +12,7 @@
  * version-checked; audit rows carry ids and field names only.
  */
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { loadPhoneMask, maskContactRow } from '@/lib/inbox/masking-apply';
 import { minorFromDb } from './money';
 import { PRICE_RULE_LIMITS, type PricingGiftRule, type PricingLineRule, type PricingPriceTier } from './price-rules';
 import { auditStoreChange, isUuid, lockStoreCurrencyShared, StoreError } from './store-settings';
@@ -158,7 +159,9 @@ export function parseCustomerGroup(body: unknown): { name: string } {
   return { name: name(object(body).name) };
 }
 
-async function selectGroups(tx: TenantTransaction, accountId: string, only: string | null): Promise<CustomerGroupView[]> {
+async function selectGroups(tx: TenantTransaction, ctx: TenantContext, only: string | null): Promise<CustomerGroupView[]> {
+  const { accountId } = ctx;
+  const mask = await loadPhoneMask(tx, ctx);
   const groups = await tx.$queryRaw<{ id: string; name: string; member_count: number }[]>`
     SELECT g.id::text AS id, g.name,
       (SELECT count(*)::int FROM shop_customer_group_members m WHERE m.account_id=g.account_id AND m.group_id=g.id) AS member_count
@@ -170,13 +173,13 @@ async function selectGroups(tx: TenantTransaction, accountId: string, only: stri
       SELECT m.contact_id::text AS contact_id, c.name, c.phone FROM shop_customer_group_members m
       JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
       WHERE m.account_id=${accountId}::uuid AND m.group_id=${g.id}::uuid ORDER BY lower(c.name), c.id LIMIT 200`;
-    out.push({ ...g, members });
+    out.push({ ...g, members: members.map((member) => maskContactRow(member, mask)) });
   }
   return out;
 }
 
 export function listCustomerGroups(ctx: TenantContext): Promise<CustomerGroupView[]> {
-  return withTenant(ctx, (tx) => selectGroups(tx, ctx.accountId, null));
+  return withTenant(ctx, (tx) => selectGroups(tx, ctx, null));
 }
 
 export async function createCustomerGroup(ctx: Admin, input: { name: string }): Promise<CustomerGroupView> {
@@ -188,7 +191,7 @@ export async function createCustomerGroup(ctx: Admin, input: { name: string }): 
     const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO shop_customer_groups(account_id,name,created_by)
       VALUES(${ctx.accountId}::uuid,${input.name},${ctx.userId}::uuid) RETURNING id::text AS id`;
     await auditStoreChange(tx, ctx, 'commerce.customer_group_created', row.id);
-    return (await selectGroups(tx, ctx.accountId, row.id))[0];
+    return (await selectGroups(tx, ctx, row.id))[0];
   });
 }
 
@@ -200,7 +203,7 @@ export async function setGroupMember(ctx: Admin, groupId: string, contactId: unk
   if (!isUuid(groupId)) throw new StoreError('not_found');
   if (!isUuid(contactId)) throw new StoreError('invalid', { field: 'contact_id' });
   return withTenant(ctx, async (tx) => {
-    if (!(await selectGroups(tx, ctx.accountId, groupId)).length) throw new StoreError('not_found');
+    if (!(await selectGroups(tx, ctx, groupId)).length) throw new StoreError('not_found');
     if (member) {
       await assertOwned(tx, ctx.accountId, 'contacts', [contactId], 'contact_id');
       const [count] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM shop_customer_group_members
@@ -214,7 +217,7 @@ export async function setGroupMember(ctx: Admin, groupId: string, contactId: unk
         WHERE account_id=${ctx.accountId}::uuid AND group_id=${groupId}::uuid AND contact_id=${contactId}::uuid`;
       if (removed) await auditStoreChange(tx, ctx, 'commerce.customer_group_member_removed', groupId, { contact_id: contactId });
     }
-    return (await selectGroups(tx, ctx.accountId, groupId))[0];
+    return (await selectGroups(tx, ctx, groupId))[0];
   });
 }
 

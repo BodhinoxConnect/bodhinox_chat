@@ -65,9 +65,8 @@ const terminal = (status: CallStatus) => CALL_STATUS_RANK[status] >= 2;
 
 /** SQL boolean: the member's role may take calls (calls.use for agent and up, unless restricted for the role). */
 export function mayCallSql(member: Member): Prisma.Sql {
-  return Prisma.sql`(${member.role} IN ('owner', 'admin', 'agent') AND (${member.role} = 'owner'
-    OR NOT EXISTS (SELECT 1 FROM role_permission_restrictions r
-      WHERE r.account_id = ${member.accountId}::uuid AND r.role = ${member.role} AND r.permission = 'calls.use')))`;
+  return Prisma.sql`(${member.role} IN ('owner', 'admin', 'agent')
+    AND NOT member_feature_blocked(${member.accountId}::uuid, ${member.userId}::uuid, ${member.role}, 'calls.use'))`;
 }
 
 /** The inbound call ('any': also one we placed, v2.0-c), when the member may take calls on its number; otherwise not_found. */

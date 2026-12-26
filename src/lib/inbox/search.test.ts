@@ -33,12 +33,15 @@ describe('search modes', () => {
 
 describe('cursor', () => {
   it('round-trips and rejects tampering', () => {
-    const at = new Date('2026-11-02T10:00:00.123Z');
+    const at = '2026-11-02T10:00:00.123456Z';
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
     expect(decodeSearchCursor(encodeSearchCursor(at, MSG))).toEqual({ createdAt: at, id: MSG });
     expect(decodeSearchCursor('nope')).toBeNull();
     expect(decodeSearchCursor(encode(['x', MSG]))).toBeNull();
-    expect(decodeSearchCursor(encode([at.toISOString(), 'not-a-uuid OR 1=1']))).toBeNull();
+    expect(decodeSearchCursor(encode([at, 'not-a-uuid OR 1=1']))).toBeNull();
+    // One made before the microseconds still works; a date that does not exist does not reach the database.
+    expect(decodeSearchCursor(encode(['2026-11-02T10:00:00.123Z', MSG]))).toEqual({ createdAt: '2026-11-02T10:00:00.123Z', id: MSG });
+    for (const bad of ['2026-02-31T10:00:00Z', '2026-13-01T10:00:00Z', '2026-11-02', "2026-11-02T10:00:00Z'"]) expect(decodeSearchCursor(encode([bad, MSG])), bad).toBeNull();
   });
 });
 
@@ -105,6 +108,7 @@ const row = (n: number, extra: Record<string, unknown> = {}) => ({
   message_id: `44444444-4444-4444-8444-${String(n).padStart(12, '0')}`,
   conversation_id: CONV,
   created_at: new Date(Date.UTC(2026, 10, 2, 10, 0, 60 - n)),
+  cursor_at: `2026-11-02T10:00:${60 - n}.123456Z`,
   snippet: null,
   content_text: 'ok then',
   contact_name: null,
@@ -157,7 +161,7 @@ describe('searchInboxMessages', () => {
     const out = await searchInboxMessages(fakeTx([row(1), row(2), row(3)]), ctx, { query: 'ok', filters: {}, limit: 2 });
     expect(out.mode).toBe('contains');
     expect(out.results.map((r) => r.message_id)).toEqual([row(1).message_id, row(2).message_id]);
-    expect(decodeSearchCursor(out.next_cursor!)).toEqual({ createdAt: row(2).created_at, id: row(2).message_id });
+    expect(decodeSearchCursor(out.next_cursor!)).toEqual({ createdAt: row(2).cursor_at, id: row(2).message_id });
     expect(out.results[0].snippet).toBe(`${SNIPPET_START}ok${SNIPPET_END} then`);
   });
 
