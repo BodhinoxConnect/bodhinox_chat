@@ -252,6 +252,21 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
     expect(await voiceRows(a)).toEqual({});
   });
 
+  it.each([['is still linked', true], ['was unlinked', false]])('what a customer wanted is over too, when the sub-account %s', async (_state, linked) => {
+    const { sub } = await link(a), taken = await request(a, 'checking', 'approved');
+    await setVoiceLineRelease({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, a.lineId, a.number.slice(-4));
+    await cancelLineRequest({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, taken);
+    await check(a);
+    const open = async () => Object.entries(await left(a)).filter(([, item]) => item.status === 'open').map(([ref]) => ref).sort();
+    expect((await open()).map((ref) => ref.split(':')[1]).sort()).toEqual(['release_asked', 'request_cancelled']);
+    if (!linked) await q('SELECT crm_platform_voice_provider_link($1, NULL, NULL, $2, $3)', [a.accountId, STAFF, REASON]);
+    await closing(a, true);
+    await purge(a);
+    // Without the link nothing else names the sub-account a number may have been rented in.
+    expect(await open()).toEqual([`${a.lineId}:purged`, linked ? `${a.accountId}:purged` : `${taken}:request_cancelled`].sort());
+    if (!linked) expect((await left(a))[`${taken}:request_cancelled`].detail.subaccount_id).toBe(sub);
+  });
+
   it('an item of the deletion that staff have closed does not swallow the last one', async () => {
     await closing(a, false);
     await check(a);

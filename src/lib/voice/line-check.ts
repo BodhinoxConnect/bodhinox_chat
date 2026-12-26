@@ -9,9 +9,11 @@
  * - While the workspace is being deleted no request becomes 'approved', so nobody rents a number for it. After a cancelled deletion the next run does it.
  * - Staff items: line_left (also `<line>:removed:at_once` with the removal itself (lines.ts), `<line>:removed` 3 days after it when staff have closed that one, and `<line>:closing:<time of the deletion request>` while the
  *   workspace is being deleted) and line_provider_mismatch, once per change. Calls go on in every case.
+ * - What a customer wants of us, also with the switch off and without credentials (noteWishes): `<line>:release_asked:<time of the wish>` and
+ *   `<request>:request_cancelled`. The customer's own action queues a run for that (settings.ts, tellStaff).
  *
  * The phone company is asked outside any transaction, so staff can link other ids meanwhile: an answer is kept only while the ids are
- * still the ones that were asked. With VOICE_LINES_ENABLED off, or without credentials, nothing is asked and nothing changes. An error
+ * still the ones that were asked. With VOICE_LINES_ENABLED off, or without credentials, nothing is asked and nothing else changes. An error
  * of the phone company is stored as one word, not thrown: the next slot is the retry. Logged: that word.
  */
 import { Prisma } from '@prisma/client';
@@ -84,6 +86,8 @@ const TO_DO = {
   in_use_here: 'Do NOT give this number back: it is in use again as a new line of this workspace. Resolve this item.',
   given_back: 'Already given back. Nothing to do: resolve this item.',
   closing: 'The workspace is being deleted, but this can still be cancelled. Ask the customer first. Then give the number back; a line that is still in use needs pause and remove before that.',
+  release_asked: 'The owner of the workspace wants to give this number back. Confirm it with the owner first. Then pause and remove the line, and give the number back in the Plivo console. The monthly price goes on until the line is removed.',
+  request_cancelled: 'The customer took this request for a number back after it was approved. Look in the Plivo console, in the sub-account of this workspace, whether a number was rented for it that no line uses, and give that one back. Then resolve this item.',
   deletion_cancelled: 'The deletion of the workspace this item was opened for was cancelled. Do NOT give the number back because of this item: resolve it.',
 };
 
@@ -93,7 +97,7 @@ const TO_DO = {
  * place that is known. An ended item stays as it is. `seenBefore`: other places staff should look in too, sub-account ids or 'main_account'.
  */
 export async function openLineLeft(tx: TenantTransaction, accountId: string, line: Pick<CheckedLine, 'id' | 'phone_number' | 'sip_trunk_id' | 'used_elsewhere'>,
-  subaccountId: string | null, key: 'removed' | 'removed:at_once' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}`, answer?: Answer,
+  subaccountId: string | null, key: 'removed' | 'removed:at_once' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}` | `release_asked:${string}`, answer?: Answer,
   seenBefore: string[] = []): Promise<boolean> {
   const held = typeof answer === 'object' ? answer.subaccountId : null;
   const place = !answer ? 'not_read' : answer === 'unreadable' ? answer : answer === 'not_ours' ? 'not_found'
@@ -101,7 +105,7 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
   const toDo = place === 'other_subaccount' || place === 'main_account' || (line.used_elsewhere && place !== 'not_found') ? 'elsewhere' : place;
   // While the deletion can still be cancelled, nobody gives a number back without asking. A warning stays the only thing an item says.
   const askFirst = key.startsWith('closing:') && toDo !== 'elsewhere' && toDo !== 'not_found';
-  const text = !askFirst ? TO_DO[toDo] : toDo === 'expected' ? TO_DO.closing : `${TO_DO[toDo]} ${TO_DO.closing}`;
+  const text = key.startsWith('release_asked:') ? TO_DO.release_asked : !askFirst ? TO_DO[toDo] : toDo === 'expected' ? TO_DO.closing : `${TO_DO[toDo]} ${TO_DO.closing}`;
   // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
   const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: text, place, found_subaccount_id: held,
     used_by_another_workspace: line.used_elsewhere, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id,
@@ -118,7 +122,8 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
  * A workspace is being erased (privacy/workspace-purge.ts, which holds its row): one item for each number that may still be rented, whatever the
  * switch says, and one for the linked sub-account, because its ids go with the workspace. In the transaction of the erasure, so they are there
  * exactly when it is gone. Plivo is not asked: an erasure never waits for it. The open items about its lines from before are over: these say it all,
- * and two about one number could contradict each other.
+ * and two about one number could contradict each other. Only a request taken back whose sub-account is not linked any more keeps its item: nothing
+ * else would name the place.
  */
 export async function recordLinesLeft(tx: TenantTransaction, accountId: string): Promise<void> {
   // Where the older items say each number was, newest first, also those that staff have closed: they are hidden from now on, and the link may have been
@@ -129,10 +134,11 @@ export async function recordLinesLeft(tx: TenantTransaction, accountId: string):
     JOIN voice_lines l ON l.account_id = i.account_id AND l.id::text = i.detail->>'line_id' AND l.provider_released_at IS NULL
     WHERE i.account_id = ${accountId}::uuid AND i.kind IN ('line_left', 'line_provider_mismatch') AND i.detail->>'ended_at' IS NULL AND seen.place IS NOT NULL
     GROUP BY 1, 2 ORDER BY max(i.opened_at) DESC, 2`;
+  const linked = await linkedIds(tx, accountId), subaccountId = linked?.subaccount_id ?? null;
   await tx.$executeRaw`UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = 'system',
       resolution_note = 'The workspace was erased. An item with the reason purged replaces this one for each number that may still be rented.'
-    WHERE account_id = ${accountId}::uuid AND status = 'open' AND kind IN ('line_left', 'line_rent_unpaid', 'line_provider_mismatch')`;
-  const linked = await linkedIds(tx, accountId), subaccountId = linked?.subaccount_id ?? null;
+    WHERE account_id = ${accountId}::uuid AND status = 'open' AND kind IN ('line_left', 'line_rent_unpaid', 'line_provider_mismatch')
+      AND NOT (detail @> '{"reason":"request_cancelled"}' AND (${subaccountId}::text IS NULL OR detail->>'subaccount_id' IS DISTINCT FROM ${subaccountId}::text))`;
   // One number can have several rows, removed and added again. The live one speaks for it, else the one removed last.
   const removedAt = (line: CheckedLine) => line.deleted_at?.getTime() ?? Infinity;
   const newestFirst = (await linesToCheck(tx, accountId)).sort((x, y) => removedAt(y) - removedAt(x) || 0);
@@ -198,9 +204,40 @@ async function noteNumberPlace(tx: TenantTransaction, accountId: string, lineId:
     detail: { reason: 'number', workspace_id: accountId, line_id: lineId, found } });
 }
 
+// The time of a wish names it, so a wish that was taken back and made again is a new one.
+const askedAt = Prisma.sql`to_char(l.release_requested_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/** The owner keeps a number after all, or its line is removed and has an item of its own: what the wish asked of staff is over. */
+export const endReleaseItems = (tx: TenantTransaction, accountId: string) => tx.$executeRaw`UPDATE billing_reconciliation_items i
+  SET status = 'resolved', resolved_at = now(), resolved_by_email = 'system',
+    resolution_note = 'Over: the owner keeps the number, or its line was removed and another item says what to do.'
+  WHERE i.account_id = ${accountId}::uuid AND i.kind = 'line_left' AND i.status = 'open' AND i.detail->>'reason' = 'release_asked'
+    AND NOT EXISTS (SELECT 1 FROM voice_lines l WHERE l.account_id = i.account_id AND l.deleted_at IS NULL
+      AND i.source_ref = l.id::text || ':release_asked:' || ${askedAt})`;
+
+/** Staff learn what a customer wants: a number given back, or a request taken back when a number may be rented already. One item each. */
+const noteWishes = (accountId: string) => withTenant({ accountId, role: 'owner' }, async (tx) => {
+  const [account] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM accounts WHERE id = ${accountId}::uuid FOR KEY SHARE`;
+  if (!account) return;
+  await lockLineCheck(tx, accountId);
+  const subaccountId = (await linkedIds(tx, accountId))?.subaccount_id ?? null;
+  // Locked, so a line that is removed at this moment does not get an item after its removal ended them.
+  const wishes = await tx.$queryRaw<{ id: string; phone_number: string; sip_trunk_id: string | null; asked_at: string }[]>`
+    SELECT l.id::text, l.phone_number, l.sip_trunk_id, ${askedAt} AS asked_at FROM voice_lines l
+    WHERE l.account_id = ${accountId}::uuid AND l.deleted_at IS NULL AND l.release_requested_at IS NOT NULL FOR SHARE`;
+  await endReleaseItems(tx, accountId);
+  for (const { asked_at, ...line } of wishes) await openLineLeft(tx, accountId, { ...line, used_elsewhere: false }, subaccountId, `release_asked:${asked_at}`);
+  const taken = await tx.$queryRaw<{ id: string }[]>`SELECT r.id::text FROM voice_line_requests r WHERE r.account_id = ${accountId}::uuid AND r.status = 'cancelled'
+    AND EXISTS (SELECT 1 FROM audit_logs g WHERE g.account_id = r.account_id AND g.action = 'voice.line.request_cancelled' AND g.resource_id = r.id::text
+      AND g.metadata->>'status_before' = 'approved')`;
+  for (const { id } of taken) await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef: `${id}:request_cancelled`,
+    detail: { reason: 'request_cancelled', to_do: TO_DO.request_cancelled, workspace_id: accountId, request_id: id, subaccount_id: subaccountId } });
+}, getWorkerPrisma());
+
 /** The job of one workspace. The provider is a parameter for the tests only. */
 export async function runVoiceLineCheck(accountId: string, assertLease: () => void = () => {}, provider: NumberProvider | null = plivoNumbers(),
   now: Date = new Date()): Promise<void> {
+  await noteWishes(accountId);
   if (!voiceLinesEnabled() || !provider) return;
   const scope = { accountId, role: 'owner' as const }, db = getWorkerPrisma();
   const { asked, toAsk } = await withTenant(scope, async (tx) => {

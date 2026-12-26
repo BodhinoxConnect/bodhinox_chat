@@ -9,6 +9,8 @@ import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { q } from '@/test/tenancy/voice';
 import { resetVoiceLineCheckScheduleForTests, runVoiceLineCheck, scheduleVoiceLineChecks } from './line-check';
+import { cancelLineRequest } from './line-requests';
+import { setVoiceLineRelease } from './settings';
 import { fakeProvider, type FakeProvider } from './telephony/fake-provider';
 import type { NumberProvider } from './telephony/provider';
 
@@ -480,6 +482,84 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     expect(await found()).toEqual([wrong, 'not_ours', 'main_account', wrong]);
     expect(await released(line.id)).toBe(false);
     expect((await q<{ status: string }>('SELECT status FROM voice_lines WHERE id = $1', [line.id]))[0].status).toBe('pending');
+  });
+
+  describe('what a customer wants of us', () => {
+    const owner = () => ({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const });
+    const wish = (line: { id: string; number: string }, wanted = true) => setVoiceLineRelease(owner(), line.id, wanted ? line.number.slice(-4) : null);
+    const queued = () => q<Job & { run_at: Date }>("SELECT * FROM jobs WHERE type = 'voice.line_check' AND tenant_id = $1", [a.accountId]);
+    const open = async () => (await items(a, 'line_left')).filter((item) => item.status === 'open');
+
+    it('a number to give back: one item within about an hour, also with the switch off and without the phone company, and none twice', async () => {
+      const own = await link(a), line = await newLine(a);
+      await newLine(a);
+      // The wish, and a change of mind within the hour, are one run.
+      await wish(line); await wish(line, false); await wish(line);
+      const [job, ...more] = await queued();
+      expect(more).toEqual([]);
+      expect(job.run_at.getTime()).toBeGreaterThan(Date.now());
+      expect(job.run_at.getTime()).toBeLessThanOrEqual(Date.now() + 61 * 60_000);
+      vi.stubEnv('VOICE_LINES_ENABLED', ''); vi.stubEnv('PLIVO_AUTH_ID', '');
+      await handleJob(job, lease); await handleJob(job, lease);
+      const [item, ...others] = await items(a, 'line_left');
+      expect(others).toEqual([]);
+      expect(item).toMatchObject({ status: 'open', source_ref: expect.stringContaining(`${line.id}:release_asked:`), detail: { reason: 'release_asked', line_id: line.id,
+        subaccount_id: own.sub, last4: line.number.slice(-4), to_do: expect.stringMatching(/Confirm it with the owner first\..*pause and remove.*monthly price goes on/) } });
+      expect(JSON.stringify(item)).not.toContain(line.number);
+      // Staff closed it: the same wish is not told again.
+      await resolve(a);
+      await check(a);
+      expect(await open()).toEqual([]);
+    });
+
+    it('is over when the owner keeps the number, and a later wish is a new item; a wish from before this was built is found by the daily run', async () => {
+      const line = await newLine(a);
+      await wish(line);
+      await q("DELETE FROM jobs WHERE type = 'voice.line_check'");
+      await check(a);
+      const [first] = await open();
+      await wish(line, false);
+      expect(await queued()).toHaveLength(1);
+      await check(a);
+      expect(await open()).toEqual([]);
+      expect(await q('SELECT resolved_by_email AS by FROM billing_reconciliation_items WHERE source_ref = $1', [first.source_ref])).toEqual([{ by: 'system' }]);
+      await wish(line);
+      // And changed again before the next run: only the last wish counts.
+      await check(a); await wish(line, false); await wish(line); await check(a);
+      expect(await open()).toHaveLength(1);
+      expect((await open())[0].source_ref).not.toBe(first.source_ref);
+    });
+
+    it('a line that is removed at the same moment gets no item for the wish', async () => {
+      const line = await newLine(a);
+      await wish(line);
+      const other = await fixtureOwnerPool().connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('UPDATE voice_lines SET deleted_at = now() WHERE id = $1', [line.id]);
+        const running = check(a, null);
+        await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).not.toEqual([]), { timeout: 5_000, interval: 20 });
+        await other.query('COMMIT');
+        await running;
+      } finally { await other.query('ROLLBACK'); other.release(); }
+      expect(await items(a, 'line_left')).toEqual([]);
+    });
+
+    it('a request taken back after it was approved: one item to look for a number rented for it; earlier ones say nothing', async () => {
+      const own = await link(a);
+      for (const steps of [[], ['checking'], ['checking', 'needs_customer']]) await cancelLineRequest(owner(), await newRequest(a, ...steps));
+      expect(await queued()).toEqual([]);
+      const approved = await newRequest(a, 'checking', 'approved');
+      await cancelLineRequest(owner(), approved);
+      const [job] = await queued();
+      await handleJob(job, lease); await handleJob(job, lease);
+      expect(await items(a, 'line_left')).toEqual([{ source_ref: `${approved}:request_cancelled`, status: 'open', detail: { reason: 'request_cancelled', workspace_id: a.accountId, request_id: approved,
+        subaccount_id: own.sub, to_do: expect.stringMatching(/whether a number was rented for it that no line uses/) } }]);
+      await resolve(a);
+      await check(a);
+      expect(await open()).toEqual([]);
+      expect(await items(b, 'line_left')).toEqual([]);
+    });
   });
 
   it('tells staff once each time an application is no longer accepted', async () => {

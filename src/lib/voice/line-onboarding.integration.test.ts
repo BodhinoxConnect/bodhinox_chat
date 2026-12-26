@@ -12,6 +12,7 @@ import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { runVoiceLineCheck } from './line-check';
+import { setVoiceLineRelease } from './settings';
 import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
 } from './lines';
@@ -664,6 +665,20 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       vi.stubEnv('VOICE_LINES_ENABLED', '');
       await removeVoiceLine({ accountId: a.t.accountId }, id);
       expect((await items(a)).map((row) => row.source_ref)).toEqual([`${id}:removed:at_once`]);
+    });
+
+    it.each([['a customer', true], ['our own line with the switch off', false]])('removing it ends what the wish to give it back asked for: one open item for one number, %s', async (_what, theirs) => {
+      const c = theirs ? a : b, ctx = { accountId: c.t.accountId };
+      if (!theirs) { await q('DELETE FROM voice_line_requests WHERE account_id = $1', [b.t.accountId]); await link(b.t, null, null); vi.stubEnv('VOICE_LINES_ENABLED', ''); }
+      const { id } = theirs ? await add(a) : await createVoiceLine(ctx, { label: 'Ours', phoneNumber: b.number, sipTrunkId: b.trunk });
+      await setVoiceLineRelease({ ...ctx, userId: c.t.users.owner.userId, role: 'owner' }, id, c.number.slice(-4));
+      await runVoiceLineCheck(ctx.accountId, () => {}, plivo);
+      const open = async () => (await items(c)).filter((item) => item.status === 'open').map((item) => item.detail.reason);
+      expect(await open()).toEqual(['release_asked']);
+      await removeVoiceLine(ctx, id);
+      expect(await open()).toEqual(['removed']);
+      await runVoiceLineCheck(ctx.accountId, () => {}, plivo);
+      expect(await open()).toEqual(['removed']);
     });
 
     it('adding the number again tells staff at once not to give it back', async () => {

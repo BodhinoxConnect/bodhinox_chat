@@ -17,7 +17,7 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { requireItemRoom } from '@/lib/billing/limits';
 import { dataError } from '@/lib/data/errors';
 import { voiceLinesEnabled, voiceWalletEnabled } from './flag';
-import { lockLineCheck, numberInUseAgain, openLineLeft } from './line-check';
+import { endReleaseItems, lockLineCheck, numberInUseAgain, openLineLeft } from './line-check';
 import { plivoNumbers } from './telephony/plivo';
 import type { NumberProvider } from './telephony/provider';
 import { rentGraceOver, takeRent } from './wallet/rent';
@@ -422,7 +422,8 @@ export async function removeVoiceLine(ctx: Ctx, lineId: string): Promise<void> {
     await audit(tx, ctx, 'voice.line.removed', lineId);
     const [link] = await tx.$queryRaw<{ sub: string | null }[]>`SELECT subaccount_id AS sub FROM voice_provider_accounts WHERE account_id=${accountId}::uuid`;
     // Our own line with the switch off: nothing new happens. A customer's number costs money whatever the switch says here.
-    if (!link?.sub && !line.requested && !voiceLinesEnabled()) return;
+    if (!link?.sub && !line.requested && !line.release_requested && !voiceLinesEnabled()) return;
     await openLineLeft(tx, accountId, { id: lineId, phone_number: line.phone_number, sip_trunk_id: line.sip_trunk_id, used_elsewhere: false }, link?.sub ?? null, 'removed:at_once');
+    await endReleaseItems(tx, accountId);
   }, getWorkerPrisma());
 }
