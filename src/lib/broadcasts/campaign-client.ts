@@ -8,6 +8,7 @@ import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { NumberDailyLimit } from './daily-limit-flag';
+import type { SendTime, SendTimePreview } from './local-time-flag';
 import type { MissingValueMode } from './personalise-flag';
 import type { ReplyRouting } from './reply-routing-flag';
 import type { CampaignProductChoice } from './campaign-products';
@@ -93,11 +94,11 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
 /**
  * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
  * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours. `ownLimit`: the
- * number's own daily limit (backlog 79), when it has one.
+ * number's own daily limit (backlog 79), when it has one. `times`: with `when.sendTime`, how the people's own times fall (backlog 92).
  */
-export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
+export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null, when?: { sendTime: SendTime; scheduledAt?: string } | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
-  ownLimit?: { perDay: number; usedToday: number };
+  ownLimit?: { perDay: number; usedToday: number }; times?: SendTimePreview;
 }> {
   const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
   void _text; void _file; void _code;
@@ -109,7 +110,7 @@ export function campaignReach(audience: AudienceConfig, whatsappConfigId?: strin
     consentConfirmed: undefined,
   };
   return call('/api/broadcasts/reach', {
-    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}) }),
+    method: 'POST', body: JSON.stringify({ audience: body, ...(whatsappConfigId ? { whatsappConfigId } : {}), ...(when ?? {}) }),
   }, 'Could not count the audience');
 }
 
@@ -147,6 +148,8 @@ export interface CampaignPersonalise {
   productTemplates: boolean;
   /** Who gets the replies to a campaign (backlog 71). */
   replyRouting: boolean;
+  /** A time where each person is (backlog 92). */
+  localTime: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -157,9 +160,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean; local_time?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true, localTime: body.local_time === true };
   } catch {
     return null;
   }
@@ -234,6 +237,8 @@ export interface CampaignDraftPayload {
   scheduledAt?: string;
   whatsappConfigId?: string | null;
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */

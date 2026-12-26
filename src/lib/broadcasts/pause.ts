@@ -71,6 +71,16 @@ export async function unpauseBroadcast(scope: TenantContext, broadcastId: string
   }, getWorkerPrisma());
 }
 
+/** The header file a campaign was made with. One older than broadcasts.header_media_url: only a job it had knows it. Null without one. */
+export async function campaignHeaderMedia(scope: TenantContext, broadcastId: string): Promise<string | null> {
+  const [row] = await withTenant(scope, (tx) => tx.$queryRaw<{ url: string | null }[]>`
+    SELECT COALESCE(b.header_media_url, (SELECT j.payload->>'headerMediaUrl' FROM jobs j
+      WHERE j.tenant_id=b.account_id AND j.type='broadcast.dispatch' AND j.payload->>'broadcastId'=${broadcastId} AND j.payload->>'headerMediaUrl' IS NOT NULL
+      ORDER BY j.created_at DESC LIMIT 1)) AS url
+    FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid`, getWorkerPrisma());
+  return row?.url ?? null;
+}
+
 /**
  * Read by the dispatcher before each recipient: true once a member paused or
  * cancelled the campaign, or its send window (quiet hours) has closed. The

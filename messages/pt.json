@@ -3206,7 +3206,8 @@
         "cost_cap_month": "Pausada no limite mensal de custo de campanhas do espaço de trabalho (estimativa pelos preços de tabela da Meta). Um administrador pode aumentar o limite na página Campanhas, ou retome no próximo mês.",
         "cost_cap_unpriced": "Pausada porque não há preço de mensagem para o país da próxima pessoa, então o teto de custo não consegue contá-la. Um administrador pode permitir o envio sem contar, ou remover o teto, e depois retomar.",
         "offer_ended": "Pausada porque a oferta limitada terminou antes que todos recebessem a mensagem. Duplique a campanha com um novo fim da oferta para as pessoas pendentes ou cancele o restante.",
-        "plan_limit": "Pausada porque um novo mês começou e o plano não tem espaço para as pessoas pendentes. Faça upgrade do plano e retome, ou cancele o restante."
+        "plan_limit": "Pausada porque um novo mês começou e o plano não tem espaço para as pessoas pendentes. Faça upgrade do plano e retome, ou cancele o restante.",
+        "not_sending": "Pausada porque nada pôde ser enviado por cerca de um dia. Verifique se o número está conectado, se o plano inclui campanhas e se o WhatsApp não limita o número, e depois retome."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
       "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
@@ -11066,7 +11067,8 @@
       "tooManySavedReports": "Este espaço de trabalho já tem 50 relatórios salvos. Exclua um primeiro.",
       "invalidSavedSchedule": "Escolha a frequência (diária, semanal ou mensal) e um horário.",
       "scheduleFormatLocked": "Este agendamento envia um relatório salvo no tipo de arquivo do próprio relatório. Altere o tipo de arquivo no relatório salvo.",
-      "invalidReplyMeasure": "Escolha tempo corrido ou horário de atendimento."
+      "invalidReplyMeasure": "Escolha tempo corrido ou horário de atendimento.",
+      "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes."
     },
     "meetings": {
       "not_configured": "O Zoom não está disponível nesta instalação.",
@@ -20836,6 +20838,7 @@
         "completed": "Concluídas",
         "handedOff": "Transferidas para uma pessoa",
         "timedOut": "Expiradas",
+        "pausedByAgent": "Interrompidas: uma pessoa respondeu",
         "failed": "Com falha",
         "cancelled": "Canceladas",
         "active": "Em andamento"
@@ -21431,6 +21434,8 @@
         "noMatch": "Ninguém corresponde",
         "noMatchHint": "Tente outro nome ou função.",
         "clearSearch": "Limpar pesquisa",
+        "numbersNote": "As conversas atendidas, as mensagens e as resolvidas das {count} linhas somam os números acima. A mediana da primeira resposta é medida em cada linha e não pode ser somada.",
+        "numbersOthers": "Também contam como linhas: {names}.",
         "attribution": "Mensagens e primeiras respostas contam para o membro que as enviou; resoluções, para o responsável atual. Bots, fluxos e o agente de IA não entram aqui.",
         "detailChart": "Atendidas e resolvidas",
         "byChannel": "Por canal",
@@ -22682,6 +22687,62 @@
       "currency": "Moeda",
       "downloadFailed": "Não foi possível criar o arquivo. Tente de novo.",
       "tooLong": "Este período tem linhas demais para um arquivo. Escolha um mais curto."
+    },
+    "inboxReports": {
+      "hoursTitle": "Fora do horário",
+      "hoursSub": "{count, plural, one {# mensagem recebida} other {# mensagens recebidas}}",
+      "open": "Com horário aberto",
+      "closed": "Com horário fechado",
+      "noHours": "Sem horário definido",
+      "hoursNote": "Calculado com o horário de hoje, também para mensagens antigas.",
+      "noneReceived": "Nenhuma mensagem recebida neste período",
+      "noneSent": "Nenhuma mensagem enviada neste período",
+      "kindsTitle": "Mensagens por tipo",
+      "kindsSub": "{count, plural, one {# mensagem enviada} other {# mensagens enviadas}}",
+      "notices": "Avisos e outros",
+      "awayNote": "As respostas de ausência e as mensagens de sequência no Instagram estão em Automação.",
+      "apiNote": "As mensagens pela API só são marcadas enquanto o registro de mensagens está ativado. As antigas estão em outro tipo.",
+      "windowTitle": "Janela de 24 horas",
+      "whatsappSub": "{count, plural, one {# mensagem do WhatsApp enviada} other {# mensagens do WhatsApp enviadas}}",
+      "inWindow": "Dentro de 24 horas",
+      "outside": "Fora da janela",
+      "windowNote": "Se o cliente tinha escrito nas 24 horas antes da mensagem.",
+      "priceTitle": "Cobradas ou gratuitas",
+      "notReported": "Não informado",
+      "reasonsTitle": "Por que foram gratuitas",
+      "reasons": {
+        "service": "Resposta a um cliente",
+        "freeTier": "Nível gratuito da Meta",
+        "exempt": "Isenta de cobrança",
+        "entryPoint": "Após um clique em anúncio ou botão de página",
+        "other": "Outro motivo"
+      },
+      "priceNote": "O que a Meta informou na entrega. Mensagens antigas mostram só o motivo geral.",
+      "numbersTitle": "Por número",
+      "numbersSub": "As linhas somam os números acima",
+      "otherNumbers": "Outros números",
+      "otherChannels": "Outros canais",
+      "unnamedNumber": "Número sem nome",
+      "numbersEmpty": "Nenhuma mensagem ou chat fechado neste período",
+      "cols": {
+        "received": "Mensagens recebidas",
+        "closed": "Recebidas com horário fechado",
+        "unanswered": "Fechados sem resposta"
+      },
+      "unansweredTitle": "Fechados sem resposta",
+      "unansweredSub": "{count} de {resolved} chats resolvidos",
+      "person": "Pessoa",
+      "closedAt": "Fechado em",
+      "needsChats": "Você precisa de acesso a Chats para ver estes chats.",
+      "noneVisible": "Nenhum destes chats é visível para você",
+      "unansweredEmpty": "Todos os chats fechados tiveram resposta",
+      "newest": "Mostrando os {count} mais recentes.",
+      "hidden": "Alguns chats não são visíveis para você.",
+      "unansweredNote": "O cliente escreveu e não recebeu nenhuma resposta de uma pessoa nem da IA desde a última vez que o chat foi aberto. Resposta de um fluxo ou modelo não conta.",
+      "tooLong": "Estes relatórios cobrem até {days} dias. Escolha um período mais curto.",
+      "spamNote": "Chats em Spam não são incluídos.",
+      "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes.",
+      "numberRefused": "Sem acesso a este número"
     }
   },
   "Ads": {
@@ -25304,6 +25365,7 @@
       "handed_off": "Passadas a uma pessoa",
       "timed_out": "Tempo esgotado",
       "cancelled": "Canceladas",
+      "stopped_by_reply": "Interrompidas: uma pessoa respondeu",
       "still_active": "Ainda ativas",
       "completion_rate_pct": "Taxa de conclusão",
       "templates_used": "Modelos usados",
@@ -28865,6 +28927,38 @@
       "daysHint": "O limite diário do número é de {limit, number} mensagens de campanha, para todas as campanhas dele juntas. Ele conta dias do calendário; a Meta conta o limite dela em quaisquer 24 horas.",
       "tooLong": "Esta campanha precisa de cerca de {days, number} dias com o limite diário do número de {limit, number}; o máximo é de {max, number} dias. Escolha um público menor ou aumente o limite na página Campanhas.",
       "offerTooEarly": "A oferta termina antes do último dia desta campanha. Escolha um fim posterior, um público menor ou um limite diário maior."
+    },
+    "sendTime": {
+      "title": "Hora do dia",
+      "hint": "O código do país do número indica o fuso horário da pessoa. Se não indicar, é usado o fuso do seu espaço de trabalho.",
+      "mode": {
+        "same": "O mesmo momento para todos",
+        "local": "Uma hora fixa onde cada pessoa está",
+        "best": "A melhor hora de cada pessoa"
+      },
+      "bestHint": "A hora em que a pessoa mais escreve para você, nas suas conversas dos últimos 90 dias. Quem escreveu muito pouco recebe na hora abaixo.",
+      "start": "Hora onde a pessoa está",
+      "latest": "nunca nesta hora nem depois",
+      "dayHint": "Nesse dia cada um recebe na sua própria hora.",
+      "waitsHint": "As próximas pessoas recebem quando for a hora delas onde estão.",
+      "blocked": {
+        "holdout": "Não é possível enquanto um teste A/B reserva pessoas.",
+        "awaiting": "Não é possível em uma campanha que aguarda aprovação."
+      },
+      "problem": {
+        "order": "Deixe pelo menos uma hora entre os dois horários.",
+        "quiet": "Seu horário de silêncio não deixa tempo entre os dois. Escolha outros horários.",
+        "offer": "A oferta termina antes de as últimas pessoas receberem esta campanha. Escolha um fim posterior ou uma hora mais cedo."
+      },
+      "unknownZone": "{count, plural, one {O número de # pessoa não indica o fuso horário; é usado {zone}.} other {O número de # pessoas não indica o fuso horário; é usado {zone}.}}",
+      "nextDay": "{count, plural, one {Para # pessoa a hora já passou nesse dia; ela recebe no dia seguinte.} other {Para # pessoas a hora já passou nesse dia; elas recebem no dia seguinte.}}",
+      "nextDayBest": "Para algumas pessoas a hora pode já ter passado nesse dia; elas recebem no dia seguinte.",
+      "confirm": {
+        "local": "Cada pessoa recebe às {time} onde está, nunca às {latest} nem depois.",
+        "best": "Cada pessoa recebe na sua melhor hora ou, se não houver, às {time} onde está; nunca às {latest} nem depois."
+      },
+      "nextTry": "Próxima tentativa: {when}",
+      "retryHint": "A última tentativa não conseguiu enviar: o número pode estar desconectado, o espaço de trabalho ou o plano podem estar suspensos, ou o WhatsApp limita o número. Tenta de novo a cada hora e pausa após cerca de um dia sem nenhum envio."
     },
     "organise": {
       "archivedTab": "Arquivadas",

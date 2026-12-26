@@ -1118,6 +1118,9 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
       // Backlog 319: the sales report with its pipelines, stages and people (SALES_REPORTS_ENABLED set below).
       ['analytics/sales', 'GET', 'preset=30d'],
+      // Backlog 318: the inbox reports with number labels, and the chats closed without an answer (INBOX_REPORTS_ENABLED set below).
+      ['analytics/inbox-reports', 'GET', 'preset=30d'],
+      ['analytics/inbox-reports/unanswered', 'GET', 'preset=30d'],
       // Backlog 321: WhatsApp spend with its numbers (WHATSAPP_SPEND_REPORT_ENABLED set below).
       ['analytics/spend', 'GET', 'preset=30d'], ['analytics/spend', 'GET', 'preset=30d&detail=numbers'],
       // Backlog 316: the versions of a flow, its steps and the workspace's conversion events (FLOW_REPORTS_ENABLED set below).
@@ -1132,7 +1135,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', INDIAMART_ENABLED: 'true', SALES_REPORTS_ENABLED: 'true', WHATSAPP_SPEND_REPORT_ENABLED: 'true', FLOW_REPORTS_ENABLED: 'true', ...INSTAGRAM_ON, INBOX_REPORTS_ENABLED: 'true' };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {

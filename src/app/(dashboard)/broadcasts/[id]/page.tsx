@@ -52,7 +52,8 @@ import { CampaignPaymentsCard } from '@/components/broadcasts/campaign-payments'
 import { CampaignOrdersDialog } from '@/components/broadcasts/campaign-orders-dialog';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
 import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
-import { goesOnText, waitsForNextDay } from '@/components/broadcasts/daily-limit-ui';
+import { formatClock } from '@/lib/notifications/quiet-hours';
+import { canGoOnNow, waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
 import { AbResultsCard, useAbResults } from '@/components/broadcasts/ab-results-card';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -107,6 +108,7 @@ export default function BroadcastDetailPage() {
   const tn = useTranslations('whatsappNumbers');
   const tReason = useTranslations('FailureReasons.reasons');
   const tl = useTranslations('Campaigns.dailyLimit');
+  const tst = useTranslations('Campaigns.sendTime');
   const { formatDate, timeZone } = useWorkspaceTime();
   // A failure with a Meta code (or an unclear outcome) reads from the failure catalogue; our own skip reasons keep their stored text.
   // `full` adds Meta's own text, for the CSV and the cell's tooltip.
@@ -534,10 +536,15 @@ export default function BroadcastDetailPage() {
       {broadcast.status === 'scheduled' && broadcast.scheduled_at && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
           <p className="text-sm font-medium text-foreground">
-            {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
+            {t('scheduledFor', { when: broadcast.send_time_mode ? formatDate(broadcast.scheduled_at, 'date') : formatDate(broadcast.scheduled_at) })}
+            {broadcast.send_time_mode && (
+              <span className="mt-0.5 block text-muted-foreground">
+                {tst(`confirm.${broadcast.send_time_mode}`, { time: formatClock(broadcast.local_start ?? 0), latest: formatClock(broadcast.local_latest ?? 0) })}
+              </span>
+            )}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
-            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} onReschedule={(at) => void changeSchedule('PATCH', at)} />
+            <RescheduleRow value={newTime} onChange={setNewTime} busy={scheduleBusy} dayOnly={!!broadcast.send_time_mode} onReschedule={(at) => void changeSchedule('PATCH', at)} />
             <Button variant="outline" size="sm" disabled={scheduleBusy} onClick={() => changeSchedule('DELETE')}
               className="border-red-500/30 text-red-600 hover:bg-red-500/10 dark:text-red-400">
               {t('cancelSchedule')}
@@ -572,10 +579,10 @@ export default function BroadcastDetailPage() {
       {waitsUntil && !heldForPlan && (
         <div role="status" data-testid="campaign-waits" className="flex flex-wrap items-center justify-between gap-3 rounded-group border border-separator bg-grouped-surface p-4">
           <div className="min-w-0 flex-1 basis-56 text-sm">
-            <p className="font-medium text-foreground">{goesOnText(waitsUntil, tl, timeZone, formatDate)}</p>
-            <p className="mt-0.5 text-muted-foreground">{tl('waitsHint')}</p>
+            <p className="font-medium text-foreground">{waitText(broadcast, waitsUntil, tl, tst, timeZone, formatDate)}</p>
+            <p className="mt-0.5 text-muted-foreground">{broadcast.waiting_reason === 'retry' ? tst('retryHint') : canGoOnNow(broadcast) ? tl('waitsHint') : tst('waitsHint')}</p>
           </div>
-          {canSend && (
+          {canSend && canGoOnNow(broadcast) && (
             <Button size="sm" onClick={() => actions.run('goOnNow', broadcast)} disabled={actions.busy !== null}>
               {actions.busy === broadcast.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <PlayCircle className="h-3.5 w-3.5" />}
               {tl('goOnNow')}

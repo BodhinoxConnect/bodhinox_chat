@@ -74,6 +74,32 @@ export async function scheduleFor(tx: TenantTransaction, accountId: string, scop
   return { timezone, working_hours: own ?? working_hours, holidays };
 }
 
+/** Every week that decides for a chat today, for reports: read once instead of chat by chat. */
+export interface ChatSchedules {
+  /** 'workspace', 'n:<number id>' and 't:<team id>'. */
+  schedules: Map<string, Required<HoursSchedule>>;
+  /** Numbers with a week of their own. */
+  numbers: string[];
+  /** Members whose chats follow a team's week, when the number has none. */
+  members: { userId: string; teamId: string }[];
+}
+
+/** scheduleFor({ kind: 'conversation' }) for all chats at once: a chat's key is its number's, else its assignee's, else 'workspace'. */
+export async function chatSchedules(tx: TenantTransaction, accountId: string): Promise<ChatSchedules> {
+  const workspace = await scheduleFor(tx, accountId, { kind: 'workspace' });
+  const schedules: ChatSchedules['schedules'] = new Map([['workspace', workspace]]);
+  if (!workingHoursV2Enabled()) return { schedules, numbers: [], members: [] };
+  const own = (await tx.$queryRaw<{ scope: string; id: string; week: unknown }[]>`SELECT scope_type AS scope,scope_id::text AS id,week
+    FROM working_hours_overrides WHERE account_id=${accountId}::uuid AND scope_type IN ('number','team')`)
+    .flatMap(({ scope, id, week }) => { const open = firstOpenWeek([{ week }]); return open ? [{ scope, id, open }] : []; });
+  for (const { scope, id, open } of own) schedules.set(`${scope === 'number' ? 'n' : 't'}:${id}`, { ...workspace, working_hours: open });
+  const teams = own.filter((o) => o.scope === 'team').map((o) => o.id);
+  const members = teams.length ? await tx.$queryRaw<ChatSchedules['members']>`SELECT DISTINCT ON (tm.user_id) tm.user_id::text AS "userId",
+      t.id::text AS "teamId" FROM team_members tm JOIN teams t ON t.account_id=tm.account_id AND t.id=tm.team_id
+    WHERE tm.account_id=${accountId}::uuid AND t.id=ANY(${teams}::uuid[]) ORDER BY tm.user_id,t.created_at,t.id` : [];
+  return { schedules, numbers: own.filter((o) => o.scope === 'number').map((o) => o.id), members };
+}
+
 export interface ShiftRow { weekday: string; start_minute: number; end_minute: number }
 
 const clock = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;

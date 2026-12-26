@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { SendTime } from '@/lib/broadcasts/local-time-flag';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { MessageTemplate } from '@/types';
@@ -30,6 +31,8 @@ interface BroadcastPayload {
   clientRequestId?: string;
   /** Quiet hours (workspace time zone); null or omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** A time where each person is, instead of a send window (backlog 92). */
+  sendTime?: SendTime | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
@@ -63,6 +66,7 @@ export function useBroadcastSending() {
         ...(payload.whatsappConfigId ? { whatsappConfigId: payload.whatsappConfigId } : {}),
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
+        ...(payload.sendTime ? { sendTime: payload.sendTime } : {}),
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
         ...(payload.costCap ? { costCap: payload.costCap } : {}),
         ...(payload.replies ? { replies: payload.replies } : {}),

@@ -3206,7 +3206,8 @@
         "cost_cap_month": "Paused at the workspace's monthly campaign cost limit (an estimate from Meta's list prices). An admin can raise the limit on the Campaigns page, or resume next month.",
         "cost_cap_unpriced": "Paused because there is no message price for the next person's country, so the cost cap cannot count them. An admin can allow sending them uncounted, or remove the cap, then resume.",
         "offer_ended": "Paused because the limited offer ended before everyone got the message. Duplicate the campaign with a new offer end for the people still waiting, or cancel the rest.",
-        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest."
+        "plan_limit": "Paused because a new month started and the plan has no room for the people still waiting. Upgrade the plan and resume, or cancel the rest.",
+        "not_sending": "Paused because nothing could be sent for about a day. Check that the number is connected, that your plan includes campaigns and that WhatsApp does not limit the number, then resume."
       },
       "failedTagNote": "Failed contacts get the tag {name}",
       "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}",
@@ -11066,7 +11067,8 @@
       "tooManySavedReports": "This workspace already has 50 saved reports. Delete one first.",
       "invalidSavedSchedule": "Choose how often (daily, weekly or monthly) and a time of day.",
       "scheduleFormatLocked": "This schedule sends a saved report in the report's own file type. Change the file type on the saved report instead.",
-      "invalidReplyMeasure": "Choose clock time or business hours."
+      "invalidReplyMeasure": "Choose clock time or business hours.",
+      "busy": "The server is busy with other reports. Try again in a moment."
     },
     "meetings": {
       "not_configured": "Zoom is not available on this deployment.",
@@ -20836,6 +20838,7 @@
         "completed": "Completed",
         "handedOff": "Handed to a person",
         "timedOut": "Timed out",
+        "pausedByAgent": "Stopped: a person replied",
         "failed": "Failed",
         "cancelled": "Cancelled",
         "active": "Still running"
@@ -21431,6 +21434,8 @@
         "noMatch": "No one matches",
         "noMatchHint": "Try a different name or role.",
         "clearSearch": "Clear search",
+        "numbersNote": "Handled, messages and resolved of all {count} lines add up to the figures above. Median first reply is measured for each line on its own and cannot be added up.",
+        "numbersOthers": "Also counted as lines: {names}.",
         "attribution": "Messages and first responses are credited to the member who sent them; resolutions to the current assignee. Bots, flows and the AI agent are not counted here.",
         "detailChart": "Handled and resolved",
         "byChannel": "By channel",
@@ -22682,6 +22687,62 @@
       "currency": "Currency",
       "downloadFailed": "The file could not be made. Try again.",
       "tooLong": "This period has too many lines for one file. Choose a shorter one."
+    },
+    "inboxReports": {
+      "hoursTitle": "After hours",
+      "hoursSub": "{count, plural, one {# message received} other {# messages received}}",
+      "open": "While open",
+      "closed": "While closed",
+      "noHours": "No hours set",
+      "hoursNote": "Measured with today's opening hours, also for older messages.",
+      "noneReceived": "No messages received in this period",
+      "noneSent": "No messages sent in this period",
+      "kindsTitle": "Messages by kind",
+      "kindsSub": "{count, plural, one {# message sent} other {# messages sent}}",
+      "notices": "Notices and other",
+      "awayNote": "Away replies, and sequence messages on Instagram, are under Automation.",
+      "apiNote": "Messages through the API are marked only while the message log is on. Older ones are inside another kind.",
+      "windowTitle": "24-hour window",
+      "whatsappSub": "{count, plural, one {# WhatsApp message sent} other {# WhatsApp messages sent}}",
+      "inWindow": "Within 24 hours",
+      "outside": "Outside the window",
+      "windowNote": "Whether the customer had written in the 24 hours before the message.",
+      "priceTitle": "Charged or free",
+      "notReported": "Not reported",
+      "reasonsTitle": "Why they were free",
+      "reasons": {
+        "service": "Reply to a customer",
+        "freeTier": "Meta's free tier",
+        "exempt": "Exempt from charges",
+        "entryPoint": "After a click on an ad or page button",
+        "other": "Other reason"
+      },
+      "priceNote": "What Meta reported on delivery. Older messages show only the general reason.",
+      "numbersTitle": "By number",
+      "numbersSub": "The lines add up to the figures above",
+      "otherNumbers": "Other numbers",
+      "otherChannels": "Other channels",
+      "unnamedNumber": "Unnamed number",
+      "numbersEmpty": "No messages or closed chats in this period",
+      "cols": {
+        "received": "Messages received",
+        "closed": "Received while closed",
+        "unanswered": "Closed without an answer"
+      },
+      "unansweredTitle": "Closed without an answer",
+      "unansweredSub": "{count} of {resolved} resolved chats",
+      "person": "Person",
+      "closedAt": "Closed at",
+      "needsChats": "You need access to Chats to see these chats.",
+      "noneVisible": "None of these chats are visible to you",
+      "unansweredEmpty": "Every closed chat got an answer",
+      "newest": "Showing the newest {count}.",
+      "hidden": "Some chats are not visible to you.",
+      "unansweredNote": "The customer wrote and got no reply at all from a person or the AI since the chat was last opened. A reply from a flow or a template does not count.",
+      "tooLong": "These reports cover up to {days} days. Pick a shorter period.",
+      "spamNote": "Chats in Spam are left out.",
+      "busy": "The server is busy with other reports. Try again in a moment.",
+      "numberRefused": "No access to this number"
     }
   },
   "Ads": {
@@ -25304,6 +25365,7 @@
       "handed_off": "Handed to a person",
       "timed_out": "Timed out",
       "cancelled": "Cancelled",
+      "stopped_by_reply": "Stopped: a person replied",
       "still_active": "Still active",
       "completion_rate_pct": "Completion rate",
       "templates_used": "Templates used",
@@ -28865,6 +28927,38 @@
       "daysHint": "The number's daily limit is {limit, number} campaign messages, for all its campaigns together. It counts calendar days; Meta counts its own limit over any 24 hours.",
       "tooLong": "This campaign needs about {days, number} days with the number's daily limit of {limit, number}; the most is {max, number} days. Choose a smaller audience or raise the limit on the Campaigns page.",
       "offerTooEarly": "The offer ends before the last day of this campaign. Choose a later end, a smaller audience or a higher daily limit."
+    },
+    "sendTime": {
+      "title": "Time of day",
+      "hint": "The country code of a number tells the person's time zone. If it does not, your workspace's time zone is used.",
+      "mode": {
+        "same": "Same moment for everyone",
+        "local": "Each person's local time",
+        "best": "Each person's best time"
+      },
+      "bestHint": "The hour a person writes to you most, from your chats of the last 90 days. People who wrote too little get it at the time below.",
+      "start": "Time where the person is",
+      "latest": "not at or after",
+      "dayHint": "Everyone gets it at their own time on this day.",
+      "waitsHint": "The next people get it when it is their time where they are.",
+      "blocked": {
+        "holdout": "Not possible while an A/B test holds people back.",
+        "awaiting": "Not possible for a campaign that waits for approval."
+      },
+      "problem": {
+        "order": "Leave at least one hour between the two times.",
+        "quiet": "Your quiet hours leave no time between these two. Choose other times.",
+        "offer": "The offer ends before the last people get this campaign. Choose a later end or an earlier time."
+      },
+      "unknownZone": "{count, plural, one {For # person the number does not tell the time zone; {zone} is used.} other {For # people the number does not tell the time zone; {zone} is used.}}",
+      "nextDay": "{count, plural, one {For # person the time is already over that day; they get it the next day.} other {For # people the time is already over that day; they get it the next day.}}",
+      "nextDayBest": "For some people the time may already be over that day; they get it the next day.",
+      "confirm": {
+        "local": "Each person gets it at {time} where they are, never at or after {latest}.",
+        "best": "Each person gets it at their best time, or at {time} where they are; never at or after {latest}."
+      },
+      "nextTry": "Next try: {when}",
+      "retryHint": "The last try could not send: the number may be disconnected, the workspace or its plan on hold, or WhatsApp limits the number. It tries again every hour and pauses after about a day without a send."
     },
     "organise": {
       "archivedTab": "Archived",

@@ -3206,7 +3206,8 @@
         "cost_cap_month": "워크스페이스의 월간 캠페인 비용 한도(Meta 정가 기준 예상치)에서 일시중지됨. 관리자가 캠페인 페이지에서 한도를 올리거나 다음 달에 재개할 수 있습니다.",
         "cost_cap_unpriced": "다음 사람의 국가에 메시지 가격이 없어 비용 한도로 계산할 수 없으므로 일시중지됨. 관리자가 계산하지 않고 보내도록 허용하거나 한도를 없앤 뒤 재개하세요.",
         "offer_ended": "모든 사람이 메시지를 받기 전에 한정 혜택이 끝나 일시중지됨. 아직 기다리는 사람을 위해 새 종료일로 캠페인을 복제하거나 나머지를 취소하세요.",
-        "plan_limit": "새 달이 시작되었고 아직 기다리는 사람을 위한 요금제 여유가 없어 일시중지됨. 요금제를 업그레이드한 뒤 재개하거나 나머지를 취소하세요."
+        "plan_limit": "새 달이 시작되었고 아직 기다리는 사람을 위한 요금제 여유가 없어 일시중지됨. 요금제를 업그레이드한 뒤 재개하거나 나머지를 취소하세요.",
+        "not_sending": "약 하루 동안 아무것도 보내지 못해 일시중지됨. 번호가 연결되어 있는지, 요금제에 캠페인이 포함되는지, WhatsApp이 번호를 제한하지 않는지 확인한 뒤 재개하세요."
       },
       "failedTagNote": "실패한 연락처에 {name} 태그가 추가됩니다",
       "failedTagNoteInvalidOnly": "WhatsApp 메시지를 받을 수 없는 연락처에 {name} 태그가 추가됩니다",
@@ -11066,7 +11067,8 @@
       "tooManySavedReports": "이 워크스페이스에는 이미 저장된 보고서가 50개 있습니다. 먼저 하나를 삭제하세요.",
       "invalidSavedSchedule": "빈도(매일, 매주, 매월)와 시간을 선택하세요.",
       "scheduleFormatLocked": "이 예약은 저장된 보고서를 해당 보고서의 파일 형식으로 보냅니다. 저장된 보고서에서 파일 형식을 변경하세요.",
-      "invalidReplyMeasure": "실제 경과 시간 또는 근무 시간을 선택하세요."
+      "invalidReplyMeasure": "실제 경과 시간 또는 근무 시간을 선택하세요.",
+      "busy": "서버가 다른 보고서를 처리하느라 바쁩니다. 잠시 후 다시 시도하세요."
     },
     "meetings": {
       "not_configured": "이 배포에서는 Zoom을 사용할 수 없습니다.",
@@ -20836,6 +20838,7 @@
         "completed": "완료",
         "handedOff": "상담원에게 전달",
         "timedOut": "시간 초과",
+        "pausedByAgent": "중단됨: 담당자가 답장함",
         "failed": "실패",
         "cancelled": "취소",
         "active": "진행 중"
@@ -21431,6 +21434,8 @@
         "noMatch": "일치하는 구성원이 없습니다",
         "noMatchHint": "다른 이름이나 역할로 검색해 보세요.",
         "clearSearch": "검색 지우기",
+        "numbersNote": "전체 {count}개 줄의 처리, 보낸 메시지, 해결됨의 합은 위 수치와 같습니다. 첫 응답 중앙값은 줄마다 따로 계산하며 더할 수 없습니다.",
+        "numbersOthers": "다음도 줄로 포함됩니다: {names}.",
         "attribution": "메시지와 첫 응답은 보낸 구성원에게, 해결은 현재 담당자에게 집계됩니다. 봇, 플로우, AI 에이전트는 여기에 포함되지 않습니다.",
         "detailChart": "처리와 해결",
         "byChannel": "채널별",
@@ -22682,6 +22687,62 @@
       "currency": "통화",
       "downloadFailed": "파일을 만들지 못했습니다. 다시 시도하세요.",
       "tooLong": "이 기간은 파일 하나에 담기에 줄이 너무 많습니다. 더 짧은 기간을 선택하세요."
+    },
+    "inboxReports": {
+      "hoursTitle": "영업시간 외",
+      "hoursSub": "{count, plural, other {받은 메시지 #개}}",
+      "open": "영업 중",
+      "closed": "영업 종료 후",
+      "noHours": "영업시간 미설정",
+      "hoursNote": "이전 메시지도 오늘의 영업시간을 기준으로 계산합니다.",
+      "noneReceived": "이 기간에 받은 메시지가 없습니다",
+      "noneSent": "이 기간에 보낸 메시지가 없습니다",
+      "kindsTitle": "유형별 메시지",
+      "kindsSub": "{count, plural, other {보낸 메시지 #개}}",
+      "notices": "알림 및 기타",
+      "awayNote": "부재중 답장과 Instagram 시퀀스 메시지는 자동화에 포함됩니다.",
+      "apiNote": "API 메시지는 메시지 로그가 켜져 있을 때만 표시됩니다. 이전 메시지는 다른 유형에 포함됩니다.",
+      "windowTitle": "24시간 창",
+      "whatsappSub": "{count, plural, other {보낸 WhatsApp 메시지 #개}}",
+      "inWindow": "24시간 이내",
+      "outside": "24시간 창 밖",
+      "windowNote": "메시지를 보내기 전 24시간 안에 고객이 메시지를 보냈는지를 나타냅니다.",
+      "priceTitle": "유료 또는 무료",
+      "notReported": "보고되지 않음",
+      "reasonsTitle": "무료인 이유",
+      "reasons": {
+        "service": "고객에게 보낸 답장",
+        "freeTier": "Meta 무료 등급",
+        "exempt": "요금 면제",
+        "entryPoint": "광고 또는 페이지 버튼 클릭 후",
+        "other": "기타 이유"
+      },
+      "priceNote": "전달 시 Meta가 보고한 내용입니다. 이전 메시지는 일반적인 이유만 표시됩니다.",
+      "numbersTitle": "번호별",
+      "numbersSub": "각 줄의 합은 위 수치와 같습니다",
+      "otherNumbers": "기타 번호",
+      "otherChannels": "기타 채널",
+      "unnamedNumber": "이름 없는 번호",
+      "numbersEmpty": "이 기간에 메시지나 종료된 채팅이 없습니다",
+      "cols": {
+        "received": "받은 메시지",
+        "closed": "영업 종료 후 받음",
+        "unanswered": "답변 없이 종료됨"
+      },
+      "unansweredTitle": "답변 없이 종료됨",
+      "unansweredSub": "해결된 채팅 {resolved}개 중 {count}개",
+      "person": "담당자",
+      "closedAt": "종료 시각",
+      "needsChats": "이 채팅을 보려면 채팅 접근 권한이 필요합니다.",
+      "noneVisible": "볼 수 있는 채팅이 없습니다",
+      "unansweredEmpty": "종료된 모든 채팅에 답변했습니다",
+      "newest": "최신 {count}개를 표시합니다.",
+      "hidden": "일부 채팅은 볼 수 없습니다.",
+      "unansweredNote": "채팅이 마지막으로 열린 뒤 고객이 메시지를 보냈지만 사람이나 AI의 답변을 한 번도 받지 못했습니다. 플로우나 템플릿 답장은 포함되지 않습니다.",
+      "tooLong": "이 보고서는 최대 {days}일까지 제공됩니다. 더 짧은 기간을 선택하세요.",
+      "spamNote": "스팸 채팅은 제외됩니다.",
+      "busy": "서버가 다른 보고서를 처리하느라 바쁩니다. 잠시 후 다시 시도하세요.",
+      "numberRefused": "이 번호에 대한 접근 권한이 없습니다"
     }
   },
   "Ads": {
@@ -25304,6 +25365,7 @@
       "handed_off": "사람에게 인계",
       "timed_out": "시간 초과",
       "cancelled": "취소됨",
+      "stopped_by_reply": "중단됨: 담당자가 답장함",
       "still_active": "진행 중",
       "completion_rate_pct": "완료율",
       "templates_used": "사용한 템플릿",
@@ -28865,6 +28927,38 @@
       "daysHint": "이 번호의 일일 한도는 모든 캠페인을 합쳐 캠페인 메시지 {limit, number}개입니다. 달력 날짜로 세며, Meta는 자체 한도를 24시간 단위로 셉니다.",
       "tooLong": "이 번호의 일일 한도 {limit, number}개로는 이 캠페인에 약 {days, number}일이 필요합니다. 최대 {max, number}일까지 가능합니다. 대상을 줄이거나 캠페인 페이지에서 한도를 올리세요.",
       "offerTooEarly": "이 캠페인의 마지막 날 전에 혜택이 끝납니다. 종료일을 늦추거나, 대상을 줄이거나, 일일 한도를 올리세요."
+    },
+    "sendTime": {
+      "title": "시간대별 발송",
+      "hint": "번호의 국가 코드로 받는 사람의 시간대를 알 수 있습니다. 알 수 없으면 워크스페이스의 시간대를 사용합니다.",
+      "mode": {
+        "same": "모두 같은 순간",
+        "local": "각자 있는 곳의 정해진 시각",
+        "best": "각자에게 가장 좋은 시각"
+      },
+      "bestHint": "최근 90일 채팅에서 그 사람이 가장 많이 메시지를 보낸 시간입니다. 메시지가 너무 적은 사람은 아래 시각에 받습니다.",
+      "start": "받는 사람 현지 시각",
+      "latest": "이 시각부터는 발송 안 함",
+      "dayHint": "이날 모두 각자의 시각에 받습니다.",
+      "waitsHint": "다음 사람들은 있는 곳에서 자기 시각이 되면 받습니다.",
+      "blocked": {
+        "holdout": "A/B 테스트가 일부 사람을 남겨 두는 동안에는 사용할 수 없습니다.",
+        "awaiting": "승인을 기다리는 캠페인에는 사용할 수 없습니다."
+      },
+      "problem": {
+        "order": "두 시각 사이를 최소 한 시간 띄우세요.",
+        "quiet": "방해 금지 시간 때문에 이 사이에 보낼 시간이 없습니다. 다른 시각을 선택하세요.",
+        "offer": "마지막 사람이 이 캠페인을 받기 전에 혜택이 끝납니다. 종료일을 늦추거나 더 이른 시각을 선택하세요."
+      },
+      "unknownZone": "{count, plural, one {#명은 번호로 시간대를 알 수 없어 {zone}을(를) 사용합니다.} other {#명은 번호로 시간대를 알 수 없어 {zone}을(를) 사용합니다.}}",
+      "nextDay": "{count, plural, one {#명은 그날 시각이 이미 지나 다음 날 받습니다.} other {#명은 그날 시각이 이미 지나 다음 날 받습니다.}}",
+      "nextDayBest": "일부 사람은 그날 시각이 이미 지났을 수 있으며, 다음 날 받습니다.",
+      "confirm": {
+        "local": "각자 있는 곳의 {time}에 받으며, {latest}부터는 받지 않습니다.",
+        "best": "각자 가장 좋은 시각에, 없으면 있는 곳의 {time}에 받으며, {latest}부터는 받지 않습니다."
+      },
+      "nextTry": "다음 시도: {when}",
+      "retryHint": "마지막 시도에서 보내지 못했습니다. 번호 연결이 끊겼거나, 워크스페이스 또는 요금제가 보류 중이거나, WhatsApp이 번호를 제한하고 있을 수 있습니다. 매시간 다시 시도하며, 약 하루 동안 한 건도 보내지 못하면 일시중지됩니다."
     },
     "organise": {
       "archivedTab": "보관됨",

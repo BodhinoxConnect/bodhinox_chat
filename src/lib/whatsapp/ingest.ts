@@ -18,6 +18,8 @@ import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
 import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
+import { inboxReportsEnabled } from "@/lib/analytics/inbox-reports-config";
+import { Prisma } from "@prisma/client";
 
 export interface IngestInboundInput {
   accountId: string; userId: string; contactId: string; conversationId: string;
@@ -241,7 +243,8 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
     // (delivered, or read when that arrived first); a later status never overwrites it.
     const pricing = event.status === "delivered" || event.status === "read" ? statusPricing(event.pricing) : null;
     if (pricing) {
-      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}
+      await tx.$executeRaw`UPDATE messages SET pricing_category=${pricing.category},pricing_type=${pricing.type},pricing_billable=${pricing.billable}${
+          pricing.subtype && inboxReportsEnabled() ? Prisma.sql`,pricing_subtype=${pricing.subtype}` : Prisma.empty}
         WHERE account_id=${accountId}::uuid AND message_id=${event.id} AND pricing_category IS NULL`;
     }
     const updated = await tx.$queryRaw<{ id: string; conversation_id: string }[]>`UPDATE messages SET status=${event.status},

@@ -27,13 +27,15 @@ export interface FlowVersionFigures extends Omit<FlowStats, 'dropOff'> {
 }
 
 export interface FlowReport {
+  /** What was asked for, so figures are never shown under another flow or goal. */
+  flowId: string;
   /** Every version with runs in the range, the published one, the one before it and the two compared: newest first, without a version last. */
   versions: FlowVersionFigures[];
   /** The one or two compared, in the order they are shown. `steps` and `goal` have one entry for each. */
   compared: string[];
   /** `has`: the step is in the version. `runs`: how many got there. */
   steps: { nodeKey: string; nodeType: string | null; has: boolean[]; runs: number[] }[];
-  goal: { reached: number[]; medianSeconds: (number | null)[] } | null;
+  goal: { key: string; reached: number[]; medianSeconds: (number | null)[] } | null;
   /** The workspace's own conversion events, to choose a goal from. */
   events: { id: string; name: string; archived: boolean }[];
 }
@@ -54,7 +56,8 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
   if (!flowId || !UUID.test(flowId)) throw new AnalyticsInputError('Invalid flow');
   const goalStep = goal?.startsWith('step:') ? goal.slice(5) : null;
   const goalEvent = goal?.startsWith('event:') ? goal.slice(6) : null;
-  if (goal && !(goalStep && goalStep.length <= NODE_KEY_MAX) && !(goalEvent && UUID.test(goalEvent))) throw new AnalyticsInputError('Invalid goal');
+  // PostgreSQL takes no NUL character in a text.
+  if (goal && !(goalStep && goalStep.length <= NODE_KEY_MAX && !goalStep.includes('\0')) && !(goalEvent && UUID.test(goalEvent))) throw new AnalyticsInputError('Invalid goal');
   await withoutJit(tx);
 
   const [flow] = await tx.$queryRaw<{ published: string | null; active: boolean }[]>(Prisma.sql`
@@ -100,7 +103,8 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
     SELECT
       COALESCE((SELECT json_agg(o) FROM (SELECT version AS id, count(*) AS started,
         count(*) FILTER (WHERE status='completed') AS completed, count(*) FILTER (WHERE status='handed_off') AS "handedOff",
-        count(*) FILTER (WHERE status='timed_out') AS "timedOut", count(*) FILTER (WHERE status='failed') AS failed,
+        count(*) FILTER (WHERE status='timed_out') AS "timedOut", count(*) FILTER (WHERE status='paused_by_agent') AS "pausedByAgent",
+        count(*) FILTER (WHERE status='failed') AS failed,
         count(*) FILTER (WHERE status='cancelled') AS cancelled, count(*) FILTER (WHERE status='active') AS active
         FROM runs GROUP BY version) o), '[]'::json) AS outcomes,
       COALESCE((SELECT json_agg(s) FROM (SELECT version, node_key AS "nodeKey", count(*) AS runs FROM entered GROUP BY version, node_key) s), '[]'::json) AS steps,
@@ -123,7 +127,7 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
       WHERE account_id=${accountId}::uuid AND flow_id=${flowId}::uuid AND ${NO_VERSION} = ANY(${compared}::text[])
     ) n ORDER BY array_position(${compared}::text[], version), place`);
 
-  const none: Outcomes = { id: NO_VERSION, started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0 };
+  const none: Outcomes = { id: NO_VERSION, started: 0, completed: 0, handedOff: 0, timedOut: 0, pausedByAgent: 0, failed: 0, cancelled: 0, active: 0 };
   const shown = new Set([...outcomes.keys(), ...compared, ...[newest, before].flatMap((v) => v?.id ?? [])]);
   const versions = [...all, { id: NO_VERSION, version: null }].filter((v) => shown.has(v.id))
     .map((v) => ({ ...none, ...outcomes.get(v.id), id: v.id, version: v.version, live: flow.active && v.id === flow.published }));
@@ -138,5 +142,5 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
   })).sort((a, b) => share(b.runs) - share(a.runs));
 
   const goals = compared.map((id) => data.goals.find((g) => g.version === id));
-  return { versions, compared, steps, events, goal: goal ? { reached: goals.map((g) => g?.reached ?? 0), medianSeconds: goals.map((g) => g?.median ?? null) } : null };
+  return { flowId, versions, compared, steps, events, goal: goal ? { key: goal.replace(/^event:.*/, (key) => key.toLowerCase()), reached: goals.map((g) => g?.reached ?? 0), medianSeconds: goals.map((g) => g?.median ?? null) } : null };
 }

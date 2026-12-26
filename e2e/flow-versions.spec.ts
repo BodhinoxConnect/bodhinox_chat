@@ -115,6 +115,12 @@ test('the goal stays in the address, everything works with the keyboard, and the
   await block(page).getByRole('button', { name: /try again|retry/i }).click();
   await expect(row(page, 'Results, Version 2 · Live', 'Completed')).toContainText('75%');
   await choose(page, 'Flow', 'All flows');
+  await expect(page).toHaveURL(/\/analytics\/campaigns$/);
+
+  // A flow that is not here: trying again goes back to all flows.
+  await page.goto('/analytics/campaigns?flow=00000000-0000-4000-8000-000000000000');
+  await block(page).getByRole('button', { name: /try again|retry/i }).click();
+  await expect(page.getByRole('combobox', { name: 'Flow', exact: true })).toContainText('All flows');
   await expect(block(page)).toHaveCount(0);
   await expect(page).toHaveURL(/\/analytics\/campaigns$/);
 });

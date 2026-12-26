@@ -45,6 +45,14 @@ describe('GET /api/broadcasts/personalise', () => {
     expect(await (await GET(request())).json()).toMatchObject({ reply_routing: true });
   });
 
+  it('tells the wizard about a time per person, also when nothing else is on', async () => {
+    switches('', '');
+    vi.stubEnv('CAMPAIGN_LOCAL_TIME_ENABLED', '1');
+    expect((await GET(request())).status).toBe(404);
+    vi.stubEnv('CAMPAIGN_LOCAL_TIME_ENABLED', 'true');
+    expect(await (await GET(request())).json()).toMatchObject({ local_time: true });
+  });
+
   it('needs a session and the agent role', async () => {
     switches('true', 'true');
     h.session.mockResolvedValueOnce({ accountId: randomUUID(), userId: randomUUID(), role: 'viewer' });

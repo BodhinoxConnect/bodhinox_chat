@@ -21,7 +21,7 @@ import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefresh
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { MonthlyCostLimit } from '@/components/broadcasts/monthly-cost-limit';
 import { DailyLimits } from '@/components/broadcasts/daily-limits';
-import { goesOnText, waitsForNextDay } from '@/components/broadcasts/daily-limit-ui';
+import { waitsForNextDay, waitText } from '@/components/broadcasts/daily-limit-ui';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import type { CampaignSales } from '@/lib/broadcasts/attribution';
@@ -109,6 +109,7 @@ export default function BroadcastsPage() {
   // The page is named after its own tab (Broadcasts), not the section (Campaigns).
   const tSection = useTranslations('Sidebar');
   const tl = useTranslations('Campaigns.dailyLimit');
+  const tst = useTranslations('Campaigns.sendTime');
   const { timeZone, formatDate } = useWorkspaceTime();
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
@@ -476,7 +477,7 @@ export default function BroadcastsPage() {
                     </span>
                   </span>
                   {broadcast.waiting_until && waitsForNextDay(broadcast) && (
-                    <span className="mt-0.5 text-[13px] text-foreground">{goesOnText(broadcast.waiting_until, tl, timeZone, formatDate)}</span>
+                    <span className="mt-0.5 text-[13px] text-foreground">{waitText(broadcast, broadcast.waiting_until, tl, tst, timeZone, formatDate)}</span>
                   )}
                   <CampaignLabelChips labels={labels.by_campaign[broadcast.id]} className="mt-1" />
                   {(broadcast.status === 'sending' || broadcast.status === 'paused') && (

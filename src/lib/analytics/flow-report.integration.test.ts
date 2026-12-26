@@ -6,6 +6,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import type { TenantContext } from '@/lib/db/tenant';
+import { FLOW_OUTCOMES } from '@/components/analytics/flow-versions';
+import { RUN_STATUSES } from '@/lib/flows/run-inspection';
 import { flowReport, NO_VERSION, type FlowReportChoice } from './flow-report';
 import { AnalyticsInputError, flowStats, runAnalytics } from './queries';
 import { parseRange } from './range';
@@ -77,6 +79,8 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
     // Version 2, two runs.
     await run('2026-10-02T11:00:00Z', v2, 'completed', [['start', 0], ['ask', 1], ['old', 30]]);
     await run('2026-10-02T12:00:00Z', v2, 'failed', [['start', 0]]);
+    // A person replied while it waited: a status of its own, not a hand-over.
+    await run('2026-10-02T12:30:00Z', v2, 'paused_by_agent', [['start', 0]]);
     // Version 1 and without a version, one run each.
     await run('2026-10-02T13:00:00Z', v1, 'completed', [['start', 0]]);
     await run('2026-10-02T14:00:00Z', null, 'failed', [['start', 0], ['removed', 3]]);
@@ -105,16 +109,24 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
     await disconnectDatabases();
   });
 
+  it('has a figure for every status the database allows', async () => {
+    const [{ rule }] = (await q("SELECT pg_get_constraintdef(oid) AS rule FROM pg_constraint WHERE conname='flow_runs_status_check'")).rows;
+    // A new status needs a figure in flowReport, flowStats and FLOW_OUTCOMES.
+    expect([...rule.matchAll(/'([a-z_]+)'/g)].map((m: string[]) => m[1]).sort()).toEqual([...RUN_STATUSES].sort());
+    expect(RUN_STATUSES).toHaveLength(FLOW_OUTCOMES.length - 1);
+  });
+
   it('compares the live version with the one before, and all versions together are the present figures', async () => {
     const { versions, compared } = await report();
     expect(compared).toEqual([v3, v2]);
-    const zero = { started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0 };
+    const zero = { started: 0, completed: 0, handedOff: 0, timedOut: 0, pausedByAgent: 0, failed: 0, cancelled: 0, active: 0 };
     expect(versions).toEqual([
       { ...zero, id: v3, version: 3, live: true, started: 5, completed: 1, handedOff: 1, timedOut: 1, cancelled: 1, active: 1 },
-      { ...zero, id: v2, version: 2, live: false, started: 2, completed: 1, failed: 1 },
+      { ...zero, id: v2, version: 2, live: false, started: 3, completed: 1, pausedByAgent: 1, failed: 1 },
       { ...zero, id: v1, version: 1, live: false, started: 2, completed: 2 },
       { ...zero, id: NO_VERSION, version: null, live: false, started: 1, failed: 1 },
     ]);
+    for (const v of versions) expect(FLOW_OUTCOMES.slice(1).reduce((n, key) => n + v[key], 0)).toBe(v.started);
     const present = await runAnalytics(viewer, (tx) => flowStats(tx, A, range, flow));
     const sum = Object.fromEntries(Object.keys(zero).map((key) => [key, versions.reduce((n, v) => n + v[key as keyof typeof zero], 0)]));
     expect({ ...sum, dropOff: present.dropOff }).toEqual(present);
@@ -123,7 +135,7 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
   it('counts the runs that got to each step once, and says which version has the step', async () => {
     const { steps } = await report();
     expect(steps).toEqual([
-      { nodeKey: 'start', nodeType: 'start', has: [true, true], runs: [5, 2] },
+      { nodeKey: 'start', nodeType: 'start', has: [true, true], runs: [5, 3] },
       { nodeKey: 'ask', nodeType: 'send_buttons', has: [true, true], runs: [4, 1] },
       { nodeKey: 'pay', nodeType: 'send_message', has: [true, false], runs: [3, 0] },
       // The moved run got here on version 2.
@@ -152,10 +164,10 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
 
   it('measures a goal: a step, or a conversion event this flow logged', async () => {
     expect((await report()).goal).toBeNull();
-    expect((await report({ goal: 'step:pay' })).goal).toEqual({ reached: [3, 0], medianSeconds: [120, null] });
+    expect((await report({ goal: 'step:pay' })).goal).toEqual({ key: 'step:pay', reached: [3, 0], medianSeconds: [120, null] });
     // 300 seconds, and 17 days: the middle of both.
-    expect((await report({ goal: `event:${bought}` })).goal).toEqual({ reached: [2, 0], medianSeconds: [(300 + 17 * 86_400) / 2, null] });
-    expect((await report({ goal: `event:${oldEvent}` })).goal).toEqual({ reached: [1, 0], medianSeconds: [60, null] });
+    expect((await report({ goal: `event:${bought.toUpperCase()}` })).goal).toEqual({ key: `event:${bought}`, reached: [2, 0], medianSeconds: [(300 + 17 * 86_400) / 2, null] });
+    expect((await report({ goal: `event:${oldEvent}` })).goal).toEqual({ key: `event:${oldEvent}`, reached: [1, 0], medianSeconds: [60, null] });
     expect((await report()).events).toEqual([{ id: bought, name: '=Bought', archived: false }, { id: oldEvent, name: 'Older', archived: true }]);
   });
 
@@ -165,7 +177,7 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
 
   it('refuses what is not in this flow, this workspace or the form expected', async () => {
     for (const choice of [{ flowId: null }, { flowId: 'x' }, { flowId: flowB }, { first: vOther }, { first: vB }, { first: v3, second: vB }, { first: v3, second: v3 },
-      { first: 'x' }, { goal: `event:${boughtB}` }, { goal: 'event:x' }, { goal: 'step:' }, { goal: `step:${'x'.repeat(201)}` }, { goal: 'other' }])
+      { first: 'x' }, { goal: `event:${boughtB}` }, { goal: 'event:x' }, { goal: 'step:' }, { goal: 'step:pay\0' }, { goal: `step:${'x'.repeat(201)}` }, { goal: 'other' }])
       await expect(report(choice), JSON.stringify(choice)).rejects.toThrow(AnalyticsInputError);
   });
 

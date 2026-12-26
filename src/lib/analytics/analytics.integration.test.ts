@@ -125,7 +125,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,status,current_node_key,started_at) VALUES
       (gen_random_uuid(),$1,$2,$3,$4,'completed','end','2026-10-02T10:00:00Z'), ($6,$1,$2,$3,$4,'handed_off','ask','2026-10-03T10:00:00Z'),
       (gen_random_uuid(),$1,$2,$3,$4,'timed_out','ask','2026-10-04T10:00:00Z'), ($7,$1,$2,$3,$4,'failed','start','2026-10-05T10:00:00Z'),
-      (gen_random_uuid(),$1,$2,$3,$5,'active','ask','2026-10-06T10:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'failed','start','2026-09-05T10:00:00Z')`,
+      (gen_random_uuid(),$1,$2,$3,$5,'active','ask','2026-10-06T10:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'paused_by_agent','ask','2026-10-06T11:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'failed','start','2026-09-05T10:00:00Z')`,
     [A, flow, owner, c1, c2, runHanded, runFailed]);
     await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,created_at) VALUES
       ($1,$2,'started','start','2026-10-03T10:00:00Z'), ($1,$2,'node_entered','ask','2026-10-03T10:00:01Z'),
@@ -351,8 +351,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
 
   it('reports flow outcomes and where runs stopped', async () => {
     const stats = await runAnalytics(ctxA, (tx) => flowStats(tx, A, range, flow));
-    expect(stats).toEqual({ started: 5, completed: 1, handedOff: 1, timedOut: 1, failed: 1, cancelled: 0, active: 1,
-      dropOff: [{ flowId: flow, nodeKey: 'ask', nodeType: 'send_buttons', runs: 1 }, { flowId: flow, nodeKey: 'human', nodeType: 'handoff', runs: 1 },
+    // The outcomes add up to the runs started, also those a person answered.
+    expect(stats).toEqual({ started: 6, completed: 1, handedOff: 1, timedOut: 1, pausedByAgent: 1, failed: 1, cancelled: 0, active: 1,
+      dropOff: [{ flowId: flow, nodeKey: 'ask', nodeType: 'send_buttons', runs: 2 }, { flowId: flow, nodeKey: 'human', nodeType: 'handoff', runs: 1 },
         { flowId: flow, nodeKey: 'send', nodeType: 'send_message', runs: 1 }] });
   });
 
