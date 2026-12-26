@@ -144,6 +144,8 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
     it.each([['a flow', 'zebra'], ['a rule', 'giraffe'], ['the AI', 'When do you open?']])('gives the first reply to the member before %s, and only that reply', async (_who, words) => {
       const c = await chat(), { recipientId } = await campaign(c);
       const first = await tell(c, words);
+      // Again, with no older campaign left to look at.
+      await first.run();
       expect(sends).toEqual([]);
       expect(await runs(c)).toEqual([]);
       expect(await first.waitsForAi()).toBe(false);
@@ -319,6 +321,16 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       await second.finish();
       expect(await owner(c)).toBe(id('agent'));
       expect(await saved(recipientId)).toMatchObject({ handled: true });
+    });
+
+    it('a chat that belonged to someone at the first reply goes to the rules when they give it back', async () => {
+      const c = await chat(id('admin')), { recipientId } = await campaign(c, { mode: 'bots_first' });
+      await tell(c, 'zebra');
+      expect(await owner(c)).toBe(id('admin'));
+      expect(await saved(recipientId)).toMatchObject({ handled: true });
+      await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [c.conversationId]);
+      await tell(c, 'giraffe');
+      expect(await owner(c)).toBe(id('owner'));
     });
 
     it('a hand-off more than 24 hours after the reply goes to the rules', async () => {
