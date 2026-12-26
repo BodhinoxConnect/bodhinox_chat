@@ -541,7 +541,15 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
     await q("DELETE FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId]);
     await setService(service, { meeting_link_kind: kind });
     const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id, payload FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId]);
-    const work = () => handleJob({ id: job.id, type: 'appointments.service_links', tenant_id: a.accountId, payload: job.payload, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+    const work = (tenant = a.accountId) => handleJob({ id: job.id, type: 'appointments.service_links', tenant_id: tenant, payload: job.payload, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+    // Another workspace's job, and one that runs after the switch went off, change nothing.
+    const links = () => q('SELECT id, meeting_url, meet_url FROM appointments WHERE service_id=$1 ORDER BY id', [service]);
+    const before = await links();
+    await work(pair.b.accountId);
+    vi.stubEnv('GOOGLE_MEET_LINKS_ENABLED', '');
+    await work();
+    vi.stubEnv('GOOGLE_MEET_LINKS_ENABLED', 'true');
+    expect(await links()).toEqual(before);
     await work();
     return work;
   };
@@ -553,12 +561,13 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
     await sync(ready.id);
     google.pendingReads = 'failure';
     const without: Row[] = [];
-    for (let i = 1; i <= 4; i++) without.push(await book(plus(day, i * HOUR), ids.meetOwn));
-    const [failed, typed, past, gone] = without;
+    for (let i = 1; i <= 5; i++) without.push(await book(plus(day, i * HOUR), ids.meetOwn));
+    const [failed, typed, past, gone, held] = without;
     await sync(failed.id);
     await q("UPDATE appointments SET meeting_url='https://typed.example/x' WHERE id=$1", [typed.id]);
     await q("UPDATE appointments SET start_at=start_at - interval '30 days', end_at=end_at - interval '30 days' WHERE id=$1", [past.id]);
     await cancel(gone);
+    await q("UPDATE appointments SET status='held', confirmed_at=NULL, hold_expires_at=now() + interval '10 minutes' WHERE id=$1", [held.id]);
     // More than one batch.
     const many = await q<{ id: string }>(`INSERT INTO appointments(account_id,service_id,staff_id,location_id,start_at,end_at,timezone,status,source,confirmed_at,service_name)
       SELECT account_id,service_id,$2,location_id,start_at + n * interval '30 minutes',end_at + n * interval '30 minutes',timezone,'confirmed','staff',now(),service_name
@@ -568,6 +577,7 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       expect(await state(failed.id)).toMatchObject({ meeting_url: OWN, meet_url: null, meet_state: null, meet_error_code: null });
       const given = await q<{ n: number }>('SELECT count(*)::int AS n FROM appointments WHERE id=ANY($1::uuid[]) AND meeting_url=$2 AND meet_url IS NULL', [many.map((m) => m.id), OWN]);
       expect(given[0].n).toBe(110);
+      expect((await state(held.id)).meeting_url).toBe(OWN);
       expect(await state(ready.id)).toMatchObject({ meet_url: google.rooms[0], meet_state: 'ready' });
       const links = async () => [(await state(ready.id)).meeting_url, (await state(typed.id)).meeting_url, (await state(past.id)).meeting_url, (await state(gone.id)).meeting_url];
       expect(await links()).toEqual([google.rooms[0], 'https://typed.example/x', null, null]);

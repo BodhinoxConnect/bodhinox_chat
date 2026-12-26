@@ -161,18 +161,20 @@ export async function enqueueServiceLinks(tx: TenantTransaction, accountId: stri
 }
 
 /**
- * Coming confirmed bookings of the service without any link get one the way the service works now: with Google Meet through
+ * Coming bookings of the service without any link get one the way the service works now: with Google Meet through
  * their calendar job (which also covers a practitioner without a calendar), else the service's own link, and Zoom as for a new
- * booking. A booking with a link or a Zoom meeting is never touched. A repeat finds only what is still missing.
+ * booking. A held one gets the own link too, because confirming it adds none; its jobs come with the confirmation. A booking
+ * with a link or a Zoom meeting is never touched. A repeat finds only what is still missing. Switched off meanwhile: nothing.
  */
 export async function handleServiceLinksJob(accountId: string, payload: { serviceId: string; change: string }): Promise<void> {
+  if (!meetLinksEnabled()) return;
   for (let after: string | null = null; ;) {
     const last: string | null = await calendarWorker(accountId, async (tx) => {
       const [service] = await tx.$queryRaw<{ mode: string; meeting_link_kind: string }[]>`SELECT mode, meeting_link_kind FROM appointment_services
         WHERE account_id=${accountId}::uuid AND id=${payload.serviceId}::uuid`;
       if (service?.mode !== 'online') return null;
       const rows = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT a.id::text AS id, a.version FROM appointments a
-        WHERE a.account_id=${accountId}::uuid AND a.service_id=${payload.serviceId}::uuid AND a.status='confirmed' AND a.start_at > now()
+        WHERE a.account_id=${accountId}::uuid AND a.service_id=${payload.serviceId}::uuid AND a.status IN ('confirmed','held') AND a.start_at > now()
           AND a.meeting_url IS NULL AND NOT (a.source = ANY(${[...EXTERNAL_BOOKING_SOURCES]}::text[])) AND (${after}::uuid IS NULL OR a.id > ${after}::uuid)
           AND NOT EXISTS(SELECT 1 FROM appointment_meetings m WHERE m.account_id=a.account_id AND m.appointment_id=a.id AND m.sync_state <> 'deleted')
         ORDER BY a.id LIMIT ${MEETING_BACKFILL_BATCH} FOR UPDATE OF a`;
