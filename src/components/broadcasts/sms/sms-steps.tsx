@@ -270,9 +270,9 @@ export function SmsTimeStep({ time, onChange, scheduled, timeZone, canSchedule, 
         </label>
         {window && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <TimePicker label={tc('windowFrom')} value={formatClock(window.start)} onChange={(x) => { const start = parseClock(x); if (start !== null) onChange({ ...time, window: { ...window, start } }); }} className="w-32" />
+            <TimePicker label={tc('windowFrom')} value={formatClock(window.start)} onChange={(x) => { const start = parseClock(x); if (start !== null) onChange({ ...time, window: { ...window, start } }); }} className="min-w-0 max-w-32 flex-1" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <TimePicker label={tc('windowUntil')} value={formatClock(window.end)} onChange={(x) => { const end = parseClock(x); if (end !== null) onChange({ ...time, window: { ...window, end } }); }} className="w-32" />
+            <TimePicker label={tc('windowUntil')} value={formatClock(window.end)} onChange={(x) => { const end = parseClock(x); if (end !== null) onChange({ ...time, window: { ...window, end } }); }} className="min-w-0 max-w-32 flex-1" />
             <p className="w-full text-xs text-muted-foreground">{sameTimes ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? '' })}</p>
           </div>
         )}
@@ -337,8 +337,8 @@ export function SmsCount({ count, parts, promotional, csv, settings, onRetry }: 
   );
 }
 
-export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, count, countView, sending, unclear = false, error, settings, onSend, onBack }: {
-  name: string; onNameChange: (name: string) => void; template: SmsTemplateDto; audienceLabel: string; when: string; window: string | null;
+export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, later = false, count, countView, sending, unclear = false, error, settings, onSend, onBack }: {
+  name: string; onNameChange: (name: string) => void; template: SmsTemplateDto; audienceLabel: string; when: string; window: string | null; later?: boolean;
   count: SmsCountState; countView: ReactNode; sending: boolean;
   /** Nobody knows whether the campaign was created: only the same send again, or the list. */
   unclear?: boolean; error: unknown; settings: boolean; onSend: () => void; onBack: () => void;
@@ -380,7 +380,7 @@ export function SmsReviewStep({ name, onNameChange, template, audienceLabel, whe
       ) : (
         <StepNav onBack={onBack} busy={sending}>
           <Button onClick={onSend} disabled={sending || !name.trim() || !countAllowsSend(count)}>
-            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{t('send')}
+            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{later ? tb('scheduleBroadcast') : t('send')}
           </Button>
         </StepNav>
       )}
