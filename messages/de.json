@@ -5877,5 +5877,10 @@
       "number_removed": "Die Testnummer wurde mit den Daten eines Kontakts gelöscht.",
       "internal_error": "Vor dem Senden ist bei uns etwas schiefgelaufen."
     }
+  },
+  "Validation": {
+    "inboxSettings": {
+      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels."
+    }
   }
 }

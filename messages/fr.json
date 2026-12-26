@@ -5877,5 +5877,10 @@
       "number_removed": "Le numéro de test a été supprimé avec les données d’un contact.",
       "internal_error": "Un problème est survenu de notre côté avant l’envoi."
     }
+  },
+  "Validation": {
+    "inboxSettings": {
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés."
+    }
   }
 }

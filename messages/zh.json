@@ -5877,5 +5877,10 @@
       "number_removed": "测试号码已随某联系人的数据一并删除。",
       "internal_error": "发送前我们这边出了问题。"
     }
+  },
+  "Validation": {
+    "inboxSettings": {
+      "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。"
+    }
   }
 }

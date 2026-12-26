@@ -2706,6 +2706,15 @@ Closing tools, server side (A04 203, 229): eight additive migrations and one new
 - **Watch:** nothing new is logged. Members who cannot close chats usually have a compulsory reason and an old app or tab.
 - **Rollback:** unset it on web first, then on the worker. No reason is compulsory any more and the hours count again; stored reasons stay. No migration rollback.
 
+Topic label, inbox rules and quiet Instagram messages, server side (A04 198, 206, 224, 238): seven additive migrations and one new variable, `INBOX_RULES_ENABLED`, default off.
+
+- **Migrations:** `20270413210800_conversation_labels_topic` (one column with a constant default), `20270413210900_conversation_one_topic` (a trigger on `conversation_label_links`), `20270413211000_inbox_rules` (new table), `20270413211100_inbox_rules_label` (its key to the labels, not validated yet), `20270413211200_inbox_quiet_messages` (one column on `workspace_inbox_settings`), `20270413211300` and `20270413211400` (validation). Each file waits at most 5 seconds for its lock. If one fails, its header has the command.
+- **Off (default):** labels, settings, the chat list and incoming messages are exactly as before; the new routes answer 404. The topic trigger works at once, but no label is a topic yet.
+- **Turning it on:** `INBOX_RULES_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker stores incoming messages and runs the rules; web has the settings.
+- **Check:** in a test workspace tag a contact, add a rule "archive and ignore" for the tag, turn it on and write from that contact in a closed chat: it stays closed. Send STOP: the opt-out is recorded and the chat opens. Choose story mentions as quiet and mention the account: the flow answers, the chat stays closed.
+- **Watch:** nothing new is logged. "Messages are missing" usually means an ignore rule: look under Archived, or Closed without `INBOX_ARCHIVE_ENABLED`.
+- **Rollback:** unset it on web first, then on the worker. Every message opens its chat again; rules, topics and settings stay stored. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.

@@ -10863,7 +10863,8 @@
       "invalid_contact_owner_auto": "The automatic contact owner must be on or off.",
       "invalid_auto_resolve_minutes": "Auto-resolve must be a whole number of minutes between 10 and 43200.",
       "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
-      "close_reason_needed": "Add at least one closing reason before you make it required."
+      "close_reason_needed": "Add at least one closing reason before you make it required.",
+      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
