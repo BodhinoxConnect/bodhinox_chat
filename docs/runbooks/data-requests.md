@@ -48,6 +48,7 @@ The export includes `crm_record_links` (v2.1-h) when the workspace has at least 
     - the contact's number where somebody typed it in a website pop-up and never sent the code (v2.2-f; a code that was sent holds no number, and the row itself goes 30 days after the code expires);
     - the workspace's finished message log exports: downloads are refused at once and the hourly report sweep deletes the files (best effort: if that step fails, the worker logs `message log exports not expired` and the files end at their own 7 days). A copy someone already downloaded is outside the product;
     - finally the contact itself, with its conversations, messages, notes, tags, list memberships and channel identities.
+  - **Not removed:** a contact card of this person that was shared in another customer's chat (A02). It is part of that chat; delete it there if the request covers it.
   - The job writes `contact.erased` to the audit log with counts only. Check it before telling the customer the erasure is complete.
   - **Kept, with the contact link cleared:** orders, payments, payment links, appointments and coupon redemptions (financial and business records). Record these as retained, with the legal reason (for example, tax records).
   - A plain **Delete** (agents and above, also bulk and the data gateway) removes the contact row and what cascades from it only. Do not use it for an erasure request.
