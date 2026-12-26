@@ -10413,6 +10413,7 @@
       "smsStopLinkHost": "O link de descadastro em \"{name}\" vai para um endereço diferente do que este modelo permite. Use um modelo que permita links para este app.",
       "smsValueDoesNotFit": "O valor de \"{name}\" não serve neste modelo.",
       "smsNoStopLink": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou confira se o texto aprovado diz isso.",
+      "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
       "sendLocationNeedsPoint": "Informe a latitude (-90 a 90) e a longitude (-180 a 180) do lugar.",
       "stepNotEnabled": "Esta etapa ainda não está ativada para este espaço de trabalho.",
       "settingNotEnabled": "Esta configuração ainda não está ativada para este espaço de trabalho.",

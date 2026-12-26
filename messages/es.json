@@ -10413,6 +10413,7 @@
       "smsStopLinkHost": "El enlace de baja en \"{name}\" va a una dirección distinta de la que permite esta plantilla. Usa una plantilla que permita enlaces a esta app.",
       "smsValueDoesNotFit": "El valor de \"{name}\" no encaja en esta plantilla.",
       "smsNoStopLink": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o asegúrate de que el texto aprobado lo diga.",
+      "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
       "sendLocationNeedsPoint": "Escribe la latitud (-90 a 90) y la longitud (-180 a 180) del lugar.",
       "stepNotEnabled": "Este paso aún no está activado para este espacio de trabajo.",
       "settingNotEnabled": "Este ajuste aún no está activado para este espacio de trabajo.",

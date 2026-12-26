@@ -16,7 +16,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import { handleFlowTimer } from './engine';
 import { ALL_CAPABILITIES } from './node-registry';
 import { inspectReplayable, replayFlowRun } from './replay';
-import { publishFlow } from './versions';
+import { moveToDraft, publishFlow } from './versions';
 
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 type Answer = { ok: true; status: number; body: string } | { ok: false; error: string };
@@ -78,7 +78,7 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     "SELECT j.status, j.run_at, j.lane_key, j.payload FROM jobs j JOIN sms_messages m ON j.dedupe_key='sms:'||m.id WHERE m.source_ref=$1", [run]))[0];
   const runJob = async (run: string, clock: string) => at(clock, async () => handleSmsSendJob(a.accountId, (await job(run)).payload, { attempts: 1, maxAttempts: 5 }));
   const publish = (flowId: string, t = a, role: FixtureRole = 'owner') => withTenant({ accountId: t.accountId, userId: t.users[role].userId, role }, (tx) =>
-    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users[role].userId, caps: ALL_CAPABILITIES }));
+    publishFlow(tx, { accountId: t.accountId, flowId, userId: t.users[role].userId, role, caps: ALL_CAPABILITIES }));
   /** Why a failed run may not be replayed ('replayed' when it was): an admin's Replay, and what a member sees on the run's page. */
   const replay = async (flowId: string, run: string) => {
     const seen = await withTenant({ accountId: a.accountId, userId: a.users.agent.userId, role: 'agent' }, (tx) => inspectReplayable(tx, a.accountId, flowId, run));
@@ -281,6 +281,27 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     expect(await messages(run)).toEqual([]);
     expect(sent).toEqual([]);
     await expect(publish(await flow({ sms_template_id: id, values: hello }, { status: 'draft' }))).rejects.toMatchObject({ code: 'invalid' });
+  });
+
+  it('a promotional SMS without the stop link goes live only by an admin', async () => {
+    const id = await template(a, { category: 'promotional' });
+    const without = () => flow({ sms_template_id: id, values: hello }, { status: 'draft' });
+    const refused = { code: 'invalid', detail: { issues: expect.arrayContaining([expect.objectContaining({ severity: 'error', node_key: 'sms', field: 'values' })]) } };
+    await expect(publish(await without(), a, 'agent')).rejects.toMatchObject(refused);
+    // A caller that does not say who publishes is no admin.
+    const unnamed = await without();
+    await expect(withTenant({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, (tx) =>
+      publishFlow(tx, { accountId: a.accountId, flowId: unnamed, userId: a.users.owner.userId, caps: ALL_CAPABILITIES }))).rejects.toMatchObject(refused);
+    await expect(publish(await without(), a, 'admin')).resolves.toBeTruthy();
+    // With the stop link, or a service SMS, an agent publishes as before.
+    await expect(publish(await flow({ sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } }, { status: 'draft' }), a, 'agent')).resolves.toBeTruthy();
+    await expect(publish(await flow({ sms_template_id: await template(a), values: hello }, { status: 'draft' }), a, 'agent')).resolves.toBeTruthy();
+    // A draft with test numbers runs for real phones too.
+    const testing = await flow({ sms_template_id: id, values: hello });
+    await q("UPDATE flows SET test_numbers='{919876500000}' WHERE id=$1", [testing]);
+    const toDraft = (role: FixtureRole) => withTenant({ accountId: a.accountId, userId: a.users[role].userId, role }, (tx) => moveToDraft(tx, { accountId: a.accountId, flowId: testing, userId: a.users[role].userId, role }));
+    await expect(toDraft('agent')).rejects.toMatchObject(refused);
+    await expect(toDraft('admin')).resolves.toBeTruthy();
   });
 
   it('a paused bot sends nothing', async () => {

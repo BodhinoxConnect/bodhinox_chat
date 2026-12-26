@@ -45,6 +45,13 @@ describe('the Send SMS step', () => {
     expect(issues({ ...good, values: { ...good.values, stop: { type: 'static', value: 'https://app.test/stop' } } })).toEqual(['warning:values']);
   });
 
+  it('refuses it for a member who is not an admin, and leaves every other SMS as it is', () => {
+    const promotional = { ...good, values: { ...good.values, stop: { type: 'static', value: 'https://app.test/stop' } } };
+    expect(issues(promotional, { smsNeedsStopLink: true })).toEqual(['error:values']);
+    expect(issues(promotional, { smsNeedsStopLink: false })).toEqual(['warning:values']);
+    expect(issues(good, { smsNeedsStopLink: true })).toEqual([]);
+  });
+
   it('cannot go live while the switch is off, nor in an Instagram or website-chat flow', () => {
     expect(issues(good, { smsSteps: false })).toEqual(['error:node_type']);
     for (const scope of ['instagram', 'webchat', 'any'] as const) expect(channelScopeIssues(scope, 'manual', nodes(good)).length, scope).toBeGreaterThan(0);

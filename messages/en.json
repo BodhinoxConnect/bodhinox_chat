@@ -10413,6 +10413,7 @@
       "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
       "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
       "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
+      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
       "stepNotEnabled": "This step is not turned on for this workspace yet.",
       "settingNotEnabled": "This setting is not turned on for this workspace yet.",
