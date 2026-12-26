@@ -114,7 +114,7 @@ it. Grant the minimum.
 | `lists:read`         | Read lists and segments                  |
 | `lists:write`        | Add and remove list members              |
 | `media:read`         | Download the files of messages           |
-| `media:write`        | Upload files to send                     |
+| `media:write`        | Upload files to send, and delete them    |
 
 While calling is turned off for the installation, a new key cannot be given
 `calls:read` or `calls:write`; keys that already have them keep them. The
@@ -179,7 +179,13 @@ Some routes have a lower limit of their own per key, beside the 120:
 | `POST /api/v1/contacts/bulk` | 10 | 5 unfinished bulk updates per workspace (`429 too_many_jobs`) |
 | `POST /api/v1/media` | 30 | 3 uploads and downloads at once per key (`429 too_many_transfers`) |
 | `GET /api/v1/messages/{id}/media` | 30 | the same 3 |
+| `DELETE /api/v1/media/{id}` | 30 | |
 | `GET /api/v1/segments/{id}` and its `/contacts` | 60 together | |
+
+All keys together can move 10 files at once in one server process; above that
+the answer is the same `429 too_many_transfers`. Both limits on files at once
+count per process, so an installation with more web processes allows that many
+times more.
 
 > The limiter is in-memory and **per process**. A single-instance
 > deploy (the common case for a self-hosted fork) is fine as-is. If
@@ -354,7 +360,7 @@ and at least one change:
 | `name`, `company` | up to 200 characters, or `null` to clear |
 | `email` | up to 320 characters, or `null` to clear |
 | `custom_fields` | up to 50, by field name or id; a string of up to 1,000 characters, or `null` to clear |
-| `add_tags`, `remove_tags` | 1 to 50 names of up to 100 characters each; a tag to add that does not exist is created |
+| `add_tags`, `remove_tags` | 1 to 50 names of up to 100 characters each; a tag to add that does not exist is created. A call can name at most 100 different tags in `add_tags` |
 
 Contacts are never created and a phone number never changes. **Consent
 cannot be changed here:** `opted_in`, `opted_out` or any other unknown field
@@ -362,7 +368,7 @@ refuses the whole call.
 
 | Status | `code` | When |
 | ------ | ------ | ---- |
-| 400 | `bad_request` | a malformed row, an unknown field or the same contact twice; the message names the row and **nothing is changed** |
+| 400 | `bad_request` | a malformed row, an unknown field, the same contact twice or over 100 different tags to add; the message says what is wrong and **nothing is changed** |
 | 408 | `timeout` | the body took over 30 seconds to arrive |
 | 409 | `idempotency_mismatch` | this `Idempotency-Key` was used with other rows |
 | 413 | `too_large` | the body is over 2 MB |
@@ -587,15 +593,15 @@ curl -X POST https://your-crm.example.com/api/v1/messages \
 | Sound | MP3, M4A, AAC, OGG, WAV, WebM | 16 MB |
 
 Not accepted: DOC, XLS, PPT, PPTX, text and CSV files, 3GP. These are the
-types that can be stored; WhatsApp accepts fewer of them for some message
-types, and then the send answers `meta_error`.
+types that can be stored; WhatsApp takes fewer of them for some message types,
+see below.
 
 | Status | `code` | When |
 | ------ | ------ | ---- |
 | 400 | `bad_request` | no file, more than one, or an empty one |
 | 402 | `plan_limit` | the file does not fit in the plan's storage |
 | 408 | `timeout` | the file took over 30 seconds to arrive |
-| 409 | `idempotency_mismatch` | this `Idempotency-Key` was used with a file of another size or type |
+| 409 | `idempotency_mismatch` | this `Idempotency-Key` was used with another file |
 | 409 | `upload_in_progress` | the first upload with this key is still running; try again after `Retry-After` |
 | 413 | `too_large` | over the size above |
 | 415 | `unsupported_type`, `type_mismatch` | a type that is not accepted, or content that is not the type it claims |
@@ -603,14 +609,47 @@ types, and then the send answers `meta_error`.
 | 503 | `unavailable` | storage did not answer; try again |
 
 `Idempotency-Key` is optional: the same key and file answer the same id and
-store nothing again.
+store nothing again. Files are compared by their content.
+
+An uploaded file stays, and counts in the plan's storage, until you
+[delete](#delete-apiv1mediaid) it. An upload that did not finish is removed
+after a day.
 
 **Sending with `media_id`:** instead of `media_url` in `POST
 /api/v1/messages` (both together: `400`). It takes a file uploaded here or
-one of the media library; anything else is `404`. Any file can go as
-`document`; `image`, `video` and `audio` must be what the file is (`400`).
-Without `filename` the uploaded name is used. The 24-hour window and every
-other rule of a send stay the same.
+one of the media library; anything else is `404`. The message `type` must be
+one WhatsApp takes the file for, else `400` and nothing is sent:
+
+| `type` | Files |
+| ------ | ----- |
+| `image` | JPEG, PNG |
+| `video` | MP4 (3GP from the media library) |
+| `audio` | MP3, M4A, AAC, OGG with Opus sound (AMR from the media library) |
+| `document` | every file, so also WebP, GIF, WebM and WAV |
+
+**The customer sees the name of the uploaded file** on a document, unless you
+send `filename`. The 24-hour window and every other rule of a send stay the
+same.
+
+### `DELETE /api/v1/media/{id}`
+
+Remove a file uploaded with `POST /api/v1/media`, by this or another key of
+the account, and free its storage. Scope: `media:write`.
+
+```bash
+curl -X DELETE https://your-crm.example.com/api/v1/media/MEDIA_ID \
+  -H "Authorization: Bearer wacrm_live_xxx"
+# → 200 { "data": { "id": "…", "deleted": true } }
+```
+
+| Status | `code` | When |
+| ------ | ------ | ---- |
+| 404 | `not_found` | no such upload in your account; also a received file or one of the media library, which are not removed here |
+| 409 | `media_in_use` | something still uses it: a message of the last 30 days, a template, a flow, a campaign and so on |
+| 429 | `rate_limited` | see [Rate limits](#rate-limits) |
+
+Older messages that carried the file then have no file any more. The same
+`Idempotency-Key` stores the file again, with a new id.
 
 ### `GET /api/v1/messages/{id}/media`
 
