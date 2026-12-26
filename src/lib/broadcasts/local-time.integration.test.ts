@@ -518,6 +518,13 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     let calledTimes = 0;
     await expect(last('2027-06-01T04:30:30Z', () => { if (++calledTimes > 1) throw new Error('Job lease lost'); })).rejects.toThrow('Job lease lost');
     expect((await jobs(id)).map((j) => iso(j.run_at)?.slice(0, 16))).toEqual(['2027-06-01T05:30']);
+    // The queue never repeats a job with an unclear send, so that one leaves a job behind at its first attempt as well.
+    const unclear = Object.assign(new Error('unclear'), { name: 'UncertainDispatchError' });
+    const other = await create([IN()], '2027-06-01T00:00:00Z');
+    await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [other.id]);
+    calledTimes = 0;
+    await expect(pass(other.id, '2027-06-01T04:30:30Z', {}, () => { if (++calledTimes > 1) throw unclear; })).rejects.toThrow('unclear');
+    expect(await jobs(other.id)).toHaveLength(1);
     let whileSending = -1;
     answer = async () => { whileSending = (await jobs(id)).length; return accept(); };
     await last('2027-06-01T05:30:30Z');
