@@ -85,5 +85,7 @@ describe('help with a template Meta refused', () => {
     expect(latestMetaText([event('REJECTED', 'SCAM'), old], 'SCAM')).toBeNull();
     expect(latestMetaText([old], 'SCAM')).toBeNull();
     expect(latestMetaText([], '')).toBeNull();
+    // A report the app does not know (locked) changed nothing about the rejection.
+    expect(latestMetaText([event('REJECTED', 'LOCKED'), old], 'INVALID_FORMAT')).toBe('Old.');
   });
 });

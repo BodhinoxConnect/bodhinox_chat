@@ -130,14 +130,14 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     expect(await q('SELECT status, meta_template_id FROM message_templates WHERE id=$1', [templateId])).toEqual([{ status: 'APPROVED', meta_template_id: `${META_ID}7` }]);
   });
 
-  it('tries the delivery again when no sync could be queued, after its other changes, and repeats nothing', async () => {
+  it('finishes the delivery when no sync could be queued, and repeats nothing when it comes again', async () => {
     const second = (await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,body_text,status,meta_template_id,waba_id)
       VALUES($1,$2,$3,'de','Marketing','Hi','APPROVED',$4,$5) RETURNING id::text`, [pair.a.accountId, pair.a.users.owner.userId, NAME, `${META_ID}6`, WABA_A]))[0].id as string;
     const change = (event: string, id: string, message_template_language: string) => ({ field: 'message_template_status_update',
       value: { event, message_template_id: id, message_template_name: NAME, message_template_language, reason: event === 'REJECTED' ? 'SCAM' : 'NONE' } });
     const delivery = { entry: [{ id: WABA_A, changes: [change('FLAGGED', META_ID, 'en_US'), change('REJECTED', `${META_ID}6`, 'de')] }] } as never;
     queue.down = true;
-    for (let i = 0; i < 2; i++) await expect(processWebhook(delivery)).rejects.toThrow('queue down');
+    for (let i = 0; i < 2; i++) await processWebhook(delivery);
     expect(await stored(second)).toMatchObject({ status: 'REJECTED' });
     expect(await syncs()).toEqual([]);
     queue.down = false;

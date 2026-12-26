@@ -45,8 +45,12 @@ export function useReasonText(): (code: string) => string {
 export function latestMetaText(events: readonly TemplateStatusEvent[], currentCode: string): string | null {
   for (const event of events) {
     const { code, fromMeta } = splitTemplateReason(event.reason);
-    // A line with another code belongs to another rejection.
-    if (event.status !== 'REJECTED' || code !== currentCode) return null;
+    if (event.status !== 'REJECTED') return null;
+    if (code !== currentCode) {
+      // A line with another reason code belongs to another rejection; any other word (LOCKED) is a report that changed nothing.
+      if (!code || adviceFor(code)) return null;
+      continue;
+    }
     if (fromMeta) return fromMeta;
   }
   return null;

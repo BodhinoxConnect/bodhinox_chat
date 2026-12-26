@@ -181,8 +181,6 @@ interface WhatsAppWebhookEntry {
  */
 export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, assertLease: () => void = () => {}) {
   if (!body.entry) return;
-  // A template report that could not be handled: the rest of the delivery goes on, then the job tries again.
-  const failedReports: unknown[] = [];
   for (const entry of body.entry) {
     const entryId = String(entry.id ?? '');
     for (const change of entry.changes ?? []) {
@@ -252,11 +250,7 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
       }
       await withJobScope({ accountId, role: 'owner' }, async () => {
         if (templateEvent) {
-          try {
-            await handleTemplateWebhookChange({ field, value: raw, wabaId: entry.id, entryTime: entry.time }, databaseAdmin());
-          } catch (error) {
-            failedReports.push(error);
-          }
+          await handleTemplateWebhookChange({ field, value: raw, wabaId: entry.id, entryTime: entry.time }, databaseAdmin());
           return;
         }
         const value = change.value;
@@ -282,7 +276,6 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
       });
     }
   }
-  if (failedReports.length) throw failedReports[0];
 }
 /** Inbound's contact matching (BSUID, then phone), as the number's owner; a first-time sender becomes a contact. */
 function inboundContactResolver(accountId: string, failureMessage: string): CoexistenceContactResolver {

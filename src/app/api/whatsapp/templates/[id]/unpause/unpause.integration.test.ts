@@ -149,7 +149,7 @@ describe.skipIf(!fixtureDatabaseUrls())('unpausing a template (real database)', 
       await q("UPDATE message_templates SET status='PAUSED' WHERE id=$1", [id]);
       return says('APPROVED');
     });
-    expect(await (await call()).json()).toEqual({ result: 'changed', status: 'PAUSED', meta_message: null });
+    expect(await (await call()).json()).toEqual({ result: 'unclear', status: 'PAUSED', meta_message: null });
     expect(await status()).toBe('PAUSED');
     expect(await history()).toEqual([]);
     expect(await syncs()).toHaveLength(1);

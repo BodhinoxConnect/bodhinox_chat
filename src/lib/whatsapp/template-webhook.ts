@@ -335,7 +335,8 @@ function rejectionAdvice(status: string, info: TemplateStatusUpdateValue['reject
 
 /**
  * A report whose status the app does not know: the template stays as it is, its history names Meta's word, and a sync reads the
- * real status. A failure to queue throws, so the webhook job tries again (the history line is not repeated).
+ * real status. When that cannot be queued the daily sync does it: a second try of the delivery would apply its other, by then
+ * older, reports again.
  */
 async function handleUnknownStatus(event: string, metaTemplateId: string, wabaId: string | undefined, db: DataClient): Promise<void> {
   const query = db.from('message_templates').select(EVENT_COLUMNS).eq('meta_template_id', metaTemplateId)
@@ -350,7 +351,8 @@ async function handleUnknownStatus(event: string, metaTemplateId: string, wabaId
     owners = (configs.data ?? []) as { account_id?: unknown }[]
   }
   for (const accountId of new Set(owners.map((row) => row.account_id)))
-    if (typeof accountId === 'string') await queueTemplateSync(accountId)
+    if (typeof accountId === 'string')
+      await queueTemplateSync(accountId).catch(() => console.error('[template-webhook] queueing a sync failed'))
 }
 
 async function handleStatusUpdate(

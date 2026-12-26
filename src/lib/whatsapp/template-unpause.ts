@@ -20,7 +20,8 @@ import { queueTemplateSync } from './template-sync-job';
 
 /**
  * active: Meta says it can be sent again. paused: Meta took the request but still shows the pause. refused: Meta said no.
- * changed: Meta shows another status now (disabled, in review), or the template changed here during the call. unclear: Meta did not answer, or not in a way we can read.
+ * changed: Meta shows another status now (disabled, in review).
+ * unclear: Meta did not answer, or not in a way we can read, or the row changed here during the call and is still paused.
  */
 export type UnpauseResult = 'active' | 'paused' | 'refused' | 'changed' | 'unclear';
 export interface UnpauseOutcome {
@@ -101,12 +102,12 @@ export async function unpauseTemplate(db: DataClient, member: TenantContext & { 
     console.error('[template-unpause] saving the status failed', { templateId });
   }
   const result: UnpauseResult = current && current !== 'PAUSED' ? (current === 'APPROVED' ? 'active' : 'changed')
-    : current && overtaken ? 'changed'
+    : overtaken ? 'unclear'
     // A clear refusal stands when the status could not be read either (an expired token refuses both).
     : current && asked.kind === 'refused' && (!read || status === 'PAUSED') ? 'refused'
     : current && asked.kind === 'accepted' && status === 'PAUSED' ? 'paused' : 'unclear';
   // Read once more in the background; without a worker the daily sync does it.
-  if (result === 'unclear' || result === 'paused' || (overtaken && current === 'PAUSED'))
+  if (result === 'unclear' || result === 'paused')
     await queueTemplateSync(accountId).catch(() => console.error('[template-unpause] queueing a sync failed', { templateId }));
   return { result, status: current ?? 'PAUSED', metaMessage: result === 'refused' ? asked.message : null };
 }
