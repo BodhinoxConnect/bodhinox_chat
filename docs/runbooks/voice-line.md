@@ -23,9 +23,9 @@ npx tsx src/lib/voice/line-cli.ts pause    --account <workspace id> --line <line
 npx tsx src/lib/voice/line-cli.ts remove   --account <workspace id> --line <line id>
 ```
 
-Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints line ids and the last four digits, never the whole number. Exit code 0 is done, 1 refused or failed, 2 wrong use.
+Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints the name of the workspace (check it), line ids and the last four digits, never the whole number. Exit code 0 is done, 1 refused or failed, 2 wrong use.
 
-`add` refuses a trunk id that is not `ST_` followed by letters or digits (`invalid_trunk`) and stores nothing. Copy the id from LiveKit.
+`add` refuses a trunk id that is not `ST_` followed by letters or digits (`invalid_trunk`) and stores nothing. Copy the id from LiveKit. While `VOICE_LINES_ENABLED` is on, `add --label` also asks Plivo and takes only a number of our main account.
 
 `activate` refuses unless all of this is true:
 
@@ -38,7 +38,7 @@ Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints line
 | `voice_off` | Voice is on in the workspace's settings |
 | `agent_not_ready` | The agent is in this workspace, and it and its voice are switched on |
 | `no_unanswered_record` | Plivo's call record of an unanswered call on this line, from the last 24 hours, has arrived. This proves that we read Plivo's records and that the number has the right form |
-| `answered_elsewhere` | No record of the last 24 hours shows a call on this line that was answered, but not by our agent, and none is still being checked (up to 15 minutes after the call). If one was answered elsewhere, check in Plivo what the number is connected to, correct it, and activate when that call is more than 24 hours old, with new outside tests. `remove` and `add` of the same number skip this wait, but the new line still needs both outside tests |
+| `answered_elsewhere` | No record of the last 24 hours shows a call on this line that was answered, but not by our agent, and none is still being checked (up to 15 minutes after the call). If one was answered elsewhere, check in Plivo what the number is connected to, correct it, and activate when that call is more than 24 hours old, with new outside tests. On a line of our own, `remove` and `add` of the same number skip this wait, but the new line still needs both outside tests. **Never do that with a customer's line** (see [Removing](#removing)) |
 
 Every step leaves an audit row without the number: `voice.line.created`, `voice.line.activated` (with the two test times), `voice.line.paused` and `voice.line.removed`. `via: operator_command` in it shows that this command made it.
 
@@ -65,7 +65,7 @@ The deploy order around these steps is in `docs/deployment/railway.md`, "Line an
 
 ## Pausing
 
-`pause` refuses new calls with `line_paused`; running calls go on. It works whatever the plan or the settings say. To start again, repeat steps 7 and 8 and use `activate`.
+`pause` refuses new calls with `line_paused`; running calls go on. With `VOICE_LINES_ENABLED` on, callers hear the message, or the tested staff phone rings. It works whatever the plan or the settings say. To start again, repeat steps 7 and 8 and use `activate`.
 
 Voice health decides whether a missed call was expected from the line's status and the `VOICE_AGENT_ENABLED` switch **at the moment the record is processed**, some minutes after the call. So after pausing a line or changing the switch, look at "Calls we missed, other" too.
 
@@ -73,13 +73,15 @@ To stop all AI calls, turn `VOICE_AGENT_ENABLED` off. Running calls still end an
 
 ## Removing
 
-Use this for a line that was added with a wrong number or trunk, or that is no longer used.
+Use this for a line of our own that was added with a wrong number or trunk, and for any line that is no longer used.
+
+**Never remove a customer's line only to skip a wait or to correct a trunk: use `trunk`** ([The commands](#the-commands-in-this-order)). A connected request whose line was removed is not used again: the customer must ask again, and the new line pays its first month anew.
 
 1. An active line first: `pause`, and wait until its running calls have ended.
 2. `remove`. It takes only a `pending` or `paused` line (`wrong_status` otherwise) without a running call (`calls_running`), whatever the plan or the settings say.
-3. The number, the trunk and the line's place in the plan are free at once: `add` can use them again. The new line starts as `pending` and needs both outside tests.
+3. The number, the trunk and the line's place in the plan are free at once: `add` can use them again, for a customer only with a new approved request. The new line starts as `pending` and needs both outside tests.
 
-The calls of a removed line stay. There is no undo: add the line again. Removing changes nothing at Plivo or LiveKit; when the number is no longer used, the owner also removes it from the trunk there. With `VOICE_LINES_ENABLED` on, `remove` also opens a staff item (see [Giving a number back](#giving-a-number-back)).
+The calls of a removed line stay. There is no undo: add the line again. Removing changes nothing at Plivo or LiveKit; when the number is no longer used, the owner also removes it from the trunk there. `remove` also opens a staff item, except for a line of our own while `VOICE_LINES_ENABLED` is off (see [Giving a number back](#giving-a-number-back)).
 
 ## A line for a customer (ca3-b)
 
@@ -111,22 +113,25 @@ Run them on the worker, with the worker's own variables. `VOICE_LINES_ENABLED`, 
 | 2 | `connect --account <id> --line <line id> --direct-sip-refused-at <time> --call-rang-at <time>` | Both outside tests (steps 7 and 8 above) are done and Plivo's record of the unanswered call has been read. The line is `paused`: callers hear the message |
 | 3 | No command: **call the number and listen to the message** | Write down the time |
 | 4 | Optional: `allow-forward --account <id> --line <line id> --number +91XXXXXXXXXX --answered-at <time>` | The customer has chosen this staff phone, and staff **called that phone directly** and somebody answered. Then call the line again: the staff phone must ring. If it does not: `stop-forward --account <id> --line <line id>` |
-| 5 | `activate --account <id> --line <line id> --agent <agent id> --direct-sip-refused-at <time> --call-rang-at <time> --fallback-heard-at <time>` | At most 24 hours after the tests, and when Plivo's record of the call of step 3 has been read (until then `answered_elsewhere`, up to 15 minutes). It takes the first month and says so |
+| 5 | `activate --account <id> --line <line id> --agent <agent id> --direct-sip-refused-at <time> --call-rang-at <time> --fallback-heard-at <time>` | At most 24 hours after the tests, and about 10 minutes after the **last** test call, one of step 4 too: Plivo's record of it must have been read (until then `answered_elsewhere` or `no_unanswered_record`). **The calling balance must cover the first month.** It takes the month and says so. When it says that the owner has asked to give the number back, ask them first |
 
 - To stop: `pause`. To start again: step 3 and `activate`. On a paused line the test call is answered with the message, so `--call-rang-at` and `--fallback-heard-at` may be the same call.
-- **Another trunk:** `pause`, then `trunk --account <id> --line <line id> --trunk <LiveKit trunk id>`, then from step 2. The number, the calls and the paid month stay. A new password on the same trunk needs no command, but both outside tests again.
-- `add` can be run again with the same request, number and trunk: it finds the line it made before.
-- The label form of `add` is for our own line only. It is refused (`request_needed`) for a workspace that asked for a number or is linked at Plivo.
+- **Another trunk:** `pause`, then `trunk --account <id> --line <line id> --trunk <LiveKit trunk id>`, then from step 2. The number, the calls and the paid month stay. Only tests, Plivo records and message calls that **began after** the change count. A new password on the same trunk needs no command, but both outside tests again.
+- `add` can be run again with the same request, number and trunk: it finds the line it made before and says what that line does now.
+- The label form of `add` is for our own line only. It is refused (`request_needed`) for a workspace that asked for a number or is linked at Plivo, so leave no request open in our own workspace. Only with `VOICE_LINES_ENABLED` on does it ask Plivo whose number it is: always run it where the switch is on.
+- While a workspace is being deleted, `add`, `connect` and `activate` are refused. `pause`, `stop-forward`, `remove`, `trunk` and `allow-forward` work.
 
 | Refusal | Do |
 |---|---|
 | `kyc_not_accepted`, `link_changed` | Look at the application and the link in the console, then run the command again |
 | `number_not_in_subaccount` | Plivo does not have this number in the sub-account of this workspace. Check number, sub-account and link. Never go on |
-| `provider_not_checked` | Plivo gave no clear answer. Nothing was changed. Try again later |
+| `number_not_in_main_account` | `add --label` was used for a number that is not in our main account. A customer's number is added with `--request` |
+| `workspace_closing` | The workspace is being deleted. Do not go on; see [Giving a number back](#giving-a-number-back) |
+| `provider_not_checked` | Plivo gave no clear answer, or its variables are missing where the command runs. Nothing was changed. Try again later |
 | `not_connected`, `no_fallback_test` | Do step 2, or call the paused line and give that time (within 10 minutes) |
-| `tests_before_trunk_change` | The trunk was changed after a test: test again |
+| `tests_before_trunk_change` | The trunk was changed after a test began: test again. `no_unanswered_record` and `no_fallback_test` can mean the same |
 | `forward_number_changed`, `forward_to_our_line` | The customer has set another staff phone, or it is one of our own lines |
-| `rent_unpaid` | The customer must add money first |
+| `rent_unpaid` | The calling balance does not cover the month: the customer must add money first |
 | `lines_off`, `wallet_off` | The switch is off where the command runs. Without it the line would pay nothing |
 
 ### What callers hear when the AI cannot answer
@@ -161,8 +166,9 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 2. `pause`, wait until the calls have ended, `remove`.
 3. Plivo: unlink the number from the trunk, then give it back. This cannot be undone.
 4. LiveKit: delete the trunk.
+5. Console: resolve the item of the removal. With a later daily check a `not_found` item comes: look in Plivo that the number is really gone, then resolve that one too. **Until then the number never counts as given back.**
 
-`remove` gives nothing back. It opens the item **Phone number to check or give back at Plivo** (Console > Billing reconciliation; permission billing, so support does not see it). The item says where the number is.
+`remove` itself gives nothing back. It opens the item **Phone number to check or give back at Plivo** (Console > Billing reconciliation; permission billing, so support does not see it). The item says where the number is.
 
 | Reason in the item | Meaning | Do |
 |---|---|---|
@@ -171,7 +177,7 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 | `closing` | The workspace is being deleted. One item for each number, while there is still time to ask the customer | Ask the customer first: a number given back is lost, also when the deletion is cancelled later. Then `pause`, `remove` and give it back before the erasure |
 | `purged` | The workspace was erased. See below | |
 
-**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only.
+**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only. Every item about these lines that was still open is resolved by the erasure (by `system`), so each number has one open item.
 
 1. Look on the Lines page that no live line uses the number and that no other workspace is linked to the sub-account.
 2. Give back every number in the sub-account, also one that was rented but never added here.
@@ -179,7 +185,7 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 4. Delete the application and the sub-account at Plivo: they hold data of the customer.
 5. Resolve the items.
 
-When a deletion is cancelled in time, the lines, the request and the link are as before and calls are answered again at once. Open `closing` items then say that nothing has to be given back. While a workspace is being deleted, no request becomes approved.
+When a deletion is cancelled in time, the lines, the request and the link are as before and calls are answered again at once. With the next daily check, open `closing` items say that nothing has to be given back; until then they still ask for it. While a workspace is being deleted, no request becomes approved.
 
 ### A number in the wrong place
 
@@ -216,7 +222,7 @@ With real calls:
 ### Known limits
 
 - **All daily checks start at 00:00 UTC**, one after the other, beside timers and reminders. While Plivo is down each one takes up to half a minute. Fine for a few customers. Before many customers it needs a shared pause after an error, and times spread over the day.
-- A removed number whose answer cannot be read gets its item after 3 days. When Plivo cannot be reached at all, no item comes; the error word is in the console.
+- The item of a removal comes at once, but says where the number is only after a daily check that got an answer. When Plivo cannot be reached, the item stays as it is; the error word is in the console. When staff have closed it, a second one comes 3 days after the removal only if Plivo still shows the number or its answer cannot be read.
 - When the app or the voice service is down, the caller hears busy, not the message. The alert for calls we missed fires.
 
 ## What Voice health means
@@ -227,8 +233,8 @@ Platform console, Voice health. Ids, codes and counts only.
 |---|---|---|
 | Records complete up to | How far we read Plivo's call records, normally 5 to 7 minutes ago, because a record can appear late. A later call says "cannot check", which is not a suspicion | If it stays old, see the error word below |
 | Not confirmed | We have a call that Plivo does not know, or that Plivo says nobody answered, 15 minutes after its end. Possibly invented, or our matching is broken | Repair, below |
-| Calls we missed, expected | Plivo has a call we should have a record of. A customer called | Look at the web and voice service logs at that time |
-| Calls we missed, other | Voice was off, the line was paused, or the caller left at once | Normally nothing. After a pause or a change of the switch, look at the web and voice service logs for calls from before it (see Pausing) |
+| Calls we missed, expected | Plivo has a call we should have a record of. A customer called. On a line that got another trunk: somebody else answered | Look at the web and voice service logs at that time |
+| Calls we missed, other | Voice was off, the line was paused, or the caller left at once. Also the unanswered test call of a line that got another trunk | Normally nothing. After a pause or a change of the switch, look at the web and voice service logs for calls from before it (see Pausing) |
 | Ambiguous | Two calls fit one record | Compare in Plivo's console |
 | Disagrees, duration gap | Plivo and we do not say the same. Our final state is never changed. When Plivo says nobody answered and we have a conversation, the call also stays **not confirmed** | Compare. Often a wrong trunk setting. A conversation on a call nobody answered can be invented: Repair, below |
 | Unknown | No word came, and the sweep closed the call. Plivo's record normally settles it later | Many of them: look at the voice service |
