@@ -9,6 +9,8 @@ import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
 import { AuthError } from '@/lib/auth/errors'
 import { tenantOf } from '@/lib/audience/http'
 import { channelAccessFor } from '@/lib/inbox/channel-access'
+import { visibilityRestricted } from '@/lib/inbox/inbox-scope'
+import { loadInboxSettings } from '@/lib/inbox/inbox-settings'
 
 const t = getT('Api')
 
@@ -58,9 +60,12 @@ export async function GET(
     }
 
     // Per-channel team access: a member limited to some channels reads only media
-    // of a message they can see (the messages read applies their channel list).
+    // of a message they can see (the messages read applies their channel list and
+    // the chat setting). So does everyone who sees only their own chats (v3.2-b).
     const member = await getCurrentAccount()
-    if ((await channelAccessFor(tenantOf(member))).restricted) {
+    const tenant = tenantOf(member)
+    if ((await channelAccessFor(tenant)).restricted
+      || (visibilityRestricted(member.role) && (await loadInboxSettings(tenant)).agent_visibility === 'assigned')) {
       const { data: seen } = await db
         .from('messages')
         .select('id')
