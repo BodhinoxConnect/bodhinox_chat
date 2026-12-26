@@ -106,6 +106,14 @@ describe('inbox reports', () => {
     expect(buttons(refused)).toBe(0);
   });
 
+  it('says that every chat got an answer only when none is counted, not while the list is on its way', () => {
+    // As useReport answers: on its way, and not asked for.
+    h.list = { loading: true };
+    expect(render()).not.toContain(t.unansweredEmpty);
+    Object.assign(h, { report: { data: { range, inbox: { ...inbox, unanswered: 0 } } }, list: { loading: false } });
+    expect(render()).toContain(t.unansweredEmpty);
+  });
+
   it('says that Spam is left out only when it is', () => {
     expect(render()).not.toContain(t.spamNote);
     h.report = { data: { range, inbox: { ...inbox, spamLeftOut: true } } };
