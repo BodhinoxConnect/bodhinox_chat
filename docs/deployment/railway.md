@@ -2776,6 +2776,15 @@ Repeated and paused scheduled messages, and reminders on one message or by email
 - **Watch:** `SELECT status, reason_code, count(*) FROM scheduled_replies WHERE repeat_rule IS NOT NULL GROUP BY 1, 2;`. An unclear send is listed in Settings, Needs review, and ends its repeat.
 - **Rollback:** unset it on web first, then on the worker: repeats and paused messages wait. A repeat that comes due is not sent later; on turning it on again the next one goes. **Before going back to an older release** cancel the waiting repeats, because its worker would send the next one of each as a single message: `UPDATE scheduled_replies SET status='cancelled' WHERE repeat_rule IS NOT NULL AND status IN ('pending','paused');`. No migration rollback.
 
+One switch for keyword replies, own order of flows and favourite flows, server side (A06 123 and 135): three additive migrations and one new variable, `FLOW_MANAGE_TOOLS_ENABLED`, default off. No new worker job.
+
+- **Migrations:** `20270413230000_automation_settings` (a new table, one row for each workspace that uses it), `20270413230100_member_favourite_flows` (one column on `member_preferences`, constant default, no rewrite) and `20270413230200_member_favourite_flows_validate` (its check). Each waits at most 5 seconds for its lock. If one fails, its header has the command.
+- **Off (default):** the same flow answers with the same messages as before; the settings are not read.
+- **Turning it on:** `FLOW_MANAGE_TOOLS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The other way round an admin could stop keyword replies while the worker still sends them.
+- **Check:** in a test workspace stop keyword replies and write a flow's keyword: the default reply or the AI answers. Switch them on again and put the younger of two flows with the same keyword first: it answers the next message.
+- **Watch:** the log line `[flows] automation settings lookup failed` (workspace id only) means the settings could not be read; the message's job tries again and nothing was sent.
+- **Rollback:** unset it on web first, then on the worker. **Keyword replies that an admin had stopped answer again**, and so they do with an older worker: `SELECT count(*) FROM automation_settings WHERE keyword_replies_off;` says how many workspaces that would be. Settings stay stored. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
