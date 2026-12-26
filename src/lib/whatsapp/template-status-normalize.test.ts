@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeStatus } from './template-status-normalize';
+import { normalizeStatus, statusFromMeta } from './template-status-normalize';
 
 describe('normalizeStatus', () => {
   it('passes through known Meta statuses verbatim', () => {
@@ -17,4 +17,11 @@ describe('normalizeStatus', () => {
     expect(normalizeStatus('SOMETHING_NEW')).toBe('PENDING');
     expect(normalizeStatus('')).toBe('PENDING');
   });
+});
+
+describe('statusFromMeta', () => {
+  it.each([['REINSTATED', 'APPROVED'], ['archived', 'DISABLED'], ['PENDING_REVIEW', 'PENDING'], ['PENDING_DELETION', 'PENDING_DELETION']])(
+    'reads %s as %s', (raw, stored) => expect(statusFromMeta(raw)).toBe(stored));
+  it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'DELETED', 'LIMIT_EXCEEDED', 'constructor', '', null, 5])(
+    'says it does not know %j', (raw) => expect(statusFromMeta(raw)).toBeNull());
 });

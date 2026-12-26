@@ -64,16 +64,27 @@ export const TEMPLATE_EVENTS_CHUNK = 50
  * only belong to REJECTED. The webhook and the sync both use this, so
  * the same Meta state always stores the same value and a later sync
  * does not look like a change. A generic label for a reason-less
- * rejection is a display concern, not stored data.
+ * rejection is a display concern, not stored data. A template Meta
+ * archived is stored as DISABLED with ARCHIVED as its reason
+ * (`metaStatus` is the status as Meta sent it).
  */
 export function normalizeRejectionReason(
   status: string,
   raw: unknown,
+  metaStatus?: string,
 ): string | null {
+  if (status === 'DISABLED' && metaStatus?.trim().toUpperCase() === 'ARCHIVED') return 'ARCHIVED'
   if (status !== 'REJECTED' || typeof raw !== 'string') return null
   const reason = raw.trim()
   return reason && reason.toUpperCase() !== 'NONE' ? reason : null
 }
+
+/**
+ * True when the recorded reason already says `reason`. Meta's recommendation (backlog 70 a) is stored below the code, on the
+ * next lines, and only the webhook carries it: a sync that repeats the bare code adds nothing.
+ */
+const saysReason = (recorded: string | null, reason: string | null): boolean =>
+  recorded === reason || (recorded?.startsWith(`${reason ?? ''}\n`) ?? false)
 
 type LatestEvent = { status: string; reason: string | null; quality_score: string | null }
 
@@ -144,7 +155,7 @@ async function recordChunk(
           if (
             prev &&
             prev.status === event.status &&
-            prev.reason === reason &&
+            saysReason(prev.reason, reason) &&
             prev.quality_score === quality
           ) {
             continue

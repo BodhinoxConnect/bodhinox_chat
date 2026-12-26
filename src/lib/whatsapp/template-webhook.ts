@@ -47,6 +47,18 @@
  * template-events (worker connection, the row's own account). An event
  * that changes nothing relative to the latest one is not recorded.
  *
+ * ─── Statuses the app does not know (backlog 70 a) ───────────────
+ * FLAGGED, LOCKED, UNARCHIVED, DELETED, LIMIT_EXCEEDED or a new one
+ * changes nothing on the template: the history gets a line with Meta's
+ * word and one template sync is queued (at most one an hour per
+ * workspace), which reads the real status. REINSTATED is stored as
+ * APPROVED, ARCHIVED as DISABLED with the reason ARCHIVED.
+ *
+ * ─── Meta's recommendation (backlog 70 a) ─────────────────────────
+ * With TEMPLATE_HELP_ENABLED on, `rejection_info` is kept in the
+ * history below the reason code. It can quote the template, so it is
+ * never logged and never sent on.
+ *
  * ─── Approval (v1.3-b) ────────────────────────────────────────────
  * An APPROVED row starts the campaigns waiting for that template and
  * alerts the team (notifications/template-approved), only while
@@ -54,7 +66,7 @@
  */
 
 import type { DataClient } from '@/lib/data/types'
-import { normalizeMetaCategory, normalizeStatus } from './template-status-normalize'
+import { normalizeMetaCategory, statusFromMeta } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
@@ -63,6 +75,9 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { haltCampaigns, templateUnavailable } from './send-refusals'
 import { templateTtlEnabled } from './template-ttl'
+import { templateHelpEnabled } from './template-help-flag'
+import { queueTemplateSync } from './template-sync-job'
+import { metaEnum } from './waba-webhooks'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -83,6 +98,8 @@ interface TemplateStatusUpdateValue {
   reason?: string
   /** The category Meta reviewed it as; it can differ from the one submitted. */
   message_template_category?: string
+  /** Only for a rejection with INVALID_FORMAT. */
+  rejection_info?: { reason?: unknown; recommendation?: unknown } | null
 }
 
 interface TemplateQualityUpdateValue {
@@ -192,7 +209,7 @@ async function clearTtlOnCategoryChange(
  * touched, in that row's own account, on the worker connection.
  * Rows whose state matches their latest event are skipped there.
  */
-async function recordWebhookEvents(rows: TemplateEventRow[]): Promise<void> {
+async function recordWebhookEvents(rows: TemplateEventRow[], advice: string | null = null): Promise<void> {
   for (const row of rows) {
     if (typeof row.id !== 'string' || typeof row.account_id !== 'string') continue
     if (typeof row.status !== 'string' || !row.status) continue
@@ -202,7 +219,7 @@ async function recordWebhookEvents(rows: TemplateEventRow[]): Promise<void> {
         {
           templateId: row.id,
           status: row.status,
-          reason: textOrNull(row.rejection_reason),
+          reason: advice ? `${textOrNull(row.rejection_reason) ?? ''}\n${advice}` : textOrNull(row.rejection_reason),
           qualityScore: textOrNull(row.quality_score),
           source: 'webhook',
         },
@@ -307,6 +324,33 @@ async function handleCategoryUpdate(
     await notifyTemplateCategory(row, { from: normalizeMetaCategory(value.previous_category), to: current!, effectiveAt: null, eventKey })
 }
 
+/** What Meta says is wrong with a rejected template and how to fix it, one line each; null when it does not say or the help is off. */
+function rejectionAdvice(status: string, info: TemplateStatusUpdateValue['rejection_info']): string | null {
+  if (status !== 'REJECTED' || !templateHelpEnabled()) return null
+  const lines = [info?.reason, info?.recommendation].flatMap((v) => (typeof v === 'string' && v.trim() ? [v.trim().replace(/\s+/g, ' ')] : []))
+  return lines.length ? lines.join('\n') : null
+}
+
+/**
+ * A report whose status the app does not know: the template stays as it is, its history names Meta's word, and a sync reads the
+ * real status. A failure to queue throws, so the webhook job tries again (the history line is not repeated).
+ */
+async function handleUnknownStatus(event: string, metaTemplateId: string, wabaId: string | undefined, db: DataClient): Promise<void> {
+  const query = db.from('message_templates').select(EVENT_COLUMNS).eq('meta_template_id', metaTemplateId)
+  const { data, error } = await (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query)
+  if (error) throw new Error('Template lookup for a status report failed')
+  const rows = (data ?? []) as TemplateEventRow[]
+  await recordWebhookEvents(rows.map((row) => ({ ...row, rejection_reason: metaEnum(event) ?? 'UNKNOWN' })))
+  let owners: { account_id?: unknown }[] = rows
+  if (!rows.length && wabaId) {
+    const configs = await db.from('whatsapp_config').select('account_id').eq('waba_id', wabaId)
+    if (configs.error) throw new Error('Workspace lookup for a status report failed')
+    owners = (configs.data ?? []) as { account_id?: unknown }[]
+  }
+  for (const accountId of new Set(owners.map((row) => row.account_id)))
+    if (typeof accountId === 'string') await queueTemplateSync(accountId)
+}
+
 async function handleStatusUpdate(
   value: TemplateStatusUpdateValue,
   db: DataClient,
@@ -318,13 +362,13 @@ async function handleStatusUpdate(
       : null
   if (!metaTemplateId || !value.event) {
     console.warn(
-      '[template-webhook] status update missing message_template_id or event:',
-      value,
+      '[template-webhook] status update missing message_template_id or event',
     )
     return
   }
 
-  const status = normalizeStatus(value.event)
+  const status = statusFromMeta(value.event)
+  if (!status) return handleUnknownStatus(value.event, metaTemplateId, wabaId, db)
   const category = normalizeMetaCategory(value.message_template_category)
 
   // Persist the rejection reason on REJECTED — that's the only event
@@ -334,11 +378,13 @@ async function handleStatusUpdate(
   // as the sync route, so a sync after this webhook sees no change.
   const update: Record<string, unknown> = {
     status,
-    rejection_reason: normalizeRejectionReason(status, value.reason),
+    rejection_reason: normalizeRejectionReason(status, value.reason, value.event),
     submission_error: null,
     // Stored before the approval step below, which compares it with the category a waiting campaign was set up on.
     ...(category ? { category } : {}),
   }
+
+  const advice = rejectionAdvice(status, value.rejection_info)
 
   if (category) await clearTtlOnCategoryChange(db, category, metaTemplateId, wabaId)
   const { data, error } = await updateTemplates(db, update, metaTemplateId, wabaId, `${EVENT_COLUMNS},name,language`)
@@ -360,6 +406,7 @@ async function handleStatusUpdate(
       wabaId,
       fields: update,
       retryUpdate: () => updateTemplates(db, update, metaTemplateId, wabaId, EVENT_COLUMNS),
+      advice,
       db,
     })
     return
@@ -369,7 +416,7 @@ async function handleStatusUpdate(
       `[template-webhook] status update matched ${data.length} rows for meta_template_id ${metaTemplateId} — investigate.`,
     )
   }
-  await recordWebhookEvents(data as TemplateEventRow[])
+  await recordWebhookEvents(data as TemplateEventRow[], advice)
   for (const row of data as Record<string, unknown>[]) {
     // Owners and admins hear about a rejection once per rejection (never throws).
     await notifyTemplateRejected(row)
@@ -471,6 +518,8 @@ interface StubParams {
     data: TemplateEventRow[] | null
     error: { message: string } | null
   }>
+  /** Meta's recommendation for a rejection, for the history. */
+  advice?: string | null
   db: DataClient
 }
 
@@ -563,7 +612,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
         rejection_reason: p.fields.rejection_reason,
         quality_score: p.fields.quality_score,
       },
-    ])
+    ], p.advice)
     return
   }
 
@@ -594,7 +643,7 @@ async function createStubForUnknownTemplate(p: StubParams): Promise<void> {
     )
     return
   }
-  await recordWebhookEvents(data)
+  await recordWebhookEvents(data, p.advice)
 }
 
 /**

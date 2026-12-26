@@ -20,18 +20,27 @@ const ALLOWED: ReadonlyArray<MessageTemplateStatus> = [
   'PENDING_DELETION',
 ]
 
+/** Statuses Meta added later, as the app stores them: "reinstated" can be sent again, "archived" cannot be sent at all. */
+const LATER: Record<string, MessageTemplateStatus> = { PENDING_REVIEW: 'PENDING', REINSTATED: 'APPROVED', ARCHIVED: 'DISABLED' }
+
 /**
- * Normalize an upstream status string (from the sync poll, submit
- * response, or webhook) into our `MessageTemplateStatus` enum.
+ * The stored status for one Meta reports, or null for one the app does not know (FLAGGED, LOCKED, UNARCHIVED, ...). A report
+ * or a sync that carries an unknown one must leave the stored status as it is.
+ */
+export function statusFromMeta(raw: unknown): MessageTemplateStatus | null {
+  const upper = typeof raw === 'string' ? raw.trim().toUpperCase() : ''
+  if (Object.hasOwn(LATER, upper)) return LATER[upper]
+  return (ALLOWED as readonly string[]).includes(upper) ? (upper as MessageTemplateStatus) : null
+}
+
+/**
+ * Normalize an upstream status string for a row that has no status yet
+ * (the submit response, a template the sync sees for the first time).
  *
  * Meta sometimes returns `PENDING_REVIEW` where the docs say `PENDING`;
  * map it through. Anything we don't recognise falls back to `PENDING`
  * so the row is still visible to the user instead of silently dropped.
  */
 export function normalizeStatus(raw: string): MessageTemplateStatus {
-  const upper = (raw ?? '').toUpperCase()
-  if (upper === 'PENDING_REVIEW') return 'PENDING'
-  return (ALLOWED as readonly string[]).includes(upper)
-    ? (upper as MessageTemplateStatus)
-    : 'PENDING'
+  return statusFromMeta(raw) ?? 'PENDING'
 }
