@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import en from '../../../messages/en.json';
 import { campaignFunnel } from './broadcast-display';
 
 const counts = (over: Partial<Record<'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count', number>> = {}) => ({
@@ -15,10 +16,13 @@ describe('campaignFunnel', () => {
     expect(campaignFunnel({ ...counts(), channel: 'whatsapp' })).toEqual(campaignFunnel(counts()));
   });
 
-  it('ends an SMS campaign with who did not get it, and has no read step: an SMS has no read receipt', () => {
+  it('ends an SMS campaign with who was not sent it, and has no read step: an SMS has no read receipt', () => {
     const steps = campaignFunnel({ ...counts(), channel: 'sms' });
     expect(steps.map((s) => s.key)).toEqual(['sent', 'delivered', 'failed', 'notReceived']);
     expect(steps.at(-1)).toEqual({ key: 'notReceived', value: 100, percent: 50 });
+    // Only "sent" is known: 10 of the 100 sent have no delivery report, and the tile must not say anything about them.
+    expect(en.Broadcasts.detail.stats.notReceived).toBe('Not sent');
+    expect(en.Campaigns.sendControls.segmentResults.received).toBe('Sent');
   });
 
   it('shows sent and failed as a share of recipients, the rest as a share of sent (D10)', () => {

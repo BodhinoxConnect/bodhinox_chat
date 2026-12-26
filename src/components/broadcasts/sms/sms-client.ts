@@ -9,6 +9,7 @@ import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { VariableMapping } from '@/lib/broadcast-create';
 import type { SmsAudienceCount } from '@/lib/broadcasts/sms';
 import { SMS_RECIPIENT_TEXT } from '@/lib/broadcasts/sms-recipient';
+import type { SmsTemplateDto } from '@/lib/sms/templates';
 import type { SmsReasonCode } from '@/lib/sms/types';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 
@@ -20,17 +21,24 @@ export type SmsMappings = Record<string, SmsMapping>;
 export class SmsCampaignError extends Error {
   constructor(readonly code: string, readonly detail = '') { super(code); this.name = 'SmsCampaignError'; }
 }
+/** The template as the member sees it: the server refuses the campaign when it is another text by now. */
+export type SeenTemplate = Pick<SmsTemplateDto, 'body' | 'category' | 'variables'>;
+const seen = ({ body, category, variables }: SeenTemplate): SeenTemplate => ({ body, category, variables });
 /** Answers whose status says it all; their own codes have no sentence. */
 const STATUS_CODES: Record<number, string> = { 402: 'plan_limit', 403: 'forbidden', 413: 'too_large', 429: 'too_many' };
 
-async function post<T>(path: string, body: unknown): Promise<T> {
+/** 'no_answer': nobody knows whether the server did the work. That is so without an answer, after every 5xx (a proxy can give up on a server
+ * that goes on working), and when an OK cannot be read. */
+async function postWithStatus<T>(path: string, body: unknown): Promise<{ status: number; data: T }> {
   const res = await authFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .catch(() => { throw new SmsCampaignError('no_answer'); });
   const json = (await res.json().catch(() => null)) as (T & { error?: unknown; code?: unknown }) | null;
-  if (res.ok && json) return json;
+  if (res.ok && json) return { status: res.status, data: json };
+  if (res.ok || res.status >= 500) throw new SmsCampaignError('no_answer');
   const code = STATUS_CODES[res.status] ?? (typeof json?.code === 'string' ? json.code : 'generic');
   throw new SmsCampaignError(code, typeof json?.error === 'string' ? json.error : '');
 }
+const post = async <T,>(path: string, body: unknown): Promise<T> => (await postWithStatus<T>(path, body)).data;
 
 const csvColumnsOf = (variables: SmsMappings) => new Set(Object.values(variables).flatMap((m) => (m.type === 'csv_column' ? [m.value] : [])));
 
@@ -56,15 +64,43 @@ export const sentSmsMappings = (variables: SmsMappings): SmsMappings => Object.f
   return [name, m.type !== 'static' && fallback?.trim() ? { ...rest, fallback: fallback.trim() } : rest];
 }));
 
-export const estimateSms = (templateId: string, audience: AudienceConfig, variables?: SmsMappings) =>
-  post<SmsAudienceCount>('/api/broadcasts/sms/estimate', { templateId, audience: smsAudience(audience, variables), ...(variables ? { variables: sentSmsMappings(variables) } : {}) });
+/** `template`: refuse the count when its text is another one by now. */
+export const estimateSms = (templateId: string, audience: AudienceConfig, variables?: SmsMappings, template?: SeenTemplate) =>
+  post<SmsAudienceCount>('/api/broadcasts/sms/estimate', { templateId, ...(template ? { template: seen(template) } : {}), audience: smsAudience(audience, variables), ...(variables ? { variables: sentSmsMappings(variables) } : {}) });
 
 export interface SmsCampaignInput {
-  name: string; templateId: string; audience: AudienceConfig; variables: SmsMappings; optOutInText?: boolean;
+  name: string; template: SeenTemplate & { id: string }; audience: AudienceConfig; variables: SmsMappings; optOutInText?: boolean;
   scheduledAt?: string; sendWindow?: { start: number; end: number } | null; clientRequestId: string;
 }
-export const createSmsCampaign = ({ audience, variables, ...input }: SmsCampaignInput) =>
-  post<{ id: string; recipients: number }>('/api/broadcasts/sms', { ...input, audience: smsAudience(audience, variables), variables: sentSmsMappings(variables) });
+export type SmsSendResult =
+  /** `again`: an earlier try with this request id had made it. */
+  | { kind: 'created'; id: string; again: boolean }
+  | { kind: 'refused'; error: SmsCampaignError }
+  /** The campaign may exist. Only the same request may be sent again: it finds that campaign and never makes a second one. */
+  | { kind: 'unclear'; error: unknown };
+/** One press of Send. `wasUnclear`: an earlier press had no clear answer; a refusal now does not say what became of that one. */
+export async function sendSmsCampaign({ template, audience, variables, ...input }: SmsCampaignInput, wasUnclear = false): Promise<SmsSendResult> {
+  try {
+    const { status, data } = await postWithStatus<{ id?: unknown }>('/api/broadcasts/sms', {
+      ...input, templateId: template.id, template: seen(template), audience: smsAudience(audience, variables), variables: sentSmsMappings(variables),
+    });
+    if (typeof data.id !== 'string') throw new SmsCampaignError('no_answer');
+    return { kind: 'created', id: data.id, again: status === 200 };
+  } catch (error) {
+    return !wasUnclear && error instanceof SmsCampaignError && error.code !== 'no_answer' ? { kind: 'refused', error } : { kind: 'unclear', error };
+  }
+}
+
+/** Runs the newest work after a pause. Work that a newer call overtook never ends, whether it answers late or fails, so its number is not shown. */
+export function latestOnly(pauseMs: number): <T>(work: () => Promise<T>) => Promise<T> {
+  let latest = 0;
+  return async (work) => {
+    const call = ++latest;
+    const current = <T,>(value: T) => (call === latest ? value : new Promise<never>(() => undefined));
+    await current(await new Promise((done) => setTimeout(done, pauseMs)));
+    try { return await current(await work()); } catch (failed) { await current(null); throw failed; }
+  };
+}
 
 /** The plain text of a refusal; codes about a value have theirs in Settings > SMS. */
 export function useSmsCampaignErrorText(): (error: unknown) => string {
@@ -93,7 +129,8 @@ export const smsRecipientReason = (text: string | null | undefined): SmsReasonCo
 export const SMS_SEGMENT_RESULTS = ['received', 'delivered', 'failed'] as const;
 export type SmsSegmentResult = (typeof SMS_SEGMENT_RESULTS)[number];
 
-/** "<campaign> – <result>"; a taken name gets " (2)", " (3)"… up to five tries, as for WhatsApp campaigns. */
+/** "<campaign> – <result>"; a taken name gets " (2)", " (3)"… up to five tries, as for WhatsApp campaigns. Without a clear answer it throws the
+ * SmsCampaignError itself: there is no text of the server to show. */
 export async function createSmsResultSegment(campaign: { id: string; name: string }, result: SmsSegmentResult, label: string): Promise<{ id: string; name: string }> {
   const filter = { conditions: [{ field: 'campaign', broadcastId: campaign.id, op: result }] };
   for (let attempt = 1; ; attempt++) {
@@ -101,7 +138,7 @@ export async function createSmsResultSegment(campaign: { id: string; name: strin
     try {
       return (await post<{ segment: { id: string; name: string } }>('/api/segments', { name: `${campaign.name.trim().slice(0, 100 - end.length)}${end}`, filter })).segment;
     } catch (error) {
-      if (!(error instanceof SmsCampaignError)) throw error;
+      if (!(error instanceof SmsCampaignError) || !error.detail) throw error;
       if (attempt >= 5 || !/already exists/.test(error.detail)) throw new Error(error.detail);
     }
   }

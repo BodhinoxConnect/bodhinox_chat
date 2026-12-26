@@ -12,10 +12,10 @@ import { smsParts } from '@/lib/sms/parts';
 import type { SmsTemplateDto } from '@/lib/sms/templates';
 import { SMS_RECIPIENT_TEXT } from '@/lib/broadcasts/sms-recipient';
 import type { SmsAudienceCount } from '@/lib/broadcasts/sms';
-import { createSmsCampaign, createSmsResultSegment, estimateSms, SmsCampaignError, smsPauseKey, smsRecipientReason, useSmsCampaignErrorText, type SmsMappings } from './sms-client';
+import { createSmsResultSegment, estimateSms, latestOnly, sendSmsCampaign, SmsCampaignError, smsPauseKey, smsRecipientReason, useSmsCampaignErrorText, type SmsCampaignInput, type SmsMappings } from './sms-client';
 import { sampleSmsText, SmsPreview, storedSmsText } from './sms-preview';
 import { campaignTemplates, countAllowsSend, SmsCount, SmsReviewStep, SmsTemplateStep, SmsTimeStep, SmsValuesStep, startMappings, valuesReady } from './sms-steps';
-import { copiedMappings, smsSteps } from './sms-wizard';
+import { confirmKey, copiedAudience, copiedMappings, keptMappings, smsSteps } from './sms-wizard';
 
 const words = en.Campaigns.sms;
 const template = (over: Partial<SmsTemplateDto> = {}): SmsTemplateDto => ({
@@ -37,10 +37,11 @@ describe('what the server gets', () => {
   const mappings: SmsMappings = { Name: { type: 'csv_column', value: 'first', fallback: '  ' }, Stop: { type: 'stop_link' } };
   it('sends of a CSV only the columns a variable uses, and never the file itself', async () => {
     answer(202, { id: 'b1', recipients: 1 });
-    await createSmsCampaign({ name: 'x', templateId: 't1', clientRequestId: 'r1', variables: mappings, audience: {
+    await sendSmsCampaign({ name: 'x', template: template(), clientRequestId: 'r1', variables: mappings, audience: {
       type: 'csv', csvText: 'phone,first', csvFileName: 'a.csv', consentConfirmed: true, csvContacts: [{ phone: '919876543210', values: { first: 'Asha', note: 'private' } }],
     } as never });
-    expect(sent()).toEqual({ name: 'x', templateId: 't1', clientRequestId: 'r1', variables: { Name: { type: 'csv_column', value: 'first' }, Stop: { type: 'stop_link' } },
+    const { body, category, variables } = template();
+    expect(sent()).toEqual({ name: 'x', templateId: 't1', template: { body, category, variables }, clientRequestId: 'r1', variables: { Name: { type: 'csv_column', value: 'first' }, Stop: { type: 'stop_link' } },
       audience: { type: 'csv', consentConfirmed: true, csvContacts: [{ phone: '919876543210', values: { first: 'Asha' } }] } });
   });
   it('sends no CSV consent for another audience: the server refuses it', async () => {
@@ -54,6 +55,51 @@ describe('what the server gets', () => {
     expect((await createSmsResultSegment({ id: 'b1', name: 'Offer' }, 'received', 'Received')).id).toBe('s1');
     expect(sent(1)).toEqual({ name: 'Offer – Received (2)', filter: { conditions: [{ field: 'campaign', broadcastId: 'b1', op: 'received' }] } });
   });
+});
+
+describe('the answer to Send', () => {
+  const input: SmsCampaignInput = { name: 'x', template: template(), audience: { type: 'all' }, variables: {}, clientRequestId: 'r1' };
+  it('a lost answer, a 502 and an OK that cannot be read are unclear; trying again sends the same request and finds the campaign', async () => {
+    h.fetch.mockRejectedValueOnce(new Error('network'));
+    expect(await sendSmsCampaign(input)).toMatchObject({ kind: 'unclear', error: { code: 'no_answer' } });
+    h.fetch.mockResolvedValueOnce(new Response('<html>Bad gateway</html>', { status: 502 }));
+    expect(await sendSmsCampaign(input, true)).toMatchObject({ kind: 'unclear', error: { code: 'no_answer' } });
+    answer(503, { error: 'x', code: 'some_code' });
+    expect((await sendSmsCampaign(input)).kind).toBe('unclear');
+    h.fetch.mockResolvedValueOnce(new Response('', { status: 202 }));
+    expect((await sendSmsCampaign(input)).kind).toBe('unclear');
+    answer(200, { id: 'b1', recipients: 2 });
+    expect(await sendSmsCampaign(input, true)).toEqual({ kind: 'created', id: 'b1', again: true });
+    expect(new Set(h.fetch.mock.calls.map((call) => call[1].body)).size).toBe(1);
+  });
+  it('a refusal is clear, but not after an unclear try: the first one may have made the campaign', async () => {
+    answer(409, { error: 'x', code: 'template_changed' });
+    expect(await sendSmsCampaign(input)).toMatchObject({ kind: 'refused', error: { code: 'template_changed' } });
+    answer(409, { error: 'x', code: 'sms_not_connected' });
+    expect(await sendSmsCampaign(input, true)).toMatchObject({ kind: 'unclear', error: { code: 'sms_not_connected' } });
+    answer(202, { id: 'b2', recipients: 2 });
+    expect(await sendSmsCampaign(input)).toEqual({ kind: 'created', id: 'b2', again: false });
+  });
+  it('a segment without a clear answer throws the error itself, one with a reason throws that text', async () => {
+    h.fetch.mockResolvedValueOnce(new Response('', { status: 502 }));
+    await expect(createSmsResultSegment({ id: 'b1', name: 'Offer' }, 'failed', 'Failed')).rejects.toBeInstanceOf(SmsCampaignError);
+    answer(400, { error: 'Too many segments' });
+    await expect(createSmsResultSegment({ id: 'b1', name: 'Offer' }, 'failed', 'Failed')).rejects.toThrow('Too many segments');
+  });
+});
+
+it('a count that a newer one overtook never shows, whether it answers last or fails last; one still in its pause is not sent', async () => {
+  const newest = latestOnly(0), shown: unknown[] = [], tick = () => new Promise((done) => setTimeout(done, 5));
+  const late: { resolve: (n: number) => void; reject: (e: Error) => void }[] = [];
+  const count = () => { newest(() => new Promise<number>((resolve, reject) => { late.push({ resolve, reject }); })).then((n) => shown.push(n), (e) => shown.push(e)); };
+  count(); await tick();
+  count(); await tick();
+  count(); await tick();
+  late[2].resolve(3); await tick();
+  late[0].resolve(1); late[1].reject(new Error('late')); await tick();
+  expect(shown).toEqual([3]);
+  count(); count(); await tick();
+  expect(late).toHaveLength(4);
 });
 
 describe('the words', () => {
@@ -132,6 +178,22 @@ describe('the steps', () => {
     expect(ready({ type: 'csv_column', value: 'first' }, ['other'])).toBe(false);
     expect(valuesReady(template(), { Name: { type: 'field', value: 'name' } }, [])).toBe(false);
   });
+  it('says why Next waits when the CSV column is gone, and warns when the value of the person in the preview does not fit', () => {
+    const step = (Name: SmsMappings[string], columns: string[] = []) => render(<SmsValuesStep template={template()} variables={{ Name, Stop: { type: 'stop_link' } }} onChange={noop} csvColumns={columns}
+      sample={{ contact: { name: 'Raju 9876543210' }, customValues: new Map(), csv: { first: 'Asha' }, origin: 'https://app.test' }} optOutInText={false} onOptOutInText={noop} admin onNext={noop} onBack={noop} />);
+    expect(step({ type: 'csv_column', value: 'first' })).toContain(words.csvColumnGone);
+    const fits = step({ type: 'csv_column', value: 'first' }, ['first']);
+    expect(fits).not.toContain(words.csvColumnGone);
+    expect(fits).not.toContain('does not fit');
+    expect(step({ type: 'field', value: 'name' })).toContain(`does not fit: ${en.Sms.reasons.contact_details_in_value}`);
+  });
+  it('waits on the time step for the time zone, also for a send window without a time', () => {
+    const next = (timeZone: string | null, window: { start: number; end: number } | null) => render(<SmsTimeStep time={{ later: false, at: '', window }} onChange={noop} scheduled={null} timeZone={timeZone}
+      canSchedule promotional={false} onNext={noop} onBack={noop} />).match(/<button[^>]*>(?:(?!<\/button>).)*Next/)![0];
+    expect(next(null, { start: 600, end: 1260 })).toMatch(/ disabled=""/);
+    expect(next('Asia/Kolkata', { start: 600, end: 1260 })).not.toMatch(/ disabled=""/);
+    expect(next(null, null)).not.toMatch(/ disabled=""/);
+  });
   it('lets only an admin confirm that the text itself says how to stop', () => {
     const step = (admin: boolean) => render(<SmsValuesStep template={template({ variables: [] })} variables={{}} onChange={noop} csvColumns={[]} optOutInText={false} onOptOutInText={noop} admin={admin} onNext={noop} onBack={noop} />);
     expect(step(true)).toContain(words.stopInText);
@@ -147,6 +209,21 @@ describe('the steps', () => {
     const row = { name: 'x', channel: 'sms', template_variables: { $template: { body: '' }, Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' }, Old: { type: 'static', value: 'z' } } };
     expect(copiedMappings(template(), 'other.test', row)).toEqual({ Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' } });
   });
+  it('a copy of a CSV campaign waits for a new file, never all contacts, and keeps "skip people messaged recently"', () => {
+    const row = (audience_filter: Record<string, unknown>) => ({ name: 'x', channel: 'sms', audience_filter });
+    expect(copiedAudience(row({ type: 'csv', skipRecentDays: 7, consentConfirmed: true }))).toEqual({ type: 'csv', skipRecentDays: 7 });
+    expect(copiedAudience(row({ type: 'tags', tagIds: ['a'] }))).toEqual({ type: 'tags', tagIds: ['a'] });
+  });
+  it('keeps after a changed template the values of the variables it still has', () => {
+    const values: SmsMappings = { Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' } };
+    expect(keptMappings(template(), template({ body: 'new' }), 'other.test', values)).toEqual(values);
+    expect(keptMappings(template(), template({ variables: [{ name: 'Name', tag: 'numeric' }, { name: 'Day', tag: 'alphanumeric' }] }), 'other.test', values))
+      .toEqual({ Name: { type: 'static', value: '' }, Day: { type: 'static', value: '' } });
+  });
+  it('says "right away" only when nothing can hold it back', () => {
+    expect([[false, false, false], [false, true, false], [false, true, true], [true, false, false], [true, true, true]].map(([later, promo, window]) => confirmKey(later, promo, window)))
+      .toEqual(['confirmNow', 'confirmPromo', 'confirmWindow', 'confirmLater', 'confirmLaterPromo']);
+  });
 });
 
 describe('check and send', () => {
@@ -159,6 +236,21 @@ describe('check and send', () => {
   it('says so when the campaign takes more than a day', () => {
     expect(view(count({ total: 2000, sendable: 1900 }))).toContain('takes about 3 days');
     expect(view(count())).not.toContain('SMS a day');
+  });
+  it('a count that failed says so, and nothing about a campaign; a changed template says what to do', () => {
+    for (const code of ['generic', 'no_answer', 'campaign_input']) expect(view(new SmsCampaignError(code))).toContain(words.countFailed);
+    expect(view(new SmsCampaignError('template_changed'))).toContain(words.errors.template_changed);
+  });
+  it('after an unclear answer there is only "Try again" and the campaign list', () => {
+    const html = (code: string) => render(<SmsReviewStep name="Offer" onNameChange={noop} template={template()} audienceLabel="All" when="Now" window={null}
+      count={count()} countView={null} sending={false} unclear error={new SmsCampaignError(code)} settings onSend={noop} onBack={noop} />);
+    const lost = html('no_answer');
+    expect(lost).toContain(words.errors.no_answer);
+    expect(lost.match(/<button/g)).toHaveLength(1);
+    expect(lost).toMatch(/<a[^>]*href="\/broadcasts"/);
+    expect(lost).toMatch(/<input[^>]*disabled/);
+    expect(html('sms_not_connected')).toContain(words.errors.sms_not_connected);
+    expect(html('sms_not_connected')).toContain(words.errors.no_answer);
   });
   it('sends only with people, within the limit and with a connection', () => {
     expect(countAllowsSend(count())).toBe(true);

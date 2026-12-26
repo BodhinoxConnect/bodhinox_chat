@@ -2375,7 +2375,11 @@
       "addAnother": "Add another",
       "typeId": "Enter an ID",
       "removeItem": "Remove {name}",
-      "nameHint": "Add a name to save it."
+      "nameHint": "Add a name to save it.",
+      "campaignOpsSms": {
+        "received": "was sent it",
+        "not_received": "was not sent it"
+      }
     },
     "identity": {
       "title": "Channel identities",
@@ -3154,7 +3158,7 @@
         "read": "Read",
         "replied": "Replied",
         "failed": "Failed",
-        "notReceived": "Not received"
+        "notReceived": "Not sent"
       },
       "toastFailedDelete": "Failed to delete: {error}",
       "toastDeleted": "Campaign deleted",
@@ -28399,7 +28403,7 @@
         "delivered_not_read": "Delivered, not read",
         "failed": "Failed",
         "clicked": "Clicked",
-        "received": "Received",
+        "received": "Sent",
         "delivered": "Delivered"
       },
       "toastSegmentCreated": "Segment \"{name}\" created",
@@ -28630,7 +28634,7 @@
       "confirmLater": "It starts at {when}. You can change the time or cancel it until then.",
       "errors": {
         "generic": "Something went wrong and the campaign was not created. Try again.",
-        "no_answer": "There was no answer, so it is not clear whether this worked. Look in the campaign list first. Sending again from this page does not create a second campaign.",
+        "no_answer": "There was no clear answer, so the campaign may have been created. Press Try again: that never makes a second campaign. Or look in the campaign list first.",
         "forbidden": "Your role does not allow this. Ask an admin.",
         "too_many": "Too many tries. Wait a minute.",
         "too_large": "This audience file is too large. Use fewer rows or columns.",
@@ -28646,20 +28650,35 @@
         "sms_stop_link_host": "The stop link goes to another address than this template allows. Use a template that allows links to this app.",
         "sms_nobody": "Nobody in this audience can get this SMS. Choose another audience.",
         "campaign_conflict": "The campaign could not be created. Try again.",
-        "campaign_input": "The campaign could not be created: {detail}"
+        "campaign_input": "The campaign could not be created: {detail}",
+        "template_changed": "The text of this template has changed. Read the new text, then go through the steps again."
       },
       "pauseReason": {
-        "token_invalid": "Exotel no longer accepts the saved key. An admin has to enter a new one in the SMS settings. Then resume.",
+        "token_invalid": "Exotel is not connected, or no longer accepts the saved key. An admin has to connect it or enter a new key in the SMS settings. Then resume.",
         "payment_issue": "The Exotel account has no balance. Add balance in Exotel, then resume.",
-        "template_unavailable": "The operators refuse the template or its sender, or it was archived. Check it in the SMS settings and on the DLT portal, then resume. If the text itself must change, create a new campaign.",
+        "template_unavailable": "The template needs a new test SMS, was archived, or the operators refuse it or its sender. Check it in the SMS settings and on the DLT portal, send a test SMS, then resume. If the text itself must change, create a new campaign.",
         "template_changed": "The template was changed after this campaign was made, so it cannot go on. Duplicate the campaign to send the new text.",
-        "other": "If nobody in your team paused it, the notice to the admins has the cause."
+        "other": "Somebody in your team paused it, or SMS or the workspace was on hold. If an admin has to repair something, the notice to the admins has the cause. Then resume."
       },
       "waitingTitle": "Some people have not got this SMS yet",
       "waitingHint": "{count, plural, one {# SMS waits} other {# SMS wait}}. They go out by themselves: promotional SMS from 10:00 to 21:00 India time, and a large campaign over several days. Resume only if nothing moves within these hours. Nobody gets it twice.",
-      "retryHint": "{count, plural, one {# person} other {# people}} can be tried again: their SMS surely did not go out. People whom Exotel or the operator refused for good, and SMS with an unclear outcome, are not sent again.",
-      "retryNone": "The failed SMS cannot be sent again: these people were refused for good. The reason is next to each person.",
-      "uncertainHint": "Exotel gave no clear answer, so these SMS may have arrived. Retry failed skips them. Check in Exotel or with the person, then mark each one."
+      "retryHint": "{count, plural, one {# person} other {# people}} can be tried again: their SMS surely did not go out. Left out are people who may not get it or were refused for good, values that do not fit, and SMS with an unclear outcome.",
+      "retryNone": "The failed SMS cannot be sent again: these people may not get it, were refused for good, or have a value that does not fit. The reason is next to each person.",
+      "uncertainHint": "Exotel gave no clear answer, so these SMS may have arrived. Retry failed skips them. Check in Exotel or with the person, then mark each one.",
+      "noTemplatesAccessTitle": "You cannot see the SMS templates",
+      "noTemplatesAccess": "An SMS campaign starts from a template, and your role has no access to templates. Ask an admin to allow it.",
+      "csvColumnGone": "This CSV column is not in the audience any more. Choose another value.",
+      "sampleProblem": "The value of the person in the preview does not fit: {reason} People with a value like this get no SMS. Choose another value or correct it in the contact or the CSV.",
+      "countFailed": "Could not count the people. Nothing was sent. Try again.",
+      "confirmWindow": "It starts as soon as these times allow it. SMS that are out cannot be taken back.",
+      "confirmLaterPromo": "It starts at {when}, or at 10:00 India time if that is outside 10:00 to 21:00. You can change the time or cancel it until then.",
+      "tryAgain": "Try again",
+      "openList": "Open campaign list",
+      "alreadyCreated": "This campaign was already created. Here it is.",
+      "toastQueued": "Queued. It goes out within the allowed hours.",
+      "confirmSendBody": "\"{name}\" goes to {count, plural, one {# person} other {# people}} now, within the allowed hours.",
+      "segmentUnclear": "There was no clear answer. Look in Contacts > Segments first: the segment may be there already.",
+      "retryHintUnread": "{count, plural, one {# SMS failed} other {# SMS failed}}. Some of them may have an unclear outcome; that could not be checked now. Load the page again to see them. Retry failed never sends those again."
     }
   },
   "Sales": {

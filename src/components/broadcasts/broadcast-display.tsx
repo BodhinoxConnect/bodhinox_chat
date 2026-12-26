@@ -59,7 +59,7 @@ export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | '
  * The report funnel, Sent > Delivered > Read > Replied, then Failed. Sent and Failed are a share of the
  * audience; Delivered, Read and Replied a share of what was sent. Percentages are whole numbers, 0 when
  * there is nothing to divide by. Replies are known for WhatsApp campaigns only, so any other channel has no such step.
- * An SMS has no read receipt either; it ends with who did not get it: failed, or nothing went out (yet).
+ * An SMS has no read receipt either; it ends with "Not sent": failed, or nothing went out (yet). Sent is what the provider took, not what arrived.
  */
 export function campaignFunnel(
   b: Pick<Broadcast, 'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count'> & { channel?: string },

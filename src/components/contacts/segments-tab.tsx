@@ -17,6 +17,7 @@ import { useStoreCurrency } from './use-store-currency';
 import { createClient } from '@/lib/data/client';
 import { fetchLists, freezeSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition } from '@/lib/audience/filter';
+import { campaignOpKey } from '@/lib/audience/outcomes';
 import type { RfmOverview } from '@/lib/commerce/rfm';
 import type { RfmGroup } from '@/lib/commerce/rfm-groups';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -194,8 +195,10 @@ export function SegmentsTab() {
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${tagNames(c.tagIds)}`;
       case 'list':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.listIds.map((id) => lists.find((l) => l.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ')}`;
-      case 'campaign':
-        return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts(`campaignOps.${c.op}`)}`;
+      case 'campaign': {
+        const campaign = campaigns.find((x) => x.id === c.broadcastId);
+        return `${campaign?.name ?? ts('olderCampaign')} · ${ts(campaignOpKey(campaign?.channel, c.op))}`;
+      }
       case 'campaign_button':
         return `${campaigns.find((x) => x.id === c.broadcastId)?.name ?? ts('olderCampaign')} · ${ts('buttonTapped', { button: c.button })}`;
       case 'form_answer':

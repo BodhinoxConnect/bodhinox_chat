@@ -19,7 +19,7 @@ import { useFeature } from '@/hooks/use-feature';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { csvValueColumns } from '@/lib/broadcast-csv';
-import { fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
+import { fetchCampaignListTools, fetchWorkspaceTimeZone, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
 import { createClient } from '@/lib/data/client';
 import { formatClock } from '@/lib/notifications/quiet-hours';
@@ -29,8 +29,8 @@ import type { SmsTemplateDto } from '@/lib/sms/templates';
 import { Step2SelectAudience } from '../step2-select-audience';
 import { useSampleContact } from '../use-sample-contact';
 import { defaultCampaignName, prefillFromBroadcast } from '../wizard-prefill';
-import { createSmsCampaign, estimateSms, SmsCampaignError, type SmsMappings } from './sms-client';
-import { sampleSmsText, SmsPreview } from './sms-preview';
+import { estimateSms, latestOnly, sendSmsCampaign, SmsCampaignError, type SmsMappings } from './sms-client';
+import { sampleSmsText, SmsPreview, type SmsSample } from './sms-preview';
 import { campaignTemplates, countAllowsSend, hasStopLink, SetupNotice, SmsCount, SmsReviewStep, SmsTemplateStep, SmsTimeStep, SmsValuesStep, startMappings,
   type SmsCountState, type SmsTime } from './sms-steps';
 
@@ -53,13 +53,31 @@ export function copiedMappings(template: SmsTemplateDto, host: string, row: Para
   }));
 }
 
+/** The audience of a copied campaign. A CSV is not stored: the copy waits for a new file, and never goes to all contacts instead. */
+export function copiedAudience(row: Parameters<typeof prefillFromBroadcast>[0]): AudienceConfig {
+  const { audience } = prefillFromBroadcast(row), days = row.audience_filter?.skipRecentDays;
+  return { ...audience, ...(row.audience_filter?.type === 'csv' ? { type: 'csv' } : {}), ...(typeof days === 'number' && days > 0 ? { skipRecentDays: days } : {}) };
+}
+
+/** After the template was changed: the values of the variables it still has. */
+export const keptMappings = (before: SmsTemplateDto, after: SmsTemplateDto, host: string, variables: SmsMappings): SmsMappings =>
+  Object.fromEntries(Object.entries(startMappings(after, host)).map(([name, start]) => {
+    const tag = (template: SmsTemplateDto) => template.variables.find((v) => v.name === name)?.tag;
+    return [name, (tag(before) === tag(after) && variables[name]) || start];
+  }));
+
+/** What the confirm window says about the start. */
+export const confirmKey = (later: boolean, promotional: boolean, window: boolean) =>
+  later ? (promotional ? 'confirmLaterPromo' : 'confirmLater') : window ? 'confirmWindow' : promotional ? 'confirmPromo' : 'confirmNow';
+
 export function SmsWizard() {
   const t = useTranslations('Campaigns.sms');
   const tc = useTranslations('Campaigns');
   const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
-  const { profileLoading } = useAuth();
+  const { profileLoading, access } = useAuth();
+  const customRole = !!access;
   const mayCampaign = useFeature('campaigns.send');
   const canSend = useCan('send-messages') && mayCampaign;
   const { channels: canConnect, readTemplates } = useSmsRights();
@@ -84,11 +102,18 @@ export function SmsWizard() {
   const [recount, setRecount] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** A send had no clear answer, so the campaign may exist: nothing can be changed any more, only sent again as it is. */
+  const [unclear, setUnclear] = useState(false);
+  const [listTools, setListTools] = useState<CampaignListTools | null>(null);
   // One id for this wizard: a second try returns the campaign already created.
   const [clientRequestId] = useState(() => crypto.randomUUID());
   const sample = useSampleContact();
 
   const mayUse = canSend && readTemplates;
+  // The number check of WhatsApp campaigns, while it is switched on. An SMS goes to Indian numbers only, so ten digits get 91.
+  useEffect(() => { if (mayUse) void fetchCampaignListTools().then((tools) => setListTools(tools && { ...tools, defaultCountryCode: '91' })); }, [mayUse]);
+  /** The campaign that was copied. Once only: a later reading of the templates must not put back what the member has changed since. */
+  const copied = useRef<string | null>(null);
   useEffect(() => {
     if (!mayUse) return;
     let live = true;
@@ -100,18 +125,21 @@ export function SmsWizard() {
       if (connection?.ok) setConnected(connection.data.connection?.status === 'active');
       if (!list.ok) { setTemplates(list.status === 404 ? 'off' : 'failed'); return; }
       const usable = campaignTemplates(list.data.templates);
+      if (fromId && copied.current !== fromId) {
+        const { data: row, error: failed } = await createClient().from('broadcasts').select('*').eq('id', fromId).maybeSingle();
+        if (!live) return;
+        copied.current = fromId;
+        if (failed || row?.channel !== 'sms') toast.error(tc('wizard.loadFailed'));
+        else {
+          setOwnName(tc('wizard.copyName', { name: row.name }).slice(0, 200));
+          setAudience(copiedAudience(row));
+          const found = usable.find((x) => x.id === row.sms_template_id && x.tested_at);
+          if (found) { setTemplate(found); setVariables(copiedMappings(found, window.location.hostname, row)); } else toast.error(t('templateGone'));
+        }
+      }
+      // Last: until here the spinner shows, so nothing can be chosen that the copy would replace.
       setTemplates(usable);
-      if (!fromId) return;
-      const { data: row, error: failed } = await createClient().from('broadcasts').select('*').eq('id', fromId).maybeSingle();
-      if (!live) return;
-      if (failed || row?.channel !== 'sms') { toast.error(tc('wizard.loadFailed')); return; }
-      setOwnName(tc('wizard.copyName', { name: row.name }).slice(0, 200));
-      setAudience(prefillFromBroadcast(row).audience);
-      const found = usable.find((x) => x.id === row.sms_template_id && x.tested_at);
-      if (!found) { toast.error(t('templateGone')); return; }
-      setTemplate(found);
-      setVariables(copiedMappings(found, window.location.hostname, row));
-    })().catch(() => { if (live) toast.error(tc('wizard.loadFailed')); });
+    })().catch(() => { if (live) setTemplates((now) => now ?? 'failed'); });
     return () => { live = false; };
   }, [mayUse, canConnect, fromId, attempt, t, tc]);
 
@@ -126,71 +154,82 @@ export function SmsWizard() {
   useEffect(() => {
     if (!needsZone || timeZone) return;
     let live = true;
-    fetchWorkspaceTimeZone().then((zone) => { if (live) setTimeZone(zone); }, () => {
+    fetchWorkspaceTimeZone(customRole).then((zone) => { if (live) setTimeZone(zone); }, () => {
       if (!live) return;
       setTime((now) => ({ ...now, later: false, window: null }));
       toast.error(t('zoneFailed'));
     });
     return () => { live = false; };
-  }, [needsZone, timeZone, t]);
+  }, [needsZone, timeZone, customRole, t]);
 
   const templateId = template?.id;
-  const latest = useRef(0);
-  const reach = useCallback(async (of: AudienceConfig) => {
-    const call = ++latest.current;
-    // A count that a newer one overtook never ends, so its number is not shown.
-    const current = <T,>(value: T) => (call === latest.current ? value : new Promise<never>(() => undefined));
-    await current(await new Promise((done) => setTimeout(done, COUNT_DELAY_MS)));
-    try {
-      return (await current(await estimateSms(templateId!, of))).sendable;
-    } catch (failed) { await current(null); throw failed; }
-  }, [templateId]);
+  const [newest] = useState(() => latestOnly(COUNT_DELAY_MS));
+  const reach = useCallback((of: AudienceConfig) => newest(async () => (await estimateSms(templateId!, of)).sendable), [newest, templateId]);
 
   // The last step counts again, now with the values: a person without one is left out.
   const reviewing = step === 'review';
   useEffect(() => {
-    if (!reviewing || !templateId) return;
+    if (!reviewing || !template) return;
     let live = true;
-    estimateSms(templateId, audience, variables).then((n) => { if (live) setCount(n); },
+    estimateSms(template.id, audience, variables, template).then((n) => { if (live) setCount(n); },
       (failed) => { if (live) setCount(failed instanceof SmsCampaignError ? failed : new SmsCampaignError('generic')); });
     return () => { live = false; };
-  }, [reviewing, templateId, audience, variables, recount]);
+  }, [reviewing, template, audience, variables, recount]);
 
   if (profileLoading) return <div className="flex justify-center py-20"><Loader2 className="size-6 animate-spin text-muted-foreground" aria-label={tc('message.loading')} /></div>;
   const header = <PageHeader className="mb-6" title={t('title')} subtitle={t('subtitle')} />;
   const alone = (body: React.ReactNode) => <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl">{header}{body}</div>;
-  if (!mayUse) return alone(<SetupNotice title={t('noAccessTitle')} body={t('errors.forbidden')} link={false} />);
+  if (!canSend) return alone(<SetupNotice title={t('noAccessTitle')} body={t('errors.forbidden')} link={false} />);
+  if (!readTemplates) return alone(<SetupNotice title={t('noTemplatesAccessTitle')} body={t('noTemplatesAccess')} link={false} />);
   if (!planAllows(plan, 'sms')) return alone(<FeatureLocked feature="sms" />);
   if (templates === 'off') return alone(<SetupNotice title={t('title')} body={t('errors.sms_off')} link={false} />);
   if (templates === 'failed') return alone(<InlineError message={t('loadFailed')} onRetry={() => { setTemplates(null); setAttempt((n) => n + 1); }} />);
 
   const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
-  const text = template ? sampleSmsText(template, variables, {
-    contact: sample.contact, customValues: sample.customValues, csv: audience.csvContacts?.[0]?.values, origin: typeof window === 'undefined' ? '' : window.location.origin,
-  }) : null;
+  const person: SmsSample = { contact: sample.contact, customValues: sample.customValues, csv: audience.csvContacts?.[0]?.values, origin: typeof window === 'undefined' ? '' : window.location.origin };
+  const text = template ? sampleSmsText(template, variables, person) : null;
   const promotional = template?.category === 'promotional';
   const scheduled = time.later && timeZone ? scheduleLocalToUtc(time.at, timeZone) : null;
   const name = ownName ?? (template ? defaultCampaignName(template.name, new Date(), locale, timeZone ?? undefined) : '');
   const when = scheduled && timeZone ? scheduled.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }) : tc('wizard.reviewNow');
   const windowText = time.window && timeZone ? tc('sendControls.confirmWindow', { from: formatClock(time.window.start), until: formatClock(time.window.end), zone: timeZone }) : null;
 
+  /** The template is another one by now: the member reads the new text and goes through the steps again. */
+  async function readTemplateAgain(before: SmsTemplateDto) {
+    const list = await callSms<{ templates: SmsTemplateDto[] }>('templates');
+    const usable = list.ok ? campaignTemplates(list.data.templates) : null;
+    const found = usable?.find((x) => x.id === before.id && x.tested_at) ?? null;
+    setTemplates(usable ?? 'failed');
+    setTemplate(found);
+    setVariables(found ? keptMappings(before, found, window.location.hostname, variables) : {});
+    setOptOutInText(false);
+    go(0);
+    toast.error(t('errors.template_changed'));
+  }
+
   async function send() {
-    if (!template || sending || !countAllowsSend(count)) return;
-    const people = count.sendable;
-    if (!(await confirm({ title: t('confirmTitle', { count: people }), body: scheduled ? t('confirmLater', { when }) : t(promotional ? 'confirmPromo' : 'confirmNow'), confirmLabel: t('send'), focusCancel: true }))) return;
+    if (!template || sending) return;
+    if (!unclear) {
+      if (!countAllowsSend(count)) return;
+      const body = [t(confirmKey(!!scheduled, promotional, !!windowText), { when }), windowText].filter(Boolean).join(' ');
+      if (!(await confirm({ title: t('confirmTitle', { count: count.sendable }), body, confirmLabel: t('send'), focusCancel: true }))) return;
+    }
     setSending(true);
     setError(null);
-    try {
-      const { id } = await createSmsCampaign({
-        name: name.trim(), templateId: template.id, audience, variables, clientRequestId, sendWindow: time.window,
-        ...(promotional && !hasStopLink(variables) && admin && optOutInText ? { optOutInText: true } : {}),
-        ...(scheduled ? { scheduledAt: scheduled.toISOString() } : {}),
-      });
-      router.push(`/broadcasts/${id}`);
-    } catch (failed) {
-      setError(failed);
-      setSending(false);
+    const result = await sendSmsCampaign({
+      name: name.trim(), template, audience, variables, clientRequestId, sendWindow: time.window,
+      ...(promotional && !hasStopLink(variables) && admin && optOutInText ? { optOutInText: true } : {}),
+      ...(scheduled ? { scheduledAt: scheduled.toISOString() } : {}),
+    }, unclear);
+    if (result.kind === 'created') {
+      if (result.again) toast.info(t('alreadyCreated'));
+      router.push(`/broadcasts/${result.id}`);
+      return;
     }
+    if (result.kind === 'refused' && result.error.code === 'template_changed') await readTemplateAgain(template);
+    else setError(result.error);
+    setUnclear(result.kind === 'unclear');
+    setSending(false);
   }
   const nav = { onNext: () => go(index + 1), onBack: () => (index ? go(index - 1) : router.push('/broadcasts')) };
 
@@ -202,7 +241,7 @@ export function SmsWizard() {
         {steps.map((key, i) => (
           <li key={key} aria-current={i === index ? 'step' : undefined}
             className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap ${i === index ? 'flex-1 border-primary text-foreground' : `flex-none text-muted-foreground sm:flex-1 ${i < index ? 'border-primary' : 'border-border'}`}`}>
-            <button type="button" disabled={i >= index || sending} onClick={() => go(i)}
+            <button type="button" disabled={i >= index || sending || unclear} onClick={() => go(i)}
               className="flex min-h-11 min-w-0 items-center gap-2 rounded-sm px-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset enabled:hover:text-foreground disabled:cursor-default">
               <span className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${i === index ? 'bg-primary text-primary-foreground' : i < index ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
                 {i < index ? <Check className="size-3" aria-hidden /> : i + 1}
@@ -226,17 +265,21 @@ export function SmsWizard() {
             ) : step === 'audience' ? (
               <div className="space-y-4">
                 {promotional && <p className="rounded-xl bg-muted/50 p-3 text-sm text-foreground">{t('audiencePromo')}</p>}
-                <Step2SelectAudience channel="sms" reach={reach} audience={audience} onUpdate={setAudience} {...nav} />
+                <Step2SelectAudience channel="sms" listTools={listTools} reach={reach} audience={audience} onUpdate={setAudience} {...nav} />
               </div>
             ) : template && step === 'values' ? (
-              <SmsValuesStep template={template} variables={variables} onChange={setVariables} csvColumns={csvColumns}
+              <SmsValuesStep template={template} variables={variables} onChange={setVariables} csvColumns={csvColumns} sample={person}
                 optOutInText={optOutInText} onOptOutInText={setOptOutInText} admin={admin} {...nav} />
             ) : step === 'time' ? (
               <SmsTimeStep time={time} onChange={setTime} scheduled={scheduled} timeZone={timeZone} canSchedule={planAllows(plan, 'campaign_scheduling')} promotional={promotional} {...nav} />
             ) : template && (
               <SmsReviewStep name={name} onNameChange={setOwnName} template={template} audienceLabel={tc(`wizard.audience.${audience.type === 'custom_field' ? 'customField' : audience.type}`)}
-                when={when} window={windowText} count={count} sending={sending} error={error} settings={canConnect} onSend={() => void send()} onBack={nav.onBack}
-                countView={<SmsCount count={count} parts={text ? smsParts(text).parts : 0} promotional={promotional} csv={audience.type === 'csv'} settings={canConnect} onRetry={() => { setCount(null); setRecount((n) => n + 1); }} />} />
+                when={when} window={windowText} count={count} sending={sending} unclear={unclear} error={error} settings={canConnect} onSend={() => void send()} onBack={nav.onBack}
+                countView={<SmsCount count={count} parts={text ? smsParts(text).parts : 0} promotional={promotional} csv={audience.type === 'csv'} settings={canConnect} onRetry={() => {
+                  if (count instanceof SmsCampaignError && count.code === 'template_changed') { void readTemplateAgain(template); return; }
+                  setCount(null);
+                  setRecount((n) => n + 1);
+                }} />} />
             )}
         </div>
         <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="self-start lg:sticky lg:top-4">

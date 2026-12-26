@@ -3,12 +3,12 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ can: true, feature: true, plan: true }));
+const h = vi.hoisted(() => ({ can: true, feature: true, plan: true, templates: true }));
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }), useSearchParams: () => new URLSearchParams(), notFound: () => { throw new Error('404'); },
 }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ profileLoading: false }) }));
-vi.mock('@/hooks/use-can', () => ({ useCan: () => h.can }));
+vi.mock('@/hooks/use-can', () => ({ useCan: (_action: string, area?: string) => h.can && (area !== 'templates' || h.templates) }));
 vi.mock('@/hooks/use-feature', () => ({ useFeature: (feature: string) => feature !== 'campaigns.send' || h.feature }));
 vi.mock('@/lib/billing/client', () => ({ usePlan: () => null, planAllows: () => h.plan, useLowestPlanWith: () => null }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }));
@@ -36,7 +36,9 @@ it('shows no steps without the right to send, or without SMS in the plan', () =>
   // A custom role without the feature that sends campaigns (v3.2-b).
   h.can = true; h.feature = false;
   expect(render()).toContain(en.Campaigns.sms.noAccessTitle);
-  h.feature = true; h.plan = false;
+  h.feature = true; h.templates = false;
+  expect(render()).toContain(en.Campaigns.sms.noTemplatesAccessTitle);
+  h.templates = true; h.plan = false;
   const locked = render();
   expect(locked).toContain('data-feature="sms"');
   expect(locked).not.toContain('aria-current="step"');

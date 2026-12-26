@@ -28,6 +28,7 @@ import { renderSms, SmsRenderError } from '@/lib/sms/render';
 import type { SmsTemplateDto } from '@/lib/sms/templates';
 import type { SmsTag, SmsVariable } from '@/lib/sms/types';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
+import { sampleValue, type SmsSample } from './sms-preview';
 import { FIXED_IN_SETTINGS, SMS_SETTINGS_PATH, SmsCampaignError, useSmsCampaignErrorText, type SmsMapping, type SmsMappings } from './sms-client';
 
 export function SettingsLink() {
@@ -142,7 +143,9 @@ export function valuesReady(template: SmsTemplateDto, variables: SmsMappings, cs
   });
 }
 
-export function SmsValuesStep({ template, variables, onChange, csvColumns, optOutInText, onOptOutInText, admin, onNext, onBack }: {
+export function SmsValuesStep({ template, variables, onChange, csvColumns, sample, optOutInText, onOptOutInText, admin, onNext, onBack }: {
+  /** The person in the preview. */
+  sample?: SmsSample;
   template: SmsTemplateDto; variables: SmsMappings; onChange: (variables: SmsMappings) => void; csvColumns: string[];
   optOutInText: boolean; onOptOutInText: (on: boolean) => void; admin: boolean; onNext: () => void; onBack: () => void;
 }) {
@@ -170,11 +173,14 @@ export function SmsValuesStep({ template, variables, onChange, csvColumns, optOu
         const id = `sms-value-${i}`, field = CONTACT_FIELD[v.tag];
         const problem = m.type === 'static' ? valueProblem(template, v, m.value) : null;
         const fallbackProblem = m.type === 'static' || m.type === 'stop_link' ? null : valueProblem(template, v, m.fallback ?? '', true);
+        const columnGone = m.type === 'csv_column' && !csvColumns.includes(m.value);
+        // shortcut: only the value of the person in the preview is checked. How many people have one that does not fit belongs in the estimate.
+        const sampleProblem = m.type === 'static' || m.type === 'stop_link' || !sample ? null : valueProblem(template, v, sampleValue(m, sample), m.type !== 'csv_column');
         return (
           <fieldset key={v.name} className="space-y-3 rounded-xl border border-border p-4">
             <legend className="sr-only">{v.name}</legend>
-            <FormField id={id} label={v.name}>
-              <OptionSelect id={id} value={sourceOf(m)} onValueChange={(source) => set(v.name, mappingOf(source))} className="h-11 sm:h-9" options={[
+            <FormField id={id} label={v.name} error={columnGone ? t('csvColumnGone') : null}>
+              <OptionSelect id={id} invalid={columnGone} value={sourceOf(m)} onValueChange={(source) => set(v.name, mappingOf(source))} className="h-11 sm:h-9" options={[
                 { value: 'static', label: tp('typeStatic') },
                 ...(v.tag === 'url' ? [{ value: 'stop_link', label: t('stopLink') }] : []),
                 ...(field ? [{ value: `field:${field}`, label: `${tp('typeContact')}: ${tp(`fieldMap.${field}`)}` }] : []),
@@ -189,6 +195,7 @@ export function SmsValuesStep({ template, variables, onChange, csvColumns, optOu
               </FormField>
             )}
             {m.type === 'stop_link' && <p className="text-xs text-muted-foreground">{t('stopLinkHint', { host: template.url_host ?? '' })}</p>}
+            {sampleProblem && <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{t('sampleProblem', { reason: errorText(sampleProblem) })}</p>}
             {m.type !== 'static' && m.type !== 'stop_link' && (
               <FormField id={`${id}-fallback`} label={tp('fallbackLabel')} hint={t('fallbackHint')} error={fallbackProblem ? errorText(fallbackProblem) : null}>
                 <Input id={`${id}-fallback`} value={m.fallback ?? ''} maxLength={500} aria-invalid={!!fallbackProblem || undefined} aria-describedby={fieldNotes(`${id}-fallback`)}
@@ -266,7 +273,7 @@ export function SmsTimeStep({ time, onChange, scheduled, timeZone, canSchedule, 
           </div>
         )}
       </div>
-      <StepNav onBack={onBack}><NextButton onClick={next} disabled={sameTimes || (later && (!at || !timeZone))} /></StepNav>
+      <StepNav onBack={onBack}><NextButton onClick={next} disabled={sameTimes || (later && !at) || ((later || window !== null) && !timeZone)} /></StepNav>
     </div>
   );
 }
@@ -277,6 +284,9 @@ export type SmsCountState = SmsAudienceCount | SmsCampaignError | null;
 /** The campaign can be created from this count. */
 export const countAllowsSend = (count: SmsCountState): count is SmsAudienceCount =>
   !!count && !(count instanceof SmsCampaignError) && count.sendable > 0 && !count.over_limit && count.daily_limit !== null;
+
+/** Refusals whose sentence speaks of creating the campaign, or of an unclear outcome: a count has neither. */
+const COUNT_FAILED = ['generic', 'no_answer', 'campaign_input', 'campaign_conflict'];
 
 /** Who gets it, who is left out and why, and what stands in the way. */
 export function SmsCount({ count, parts, promotional, csv, settings, onRetry }: {
@@ -293,7 +303,7 @@ export function SmsCount({ count, parts, promotional, csv, settings, onRetry }: 
   if (!count) return <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />{tw('counting')}</p>;
   if (count instanceof SmsCampaignError) return (
     <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-destructive">
-      <span className="min-w-0 flex-[1_1_14rem]">{errorText(count)}</span>
+      <span className="min-w-0 flex-[1_1_14rem]">{COUNT_FAILED.includes(count.code) ? t('countFailed') : errorText(count)}</span>
       {settings && FIXED_IN_SETTINGS.includes(count.code) && <SettingsLink />}
       <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onRetry}><RotateCw aria-hidden />{tUi('retry')}</Button>
     </div>
@@ -323,15 +333,18 @@ export function SmsCount({ count, parts, promotional, csv, settings, onRetry }: 
   );
 }
 
-export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, count, countView, sending, error, settings, onSend, onBack }: {
+export function SmsReviewStep({ name, onNameChange, template, audienceLabel, when, window, count, countView, sending, unclear = false, error, settings, onSend, onBack }: {
   name: string; onNameChange: (name: string) => void; template: SmsTemplateDto; audienceLabel: string; when: string; window: string | null;
-  count: SmsCountState; countView: ReactNode; sending: boolean; error: unknown; settings: boolean; onSend: () => void; onBack: () => void;
+  count: SmsCountState; countView: ReactNode; sending: boolean;
+  /** Nobody knows whether the campaign was created: only the same send again, or the list. */
+  unclear?: boolean; error: unknown; settings: boolean; onSend: () => void; onBack: () => void;
 }) {
   const t = useTranslations('Campaigns.sms');
   const tw = useTranslations('Campaigns.wizard');
   const tb = useTranslations('Broadcasts.wizard.scheduleSend');
   const ts = useTranslations('Sms.templates');
   const errorText = useSmsCampaignErrorText();
+  const known = error instanceof SmsCampaignError && error.code !== 'no_answer';
   const rows: [string, ReactNode][] = [
     [tw('reviewChannel'), t('channel')],
     [tb('template'), `${template.name} · ${ts(`categories.${template.category}`)}`],
@@ -344,22 +357,29 @@ export function SmsReviewStep({ name, onNameChange, template, audienceLabel, whe
       <h2 className="text-base font-semibold text-foreground">{tw('reviewTitle')}</h2>
       <dl className="grid grid-cols-[minmax(0,6rem)_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm sm:grid-cols-[minmax(0,7rem)_minmax(0,1fr)]">
         <dt className="self-center text-muted-foreground"><label htmlFor="sms-campaign-name">{tw('reviewName')}</label></dt>
-        <dd><Input id="sms-campaign-name" value={name} maxLength={200} placeholder={tw('namePlaceholder')} aria-invalid={!name.trim()} onChange={(e) => onNameChange(e.target.value)} className="bg-muted" /></dd>
+        <dd><Input id="sms-campaign-name" value={name} maxLength={200} disabled={unclear} placeholder={tw('namePlaceholder')} aria-invalid={!name.trim()} onChange={(e) => onNameChange(e.target.value)} className="bg-muted" /></dd>
         {rows.map(([label, value]) => <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="break-words text-foreground">{value}</dd></div>)}
       </dl>
       <div aria-live="polite" className="rounded-xl border border-border bg-card p-4">{countView}</div>
       {template.category === 'promotional' && <PromoNote />}
       {!!error && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
-          <span className="min-w-0 flex-[1_1_14rem]">{errorText(error)}</span>
+          <span className="min-w-0 flex-[1_1_14rem]">{unclear && known && <span className="mb-1 block">{errorText(error)}</span>}{unclear ? t('errors.no_answer') : errorText(error)}</span>
           {settings && error instanceof SmsCampaignError && FIXED_IN_SETTINGS.includes(error.code) && <SettingsLink />}
         </div>
       )}
-      <StepNav onBack={onBack} busy={sending}>
-        <Button onClick={onSend} disabled={sending || !name.trim() || !countAllowsSend(count)}>
-          {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{t('send')}
-        </Button>
-      </StepNav>
+      {unclear ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+          <Link href="/broadcasts" className={buttonVariants({ variant: 'outline' })}>{t('openList')}</Link>
+          <Button onClick={onSend} disabled={sending}>{sending ? <Loader2 className="animate-spin" aria-hidden /> : <RotateCw aria-hidden />}{t('tryAgain')}</Button>
+        </div>
+      ) : (
+        <StepNav onBack={onBack} busy={sending}>
+          <Button onClick={onSend} disabled={sending || !name.trim() || !countAllowsSend(count)}>
+            {sending ? <Loader2 className="animate-spin" aria-hidden /> : <Send aria-hidden />}{t('send')}
+          </Button>
+        </StepNav>
+      )}
     </div>
   );
 }

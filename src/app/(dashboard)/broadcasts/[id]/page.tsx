@@ -160,6 +160,8 @@ export default function BroadcastDetailPage() {
   const [retryableCount, setRetryableCount] = useState(0);
   // Sends Meta never confirmed: left out of "Retry failed" until staff mark them.
   const [uncertainTotal, setUncertainTotal] = useState(0);
+  // They could not be read now, so the retry count may hold some of them; the server leaves them out all the same.
+  const [uncertainUnread, setUncertainUnread] = useState(false);
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
@@ -220,6 +222,7 @@ export default function BroadcastDetailPage() {
         setUncertain([]);
       }
       setUncertainTotal(uncertainCount);
+      setUncertainUnread(!unc?.ok);
       // An extra: a failed read leaves the line out rather than failing the page.
       const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
       const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
@@ -333,7 +336,7 @@ export default function BroadcastDetailPage() {
         return;
       }
 
-      toast.success(t(...resumeToast(payload)));
+      toast.success(sms && payload.resuming ? tSms('toastQueued') : t(...resumeToast(payload)));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();
@@ -590,7 +593,7 @@ export default function BroadcastDetailPage() {
             </p>
             <p className="mt-0.5 text-muted-foreground">
               {sms
-                ? tSms(isStalled ? 'waitingHint' : 'retryHint', { count: isStalled ? pendingCount : retryableCount })
+                ? tSms(isStalled ? 'waitingHint' : uncertainUnread ? 'retryHintUnread' : 'retryHint', { count: isStalled ? pendingCount : retryableCount })
                 : waitsForQuietHours
                 ? t('quietWaitHint')
                 : isStalled

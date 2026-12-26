@@ -21,15 +21,16 @@ export interface SmsSample {
   /** Where a stop link leads, for its length. */
   origin: string;
 }
+/** What the sample person has for this mapping, without its fallback. */
+export function sampleValue(m: SmsMapping, sample: SmsSample): string {
+  if (m.type === 'stop_link') return `${sample.origin}/u/aB3dE5fG7h`;
+  const own = m.type === 'static' ? m.value : m.type === 'custom_field' ? sample.customValues.get(m.value) : m.type === 'csv_column' ? sample.csv?.[m.value]
+    : sample.contact?.[m.value as 'name' | 'phone' | 'email'];
+  return own?.trim() ?? '';
+}
 /** The text for the sample person; a value that is not known shows as [variable]. */
 export function sampleSmsText(template: { body: string; variables: SmsVariable[] }, mappings: SmsMappings, sample: SmsSample): string {
-  const of = (m: SmsMapping | undefined): string => {
-    if (!m) return '';
-    if (m.type === 'stop_link') return `${sample.origin}/u/aB3dE5fG7h`;
-    const own = m.type === 'static' ? m.value : m.type === 'custom_field' ? sample.customValues.get(m.value) : m.type === 'csv_column' ? sample.csv?.[m.value]
-      : sample.contact?.[m.value as 'name' | 'phone' | 'email'];
-    return own?.trim() || (m.type === 'static' ? '' : m.fallback?.trim() ?? '');
-  };
+  const of = (m: SmsMapping | undefined): string => (m ? sampleValue(m, sample) || ('fallback' in m && m.fallback?.trim()) || '' : '');
   return fill(template, (name) => of(mappings[name]) || `[${name}]`);
 }
 

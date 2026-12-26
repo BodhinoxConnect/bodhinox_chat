@@ -32,7 +32,7 @@ import { cn } from '@/lib/utils';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { fetchRetargetOptions, pickableLists, previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
-import { CAMPAIGN_OUTCOMES, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome } from '@/lib/audience/outcomes';
+import { CAMPAIGN_OUTCOMES, campaignOpKey, SMS_CAMPAIGN_OUTCOMES, type CampaignOutcome } from '@/lib/audience/outcomes';
 import type { ChoiceForm } from '@/lib/audience/retarget-options';
 import { RFM_GROUPS } from '@/lib/commerce/rfm-groups';
 import { useStoreCurrency } from './use-store-currency';
@@ -470,7 +470,7 @@ export function SegmentBuilderDialog({
                       ]} />
                     <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                       onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
-                      options={campaignOutcomes(campaigns, c.broadcastId).map((op) => ({ value: op, label: t(`campaignOps.${op}`) }))} />
+                      options={campaignOutcomes(campaigns, c.broadcastId).map((op) => ({ value: op, label: t(campaignOpKey(campaigns?.find((b) => b.id === c.broadcastId)?.channel, op)) }))} />
                   </>
                 )}
 
