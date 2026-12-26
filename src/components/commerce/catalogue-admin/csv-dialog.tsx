@@ -164,7 +164,7 @@ export function ErrorTable({ errors, capped = false, title, fieldName, codeName 
               <TableRow key={`${e.row}-${e.field}-${i}`}>
                 <TableCell className="tabular-nums">{e.row}</TableCell>
                 <TableCell>{fieldName(e.field)}</TableCell>
-                <TableCell className="whitespace-normal">{codeName(e.code)}</TableCell>
+                <TableCell>{codeName(e.code)}</TableCell>
               </TableRow>
             ))}
           </TableBody>

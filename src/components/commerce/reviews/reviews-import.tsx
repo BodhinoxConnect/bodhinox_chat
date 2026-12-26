@@ -123,7 +123,10 @@ function ImportSheet({ onChanged, onClose }: { onChanged: () => void; onClose: (
             <p role="status" className="rounded-2xl bg-muted/60 p-3 text-sm">
               {t("import.result", { added: result.added, duplicates: result.duplicates, skipped: result.skipped })}
             </p>
-            <ErrorTable errors={result.errors} title={t("import.errorsTitle")} fieldName={(f) => fields[f] ?? f} codeName={(c) => t(`import.codes.${c}`)} />
+            {/* The reason wraps, so a phone shows all of it. */}
+            <div className="[&_td:last-child]:whitespace-normal">
+              <ErrorTable errors={result.errors} title={t("import.errorsTitle")} fieldName={(f) => fields[f] ?? f} codeName={(c) => t(`import.codes.${c}`)} />
+            </div>
           </>
         )}
         {failed && <InlineError message={t("loadError")} onRetry={() => void load()} className="py-4" />}
