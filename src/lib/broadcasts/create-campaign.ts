@@ -31,6 +31,9 @@ import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { ownDailyLimit } from './daily-limit';
+import { campaignNumbers, numberChoiceSchema, numberForContactSql, numberShares, type NumberShare } from './number-choice';
+import { personNumberSql } from './several-numbers';
+import { campaignMultiNumberEnabled } from './several-numbers-flag';
 import { campaignDailyLimitEnabled, campaignDays, MAX_CAMPAIGN_DAYS } from './daily-limit-flag';
 import { nextDayStart, type SendWindow } from './send-window';
 import { previewTimes, startOfChosenDay, zoneKeySql } from './local-time';
@@ -128,6 +131,8 @@ const inputSchema=z.object({
   sendExtras:z.unknown().optional(),
   /** The number to send from; the workspace default when omitted. */
   whatsappConfigId:z.string().uuid().nullish(),
+  /** Send from several numbers of its WhatsApp account (CAMPAIGN_MULTI_NUMBER_ENABLED, lib/broadcasts/number-choice). */
+  numbers:numberChoiceSchema.nullish(),
   /** One id per wizard session: a repeated create with it returns the campaign already created. */
   clientRequestId:z.string().uuid().optional(),
   /** Quiet hours: send only inside this daily window (workspace time zone); omitted = any time. */
@@ -301,10 +306,10 @@ export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:stri
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date()):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;ownLimit?:OwnLimit;times?:SendTimePreview}>{
+export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date()):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;ownLimit?:OwnLimit;times?:SendTimePreview;numbers?:NumberShare[]}>{
   const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional(),
     /** Backlog 92: also count whose zone is not known and whose time is already over; `scheduledAt` as for creation. */
-    sendTime:sendTimeSchema.optional(),scheduledAt:z.string().datetime({offset:true}).optional()}).strict().safeParse(raw);
+    sendTime:sendTimeSchema.optional(),numbers:numberChoiceSchema.optional(),scheduledAt:z.string().datetime({offset:true}).optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience,sendTime,scheduledAt}=parsed.data;
   if(sendTime&&!campaignLocalTimeEnabled())invalid(LOCAL_TIME_OFF);
@@ -313,11 +318,13 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
     const timeZone=await workspaceTimezone(tx,scope.accountId);
     let count:number;
     let groups:{zone_key:string;n:number}[]=[];
+    let people:{from:Prisma.Sql;where:Prisma.Sql}|null=null;
     if(audience.type==='csv'){
       const {sendRows}=csvSendRows(audience);
-      const rows=Prisma.sql`FROM jsonb_to_recordset(${JSON.stringify(sendRows.map(r=>({phone:r.phone})))}::jsonb) AS x(phone text)
-        LEFT JOIN contacts c ON c.account_id=${scope.accountId}::uuid AND c.phone_normalized=x.phone
-        WHERE c.id IS NULL OR (${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`;
+      people={from:Prisma.sql`jsonb_to_recordset(${JSON.stringify(sendRows.map(r=>({phone:r.phone})))}::jsonb) AS x(phone text)
+        LEFT JOIN contacts c ON c.account_id=${scope.accountId}::uuid AND c.phone_normalized=x.phone`,
+        where:Prisma.sql`c.id IS NULL OR (${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`};
+      const rows=Prisma.sql`FROM ${people.from} WHERE ${people.where}`;
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n ${rows}`);
       count=Math.min(n,CAMPAIGN_LIMITS.recipients+1);
       if(sendTime)groups=await tx.$queryRaw(Prisma.sql`SELECT left(x.phone,4) AS zone_key, count(*)::int AS n ${rows} GROUP BY 1`);
@@ -325,11 +332,14 @@ export async function campaignReach(scope:TenantContext,raw:unknown,now=new Date
       const {from,where}=await audienceSource(tx,scope,{audience});
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
       count=n;
+      people={from,where};
       if(sendTime)groups=await zoneGroups(tx,from,where);
     }
     const configId=parsed.data.whatsappConfigId??null;
     const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
-    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,configId),...(own?{ownLimit:own}:{}),
+    const choice=parsed.data.numbers;
+    const numbers=choice?await numberShares(tx,scope.accountId,choice.mode,await campaignNumbers(tx,scope,choice,configId),count,people,new Date()):null;
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,configId),...(own?{ownLimit:own}:{}),...(numbers?{numbers}:{}),
       ...(sendTime?{times:previewTimes(groups,sendTime,scheduledAt?startOfChosenDay(new Date(scheduledAt),timeZone,now):now,timeZone)}:{})};
   },getWorkerPrisma());
 }
@@ -354,11 +364,11 @@ export async function numberDailyLimit(tx:TenantTransaction,accountId:string,con
     ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
-  // Meta counts all numbers of a WhatsApp account together (backlog 79, with its switch).
+  // Meta counts all numbers of a WhatsApp account together (backlog 79 and 74, with their switches).
   const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
     FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
-    WHERE r.account_id=${accountId}::uuid AND r.sent_at > now() - interval '24 hours' AND (b.whatsapp_config_id=${number.id}::uuid
-      OR (${campaignDailyLimitEnabled()} AND b.whatsapp_config_id IN (SELECT o.id FROM whatsapp_config o JOIN whatsapp_config w ON w.account_id=o.account_id AND w.waba_id=o.waba_id
+    WHERE r.account_id=${accountId}::uuid AND r.sent_at > now() - interval '24 hours' AND (${personNumberSql}=${number.id}::uuid
+      OR (${campaignDailyLimitEnabled()||campaignMultiNumberEnabled()} AND ${personNumberSql} IN (SELECT o.id FROM whatsapp_config o JOIN whatsapp_config w ON w.account_id=o.account_id AND w.waba_id=o.waba_id
         WHERE o.account_id=${accountId}::uuid AND w.id=${number.id}::uuid)))`;
   return {perDay:limit.perDay,sentLast24h:n};
 }
@@ -579,6 +589,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // Values are frozen in this order: body placeholders, then each carousel card's.
     const keys=campaignVariableKeys(template);
     if(Object.keys(input.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(input.variables,key)))invalid('Variable mappings must match every template body placeholder');
+    const numbers=input.numbers?{mode:input.numbers.mode,ids:await campaignNumbers(tx,scope,input.numbers,numberId)}:null;
     const extras=parseCampaignSendExtras(input.sendExtras,(scheduledAt??now).getTime());
     if(!extras.ok)invalid(extras.error);
     // Checked again before each batch (jobs/handlers), in the catalogue of the campaign's own number.
@@ -588,6 +599,13 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       if(!productsFitKind(productKind,chosen))invalid(productKind==='product_list'?'Choose the products and give every section a title':'Choose one product');
       products=await resolveCampaignProducts(tx,scope.accountId,numberId,chosen)??undefined;
       if(!products)invalid('A chosen product is hidden or not in the catalogue of the sending number; choose the products again');
+      if(numbers){
+        const fitting:string[]=[];
+        for(const id of numbers.ids)if((await resolveCampaignProducts(tx,scope.accountId,id,chosen))?.catalogId===products!.catalogId)fitting.push(id);
+        // "Own number" sends the people of the others from the main one.
+        if(numbers.mode==='split'&&fitting.length<numbers.ids.length)invalid('The chosen numbers do not all have the same catalogue; choose one number for a campaign with products');
+        numbers.ids=fitting;
+      }
     }else if(extras.value.products)invalid('This template does not show products');
     const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
@@ -674,18 +692,20 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
     const times=sendTime?previewTimes(await zoneGroups(tx,from,where),sendTime,scheduledAt??now,await workspaceTimezone(tx,scope.accountId)):null;
-    await assertFitsDailyLimit(tx,scope.accountId,numberId??input.whatsappConfigId??null,matched,scheduledAt??now,window,
+    // Each number by itself: its people wait for the next day when it is full, the others go on.
+    const shares=numbers?await numberShares(tx,scope.accountId,numbers.mode,numbers.ids,matched,{from,where},scheduledAt??now):[{id:numberId??input.whatsappConfigId??null,people:matched}];
+    for(const share of shares)await assertFitsDailyLimit(tx,scope.accountId,share.id,share.people,scheduledAt??now,window,
       [extras.value,versionB?.extras].flatMap(e=>typeof e?.offerExpirationTimeMs==='number'?[e.offerExpirationTimeMs-(holdout?holdout.waitHours*3_600_000:0)]:[]),times);
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,reply_assign_to,reply_mode,quiet_until_reply,send_time_mode,local_start,local_latest,header_media_url)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,reply_assign_to,reply_mode,quiet_until_reply,send_time_mode,local_start,local_latest,header_media_url,number_mode)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
         ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind},
         ${input.replies?JSON.stringify(input.replies.assignTo):null}::jsonb,${input.replies?.mode??null},${input.quietUntilReply===true},${sendTime?.mode??null},${sendTime?.start??null}::smallint,${sendTime?.latest??null}::smallint,
-        ${!awaiting&&!versionB&&headerMediaUrl&&headerMediaUrl.length<=2048?headerMediaUrl:null})
+        ${!awaiting&&!versionB&&headerMediaUrl&&headerMediaUrl.length<=2048?headerMediaUrl:null},${numbers?.mode??null})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -715,10 +735,10 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const whenHeld=(value:Prisma.Sql)=>heldCount?Prisma.sql`WHEN dense_rank() OVER ab <= ${heldCount}::int THEN ${value} `:Prisma.empty;
       if(holdout)await tx.$executeRaw`INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at)
         VALUES(${scope.accountId}::uuid,${id}::uuid,${holdout.percent}::smallint,${holdout.metric},${holdout.waitHours}::smallint,${keys.length}::smallint)`;
-      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,variant_id)
+      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,variant_id${numbers?Prisma.sql`,whatsapp_config_id`:Prisma.empty})
         SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,${heldCount?Prisma.sql`CASE ${whenHeld(Prisma.sql`'held'`)}ELSE 'pending' END`:Prisma.sql`'pending'`},
           CASE ${whenHeld(Prisma.sql`${paramsA} || ${paramsB}`)}WHEN ${isA} THEN ${paramsA} ELSE ${paramsB} END,${token},
-          CASE ${whenHeld(Prisma.sql`NULL::uuid`)}WHEN ${isA} THEN ${idA}::uuid ELSE ${idB}::uuid END
+          CASE ${whenHeld(Prisma.sql`NULL::uuid`)}WHEN ${isA} THEN ${idA}::uuid ELSE ${idB}::uuid END${numbers?Prisma.sql`,${numberForContactSql(scope.accountId,numbers.mode,numbers.ids,id)}`:Prisma.empty}
         FROM ${from} WHERE ${where}
         WINDOW ab AS (ORDER BY md5(${id}::text || ':' || c.id::text))
         ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
@@ -730,17 +750,17 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const insertPersonalisedRecipients=()=>{
       const mediaBad=personMediaKind?Prisma.sql`x.media IS NULL`:Prisma.sql`false`;
       const missingValue=missing??Prisma.sql`false`;
-      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,error_message,error_code,header_media_url)
+      return tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token,error_message,error_code,header_media_url${numbers?Prisma.sql`,whatsapp_config_id`:Prisma.empty})
         SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,CASE WHEN ${mediaBad} OR ${missingValue} THEN 'failed' ELSE 'pending' END,
           ${paramsSql(scope.accountId,input,keys,fallbackOn)},${token},
           CASE WHEN ${mediaBad} THEN ${personMediaKind?Prisma.sql`x.media_err`:Prisma.sql`NULL::text`} WHEN ${missingValue} THEN ${MISSING_VALUE_SKIP_MESSAGE}::text END,
           CASE WHEN ${mediaBad} THEN ${MEDIA_LINK_SKIP_CODE}::int WHEN ${missingValue} THEN ${MISSING_VALUE_SKIP_CODE}::int END,
-          ${personMediaKind?Prisma.sql`x.media`:Prisma.sql`NULL::text`}
+          ${personMediaKind?Prisma.sql`x.media`:Prisma.sql`NULL::text`}${numbers?Prisma.sql`,${numberForContactSql(scope.accountId,numbers.mode,numbers.ids,id)}`:Prisma.empty}
         FROM ${from} WHERE ${where} ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
     };
     const maySkip=missing!==null||personMediaKind!==null;
-    const total=versionB?await insertVersionedRecipients():maySkip?await insertPersonalisedRecipients():await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token)
-      SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',${paramsSql(scope.accountId,input,keys,fallbackOn)},${token}
+    const total=versionB?await insertVersionedRecipients():maySkip?await insertPersonalisedRecipients():await tx.$executeRaw(Prisma.sql`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,click_token${numbers?Prisma.sql`,whatsapp_config_id`:Prisma.empty})
+      SELECT ${scope.accountId}::uuid,${id}::uuid,c.id,'pending',${paramsSql(scope.accountId,input,keys,fallbackOn)},${token}${numbers?Prisma.sql`,${numberForContactSql(scope.accountId,numbers.mode,numbers.ids,id)}`:Prisma.empty}
       FROM ${from} WHERE ${where} ORDER BY ${order} LIMIT ${CAMPAIGN_LIMITS.recipients+1}`);
     // The pre-count ran in this transaction, but rows can change between the two statements.
     if(!total)invalid('No contacts match this audience');

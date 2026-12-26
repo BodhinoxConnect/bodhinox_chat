@@ -30,6 +30,7 @@ import {
   type FailureReasonId,
   type FailureRetry,
 } from '@/lib/whatsapp/failure-reasons';
+import { PERSON_NUMBER, personNumberSql } from '@/lib/broadcasts/several-numbers';
 import { UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { FAILURE_REPORT_MAX_DAYS } from './failures-config';
 import type { InsightFilters } from './insights';
@@ -69,18 +70,21 @@ export interface FailureReport {
 const CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
   OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
   OR (b.channel <> 'instagram' AND EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-    AND g.user_id = app_user_id() AND g.whatsapp_config_id = b.whatsapp_config_id))
+    AND g.user_id = app_user_id() AND g.whatsapp_config_id = ${PERSON_NUMBER}))
   OR (b.channel = 'instagram' AND EXISTS (SELECT 1 FROM conversations ic WHERE ic.account_id = r.account_id
     AND ic.id = r.conversation_id AND ${channelAccessSql('ic')})))`;
 
 /**
  * The same rule for a report of WhatsApp campaigns only, alias `b` (the combined campaign report): owners and
- * admins, members without a channel limit, and members granted the campaign's number.
+ * admins, members without a channel limit, and members granted the campaign's number (with several, backlog 74: all of them).
  */
 export const WHATSAPP_CAMPAIGN_ACCESS_SQL = `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
   OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = b.account_id AND s.user_id = app_user_id())
-  OR EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
-    AND g.user_id = app_user_id() AND g.whatsapp_config_id = b.whatsapp_config_id))`;
+  OR (EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
+    AND g.user_id = app_user_id() AND g.whatsapp_config_id = b.whatsapp_config_id)
+    AND (b.number_mode IS NULL OR NOT EXISTS (SELECT 1 FROM broadcast_recipients pn WHERE pn.account_id = b.account_id AND pn.broadcast_id = b.id
+      AND pn.whatsapp_config_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = b.account_id
+        AND g.user_id = app_user_id() AND g.whatsapp_config_id = pn.whatsapp_config_id)))))`;
 
 export async function failureReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
   filters: InsightFilters, role: AccountRole): Promise<FailureReport> {
@@ -96,7 +100,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
     : Prisma.empty;
   const campaignChannel = channel ? Prisma.sql`AND b.channel = ${channel}` : Prisma.empty;
   const campaignNumber = number
-    ? Prisma.sql`AND b.channel = 'whatsapp' AND COALESCE(b.whatsapp_config_id, (SELECT id FROM dn)) = ${number}::uuid`
+    ? Prisma.sql`AND b.channel = 'whatsapp' AND COALESCE(${personNumberSql}, (SELECT id FROM dn)) = ${number}::uuid`
     : Prisma.empty;
   const sentAt = Prisma.sql`COALESCE(r.sent_at, b.started_at, b.created_at)`;
 
@@ -135,7 +139,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
     // belongs to its campaign's or conversation's number, else the default number).
     const retryChannel = channel ? Prisma.sql`AND COALESCE(b.channel, c.channel, 'whatsapp') = ${channel}` : Prisma.empty;
     const retryNumber = number
-      ? Prisma.sql`AND COALESCE(b.whatsapp_config_id, c.whatsapp_config_id, (SELECT id FROM dn)) = ${number}::uuid`
+      ? Prisma.sql`AND COALESCE(${personNumberSql}, c.whatsapp_config_id, (SELECT id FROM dn)) = ${number}::uuid`
       : Prisma.empty;
     const log = await tx.$queryRaw<{ reason_code: string; n: number }[]>`
       WITH dn AS (
@@ -143,6 +147,7 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
         FROM whatsapp_config w WHERE w.account_id=${acc})
       SELECT l.reason_code, count(*)::int AS n FROM send_retry_log l
         LEFT JOIN broadcasts b ON b.account_id = l.account_id AND b.id = l.broadcast_id
+        LEFT JOIN broadcast_recipients r ON r.account_id = l.account_id AND r.id = l.recipient_id
         LEFT JOIN conversations c ON c.account_id = l.account_id AND c.id = l.conversation_id
       WHERE l.account_id=${acc} AND l.created_at >= ${from} AND l.created_at < ${to}
         AND l.outcome = 'retrying' AND l.reason_code LIKE 'meta\\_%'

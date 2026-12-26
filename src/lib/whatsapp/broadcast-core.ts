@@ -131,7 +131,12 @@ export interface CreateBroadcastParams {
   phoneNumberId?: string | null;
 }
 
+/** A number messages go out from. */
+export interface BroadcastSender { whatsappConfigId: string; phoneNumberId: string; accessToken: string }
+
 interface PlannedRecipient {
+  /** Backlog 74: this person's own number; absent = the plan's. */
+  sender?: BroadcastSender;
   recipientRowId: string;
   /** Digits-only phone, or the BSUID of a contact who withholds their number. */
   phone: string;
@@ -187,6 +192,8 @@ export interface BroadcastPlan {
   sendExtras?: CampaignSendExtras;
   /** The number sent from (whatsapp_config.id); each sent message is recorded in the contact's thread on it. */
   whatsappConfigId?: string | null;
+  /** Backlog 74: the numbers of a campaign with several. Each person then has a `sender`, and a number that is full for today holds only its own people. */
+  several?: string[];
   /** The campaign's name, for the thread's "Broadcast · <name>" label. */
   broadcastName?: string | null;
   /** The versions of an A/B campaign by id (lib/broadcasts/ab-variants); absent without a test. */
@@ -496,7 +503,7 @@ export async function deliverBroadcast(
      * Waits for this number's next bulk send slot (lib/whatsapp/send-pacing), shared by every campaign
      * and automation sending from it. Called before each recipient; omitted (tests), no pacing.
      */
-    pace?: () => Promise<void>;
+    pace?: (phoneNumberId: string) => Promise<void>;
     /**
      * ie-e: claims the estimated cost of the next people (lib/broadcasts/cost-cap) and returns how many of them, from
      * the first, may be sent to. 0 means a cap paused the campaign or it is no longer sending: the pass ends with the
@@ -512,6 +519,8 @@ export async function deliverBroadcast(
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
   haltedTemplate?: { name: string; language: string };
+  /** The number the refused person was sent to from, of a campaign with several (backlog 74). */
+  haltedNumber?: string;
   /** ie-a: people held for quiet hours (or for their own hours, backlog 92) are still pending; the earliest time one of them may be sent to. */
   guardHeldUntil?: Date;
   /** With guardHeldUntil: the recipient rows held. */
@@ -522,7 +531,7 @@ export async function deliverBroadcast(
   progressed?: boolean;
   /** Recipient rows whose link was not opened in time; the campaign is not settled until a next pass took them. */
   linksLeft?: string[];
-  /** The number has no place left today: everyone of this plan not handled yet, left as they are for the next day. */
+  /** The number has no place left today: everyone of this plan not handled yet, left as they are for the next day. With several numbers only the people of the full ones; the others were handled. */
   dayFull?: string[] }> {
   // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
   if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
@@ -554,13 +563,20 @@ export async function deliverBroadcast(
     if (!version) throw new BroadcastError('internal', 'Campaign version missing', 500);
     return version;
   };
-  // v1.4-e: marketing templates may take Meta's marketing route; the number's state is read once per pass.
-  const marketingCache: MarketingRouteCache = {};
+  // v1.4-e: marketing templates may take Meta's marketing route; each number's state is read once per pass.
+  const marketingCaches = new Map<string, MarketingRouteCache>();
+  const marketingCache = (phoneNumberId: string): MarketingRouteCache => {
+    if (!marketingCaches.has(phoneNumberId)) marketingCaches.set(phoneNumberId, {});
+    return marketingCaches.get(phoneNumberId)!;
+  };
   let routeMarked = false;
-  // Backlog 95: per version, whether this pass last saw a phone number refused with 131061 (true) or accepted (false).
-  const priceRefused = new Map<string | null | undefined, boolean>();
+  // Backlog 95: per version and sending number, whether this pass last saw a phone number refused with 131061 (true) or accepted (false).
+  const priceRefused = new Map<string, boolean>();
+  // Backlog 74: numbers without a place left today, and their people.
+  const fullNumbers = new Set<string>();
+  const dayFull: string[] = [];
   const sendTemplate = (args: SendTemplateMessageArgs, category: string | null | undefined): Promise<MetaSendResult> => options
-    ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache })
+    ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache(args.phoneNumberId) })
     : sendTemplateMessage(args);
   // Thread records that failed this pass (a count only: never ids or content in logs).
   let unrecorded = 0;
@@ -587,7 +603,14 @@ export async function deliverBroadcast(
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
     if ((index > 0 || guardSkipped) && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
+    const sender = recipient.sender ?? plan;
+    const numberId = sender.whatsappConfigId ?? undefined;
+    if (numberId && fullNumbers.has(numberId)) {
+      dayFull.push(recipient.recipientRowId);
+      continue;
+    }
     const content = contentFor(recipient);
+    const priceKey = `${recipient.versionId ?? ''}:${sender.phoneNumberId}`;
     // v3.1-a: a person whose own file cannot be used is failed with the reason, before they take a weekly-limit slot or a
     // cost claim. Links are normally checked before the pass (checkCampaignMediaLinks); here for "Retry failed".
     if (options && plan.personMediaKind) {
@@ -652,7 +675,7 @@ export async function deliverBroadcast(
       guardTaken = verdict.taken === true;
     }
     // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
-    if (options?.pace) await options.pace();
+    if (options?.pace) await options.pace(sender.phoneNumberId);
     // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
     // With `control` its gate reads all of that and more, below.
     if (options?.shouldStop && !options.control && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) {
@@ -661,7 +684,7 @@ export async function deliverBroadcast(
       return done({ throttled: false, sent, stopped: true });
     }
     if (options?.control) {
-      const verdict = await options.control.gate(recipient.recipientRowId);
+      const verdict = await options.control.gate(recipient.recipientRowId, numberId);
       const ended = (content.extras.offerExpirationTimeMs ?? Infinity) <= Date.now();
       if (verdict !== 'go' || ended) {
         if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
@@ -715,8 +738,14 @@ export async function deliverBroadcast(
       costClaimedTo = position + granted;
     }
     // The last of the limits, so nobody who is left out above takes a place. A person tried again takes another one.
-    if (options?.control && !(await options.control.take())) {
+    if (options?.control && !(await options.control.take(numberId))) {
       if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
+      // Its people wait for the next day, the other numbers go on.
+      if (plan.several && numberId) {
+        fullNumbers.add(numberId);
+        dayFull.push(recipient.recipientRowId);
+        continue;
+      }
       return done({ throttled: false, sent, dayFull: [...guardHeld, ...linksLeft, ...plan.planned.slice(position).map((r) => r.recipientRowId)] });
     }
     const { templateName, templateLanguage, templateRow, headerMediaUrl, tracked, carousel, flowButtons } = content;
@@ -782,8 +811,8 @@ export async function deliverBroadcast(
           flowTokensReady = true;
         }
         const send = async () => sendTemplate({
-          phoneNumberId: plan.phoneNumberId,
-          accessToken: plan.accessToken,
+          phoneNumberId: sender.phoneNumberId,
+          accessToken: sender.accessToken,
           to: variant,
           templateName,
           language: templateLanguage,
@@ -832,13 +861,13 @@ export async function deliverBroadcast(
         // definite refusal: dispatchOnce turns an unclear one into UncertainDispatchError.
         if (options && error instanceof MetaApiError && campaignPriceRefusalsEnabled()) {
           const noPhone = isBusinessScopedUserId(variant);
-          const routeOpen = error.code === MAX_PRICE_ROUTE_CODE && await marketingRouteOpen({ accountId: options.accountId, phoneNumberId: plan.phoneNumberId,
-            category: templateRow?.category, templateName, language: templateLanguage, cache: marketingCache });
+          const routeOpen = error.code === MAX_PRICE_ROUTE_CODE && await marketingRouteOpen({ accountId: options.accountId, phoneNumberId: sender.phoneNumberId,
+            category: templateRow?.category, templateName, language: templateLanguage, cache: marketingCache(sender.phoneNumberId) });
           price = priceRefusal(error.code, { noPhone, routeOpen,
-            refusedBefore: routeOpen && !noPhone && (priceRefused.get(recipient.versionId) ?? await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => priceRefusedBefore(tx, options.accountId,
+            refusedBefore: routeOpen && !noPhone && (priceRefused.get(priceKey) ?? await withTenant({ accountId: options.accountId, role: 'owner' }, (tx) => priceRefusedBefore(tx, options.accountId,
               { broadcastId: plan.broadcastId, recipientId: recipient.recipientRowId, late: false }), getWorkerPrisma())) });
           if (price?.pause) halted = 'max_price';
-          else if (routeOpen && !noPhone) priceRefused.set(recipient.versionId, true);
+          else if (routeOpen && !noPhone) priceRefused.set(priceKey, true);
           if (price) break;
         }
         // Only a "recipient not allowed" error is worth another variant.
@@ -857,7 +886,7 @@ export async function deliverBroadcast(
       return done({ throttled: true, sent });
     }
     // Likewise pending: the caller pauses the campaign and Resume sends to it.
-    if (halted) return done({ throttled: false, sent, halted,
+    if (halted) return done({ throttled: false, sent, halted, ...(plan.several ? { haltedNumber: numberId } : {}),
       ...(recipient.versionId ? { haltedTemplate: { name: templateName, language: templateLanguage } } : {}) });
 
     // The intent replayed the message already on the row (Meta accepted it and a
@@ -867,7 +896,7 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
-      priceRefused.set(recipient.versionId, false);
+      priceRefused.set(priceKey, false);
       if (options && sendRoute && !routeMarked) {
         routeMarked = true;
         await markBroadcastRoute(options.accountId, plan.broadcastId);
@@ -875,14 +904,14 @@ export async function deliverBroadcast(
       // The send is known to have gone out: show it in the contact's Inbox thread. Before the
       // recipient row, so a crash in between replays the intent and records it on the next pass.
       // Best-effort: a failure here never fails the recipient or causes a re-send.
-      if (options && plan.whatsappConfigId && recipient.contactId) {
+      if (options && numberId && recipient.contactId) {
         try {
           await recordBroadcastThreadMessage({
             accountId: options.accountId,
             broadcastId: plan.broadcastId,
             broadcastName: plan.broadcastName ?? null,
             contactId: recipient.contactId,
-            whatsappConfigId: plan.whatsappConfigId,
+            whatsappConfigId: numberId,
             messageId: sentMessageId,
             templateName,
             contentText: templateContentText(templateRow,
@@ -935,7 +964,8 @@ export async function deliverBroadcast(
   }
 
   // Not finished while links are left: the campaign stays 'sending' for the next pass, and completes once.
-  if (linksLeft.length) return done({ throttled: false, sent, linksLeft });
+  if (linksLeft.length) return done({ throttled: false, sent, linksLeft, ...(dayFull.length ? { dayFull } : {}) });
+  if (dayFull.length) return done({ throttled: false, sent, dayFull });
   await finalizeBroadcastStatus(db, plan.broadcastId);
   return done({ throttled: false, sent });
 }

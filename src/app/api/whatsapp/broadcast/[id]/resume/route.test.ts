@@ -73,6 +73,7 @@ vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: asy
 // The products check itself runs through this route in product-campaigns.integration.test.ts.
 const products = vi.hoisted(() => ({ problem: null as string | null }));
 vi.mock('@/lib/broadcasts/campaign-products', () => ({ campaignProductsProblem: async () => products.problem }));
+vi.mock('@/lib/broadcasts/several-numbers', () => ({ numbersInUse: async () => null }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
