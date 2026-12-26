@@ -21,7 +21,7 @@ async function optionsOf(request: Request): Promise<unknown> {
 
 export async function POST(request: Request, { params }: { params: Promise<{ provider: string }> }) {
   try {
-    const actor = await crmAdminMutation(request);
+    const actor = await crmAdminMutation(request, 'admin');
     if (actor instanceof NextResponse) return actor;
     const provider = await crmProviderOf(params);
     if (!provider) return crmNotFound();

@@ -299,6 +299,15 @@ describe('hide messages switch (v2.4-j)', () => {
   });
 });
 
+describe('chat tools switches (A01)', () => {
+  it.each([['INBOX_CHAT_TOOLS_ENABLED', 'chatTools'], ['INBOX_FORWARD_ENABLED', 'forwardMessages']])('%s alone adds %s, only when exactly true', async (name, key) => {
+    for (const env of [{}, { [name]: '1' }, { [name]: 'TRUE' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty(key);
+    const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' });
+    expect(['chatTools', 'forwardMessages'].filter((k) => k in on)).toEqual([key]);
+  });
+});
+
 describe('comment catch-up switch (v2.4-a)', () => {
   it('adds commentCatchup only while IG_COMMENT_CATCHUP_ENABLED and INSTAGRAM_ENABLED are on', async () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {})).not.toHaveProperty('commentCatchup');

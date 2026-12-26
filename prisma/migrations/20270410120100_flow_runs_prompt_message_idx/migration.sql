@@ -5,6 +5,6 @@
 -- cannot run inside a transaction block. If a deploy is interrupted mid-build,
 -- PostgreSQL leaves an INVALID index; drop it (DROP INDEX CONCURRENTLY
 -- flow_runs_prompt_message_idx) and mark the migration rolled back
--- (prisma migrate resolve --rolled-back 20270403100100_flow_runs_prompt_message_idx)
+-- (prisma migrate resolve --rolled-back 20270410120100_flow_runs_prompt_message_idx)
 -- before re-running.
 CREATE INDEX CONCURRENTLY flow_runs_prompt_message_idx ON flow_runs (account_id, last_prompt_message_id) WHERE last_prompt_message_id IS NOT NULL;

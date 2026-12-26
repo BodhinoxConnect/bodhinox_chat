@@ -1,4 +1,4 @@
-// v3.0-a: the bulk archive actions are refused before any database work while INBOX_ARCHIVE_ENABLED is off.
+// v3.0-a and A01: the bulk archive and mute actions are refused before any database work while their switch is off.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ transactions: 0 }));
@@ -17,13 +17,14 @@ const run = (action: unknown, ids = [ID]) => bulkConversationAction(ctx, { actio
 
 afterEach(() => { vi.unstubAllEnvs(); h.transactions = 0; });
 
-describe.each(['archive', 'unarchive'])('bulk %s', (type) => {
+describe.each([['archive', 'INBOX_ARCHIVE_ENABLED'], ['unarchive', 'INBOX_ARCHIVE_ENABLED'], ['mute', 'INBOX_CHAT_TOOLS_ENABLED'],
+  ['unmute', 'INBOX_CHAT_TOOLS_ENABLED']])('bulk %s', (type, name) => {
   it('is refused while the switch is off', async () => {
     await expect(run({ type })).rejects.toMatchObject({ code: 'invalid_request' });
     expect(h.transactions).toBe(0);
   });
   it('takes no extra field and at most MAX_BULK_IDS ids', async () => {
-    vi.stubEnv('INBOX_ARCHIVE_ENABLED', 'true');
+    vi.stubEnv(name, 'true');
     await expect(run({ type, force: true })).rejects.toMatchObject({ code: 'invalid_request' });
     await expect(run({ type }, Array.from({ length: MAX_BULK_IDS + 1 }, () => ID))).rejects.toMatchObject({ code: 'invalid_request' });
     expect(h.transactions).toBe(0);

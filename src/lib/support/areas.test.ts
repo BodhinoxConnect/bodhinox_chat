@@ -22,7 +22,8 @@ function sourceFiles(dir: string): string[] {
 const markers = new Map<string, string[]>();
 for (const file of sourceFiles(path.join(ROOT, 'src'))) {
   if (file.endsWith(path.join('lib', 'support', 'areas.ts'))) continue;
-  for (const m of fs.readFileSync(file, 'utf8').matchAll(MARKER)) {
+  // <AreaScope area="..."> (src/hooks/use-area.tsx) names an area of custom roles, not a support area.
+  for (const m of fs.readFileSync(file, 'utf8').replace(/<AreaScope\b[^>]*>/g, '').matchAll(MARKER)) {
     const id = m[1] ?? m[2];
     markers.set(id, [...(markers.get(id) ?? []), path.relative(ROOT, file)]);
   }

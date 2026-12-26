@@ -58,7 +58,7 @@ export function SettingsOverview({
   /** Sections the rail hides (a channel the workspace does not use): their tiles are hidden too. */
   hidden?: ReadonlySet<SettingsSection>;
 }) {
-  const { user, profile, accountId, accountRole, defaultCurrency, canManageMembers } =
+  const { user, profile, accountId, accountRole, access, defaultCurrency, canManageMembers } =
     useAuth();
   const t = useTranslations('Settings.overview');
   const tRoles = useTranslations('Settings.roles');
@@ -312,7 +312,7 @@ export function SettingsOverview({
         {roleMeta && RoleIcon ? (
           <SettingsChip variant={roleMeta.variant}>
             <RoleIcon />
-            {tRoles(accountRole!)}
+            {access?.name ?? tRoles(accountRole!)}
           </SettingsChip>
         ) : null}
       </SettingsPanel>

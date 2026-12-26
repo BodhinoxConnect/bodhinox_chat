@@ -132,9 +132,10 @@ function PromoCard({ title, sub, href, action, filled, wide, children }: {
 
 /** The cards this member and plan can use, in order. Both are WhatsApp's. */
 export function usePromos(plan: PlanView | null, whatsapp: boolean): ('campaign' | 'ads')[] {
-  const canSend = useCan('send-messages');
-  if (!whatsapp || !canSend) return [];
-  return [...(planAllows(plan, 'broadcasts') ? ['campaign' as const] : []), ...(planAllows(plan, 'meta_ads') ? ['ads' as const] : [])];
+  const canSend = useCan('send-messages', 'campaigns');
+  const canAdvertise = useCan('send-messages', 'ads');
+  if (!whatsapp) return [];
+  return [...(canSend && planAllows(plan, 'broadcasts') ? ['campaign' as const] : []), ...(canAdvertise && planAllows(plan, 'meta_ads') ? ['ads' as const] : [])];
 }
 
 const PROMO = {
