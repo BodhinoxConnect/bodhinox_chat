@@ -193,6 +193,8 @@ const immutable = new Set([
   // Written only by message-revoke.ts (v1.1-r): no caller may set or clear a message's deleted mark.
   'deleted_by_customer_at',
   'deleted_in_phone_app_at',
+  // Written only by message-edit.ts (A04): no caller may mark a message as edited, or clear the mark.
+  'edited_by_customer_at',
   // Written only by message-hide.ts (v2.4-j)
   'hidden_at',
   'hidden_by',
