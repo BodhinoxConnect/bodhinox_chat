@@ -3203,7 +3203,9 @@
         "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual.",
         "cost_cap_campaign": "Pausada no teto de custo desta campanha (estimativa pelos preços de tabela da Meta). Aumente ou remova o teto abaixo e depois retome.",
         "cost_cap_month": "Pausada no limite mensal de custo de campanhas do espaço de trabalho (estimativa pelos preços de tabela da Meta). Um administrador pode aumentar o limite na página Campanhas, ou retome no próximo mês.",
-        "cost_cap_unpriced": "Pausada porque não há preço de mensagem para o país da próxima pessoa, então o teto de custo não consegue contá-la. Um administrador pode permitir o envio sem contar, ou remover o teto, e depois retomar."
+        "cost_cap_unpriced": "Pausada porque não há preço de mensagem para o país da próxima pessoa, então o teto de custo não consegue contá-la. Um administrador pode permitir o envio sem contar, ou remover o teto, e depois retomar.",
+        "offer_ended": "Pausada porque a oferta limitada terminou antes que todos recebessem a mensagem. Duplique a campanha com um novo fim da oferta para as pessoas pendentes ou cancele o restante.",
+        "plan_limit": "Pausada porque um novo mês começou e o plano não tem espaço para as pessoas pendentes. Faça upgrade do plano e retome, ou cancele o restante."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
       "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
@@ -28441,7 +28443,9 @@
         "job_missing": "Esta campanha não pode mais ser iniciada pelo agendamento. Duplique-a para enviá-la agora.",
         "resume_paused_first": "Primeiro retome esta campanha pausada e depois tente novamente os destinatários que falharam.",
         "campaign_live": "Pare ou conclua esta campanha antes de arquivá-la.",
-        "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar."
+        "needs_review": "Algumas mensagens desta campanha ainda precisam de verificação. Revise-as na página da campanha ou em Configurações > Para revisar antes de arquivar.",
+        "daily_limit": "O número não tem mais mensagens hoje no próprio limite diário. Um administrador pode aumentá-lo na página Campanhas; caso contrário, a campanha continua sozinha no dia seguinte.",
+        "offer_ended": "A oferta desta campanha terminou. Duplique a campanha com um novo fim da oferta ou cancele o restante."
       },
       "labels": "Etiquetas",
       "archive": "Arquivar",
@@ -28616,6 +28620,26 @@
       "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)",
       "cancelRemainingBack": "Voltar"
     },
+    "replies": {
+      "title": "Respostas a esta campanha",
+      "hint": "Quem recebe a conversa quando alguém responde em até 72 horas. Só a primeira resposta conta.",
+      "mode": {
+        "usual": "Como sempre",
+        "bots_first": "Primeiro os bots, depois este membro ou equipe",
+        "direct": "Direto para este membro ou equipe"
+      },
+      "who": "Membro ou equipe",
+      "pick": "Escolha um membro ou equipe",
+      "members": "Colegas",
+      "teams": "Equipes",
+      "gone": "Pessoa ou equipe não encontrada",
+      "directHint": "Nenhum fluxo, regra ou IA é executado na primeira resposta, nem as regras para novos contatos ou primeiras mensagens. STOP, um fluxo em andamento, um botão com ação própria, pedidos, formulários e agendamentos continuam vindo primeiro.",
+      "assignHint": "Uma conversa que já é de alguém continua com essa pessoa. Se ninguém estiver disponível, os bots e as suas regras de roteamento decidem, como sempre.",
+      "missing": "Para enviar, escolha quem recebe as respostas ou escolha \"Como sempre\".",
+      "quiet": "Não subir as conversas até que respondam",
+      "quietHint": "A mensagem fica salva na conversa, mas a conversa não sobe na lista.",
+      "confirm": "As respostas vão para {name}."
+    },
     "combined": {
       "button": "Relatório combinado",
       "title": "Relatório combinado",
@@ -28736,6 +28760,24 @@
       "amountInvalid": "Digite um valor inteiro em rupias de {min, number} a {max, number}, sem paise.",
       "save": "Salvar",
       "saveFailed": "Não foi possível salvar. Tente de novo."
+    },
+    "dailyLimit": {
+      "set": "Definir um limite diário de campanhas",
+      "title": "Limite diário de campanhas",
+      "hint": "O máximo de mensagens de campanha que um número envia por dia. Todas as campanhas do número contam juntas; fluxos, conversas da caixa de entrada e mensagens avulsas da API não. No limite, as campanhas esperam e continuam sozinhas no dia seguinte.",
+      "row": "{number}: {used, number} de {limit, number} mensagens de campanha hoje",
+      "amount": "Mensagens de campanha por dia",
+      "amountInvalid": "Digite um número inteiro de {min, number} a {max, number}.",
+      "aboveMeta": "Seu limite diário está acima do limite da Meta: {meta, number} pessoas em quaisquer 24 horas. A Meta recusa mensagens acima do limite dela.",
+      "waitsToday": "Continua hoje às {time}",
+      "waitsTomorrow": "Continua amanhã às {time}",
+      "waitsOn": "Continua em {date} às {time}",
+      "waitsHint": "O número desta campanha atingiu o próprio limite diário. Para continuar antes, um administrador aumenta o limite na página Campanhas; depois clique em Continuar agora.",
+      "goOnNow": "Continuar agora",
+      "days": "{people, plural, one {# pessoa} other {# pessoas}}, cerca de {days, number} dias",
+      "daysHint": "O limite diário do número é de {limit, number} mensagens de campanha, para todas as campanhas dele juntas. Ele conta dias do calendário; a Meta conta o limite dela em quaisquer 24 horas.",
+      "tooLong": "Esta campanha precisa de cerca de {days, number} dias com o limite diário do número de {limit, number}; o máximo é de {max, number} dias. Escolha um público menor ou aumente o limite na página Campanhas.",
+      "offerTooEarly": "A oferta termina antes do último dia desta campanha. Escolha um fim posterior, um público menor ou um limite diário maior."
     },
     "organise": {
       "archivedTab": "Arquivadas",

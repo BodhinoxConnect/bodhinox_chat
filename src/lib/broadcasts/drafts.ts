@@ -14,12 +14,13 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, repliesSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled } from './cost-cap-flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from './personalise-flag';
+import { campaignReplyRoutingEnabled } from './reply-routing-flag';
 import { UTM_MAX } from './tracking';
 
 const draftUtmTag = z.string().max(UTM_MAX).optional();
@@ -49,6 +50,9 @@ export const draftSchema = z.object({
   failedTag: failedTagSchema.nullish(),
   /** The cost cap; checked when the campaign is created. */
   costCap: costCapSchema.nullish(),
+  /** Who gets the replies; checked when the campaign is created. */
+  replies: repliesSchema.nullish(),
+  quietUntilReply: z.boolean().optional(),
   /** Version B of an A/B test, as far as it is filled in; checked when the campaign is created. */
   abTest: abTestSchema.extend({
     templateId: z.string().uuid().nullable(),
@@ -90,6 +94,8 @@ function stateOf(draft: CampaignDraft) {
     sendWindow: draft.sendWindow ?? null,
     ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     ...(draft.costCap && campaignCostCapEnabled() ? { costCap: draft.costCap } : {}),
+    ...(draft.replies && campaignReplyRoutingEnabled() ? { replies: draft.replies } : {}),
+    ...(draft.quietUntilReply && campaignReplyRoutingEnabled() ? { quietUntilReply: true } : {}),
     ...(draft.abTest && campaignAbTestEnabled() ? { abTest: { ...draft.abTest, variables: keptMappings(draft.abTest.variables) } } : {}),
     ...(draft.missingValues && campaignFallbackValuesEnabled() ? { missingValues: draft.missingValues } : {}),
     ...(draft.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: draft.headerMediaColumn } : {}),
@@ -185,6 +191,8 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
       ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       ...(state.costCap && campaignCostCapEnabled() ? { costCap: state.costCap as CampaignDraft['costCap'] } : {}),
+      ...(state.replies && campaignReplyRoutingEnabled() ? { replies: state.replies as CampaignDraft['replies'] } : {}),
+      ...(state.quietUntilReply && campaignReplyRoutingEnabled() ? { quietUntilReply: true } : {}),
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       ...(state.missingValues && campaignFallbackValuesEnabled() ? { missingValues: state.missingValues as CampaignDraft['missingValues'] } : {}),
       ...(state.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: state.headerMediaColumn as string } : {}),

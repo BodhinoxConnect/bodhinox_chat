@@ -29,16 +29,17 @@ import {
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
+import { waitsForNextDay } from './daily-limit-ui';
 import { quietHoursToast } from './resume-toast';
 
 export type BroadcastAction =
-  | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'resume' | 'cancelRemaining' | 'retryFailed'
+  | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'goOnNow' | 'resume' | 'cancelRemaining' | 'retryFailed'
   | 'createSegment' | 'labels' | 'archive' | 'unarchive' | 'duplicate' | 'delete';
 
 /** Statuses whose recipients have results to split into a segment (matches lib/broadcasts/result-segment). */
 const STARTED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 
-type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at'>;
+type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'waiting_until'>;
 
 /** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c). */
 export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSend: boolean; organise?: boolean }): BroadcastAction[] {
@@ -48,8 +49,11 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if (b.status === 'draft') list.push('edit');
     if (b.status === 'scheduled') list.push(...(opts.inDetail ? [] : ['reschedule' as const]), 'sendNow', 'cancelSchedule');
     if (b.status === 'sending' && b.kind !== 'api') list.push('pause');
+    // The campaign page has it on its own card.
+    if (!opts.inDetail && waitsForNextDay(b)) list.push('goOnNow');
     if (b.status === 'paused') list.push('resume');
-    if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
+    // An API campaign only while it waits for the next day.
+    if ((b.status === 'sending' || b.status === 'paused') && (b.kind !== 'api' || b.waiting_until)) list.push('cancelRemaining');
     // The campaign page has its own Retry failed card, which counts only what can be retried.
     if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
     if (opts.inDetail && STARTED.has(b.status)) list.push('createSegment');
@@ -76,7 +80,7 @@ export function primaryAction(b: ActionRow, canSend: boolean): BroadcastAction |
 }
 
 const ICONS: Record<BroadcastAction, typeof Eye> = {
-  open: Eye, edit: Pencil, reschedule: CalendarClock, sendNow: Send, cancelSchedule: X, pause: Pause, resume: Play,
+  open: Eye, edit: Pencil, reschedule: CalendarClock, sendNow: Send, cancelSchedule: X, pause: Pause, goOnNow: Play, resume: Play,
   cancelRemaining: Ban, retryFailed: RotateCcw, createSegment: UsersRound, labels: Tag, archive: Archive, unarchive: ArchiveRestore,
   duplicate: Copy, delete: Trash2,
 };
@@ -91,6 +95,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
   const td = useTranslations('Broadcasts.detail');
+  const tl = useTranslations('Campaigns.dailyLimit');
   const canSend = useCan('send-messages');
   const organise = useOrganiseEnabled();
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,7 +107,8 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     action === 'open' ? (b.status === 'draft' ? t('open') : t('viewReport'))
       : action === 'edit' ? (b.status === 'draft' ? t('editAndSend') : t('edit'))
         : action === 'cancelRemaining' || action === 'createSegment' ? tc(action)
-          : t(action);
+          : action === 'goOnNow' ? tl(action)
+            : t(action);
 
   async function makeSegment(b: ActionRow, result: SegmentResult) {
     setBusy(b.id);
@@ -199,6 +205,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
       case 'pause':
         void guarded(b, () => pauseCampaign(b.id), t('toastPaused'));
         return;
+      case 'goOnNow':
       case 'resume':
         void guarded(b, () => resume(b, 'pending'), t('toastResumed'));
         return;

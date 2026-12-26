@@ -7,7 +7,9 @@ import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
+import type { NumberDailyLimit } from './daily-limit-flag';
 import type { MissingValueMode } from './personalise-flag';
+import type { ReplyRouting } from './reply-routing-flag';
 import type { CampaignProductChoice } from './campaign-products';
 
 export interface InstagramAudienceCount {
@@ -90,10 +92,12 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
 
 /**
  * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
- * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours.
+ * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours. `ownLimit`: the
+ * number's own daily limit (backlog 79), when it has one.
  */
 export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
+  ownLimit?: { perDay: number; usedToday: number };
 }> {
   const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
   void _text; void _file; void _code;
@@ -141,6 +145,8 @@ export interface CampaignPersonalise {
   oneTimeCodes: boolean;
   /** Campaigns with product templates (backlog 75). */
   productTemplates: boolean;
+  /** Who gets the replies to a campaign (backlog 71). */
+  replyRouting: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -151,9 +157,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true };
   } catch {
     return null;
   }
@@ -193,6 +199,17 @@ export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<Workspac
   return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
 }
 
+/** Each number's own daily limit of campaign messages (backlog 79); null while there is nothing to show (404) or it could not be read. */
+export async function fetchDailyLimits(): Promise<NumberDailyLimit[] | null> {
+  return (await readOrNull<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit'))?.numbers ?? null;
+}
+
+/** Set or remove (null) a number's daily limit; admins only. Returns the numbers as they are now. */
+export async function saveDailyLimit(whatsappConfigId: string, perDay: number | null): Promise<NumberDailyLimit[]> {
+  return (await call<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit', { method: 'PUT', body: JSON.stringify({ whatsappConfigId, perDay }) },
+    'Could not save the limit')).numbers;
+}
+
 /** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */
 export function fetchCampaignCost(id: string): Promise<CampaignCostStatus | null> {
   return readOrNull(`/api/broadcasts/${encodeURIComponent(id)}/cost-cap`);
@@ -221,6 +238,9 @@ export interface CampaignDraftPayload {
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
     templateId: string | null; variables: Record<string, { type: string; value: string; fallback?: string }>;

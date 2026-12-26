@@ -162,7 +162,9 @@ export async function addApiCampaignRecipients(
   try {
     inserted = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       // Batches of one campaign run one at a time, so the existence check below cannot race.
-      const [locked] = await tx.$queryRaw<{ total: number | null }[]>`SELECT total_recipients AS total FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<{ total: number | null; status: string }[]>`SELECT total_recipients AS total, status FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR UPDATE`;
+      // Cancelled since the check above: its people would wait for ever.
+      if (locked?.status === 'cancelled') throw new BroadcastError('conflict', 'This campaign was cancelled', 409);
       // A downgraded workspace keeps its campaign but cannot add to it beyond the plan.
       // One plan read for every check in this transaction.
       const plan = await getEntitlements(tx, accountId);
@@ -188,6 +190,7 @@ export async function addApiCampaignRecipients(
     }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) throw new BroadcastError('plan_limit', error.message, 402);
+    if (error instanceof BroadcastError) throw error;
     console.error('[api-campaign] batch persistence failed');
     throw new BroadcastError('internal', 'Failed to add recipients', 500);
   }
