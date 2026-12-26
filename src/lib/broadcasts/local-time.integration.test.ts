@@ -81,7 +81,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: pair.a.accountId, payload: { broadcastId: id, scope: 'pending', ...payload }, attempts: 1, max_attempts: 5, lease_token: randomUUID() }, lease));
   const jobs = (id: string) => q("SELECT run_at, payload FROM jobs WHERE type='broadcast.dispatch' AND status='pending' AND payload->>'broadcastId'=$1 ORDER BY run_at", [id]);
   const campaign = async (id: string) => (await q('SELECT status, pause_reason, waiting_until, waiting_reason FROM broadcasts WHERE id=$1', [id]))[0];
-  const times = async (id: string) => Object.fromEntries((await q(`SELECT ltrim(c.phone,'+') AS phone, r.send_after FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1`, [id])).map((r) => [r.phone, iso(r.send_after)]));
+  const times = async (id: string): Promise<Record<string, string | undefined>> => Object.fromEntries((await q(`SELECT ltrim(c.phone,'+') AS phone, r.send_after FROM broadcast_recipients r JOIN contacts c ON c.id=r.contact_id WHERE r.broadcast_id=$1`, [id])).map((r) => [r.phone, iso(r.send_after)]));
   const state = async (contact: string) => (await q('SELECT status FROM broadcast_recipients WHERE contact_id=$1', [contact]))[0].status;
   const zone = (name: string) => q('INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,$2) ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone', [pair.a.accountId, name]);
   const limit = (perDay: number | null) => q(`INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,$3)
