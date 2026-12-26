@@ -5,7 +5,7 @@ BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE message_fallback_steps ADD COLUMN sent_at timestamptz;
-ALTER TABLE message_fallback_steps DROP CONSTRAINT message_fallback_steps_channel_check;
+ALTER TABLE message_fallback_steps DROP CONSTRAINT message_fallback_steps_channel_check; -- additive-exception: the next line adds it again, wider
 ALTER TABLE message_fallback_steps ADD CONSTRAINT message_fallback_steps_channel_check CHECK (channel IN ('sms', 'email')) NOT VALID;
 
 COMMIT;

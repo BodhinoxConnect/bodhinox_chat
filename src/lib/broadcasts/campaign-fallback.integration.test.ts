@@ -238,7 +238,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of a campaign (v2.3-d, real 
       expect(sent).toEqual([people[0].phone]);
       expect((await view(broadcastId)).body).toEqual({
         fallback: { rule: { steps: [{ channel: 'sms', template_id: ids.service, values: NAME }], on_marketing_limit: false }, max: 10 }, marketing: false,
-        counts: { waiting: 0, sent: 1, delivered: 0, failed: 0, needs_review: 0, not_sent: 0 },
+        counts: { waiting: 0, sent: 1, delivered: 0, failed: 0, needs_review: 0, not_sent: 0 }, email_counts: null,
       });
       expect((await q('SELECT failed_count FROM broadcasts WHERE id=$1', [broadcastId]))[0]).toEqual({ failed_count: 3 });
     });
