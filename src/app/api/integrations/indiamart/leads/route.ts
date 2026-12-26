@@ -10,7 +10,7 @@ export const runtime = 'nodejs';
 export async function GET(request: Request) {
   if (!indiamartEnabled()) return indiamartNotFound();
   try {
-    return indiamartJson(await listUnlinkedIndiamartLeads(await crmAdminRead(request), new URL(request.url).searchParams.get('before')));
+    return indiamartJson(await listUnlinkedIndiamartLeads(await crmAdminRead(request, 'viewer'), new URL(request.url).searchParams.get('before')));
   } catch (error) {
     return indiamartErrorResponse(error);
   }

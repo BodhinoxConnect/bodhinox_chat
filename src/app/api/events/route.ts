@@ -1,3 +1,4 @@
+import { areaRole, tableRole } from '@/lib/auth/custom-roles';
 import { requireSession, resolveSession } from '@/lib/auth/session';
 import { Prisma } from '@prisma/client';
 import { withTenant } from '@/lib/db/tenant';
@@ -176,7 +177,9 @@ export async function GET(request: Request) {
             mask = undefined;
           }
           // Stage 5: a restricted agent's stream carries no event of a conversation they may not see.
-          const reader = current;
+          // A custom role (v3.2-a): the chats level decides which chats, and tables of an area without access are left out.
+          const reader = current.customRole ? { ...current, role: areaRole(current, 'chats') ?? 'viewer' } : current;
+          const readable = current.customRole ? requested.filter((table) => tableRole(current, table)) : requested;
           const restricted = visibilityRestricted(reader.role);
           const rows = await withTenant(reader, async (tx) => {
             if (mask === undefined) mask = await loadPhoneMask(tx, reader);
@@ -187,7 +190,7 @@ export async function GET(request: Request) {
             WHERE account_id=${reader.accountId}::uuid
               AND (created_at>${cursor.at}::timestamptz OR (created_at=${cursor.at}::timestamptz AND id>${cursor.id}::uuid))
               AND (recipient_user_id IS NULL OR recipient_user_id=${reader.userId}::uuid)
-              AND split_part(event_type,'.',1)=ANY(${requested}::text[])
+              AND split_part(event_type,'.',1)=ANY(${readable}::text[])
               ${restricted ? Prisma.sql`AND ${conversationEventVisible}` : Prisma.empty}
             ORDER BY created_at,id LIMIT 200`;
           });

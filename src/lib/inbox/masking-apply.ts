@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
+import { isMaskedCustomMember } from '@/lib/auth/session-cache';
 import { withTenant } from '@/lib/db/tenant';
 import { MASK_CHAR, maskHandle, maskPhone, maskPhonesInText, shouldMask } from './masking';
 
@@ -79,12 +80,18 @@ export function maskIdentityRow<T>(row: T, mask: boolean): T {
   return out as T;
 }
 
-/** maskContactRow for an object's nested `contact` (as fixed routes embed it). */
+/** Addresses stored on a row; checkout keeps the phone typed for the delivery in them. */
+const EMBEDDED_ADDRESS_FIELDS = ['shipping_address', 'billing_address', 'address'] as const;
+
+/**
+ * maskContactRow for an object's nested `contact` (as fixed routes embed it) and for the phone in its stored addresses,
+ * also when the contact is gone.
+ */
 export function maskEmbeddedContact<T>(row: T, mask: boolean): T {
   if (!mask || !row || typeof row !== 'object' || Array.isArray(row)) return row;
-  const record = row as Record<string, unknown>;
-  if (!record.contact || typeof record.contact !== 'object') return row;
-  return { ...record, contact: maskContactRow(record.contact, true) } as T;
+  const out: Record<string, unknown> = { ...(row as Record<string, unknown>) };
+  for (const field of ['contact', ...EMBEDDED_ADDRESS_FIELDS]) if (out[field]) out[field] = maskContactRow(out[field], true);
+  return out as T;
 }
 
 /** Replaces every PHONE_MASK_MARKER object in a JSON value with the masked value. */
@@ -210,6 +217,13 @@ export interface PhoneMaskContext {
 }
 
 /**
+ * v3.2-a: a masked member whose custom role is admin in this request's area still gets masked numbers, and so does every
+ * member whose custom role has no access to contacts (customPhoneMask).
+ */
+const maskedCustomAdmin = ({ accountId, userId, role }: PhoneMaskContext) =>
+  role === 'admin' && !!userId && isMaskedCustomMember(accountId, userId);
+
+/**
  * Whether this member's numbers must be masked, from the live membership row
  * inside the caller's tenant transaction. Owners/admins are never masked; a
  * context with no user (worker, internal server calls) is never masked; a
@@ -217,9 +231,11 @@ export interface PhoneMaskContext {
  */
 export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMaskContext): Promise<boolean> {
   if (!context.userId) return false;
-  if (context.role === 'owner' || context.role === 'admin') return false;
+  if (context.role === 'owner' || context.role === 'admin') return maskedCustomAdmin(context);
   const rows = await tx.$queryRawUnsafe<{ role: AccountRole; mask_phone_numbers: boolean }[]>(
-    'SELECT role::text AS role, mask_phone_numbers FROM account_memberships WHERE account_id=$1::uuid AND user_id=$2::uuid LIMIT 1',
+    `SELECT m.role::text AS role, m.mask_phone_numbers OR EXISTS (SELECT 1 FROM account_roles r
+      WHERE r.account_id=m.account_id AND r.id=m.custom_role_id AND r.access->>'contacts'='none') AS mask_phone_numbers
+    FROM account_memberships m WHERE m.account_id=$1::uuid AND m.user_id=$2::uuid LIMIT 1`,
     context.accountId,
     context.userId,
   );
@@ -229,7 +245,7 @@ export async function loadPhoneMask(tx: PhoneMaskTransaction, context: PhoneMask
 
 /** loadPhoneMask in its own tenant transaction, for routes that read through other helpers. */
 export function resolvePhoneMask(context: PhoneMaskContext): Promise<boolean> {
-  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(false);
+  if (!context.userId || context.role === 'owner' || context.role === 'admin') return Promise.resolve(maskedCustomAdmin(context));
   return withTenant({ accountId: context.accountId, userId: context.userId, role: context.role ?? undefined }, (tx) =>
     loadPhoneMask(tx, context));
 }

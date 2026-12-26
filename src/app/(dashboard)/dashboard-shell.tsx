@@ -27,6 +27,9 @@ import { pageLockForPath } from '@/components/layout/sections';
 import { PageLoading } from '@/components/ui/page-loading';
 import { isFlowEditorPath } from '@/lib/channels/routes';
 import { planAllows, usePlanState } from '@/lib/billing/client';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { areaOfPage } from '@/lib/auth/page-areas';
+import { NoAccess } from '@/components/auth/no-access';
 import { useCan } from '@/hooks/use-can';
 import { useTuckBars } from '@/hooks/use-tuck-bars';
 
@@ -58,8 +61,9 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const pageLock = pageLockForPath(pathname);
   // The store builder has the whole window: its own top bar and panels take the place of the sidebar and the header. A plan
   // without the store sees the notice in the normal page, so there is a way back.
-  const storeBuilder = pathname === '/commerce/store/editor' && (!pageLock || plan === undefined || planAllows(plan, pageLock.feature));
-  const canEditSettings = useCan('edit-settings');
+  const { isOpen } = useAreaAccess();
+  const storeBuilder = pathname === '/commerce/store/editor' && isOpen(pathname) && (!pageLock || plan === undefined || planAllows(plan, pageLock.feature));
+  const canEditShop = useCan('edit-settings', 'shop');
   const nav = useMoveDirection(pathname);
   useTuckBars(pathname);
 
@@ -134,14 +138,17 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           {!flowEditor && !storeBuilder && <SectionTabs placement="page" />}
           {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
               plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
+          {/* v3.2-a: a custom role without access to the page's area sees why, not the page (and is not sent elsewhere). */}
+          <AreaScope area={areaOfPage(pathname)} fallback={<NoAccess />}>
           {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
             : plan === undefined ? <PageLoading />
             : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>
             : <div className="space-y-4">
                 <FeatureLocked feature={pageLock.feature} />
                 {/* A shop that still has its own web address can take it off (v1.4-f); nothing shows without one. */}
-                {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditSettings} locked />}
+                {pathname === '/commerce/store' && <ShopDomainCard canEdit={canEditShop} locked />}
               </div>}
+          </AreaScope>
         </main>
         {!storeBuilder && !flowEditor && <MobileTabBar menuOpen={sidebarOpen} onOpenMenu={openMenu} />}
       </div>

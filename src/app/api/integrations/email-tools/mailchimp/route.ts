@@ -13,7 +13,7 @@ export const runtime = 'nodejs';
 export async function POST(request: Request) {
   if (!emailToolsEnabled()) return emailToolNotFound();
   try {
-    const actor = await crmAdminMutation(request);
+    const actor = await crmAdminMutation(request, 'admin');
     if (actor instanceof NextResponse) return actor;
     return emailToolJson({ connection: await connectMailchimp(actor, await readEmailToolBody(request)) });
   } catch (error) {

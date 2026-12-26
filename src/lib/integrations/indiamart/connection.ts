@@ -8,6 +8,7 @@ import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { isVariableMap } from '@/lib/commerce/variable-map';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { maskContactIdentifier, resolvePhoneMask } from '@/lib/inbox/masking-apply';
 import { listRuleTemplates, type RuleTemplateDto } from '@/lib/integrations/shopify/rules';
 import { auditTx } from '@/lib/payments/ledger';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -142,9 +143,11 @@ export async function listUnlinkedIndiamartLeads(actor: IndiamartActor, before: 
     WHERE account_id=${accountId}::uuid AND status='stored' AND contact_id IS NULL
       AND (${before}::uuid IS NULL OR (received_at, id) < (SELECT b.received_at, b.id FROM indiamart_leads b WHERE b.account_id=${accountId}::uuid AND b.id=${before}::uuid))
     ORDER BY received_at DESC, id DESC LIMIT ${UNLINKED_PAGE + 1}`);
+  const mask = await resolvePhoneMask({ accountId, userId, role });
   const page = rows.slice(0, UNLINKED_PAGE);
   return {
-    leads: page.map((row) => ({ id: row.id, receivedAt: row.received_at.toISOString(), senderName: row.sender_name, senderPhone: row.sender_phone,
+    leads: page.map((row) => ({ id: row.id, receivedAt: row.received_at.toISOString(), senderName: row.sender_name,
+      senderPhone: mask ? (maskContactIdentifier(row.sender_phone) as string | null) : row.sender_phone,
       senderEmail: row.sender_email, senderCompany: row.sender_company, productName: row.product_name })),
     next: rows.length > UNLINKED_PAGE ? page[page.length - 1].id : null,
   };
