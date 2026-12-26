@@ -109,16 +109,17 @@ export function eventTriggerVars(trigger: EventTriggerType): readonly string[] {
     ? [...EVENT_TRIGGER_VARS[trigger], 'event_order_number'] : EVENT_TRIGGER_VARS[trigger];
 }
 
+/** Only what the event itself carries: the database triggers of 20261205000000 and 20270410125100, or the emitDomainEvent call. */
 const EVENT_TRIGGER_VARS: Record<EventTriggerType, readonly string[]> = {
-  order_created: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
-  order_paid: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
-  order_shipped: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
-  order_delivered: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency', 'event_item_count'],
+  order_created: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency'],
+  order_paid: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency'],
+  order_shipped: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency'],
+  order_delivered: ['event_order_id', 'event_source', 'event_status', 'event_total_minor', 'event_currency'],
   order_returned: ['event_order_id', 'event_return_id'],
   payment_received: ['event_payment_id', 'event_order_id', 'event_amount_minor', 'event_currency', 'event_method'],
   form_submitted: ['event_form_id', 'event_response_id'],
   deal_stage_changed: ['event_deal_id', 'event_pipeline_id', 'event_to_stage_id', 'event_stage_name', 'event_value', 'event_currency'],
-  cart_abandoned: ['event_session_id', 'event_total_minor', 'event_currency', 'event_item_count'],
+  cart_abandoned: ['event_session_id', 'event_item_count'],
   appointment_booked: ['appointment_id', 'appointment_service', 'appointment_local_time'],
   appointment_cancelled: ['appointment_id', 'appointment_service', 'appointment_local_time'],
   appointment_rescheduled: ['appointment_id', 'appointment_service', 'appointment_local_time'],

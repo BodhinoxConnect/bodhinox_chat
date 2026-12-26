@@ -4570,6 +4570,39 @@
         },
         "moreColumns": "Également : cost (votre équipe seulement) et barcode."
       },
+      "sync": {
+        "title": "Garder les produits synchronisés",
+        "help": "Lit les changements chaque heure et tout une fois par nuit, jusqu’à 5 000 produits. Les nouveaux produits arrivent en brouillon.",
+        "on": "Activée",
+        "paused": "En pause",
+        "off": "Désactivée",
+        "mode": "Ce qui est mis à jour",
+        "modePrices": "Prix et stock",
+        "modeEverything": "Tout",
+        "pricesHelp": "Les noms, textes et photos restent tels que vous les avez écrits ici.",
+        "everythingHelp": "Remplace aussi les noms, textes et photos que vous avez modifiés ici.",
+        "stock": "Mettre à jour le stock",
+        "stockHelp": "Dans un seul sens, de la boutique vers ici. Les ventes faites ici ne sont pas renvoyées.",
+        "stockWarning": "Votre paiement ici est activé. La boutique ne connaît pas les ventes faites ici : reprendre son stock peut faire vendre deux fois la même unité.",
+        "keyHelp": "Collez une clé d’API REST en lecture seule de WooCommerce (Réglages, Avancé, API REST).",
+        "keyStored": "Une clé est enregistrée. Ne remplissez ces champs que pour la remplacer.",
+        "keepKey": "Conserver cette clé, chiffrée, jusqu’à ce que la synchronisation soit désactivée ou la boutique déconnectée.",
+        "turnOn": "Activer",
+        "turnOff": "Désactiver",
+        "save": "Enregistrer",
+        "saved": "Réglages de synchronisation enregistrés.",
+        "reconnect": "Reconnecter Shopify",
+        "lastRun": "Dernière lecture {when} : {created} ajoutés, {updated} mis à jour, {problems} problèmes.",
+        "never": "La première lecture commence dans quelques minutes.",
+        "gone": "N’est plus en vente dans la boutique :",
+        "options": "Options différentes de la boutique :",
+        "error_currency_mismatch": "Cette boutique vend dans une autre devise que votre boutique ici, ses prix ne peuvent donc pas être repris. Les deux doivent avoir la même devise.",
+        "error_currency_unreadable": "La boutique n’a pas indiqué sa devise, rien n’a donc été modifié. Pour WooCommerce, utilisez une clé d’un administrateur ou d’un gestionnaire de boutique.",
+        "error_too_many_changes": "Plus de 50 000 produits ont changé dans la boutique depuis la dernière lecture. Désactiver puis réactiver la synchronisation relit la boutique depuis le début.",
+        "whatsapp": "Pour afficher un produit dans WhatsApp, publiez-le et activez la synchronisation avec le catalogue Meta.",
+        "alertTitle": "Synchronisation des produits en pause",
+        "alertBody": "Les produits de {store} ne sont plus mis à jour. Ouvrez le catalogue pour voir pourquoi et réactiver la synchronisation."
+      },
       "form": {
         "photos": {
           "describe": "Décrire les photos",
@@ -5331,7 +5364,9 @@
       "askTextQty": "Bonjour, j’ai une question sur {product}, quantité {quantity} : {url}"
     },
     "reviews": {
-      "reply": "Réponse de la boutique"
+      "reply": "Réponse de la boutique",
+      "imported": "Avis importé",
+      "someImported": "Inclut des avis importés par la boutique."
     },
     "wishlist": {
       "title": "Articles enregistrés",

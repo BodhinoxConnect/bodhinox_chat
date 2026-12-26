@@ -9,6 +9,7 @@ import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -507,6 +508,8 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   const category = (template.row as { category?: string | null }).category;
   const orderNotice = !isMarketingSend(event.event, category);
   if (await botRepliesPaused(accountId, conversationId, orderNotice)) return settle('skipped', 'bot_paused');
+  // Nor into a chat that waits to be deleted: the message would keep it alive. The chat takes no automated messages, as when paused.
+  if (await withTenant({ accountId, role: 'owner' }, (tx) => chatBeingDeleted(tx, accountId, conversationId), getWorkerPrisma())) return settle('skipped', 'bot_paused');
   // ie-a: quiet hours and the weekly limit. A held message stays 'scheduled' with no intent; every check above runs again then.
   const guard = await checkSendGuard({ accountId, contactId, phone: plan.contactPhone, category, key: intentKey, source: 'store_rule' });
   if (guard.kind === 'hold') {
