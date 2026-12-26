@@ -2758,16 +2758,16 @@ Invite by email, server side (A03 202): no migration and one new variable, `INVI
 - **Watch:** the web log lines `Authentication email delivery failed` (code of the mail server) and `[invite email] not sent` (error kind). Neither has the address or the link. The admin sees that it was not sent and can copy the link.
 - **Rollback:** unset it. Invites already sent stay valid until they end or are revoked.
 
-Holding reply, server side (A04 237): two additive migrations, one new variable, `INBOX_WAIT_REPLY_ENABLED`, default off, and one new worker job, `inbox.wait_reply`.
+Holding reply (A04 237): two additive migrations, one new variable, `INBOX_WAIT_REPLY_ENABLED`, default off, and one new worker job, `inbox.wait_reply`.
 
 - **Migrations:** `20270413223000_inbox_wait_reply` (six columns on `workspace_inbox_settings`, constant defaults, no rewrite) and `20270413223100_inbox_wait_reply_validate` (its three checks). Each waits at most 5 seconds for its lock. If one fails, its header has the command.
 - **Off (default):** settings, incoming messages and the inbox are exactly as before; nothing is queued.
-- **Turning it on:** `INBOX_WAIT_REPLY_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. An older worker does not know the job, so both must run this release first. Nobody gets a text until an admin of a workspace turned a channel on.
+- **Turning it on:** `INBOX_WAIT_REPLY_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. An older worker does not know the job, so both must run this release first. Nobody gets a text until an admin of a workspace turned a channel on in Settings › Working hours › Holding reply.
 - **Check:** in a test workspace set 5 minutes and a text, turn WhatsApp on and write from a test phone while nobody answers: one text comes after 5 minutes, the chat stays under Waiting, and a second message brings no second text.
 - **Watch:** nothing new is logged. `SELECT status, count(*) FROM jobs WHERE type='inbox.wait_reply' GROUP BY 1;` shows the jobs; an unclear send is listed in Settings, Needs review.
 - **Rollback:** unset it on web first, then on the worker: waiting jobs end without sending. Before going back to a release without the job, wait until none is pending. Settings stay stored. No migration rollback.
 
-Repeated and paused scheduled messages, and reminders on one message or by email, server side (A04 218 and 197): ten additive migrations and one new variable, `INBOX_SCHEDULE_TOOLS_ENABLED`, default off. No new worker job.
+Repeated and paused scheduled messages, and reminders on one message or by email (A04 218 and 197): ten additive migrations and one new variable, `INBOX_SCHEDULE_TOOLS_ENABLED`, default off. No new worker job.
 
 - **Migrations:** `20270413224000` to `20270413224900`. Five columns on `scheduled_replies` and two on `conversation_reminders` (constant defaults, no rewrite), the status `paused` beside the old check, which is dropped once the new one is validated, two unique indexes and one key index built CONCURRENTLY, and the contact merge function. Each waits at most 5 seconds for its lock. If one fails, its header has the command. The release before keeps working on the new schema.
 - **Off (default):** scheduled messages, reminders and the inbox are exactly as before.
