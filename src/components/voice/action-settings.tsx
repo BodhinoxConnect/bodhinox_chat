@@ -39,6 +39,8 @@ export function ActionSettings({ agentId }: { agentId: string }) {
   return <ActionSettingsForm agentId={agentId} initial={page} />;
 }
 
+const same = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
+
 export function ActionSettingsForm({ agentId, initial }: { agentId: string; initial: ActionSettingsPage }) {
   const t = useTranslations('Voice.actions');
   const tAgent = useTranslations('Voice.agentCalls');
@@ -46,7 +48,9 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
   const [actions, setActions] = useState(initial.actions);
   const [busy, setBusy] = useState(false);
   const locked = busy || !page.can_edit;
-  const saved = [...actions].sort().join() === [...page.actions].sort().join();
+  // After a lost reply and a failed read nobody knows what the server holds: Save stays possible, whatever is chosen.
+  const [unsure, setUnsure] = useState(false);
+  const saved = !unsure && same(actions, page.actions);
 
   async function save() {
     setBusy(true);
@@ -54,17 +58,19 @@ export function ActionSettingsForm({ agentId, initial }: { agentId: string; init
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ actions }),
     }).catch(() => null);
     const body = await response?.json().catch(() => null) as (ActionSettingsPage & { code?: string }) | null;
-    // The member's role changed meanwhile: read again what they may turn on.
-    const fresh = response?.status === 403 ? await fetchActionSettings(authFetch, agentId) : null;
+    const done = response?.ok && body?.actions ? body : null;
+    // Not saved, or saved with the reply lost, or the member's role changed: read again what is true now.
+    const read = done ?? await fetchActionSettings(authFetch, agentId);
+    const now = typeof read === 'object' ? read : null;
     setBusy(false);
-    if (response?.ok && body?.actions) {
-      setPage(body);
-      setActions(body.actions);
-      toast.success(t('saved'));
-      return;
+    setUnsure(now === null);
+    if (now) {
+      setPage(now);
+      // Choices that can no longer be saved go; other unsaved choices stay.
+      if (done || !now.can_edit) setActions(now.actions);
     }
-    if (fresh && typeof fresh === 'object') setPage(fresh);
-    toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t(response?.status === 403 ? 'notAllowed' : 'saveFailed'));
+    if (now && same(now.actions, actions)) toast.success(t('saved'));
+    else toast.error(body?.code === 'plan_required' ? tAgent('planRequired') : t(response?.status === 403 ? 'notAllowed' : 'saveFailed'));
   }
 
   return (

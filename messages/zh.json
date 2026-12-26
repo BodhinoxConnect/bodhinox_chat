@@ -4098,14 +4098,12 @@
     "wasSent": "已发送",
     "sendAgain": "再次发送",
     "markNotSent": "标为未发送",
-    "markHandled": "标为已处理",
     "confirmSendTitle": "再次发送此消息？",
     "confirmSendBody": "请仅在检查对话后执行此操作。如果第一条消息已送达，客户会收到两次。",
     "confirmNotSentTitle": "标为未发送？",
     "confirmNotSentBody": "它会从此列表中移除。如仍有需要，请在对话中重新发送。",
     "confirmNotSentCommentBody": "它会从此列表中移除。如仍有需要，请在 Instagram 评论中重新操作。",
     "doneSent": "已标为已发送",
-    "doneHandled": "已标为已处理",
     "doneQueued": "已排队等待重新发送",
     "doneCampaign": "已标为未发送。请在营销活动中使用“重试失败项”来发送。",
     "doneCleared": "已标为未发送",
@@ -4122,13 +4120,11 @@
       "instagram_comment": "Instagram 评论操作",
       "crm": "联系人已发送到您的 CRM",
       "voice_field": "AI 通话中听到的信息",
-      "voice_action": "AI 通话中的一个步骤",
       "other": "消息"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
       "stuck_sending": "发送未完成",
-      "unfinished": "未完成",
       "waiting_approval": "等待批准"
     }
   },
@@ -5969,7 +5965,7 @@
         },
         "send_whatsapp": {
           "name": "发送 WhatsApp 消息",
-          "hint": "向来电者发送其要求的简短文字，仅限其最后一条消息后的 24 小时内。链接（https、www）会被移除。"
+          "hint": "向来电者发送其要求的简短文字，仅限其最后一条消息后的 24 小时内。链接会被移除。"
         },
         "hand_off": {
           "name": "转交给员工",
