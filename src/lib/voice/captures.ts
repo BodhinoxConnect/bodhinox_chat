@@ -6,11 +6,16 @@
  * (voiceCallVisibleSql). A hidden call, one of another workspace and one that does not exist are all not_found. Quotes are a
  * caller's words: they leave only after an audit row names who asked, as the transcript does.
  *
+ * The routes belong to calls, the values to contacts (custom roles): fields are read with View on contacts, and approved,
+ * rejected and undone with Use. Without View a call gives its summary only. Who lets an agent write by itself needs Use too.
+ *
  * A decision runs as the worker, in one transaction with the contact locked first: the value, the state and the audit row are
  * saved together. Audit rows name the call, the contact and the field, never a value. Nothing is logged.
  */
 import { Prisma } from '@prisma/client';
+import { areaRole, requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { can } from '@/lib/auth/permissions';
+import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { fieldType, type CustomFieldType } from '@/lib/contacts/custom-field-types';
 import { CAPTURABLE_CONTACT_FIELDS, lockContactField, writeContactFieldTx } from '@/lib/contacts/field-write';
@@ -63,17 +68,22 @@ export interface CapturedField {
   decided_by: { id: string; name: string | null } | null;
   decided_at: string | null;
   created_at: string;
+  /** Someone can still approve or reject it. can_approve and can_undo also ask what this member may do. */
+  open: boolean;
   can_approve: boolean;
   can_undo: boolean;
 }
 
 export interface VoiceCallSummary { summary: string; outcome: VoiceOutcome; sentiment: VoiceSentiment; callback_at: string | null; created_at: string }
-/** `summary` is null while the call was not read (yet). */
-export interface CallCapture { summary: VoiceCallSummary | null; fields: CapturedField[] }
+/** `summary` is null while the call was not read (yet), `fields` for a member who may not view contacts. */
+export interface CallCapture { summary: VoiceCallSummary | null; fields: CapturedField[] | null }
 export interface WaitingCaptures { items: CapturedField[]; total: number; page: number; page_size: number }
 export const CAPTURE_PAGE_SIZE = 25;
 
-type FieldRow = Omit<CapturedField, 'type' | 'contact' | 'decided_by' | 'decided_at' | 'created_at' | 'can_approve' | 'can_undo'> & {
+/** `role` is the member's level of calls; their level of contacts comes from the custom role. */
+type CaptureMember = SettingsMember & Pick<RoleHolder, 'customRole'>;
+
+type FieldRow = Omit<CapturedField, 'type' | 'contact' | 'decided_by' | 'decided_at' | 'created_at' | 'open' | 'can_approve' | 'can_undo'> & {
   field_type: string | null; contact_id: string | null; contact_name: string | null; written_contact_id: string | null;
   decided_by: string | null; decided_by_name: string | null; decided_at: Date | null; created_at: Date; total: number;
 };
@@ -87,7 +97,7 @@ const FROM = Prisma.sql`FROM voice_captured_fields f
 /** Waits for a person who can still act on it. */
 const WAITING = Prisma.sql`f.state = 'proposed' AND ct.id IS NOT NULL AND (cf.id IS NOT NULL OR f.field NOT LIKE 'custom:%')`;
 
-async function fieldRows(tx: TenantTransaction, ctx: SettingsMember, where: Prisma.Sql, tail: Prisma.Sql): Promise<{ items: CapturedField[]; total: number }> {
+async function fieldRows(tx: TenantTransaction, ctx: CaptureMember, where: Prisma.Sql, tail: Prisma.Sql): Promise<{ items: CapturedField[]; total: number }> {
   const rows = await tx.$queryRaw<FieldRow[]>(Prisma.sql`SELECT f.id::text AS id, f.call_id::text AS call_id, f.field, cf.field_name AS label, cf.field_type,
       f.proposed_value AS value, f.old_value, f.confidence::float8 AS confidence, f.turns, f.quote, f.state, f.reason,
       CASE f.field WHEN 'name' THEN ct.name WHEN 'email' THEN ct.email WHEN 'company' THEN ct.company WHEN 'city' THEN ct.city ELSE v.value END AS current_value,
@@ -96,6 +106,8 @@ async function fieldRows(tx: TenantTransaction, ctx: SettingsMember, where: Pris
       count(*) OVER ()::int AS total
     ${FROM} WHERE f.account_id = ${ctx.accountId}::uuid AND ${VISIBLE} AND ${where} ${tail}`);
   const mask = await loadPhoneMask(tx, ctx);
+  const contacts = areaRole(ctx, 'contacts');
+  const mayWrite = contacts !== null && hasMinRole(contacts, 'agent');
   let total = 0;
   const items = rows.map(({ field_type, contact_id, contact_name, written_contact_id, decided_by, decided_by_name, decided_at, created_at, total: all, ...row }) => {
     total = all;
@@ -105,31 +117,34 @@ async function fieldRows(tx: TenantTransaction, ctx: SettingsMember, where: Pris
       contact: maskCallRow({ contact: contact_id ? { id: contact_id, name: contact_name?.trim() || null } : null, remote_phone: null }, mask).contact,
       decided_by: decided_by ? { id: decided_by, name: decided_by_name?.trim() || null } : null,
       decided_at: decided_at?.toISOString() ?? null, created_at: created_at.toISOString(),
-      can_approve: usable && row.state === 'proposed',
-      can_undo: usable && ['written', 'approved'].includes(row.state) && written_contact_id === contact_id && row.current_value === row.value,
+      open: usable && row.state === 'proposed',
+      can_approve: mayWrite && usable && row.state === 'proposed',
+      can_undo: mayWrite && usable && ['written', 'approved'].includes(row.state) && written_contact_id === contact_id && row.current_value === row.value,
     };
   });
   return { items, total };
 }
 
-export async function readCallCapture(ctx: SettingsMember, callId: string): Promise<CallCapture> {
+export async function readCallCapture(ctx: CaptureMember, callId: string): Promise<CallCapture> {
   const found = await withTenant(ctx, async (tx) => {
     const [call] = await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM voice_calls c WHERE c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid AND ${VISIBLE}`);
     if (!call) throw new VoiceCaptureError('not_found');
     const [summary] = await tx.$queryRaw<(Omit<VoiceCallSummary, 'callback_at' | 'created_at'> & { callback_at: Date | null; created_at: Date })[]>`
       SELECT summary, outcome, sentiment, callback_at, created_at FROM voice_call_summaries WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid`;
-    const { items } = await fieldRows(tx, ctx, Prisma.sql`f.call_id = ${callId}::uuid`, Prisma.sql`ORDER BY f.created_at, f.field`);
+    const fields = areaRole(ctx, 'contacts')
+      ? (await fieldRows(tx, ctx, Prisma.sql`f.call_id = ${callId}::uuid`, Prisma.sql`ORDER BY f.created_at, f.field`)).items : null;
     return {
       summary: summary ? { ...summary, callback_at: summary.callback_at?.toISOString() ?? null, created_at: summary.created_at.toISOString() } : null,
-      fields: items,
+      fields,
     };
   });
-  if (found.summary || found.fields.length) await auditVoiceReview(ctx, callId, 'voice.capture.viewed');
+  if (found.summary || found.fields?.length) await auditVoiceReview(ctx, callId, 'voice.capture.viewed');
   return found;
 }
 
-/** The proposals that wait, newest first, of the calls this member may see. */
-export async function listWaitingCaptures(ctx: SettingsMember, page: number): Promise<WaitingCaptures> {
+/** The proposals that wait, newest first, of the calls this member may see. 403 without View on contacts. */
+export async function listWaitingCaptures(ctx: CaptureMember, page: number): Promise<WaitingCaptures> {
+  requireAreaRole(ctx, 'contacts', 'viewer');
   const { items, total } = await withTenant(ctx, async (tx) => {
     const found = await fieldRows(tx, ctx, WAITING, Prisma.sql`ORDER BY f.created_at DESC, f.id DESC LIMIT ${CAPTURE_PAGE_SIZE} OFFSET ${page * CAPTURE_PAGE_SIZE}`);
     if (found.items.length || page === 0) return found;
@@ -152,9 +167,11 @@ const filled = (value: string | null): string | null => (value?.trim() ? value :
 
 /**
  * approve: writes the value, but only while the contact still shows what the member saw (`seen_value`); else 409 value_changed.
+ * Every decision is about what the contact holds, so all three need Use on contacts. 403 otherwise.
  * reject: the contact stays as it is. undo: puts the replaced value back, but only while the field holds what we wrote there.
  */
-export async function decideCapture(ctx: SettingsMember, id: string, decision: CaptureDecision): Promise<CapturedField> {
+export async function decideCapture(ctx: CaptureMember, id: string, decision: CaptureDecision): Promise<CapturedField> {
+  requireAreaRole(ctx, 'contacts', 'agent');
   const { accountId, userId } = ctx;
   const one = () => withTenant(ctx, async (tx) => (await fieldRows(tx, ctx, Prisma.sql`f.id = ${id}::uuid`, Prisma.empty)).items[0]);
   const seen = await one();
@@ -236,7 +253,7 @@ export const getCaptureSettings = (ctx: SettingsMember, agentId: string): Promis
 });
 
 /** Needs the plan feature, as the voice profile does. An agent without a profile gets one that is off. */
-export const saveCaptureSettings = (ctx: SettingsMember, agentId: string, input: CaptureSettings): Promise<CaptureSettingsPage> => withTenant(ctx, async (tx) => {
+export const saveCaptureSettings = (ctx: CaptureMember, agentId: string, input: CaptureSettings): Promise<CaptureSettingsPage> => withTenant(ctx, async (tx) => {
   const { accountId, userId } = ctx;
   const [agent] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ai_agents
     WHERE account_id = ${accountId}::uuid AND id = ${agentId}::uuid FOR NO KEY UPDATE`;
@@ -244,6 +261,7 @@ export const saveCaptureSettings = (ctx: SettingsMember, agentId: string, input:
   await requireFeature(tx, accountId, 'voice_agent');
   const { options, capture: before } = await capturePage(tx, ctx, agentId);
   if (input.fields.some((field) => !options.some((option) => option.field === field))) throw new VoiceCaptureError('invalid_field');
+  if (input.auto_write && !before.auto_write) requireAreaRole(ctx, 'contacts', 'agent');
   await tx.$executeRaw`INSERT INTO voice_agent_profiles(account_id, agent_id, capture_fields, capture_auto_write, updated_by)
     VALUES(${accountId}::uuid, ${agentId}::uuid, ${input.fields}::text[], ${input.auto_write}, ${userId}::uuid)
     ON CONFLICT (account_id, agent_id) DO UPDATE SET capture_fields = EXCLUDED.capture_fields, capture_auto_write = EXCLUDED.capture_auto_write,

@@ -44,7 +44,7 @@ export function CallCapture({ call }: { call: VoiceCallDetail }) {
   return <CallCaptureView capture={capture} onRetry={() => setAttempt((n) => n + 1)}
     onChange={(field) => {
       decisions.current++;
-      setCapture((shown) => (shown && typeof shown === 'object' ? { ...shown, fields: shown.fields.map((row) => (row.id === field.id ? field : row)) } : shown));
+      setCapture((shown) => (shown && typeof shown === 'object' ? { ...shown, fields: shown.fields && shown.fields.map((row) => (row.id === field.id ? field : row)) } : shown));
     }} />;
 }
 
@@ -58,7 +58,7 @@ export function CallCaptureView({ capture, onChange, onRetry }: {
   if (capture === null || capture === 'hidden') return null;
   if (capture === 'failed') return <InlineError message={t('failed')} onRetry={onRetry} />;
   const { summary, fields } = capture;
-  if (!summary && !fields.length) return null;
+  if (!summary && !fields?.length) return null;
   return (
     <>
       {summary && (
@@ -75,10 +75,13 @@ export function CallCaptureView({ capture, onChange, onRetry }: {
           </div>
         </section>
       )}
-      <section className="space-y-3">
-        <h2 className="text-headline text-foreground">{t('title')}</h2>
-        {fields.length ? <CapturedFieldList fields={fields} onChange={onChange} /> : <p className="text-muted-foreground text-sm">{t('noneHeard')}</p>}
-      </section>
+      {/* Null: this member may not view contacts. */}
+      {fields && (
+        <section className="space-y-3">
+          <h2 className="text-headline text-foreground">{t('title')}</h2>
+          {fields.length ? <CapturedFieldList fields={fields} onChange={onChange} /> : <p className="text-muted-foreground text-sm">{t('noneHeard')}</p>}
+        </section>
+      )}
     </>
   );
 }

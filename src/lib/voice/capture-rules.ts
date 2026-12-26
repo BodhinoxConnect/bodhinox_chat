@@ -142,7 +142,8 @@ const LABELS: Record<string, Set<string>> = {
   city: new Set([...PLACE, ...set('city', 'town', 'live', 'shehar', 'rehte', 'rahte', 'rehti', 'rahti', 'ooru', 'शहर', 'रहते', 'रहती', 'ఊరు', 'నగరం')]),
   company: set('company', 'from', 'कंपनी', 'కంపెనీ'),
   email: set('email', 'mail', 'id', 'ईमेल', 'ఈమెయిల్'),
-  custom: set('date', 'of', 'तारीख', 'తేదీ'),
+  /** Date fields only: "15 तारीख" says nothing about a number of guests. */
+  date: set('date', 'of', 'तारीख', 'తేదీ'),
 };
 /** Allowed only when the workspace's own field has the word in its name: "Your budget is 45" says nothing about an age. */
 const NAMED = [set('budget', 'बजट', 'బడ్జెట్'), set('birth'), set('rupees', 'rupaye', 'रुपये', 'रुपए', 'రూపాయలు')];
@@ -161,7 +162,7 @@ const SENTENCE_END = /(?<=[?!।]|(?<!(?<![\p{L}\p{M}])(?:dr|mr|mrs|ms|no|st|pro
 function readsBack(content: string, field: string, type: TypedField | undefined, value: string, name: string): boolean {
   const sentences = content.trim().split(SENTENCE_END), sentence = sentences.pop()!.replace(/\b(that|it|name|city)['’]s\b/gi, '$1 is');
   const own = valueWords(type, value), said = words(digits(sentence));
-  const label = new Set([...LABELS[field.split(':')[0]] ?? [], ...NAMED.filter((group) => words(name).some((word) => group.has(word))).flatMap((group) => [...group])]);
+  const label = new Set([...LABELS[type && fieldType(type) === 'date' ? 'date' : field] ?? [], ...NAMED.filter((group) => words(name).some((word) => group.has(word))).flatMap((group) => [...group])]);
   if (!saysValue(sentence, type, value) || [...own].every((word) => PLAIN_WORDS.has(word))) return false;
   if (!said.every((word, i) => own.has(word) || CHECK.has(word) || NEUTRAL.has(word) || YOU.has(word) || label.has(word) || (word === 'so' && i === 0))) return false;
   // "Is that right, Ravi?": the name only addresses the caller.
@@ -179,9 +180,12 @@ function readsBack(content: string, field: string, type: TypedField | undefined,
 const CORRECTION = new Set([...NO, ...set('sorry', 'actually', 'instead', 'mistake', 'change', 'wait', 'wasn', 'aren', 'maaf', 'galti', 'balki', 'kaadandi', 'kadandi',
   'सॉरी', 'माफ़', 'माफ', 'गलती', 'ग़लती', 'बल्कि', 'సారీ', 'క్షమించండి', 'కాదండి', 'కాదండీ', 'లేదండి', 'లేదండీ')]);
 
-/** Does the caller say no, sorry or the like? The value itself is left out, so "House no 5" is no no, and hides none. */
+/**
+ * Does the caller say no, sorry or the like? A value that holds such a word is left out, so "House no 5" is no no, and hides none.
+ * No other value is: taking a blood group "O" out of "No, not O" would hide the no.
+ */
 const corrects = (text: string, value: string): boolean =>
-  words(says(text, value) ? plain(text).replaceAll(plain(value), ' ') : text).some((word) => CORRECTION.has(word));
+  words(says(text, value) && words(value).some((word) => CORRECTION.has(word)) ? plain(text).replaceAll(plain(value), ' ') : text).some((word) => CORRECTION.has(word));
 
 /** A clear yes and nothing else: every word is a yes, a part of the value or a filler, and one is a yes. */
 function agrees(answer: string, own: ReadonlySet<string>, value: string): boolean {

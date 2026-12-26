@@ -1,5 +1,6 @@
 // ca2-a: a person's decision on one captured field. 404 while the switch is off, as calls/[id]/capture.
-// POST agent and up with voice.review who may see the call; mutation origin and CSRF checked:
+// POST agent and up with voice.review who may see the call; mutation origin and CSRF checked. A custom role also needs Use on
+// contacts for all three (403):
 //   { action: 'approve', seen_value: string | null }  seen_value is the current_value the screen showed
 //   { action: 'reject' } | { action: 'undo' }
 //   200 { field: CapturedField }; 400 'invalid'; 404 'not_found'; 409 'already_decided' | 'value_changed' (read again) |

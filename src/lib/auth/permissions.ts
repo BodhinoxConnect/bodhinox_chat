@@ -6,7 +6,8 @@
  * (role_permission_restrictions, one row = one denial); there is no row that
  * allows, so a permission never grants more than the role already has. Owners
  * are never restricted, and only an owner can restrict admins (enforced by
- * RLS as well as here).
+ * RLS as well as here). A custom role (v3.2-a, custom-roles.ts) takes away more
+ * on top of these, for its members only.
  *
  * Routes keep their existing requireRole checks and call requirePermission
  * after them; RLS keeps enforcing roles underneath.
@@ -127,16 +128,19 @@ export async function listRestrictions(tx: TenantTransaction, accountId: string)
 
 export const restrictionKeys = (rows: Restriction[]): Set<string> => new Set(rows.map((r) => `${r.role}:${r.permission}`));
 
-/** Inside the caller's tenant transaction. */
+/**
+ * Inside the caller's tenant transaction. A member with a custom role (v3.2-a) also has the role's own list, and the
+ * workspace's restrictions of its base role: the member is the one of the transaction, or `memberId` in a job.
+ */
 export async function can(
   tx: TenantTransaction,
-  ctx: { accountId: string; role: AccountRole },
+  ctx: { accountId: string; role: AccountRole; memberId?: string },
   permission: FeaturePermission,
 ): Promise<boolean> {
   if (!roleAllows(ctx.role, permission)) return false;
   if (ctx.role === 'owner') return true;
-  const rows = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM role_permission_restrictions
-    WHERE account_id=${ctx.accountId}::uuid AND role=${ctx.role} AND permission=${permission}`;
+  const rows = await tx.$queryRaw<{ n: number }[]>`SELECT member_feature_blocked(${ctx.accountId}::uuid,
+    COALESCE(${ctx.memberId ?? null}::uuid, app_user_id()), ${ctx.role}, ${permission})::int AS n`;
   return (rows[0]?.n ?? 0) === 0;
 }
 

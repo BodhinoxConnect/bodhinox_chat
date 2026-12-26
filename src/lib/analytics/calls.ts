@@ -30,6 +30,7 @@
 import { Prisma } from '@prisma/client';
 
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
 import { AnalyticsInputError } from './queries';
 import { bucketKeys, type AnalyticsRange } from './range';
 
@@ -119,7 +120,7 @@ export function fillSeries(rows: CallSeriesPoint[], range: Pick<AnalyticsRange, 
  */
 export function callNumberAccessSql(alias: string): string {
   assertAlias(alias);
-  return `(COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner') NOT IN ('agent','viewer')
+  return `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
     OR NOT EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id = ${alias}.account_id AND s.user_id = app_user_id())
     OR EXISTS (SELECT 1 FROM member_channel_grants g WHERE g.account_id = ${alias}.account_id AND g.user_id = app_user_id()
       AND g.whatsapp_config_id = ${alias}.whatsapp_config_id))`;

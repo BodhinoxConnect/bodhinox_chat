@@ -1,5 +1,5 @@
 // ca2-a: the contact fields heard in AI calls that wait for staff. 404 while the switch is off, as calls/[id]/capture.
-// GET ?page=  agent and up with voice.review: { items, total, page, page_size } (WaitingCaptures), newest first, only of calls
+// GET ?page=  agent and up with voice.review who may view contacts (custom roles): { items, total, page, page_size } (WaitingCaptures), newest first, only of calls
 //     the member may see and whose contact still exists. Audited as voice.capture.viewed. 400 'invalid' for a bad page.
 import { RECORDING_PLAY_LIMIT } from '@/lib/calls/recording-limits';
 import { listWaitingCaptures } from '@/lib/voice/captures';

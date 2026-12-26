@@ -1,5 +1,6 @@
 // ca2-a: what one AI call told us. 404 while VOICE_CAPTURE_ENABLED or VOICE_AGENT_ENABLED is off (before the session is read).
-// GET agent and up with voice.review who may see the call: { summary | null, fields } (CallCapture). Audited
+// GET agent and up with voice.review who may see the call: { summary | null, fields } (CallCapture; fields is null
+//     for a custom role that may not view contacts). Audited
 //     (voice.capture.viewed) before the quotes are sent, once per member and call in 5 minutes.
 import { RECORDING_PLAY_LIMIT } from '@/lib/calls/recording-limits';
 import { readCallCapture } from '@/lib/voice/captures';

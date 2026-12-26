@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
+const h = vi.hoisted(() => ({ closed: [] as string[] }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: (href: string) => !h.closed.some((path) => href.startsWith(path)) }) }));
 
 import type { NeedsReviewItem } from '@/lib/needs-review/review';
 import en from '../../../messages/en.json';
@@ -29,5 +31,13 @@ describe('a row of Needs review', () => {
     for (const text of [t.kinds.voice_field, t.reasons.waiting_approval, 'Asha', 'href="/inbox/calls/ai/c1"', t.openCall]) expect(html).toContain(text);
     expect(html).not.toContain('<button');
     for (const text of [t.wasSent, t.sendAgain, t.markNotSent]) expect(html).not.toContain(text);
+  });
+
+  it('links to a contact or a call only when a custom role opens those pages', () => {
+    h.closed = ['/contacts', '/inbox/calls'];
+    const html = row({ kind: 'voice_field', reason: 'waiting_approval', can_send_again: false, call_id: 'c1' });
+    h.closed = [];
+    expect(html).toContain('Asha');
+    expect(html).not.toContain('href=');
   });
 });

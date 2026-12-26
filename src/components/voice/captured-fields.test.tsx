@@ -6,7 +6,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
+const h = vi.hoisted(() => ({ mayWrite: true, closed: false }));
 vi.mock('next/navigation', () => ({ notFound: vi.fn() }));
+vi.mock('@/hooks/use-can', () => ({ useCan: (action: string, area?: string) => action === 'send-messages' && area === 'contacts' && h.mayWrite }));
+vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: (href: string) => !(h.closed && href.startsWith('/contacts/')) }) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: null }) }));
 
@@ -23,6 +26,7 @@ const heard = (over: Partial<CapturedField> = {}): CapturedField => ({
   id: 'f1', call_id: 'c1', field: 'city', label: null, type: 'text', value: 'Pune', current_value: null, old_value: null, confidence: 0.9, turns: [3],
   quote: 'I live in Pune', state: 'proposed', reason: 'auto_off', contact: { id: 'k', name: 'Asha' }, decided_by: null, decided_at: null,
   created_at: '2027-01-01T10:00:00.000Z', can_approve: true, can_undo: false, ...over,
+  open: over.open ?? (over.state ?? 'proposed') === 'proposed',
 });
 /** A text that is missing from the catalogue fails the test. */
 const render = (node: React.ReactNode, locale = 'en', messages: object = en) => renderToStaticMarkup(
@@ -62,7 +66,7 @@ describe('a decision', () => {
     expect(await refused('not_undoable', 'undo')).toBe('decided');
     expect(await refused('no_contact')).toBe('noContact');
     expect(await refused('field_gone')).toBe('fieldGone');
-    expect(await decide(vi.fn().mockImplementation(async () => answer(404)), heard(), 'reject')).toMatchObject({ problem: 'gone', field: { can_approve: false } });
+    expect(await decide(vi.fn().mockImplementation(async () => answer(404)), heard(), 'reject')).toMatchObject({ problem: 'gone', field: { open: false, can_approve: false } });
     expect(await decide(vi.fn().mockResolvedValue(answer(500)), heard(), 'reject')).toEqual({ field: heard(), problem: 'failed' });
     expect(await decide(vi.fn().mockRejectedValue(new Error('offline')), heard(), 'undo')).toMatchObject({ problem: 'failed' });
   });
@@ -99,6 +103,19 @@ describe('a captured field', () => {
     expect(row({ ...saved, state: 'rejected' })).toContain(en.Voice.calls.formerMember);
   });
 
+  it('offers no decision without Use on contacts, and no link to a contact the role cannot open', () => {
+    h.mayWrite = false;
+    h.closed = true;
+    const html = [row({ can_approve: false }), row({ state: 'written', can_approve: false, can_undo: true })];
+    Object.assign(h, { mayWrite: true, closed: false });
+    for (const one of html) {
+      expect(actions(one)).toEqual([]);
+      expect(one).toContain('Asha');
+      expect(one).not.toContain('href="/contacts/');
+    }
+    expect(row()).toContain('href="/contacts/k"');
+  });
+
   it('names custom and deleted fields, and shows what a caller said as text', () => {
     expect(row({ field: 'custom:9', label: 'Budget' })).toContain('Budget');
     expect(row({ field: 'custom:9', can_approve: false })).toContain(c.deletedField);
@@ -123,7 +140,10 @@ describe('the call page', () => {
   it('shows nothing while the feature is off, before the answer, and for a call that was not read', async () => {
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(404)), 'c1')).toBe('hidden');
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(403)), 'c1')).toBe('hidden');
-    for (const nothing of [page('hidden'), page(null), page({ summary: null, fields: [] })]) expect(nothing).toBe('');
+    // Without View on contacts: the summary alone, and no word that nothing was heard.
+    expect(page({ summary, fields: null })).toContain(summary.summary);
+    for (const text of [c.title, c.noneHeard]) expect(page({ summary, fields: null })).not.toContain(text);
+    for (const nothing of [page({ summary: null, fields: null }), page('hidden'), page(null), page({ summary: null, fields: [] })]) expect(nothing).toBe('');
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(500)), 'c1')).toBe('failed');
     expect(page('failed')).toContain(c.failed);
   });
@@ -189,6 +209,14 @@ describe('the waiting list', () => {
     expect([old.total, old.items[0].state, old.items.length]).toEqual([2, 'approved', 3]);
   });
 
+  it('pages on for a member who may only look', async () => {
+    const list = rows(0, 30).map((one) => ({ ...one, can_approve: false }));
+    const first = await more(null, list);
+    expect(nextPage(first)).toBe(1);
+    const shown = await more(first, list);
+    expect([shown.items.length, shown.total]).toEqual([30, 30]);
+  });
+
   it('reports a page that fails', async () => {
     expect(await fetchUpTo(vi.fn().mockResolvedValueOnce(answer(200, { items: [], total: 0, page: 0, page_size: 25 })).mockResolvedValueOnce(answer(500)), 1)).toBe('failed');
   });
@@ -215,6 +243,17 @@ describe('the settings of an agent', () => {
     expect(html).not.toContain('data-capture-save');
     expect(await fetchCaptureSettings(vi.fn().mockResolvedValue(answer(404)), 'a')).toBe('hidden');
     expect(await fetchCaptureSettings(vi.fn().mockResolvedValue(answer(500)), 'a')).toBe('failed');
+  });
+
+  it('lets only a member who may change contacts turn automatic saving on; it can always be turned off', () => {
+    const autoLocked = (on: boolean) => /aria-disabled="true"|disabled=""/.test(switches(form({ capture: { fields: [], auto_write: on } })).at(-1)!);
+    expect([autoLocked(false), autoLocked(true)]).toEqual([false, false]);
+    h.mayWrite = false;
+    try {
+      expect([autoLocked(false), autoLocked(true)]).toEqual([true, false]);
+    } finally {
+      h.mayWrite = true;
+    }
   });
 
   it('keeps the choices that still exist when a field was deleted meanwhile', () => {

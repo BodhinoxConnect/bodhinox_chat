@@ -4,7 +4,7 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const INTENT = '33333333-3333-4333-8333-333333333333';
 const h = vi.hoisted(() => ({
-  role: 'admin', session: true, mutationOk: true, rateOk: true,
+  role: 'admin', customRole: undefined as object | undefined, session: true, mutationOk: true, rateOk: true,
   list: vi.fn(), count: vi.fn(), resolve: vi.fn(),
 }));
 
@@ -14,7 +14,7 @@ vi.mock('@/lib/auth/session', () => ({
       const { UnauthorizedError } = await import('@/lib/auth/errors');
       throw new UnauthorizedError();
     }
-    return { userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' };
+    return { userId: USER, accountId: ACCOUNT, role: h.role, customRole: h.customRole, sessionId: 's' };
   },
   assertMutation: async () => {
     if (!h.mutationOk) {
@@ -46,7 +46,7 @@ const post = (body: unknown, id = INTENT) =>
 const tenant = (role: string) => ({ accountId: ACCOUNT, userId: USER, role });
 
 beforeEach(() => {
-  Object.assign(h, { role: 'admin', session: true, mutationOk: true, rateOk: true });
+  Object.assign(h, { role: 'admin', customRole: undefined, session: true, mutationOk: true, rateOk: true });
   h.list.mockReset().mockResolvedValue({ items: [], total: 0, page: 0, page_size: 25 });
   h.count.mockReset().mockResolvedValue(3);
   h.resolve.mockReset().mockResolvedValue({ id: INTENT, action: 'was_sent', requeued: false });
@@ -61,6 +61,14 @@ describe('GET /api/needs-review', () => {
       expect(res.headers.get('cache-control')).toBe('private, no-store');
       expect(h.list).toHaveBeenLastCalledWith(tenant(role), { kind: 'order', page: 2 });
     }
+  });
+
+  it('passes a custom role on: some rows belong to other areas', async () => {
+    h.customRole = { baseRole: 'admin', access: { chats: 'admin' } };
+    await get();
+    await get('?count=1');
+    expect(h.list).toHaveBeenCalledWith({ ...tenant('admin'), customRole: h.customRole }, { kind: null, page: 0 });
+    expect(h.count).toHaveBeenCalledWith({ ...tenant('admin'), customRole: h.customRole });
   });
 
   it('answers the count alone for the badge', async () => {

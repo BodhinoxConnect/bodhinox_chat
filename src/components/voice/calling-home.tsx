@@ -9,6 +9,7 @@ import { ChevronRight, ListChecks, PhoneCall, Settings, Sparkles } from 'lucide-
 
 import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { PageHeader } from '@/components/ui/page-header';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 
@@ -22,22 +23,23 @@ const LINKS = [
 /** `captures`: contact fields are read from calls (VOICE_CAPTURE_ENABLED), so there is a list of the waiting ones. */
 export function CallingHome({ captures }: { captures: boolean }) {
   const { data: channels } = useWorkspaceChannels();
-  const isAdmin = useCan('edit-settings');
-  // The list is for agents and up, as its route is.
-  const mayDecide = useCan('send-messages');
+  const isAdmin = useCan('edit-settings', 'calls');
+  // The list is for agents and up who may view contacts, as its route is.
+  const mayDecide = useCan('send-messages', 'calls');
+  const { isOpen } = useAreaAccess();
   if (!channels) return null;
   if (!voiceCallsShown(channels)) notFound();
-  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide} />;
+  return <CallingLinks isAdmin={isAdmin} captures={captures && mayDecide && isOpen('/contacts')} isOpen={isOpen} />;
 }
 
-/** The phone lines and settings are shown to admins only, as in Settings. */
-export function CallingLinks({ isAdmin, captures }: { isAdmin: boolean; captures: boolean }) {
+/** The phone lines and settings are shown to admins only, as in Settings. A page closed by a custom role is left out. */
+export function CallingLinks({ isAdmin, captures, isOpen }: { isAdmin: boolean; captures: boolean; isOpen: (href: string) => boolean }) {
   const t = useTranslations('Voice.home');
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6" data-support-area="calling-agent.page">
       <PageHeader title={t('title')} />
       <ul className="border-border/60 bg-card divide-border/60 divide-y overflow-hidden rounded-2xl border">
-        {LINKS.filter((link) => (isAdmin || link.id !== 'settings') && (captures || link.id !== 'captures')).map(({ id, href, icon: Icon }) => (
+        {LINKS.filter((link) => (isAdmin || link.id !== 'settings') && (captures || link.id !== 'captures') && isOpen(link.href)).map(({ id, href, icon: Icon }) => (
           <li key={id}>
             <Link href={href} data-calling-link={id}
               className="hover:bg-muted/50 focus-visible:outline-primary flex min-h-16 items-center gap-4 px-4 py-3 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2">

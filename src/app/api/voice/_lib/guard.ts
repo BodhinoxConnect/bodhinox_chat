@@ -15,8 +15,8 @@ export const headers = { 'Cache-Control': 'private, no-store' };
 
 export type Params = { params: Promise<{ id: string }> };
 
-/** The signed-in member of a voice route: a tenant context whose member and role are always known. */
-export interface VoiceMember { accountId: string; userId: string; role: AccountContext['role'] }
+/** The signed-in member of a voice route: a tenant context whose member and role (their level of calls) are always known. */
+export interface VoiceMember { accountId: string; userId: string; role: AccountContext['role']; customRole?: AccountContext['customRole'] }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -63,9 +63,9 @@ export interface VoiceAccess {
 export async function voiceRoute(request: Request, access: VoiceAccess, route: (member: VoiceMember) => Promise<Response>): Promise<Response> {
   if (!access.evenWhenOff && !(access.capture ? voiceCaptureEnabled() : voiceAgentEnabled())) return notFound();
   try {
-    const { accountId, userId, role } = await requireRole(access.role);
+    const { accountId, userId, role, customRole } = await requireRole(access.role);
     if (request.method !== 'GET') await assertMutation(request, await requireSession(request));
-    const member: VoiceMember = { accountId, userId, role };
+    const member: VoiceMember = { accountId, userId, role, ...(customRole && { customRole }) };
     await requirePermission(member, access.permission);
     const limit = await checkRateLimit(`voice:${access.limit.name}:${userId}`, access.limit.rule);
     if (!limit.success) return rateLimitResponse(limit);

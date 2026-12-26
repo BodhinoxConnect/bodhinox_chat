@@ -621,6 +621,46 @@ describe.skipIf(!connectionString)(
         vi.unstubAllEnvs();
       }
     }, 30000);
+    it('says in the session answer that a member has a custom role, and nothing for a plain one', async () => {
+      const db = getAuthPrisma();
+      const identity = await additionalIdentity();
+      await db.$executeRaw`INSERT INTO account_memberships(id,account_id,user_id,role) VALUES(${randomUUID()}::uuid,${accountId}::uuid,${identity.id}::uuid,'agent')`;
+      const give = (role: string, customRoleId: string | null) => db.$executeRaw`UPDATE account_memberships SET role=${role},custom_role_id=${customRoleId}::uuid
+        WHERE account_id=${accountId}::uuid AND user_id=${identity.id}::uuid`;
+      /** The session answer after a new sign-in. */
+      const session = async (who: string) => {
+        clearSessionCacheForTests();
+        const issued = await login({ email: who, password, accountId });
+        return (await (await handleAuthGet(request(issued.accessToken), 'session')).json()).session;
+      };
+      const [custom] = await db.$queryRaw<{ id: string }[]>`INSERT INTO account_roles(account_id,name,base_role,access)
+        VALUES(${accountId}::uuid,'Session role','admin','{"chats":"viewer"}'::jsonb) RETURNING id::text AS id`;
+      try {
+        for (const enabled of ['true', 'false']) {
+          vi.stubEnv('CUSTOM_ROLES_ENABLED', enabled);
+          const owner = await session(email);
+          expect(owner.role).toBe('owner');
+          expect(owner).not.toHaveProperty('customRole');
+          for (const role of ['admin', 'agent', 'viewer']) {
+            await give(role, null);
+            const plain = await session(identity.email);
+            expect(plain.role).toBe(role);
+            expect(plain).not.toHaveProperty('customRole');
+          }
+          await give('viewer', custom.id);
+          // Off only stops new roles: one already given keeps working.
+          expect(await session(identity.email), enabled).toMatchObject({ role: 'viewer', customRole: true });
+          await give('agent', null);
+          const again = await session(identity.email);
+          expect(again.role).toBe('agent');
+          expect(again).not.toHaveProperty('customRole');
+        }
+      } finally {
+        vi.unstubAllEnvs();
+        await db.$executeRaw`DELETE FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${identity.id}::uuid`;
+        await db.$executeRaw`DELETE FROM account_roles WHERE id=${custom.id}::uuid`;
+      }
+    }, 60000);
     it('keeps the current email until a reauthenticated new-address proof and revokes all sessions on confirmation', async () => {
       const identity = await additionalIdentity(),
         newEmail = `${randomUUID()}@example.invalid`;

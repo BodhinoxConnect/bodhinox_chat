@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { CircleCheck } from 'lucide-react';
 import { toast } from 'sonner';
@@ -128,6 +129,10 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
   const t = useTranslations('NeedsReview');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
+  // The page belongs to chats; these links open contacts and calls.
+  const { isOpen } = useAreaAccess();
+  const contactHref = `/contacts/${encodeURIComponent(item.contact?.id ?? '')}`;
+  const callHref = `/inbox/calls/ai/${item.call_id}`;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
       <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
@@ -138,19 +143,19 @@ export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewIte
           </div>
           {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
-              {item.contact ? (
-                <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
+              {item.contact ? (isOpen(contactHref) ? (
+                <Link className="text-primary hover:underline" href={contactHref}>
                   {item.contact.name || t('unnamed')}
                 </Link>
-              ) : null}
+              ) : <span>{item.contact.name || t('unnamed')}</span>) : null}
               {item.contact && item.conversation_id ? <span aria-hidden className="text-muted-foreground">·</span> : null}
               {item.conversation_id ? (
                 <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
                   {t('openChat')}
                 </Link>
               ) : null}
-              {item.kind === 'voice_field' ? (
-                <Link className="text-primary hover:underline" href={`/inbox/calls/ai/${item.call_id}`}>
+              {item.kind === 'voice_field' && isOpen(callHref) ? (
+                <Link className="text-primary hover:underline" href={callHref}>
                   {t('openCall')}
                 </Link>
               ) : null}

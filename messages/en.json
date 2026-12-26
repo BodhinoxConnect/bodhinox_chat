@@ -10983,7 +10983,9 @@
         "maskInvalid": "'mask_phone_numbers' must be true or false",
         "maskPrivileged": "Owners and admins always see full phone numbers",
         "oneChange": "Change the role or phone masking, not both at once",
-        "notFound": "Member not found"
+        "notFound": "Member not found",
+        "customRoleNotFound": "Role not found",
+        "ownerOnly": "Only the workspace owner can do this, because the role is based on admin"
       },
       "nameMustBeString": "'name' must be a string",
       "nameEmpty": "Account name cannot be empty",
@@ -25124,6 +25126,21 @@
             "not_member": "This person is no longer in the workspace.",
             "rate_limited": "Too many tries. Wait a minute and try again."
           }
+        },
+        "removeCustomRole": {
+          "button": "Remove custom role",
+          "buttonNamed": "Remove the custom role of {name}",
+          "title": "Remove the custom role of {name}?",
+          "body": "Use this only when the owner asked in writing from their own email address and cannot do it themselves. The person becomes a plain agent or viewer and is signed out of this workspace. Areas their custom role had closed can open again, so the owner should set the right role at once. The workspace sees it in its audit log.",
+          "reason": "Reason (at least 10 characters)",
+          "cancel": "Cancel",
+          "done": "The custom role was removed. They must sign in again.",
+          "none": "This person has no custom role. Nothing changed.",
+          "errors": {
+            "invalid": "Give a reason of 10 to 500 characters.",
+            "not_member": "This person is no longer in the workspace.",
+            "rate_limited": "Too many tries. Wait a minute and try again."
+          }
         }
       },
       "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
@@ -33645,6 +33662,10 @@
   "ApiKeyAlert": {
     "title": "API key \"{name}\" expires soon",
     "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
+  },
+  "NoAccess": {
+    "message": "You do not have access to this page. Ask the workspace owner.",
+    "profile": "Open your profile"
   },
   "DatePicker": {
     "choose": "Pick a date",

@@ -7,8 +7,10 @@ import { Prisma } from '@prisma/client';
 import { requirePermission } from '@/lib/auth/permissions';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { voiceCallVisibleSql } from '@/lib/voice/call-list';
 import { noteRemovedCalls } from '@/lib/voice/removed-calls';
 
+const VISIBLE = Prisma.raw(voiceCallVisibleSql('c'));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export class VoiceCallDeleteError extends Error {
@@ -18,14 +20,17 @@ export class VoiceCallDeleteError extends Error {
   }
 }
 
-/** `ctx` is the signed-in member. Throws ForbiddenError without voice.settings (admin or owner). */
+/**
+ * `ctx` is the signed-in member. Throws ForbiddenError without voice.settings (admin or owner). A call the member may not see
+ * is not found: only a custom role can manage calls without seeing every chat.
+ */
 export async function deleteVoiceCall(ctx: TenantContext & { userId: string }, callId: string): Promise<void> {
   await requirePermission(ctx, 'voice.settings');
   if (!UUID.test(callId)) throw new VoiceCallDeleteError('not_found', 404);
   await withTenant(ctx, async (tx) => {
     // Locked before the check, so the call cannot be reopened between the check and the delete.
-    const [call] = await tx.$queryRaw<{ ended: boolean }[]>`SELECT ended_at IS NOT NULL AS ended FROM voice_calls
-      WHERE account_id = ${ctx.accountId}::uuid AND id = ${callId}::uuid FOR UPDATE`;
+    const [call] = await tx.$queryRaw<{ ended: boolean }[]>`SELECT c.ended_at IS NOT NULL AS ended FROM voice_calls c
+      WHERE c.account_id = ${ctx.accountId}::uuid AND c.id = ${callId}::uuid AND ${VISIBLE} FOR UPDATE OF c`;
     // A call the sweep closed can still be talking: its token then holds a live-call slot, as the line limit counts it.
     const talking = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_tokens
       WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid AND slot_until > now() LIMIT 1`;

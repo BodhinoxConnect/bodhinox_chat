@@ -11,6 +11,8 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
+import { useAreaAccess } from '@/hooks/use-area';
+import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { stripBidi } from '@/lib/ui/bidi';
@@ -41,8 +43,8 @@ export async function decide(fetcher: Fetch, field: CapturedField, action: Captu
     if (response.status !== 409 && response.status !== 404) return { field, problem: 'failed' };
     const again = await fetcher(`/api/voice/calls/${field.call_id}/capture`, { cache: 'no-store' });
     if (!again.ok && again.status !== 404) return { field, problem: 'failed' };
-    const found = again.ok ? ((await again.json()) as CallCapture).fields.find((row) => row.id === field.id) : undefined;
-    return found ? { field: found, problem: refusal(body?.code, action) } : { field: { ...field, can_approve: false, can_undo: false }, problem: 'gone' };
+    const found = again.ok ? ((await again.json()) as CallCapture).fields?.find((row) => row.id === field.id) : undefined;
+    return found ? { field: found, problem: refusal(body?.code, action) } : { field: { ...field, open: false, can_approve: false, can_undo: false }, problem: 'gone' };
   } catch {
     return { field, problem: 'failed' };
   }
@@ -68,6 +70,10 @@ export function CapturedFieldRow({ field, onChange, inList = false }: {
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<CaptureProblem | null>(null);
+  // The value goes to the contact, whatever area the screen belongs to.
+  const mayDecide = useCan('send-messages', 'contacts');
+  const { isOpen } = useAreaAccess();
+  const contactHref = `/contacts/${field.contact?.id}`;
   const waiting = field.state === 'proposed';
   const current = field.current_value?.trim() ? field.current_value : null;
   const old = field.old_value?.trim() ? field.old_value : null;
@@ -106,11 +112,11 @@ export function CapturedFieldRow({ field, onChange, inList = false }: {
       </div>
       {inList && (
         <p className="flex flex-wrap items-center gap-x-2 text-sm">
-          {field.contact && (
-            <Link href={`/contacts/${field.contact.id}`} className="text-primary inline-flex min-h-11 min-w-0 items-center break-words hover:underline sm:min-h-0">
+          {field.contact && (isOpen(contactHref) ? (
+            <Link href={contactHref} className="text-primary inline-flex min-h-11 min-w-0 items-center break-words hover:underline sm:min-h-0">
               <Bdi>{field.contact.name ?? t('unnamed')}</Bdi>
             </Link>
-          )}
+          ) : <span className="min-w-0 break-words"><Bdi>{field.contact.name ?? t('unnamed')}</Bdi></span>)}
           <Link href={`/inbox/calls/ai/${field.call_id}`} className="text-primary inline-flex min-h-11 items-center hover:underline sm:min-h-0" data-capture-call>{tCalls('openCall')}</Link>
           <span className="text-muted-foreground text-xs">{formatDate(field.created_at, 'datetime')}</span>
         </p>
@@ -146,7 +152,7 @@ export function CapturedFieldRow({ field, onChange, inList = false }: {
         </p>
       )}
       {problem && <p role="alert" className="text-destructive text-sm" data-capture-problem={problem}>{t(`problems.${problem}`)}</p>}
-      {(waiting && problem !== 'gone' || field.can_undo) && (
+      {mayDecide && (waiting && problem !== 'gone' || field.can_undo) && (
         <div className="flex flex-wrap gap-2">
           {field.can_approve && button('approve')}
           {waiting && button('reject')}

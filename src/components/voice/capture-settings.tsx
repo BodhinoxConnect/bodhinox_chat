@@ -13,6 +13,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { CaptureSettingsPage } from '@/lib/voice/captures';
+import { useCan } from '@/hooks/use-can';
 import { useFieldName } from './captured-field-row';
 
 /** MAX_CAPTURE_FIELDS of lib/voice/captures.ts, which is server code; the test compares the two. */
@@ -57,6 +58,8 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
   const [autoWrite, setAutoWrite] = useState(initial.capture.auto_write);
   const [busy, setBusy] = useState(false);
   const locked = busy || !page.can_edit;
+  // Turning it on lets calls write to contacts, so the server asks for Use on contacts; anyone who may edit can turn it off.
+  const mayWrite = useCan('send-messages', 'contacts');
   const saved = autoWrite === page.capture.auto_write && [...fields].sort().join() === [...page.capture.fields].sort().join();
 
   async function save() {
@@ -102,7 +105,7 @@ export function CaptureSettingsForm({ agentId, initial }: { agentId: string; ini
           <span className="text-sm font-medium" id="capture-auto-label">{t('auto')}</span>
           <p className="text-muted-foreground text-xs" id="capture-auto-hint">{t('autoHint')}</p>
         </div>
-        <Switch checked={autoWrite} disabled={locked} aria-labelledby="capture-auto-label" aria-describedby="capture-auto-hint" onCheckedChange={setAutoWrite} data-capture-auto />
+        <Switch checked={autoWrite} disabled={locked || (!mayWrite && !page.capture.auto_write)} aria-labelledby="capture-auto-label" aria-describedby="capture-auto-hint" onCheckedChange={setAutoWrite} data-capture-auto />
       </div>
       {page.can_edit && (
         <Button type="submit" variant="outline" className="min-h-11 sm:min-h-9" disabled={busy || saved} data-capture-save>

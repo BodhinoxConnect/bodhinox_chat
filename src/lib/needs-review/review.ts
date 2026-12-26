@@ -35,6 +35,9 @@ import { Prisma } from '@prisma/client';
 
 import { resolveMessage } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { can } from '@/lib/auth/permissions';
+import { hasMinRole } from '@/lib/auth/roles';
 import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/reconcile';
 import { shopAutomationResultsEnabled } from '@/lib/commerce/automation-results';
 import { queueConfirmedCodQuestionTx } from '@/lib/commerce/cod-followup-rules';
@@ -171,7 +174,7 @@ function openIntent(accountId: string): Prisma.Sql {
  * The open intents with their kind, ids and links; filtered and without rows another screen already resolved. Requests
  * to end or decline a call are not messages and are final by design, so they are left out.
  */
-function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql {
+function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields: boolean): Prisma.Sql {
   const ref = (n: 2 | 3) => Prisma.sql`CASE WHEN split_part(b.k, ':', ${Prisma.raw(String(n))}) ~* ${UUID_SQL} THEN split_part(b.k, ':', ${Prisma.raw(String(n))})::uuid END`;
   return Prisma.sql`
     WITH b AS (
@@ -228,23 +231,32 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
         AND m.appointment_id = r.ref1 AND m.resolved_at IS NOT NULL
         AND m.version::text = substring(r.part3 from '^v([0-9]+)$')
         AND m.kind = CASE r.head WHEN 'appt-fbk' THEN 'feedback' WHEN 'appt-rbk' THEN 'rebook' ELSE r.part4 END))
-    ${voiceFieldRows(accountId, kind)}`;
+    ${voiceFields ? VOICE_FIELD_ROWS(accountId) : Prisma.empty}`;
 }
 
 /**
  * ca2-a: contact fields heard in AI calls that wait for staff. Not sends: they are approved or rejected at
  * /api/voice/captures/<id>, and resolveNeedsReview() does not find them. The same condition as WAITING in lib/voice/captures.ts.
  */
-function voiceFieldRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql {
-  if (!voiceCaptureEnabled() || (kind !== null && kind !== 'voice_field')) return Prisma.empty;
-  return Prisma.sql`UNION ALL
+const VOICE_FIELD_ROWS = (accountId: string) => Prisma.sql`UNION ALL
     SELECT f.id::text, 'voice_field', f.state, f.created_at, 'voice-field:' || f.call_id::text, NULL::uuid, ct.id::text, ct.name, vc.conversation_id::text
     FROM voice_captured_fields f
     JOIN voice_calls vc ON vc.account_id = f.account_id AND vc.id = f.call_id
     JOIN contacts ct ON ct.account_id = vc.account_id AND ct.id = vc.contact_id
     WHERE f.account_id = ${accountId}::uuid AND f.state = 'proposed'
       AND (f.field NOT LIKE 'custom:%' OR EXISTS (SELECT 1 FROM custom_fields cf WHERE cf.account_id = f.account_id AND 'custom:' || cf.id::text = f.field))`;
+
+/** This list belongs to chats, those rows to calls and contacts: only for a member who may open them there too. */
+async function voiceFieldsShown(tx: TenantTransaction, ctx: ReviewMember, kind: NeedsReviewKind | null): Promise<boolean> {
+  if (!voiceCaptureEnabled() || (kind !== null && kind !== 'voice_field') || !ctx.role) return false;
+  const member = { role: ctx.role, customRole: ctx.customRole };
+  const calls = areaRole(member, 'calls');
+  return calls !== null && hasMinRole(calls, 'agent') && areaRole(member, 'contacts') !== null
+    && can(tx, { accountId: ctx.accountId, role: calls }, 'voice.review');
 }
+
+/** `role` is the member's level of chats, the area of this list. */
+type ReviewMember = TenantContext & Pick<RoleHolder, 'customRole'>;
 
 type ListRow = {
   id: string; kind: NeedsReviewKind; status: string; created_at: Date; k: string; job_id: string | null;
@@ -256,21 +268,22 @@ const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WH
   AND (j.id = x.job_id OR (x.job_id IS NULL AND j.dedupe_key = x.k)) LIMIT 1)`;
 
 /** One page of the workspace's uncertain sends, newest first, with the total from the same filter. */
-export async function listNeedsReview(ctx: TenantContext, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
+export async function listNeedsReview(ctx: ReviewMember, options: { kind?: NeedsReviewKind | null; page?: number; pageSize?: number } = {}):
   Promise<NeedsReviewPage> {
   const kind = options.kind ?? null;
   const page = Math.max(0, Math.trunc(options.page ?? 0));
   const pageSize = Math.min(Math.max(1, Math.trunc(options.pageSize ?? NEEDS_REVIEW_PAGE_SIZE)), NEEDS_REVIEW_PAGE_MAX);
   return withTenant(ctx, async (tx) => {
+    const voiceFields = await voiceFieldsShown(tx, ctx, kind);
     const rows = await tx.$queryRaw<(ListRow & { total: number })[]>(Prisma.sql`
-      WITH x AS (${reviewRows(ctx.accountId, kind)})
+      WITH x AS (${reviewRows(ctx.accountId, kind, voiceFields)})
       SELECT x.*, ${OWNING_JOB(ctx.accountId)} IS NOT NULL AS queueable, count(*) OVER ()::int AS total
       FROM x ORDER BY x.created_at DESC, x.id DESC LIMIT ${pageSize} OFFSET ${page * pageSize}`);
     let total = rows[0]?.total ?? 0;
     // A page past the end has no row to carry the total.
     if (!rows.length && page > 0) {
       const [counted] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`
-        WITH x AS (${reviewRows(ctx.accountId, kind)}) SELECT count(*)::int AS total FROM x`);
+        WITH x AS (${reviewRows(ctx.accountId, kind, voiceFields)}) SELECT count(*)::int AS total FROM x`);
       total = counted?.total ?? 0;
     }
     return {
@@ -295,10 +308,10 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
 }
 
 /** How many sends need review (the Settings badge). */
-export async function countNeedsReview(ctx: TenantContext): Promise<number> {
+export async function countNeedsReview(ctx: ReviewMember): Promise<number> {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`
-      WITH x AS (${reviewRows(ctx.accountId, null)}) SELECT count(*)::int AS total FROM x`);
+      WITH x AS (${reviewRows(ctx.accountId, null, await voiceFieldsShown(tx, ctx, null))}) SELECT count(*)::int AS total FROM x`);
     return row?.total ?? 0;
   });
 }

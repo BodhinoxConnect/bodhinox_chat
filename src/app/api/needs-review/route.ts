@@ -2,7 +2,8 @@
 //   first, a page at a time, with the total from the same SQL (src/lib/needs-review/review.ts).
 //   200 { items, total, page, page_size }; 400 { code: 'invalid_request' } for an unknown kind or page.
 //   ?count=1 answers { total } only (the Settings badge). Rows carry ids, a kind, a reason code, the
-//   contact's name and times; never message text.
+//   contact's name and times; never message text. Fields heard in AI calls are left out, also of the counts, for a member who
+//   may not use calls (with voice.review) or view contacts.
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
@@ -16,7 +17,7 @@ export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError('Reviewing sends requires an admin role');
-    const tenant = { accountId: session.accountId, userId: session.userId, role: session.role };
+    const tenant = { accountId: session.accountId, userId: session.userId, role: session.role, customRole: session.customRole };
     const params = new URL(request.url).searchParams;
     if (params.get('count') === '1') return NextResponse.json({ total: await countNeedsReview(tenant) }, { headers: noStore });
     const kind = params.get('kind');

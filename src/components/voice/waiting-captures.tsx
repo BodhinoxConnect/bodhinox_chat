@@ -31,8 +31,8 @@ export async function fetchWaiting(fetcher: Fetch, page: number): Promise<Waitin
   }
 }
 
-/** The server lists a field while a person can still act on it. */
-const waits = (field: CapturedField) => field.state === 'proposed' && field.can_approve;
+/** The server lists a field while a person can still act on it, also for a member who may only look. */
+const waits = (field: CapturedField) => field.open;
 
 export interface Shown { items: CapturedField[]; total: number; pageSize: number }
 

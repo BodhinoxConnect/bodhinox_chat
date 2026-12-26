@@ -3,11 +3,12 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ data: null as unknown }));
+const h = vi.hoisted(() => ({ data: null as unknown, mayCall: true }));
 vi.mock('next-intl', () => ({
   useTranslations: (ns: string) => (key: string, values?: object) => `${ns}.${key}${values ? JSON.stringify(values).replaceAll('"', '') : ''}`,
 }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('@/hooks/use-can', () => ({ useCan: (_action: string, area?: string) => area === 'calls' && h.mayCall }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.data }) }));
 vi.mock('./test-call-panel', () => ({ TestCallPanel: () => <div data-test-call-panel /> }));
 vi.mock('@/components/ai/channels/where-ai-answers', () => ({ WhereAiAnswers: () => null }));
@@ -41,6 +42,7 @@ const form = (change?: Partial<VoiceProfilePage>) => renderToStaticMarkup(<Agent
 beforeEach(() => {
   vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', 'true');
   h.data = { voice: { available: true } };
+  h.mayCall = true;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -86,6 +88,11 @@ describe('the way in for a member who cannot open the editor', () => {
     h.data = { voice: { available: true } };
     vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', '');
     expect(button()).toBe('');
+  });
+  it('is absent, as the tab is, for a custom role that may not use calls', () => {
+    h.mayCall = false;
+    expect(button()).toBe('');
+    expect(dialog()).not.toContain('role="tablist"');
   });
 });
 

@@ -22,6 +22,7 @@
 
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -101,9 +102,8 @@ function parse(raw: unknown): InstagramBroadcastInput {
 }
 
 async function assertMember(tx: TenantTransaction, scope: TenantContext): Promise<void> {
-  const membership = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
-    WHERE account_id=${scope.accountId}::uuid AND user_id=${scope.userId}::uuid`;
-  if (!membership[0] || !['agent', 'admin', 'owner'].includes(membership[0].role))
+  const role = scope.userId ? await memberAreaRole(tx, scope.accountId, scope.userId, 'campaigns') : null;
+  if (!role || !hasMinRole(role, 'agent'))
     throw new ForbiddenError('Campaign creation requires an active agent membership');
 }
 

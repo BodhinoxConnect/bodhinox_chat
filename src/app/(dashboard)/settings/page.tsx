@@ -5,7 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { NoAccess } from '@/components/auth/no-access';
+import { atLeast } from '@/lib/auth/member-access';
+import { areaOfPage, settingsArea } from '@/lib/auth/page-areas';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CircleAlert } from 'lucide-react';
 import { GroupedListRow } from '@/components/ui/grouped-list';
@@ -53,6 +58,7 @@ import {
   SHOP_SECTIONS,
   resolveSection,
   SECTION_META,
+  SETTINGS_SECTIONS,
   visibleSection,
   voiceHidden,
   webchatHidden,
@@ -87,7 +93,14 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, profileLoading, canEditSettings, canManageMembers } = useAuth();
+  const { accountId, profileLoading, access, canEditSettings, canManageMembers } = useAuth();
+  // v3.2-a: with a custom role each section follows its own area; without one these four are the two above.
+  const { isOpen, roleFor } = useAreaAccess();
+  const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing'), voice: useCan('edit-settings', 'calls') };
+  const canReview = access ? adminOf.chats : canManageMembers;
+  const canEditAi = access ? adminOf.ai : canEditSettings;
+  const canBill = access ? adminOf.billing : canManageMembers;
+  const canEditVoice = access ? adminOf.voice : canEditSettings;
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
   const ready = Boolean(accountId) || !profileLoading;
@@ -107,18 +120,18 @@ function SettingsPageInner() {
   // `?tab=needs-review` (admins only) is handled here, outside the shared
   // section list.
   const rawTab = searchParams.get('tab');
-  const showReview = rawTab === REVIEW_SECTION && canManageMembers;
+  const showReview = rawTab === REVIEW_SECTION && canReview;
   // The rail's count of sends to review: read once here, then kept current by the panel.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
   useEffect(() => {
-    if (!canManageMembers) return;
+    if (!canReview) return;
     let live = true;
     void authFetch('/api/needs-review?count=1', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { total?: number } | null) => { if (live && typeof data?.total === 'number') setReviewCount(data.total); })
       .catch(() => {});
     return () => { live = false; };
-  }, [canManageMembers, accountId]);
+  }, [canReview, accountId]);
   // A channel the workspace does not use hides its extra tabs (WhatsApp's
   // templates); its own page stays, with the switch that turns it back on.
   // Until the channel state loads nothing is hidden.
@@ -128,14 +141,14 @@ function SettingsPageInner() {
   const voiceState = channels?.voice;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
-    if (!canManageMembers) {
-      set.add('audit-log');
+    if (!canManageMembers) set.add('audit-log');
+    if (!canBill) {
       // Invoices and the billing profile are for owners and admins (the server checks billing access too).
       set.add('invoices');
       set.add('billing-details');
     }
     // AI behaviour and AI usage are for admins and owners; everyone may read AI setup and AI channels.
-    if (!canEditSettings) {
+    if (!canEditAi) {
       set.add('ai');
       set.add('ai-usage');
     }
@@ -143,10 +156,14 @@ function SettingsPageInner() {
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     // ca1-e AI phone calls: the same rule, and for admins and owners only.
-    if (!canEditSettings || voiceHidden({ voice: voiceState })) set.add('voice');
+    if (!canEditVoice || voiceHidden({ voice: voiceState })) set.add('voice');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, voiceState, canManageMembers, canEditSettings]);
-  const section = visibleSection(resolveSection(rawTab), hidden);
+  }, [channels?.enabled, webchatState, voiceState, canManageMembers, canBill, canEditAi, canEditVoice]);
+  // Settings opens on General; a custom role without the workspace settings starts on its own profile.
+  const section = !rawTab && !isOpen('/settings?tab=workspace') ? 'profile' : visibleSection(resolveSection(rawTab), hidden);
+  // v3.2-a: a section without access leaves the list and the search; its own address says why (below).
+  const listHidden: ReadonlySet<SettingsSection> = access
+    ? new Set([...hidden, ...SETTINGS_SECTIONS.filter((id) => !isOpen(`/settings?tab=${id}`))]) : hidden;
   const sendGuardOn = useSendGuard() !== null;
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
   // ?tab=custom-fields link opens Contacts › Custom fields.
@@ -171,7 +188,7 @@ function SettingsPageInner() {
   // state; reload it when leaving a section so the nav and banners agree.
   useEffect(() => () => { void refreshChannels(); }, [section, refreshChannels]);
   const extraItems: RailExtraItem[] = [
-    ...(canManageMembers ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const, icon: CircleAlert, tone: 'orange' as const,
+    ...(canReview ? [{ id: REVIEW_SECTION, label: tReview('railLabel'), group: 'inbox' as const, icon: CircleAlert, tone: 'orange' as const,
       badge: reviewCount ? reviewCount : undefined }] : []),
   ];
   const extra: ExtraSection | null = showReview ? REVIEW_SECTION : null;
@@ -222,17 +239,23 @@ function SettingsPageInner() {
   // Search results: a settings entry opens its section (and
   // scrolls to its card); an AI page entry opens that page.
   const canOpen = (entry: SettingsIndexEntry) => {
-    if (entry.requires === 'edit-settings' && !canEditSettings) return false;
-    if (entry.requires === 'manage-members' && !canManageMembers) return false;
+    if (access) {
+      // An entry of a section is judged by that section's area, one that opens a page by the page's.
+      const area = entry.section ? settingsArea(entry.section) : areaOfPage(entry.href);
+      if (roleFor(area) === null || (entry.requires && !atLeast(roleFor(area), 'admin'))) return false;
+    } else {
+      if (entry.requires === 'edit-settings' && !canEditSettings) return false;
+      if (entry.requires === 'manage-members' && !canManageMembers) return false;
+    }
     if (!entry.section || entry.section === REVIEW_SECTION) return true;
     // ie-a: no search result for a card that is not shown (its switch is off).
     if (entry.id === 'send-guard' && !sendGuardOn) return false;
-    return !hidden.has(entry.section);
+    return !listHidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, canEditSettings, canManageMembers, sendGuardOn],
+    [hidden, access, canEditSettings, canManageMembers, sendGuardOn],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {
@@ -257,7 +280,7 @@ function SettingsPageInner() {
 
   const withAi = (pane: ReactNode) => (planAllows(plan, 'ai_assistant') ? pane : <FeatureLocked feature="ai_assistant" />);
   const panel: Record<SettingsSection, ReactNode> = {
-    overview: <SettingsOverview onSelect={select} hidden={hidden} />,
+    overview: <SettingsOverview onSelect={select} hidden={listHidden} />,
     profile: <ProfileForm />,
     security: <SecurityPanel />,
     notifications: <NotificationPreferences key={accountId} />,
@@ -279,7 +302,7 @@ function SettingsPageInner() {
     assignment: <InboxAssignmentPanel key={accountId} />,
     // Settings › Khaga AI: the set-once pages that used to be under More on the Khaga AI page.
     // Locked with the Khaga AI page itself when the plan has no AI (dashboard-shell.tsx).
-    'ai-setup': withAi(<AiSetupSection key={accountId} canEdit={canEditSettings} />),
+    'ai-setup': withAi(<AiSetupSection key={accountId} canEdit={canEditAi} />),
     ai: withAi(<AiBehaviourSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
     'ai-channels': withAi(<AiChannelsSection key={accountId} onOpenSetup={() => select('ai-setup')} />),
     'ai-usage': withAi(<AiUsageSection key={accountId} />),
@@ -321,7 +344,7 @@ function SettingsPageInner() {
           </SettingsGroup>
         )}
         <PlanPanel />
-        <RateCardEditor />
+        <AreaScope area="reports"><RateCardEditor /></AreaScope>
       </div>
     ),
     invoices: (
@@ -355,7 +378,7 @@ function SettingsPageInner() {
   }
 
   const listProps = {
-    active: extra ?? railSection(section), onSelect: select, extraItems, onSelectExtra: () => select(REVIEW_SECTION), hidden, unsaved,
+    active: extra ?? railSection(section), onSelect: select, extraItems, onSelectExtra: () => select(REVIEW_SECTION), hidden: listHidden, unsaved,
   };
 
   return (
@@ -375,9 +398,11 @@ function SettingsPageInner() {
           <SettingsSectionProvider section={paneKey}>
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
-          {!ready ? <SettingsLoading rows={4} /> : showReview ? (
-            <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} />
-          ) : panel[section]}
+          {!ready ? <SettingsLoading rows={4} /> : (
+            <AreaScope area={settingsArea(paneKey)} fallback={<NoAccess />}>
+              {showReview ? <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} /> : panel[section]}
+            </AreaScope>
+          )}
           </div>
           </SettingsSectionProvider>
           <SettingsSaveBar />

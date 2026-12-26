@@ -159,6 +159,15 @@ describe('read back and agreed', () => {
     const house = (...lines: string[]) => agreed('House no 5', undefined, 'C: x', 'A: House no 5, right?', ...lines);
     expect([house('C: Yes, house no 5'), house('C: yes no'), house('C: yes', 'A: Fine', 'C: no'), house('C: yes', 'A: Fine', 'C: no, house no 50')]).toEqual([true, false, false, false]);
   });
+  it('a value of one or two letters hides no correction', () => {
+    for (const [value, line] of [['O', 'No, not O'], ['N', 'not N'], ['Ng', 'Ng is wrong'], ['L', 'L galti']])
+      expect(agreed(value, undefined, 'C: x', `A: ${value}, right?`, 'C: Yes', 'A: Thank you.', `C: ${line}`), line).toBe(false);
+    expect(agreed('O', undefined, 'C: x', 'A: O, right?', 'C: Yes', 'A: Thank you.', 'C: bye')).toBe(true);
+  });
+  it('the word date confirms only a date', () => {
+    const guests = (agent: string) => readBackAgreed(turns('C: x', `A: ${agent}`, 'C: हाँ'), 0, 'custom:n', NUMBER, '15', 'Guests');
+    expect([guests('15 तारीख, सही है?'), guests('15, सही है?')]).toEqual([false, true]);
+  });
   it('a later question about the value that gets no yes takes the yes away', () => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: yes', 'A: Is it Ravi or Rabi?', 'C: Rabi')).toBe(false);
   });

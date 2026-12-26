@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   role: 'admin' as string,
   mutationOk: true,
   permissionDenied: false,
+  masked: false,
   calls: [] as unknown[],
   notFound: false,
   rateLimited: false,
@@ -40,6 +41,9 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => new Response(null, { status: 429 }),
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: unknown, op: (tx: unknown) => unknown) => op({ ctx }) }));
+vi.mock('@/lib/inbox/masking-apply', async (original) => ({
+  ...(await original<typeof import('@/lib/inbox/masking-apply')>()), loadPhoneMask: async () => h.masked,
+}));
 vi.mock('@/lib/broadcasts/reconcile', async (original) => {
   const real = await original<typeof import('@/lib/broadcasts/reconcile')>();
   return {
@@ -47,7 +51,7 @@ vi.mock('@/lib/broadcasts/reconcile', async (original) => {
     listUncertainRecipients: async (_tx: unknown, accountId: string, broadcastId: string) => {
       h.calls.push(['list', accountId, broadcastId]);
       if (h.notFound) throw new real.ReconcileError('not_found');
-      return { total: 1, recipients: [{ id: R1, contact_name: 'A', contact_phone: '1', error_message: 'x', flagged_at: null }] };
+      return { total: 1, recipients: [{ id: R1, contact_name: 'A', contact_phone: '919876543210', error_message: 'x', flagged_at: null }] };
     },
     reconcileBroadcastRecipients: async (_tx: unknown, args: unknown) => {
       h.calls.push(['reconcile', args]);
@@ -74,6 +78,16 @@ describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
     expect(res.status).toBe(200);
     expect((await res.json()).total).toBe(1);
     expect(h.calls).toEqual([['list', ACCT, BID]]);
+  });
+
+  it('masks the numbers for a member who sees masked numbers', async () => {
+    const numbers = async () => (await (await GET(new Request('http://x'), params())).json()).recipients.map((r: { contact_phone: string }) => r.contact_phone);
+    const [open] = await numbers();
+    h.masked = true;
+    const [masked] = await numbers();
+    h.masked = false;
+    expect(masked).not.toBe(open);
+    expect(masked).toContain(open.slice(-2));
   });
 
   it('404s a malformed id or a campaign outside the workspace', async () => {
