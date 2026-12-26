@@ -410,7 +410,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
         for (const [i, text] of texts.slice(1).entries()) await c.edit(id, text, i + 1);
         expect((await arrival(id)).payload).toMatchObject({ contentText: 'STOP' });
         const [intent] = await q("INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id) VALUES($1,$2,'unknown',$3) RETURNING id", [A, `${A}:consent:${(await row(id)).id}:opt_out`, job.id]);
-        expect(await resolveNeedsReview({ accountId: A, userId: userA, role: 'owner' }, intent.id, 'not_sent')).toMatchObject({ requeued: true });
+        expect(await resolveNeedsReview({ accountId: A, userId: userA, role: 'owner' }, intent.id, 'send_again')).toMatchObject({ requeued: true });
         const copy = await one('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${intent.id}`]);
         await processInboundActions(copy.payload);
         expect(await out(id, c.column)).toBe(true);
