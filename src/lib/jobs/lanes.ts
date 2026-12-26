@@ -81,7 +81,7 @@ export const BULK_JOB_TYPES = [
   'audience.freeze_segment',
   // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
   'commerce.store_cod_cancel',
-  // ca2-a: one ended AI call read by the AI (up to 60 s; only queued while VOICE_CAPTURE_ENABLED is on).
+  // ca2-a: one ended AI call read by the AI (up to AI_REQUEST_TIMEOUT_MS, 30 s by default; only queued while VOICE_CAPTURE_ENABLED is on).
   'voice.postcall',
 ] as const;
 

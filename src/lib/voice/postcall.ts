@@ -7,7 +7,7 @@
  * run that is repeated after a crash is not charged twice.
  *
  * WRITING: a value goes to the contact only when the agent's automatic writing is on (off by default), the field is empty, the
- * confidence is 0.8 or more and, for names, numbers and dates, the stored turns show a read-back and a yes. Everything else is a
+ * confidence is 0.8 or more and the stored turns show that the agent read the value back and the caller said yes. Everything else is a
  * proposal for staff (captures.ts). The phone number is not a field here.
  *
  * Logs and errors carry codes and ids only: never a word, name, number or quote of the call.
@@ -29,14 +29,16 @@ import { fieldChoices, fieldType, type TypedField } from '@/lib/contacts/custom-
 import { CAPTURABLE_CONTACT_FIELDS, lockContactField, sameFieldValue, writeContactFieldTx } from '@/lib/contacts/field-write';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { callbackAt, heardSchema, needsReadBack, postcallSchema, provenTurns, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
+import { callbackAt, heardSchema, holdsMask, postcallSchema, provenTurns, quoteSupports, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
 import { voiceConfirmation } from './confirmation';
 import { voiceCaptureEnabled } from './flag';
+import { postcallKey } from './postcall-queue';
 
 /** A call of 15 minutes has some 15,000 characters. More than this can only come from a faulty service; the newest words are kept. */
 const MAX_TRANSCRIPT_CHARS = 120_000;
 const MAX_OUTPUT_TOKENS = 2_000;
-const TIMEOUT_MS = 60_000;
+/** For an address the caller may have corrected afterwards: below EXTRACTION_MIN_CONFIDENCE, so staff decide. */
+const UNSURE = 0.5;
 const MAX_SUMMARY = 2_000;
 
 interface CallRow {
@@ -46,7 +48,7 @@ interface CallRow {
 /** One field to listen for: its name for the model and, for a custom field, its type. */
 interface Wanted { label: string; type?: TypedField }
 interface Heard { field: string; value: string; confidence: number; turns: number[]; quote: string }
-export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'stored';
+export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'gave_up' | 'stored';
 
 const LABELS: Record<(typeof CAPTURABLE_CONTACT_FIELDS)[number], string> = { name: 'full name', email: 'email address', company: 'company name', city: 'city' };
 
@@ -126,6 +128,15 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
   const messages = [{ role: 'user' as const, content: untrusted.text }];
   const promptChars = systemPrompt.length + untrusted.text.length;
 
+  // The queue tries again. The last failure ends the job quietly: the call keeps no summary, the code is in the log, and an error of
+  // the provider is on its own record (generateReply), so one slow model does not raise the alert of failed jobs for every call.
+  const failed = async (reason: 'provider_error' | 'invalid_output', error?: unknown): Promise<'gave_up'> => {
+    log(reason, error);
+    // The error the queue stores must hold nothing of the call.
+    if (!await lastAttempt(accountId, callId)) throw new Error(`voice_postcall_${reason}`);
+    log('gave_up');
+    return 'gave_up';
+  };
   let reservation;
   try {
     reservation = await reserveAi(accountId, `voice-postcall:${callId}`,
@@ -138,24 +149,20 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
   let text: string;
   try {
     assertLease();
-    const generated = await generateReply({ config, systemPrompt, messages, maxOutputTokens: MAX_OUTPUT_TOKENS, timeoutMs: TIMEOUT_MS });
+    const generated = await generateReply({ config, systemPrompt, messages, maxOutputTokens: MAX_OUTPUT_TOKENS });
     text = generated.text;
     const usage = usageLog({ conversationId: call.conversation_id, mode: 'summary', provider: config.provider, model: config.model, usage: generated.usage,
       estimate: { promptChars, outputChars: text.length } });
     await settleAi(reservation, { tokens: usage.totalTokens, log: usage });
   } catch (error) {
+    // Settles or releases the hold, so nothing stays held between two tries.
     await failAi(reservation, error, promptChars);
-    log('provider_error', error);
-    // The queue tries again; the error it stores must hold nothing of the call.
-    throw new Error('voice_postcall_provider_error');
+    return failed('provider_error', error);
   }
   const answer = postcallSchema.safeParse(parseJsonObject(text));
   const summary = answer.success
     ? stripUnlistedUrls(checkOutputClaims(answer.data.summary).sanitized, { urls: [] }).text.replaceAll('\0', '').trim().slice(0, MAX_SUMMARY) : '';
-  if (!answer.success || !summary) {
-    log('invalid_output');
-    throw new Error('voice_postcall_invalid_output');
-  }
+  if (!answer.success || !summary) return failed('invalid_output');
   const heard = await believed(answer.data.fields, wanted, turns, shown);
 
   assertLease();
@@ -167,33 +174,68 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
     log(stored === 'stored' ? 'ok' : stored);
     return stored;
   } catch (error) {
+    if (error instanceof TurnsChanged) {
+      log('turns_changed');
+      throw error;
+    }
     // A driver's message can hold the values of its statement.
     log('store_failed', error);
     throw new Error('voice_postcall_store_failed');
   }
 }
 
+/** A turn came in while the model was reading. The next run reads the whole call, and is not charged again. */
+class TurnsChanged extends Error {
+  constructor() { super('voice_postcall_turns_changed'); }
+}
+
+/** Is this the last try the queue gives the call's job (postcall-queue.ts)? */
+async function lastAttempt(accountId: string, callId: string): Promise<boolean> {
+  const [job] = await worker(accountId, (tx) => tx.$queryRaw<{ last: boolean }[]>`SELECT attempts >= max_attempts AS last FROM jobs
+    WHERE tenant_id = ${accountId}::uuid AND dedupe_key = ${postcallKey(callId)}`);
+  return job?.last ?? false;
+}
+
+/** An address said in words, which the pattern below cannot read. */
+const SPOKEN_ADDRESS = /\bdot\b|gmail|yahoo|outlook|hotmail|डॉट|డాట్/i;
+
+/** Read without the model, which sees "[email]" in its place. The last one wins, unless something later or beside it may correct it. */
+async function writtenEmail(turns: readonly Turn[]): Promise<Heard | null> {
+  let found = null as Heard | null;
+  for (const turn of turns) {
+    if (turn.speaker !== 'caller') continue;
+    const { email } = await extractContactPoints(turn.content, ['email']);
+    const at = email ? turn.content.toLowerCase().indexOf(email) : -1;
+    const quote = at < 0 ? '' : turn.content.slice(at, at + email.length);
+    if (email && quote.toLowerCase() === email)
+      found = { field: 'email', value: email, confidence: turn.content.split('@').length > 2 ? UNSURE : 1, turns: [turn.seq], quote };
+    else if (found && SPOKEN_ADDRESS.test(turn.content)) found = { ...found, confidence: UNSURE };
+  }
+  return found;
+}
+
 /** The fields with a value of the right type and a real quote of the caller, one per field. */
 async function believed(raw: readonly unknown[], wanted: Map<string, Wanted>, turns: readonly Turn[], shown: readonly Turn[]): Promise<Heard[]> {
   const heard = new Map<string, Heard>();
   if (wanted.has('email')) {
-    // Read without the model, which sees "[email]" in its place. The last one said wins, as after a correction.
-    for (const turn of turns) {
-      const { email } = turn.speaker === 'caller' ? await extractContactPoints(turn.content, ['email']) : {};
-      const quote = email && turn.content.match(/\S+@\S+/)?.[0].slice(0, 500);
-      if (email && quote) heard.set('email', { field: 'email', value: email, confidence: 1, turns: [turn.seq], quote });
-    }
+    const email = await writtenEmail(turns);
+    if (email) heard.set('email', email);
   }
   for (const item of raw) {
     const parsed = heardSchema.safeParse(item);
-    if (!parsed.success || heard.has(parsed.data.field)) continue;
-    const { field, confidence, quote } = parsed.data;
+    if (!parsed.success) continue;
+    const { field, quote } = parsed.data;
+    let { confidence } = parsed.data;
     const want = wanted.get(field);
     const proof = want ? provenTurns(shown, parsed.data.turns, quote) : [];
-    if (!want || !proof.length || parsed.data.value.includes('\0')) continue;
+    if (!want || !proof.length || parsed.data.value.includes('\0') || holdsMask(parsed.data.value, quote) || !quoteSupports(quote, parsed.data.value)) continue;
     const line = await validLeadValue(field, parsed.data.value);
     const value = line !== null && want.type ? typedValue(want.type, line) : line;
-    if (value) heard.set(field, { field, value, confidence, turns: proof, quote });
+    const first = heard.get(field);
+    if (!value || (first && (field !== 'email' || first.value === value || Math.min(...proof) <= first.turns[0]))) continue;
+    // Another address, said later than the one found in the words: a correction the model spelled out. Staff decide.
+    if (first) confidence = Math.min(confidence, UNSURE);
+    heard.set(field, { field, value, confidence, turns: proof, quote });
   }
   return [...heard.values()];
 }
@@ -213,8 +255,10 @@ async function store(accountId: string, callId: string, result: Result): Promise
     if (call.done) return 'already_done';
     if (call.contact_id !== before?.contact_id) throw new Error('contact moved');
     // The hourly clean-up took the words while the model was reading them: their summary must not come back.
-    const [words] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_turns WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid LIMIT 1`;
-    if (!words) return 'skipped';
+    const [words] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM voice_call_turns WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid`;
+    if (!words.n) return 'skipped';
+    // A post of turns takes the call's lock too, and a stored turn never changes or goes alone, so the count tells whether all were read.
+    if (words.n !== result.turns.length) throw new TurnsChanged();
     await tx.$executeRaw`INSERT INTO voice_call_summaries(account_id, call_id, summary, outcome, sentiment, callback_at)
       VALUES(${accountId}::uuid, ${callId}::uuid, ${result.summary}, ${result.outcome}, ${result.sentiment}, ${result.callback}::timestamptz)`;
     for (const item of result.heard) await storeField(tx, accountId, callId, call, item, result);
@@ -231,7 +275,7 @@ async function storeField(tx: TenantTransaction, accountId: string, callId: stri
   if (has && sameFieldValue(field, old!, value)) return;
   let reason = !call.contact_id ? 'no_contact' : has ? 'different' : !call.capture_auto_write ? 'auto_off'
     : confidence < EXTRACTION_MIN_CONFIDENCE ? 'low_confidence'
-    : needsReadBack(field, type, value) && !readBackAgreed(turns, Math.min(...item.turns), type, value) ? 'not_read_back' : null;
+    : !readBackAgreed(turns, Math.min(...item.turns), type, value) ? 'not_read_back' : null;
   if (reason === null && await writeContactFieldTx(tx, accountId, call.contact_id!, field, value, { onlyIfEmpty: true }) !== 'written') reason = 'different';
   const written = reason === null;
   const [row] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO voice_captured_fields(account_id, call_id, field, proposed_value, old_value, confidence, turns, quote,

@@ -93,10 +93,11 @@ process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
 process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
-// ca1-e AI calls are off by default; e2e/voice-calls.spec.ts needs both switches on. No LiveKit setting is given, so the
+// ca1-e AI calls and ca2-a captured fields are off by default; e2e/voice-calls.spec.ts needs all three switches on. No LiveKit setting is given, so the
 // test-call route answers "not configured"; the spec answers the browser's start request itself and nothing leaves this machine.
 process.env.VOICE_AGENT_ENABLED = 'true';
 process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED = 'true';
+process.env.VOICE_CAPTURE_ENABLED = 'true';
 delete process.env.NEXT_PUBLIC_VOICE_LIVEKIT_URL;
 delete process.env.LIVEKIT_API_KEY;
 delete process.env.LIVEKIT_API_SECRET;

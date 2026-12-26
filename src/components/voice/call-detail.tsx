@@ -1,7 +1,8 @@
 'use client';
 
 // ca1-e /inbox/calls/ai/[id]: one AI call. Its details, the recording, the transcript and, for admins, Delete. Opening the page
-// plays nothing and reads no words: both are audited acts behind a button. The server decides who sees the call; here a
+// plays nothing and does not read the transcript: both are audited acts behind a button. What the AI took from the call (ca2-a) shows
+// at once, and that read is audited too. The server decides who sees the call; here a
 // missing call, a hidden one and one of another workspace look the same.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -25,6 +26,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { isVoiceLanguage } from '@/lib/voice/config';
 import type { VoiceCallDetail } from '@/lib/voice/review';
+import { CallCapture } from './call-capture';
 import { VoiceBadges, VoiceCaller, voiceResult, VoiceStarter } from './voice-call-row';
 import { VoiceTranscript } from './voice-transcript';
 
@@ -218,6 +220,8 @@ function Details({ call, busy, onReload, onGone, onDelete }: {
           {call.reason && <Row label={t('reason')}>{t(`reasons.${call.reason}`)}</Row>}
         </dl>
       </div>
+
+      {!live && call.can_review && <CallCapture call={call} />}
 
       <Section title={t('recording.title')}>
         {!call.can_review ? <p className={note}>{t('noReview')}</p>

@@ -4085,14 +4085,15 @@
   "NeedsReview": {
     "railLabel": "À vérifier",
     "title": "À vérifier",
-    "subtitle": "Messages dont nous n’avons pas pu confirmer la livraison. Vérifiez la discussion, puis marquez chacun d’eux.",
+    "subtitle": "Éléments qu’une personne doit vérifier, comme les messages dont nous n’avons pas pu confirmer la livraison. Ouvrez chacun d’eux et décidez quoi faire.",
     "count": "{count, plural, one {# à vérifier} other {# à vérifier}}",
     "empty": "Rien à vérifier",
-    "emptyBody": "Tous les messages ont un résultat confirmé.",
+    "emptyBody": "Rien ne demande de vérification pour le moment.",
     "failed": "Impossible de charger la liste.",
     "loadMore": "Afficher plus",
     "unnamed": "Contact sans nom",
     "openChat": "Ouvrir la discussion",
+    "openCall": "Ouvrir l’appel",
     "openComments": "Ouvrir les commentaires",
     "wasSent": "A été envoyé",
     "sendAgain": "Renvoyer",
@@ -4117,12 +4118,14 @@
       "campaign": "Message de campagne",
       "scheduled_reply": "Réponse planifiée",
       "instagram_comment": "Action sur un commentaire Instagram",
-      "other": "Message",
-      "crm": "Contact envoyé à votre CRM"
+      "crm": "Contact envoyé à votre CRM",
+      "voice_field": "Information entendue dans un appel IA",
+      "other": "Message"
     },
     "reasons": {
       "outcome_unknown": "Aucune réponse du fournisseur",
-      "stuck_sending": "L’envoi ne s’est pas terminé"
+      "stuck_sending": "L’envoi ne s’est pas terminé",
+      "waiting_approval": "En attente d’accord"
     }
   },
   "SettingsSearch": {
@@ -5542,6 +5545,10 @@
         "title": "Appels",
         "body": "Enregistrements et transcriptions de vos appels"
       },
+      "captures": {
+        "title": "Informations relevées",
+        "body": "Informations entendues par l’IA pendant les appels, en attente de votre accord"
+      },
       "settings": {
         "title": "Lignes téléphoniques et réglages",
         "body": "Vos numéros, l’enregistrement et le consentement"
@@ -5809,6 +5816,90 @@
         "time_limit": "L’appel de test a atteint sa durée maximale et a été terminé.",
         "call_ended": "L’appel de test est terminé."
       }
+    },
+    "capture": {
+      "summary": "Résumé",
+      "title": "Informations relevées",
+      "noneHeard": "Aucune information de contact n’a été entendue dans cet appel.",
+      "callback": "À rappeler : {date}",
+      "byAi": "Écrit par l’IA. Elle peut se tromper.",
+      "failed": "Impossible de charger les informations relevées.",
+      "loading": "Chargement des informations relevées",
+      "forbidden": "Vous n’avez pas l’autorisation de voir les informations relevées",
+      "listHint": "L’IA a entendu ceci pendant des appels. Vérifiez les mots de l’appelant, puis approuvez ou refusez.",
+      "nothing": "Rien en attente",
+      "nothingBody": "Les nouvelles informations s’affichent ici après un appel.",
+      "count": "En attente : {count}",
+      "heard": "Entendu dans l’appel",
+      "current": "Actuellement sur le contact",
+      "before": "Avant",
+      "empty": "Vide",
+      "quote": "L’appelant a dit",
+      "noContact": "Cet appel n’a pas de contact, donc ceci ne peut pas être enregistré.",
+      "deletedField": "Champ supprimé",
+      "approve": "Approuver",
+      "reject": "Refuser",
+      "undo": "Annuler la modification",
+      "replaces": "Le contact a déjà une autre valeur. Approuver remplace « <b>{value}</b> ».",
+      "fields": {
+        "name": "Nom",
+        "email": "E-mail",
+        "company": "Entreprise",
+        "city": "Ville"
+      },
+      "states": {
+        "proposed": "En attente d’accord",
+        "written": "Enregistré automatiquement",
+        "approved": "Approuvé",
+        "rejected": "Refusé",
+        "undone": "Annulé"
+      },
+      "reasons": {
+        "low_confidence": "L’IA n’est pas sûre d’avoir bien entendu.",
+        "not_read_back": "L’appelant n’a pas confirmé cette valeur."
+      },
+      "done": {
+        "approve": "Enregistré sur le contact",
+        "reject": "Refusé. Le contact n’a pas été modifié.",
+        "undo": "La valeur précédente est rétablie"
+      },
+      "problems": {
+        "changed": "Non enregistré : le contact a changé entre-temps. Vérifiez sa valeur actuelle, puis décidez à nouveau.",
+        "undoChanged": "Non annulé : la valeur du contact a changé entre-temps.",
+        "decided": "Une décision a déjà été prise.",
+        "noContact": "Non enregistré : cet appel n’a plus de contact.",
+        "fieldGone": "Non enregistré : ce champ a été supprimé ou n’accepte pas cette valeur.",
+        "gone": "Cette information n’existe plus.",
+        "failed": "Cela n’a pas fonctionné. Réessayez."
+      },
+      "outcomes": {
+        "interested": "Intéressé",
+        "not_interested": "Pas intéressé",
+        "answered": "Réponse donnée",
+        "callback": "Souhaite être rappelé",
+        "booking": "Réservation",
+        "complaint": "Réclamation",
+        "wrong_number": "Mauvais numéro",
+        "other": "Autre"
+      },
+      "sentiments": {
+        "positive": "Positif",
+        "neutral": "Neutre",
+        "negative": "Négatif"
+      },
+      "settings": {
+        "title": "Informations à relever",
+        "hint": "Après chaque appel, l’IA les cherche dans les mots de l’appelant. Choisissez-en {max} au maximum.",
+        "auto": "Enregistrer les réponses claires automatiquement",
+        "autoHint": "Quand c’est activé, une réponse clairement entendue remplit un champ vide du contact sans votre équipe ; une valeur déjà présente n’est jamais remplacée sans votre accord.",
+        "save": "Enregistrer ces réglages",
+        "saved": "Réglages des informations relevées enregistrés",
+        "saveFailed": "Impossible d’enregistrer les réglages des informations relevées. Réessayez.",
+        "loadFailed": "Impossible de charger les réglages des informations relevées.",
+        "fieldsChanged": "La liste des champs a changé. Vérifiez-la et enregistrez à nouveau."
+      },
+      "unnamed": "Contact sans nom",
+      "more": "Afficher plus"
     }
   },
   "Api": {

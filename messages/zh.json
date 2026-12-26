@@ -4085,14 +4085,15 @@
   "NeedsReview": {
     "railLabel": "需要核查",
     "title": "需要核查",
-    "subtitle": "我们无法确认送达的消息。请检查对话，然后逐条标记。",
+    "subtitle": "需要人工核查的事项，例如我们无法确认送达的消息。请逐项打开并决定如何处理。",
     "count": "{count, plural, other {# 条待核查}}",
     "empty": "没有需要核查的内容",
-    "emptyBody": "每条消息都已有确认结果。",
+    "emptyBody": "目前没有需要人工核查的事项。",
     "failed": "无法加载列表。",
     "loadMore": "显示更多",
     "unnamed": "未命名联系人",
     "openChat": "打开对话",
+    "openCall": "打开通话",
     "openComments": "打开评论",
     "wasSent": "已发送",
     "sendAgain": "再次发送",
@@ -4117,12 +4118,14 @@
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
-      "other": "消息",
-      "crm": "联系人已发送到您的 CRM"
+      "crm": "联系人已发送到您的 CRM",
+      "voice_field": "AI 通话中听到的信息",
+      "other": "消息"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
-      "stuck_sending": "发送未完成"
+      "stuck_sending": "发送未完成",
+      "waiting_approval": "等待批准"
     }
   },
   "SettingsSearch": {
@@ -5542,6 +5545,10 @@
         "title": "通话",
         "body": "通话录音和文字记录"
       },
+      "captures": {
+        "title": "通话中获取的信息",
+        "body": "AI 在通话中听到的信息，等待您批准"
+      },
       "settings": {
         "title": "电话线路和设置",
         "body": "您的号码、录音和来电者同意"
@@ -5809,6 +5816,90 @@
         "time_limit": "测试通话已达最长时长并结束。",
         "call_ended": "测试通话已结束。"
       }
+    },
+    "capture": {
+      "summary": "摘要",
+      "title": "通话中获取的信息",
+      "noneHeard": "这次通话中没有听到联系人信息。",
+      "callback": "回电时间：{date}",
+      "byAi": "由 AI 撰写，可能有误。",
+      "failed": "无法加载通话中获取的信息。",
+      "loading": "正在加载通话中获取的信息",
+      "forbidden": "您没有权限查看通话中获取的信息",
+      "listHint": "这些是 AI 在通话中听到的。请先查看来电者的原话，再批准或拒绝。",
+      "nothing": "没有等待处理的信息",
+      "nothingBody": "通话结束后，新信息会显示在这里。",
+      "count": "等待中：{count}",
+      "heard": "通话中听到的",
+      "current": "联系人当前的值",
+      "before": "之前的值",
+      "empty": "空",
+      "quote": "来电者说",
+      "noContact": "这次通话没有联系人，因此无法保存。",
+      "deletedField": "已删除的字段",
+      "approve": "批准",
+      "reject": "拒绝",
+      "undo": "撤销",
+      "replaces": "联系人已有其他值。批准后将替换“<b>{value}</b>”。",
+      "fields": {
+        "name": "姓名",
+        "email": "邮箱",
+        "company": "公司",
+        "city": "城市"
+      },
+      "states": {
+        "proposed": "等待批准",
+        "written": "已自动保存",
+        "approved": "已批准",
+        "rejected": "已拒绝",
+        "undone": "已撤销"
+      },
+      "reasons": {
+        "low_confidence": "AI 不确定是否听对了。",
+        "not_read_back": "来电者没有确认这个值。"
+      },
+      "done": {
+        "approve": "已保存到联系人",
+        "reject": "已拒绝。联系人没有更改。",
+        "undo": "已恢复之前的值"
+      },
+      "problems": {
+        "changed": "未保存：联系人在此期间发生了变化。请查看当前的值，然后重新决定。",
+        "undoChanged": "未撤销：联系人的值在此期间发生了变化。",
+        "decided": "这一项已经处理过了。",
+        "noContact": "未保存：这次通话已没有联系人。",
+        "fieldGone": "未保存：该字段已被删除，或不接受这个值。",
+        "gone": "这条信息已不存在。",
+        "failed": "操作未成功。请重试。"
+      },
+      "outcomes": {
+        "interested": "有兴趣",
+        "not_interested": "没有兴趣",
+        "answered": "已解答问题",
+        "callback": "希望回电",
+        "booking": "预约",
+        "complaint": "投诉",
+        "wrong_number": "打错电话",
+        "other": "其他"
+      },
+      "sentiments": {
+        "positive": "积极",
+        "neutral": "中性",
+        "negative": "消极"
+      },
+      "settings": {
+        "title": "需要留意的信息",
+        "hint": "每次通话后，AI 会在来电者的话中查找这些信息。最多选择 {max} 项。",
+        "auto": "自动保存明确的回答",
+        "autoHint": "开启后，听得清楚的回答会直接填入联系人的空字段，无需员工操作；已有的值未经您批准绝不会被替换。",
+        "save": "保存这些设置",
+        "saved": "通话信息设置已保存",
+        "saveFailed": "无法保存通话信息设置。请重试。",
+        "loadFailed": "无法加载通话信息设置。",
+        "fieldsChanged": "字段列表已更改。请查看后重新保存。"
+      },
+      "unnamed": "未命名联系人",
+      "more": "显示更多"
     }
   },
   "Api": {

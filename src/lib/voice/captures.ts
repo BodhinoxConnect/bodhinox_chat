@@ -160,7 +160,8 @@ export async function decideCapture(ctx: SettingsMember, id: string, decision: C
   const seen = await one();
   if (!seen) throw new VoiceCaptureError('not_found');
   const contactId = seen.contact?.id ?? null;
-  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+  // As the member, not only as the workspace: the audit row then holds the member's address (withTenant reads it from the request).
+  await withTenant(ctx, async (tx) => {
     // The contact before our own row, as everywhere: the second of two members waits here and then finds the row decided.
     const current = contactId ? await lockContactField(tx, accountId, contactId, seen.field) : null;
     const [row] = await tx.$queryRaw<{ state: CaptureState; proposed_value: string; old_value: string | null; written_contact_id: string | null; contact_id: string | null; call_id: string }[]>`

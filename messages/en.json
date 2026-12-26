@@ -30495,14 +30495,15 @@
   "NeedsReview": {
     "railLabel": "Needs review",
     "title": "Needs review",
-    "subtitle": "Messages we could not confirm were delivered. Check the chat, then mark each one.",
+    "subtitle": "Things that need a person to check, such as messages we could not confirm were delivered. Open each one and decide what to do.",
     "count": "{count, plural, one {# to check} other {# to check}}",
     "empty": "Nothing to review",
-    "emptyBody": "Every message has a confirmed outcome.",
+    "emptyBody": "Nothing needs a person right now.",
     "failed": "Could not load the list.",
     "loadMore": "Show more",
     "unnamed": "Unnamed contact",
     "openChat": "Open chat",
+    "openCall": "Open call",
     "openComments": "Open comments",
     "wasSent": "Was sent",
     "sendAgain": "Send again",
@@ -30528,11 +30529,13 @@
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
+      "voice_field": "Detail heard in an AI call",
       "other": "Message"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
-      "stuck_sending": "Sending did not finish"
+      "stuck_sending": "Sending did not finish",
+      "waiting_approval": "Waiting for approval"
     }
   },
   "SettingsSearch": {
@@ -33664,6 +33667,10 @@
         "title": "Calls",
         "body": "Recordings and transcripts of your calls"
       },
+      "captures": {
+        "title": "Captured details",
+        "body": "Details the AI heard in calls, waiting for your approval"
+      },
       "settings": {
         "title": "Phone lines and settings",
         "body": "Your numbers, recording and caller consent"
@@ -33931,6 +33938,90 @@
         "time_limit": "The test call reached its longest time and was ended.",
         "call_ended": "The test call has ended."
       }
+    },
+    "capture": {
+      "summary": "Summary",
+      "title": "Captured details",
+      "noneHeard": "No contact details were heard in this call.",
+      "callback": "Call back: {date}",
+      "byAi": "Written by AI. It can be wrong.",
+      "failed": "The captured details could not be loaded.",
+      "loading": "Loading the captured details",
+      "forbidden": "You do not have permission to see captured details",
+      "listHint": "The AI heard these in calls. Check the caller’s words, then approve or reject.",
+      "nothing": "Nothing is waiting",
+      "nothingBody": "New details appear here after a call.",
+      "count": "Waiting: {count}",
+      "heard": "Heard in the call",
+      "current": "On the contact now",
+      "before": "Before",
+      "empty": "Empty",
+      "quote": "The caller said",
+      "noContact": "This call has no contact, so this cannot be saved.",
+      "deletedField": "Deleted field",
+      "approve": "Approve",
+      "reject": "Reject",
+      "undo": "Undo",
+      "replaces": "The contact already has another value. Approving replaces “<b>{value}</b>”.",
+      "fields": {
+        "name": "Name",
+        "email": "Email",
+        "company": "Company",
+        "city": "City"
+      },
+      "states": {
+        "proposed": "Waiting for approval",
+        "written": "Saved automatically",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "undone": "Undone"
+      },
+      "reasons": {
+        "low_confidence": "The AI is not sure it heard this right.",
+        "not_read_back": "The caller did not confirm this value."
+      },
+      "done": {
+        "approve": "Saved to the contact",
+        "reject": "Rejected. The contact was not changed.",
+        "undo": "The earlier value is back"
+      },
+      "problems": {
+        "changed": "Not saved: the contact changed in the meantime. Check the value it has now, then decide again.",
+        "undoChanged": "Not undone: the value on the contact changed in the meantime.",
+        "decided": "This was already decided.",
+        "noContact": "Not saved: this call no longer has a contact.",
+        "fieldGone": "Not saved: this field was deleted or does not accept this value.",
+        "gone": "This detail no longer exists.",
+        "failed": "That did not work. Try again."
+      },
+      "outcomes": {
+        "interested": "Interested",
+        "not_interested": "Not interested",
+        "answered": "Question answered",
+        "callback": "Wants a call back",
+        "booking": "Booking",
+        "complaint": "Complaint",
+        "wrong_number": "Wrong number",
+        "other": "Other"
+      },
+      "sentiments": {
+        "positive": "Positive",
+        "neutral": "Neutral",
+        "negative": "Negative"
+      },
+      "settings": {
+        "title": "Details to listen for",
+        "hint": "After each call, the AI looks for these in the caller’s words. Choose up to {max}.",
+        "auto": "Save clear answers automatically",
+        "autoHint": "When this is on, a clearly heard answer fills an empty contact field without staff; a value that is already there is never replaced without your approval.",
+        "save": "Save these settings",
+        "saved": "Captured details settings saved",
+        "saveFailed": "The captured details settings could not be saved. Try again.",
+        "loadFailed": "The captured details settings could not be loaded.",
+        "fieldsChanged": "The list of fields changed. Check it and save again."
+      },
+      "unnamed": "Unnamed contact",
+      "more": "Show more"
     }
   }
 }

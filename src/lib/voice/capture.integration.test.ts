@@ -14,6 +14,8 @@ import { GET as waitingRoute } from '@/app/api/voice/captures/route';
 import { POST as decideRoute } from '@/app/api/voice/captures/[id]/route';
 import { GET as settingsRead, PUT as settingsSave } from '@/app/api/voice/agents/[id]/capture/route';
 import { setAiTransportForTests } from '@/lib/ai/generate';
+import { aiRequestTimeoutMs } from '@/lib/ai/defaults';
+import { AiError } from '@/lib/ai/types';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -22,6 +24,7 @@ import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, FIXTURE_ORIGIN, signedRequest, type FixtureRole } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { answered, finish, grantCall, postVoice, q, resetVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { TOKEN_GRACE_SECONDS } from './call-tokens';
 import { queuePostcallTx } from './postcall-queue';
 import { runVoicePostcall } from './postcall';
 import { sweepVoiceData } from './retention';
@@ -147,6 +150,42 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect(await fields(id)).toEqual([]);
       expect(await person(c)).toEqual(before);
     });
+    it('never stores a mask of the redaction as a value', async () => {
+      const [{ id: text }] = await q<{ id: string }>("INSERT INTO custom_fields(account_id, user_id, field_name, field_type) VALUES($1, $2, $3, 'text') RETURNING id::text",
+        [a.accountId, a.users.owner.userId, `PIN ${randomUUID().slice(0, 8)}`]);
+      await settings(a, ['company', `custom:${text}`], false);
+      const c = await contact(a), id = await call(a, c, { talk: ['My pin code is 500081 and my number is 9876543210', 'Thank you'] });
+      says(heard(`custom:${text}`, '[code]', { quote: 'My pin code is [code]' }), heard('company', '[PHONE]', { quote: 'my number is [phone]' }));
+      expect(await run(a, id)).toBe('stored');
+      expect(await fields(id)).toEqual([]);
+    });
+    it('drops a value whose quote says nothing, and writes no value without a read-back', async () => {
+      const c = await contact(a), first = await call(a, c, { talk: ['I want the price list', 'Sure', 'Yes'] });
+      says(heard('city', 'Delhi', { quote: 'I' }));
+      await run(a, first);
+      expect(await fields(first)).toEqual([]);
+      const second = await call(a, c, { talk: ['I do not live in Pune', 'I see, shall I send the prices?', 'Yes'] });
+      says(heard('city', 'Pune', { quote: 'live in Pune' }));
+      await run(a, second);
+      expect(await fields(second)).toMatchObject([{ state: 'proposed', reason: 'not_read_back' }]);
+      expect((await person(c)).city).toBeNull();
+    });
+    it('quotes the email itself, not a UPI address beside it, and a later spoken correction goes to staff', async () => {
+      const quoted = async (callId: string) => q('SELECT proposed_value, quote, turns, state, reason FROM voice_captured_fields WHERE call_id = $1', [callId]);
+      await settings(a, ['email'], false);
+      const upi = await call(a, await contact(a), { talk: ['Pay ravi@okaxis, mail Ravi@Example.invalid'] });
+      await run(a, upi);
+      expect(await quoted(upi)).toMatchObject([{ proposed_value: 'ravi@example.invalid', quote: 'Ravi@Example.invalid' }]);
+      await settings(a, ['email'], true);
+      const talk = ['Mail rabi@example.invalid', 'ok', 'Sorry, it is ravi at example dot invalid', 'rabi@example.invalid, right?', 'yes'];
+      const missed = await call(a, await contact(a), { talk });
+      await run(a, missed);
+      expect(await quoted(missed)).toMatchObject([{ proposed_value: 'rabi@example.invalid', state: 'proposed', reason: 'low_confidence' }]);
+      const corrected = await call(a, await contact(a), { talk });
+      says(heard('email', 'ravi@example.invalid', { quote: 'ravi at example dot invalid', turns: [2] }));
+      await run(a, corrected);
+      expect(await quoted(corrected)).toMatchObject([{ proposed_value: 'ravi@example.invalid', turns: [2], state: 'proposed', reason: 'low_confidence' }]);
+    });
     it('takes an email from the words themselves, and the provider never sees it', async () => {
       const c = await contact(a), id = await call(a, c, { talk: ['Mail me at ravi@example.invalid please', 'ravi@example.invalid, right?', 'yes'] });
       await run(a, id);
@@ -189,6 +228,40 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect(logged.join()).not.toMatch(/Ravi|Pune/);
       expect(await count('voice_call_summaries', id)).toBe(0);
     });
+    it('stores nothing from a part of a call: a turn that arrives while the model reads means another run', async () => {
+      const c = await contact(a), id = await call(a, c);
+      let late = true;
+      setAiTransportForTests({ chat: async () => {
+        if (late) await q("INSERT INTO voice_call_turns(account_id, call_id, seq, speaker, content) VALUES($1, $2, 4, 'caller', 'One more thing')", [a.accountId, id]);
+        late = false;
+        return { text: JSON.stringify(answer), usage: null };
+      } } as never);
+      says(NAME);
+      await expect(run(a, id)).rejects.toThrow(/^voice_postcall_turns_changed$/);
+      expect([await count('voice_call_summaries', id), await fields(id), (await person(c)).name]).toEqual([0, [], null]);
+      expect(await run(a, id)).toBe('stored');
+    });
+    it('a call that keeps timing out ends without a failed job and holds nothing back', async () => {
+      await q("UPDATE account_entitlement_overrides SET limits = '{\"ai_messages\":100,\"ai_tokens_monthly\":1000000}' WHERE account_id = $1", [a.accountId]);
+      try {
+        const id = await call(a, await contact(a)), limits: unknown[] = [];
+        await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => queuePostcallTx(tx, a.accountId, id), getWorkerPrisma());
+        setAiTransportForTests({ chat: async ({ timeoutMs }: { timeoutMs: number }) => {
+          limits.push(timeoutMs);
+          throw new AiError('slow', { code: 'timeout', status: 504 });
+        } } as never);
+        const attempt = async (n: number) => { await q("UPDATE jobs SET attempts = $2 WHERE payload->>'callId' = $1", [id, n]); return run(a, id); };
+        await expect(attempt(1)).rejects.toThrow('voice_postcall_provider_error');
+        await expect(attempt(2)).rejects.toThrow('voice_postcall_provider_error');
+        expect(await attempt(3)).toBe('gave_up');
+        expect(limits).toEqual([1, 2, 3].map(() => aiRequestTimeoutMs()));
+        const events = await q<{ metric: string; state: string }>('SELECT metric, state FROM usage_events WHERE account_id = $1', [a.accountId]);
+        expect(events.length).toBeGreaterThan(0);
+        expect(events.filter((e) => e.state === 'reserved' || (e.metric === 'ai_credit_quarters' && e.state === 'settled'))).toEqual([]);
+      } finally {
+        await q("UPDATE account_entitlement_overrides SET limits = '{}' WHERE account_id = $1", [a.accountId]);
+      }
+    });
     it('leaves an unconfirmed call alone, queues it once when it is confirmed, and never on another workspace', async () => {
       const c = await contact(a), id = await call(a, c, { confirmed: false });
       const queue = (t: VoiceTenant) => withTenant({ accountId: t.accountId, role: 'owner' }, (tx) => queuePostcallTx(tx, t.accountId, id), getWorkerPrisma());
@@ -218,7 +291,12 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
         expect((await postVoice('finish', finish({ last_seq: 0 }), live.token)).status).toBe(200);
         return live.callId;
       };
-      expect(await jobs(await ended())).toHaveLength(1);
+      const done = await ended();
+      expect(await jobs(done)).toHaveLength(1);
+      // Not before the last moment at which the voice service may still send turns.
+      const [{ wait }] = await q<{ wait: number }>(`SELECT EXTRACT(EPOCH FROM j.run_at - t.finished_at)::float8 AS wait FROM jobs j
+        JOIN voice_call_tokens t ON t.call_id = $1::uuid WHERE j.payload->>'callId' = $1::text`, [done]);
+      expect(wait).toBeGreaterThan(TOKEN_GRACE_SECONDS + 30);
       for (const name of ['VOICE_CAPTURE_ENABLED', 'AI_ENABLED']) {
         const id = await ended(name);
         expect(await jobs(id)).toEqual([]);
@@ -271,6 +349,17 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect(await decide(a, id, { action: 'approve', seen_value: 'Suresh' })).toMatchObject({ status: 409, body: { code: 'value_changed' } });
       expect((await person(c)).name).toBe('New name');
       expect((await decide(a, id, { action: 'approve' })).status).toBe(400);
+    });
+    it('the audit row holds the address of the member, also of an agent who sees the chat', async () => {
+      const { c, callId, id } = await proposal();
+      await q('UPDATE voice_calls SET conversation_id = $2 WHERE id = $1', [callId, a.conversationId]);
+      // The address is read only inside the Next runtime.
+      vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+      const request = await signedRequest(a.users.agent, 'POST', `${FIXTURE_ORIGIN}/api/voice/x`, { action: 'approve', seen_value: 'Suresh' }, { headers: { 'x-real-ip': '203.0.113.9' } });
+      expect((await callRoute(decideRoute as Parameters<typeof callRoute>[0], request, { id })).status).toBe(200);
+      expect((await person(c)).name).toBe('Ravi Kumar');
+      expect(await q("SELECT host(ip) AS ip, user_id::text FROM audit_logs WHERE account_id = $1 AND action = 'voice.field.approved'", [a.accountId]))
+        .toEqual([{ ip: '203.0.113.9', user_id: a.users.agent.userId }]);
     });
     it('of two members at once, one decides', async () => {
       const { c, id } = await proposal();

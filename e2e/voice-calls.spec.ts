@@ -7,7 +7,7 @@ import { login, settled, type SeededUser } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 import { confirmInApp, mirrored, pickOption } from './ui';
 
-// ca1-e the screens for AI phone calls (VOICE_AGENT_ENABLED and NEXT_PUBLIC_VOICE_AGENT_ENABLED come from
+// ca1-e and ca2-a the screens for AI phone calls (VOICE_AGENT_ENABLED, NEXT_PUBLIC_VOICE_AGENT_ENABLED and VOICE_CAPTURE_ENABLED come from
 // scripts/e2e-server.cjs). Calls are seeded straight into the test database, in a workspace of this file's own. No provider is
 // contacted: there is no storage, so the recording is a small sound made here (the real route has database tests), and the
 // start of a test call and its LiveKit connection are answered here.
@@ -59,6 +59,21 @@ async function seedVoiceCall(name: string): Promise<string> {
       `INSERT INTO voice_call_recordings(account_id,call_id,status,mime_type,byte_size,duration_seconds,upload_expires_at,ready_at)
        VALUES($1,$2,'ready','audio/ogg',1000,110,now(),now())`, [workspace.accountId, id]);
     return id;
+  });
+}
+
+/** What the AI took from a call: a summary, and a city for a contact that has another one. */
+async function seedCapture(callId: string, currentCity: string) {
+  await withDb(async (db) => {
+    await db.query('UPDATE contacts SET city=$2 WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)', [callId, currentCity]);
+    await db.query(
+      `INSERT INTO voice_call_summaries(account_id,call_id,summary,outcome,sentiment,callback_at)
+       VALUES($1,$2,'The caller asked if the clinic is open and wants a call back.','callback','positive',now() + interval '1 day')`, [workspace.accountId, callId]);
+    await db.query(
+      `INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,old_value,confidence,turns,quote,reason)
+       VALUES($1,$2,'city','Pune',$3,0.9,'{1}','I live in <b>Pune</b> now','different'),
+             ($1,$2,'email','asha.with.a.very.long.address.for.a.small.phone@example.invalid',NULL,0.6,'{1}','my email is asha','low_confidence')`,
+      [workspace.accountId, callId, currentCity]);
   });
 }
 
@@ -151,8 +166,9 @@ test('an admin sees both kinds of call in one list, reads and plays an AI call, 
 
   await page.locator('[data-voice-call-delete]').click();
   await confirmInApp(page, 'Delete call');
-  await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
+  // The message goes after 4 seconds, so it is looked for before the slower address.
   await expect(page.getByText('Call deleted')).toBeVisible();
+  await expect(page).toHaveURL(/\/inbox\/calls$/, { timeout: 60_000 });
   await expect(rowOf(page, whatsappId)).toBeVisible({ timeout: 60_000 });
   await expect(rowOf(page, callId)).toHaveCount(0);
   await page.goto(`/inbox/calls/ai/${callId}`);
@@ -279,10 +295,77 @@ test('a refused microphone starts no test call', async ({ page }) => {
   expect(seen.starts).toBe(0);
 });
 
+test('a member approves a captured field only as it is shown, undoes it, and rejects another', async ({ page }) => {
+  test.setTimeout(300_000);
+  const callId = await seedVoiceCall(`Captured ${run}`);
+  await seedCapture(callId, 'Mumbai');
+  const contact = () => withDb(async (db) => (await db.query<{ city: string | null; email: string | null }>(
+    'SELECT city, email FROM contacts WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)', [callId])).rows[0]);
+  await login(page, workspace.owner);
+  await page.goto('/calling-agent');
+  await page.locator('[data-calling-link="captures"]').click({ timeout: 60_000 });
+  await expect(page).toHaveURL(/\/calling-agent\/captures$/, { timeout: 60_000 });
+  await expect(page.locator('[data-capture-waiting]')).toHaveAttribute('data-capture-waiting', '2', { timeout: 60_000 });
+  const row = (label: string) => page.locator('[data-captured-field]').filter({ has: page.getByRole('heading', { name: label, exact: true }) });
+  const city = row('City');
+  await expect(city.locator('[data-capture-quote]')).toHaveText('I live in <b>Pune</b> now');
+  await expect(city.locator('[data-capture-replaces]')).toContainText('Approving replaces “Mumbai”');
+
+  // The contact changes while the page is open: nothing is written, the new value shows, and the person decides again.
+  await withDb((db) => db.query("UPDATE contacts SET city='Nagpur' WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)", [callId]));
+  await city.locator('[data-capture-action="approve"]').click();
+  await expect(city.locator('[data-capture-problem="changed"]')).toBeVisible({ timeout: 60_000 });
+  await expect(city.locator('[data-capture-current]')).toHaveText('Nagpur');
+  expect((await contact()).city).toBe('Nagpur');
+  await city.locator('[data-capture-action="approve"]').click();
+  await expect(city).toHaveAttribute('data-capture-state', 'approved', { timeout: 40_000 });
+  await expect(city).toBeFocused();
+  await expect(page.locator('[data-capture-waiting]')).toHaveAttribute('data-capture-waiting', '1');
+  expect((await contact()).city).toBe('Pune');
+
+  await page.goto('/settings?tab=needs-review');
+  const review = page.locator(`a[href="/inbox/calls/ai/${callId}"]`);
+  await expect(review).toHaveCount(1, { timeout: 60_000 });
+  await expect(page.getByRole('button', { name: 'Was sent' })).toHaveCount(0);
+  await review.click();
+  await expect(page.locator('[data-voice-summary]')).toContainText('Wants a call back', { timeout: 60_000 });
+  await city.locator('[data-capture-action="undo"]').click();
+  await expect(city).toHaveAttribute('data-capture-state', 'undone', { timeout: 40_000 });
+  await row('Email').locator('[data-capture-action="reject"]').click();
+  await expect(row('Email')).toHaveAttribute('data-capture-state', 'rejected', { timeout: 40_000 });
+  expect(await contact()).toEqual({ city: 'Nagpur', email: null });
+  await expect(page.locator('[data-capture-action]')).toHaveCount(0);
+});
+
+test('an admin chooses what the AI listens for; an agent only sees it', async ({ page }) => {
+  test.setTimeout(180_000);
+  await stubTestCalls(page);
+  await login(page, workspace.owner);
+  await openPhoneCallsTab(page);
+  const city = page.locator('[data-capture-option="city"]');
+  await expect(page.locator('[data-capture-auto]')).toHaveAttribute('aria-checked', 'false', { timeout: 60_000 });
+  await expect(page.locator('[data-capture-save]')).toBeDisabled();
+  await city.click();
+  await page.locator('[data-capture-save]').click();
+  await expect(page.getByText('Captured details settings saved')).toBeVisible({ timeout: 40_000 });
+  await page.reload();
+  await openPhoneCallsTab(page);
+  await expect(city).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
+  await expect(page.locator('[data-capture-auto]')).toHaveAttribute('aria-checked', 'false');
+  await page.context().clearCookies();
+  await login(page, agentMember);
+  await page.goto('/agents?tab=agents');
+  await page.locator('li').filter({ hasText: AGENT_NAME }).locator('[data-agent-calls-open]').click({ timeout: 60_000 });
+  await expect(city).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
+  await expect(city).toBeDisabled();
+  await expect(page.locator('[data-capture-save]')).toHaveCount(0);
+});
+
 test('the screens mirror in Arabic on a phone, without sideways scrolling', async ({ page }) => {
   test.setTimeout(300_000);
   const arabic = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'messages/ar.json'), 'utf8')) as { AiStudio?: { agents?: { edit?: string } } };
   const callId = await seedVoiceCall(`Arabic ${run}`);
+  await seedCapture(callId, 'Delhi');
   await page.setViewportSize({ width: 390, height: 844 });
   // The widest badges a row can have: nobody could ask the phone company, and our side failed.
   await withDb((db) => db.query(
@@ -312,13 +395,19 @@ test('the screens mirror in Arabic on a phone, without sideways scrolling', asyn
   const caller = (await page.locator('[data-voice-turn="caller"]').boundingBox())!;
   const ai = (await page.locator('[data-voice-turn="agent"]').boundingBox())!;
   expect(caller.x + caller.width).toBeGreaterThan(ai.x + ai.width);
+  await expect(page.locator('[data-captured-field]')).toHaveCount(2);
   await mirrored(page);
 
   await page.goto('/settings?tab=voice');
   await expect(page.locator('[data-voice-enabled]')).toBeVisible({ timeout: 60_000 });
   await mirrored(page);
 
+  await page.goto('/calling-agent/captures');
+  await expect(page.locator('[data-captured-field]').first()).toBeVisible({ timeout: 60_000 });
+  await mirrored(page);
+
   await openPhoneCallsTab(page);
+  await expect(page.locator('[data-capture-settings]')).toBeVisible({ timeout: 60_000 });
   await mirrored(page);
   // Reachable without a second sheet: the Save button is part of the tab.
   await expect(page.locator('[data-agent-calls-save]')).toBeInViewport();
@@ -340,5 +429,5 @@ test('the left menu has Calling agent, whose page opens the calls and, for an ad
   await page.context().clearCookies();
   await login(page, agentMember);
   await page.goto('/calling-agent');
-  await expect(page.locator('[data-calling-link]')).toHaveCount(2);
+  await expect(page.locator('[data-calling-link]')).toHaveCount(3);
 });

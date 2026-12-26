@@ -33,7 +33,7 @@ vi.mock('@/lib/db/tenant', () => ({
     },
   }),
 }));
-vi.mock('./call-tokens', () => ({ endCallTokens: h.ended, renewSlot: h.renewed }));
+vi.mock('./call-tokens', () => ({ endCallTokens: h.ended, renewSlot: h.renewed, TOKEN_GRACE_SECONDS: 300 }));
 vi.mock('./internal-http', () => ({
   logVoice: ({ code }: { code: string }) => { h.logged.push(code); },
   VoiceRefusal: class extends Error { constructor(readonly status: number, readonly code: string) { super(code); } },

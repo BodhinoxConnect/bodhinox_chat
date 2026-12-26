@@ -30495,14 +30495,15 @@
   "NeedsReview": {
     "railLabel": "Por revisar",
     "title": "Por revisar",
-    "subtitle": "Mensajes cuya entrega no pudimos confirmar. Revisa el chat y marca cada uno.",
+    "subtitle": "Cosas que una persona debe revisar, como mensajes cuya entrega no pudimos confirmar. Abre cada una y decide qué hacer.",
     "count": "{count, plural, one {# por revisar} other {# por revisar}}",
     "empty": "Nada por revisar",
-    "emptyBody": "Todos los mensajes tienen un resultado confirmado.",
+    "emptyBody": "Ahora mismo nadie tiene que revisar nada.",
     "failed": "No se pudo cargar la lista.",
     "loadMore": "Ver más",
     "unnamed": "Contacto sin nombre",
     "openChat": "Abrir chat",
+    "openCall": "Abrir llamada",
     "openComments": "Abrir comentarios",
     "wasSent": "Se envió",
     "sendAgain": "Enviar de nuevo",
@@ -30528,11 +30529,13 @@
       "scheduled_reply": "Respuesta programada",
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
+      "voice_field": "Dato oído en una llamada con IA",
       "other": "Mensaje"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
-      "stuck_sending": "El envío no terminó"
+      "stuck_sending": "El envío no terminó",
+      "waiting_approval": "Pendiente de aprobación"
     }
   },
   "SettingsSearch": {
@@ -33664,6 +33667,10 @@
         "title": "Llamadas",
         "body": "Grabaciones y transcripciones de tus llamadas"
       },
+      "captures": {
+        "title": "Datos captados",
+        "body": "Datos que la IA oyó en las llamadas y esperan tu aprobación"
+      },
       "settings": {
         "title": "Líneas telefónicas y ajustes",
         "body": "Tus números, la grabación y el consentimiento"
@@ -33931,6 +33938,90 @@
         "time_limit": "La llamada de prueba alcanzó su duración máxima y se finalizó.",
         "call_ended": "La llamada de prueba ha terminado."
       }
+    },
+    "capture": {
+      "summary": "Resumen",
+      "title": "Datos captados",
+      "noneHeard": "No se oyó ningún dato de contacto en esta llamada.",
+      "callback": "Devolver la llamada: {date}",
+      "byAi": "Escrito por la IA. Puede equivocarse.",
+      "failed": "No se pudieron cargar los datos captados.",
+      "loading": "Cargando los datos captados",
+      "forbidden": "No tienes permiso para ver los datos captados",
+      "listHint": "La IA oyó esto en las llamadas. Revisa las palabras de quien llamó y luego aprueba o rechaza.",
+      "nothing": "No hay nada pendiente",
+      "nothingBody": "Los datos nuevos aparecen aquí después de una llamada.",
+      "count": "Pendientes: {count}",
+      "heard": "Oído en la llamada",
+      "current": "Ahora en el contacto",
+      "before": "Antes",
+      "empty": "Vacío",
+      "quote": "Quien llamó dijo",
+      "noContact": "Esta llamada no tiene contacto, así que no se puede guardar.",
+      "deletedField": "Campo eliminado",
+      "approve": "Aprobar",
+      "reject": "Rechazar",
+      "undo": "Deshacer",
+      "replaces": "El contacto ya tiene otro valor. Si apruebas, se reemplaza «<b>{value}</b>».",
+      "fields": {
+        "name": "Nombre",
+        "email": "Correo electrónico",
+        "company": "Empresa",
+        "city": "Ciudad"
+      },
+      "states": {
+        "proposed": "Pendiente de aprobación",
+        "written": "Guardado automáticamente",
+        "approved": "Aprobado",
+        "rejected": "Rechazado",
+        "undone": "Deshecho"
+      },
+      "reasons": {
+        "low_confidence": "La IA no está segura de haberlo oído bien.",
+        "not_read_back": "Quien llamó no confirmó este valor."
+      },
+      "done": {
+        "approve": "Guardado en el contacto",
+        "reject": "Rechazado. El contacto no cambió.",
+        "undo": "Se recuperó el valor anterior"
+      },
+      "problems": {
+        "changed": "No se guardó: el contacto cambió mientras tanto. Revisa el valor que tiene ahora y decide de nuevo.",
+        "undoChanged": "No se deshizo: el valor del contacto cambió mientras tanto.",
+        "decided": "Esto ya se decidió.",
+        "noContact": "No se guardó: esta llamada ya no tiene contacto.",
+        "fieldGone": "No se guardó: el campo se eliminó o no admite este valor.",
+        "gone": "Este dato ya no existe.",
+        "failed": "No funcionó. Inténtalo de nuevo."
+      },
+      "outcomes": {
+        "interested": "Con interés",
+        "not_interested": "Sin interés",
+        "answered": "Pregunta respondida",
+        "callback": "Quiere que le llamen",
+        "booking": "Reserva",
+        "complaint": "Queja",
+        "wrong_number": "Número equivocado",
+        "other": "Otro"
+      },
+      "sentiments": {
+        "positive": "Positivo",
+        "neutral": "Neutral",
+        "negative": "Negativo"
+      },
+      "settings": {
+        "title": "Datos que debe buscar",
+        "hint": "Después de cada llamada, la IA los busca en las palabras de quien llamó. Elige hasta {max}.",
+        "auto": "Guardar respuestas claras automáticamente",
+        "autoHint": "Si está activado, una respuesta oída con claridad rellena un campo vacío del contacto sin tu equipo; un valor que ya existe nunca se reemplaza sin tu aprobación.",
+        "save": "Guardar estos ajustes",
+        "saved": "Ajustes de datos captados guardados",
+        "saveFailed": "No se pudieron guardar los ajustes de datos captados. Inténtalo de nuevo.",
+        "loadFailed": "No se pudieron cargar los ajustes de datos captados.",
+        "fieldsChanged": "La lista de campos cambió. Revísala y guarda de nuevo."
+      },
+      "unnamed": "Contacto sin nombre",
+      "more": "Ver más"
     }
   }
 }

@@ -25,8 +25,6 @@ import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsLoading } from './setting
 
 export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const t = useTranslations('NeedsReview');
-  const locale = useLocale();
-  const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
   const [items, setItems] = useState<NeedsReviewItem[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -106,45 +104,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
       {head}
       <SettingsGroup title={t('count', { count: total })}>
         {items.map((item) => (
-          // A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
-          <div key={item.id} className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
-            <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
-              <div className="min-w-0 flex-1 basis-56">
-                <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}</div>
-                <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
-                  {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
-                </div>
-                {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
-                    {item.contact ? (
-                      <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
-                        {item.contact.name || t('unnamed')}
-                      </Link>
-                    ) : null}
-                    {item.contact && item.conversation_id ? <span aria-hidden className="text-muted-foreground">·</span> : null}
-                    {item.conversation_id ? (
-                      <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
-                        {t('openChat')}
-                      </Link>
-                    ) : null}
-                    {item.kind === 'instagram_comment' ? (
-                      <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
-                        {t('openComments')}
-                      </Link>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'send_again')}>
-                  {item.can_send_again ? t('sendAgain') : t('markNotSent')}
-                </Button>
-                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy === item.id} onClick={() => void resolve(item, 'was_sent')}>
-                  {t('wasSent')}
-                </Button>
-              </div>
-            </div>
-          </div>
+          <NeedsReviewRow key={item.id} item={item} busy={busy === item.id} onResolve={(action) => void resolve(item, action)} />
         ))}
       </SettingsGroup>
       {items.length < total && (
@@ -156,6 +116,63 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A settings row: what it was, then the reason and date, then its contact and chat; actions on the right (wrapping under on a phone).
+ * A voice_field is no send: it is approved or rejected on the page of its call.
+ */
+export function NeedsReviewRow({ item, busy, onResolve }: { item: NeedsReviewItem; busy: boolean; onResolve: (action: 'was_sent' | 'send_again') => void }) {
+  const t = useTranslations('NeedsReview');
+  const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
+  return (
+    <div className={cn(SETTINGS_ROW_HAIRLINE, '@container')}>
+      <div className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 @2xl:py-5">
+        <div className="min-w-0 flex-1 basis-56">
+          <div className="text-body font-medium text-foreground @2xl:text-base">{t(`kinds.${item.kind}`)}</div>
+          <div className="mt-0.5 text-xs text-muted-foreground @2xl:text-sm">
+            {t(`reasons.${item.reason}`)} · {formatDate(item.created_at, { style: 'datetime', locale, timeZone })}
+          </div>
+          {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
+              {item.contact ? (
+                <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
+                  {item.contact.name || t('unnamed')}
+                </Link>
+              ) : null}
+              {item.contact && item.conversation_id ? <span aria-hidden className="text-muted-foreground">·</span> : null}
+              {item.conversation_id ? (
+                <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
+                  {t('openChat')}
+                </Link>
+              ) : null}
+              {item.kind === 'voice_field' ? (
+                <Link className="text-primary hover:underline" href={`/inbox/calls/ai/${item.call_id}`}>
+                  {t('openCall')}
+                </Link>
+              ) : null}
+              {item.kind === 'instagram_comment' ? (
+                <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
+                  {t('openComments')}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        {item.kind !== 'voice_field' && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('send_again')}>
+              {item.can_send_again ? t('sendAgain') : t('markNotSent')}
+            </Button>
+            <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => onResolve('was_sent')}>
+              {t('wasSent')}
+            </Button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

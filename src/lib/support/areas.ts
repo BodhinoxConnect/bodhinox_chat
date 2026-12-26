@@ -65,7 +65,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Inbox
   "inbox.page": { crumbs: [], files: ["src/components/inbox/inbox-view.tsx", "src/app/(dashboard)/inbox/page.tsx", "src/app/(dashboard)/whatsapp/inbox/page.tsx", "src/app/(dashboard)/instagram/inbox/page.tsx"] },
   "inbox.calls": { crumbs: ["Call history"], files: ["src/components/calls/call-history/call-history.tsx", "src/components/calls/call-history/call-row.tsx", "src/app/(dashboard)/inbox/calls/page.tsx", "src/app/(dashboard)/contacts/calls/page.tsx"] },
-  "inbox.calls.ai": { crumbs: ["Call history", "AI call"], files: ["src/components/voice/call-detail.tsx", "src/app/(dashboard)/inbox/calls/ai/[id]/page.tsx"] },
+  "inbox.calls.ai": { crumbs: ["Call history", "AI call"], files: ["src/components/voice/call-detail.tsx", "src/components/voice/call-capture.tsx", "src/app/(dashboard)/inbox/calls/ai/[id]/page.tsx"] },
   "inbox.search": { crumbs: ["Message search"], files: ["src/components/inbox/inbox-view.tsx"] },
   "inbox.folder-rail": { crumbs: ["Folders"], files: ["src/components/inbox/inbox-folder-rail.tsx", "src/components/inbox/use-inbox-folders.ts"] },
   "inbox.folder-bar": { crumbs: ["Folder bar"], files: ["src/components/inbox/inbox-folder-bar.tsx", "src/components/inbox/use-inbox-folders.ts"] },
@@ -315,6 +315,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "khaga-ai.agents.setup-card": { crumbs: ["Agents", "Set up Khaga AI"], files: ["src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents": { crumbs: ["Agents"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/agents/agents-panel.tsx"] },
   "calling-agent.page": { crumbs: [], files: ["src/components/voice/calling-home.tsx", "src/app/(dashboard)/calling-agent/page.tsx"] },
+  "calling-agent.captures": { crumbs: ["Captured details"], files: ["src/components/voice/waiting-captures.tsx", "src/app/(dashboard)/calling-agent/captures/page.tsx"] },
   "khaga-ai.agents.calls": { crumbs: ["Agents", "Phone calls"], files: ["src/components/voice/agent-calls-tab.tsx", "src/components/ai/agents/agent-dialog.tsx"] },
   "khaga-ai.agents.list": { crumbs: ["Agents", "Agent list"], files: ["src/components/ai/agents/agents-panel.tsx", "src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents.stage": { crumbs: ["Agents", "Khaga"], files: ["src/components/ai/alive/khaga-stage.tsx", "src/app/(dashboard)/agents/page.tsx"] },

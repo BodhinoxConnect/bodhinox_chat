@@ -4085,14 +4085,15 @@
   "NeedsReview": {
     "railLabel": "Zu prüfen",
     "title": "Zu prüfen",
-    "subtitle": "Nachrichten, deren Zustellung wir nicht bestätigen konnten. Prüfen Sie den Chat und markieren Sie dann jede einzelne.",
+    "subtitle": "Dinge, die ein Mensch prüfen muss, zum Beispiel Nachrichten, deren Zustellung wir nicht bestätigen konnten. Öffnen Sie jeden Eintrag und entscheiden Sie.",
     "count": "{count, plural, one {# zu prüfen} other {# zu prüfen}}",
     "empty": "Nichts zu prüfen",
-    "emptyBody": "Jede Nachricht hat ein bestätigtes Ergebnis.",
+    "emptyBody": "Im Moment muss niemand etwas prüfen.",
     "failed": "Die Liste konnte nicht geladen werden.",
     "loadMore": "Mehr anzeigen",
     "unnamed": "Kontakt ohne Namen",
     "openChat": "Chat öffnen",
+    "openCall": "Anruf öffnen",
     "openComments": "Kommentare öffnen",
     "wasSent": "Wurde gesendet",
     "sendAgain": "Erneut senden",
@@ -4117,12 +4118,14 @@
       "campaign": "Kampagnennachricht",
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
-      "other": "Nachricht",
-      "crm": "Kontakt an Ihr CRM gesendet"
+      "crm": "Kontakt an Ihr CRM gesendet",
+      "voice_field": "In einem KI-Anruf gehörte Angabe",
+      "other": "Nachricht"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
-      "stuck_sending": "Das Senden wurde nicht abgeschlossen"
+      "stuck_sending": "Das Senden wurde nicht abgeschlossen",
+      "waiting_approval": "Wartet auf Freigabe"
     }
   },
   "SettingsSearch": {
@@ -5542,6 +5545,10 @@
         "title": "Anrufe",
         "body": "Aufnahmen und Transkripte Ihrer Anrufe"
       },
+      "captures": {
+        "title": "Erfasste Angaben",
+        "body": "Angaben, die die KI in Anrufen gehört hat und die auf Ihre Freigabe warten"
+      },
       "settings": {
         "title": "Telefonleitungen und Einstellungen",
         "body": "Ihre Nummern, Aufnahme und Einwilligung der Anrufer"
@@ -5809,6 +5816,90 @@
         "time_limit": "Der Testanruf hat seine Höchstdauer erreicht und wurde beendet.",
         "call_ended": "Der Testanruf wurde beendet."
       }
+    },
+    "capture": {
+      "summary": "Zusammenfassung",
+      "title": "Erfasste Angaben",
+      "noneHeard": "In diesem Anruf wurden keine Kontaktdaten gehört.",
+      "callback": "Rückruf: {date}",
+      "byAi": "Von der KI geschrieben. Sie kann sich irren.",
+      "failed": "Die erfassten Angaben konnten nicht geladen werden.",
+      "loading": "Erfasste Angaben werden geladen",
+      "forbidden": "Sie haben keine Berechtigung, erfasste Angaben zu sehen",
+      "listHint": "Das hat die KI in Anrufen gehört. Prüfen Sie die Worte des Anrufers und geben Sie die Angabe dann frei oder lehnen Sie sie ab.",
+      "nothing": "Nichts wartet",
+      "nothingBody": "Neue Angaben erscheinen hier nach einem Anruf.",
+      "count": "Wartend: {count}",
+      "heard": "Im Anruf gehört",
+      "current": "Jetzt beim Kontakt",
+      "before": "Vorher",
+      "empty": "Leer",
+      "quote": "Der Anrufer sagte",
+      "noContact": "Dieser Anruf hat keinen Kontakt, daher kann das nicht gespeichert werden.",
+      "deletedField": "Gelöschtes Feld",
+      "approve": "Freigeben",
+      "reject": "Ablehnen",
+      "undo": "Rückgängig machen",
+      "replaces": "Beim Kontakt steht schon ein anderer Wert. Die Freigabe ersetzt „<b>{value}</b>“.",
+      "fields": {
+        "name": "Name",
+        "email": "E-Mail",
+        "company": "Firma",
+        "city": "Stadt"
+      },
+      "states": {
+        "proposed": "Wartet auf Freigabe",
+        "written": "Automatisch gespeichert",
+        "approved": "Freigegeben",
+        "rejected": "Abgelehnt",
+        "undone": "Rückgängig gemacht"
+      },
+      "reasons": {
+        "low_confidence": "Die KI ist nicht sicher, ob sie das richtig gehört hat.",
+        "not_read_back": "Der Anrufer hat diesen Wert nicht bestätigt."
+      },
+      "done": {
+        "approve": "Beim Kontakt gespeichert",
+        "reject": "Abgelehnt. Der Kontakt wurde nicht geändert.",
+        "undo": "Der frühere Wert steht wieder da"
+      },
+      "problems": {
+        "changed": "Nicht gespeichert: Der Kontakt wurde inzwischen geändert. Prüfen Sie den jetzigen Wert und entscheiden Sie neu.",
+        "undoChanged": "Nicht rückgängig gemacht: Der Wert beim Kontakt wurde inzwischen geändert.",
+        "decided": "Darüber wurde schon entschieden.",
+        "noContact": "Nicht gespeichert: Dieser Anruf hat keinen Kontakt mehr.",
+        "fieldGone": "Nicht gespeichert: Das Feld wurde gelöscht oder nimmt diesen Wert nicht an.",
+        "gone": "Diese Angabe gibt es nicht mehr.",
+        "failed": "Das hat nicht geklappt. Versuchen Sie es erneut."
+      },
+      "outcomes": {
+        "interested": "Interessiert",
+        "not_interested": "Nicht interessiert",
+        "answered": "Frage beantwortet",
+        "callback": "Möchte einen Rückruf",
+        "booking": "Buchung",
+        "complaint": "Beschwerde",
+        "wrong_number": "Falsche Nummer",
+        "other": "Sonstiges"
+      },
+      "sentiments": {
+        "positive": "Positiv",
+        "neutral": "Neutral",
+        "negative": "Negativ"
+      },
+      "settings": {
+        "title": "Worauf die KI achten soll",
+        "hint": "Nach jedem Anruf sucht die KI diese Angaben in den Worten des Anrufers. Wählen Sie bis zu {max}.",
+        "auto": "Klare Antworten automatisch speichern",
+        "autoHint": "Wenn dies an ist, füllt eine klar gehörte Antwort ein leeres Kontaktfeld ohne Ihr Team; ein vorhandener Wert wird nie ohne Ihre Freigabe ersetzt.",
+        "save": "Diese Einstellungen speichern",
+        "saved": "Einstellungen für erfasste Angaben gespeichert",
+        "saveFailed": "Die Einstellungen für erfasste Angaben konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+        "loadFailed": "Die Einstellungen für erfasste Angaben konnten nicht geladen werden.",
+        "fieldsChanged": "Die Liste der Felder hat sich geändert. Prüfen Sie sie und speichern Sie erneut."
+      },
+      "unnamed": "Kontakt ohne Namen",
+      "more": "Mehr anzeigen"
     }
   },
   "Api": {

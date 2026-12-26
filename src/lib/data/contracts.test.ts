@@ -465,7 +465,7 @@ describe('fixed CRM resource authorization', () => {
   });
   it('keeps the AI calling tables off the generic API (ca1-a)', () => {
     for (const table of ['voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events',
-      'voice_call_metrics', 'voice_call_recordings']) {
+      'voice_call_metrics', 'voice_call_recordings', 'voice_call_summaries', 'voice_captured_fields']) {
       expect(() => getResource(table, true), table).toThrow();
       expect(() => getResource(table), table).toThrow();
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();

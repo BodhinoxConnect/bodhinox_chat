@@ -30495,14 +30495,15 @@
   "NeedsReview": {
     "railLabel": "검토 필요",
     "title": "검토 필요",
-    "subtitle": "전달을 확인하지 못한 메시지입니다. 채팅을 확인한 뒤 각각 표시하세요.",
+    "subtitle": "전달을 확인하지 못한 메시지처럼 사람이 확인해야 하는 항목입니다. 하나씩 열어 어떻게 할지 결정하세요.",
     "count": "{count, plural, other {확인할 항목 #개}}",
     "empty": "검토할 항목이 없습니다",
-    "emptyBody": "모든 메시지의 결과가 확인되었습니다.",
+    "emptyBody": "지금은 사람이 확인할 항목이 없습니다.",
     "failed": "목록을 불러오지 못했습니다.",
     "loadMore": "더 보기",
     "unnamed": "이름 없는 연락처",
     "openChat": "채팅 열기",
+    "openCall": "통화 열기",
     "openComments": "댓글 열기",
     "wasSent": "전송됨",
     "sendAgain": "다시 보내기",
@@ -30528,11 +30529,13 @@
       "scheduled_reply": "예약된 답장",
       "instagram_comment": "Instagram 댓글 작업",
       "crm": "CRM으로 보낸 연락처",
+      "voice_field": "AI 통화에서 들은 정보",
       "other": "메시지"
     },
     "reasons": {
       "outcome_unknown": "제공업체 응답 없음",
-      "stuck_sending": "전송이 끝나지 않음"
+      "stuck_sending": "전송이 끝나지 않음",
+      "waiting_approval": "승인 대기"
     }
   },
   "SettingsSearch": {
@@ -33664,6 +33667,10 @@
         "title": "통화",
         "body": "통화 녹음과 대화 내용"
       },
+      "captures": {
+        "title": "통화에서 들은 정보",
+        "body": "AI가 통화에서 들은 정보로, 승인을 기다리고 있습니다"
+      },
       "settings": {
         "title": "전화 회선 및 설정",
         "body": "내 번호, 녹음, 발신자 동의"
@@ -33931,6 +33938,90 @@
         "time_limit": "테스트 통화가 최대 시간에 도달하여 종료되었습니다.",
         "call_ended": "테스트 통화가 종료되었습니다."
       }
+    },
+    "capture": {
+      "summary": "요약",
+      "title": "통화에서 들은 정보",
+      "noneHeard": "이 통화에서 들은 연락처 정보가 없습니다.",
+      "callback": "다시 전화할 시간: {date}",
+      "byAi": "AI가 작성했습니다. 틀릴 수 있습니다.",
+      "failed": "통화에서 들은 정보를 불러오지 못했습니다.",
+      "loading": "통화에서 들은 정보를 불러오는 중",
+      "forbidden": "통화에서 들은 정보를 볼 권한이 없습니다",
+      "listHint": "AI가 통화에서 들은 내용입니다. 발신자의 말을 확인한 뒤 승인하거나 거절하세요.",
+      "nothing": "기다리는 항목이 없습니다",
+      "nothingBody": "통화가 끝나면 새 정보가 여기에 표시됩니다.",
+      "count": "대기 중: {count}",
+      "heard": "통화에서 들은 값",
+      "current": "연락처의 현재 값",
+      "before": "이전 값",
+      "empty": "비어 있음",
+      "quote": "발신자가 한 말",
+      "noContact": "이 통화에는 연락처가 없어 저장할 수 없습니다.",
+      "deletedField": "삭제된 필드",
+      "approve": "승인",
+      "reject": "거절",
+      "undo": "되돌리기",
+      "replaces": "연락처에 이미 다른 값이 있습니다. 승인하면 “<b>{value}</b>” 값이 바뀝니다.",
+      "fields": {
+        "name": "이름",
+        "email": "이메일",
+        "company": "회사",
+        "city": "도시"
+      },
+      "states": {
+        "proposed": "승인 대기",
+        "written": "자동 저장됨",
+        "approved": "승인됨",
+        "rejected": "거절됨",
+        "undone": "되돌림"
+      },
+      "reasons": {
+        "low_confidence": "AI가 제대로 들었는지 확실하지 않습니다.",
+        "not_read_back": "발신자가 이 값을 확인해 주지 않았습니다."
+      },
+      "done": {
+        "approve": "연락처에 저장했습니다",
+        "reject": "거절했습니다. 연락처는 바뀌지 않았습니다.",
+        "undo": "이전 값으로 되돌렸습니다"
+      },
+      "problems": {
+        "changed": "저장하지 않았습니다. 그사이 연락처가 바뀌었습니다. 현재 값을 확인하고 다시 결정하세요.",
+        "undoChanged": "되돌리지 않았습니다. 그사이 연락처의 값이 바뀌었습니다.",
+        "decided": "이미 결정된 항목입니다.",
+        "noContact": "저장하지 않았습니다. 이 통화에 더 이상 연락처가 없습니다.",
+        "fieldGone": "저장하지 않았습니다. 필드가 삭제되었거나 이 값을 받을 수 없습니다.",
+        "gone": "이 정보는 더 이상 없습니다.",
+        "failed": "처리하지 못했습니다. 다시 시도하세요."
+      },
+      "outcomes": {
+        "interested": "관심 있음",
+        "not_interested": "관심 없음",
+        "answered": "질문에 답변함",
+        "callback": "다시 전화 요청",
+        "booking": "예약",
+        "complaint": "불만",
+        "wrong_number": "잘못 걸린 전화",
+        "other": "기타"
+      },
+      "sentiments": {
+        "positive": "긍정적",
+        "neutral": "보통",
+        "negative": "부정적"
+      },
+      "settings": {
+        "title": "들어야 할 정보",
+        "hint": "통화가 끝날 때마다 AI가 발신자의 말에서 이 정보를 찾습니다. 최대 {max}개까지 선택하세요.",
+        "auto": "분명한 답변 자동 저장",
+        "autoHint": "켜면 분명하게 들은 답변이 직원 없이 연락처의 빈 필드에 저장되며, 이미 있는 값은 승인 없이 바뀌지 않습니다.",
+        "save": "이 설정 저장",
+        "saved": "통화 정보 설정을 저장했습니다",
+        "saveFailed": "통화 정보 설정을 저장하지 못했습니다. 다시 시도하세요.",
+        "loadFailed": "통화 정보 설정을 불러오지 못했습니다.",
+        "fieldsChanged": "필드 목록이 바뀌었습니다. 확인하고 다시 저장하세요."
+      },
+      "unnamed": "이름 없는 연락처",
+      "more": "더 보기"
     }
   }
 }
