@@ -28544,7 +28544,7 @@
       "members": "Teammates",
       "teams": "Teams",
       "gone": "Person or team not found",
-      "directHint": "No flow, rule or AI answers the first reply. STOP, a running flow, a button with its own action, orders, forms and bookings still come first.",
+      "directHint": "No flow, rule or AI runs for the first reply, also not rules for new contacts or first messages. STOP, a running flow, a button with its own action, orders, forms and bookings still come first.",
       "assignHint": "A chat that already belongs to someone stays with them. If nobody is available, the bots and your routing rules decide as usual.",
       "missing": "Choose who gets the replies, or choose \"As usual\", to send.",
       "quiet": "Keep chats down until they reply",

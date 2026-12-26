@@ -28544,7 +28544,7 @@
       "members": "Compañeros",
       "teams": "Equipos",
       "gone": "No se encontró la persona o el equipo",
-      "directHint": "Ningún flujo, regla ni IA contesta la primera respuesta. STOP, un flujo en curso, un botón con su propia acción, los pedidos, los formularios y las reservas siguen teniendo prioridad.",
+      "directHint": "Ningún flujo, regla ni IA se ejecuta con la primera respuesta, tampoco las reglas para contactos nuevos o primeros mensajes. STOP, un flujo en curso, un botón con su propia acción, los pedidos, los formularios y las reservas siguen teniendo prioridad.",
       "assignHint": "Un chat que ya es de alguien se queda con esa persona. Si no hay nadie disponible, deciden los bots y tus reglas de asignación, como siempre.",
       "missing": "Para enviar, elige quién recibe las respuestas o elige \"Como siempre\".",
       "quiet": "No subir los chats hasta que respondan",

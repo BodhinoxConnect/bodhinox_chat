@@ -28544,7 +28544,7 @@
       "members": "Colegas",
       "teams": "Equipes",
       "gone": "Pessoa ou equipe não encontrada",
-      "directHint": "Nenhum fluxo, regra ou IA atende a primeira resposta. STOP, um fluxo em andamento, um botão com ação própria, pedidos, formulários e agendamentos continuam vindo primeiro.",
+      "directHint": "Nenhum fluxo, regra ou IA é executado na primeira resposta, nem as regras para novos contatos ou primeiras mensagens. STOP, um fluxo em andamento, um botão com ação própria, pedidos, formulários e agendamentos continuam vindo primeiro.",
       "assignHint": "Uma conversa que já é de alguém continua com essa pessoa. Se ninguém estiver disponível, os bots e as suas regras de roteamento decidem, como sempre.",
       "missing": "Para enviar, escolha quem recebe as respostas ou escolha \"Como sempre\".",
       "quiet": "Não subir as conversas até que respondam",

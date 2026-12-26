@@ -17,7 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import type { ConversationChannelRef } from '@/lib/inbox/channel-access';
-import { eligibleForAssignTo, eligibleMembers, pickAssignee } from '@/lib/inbox/routing';
+import { eligibleForAssignTo, eligibleMembers, lockWorkload, pickAssignee } from '@/lib/inbox/routing';
 import { teamExists } from '@/lib/teams/teams';
 import { campaignReplyRoutingEnabled, type ReplyAssignTo, type ReplyMode } from './reply-routing-flag';
 
@@ -83,18 +83,17 @@ export async function closeCampaignReply(chat: Chat): Promise<void> {
 
 /** The member who gets the chat now, or null when nobody can. The caller writes the assignment in the same savepoint. */
 export async function pickForCampaign(tx: TenantTransaction, accountId: string, broadcastId: string, conversation: ConversationChannelRef): Promise<string | null> {
-  const [campaign] = await tx.$queryRaw<{ assign_to: unknown }[]>`SELECT reply_assign_to AS assign_to FROM broadcasts
-    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+  // One pick at a time, before anyone's open chats are counted: replies arriving together never pass a member's chat limit.
+  // The first lock also covers other campaigns and rules set to "fewest open chats"; the row is the team's turn.
+  await lockWorkload(tx, accountId);
+  const [campaign] = await tx.$queryRaw<{ assign_to: unknown; last: string | null }[]>`SELECT reply_assign_to AS assign_to,
+      reply_last_user_id::text AS last FROM broadcasts
+    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR NO KEY UPDATE`;
   const target = parseLinkAssignTo(campaign?.assign_to);
   if (!target) return null;
   const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, target, conversation);
-  if (assignTo.mode !== 'round_robin') return pickAssignee(assignTo, eligible, null);
-  if (!eligible.size) return null;
-  // One chat at a time takes a team's turn. Only a team locks the row, and last: sending and status updates count on it.
-  const [turn] = await tx.$queryRaw<{ last: string | null }[]>`SELECT reply_last_user_id::text AS last FROM broadcasts
-    WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR NO KEY UPDATE`;
-  const member = pickAssignee(assignTo, eligible, turn?.last ?? null);
-  if (member) await tx.$executeRaw`UPDATE broadcasts SET reply_last_user_id=${member}::uuid WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+  const member = pickAssignee(assignTo, eligible, campaign.last);
+  if (member && assignTo.mode === 'round_robin') await tx.$executeRaw`UPDATE broadcasts SET reply_last_user_id=${member}::uuid WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
   return member;
 }
 
@@ -115,7 +114,7 @@ export async function giveDirectly(chat: Chat & { messageId: string; /** The but
         (EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid AND r.conversation_id=${conversationId}::uuid
             AND r.status='active' AND r.run_kind<>'event' AND NOT ${limitWaitRun})
           OR EXISTS(SELECT 1 FROM automation_pending_executions p JOIN automations a ON a.account_id=p.account_id AND a.id=p.automation_id
-            WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contactId}::uuid AND p.status='awaiting_reply' AND p.run_at > now()
+            WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contactId}::uuid AND p.status='awaiting_reply' AND p.run_at > now() AND a.is_active
               AND COALESCE(a.channel,'whatsapp')='whatsapp')
           OR EXISTS(SELECT 1 FROM automations a WHERE a.account_id=${accountId}::uuid AND a.is_active AND a.trigger_type='interactive_reply'
             AND COALESCE(a.channel,'whatsapp')='whatsapp' AND a.trigger_config->'reply_ids' @> to_jsonb(${chat.replyId ?? null}::text))) AS running

@@ -296,7 +296,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker.
+  // answered only by a bot still counts as the last speaker. A campaign message that kept the chat down (backlog 71) is no word at all.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
     WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff}
       AND c.id IN (
@@ -304,7 +304,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
           AND o.last_message_at < ${cutoff}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
-            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
+            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot') AND m.interactive_payload->>'quiet' IS DISTINCT FROM 'true'
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'
           AND NOT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=o.account_id AND r.conversation_id=o.id AND r.status='active')
         ORDER BY o.last_message_at LIMIT ${AUTO_RESOLVE_BATCH})`;

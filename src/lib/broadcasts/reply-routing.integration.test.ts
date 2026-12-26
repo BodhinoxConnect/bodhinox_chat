@@ -7,6 +7,7 @@ import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from '@/lib/ai/auto-
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { runAutoResolve } from '@/lib/inbox/lifecycle';
 import { createRoutingRule } from '@/lib/inbox/routing';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -192,6 +193,34 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       expect((await Promise.all(chats.map(owner))).sort()).toEqual(order);
     });
 
+    it('[DUR] replies arriving together never pass a chat limit: one member, a team, two campaigns with the same member', async () => {
+      const people = [a.accountId, [id('admin'), id('agent')]];
+      const given = async (chats: Chat[]) => (await Promise.all(chats.map(owner))).filter((o) => o !== id('owner')).sort();
+      const together = async (targets: unknown[]) => {
+        await q('UPDATE conversations SET assigned_agent_id=NULL WHERE account_id=$1 AND assigned_agent_id=ANY($2::uuid[])', people);
+        const chats: Chat[] = [];
+        const campaigns: string[] = [];
+        for (let i = 0; i < 8; i++) {
+          const c = await chat();
+          chats.push(c);
+          const at = i % targets.length;
+          if (campaigns[at]) await recipient(campaigns[at], c); else campaigns[at] = (await campaign(c, { to: targets[at] })).broadcastId;
+        }
+        const said = [];
+        for (const c of chats) said.push(await say(c, 'hello there'));
+        await Promise.all(said.map((s) => s.run()));
+        return given(chats);
+      };
+      await q('UPDATE account_memberships SET max_open_conversations=1 WHERE account_id=$1 AND user_id=ANY($2::uuid[])', people);
+      try {
+        expect(await together([member('agent')])).toEqual([id('agent')]);
+        expect(await together([await makeTeam(['admin', 'agent'])])).toEqual([id('admin'), id('agent')].sort());
+        expect(await together([member('agent'), member('agent')])).toEqual([id('agent')]);
+      } finally {
+        await q('UPDATE account_memberships SET max_open_conversations=NULL WHERE account_id=$1 AND user_id=ANY($2::uuid[])', people);
+      }
+    });
+
     it('nobody available (away, no access, viewer, left, team gone, access lost meanwhile): the bots and the rules, as usual, also after a retry', async () => {
       const key = [a.accountId, id('agent')];
       const team = await makeTeam(['agent']);
@@ -258,6 +287,31 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       await tell(c, 'Asha');
       expect(await runs(c)).toEqual(['completed']);
       expect(await owner(c)).toBe(id('agent'));
+    });
+
+    it('a rule that waits for the answer goes first, a switched-off one does not', async () => {
+      const [{ id: rule }] = await q<{ id: string }>(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel)
+        VALUES($1,$2,'Waits','keyword_match','{"keywords":["never said"],"match_type":"exact"}',true,'whatsapp') RETURNING id`, [a.accountId, id('owner')]);
+      const waitingFor = async () => {
+        const c = await chat();
+        await campaign(c);
+        await q(`INSERT INTO automation_pending_executions(account_id,automation_id,user_id,contact_id,next_step_position,context,run_at,status)
+          VALUES($1,$2,$3,$4,0,'{}',now()+interval '1 day','awaiting_reply')`, [a.accountId, rule, id('owner'), c.contactId]);
+        return c;
+      };
+      try {
+        // Not taken before the bots: the rule and the flows have their usual turn.
+        await tell(await waitingFor(), 'zebra');
+        expect(sends).toEqual(['Flow answer']);
+        sends = [];
+        const c = await waitingFor();
+        await q('UPDATE automations SET is_active=false WHERE id=$1', [rule]);
+        await tell(c, 'zebra');
+        expect(sends).toEqual([]);
+        expect(await owner(c)).toBe(id('agent'));
+      } finally {
+        await q('DELETE FROM automations WHERE id=$1', [rule]);
+      }
     });
 
     it('a button with its own flow or rule comes first, any other button goes to the member', async () => {
@@ -438,6 +492,32 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       await deliver(c, (await campaign(c)).broadcastId);
       expect(await place(c)).toMatchObject({ text: 'Our offer' });
     });
+  });
+
+  it('a kept-down message does not hide a customer who waits for an answer from auto-resolve', async () => {
+    await q(`INSERT INTO workspace_inbox_settings(account_id,auto_resolve_after_hours) VALUES($1,24)
+      ON CONFLICT(account_id) DO UPDATE SET auto_resolve_after_hours=24`, [a.accountId]);
+    try {
+      const idle = async (from: 'customer' | 'bot', quiet: boolean) => {
+        const c = await chat();
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at)
+          VALUES($1,$2,$3,'text','Hello?',$4,now()-interval '3 days')`, [a.accountId, c.conversationId, from, `wamid.${randomUUID()}`]);
+        await recordBroadcastThreadMessage({ accountId: a.accountId, broadcastId: (await campaign(c, { mode: null, quiet })).broadcastId, broadcastName: 'Offer', contactId: c.contactId,
+          whatsappConfigId: a.whatsappConfigId, messageId: `wamid.t.${randomUUID()}`, templateName: 'promo', contentText: 'Our offer', mediaUrl: null });
+        await q("UPDATE conversations SET lifecycle_state='bot', last_message_at=now()-interval '3 days' WHERE id=$1", [c.conversationId]);
+        return c;
+      };
+      const waits = await idle('customer', true), answered = await idle('bot', true), usual = await idle('customer', false);
+      const state = async (c: Chat) => (await q<{ s: string }>('SELECT lifecycle_state AS s FROM conversations WHERE id=$1', [c.conversationId]))[0].s;
+      expect(await state(waits)).toBe('bot');
+      await runAutoResolve(a.accountId);
+      expect(await state(waits)).toBe('bot');
+      expect(await state(answered)).toBe('resolved');
+      // An ordinary campaign message is still the last word, as before.
+      expect(await state(usual)).toBe('resolved');
+    } finally {
+      await q('UPDATE workspace_inbox_settings SET auto_resolve_after_hours=NULL WHERE account_id=$1', [a.accountId]);
+    }
   });
 
   describe('the setting', () => {
