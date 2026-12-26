@@ -130,14 +130,20 @@ test('a message the customer edited says so, also in Arabic on a phone (A04 249)
   } finally {
     await db.end();
   }
+  await page.setViewportSize({ width: 390, height: 844 });
   await login(page, fixtures().users.owner);
+  await settled(page);
+  await inArabic(page);
   await page.goto(`/whatsapp/inbox?c=${conversationId}`);
   const mark = page.locator('[data-message-edited]');
-  await expect(mark).toHaveText('Edited', { timeout: 90_000 });
-  await inArabic(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.reload();
   await expect(mark).toHaveText('معدّلة', { timeout: 90_000 });
   await expect(mark).toBeInViewport({ ratio: 1 });
   await mirrored(page);
+  await page.unrouteAll();
+  await page.context().clearCookies({ name: 'bodhinox_locale' });
+  await page.reload();
+  await expect(mark).toHaveText('Edited', { timeout: 90_000 });
+  await expect(mark).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(mark).toBeInViewport({ ratio: 1 });
 });
