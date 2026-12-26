@@ -11395,6 +11395,7 @@
       "followupTemplateRefused": "텍스트 값만 필요한 이 번호의 승인된 템플릿을 선택하세요",
       "followupFormNotFound": "이 잠재 고객 양식을 찾을 수 없습니다",
       "followupInvalid": "자동 답장 설정을 확인하세요. 모든 템플릿 변수에 값이 필요하며 번호는 이 워크스페이스의 번호여야 합니다",
+      "requestIdReused": "이 요청으로 이미 다른 광고가 만들어졌습니다. 새 광고를 만들기 전에 광고 목록을 확인하세요.",
       "currencyNotSupported": "Bodhinox에서는 아직 이 광고 계정의 통화로 광고를 만들거나 예산을 변경할 수 없습니다. Meta Ads Manager를 사용하세요."
     },
     "instagram": {

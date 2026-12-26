@@ -28,8 +28,9 @@ import { MOBILE_FEATURES, mobileConfig, mobileMinVersion, type MobileFeature } f
 
 /** Every switch the table reads, with the names each one turns off alone. */
 const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
-  [{ META_ADS_ENABLED: 'true' }, ['ads', 'ad_leads']],
-  [{ META_ADS_LOGIN_CONFIG_ID: 'login-test' }, ['ads', 'ad_leads']],
+  [{ META_ADS_ENABLED: 'true' }, ['ads', 'ad_leads', 'ad_request_key']],
+  [{ META_ADS_LOGIN_CONFIG_ID: 'login-test' }, ['ads', 'ad_leads', 'ad_request_key']],
+  [{ META_ADS_MANAGE_ENABLED: 'true' }, ['ad_request_key']],
   [{ KHAGA_SUPPORT_ENABLED: 'true' }, ['assistant', 'support', 'feedback']],
   [{ WHATSAPP_CONSENT_SETTINGS_ENABLED: 'true' }, ['opt_ins']],
   [{ CHAT_SOURCE_TRACKING_ENABLED: 'true' }, ['chat_links']],
@@ -46,7 +47,7 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
 /** Names this server cannot do yet: false whatever is set. */
 const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
   'display_name', 'usage_by_day', 'badge_apply', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration',
-  'ad_request_key', 'support_actions', 'sign_up', 'google_sign_in'];
+  'support_actions', 'sign_up', 'google_sign_in'];
 
 async function off(role: AccountRole = 'owner'): Promise<string[]> {
   const { features } = await mobileConfig({ accountId: ACCOUNT, userId: USER, role });
@@ -75,7 +76,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'ad_request_key', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);
@@ -94,19 +95,26 @@ describe('mobileConfig', () => {
   });
 
   it.each<[Feature, MobileFeature[]]>([
-    // Campaigns, ads and the AI agent can still be read (and a campaign cancelled) without the feature.
-    ['broadcasts', []], ['meta_ads', []], ['ai_assistant', ['ai_assist', 'ai_rewrite', 'create_image']],
+    // Campaigns, ads and the AI agent can still be read (and a campaign cancelled) without the feature; new ads need it.
+    ['broadcasts', []], ['meta_ads', ['ad_request_key']], ['ai_assistant', ['ai_assist', 'ai_rewrite', 'create_image']],
   ])('a plan without %s turns off only what does nothing without it', async (feature, names) => {
     h.lacking = [feature];
     expect(await off()).toEqual(names);
   });
 
   it('follows the member\'s role', async () => {
-    const adminOnly = ['billing_details', 'campaign_settings', 'connect_number', 'needs_review'];
+    const adminOnly = ['ad_request_key', 'billing_details', 'campaign_settings', 'connect_number', 'needs_review'];
     const agentOnly = ['ai_assist', 'ai_rewrite', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'payments', 'whatsapp_block'];
     expect(await off('admin')).toEqual(['allowed_addresses']);
     expect(await off('agent')).toEqual([...adminOnly, 'allowed_addresses'].sort());
     expect(await off('viewer')).toEqual([...adminOnly, ...agentOnly, 'allowed_addresses'].sort());
+  });
+
+  it('judges making an ad by the custom role\'s level in ads', async () => {
+    const adKey = async (access: Record<string, 'none' | 'agent' | 'admin'>) => (await mobileConfig({ accountId: ACCOUNT, userId: USER, role: 'viewer',
+      customRole: { id: 'r', name: 'R', baseRole: 'admin', access, restricted: [] } })).features.ad_request_key;
+    expect(await adKey({ ads: 'admin', chats: 'none' })).toBe(true);
+    for (const access of [{}, { ads: 'none' }, { ads: 'agent', chats: 'admin' }] as Parameters<typeof adKey>[0][]) expect(await adKey(access)).toBe(false);
   });
 
   it('follows a permission taken away from the role, and only that role', async () => {

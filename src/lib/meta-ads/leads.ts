@@ -411,6 +411,7 @@ export async function handleLeadsSyncJob(accountId: string, payload: Record<stri
 // ---------------------------------------------------------------- leads hub (member reads)
 
 export interface LeadsFilter {
+  contactId?: string | null;
   formId?: string | null;
   adId?: string | null;
   /** Inclusive YYYY-MM-DD bounds on received_at (UTC). */
@@ -432,7 +433,10 @@ const isCalendarDay = (day: string): boolean => {
 /** Validates query-string input; throws LeadsInputError for anything malformed. */
 export function parseLeadsFilter(query: URLSearchParams): LeadsFilter {
   const value = (key: string) => query.get(key)?.trim() || null;
-  const filter: LeadsFilter = { formId: value('formId'), adId: value('adId'), from: value('from'), to: value('to'), cursor: value('cursor') };
+  const filter: LeadsFilter = {
+    contactId: value('contactId'), formId: value('formId'), adId: value('adId'), from: value('from'), to: value('to'), cursor: value('cursor'),
+  };
+  if (filter.contactId && !UUID.test(filter.contactId)) throw new LeadsInputError('contactId');
   if (filter.formId && !META_ID.test(filter.formId)) throw new LeadsInputError('formId');
   if (filter.adId && !META_ID.test(filter.adId)) throw new LeadsInputError('adId');
   for (const day of [filter.from, filter.to])
@@ -458,6 +462,7 @@ function decodeCursor(cursor: string): { receivedKey: string; id: string } | nul
 function whereFor(accountId: string, filter: LeadsFilter): Prisma.Sql {
   // Erased leads are tombstones kept only to stop re-imports.
   const parts = [Prisma.sql`l.account_id=${accountId}::uuid`, Prisma.sql`l.status<>'erased'`];
+  if (filter.contactId) parts.push(Prisma.sql`l.contact_id=${filter.contactId}::uuid`);
   if (filter.formId) parts.push(Prisma.sql`l.form_id=${filter.formId}`);
   if (filter.adId) parts.push(Prisma.sql`l.ad_id=${filter.adId}`);
   if (filter.from) parts.push(Prisma.sql`l.received_at >= ${filter.from}::date`);

@@ -11395,6 +11395,7 @@
       "followupTemplateRefused": "Escolha um modelo aprovado deste número que precise só de valores de texto",
       "followupFormNotFound": "Este formulário não foi encontrado",
       "followupInvalid": "Confira a resposta automática: cada variável do modelo precisa de um valor e o número deve ser seu",
+      "requestIdReused": "Esta solicitação já criou um anúncio diferente. Confira seus anúncios antes de criar outro.",
       "currencyNotSupported": "O Bodhinox ainda não pode criar anúncios nem alterar orçamentos na moeda desta conta de anúncios. Use o Meta Ads Manager."
     },
     "instagram": {

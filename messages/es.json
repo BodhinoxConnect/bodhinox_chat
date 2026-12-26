@@ -11395,6 +11395,7 @@
       "followupTemplateRefused": "Elige una plantilla aprobada de este número que solo necesite valores de texto",
       "followupFormNotFound": "No se encontró este formulario",
       "followupInvalid": "Revisa la respuesta automática: cada variable de la plantilla necesita un valor y el número debe ser tuyo",
+      "requestIdReused": "Esta solicitud ya creó un anuncio diferente. Revisa tus anuncios antes de crear otro.",
       "currencyNotSupported": "Bodhinox todavía no puede crear anuncios ni cambiar presupuestos en la moneda de esta cuenta publicitaria. Usa Meta Ads Manager."
     },
     "instagram": {

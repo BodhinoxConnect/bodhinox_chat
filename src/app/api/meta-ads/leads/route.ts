@@ -1,5 +1,5 @@
-// GET /api/meta-ads/leads?formId&adId&from&to&cursor — any member: one page of
-// the workspace's Meta leads, newest first. Phone answers are masked for
+// GET /api/meta-ads/leads?contactId&formId&adId&from&to&cursor — any member: one
+// page of the workspace's Meta leads, newest first. Phone answers are masked for
 // members whose numbers are masked. 503 while Meta ads are not enabled.
 import { NextResponse } from 'next/server';
 import { getCurrentAccount } from '@/lib/auth/account';

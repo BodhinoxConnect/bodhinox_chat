@@ -11395,6 +11395,7 @@
       "followupTemplateRefused": "Choose an approved template of this number that needs only text values",
       "followupFormNotFound": "This lead form was not found",
       "followupInvalid": "Check the auto-reply settings: every template variable needs a value and the number must be one of yours",
+      "requestIdReused": "This request already made a different ad. Check your ads before you create another one.",
       "currencyNotSupported": "Bodhinox cannot create ads or change budgets in this ad account’s currency yet. Use Meta Ads Manager instead."
     },
     "instagram": {
