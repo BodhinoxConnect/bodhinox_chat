@@ -130,10 +130,10 @@ export async function saveMfaRule(tenant: TenantContext & { userId: string }, ne
       throw new AuthError('Enter your authenticator or recovery code', 401, 'mfa_required');
     const allowSms = next.allowSms ?? before.allowSms;
     if (before.requireMfa === requireMfa && before.allowEmail === allowEmail && before.allowSms === allowSms) return before;
-    // Stricter during the grace: a full new one. Once the grace is over it stays over, or people held on the setup
+    // Stricter during the grace: a full new one (without sent codes, refusing SMS as well changes nothing). Once the grace is over it stays over, or people held on the setup
     // page would get in again; those with email codes then switch to an app in place at their next sign-in.
     const inGrace = !!current?.require_mfa_from && current.require_mfa_from.getTime() > Date.now();
-    const restart = requireMfa && (!before.requireMfa || (inGrace && ((before.allowEmail && !allowEmail) || (before.allowSms && !allowSms))));
+    const restart = requireMfa && (!before.requireMfa || (inGrace && before.allowEmail && (!allowEmail || (before.allowSms && !allowSms))));
     const [row] = await tx.$queryRaw<SettingsRow[]>`
       INSERT INTO account_security_settings AS s(account_id,require_mfa,require_mfa_from,mfa_allow_email,mfa_allow_sms,updated_by)
       VALUES(${tenant.accountId}::uuid,${requireMfa},CASE WHEN ${requireMfa}::boolean THEN NOW()+make_interval(days => ${MFA_GRACE_DAYS}::int) END,

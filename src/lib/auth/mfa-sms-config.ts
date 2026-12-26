@@ -38,7 +38,8 @@ export function smsOtpHourlyLimit(env: Env = process.env): number {
   const value = env.SYSTEM_SMS_OTP_HOURLY_LIMIT?.trim() ?? '';
   return /^[1-9]\d{0,6}$/.test(value) ? Number(value) : 200;
 }
-/** On top of that, a tenth for numbers nobody confirmed yet, so setting up can never use up the sign-ins' limit. */
+/** On top of that, a tenth for numbers nobody confirmed yet, so setting up can never use up the sign-ins' limit. At least 50, more than two
+ * workspaces may use in a day, so a few people cannot stop setting up for everyone. */
 export function smsOtpNewNumberHourlyLimit(env: Env = process.env): number {
-  return Math.ceil(smsOtpHourlyLimit(env) / 10);
+  return Math.max(50, Math.ceil(smsOtpHourlyLimit(env) / 10));
 }

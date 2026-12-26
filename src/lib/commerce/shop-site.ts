@@ -11,6 +11,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { shopSmsCodesEnabled } from '@/lib/sms/config';
 import { listSmsCodeTemplates, smsCodeVariable } from '@/lib/sms/templates';
 import { isUniqueViolation } from './returns';
+import { shopCodeWays } from './public-shop';
 import { shopBaseUrlTx } from './shop-base-url';
 import { shopBrandingSettingTx, type ShopBrandingSetting } from './shop-branding';
 import { shopCustomDomainEnabled } from './shop-domain-config';
@@ -111,7 +112,8 @@ export async function checklistOf(tx: TenantTransaction, accountId: string, site
         AND v.price_minor IS NOT NULL)) AS product,
     EXISTS (SELECT 1 FROM shipping_rates WHERE account_id=${accountId}::uuid AND active) AS shipping`;
   const online = await onlinePaymentReady(tx, accountId);
-  const ordering = !!site.otpSmsTemplateId || (!!site.whatsappConfigId && (!!site.otpTemplateId || !!site.whatsappPhone));
+  const codes = await shopCodeWays(tx, accountId, { whatsapp_config_id: site.whatsappConfigId, otp_template_id: site.otpTemplateId, otp_sms_template_id: site.otpSmsTemplateId ?? null });
+  const ordering = codes.sms || codes.whatsapp || (!!site.whatsappConfigId && !!site.whatsappPhone);
   return [
     { key: 'settings', done: !!row?.settings, href: '/commerce/settings?section=general' },
     { key: 'product', done: !!row?.product, href: '/commerce/catalogue' },
@@ -141,7 +143,7 @@ export async function getShopSite(ctx: TenantContext): Promise<ShopSiteView> {
       site, checklist: await checklistOf(tx, ctx.accountId, site),
       numbers: numbers.map((n) => ({ id: n.id, name: n.display_name, wabaId: n.waba_id, connected: n.status !== 'disconnected' })),
       otpTemplates: templates.map((t) => ({ id: t.id, name: t.name, language: t.language, wabaId: t.waba_id })),
-      ...(shopSmsCodesEnabled() ? { otpSmsTemplates: await listSmsCodeTemplates(tx, ctx.accountId) } : {}),
+      ...(shopSmsCodesEnabled() ? { otpSmsTemplates: await listSmsCodeTemplates(tx, ctx.accountId, site.otpSmsTemplateId ?? null) } : {}),
       limits: await limitsOf(tx, ctx.accountId),
       ...(branding ? { branding } : {}),
     };

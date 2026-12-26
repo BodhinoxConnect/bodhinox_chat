@@ -335,7 +335,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     await step('sms_abandoned', failed, () => settleAbandonedSms(accountId));
     smsMessages += await step('sms_messages', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE id IN (
       SELECT m.id FROM sms_messages m WHERE m.account_id=${accountId}::uuid
-        AND (m.status NOT IN ('queued','unclear') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
+        -- A buyer's code (v2.3-c) keeps its row while its send record is open: that row is what keeps it out of Needs review.
+        AND ((m.status NOT IN ('queued','unclear') AND m.source<>'shop_code') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
           AND i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status IN ('dispatching','unknown')))
         AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
     apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {

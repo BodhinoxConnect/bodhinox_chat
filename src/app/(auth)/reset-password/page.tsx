@@ -96,7 +96,7 @@ export default function ResetPasswordPage() {
     setSaving(false);
 
     if (error) {
-      if (error.code === 'mfa_required' && error.method) setCodeNote(codeNoteKey(error.method, error.sent));
+      if (error.code === 'mfa_required' && error.method) setCodeNote(codeNoteKey(error.method, error.sent, error.limited));
       else setError(error.message);
       return;
     }

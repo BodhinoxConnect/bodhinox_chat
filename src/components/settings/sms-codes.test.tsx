@@ -193,6 +193,8 @@ describe('signing in', () => {
   it('has a line for a code by SMS', () => {
     expect([codeNoteKey('sms', true), codeNoteKey('sms', false), codeNoteKey('whatsapp', true), codeNoteKey('email', true)])
       .toEqual(['smsCodeSent', 'codeNotDelivered', 'whatsappCodeSent', 'emailCodeSent']);
+    expect([codeNoteKey('sms', false, true), codeNoteKey('whatsapp', false, true), codeNoteKey('sms', true, true), codeNoteKey('email', false, true)])
+      .toEqual(['codeLimited', 'codeLimited', 'smsCodeSent', 'emailCodeNotSent']);
   });
   it('after Google says that the code came by SMS and can send a new one', async () => {
     vi.stubGlobal('fetch', async () => Response.json({ configured: true }));

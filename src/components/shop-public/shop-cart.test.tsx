@@ -48,14 +48,21 @@ describe('the discount code box of the cart', () => {
 describe('codes by SMS (v2.3-c)', () => {
   const t = en.ShopPublic;
   const page = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: t }}>{node}</NextIntlClientProvider>);
-  const cart = (otpBySms?: true) => page(
-    <ShopCart buy="11111111-1111-4111-8111-111111111111" shop={{ handle: 'demo', name: 'Demo', checkoutOpen: true, ordering: { otp: true, whatsapp: false, otpBySms }, pricesIncludeTax: true }} />);
+  const cart = (otpBySms?: true, otpByBoth?: true) => page(
+    <ShopCart buy="11111111-1111-4111-8111-111111111111" shop={{ handle: 'demo', name: 'Demo', checkoutOpen: true, ordering: { otp: true, whatsapp: false, otpBySms, otpByBoth }, pricesIncludeTax: true }} />);
   it('are named in the cart and at the sign-in, and only there where the shop uses them', () => {
     for (const [html, words] of [[cart(true), [t.otpHeadingSms, t.phoneLabelSms, t.sendCodeSms]], [cart(), [t.otpHeading, t.phoneLabel, t.sendCode]],
       [page(<AccountSignIn handle="demo" available otpBySms />), [t.account.signInIntroSms, t.phoneLabelSms, t.sendCodeSms]],
       [page(<AccountSignIn handle="demo" available />), [t.account.signInIntro, t.phoneLabel, t.sendCode]]] as const) for (const word of words) expect(html).toContain(word);
     expect(cart(true)).not.toContain('WhatsApp');
     expect(cart()).not.toContain('SMS');
+  });
+  it('name neither way while the number decides it: by SMS in India, on WhatsApp elsewhere', () => {
+    for (const [html, words] of [[cart(true, true), [t.otpHeadingAny, t.phoneLabelAny, t.sendCodeAny]],
+      [page(<AccountSignIn handle="demo" available otpBySms otpByBoth />), [t.account.signInIntroAny, t.phoneLabelAny, t.sendCodeAny]]] as const) for (const word of words) expect(html).toContain(word);
+    expect(cart(true, true)).not.toMatch(/WhatsApp|SMS|Indian/);
+    expect(['invalid_phone', 'otp_unavailable', 'send_failed', 'too_many'].map((code) => shopErrorKey(code, true, true)))
+      .toEqual(['errors.invalid_phone', 'errors.otp_unavailable_any', 'errors.send_failed_any', 'errors.too_many']);
   });
   it('have their own words for a number outside India and a code that did not go out', () => {
     for (const code of ['invalid_phone', 'otp_unavailable', 'send_failed']) {

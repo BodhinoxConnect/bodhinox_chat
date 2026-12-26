@@ -24,8 +24,8 @@ export interface DeviceLink {
   country: string | null;
   requestedAt: string;
 }
-/** `method` and `sent` (v1.4-q, v1.4-r, v2.3-c): the second step is a code by email, on WhatsApp or by SMS, and whether one is on its way. */
-type AuthFailure = { message: string; code?: string; method?: 'email' | 'whatsapp' | 'sms'; sent?: boolean };
+/** `method` and `sent` (v1.4-q, v1.4-r, v2.3-c): the second step is a code by email, on WhatsApp or by SMS, and whether one is on its way (`limited`: a send limit refused it). */
+type AuthFailure = { message: string; code?: string; method?: 'email' | 'whatsapp' | 'sms'; sent?: boolean; limited?: boolean };
 type AuthEvent =
   'SIGNED_IN' | 'SIGNED_OUT' | 'USER_UPDATED' | 'TOKEN_REFRESHED';
 const listeners = new Set<

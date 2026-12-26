@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ fetch: vi.fn(), mail: vi.fn() }));
+const h = vi.hoisted(() => ({ fetch: vi.fn(), mail: vi.fn(), limit: vi.fn() }));
 vi.mock('@/lib/webhooks/safe-fetch', () => ({ safeFetch: h.fetch }));
 vi.mock('./email', () => ({ sendAuthEmail: h.mail }));
+vi.mock('./service', () => ({ enforceAuthRateLimit: h.limit }));
 import { alertSmsCodeLimit, sendSmsCode } from './sms-otp';
 
 const PHONE = '919800000001', CODE = '493817', KEY = 'system-key-secret', TOKEN = 'system-token-secret';
@@ -12,6 +13,8 @@ const answers = (status: number, body: unknown) => h.fetch.mockResolvedValue({ o
 beforeEach(() => {
   h.fetch.mockReset();
   h.mail.mockReset().mockResolvedValue(undefined);
+  // Told already, so that an alert nobody waits for cannot reach the next test.
+  h.limit.mockReset().mockRejectedValue(new Error('told already'));
   for (const [name, value] of Object.entries({ ACCOUNT_SID: 'acme1', API_KEY: KEY, API_TOKEN: TOKEN, REGION: 'sg', SENDER: 'BODHNX', DLT_ENTITY_ID: '1234567890123',
     DLT_TEMPLATE_ID: '1107160000000012345', OTP_TEXT: 'Bodhinox: {code} is your code & valid for 10 minutes.' })) vi.stubEnv(`SYSTEM_SMS_${name}`, value);
   logged = [];
@@ -72,7 +75,32 @@ describe('one sign-in code by SMS (v2.3-c)', () => {
   });
 });
 
+describe('refusals of the system account', () => {
+  beforeEach(() => { h.limit.mockResolvedValue(undefined); });
+  it('a bad key, no balance or a refused DLT template is emailed to the platform owners once an hour; a bad number is not', async () => {
+    vi.stubEnv('PLATFORM_ADMIN_EMAILS', 'a@bodhinox.test');
+    answers(400, { RestException: { Code: 40203 } });
+    expect(await sendSmsCode(PHONE, CODE)).toBe('refused');
+    expect(h.limit).not.toHaveBeenCalled();
+    answers(401, '');
+    expect(await sendSmsCode(PHONE, CODE)).toBe('refused');
+    await vi.waitFor(() => expect(h.mail).toHaveBeenCalledTimes(1));
+    expect(h.limit).toHaveBeenCalledWith('mfa-sms-refused-key_invalid-alert', 'application', 1, 3600);
+    const mail = JSON.stringify(h.mail.mock.calls[0][0]);
+    expect(mail).toContain('key_invalid');
+    for (const secret of [PHONE.slice(2), CODE, KEY, TOKEN]) expect(mail).not.toContain(secret);
+    answers(403, '{}');
+    expect(await sendSmsCode(PHONE, CODE)).toBe('refused');
+    await vi.waitFor(() => expect(h.mail).toHaveBeenCalledTimes(2));
+    h.limit.mockRejectedValue(new Error('told already'));
+    expect(await sendSmsCode(PHONE, CODE)).toBe('refused');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.mail).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('the hourly limit', () => {
+  beforeEach(() => { h.limit.mockResolvedValue(undefined); });
   it('is emailed to the platform owners; a failed email or an empty list never throws', async () => {
     vi.stubEnv('PLATFORM_ADMIN_EMAILS', 'a@bodhinox.test, b@bodhinox.test');
     await alertSmsCodeLimit(200, false);
