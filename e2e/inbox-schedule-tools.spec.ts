@@ -147,6 +147,8 @@ test.describe('holding reply, scheduled messages and reminders', () => {
     await expect(words).toHaveValue('Good morning');
     await page.unroute('**/api/inbox/scheduled-replies');
     await confirm.click();
+    // The window fades out; until then its field is called Message too.
+    await expect(dialog(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(1);
     await expect(box).toHaveValue('');
     await expect(rows(page)).toContainText(s.repeat.daily);
@@ -180,6 +182,7 @@ test.describe('holding reply, scheduled messages and reminders', () => {
     await expect(dialog(page).getByRole('button', { name: s.confirm, exact: true })).toBeDisabled();
     await dialog(page).getByRole('button', { name: new RegExp(`^${r.presets.threeHours}`) }).click();
     await dialog(page).getByRole('button', { name: s.confirm, exact: true }).click();
+    await expect(dialog(page)).toHaveCount(0);
     await expect(rows(page)).toHaveCount(2);
     await expect(box).toHaveValue('Something else');
 
