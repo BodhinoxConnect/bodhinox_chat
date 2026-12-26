@@ -356,6 +356,17 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] repeated and paused messages (A04 
       expect([sent.status, next.status, next.content, next.wall]).toEqual(['sent', 'pending', 'secret-words: new', new Date(at.getTime() + DAY).toISOString().slice(0, 16).replace('T', ' ')]);
     });
 
+    it('two members who change its time and its text at once both keep their change, and its time of day follows', async () => {
+      for (let i = 0; i < 5; i += 1) {
+        const c = await chat(), { id } = (await post(c, daily())).body.scheduled_reply;
+        const at = new Date(Date.now() + 6 * 3_600_000);
+        at.setUTCSeconds(0, 0);
+        const both = await Promise.all([patch(id, { send_at: at.toISOString() }), patch(id, { content: 'secret-words: both' }, admin)]);
+        expect(both.map((r) => r.status)).toEqual([200, 200]);
+        expect(await rows(c)).toMatchObject([{ content: 'secret-words: both', send_at: at, wall: at.toISOString().slice(0, 16).replace('T', ' ') }]);
+      }
+    });
+
     it('a worker that was down for two days sends no old one, and missed ones are no skips', async () => {
       const c = await chat();
       await repeat(c, { skipped_in_row: 2 }, '2 days');

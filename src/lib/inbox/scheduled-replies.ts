@@ -338,7 +338,7 @@ async function loadOwnRow(me: Member, id: string): Promise<OwnRow> {
 
 /**
  * Pause, go on, and every change of a repeat or of a paused reply (A04). The row must still be as it was read: a reply the worker
- * took meanwhile, or another member changed, is not touched.
+ * took meanwhile, or another member paused or cancelled, is not touched, and only what this request changes is written.
  */
 async function updateWithTools(me: Member, id: string, current: OwnRow, patch: Exclude<ScheduledReplyPatch, { kind: 'reconcile' }>, now: Date): Promise<ScheduledReply> {
   if (patch.kind === 'resume' ? current.status !== 'paused' : patch.kind === 'pause' && current.status !== 'pending')
@@ -378,7 +378,9 @@ async function updateWithTools(me: Member, id: string, current: OwnRow, patch: E
     UPDATE scheduled_replies SET status=${status}
       ${patch.kind === 'edit' && patch.content !== undefined ? Prisma.sql`, content=${content}` : Prisma.empty}
       ${sendAt !== current.send_at ? Prisma.sql`, send_at=${sendAt}` : Prisma.empty}
-      ${repeat && (patch.kind === 'edit' || patch.kind === 'resume') ? Prisma.sql`, repeat_rule=${repeat.rule}, repeat_until=${repeat.until}::date, repeat_local_at=${wallText(repeat.wall)}::timestamp` : Prisma.empty}
+      ${repeat && sendAt !== current.send_at ? Prisma.sql`, repeat_local_at=${wallText(repeat.wall)}::timestamp` : Prisma.empty}
+      ${patch.kind === 'edit' && patch.repeat?.rule ? Prisma.sql`, repeat_rule=${patch.repeat.rule}` : Prisma.empty}
+      ${patch.kind === 'edit' && patch.repeat?.until ? Prisma.sql`, repeat_until=${patch.repeat.until}::date` : Prisma.empty}
     WHERE account_id=${me.accountId}::uuid AND id=${id}::uuid AND status=${current.status}
     RETURNING ${COLUMNS}`));
   if (!rows.length) throw new ScheduledReplyError('notPending', 409);
