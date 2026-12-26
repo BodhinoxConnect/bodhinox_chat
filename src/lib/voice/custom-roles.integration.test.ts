@@ -220,6 +220,23 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     });
   });
 
+  it('lists and closes an unfinished step only for a member who may use calls and view contacts (ca2-b)', async () => {
+    const [{ id }] = await q<{ id: string }>(`INSERT INTO voice_action_runs(account_id,call_id,step,action,state,code,updated_at)
+      VALUES($1,$2,'x','hand_off','started','x',now()-interval '11 minutes') RETURNING id::text`, [a.accountId, chatCall]);
+    const seen = async () => {
+      const answers = [await call(() => import('@/app/api/needs-review/route'), '/api/needs-review'), await call(() => import('@/app/api/needs-review/route'), '/api/needs-review?kind=voice_action')];
+      return answers.map((answer) => answer.text.includes(id));
+    };
+    const close = async () => (await call(() => import('@/app/api/needs-review/[id]/resolve/route'), `/api/needs-review/${id}/resolve`, { id }, 'POST', { action: 'was_sent' })).status;
+    const open = { chats: 'admin', calls: 'agent', contacts: 'viewer' } as const;
+    for (const access of [{ ...open, calls: 'viewer' }, { ...open, calls: 'none' }, { ...open, contacts: 'none' }] as const) {
+      await give('admin', access);
+      expect([await seen(), await close()], JSON.stringify(access)).toEqual([[false, false], 404]);
+    }
+    await give('admin', open);
+    expect([await seen(), await close(), await seen()]).toEqual([[true, true], 200, [false, false]]);
+  });
+
   it('opens the voice settings with Manage on calls and the feature only', async () => {
     const input = { enabled: false, recording_mode: 'off', retention_days: 30, default_max_call_seconds: 240, consent_confirmed: false };
     await give('admin', { calls: 'admin', chats: 'none', contacts: 'none', ai: 'none', settings: 'none' });

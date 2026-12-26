@@ -422,18 +422,31 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect(chat.ai_handoff_summary).not.toContain('Complaint');
       expect((await act(call, 'send_whatsapp', { text: 'Hello' })).body).toMatchObject({ state: 'refused', code: 'staff_handling' });
     });
-    it('hand-off without tasks: done only when staff have the chat', async () => {
+    it('hand-off without tasks: done only when it paused the chat, which alerts staff', async () => {
       vi.stubEnv('TASKS_ON_LEADS_ENABLED', '');
       await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true,\"appointments\":false}' WHERE account_id = $1", [a.accountId]);
       const chat = (change: string) => q(`UPDATE conversations SET ${change} WHERE id = $1`, [a.conversationId]);
       const call = await live(a), ask = async () => (await act(call, 'hand_off', { reason: 'Complaint' })).body;
       await chat(`assigned_agent_id = '${a.users.agent.userId}'`);
-      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off', id: null, data: { staff_can_reply: true } });
+      expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told', id: null, data: null });
       expect((await q('SELECT bot_paused FROM conversations WHERE id = $1', [a.conversationId]))[0].bot_paused).toBe(false);
+      await chat('assigned_agent_id = NULL, ai_autoreply_disabled = true');
+      expect((await ask()).code).toBe('staff_not_told');
+      await chat("ai_autoreply_disabled = false, bot_paused = true, ai_handoff_summary = 'An earlier one', ai_handoff_at = now()");
+      expect((await ask()).code).toBe('staff_not_told');
       // A timed pause that is over is no pause.
-      await chat("assigned_agent_id = NULL, bot_paused = true, bot_paused_until = now() - interval '1 hour'");
-      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      await chat('bot_paused = false');
+      // The mark lets the trigger keep a timed pause as it is written.
+      await q(`WITH mark AS MATERIALIZED (SELECT set_config('app.pause_explicit', 'on', true) AS x) UPDATE conversations
+        SET bot_paused = true, bot_paused_until = now() - interval '1 hour' FROM mark WHERE id = $1 AND mark.x = 'on'`, [a.conversationId]);
+      expect((await q('SELECT 1 FROM conversations WHERE id = $1 AND bot_paused_until < now()', [a.conversationId]))).toHaveLength(1);
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off', id: null, data: { staff_can_reply: true } });
+      // A step of this call finished after a crash finds the pause it made; another call was not heard.
+      await crashed(call, 'late', 'hand_off', { reason: 'Complaint' });
+      expect((await act(call, 'hand_off', { reason: 'Complaint' }, 'late')).body).toMatchObject({ state: 'done', code: 'handed_off' });
+      expect((await act(await live(a), 'hand_off', { reason: 'Complaint' })).body).toMatchObject({ state: 'refused', code: 'staff_not_told' });
       expect((await q('SELECT bot_paused, bot_paused_until FROM conversations WHERE id = $1', [a.conversationId]))[0]).toEqual({ bot_paused: true, bot_paused_until: null });
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
       await chat('bot_paused = false, ai_autoreply_disabled = false, spam_at = now()');
       expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
       expect((await act(await live(a, { contact: null }), 'hand_off', { reason: 'x' })).body).toMatchObject({ state: 'refused', code: 'staff_not_told' });

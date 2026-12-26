@@ -229,13 +229,21 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       sender_company=NULL, sender_city=NULL, sender_state=NULL, subject=NULL, product_name=NULL, message=NULL, contact_id=NULL WHERE ${where}`;
     // Mapped values of an incoming webhook post whose send still waits for review (v1.2-d).
     c.incomingHookFields = await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE ${where} AND fields IS NOT NULL`;
+    // The contact first, then its calls, then the rest: the order of a running AI action and of an ordinary delete (ca2-b). A call or
+    // a task being stored for the contact right now is seen below, or finds no contact.
+    await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`;
+    // ca1-a: the contact's AI calls, a running one too, and calls from the same number that were never linked to a contact.
+    const callNumbers = longEnough(found.contact.phone) ? callerSpellings(found.contact.phone) : [];
+    const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
+      AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND c.remote_phone = ANY(${callNumbers}::text[])))`;
+    await tx.$queryRaw`SELECT 1 FROM voice_calls c WHERE ${theirCalls} ORDER BY c.id FOR UPDATE`;
     // v1.3-h: tasks about the contact, their chats or their deals go (staff-written titles and notes can name them).
-    // An appointment's task stays with the appointment, without its note.
-    const deleteTasks = () => tx.$executeRaw`DELETE FROM tasks WHERE account_id=${accountId}::uuid AND (
+    // An appointment's task stays with the appointment, without its note. ca2-b: an unknown caller's task is tied to the call only.
+    c.tasks = await tx.$executeRaw`DELETE FROM tasks WHERE account_id=${accountId}::uuid AND (
       conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[])
+      OR voice_call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})
       OR (appointment_id IS NULL AND (contact_id=${contactId}::uuid
         OR deal_id IN (SELECT id FROM deals WHERE ${where}))))`;
-    c.tasks = await deleteTasks();
     // v2.2-d: customer tickets of the contact or its chats, with their history (cascade); also ones made before the switch went off.
     c.tickets = await tx.$executeRaw`DELETE FROM tickets WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid
       OR conversation_id = ANY(${conversations.map((r) => r.id)}::uuid[]))`;
@@ -258,17 +266,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLog = await tx.$executeRaw`DELETE FROM crm_sync_log WHERE account_id=${accountId}::uuid AND (contact_id=${contactId}::uuid OR subject_id=${contactId}::uuid)`;
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
-    // ca1-a: the contact's AI calls, a running one too, and calls from the same number that were never linked to a contact.
-    const callNumbers = longEnough(found.contact.phone) ? callerSpellings(found.contact.phone) : [];
-    // The contact first, as an ordinary delete locks it: a call being stored for it right now is then seen here, or finds no contact.
-    await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`;
-    // ca2-b: a task an AI agent, or a member, made while this ran. From here on none can name the contact.
-    c.tasks += await deleteTasks();
-    const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
-      AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND c.remote_phone = ANY(${callNumbers}::text[])))`;
     await noteRemovedCalls(tx, theirCalls);
-    // ca2-b: tasks of an unknown caller hold their words and are tied to the call only. One made this moment goes with the call (cascade).
-    c.tasks += await tx.$executeRaw`DELETE FROM tasks WHERE account_id=${accountId}::uuid AND voice_call_id IN (SELECT c.id FROM voice_calls c WHERE ${theirCalls})`;
     c.voiceCalls = await tx.$executeRaw`DELETE FROM voice_calls c WHERE ${theirCalls}`;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // ca1-d: Plivo's reports still waiting for a call from this number. After the calls, so the lock order is call, then receipt.

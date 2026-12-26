@@ -217,7 +217,7 @@ One thing the agent does for the caller during the call. Offer the model only th
 | `create_deal` | `stage_id`, `title` | `created`, `already_there` | |
 | `move_deal` | `stage_id` | `moved`, `already_there` | |
 | `send_whatsapp` | `text` (up to 1,000; web addresses with http, `www.` or a path are removed, a bare `example.com` stays) | `sent` | |
-| `hand_off` | `reason` | `handed_off`: staff have it. The call itself is not transferred | `staff_can_reply` |
+| `hand_off` | `reason` | `handed_off`: staff were told, by a task or by an alert about the chat. The call itself is not transferred | `staff_can_reply` |
 
 **Promise a call back only when `staff_can_reply` is true.** It is false when the caller hid the number and has no chat: say that the team gets the message, and ask the caller to call again or to give a number.
 
@@ -236,7 +236,7 @@ Times (`start_at`, `due_at`) are ISO 8601 with `Z` or an offset. For `start_at` 
 | `opted_out`, `blocked` | I cannot send you messages. Do not say why, and do not offer to turn them on |
 | `window_closed`, `no_chat` | I can only send it after you write to us on WhatsApp |
 | `staff_handling` | Our team is already with you in the chat |
-| `staff_not_told` | I cannot reach our team now. Please call again. Promise nothing |
+| `staff_not_told` | (Also when staff already have the chat and the workspace has no tasks: nobody was told of this call.) I cannot reach our team now. Please call again. Promise nothing |
 | `earlier_unclear` | An earlier message of this call may or may not have arrived; our team will check. Send no other one |
 | `text_not_allowed`, `not_sent`, `provider_refused`, `number_unavailable`, `workspace_suspended` | I could not send it |
 

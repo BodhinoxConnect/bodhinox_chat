@@ -160,6 +160,10 @@ describe('[SEC-01] contact erasure', () => {
     const at = (needle: string) => h.sql.findIndex((s) => s.sql.includes(needle));
     expect(at('DELETE FROM voice_calls')).toBeGreaterThan(-1);
     expect(at('DELETE FROM voice_calls')).toBeLessThan(at('DELETE FROM contacts'));
+    // ca2-b: the contact, its calls, then the tasks, as an AI action and the delete of one call lock them.
+    const locks = ['SELECT 1 FROM contacts', 'SELECT 1 FROM voice_calls', 'DELETE FROM tasks'].map(at);
+    expect(locks).toEqual([...locks].sort((x, y) => x - y));
+    expect(locks[0]).toBeGreaterThan(-1);
     const step = h.sql[at('DELETE FROM voice_calls')].values[0] as Sql;
     expect(step.values.slice(0, 2)).toEqual([A, CONTACT]);
     // Noted, without the number, so a late report of the phone company is not taken for a missed call.

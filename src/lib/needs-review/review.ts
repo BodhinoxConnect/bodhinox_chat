@@ -39,7 +39,7 @@ import { resolveMessage } from '@/lib/appointments/listing';
 import { AppointmentError } from '@/lib/appointments/types';
 import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { can } from '@/lib/auth/permissions';
-import { hasMinRole } from '@/lib/auth/roles';
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/reconcile';
 import { shopAutomationResultsEnabled } from '@/lib/commerce/automation-results';
 import { queueConfirmedCodQuestionTx } from '@/lib/commerce/cod-followup-rules';
@@ -186,7 +186,7 @@ function openIntent(accountId: string): Prisma.Sql {
  * The open intents with their kind, ids and links; filtered and without rows another screen already resolved. Requests
  * to end or decline a call are not messages and are final by design, so they are left out.
  */
-function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields: boolean): Prisma.Sql {
+function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: VoiceRows): Prisma.Sql {
   const ref = (n: 2 | 3) => Prisma.sql`CASE WHEN split_part(b.k, ':', ${Prisma.raw(String(n))}) ~* ${UUID_SQL} THEN split_part(b.k, ':', ${Prisma.raw(String(n))})::uuid END`;
   return Prisma.sql`
     WITH b AS (
@@ -247,8 +247,8 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voiceFields
         AND m.appointment_id = r.ref1 AND m.resolved_at IS NOT NULL
         AND m.version::text = substring(r.part3 from '^v([0-9]+)$')
         AND m.kind = CASE r.head WHEN 'appt-fbk' THEN 'feedback' WHEN 'appt-rbk' THEN 'rebook' ELSE r.part4 END))
-    ${kind === null || kind === 'voice_action' ? VOICE_RUN_ROWS(accountId) : Prisma.empty}
-    ${voiceFields ? VOICE_FIELD_ROWS(accountId) : Prisma.empty}`;
+    ${voice.runs ? VOICE_RUN_ROWS(accountId) : Prisma.empty}
+    ${voice.fields ? VOICE_FIELD_ROWS(accountId) : Prisma.empty}`;
 }
 
 /**
@@ -276,13 +276,24 @@ const VOICE_FIELD_ROWS = (accountId: string) => Prisma.sql`UNION ALL
       AND (f.field NOT LIKE 'custom:%' OR EXISTS (SELECT 1 FROM custom_fields cf WHERE cf.account_id = f.account_id AND 'custom:' || cf.id::text = f.field))`;
 
 /** This list belongs to chats, those rows to calls and contacts: only for a member who may open them there too. */
-async function voiceFieldsShown(tx: TenantTransaction, ctx: ReviewMember, kind: NeedsReviewKind | null): Promise<boolean> {
-  if (!voiceCaptureEnabled() || (kind !== null && kind !== 'voice_field') || !ctx.role) return false;
+function voiceArea(ctx: ReviewMember): AccountRole | null {
+  if (!ctx.role) return null;
   const member = { role: ctx.role, customRole: ctx.customRole };
   const calls = areaRole(member, 'calls');
-  return calls !== null && hasMinRole(calls, 'agent') && areaRole(member, 'contacts') !== null
-    && can(tx, { accountId: ctx.accountId, role: calls }, 'voice.review');
+  return calls !== null && hasMinRole(calls, 'agent') && areaRole(member, 'contacts') !== null ? calls : null;
 }
+
+async function voiceRowsShown(tx: TenantTransaction, ctx: ReviewMember, kind: NeedsReviewKind | null): Promise<VoiceRows> {
+  const calls = voiceArea(ctx);
+  return {
+    runs: calls !== null && (kind === null || kind === 'voice_action'),
+    fields: calls !== null && voiceCaptureEnabled() && (kind === null || kind === 'voice_field')
+      && await can(tx, { accountId: ctx.accountId, role: calls }, 'voice.review'),
+  };
+}
+
+/** Which rows of AI calls this member gets. */
+interface VoiceRows { fields: boolean; runs: boolean }
 
 /** `role` is the member's level of chats, the area of this list. */
 type ReviewMember = TenantContext & Pick<RoleHolder, 'customRole'>;
@@ -303,16 +314,16 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
   const page = Math.max(0, Math.trunc(options.page ?? 0));
   const pageSize = Math.min(Math.max(1, Math.trunc(options.pageSize ?? NEEDS_REVIEW_PAGE_SIZE)), NEEDS_REVIEW_PAGE_MAX);
   return withTenant(ctx, async (tx) => {
-    const voiceFields = await voiceFieldsShown(tx, ctx, kind);
+    const voice = await voiceRowsShown(tx, ctx, kind);
     const rows = await tx.$queryRaw<(ListRow & { total: number })[]>(Prisma.sql`
-      WITH x AS (${reviewRows(ctx.accountId, kind, voiceFields)})
+      WITH x AS (${reviewRows(ctx.accountId, kind, voice)})
       SELECT x.*, ${OWNING_JOB(ctx.accountId)} IS NOT NULL AS queueable, count(*) OVER ()::int AS total
       FROM x ORDER BY x.created_at DESC, x.id DESC LIMIT ${pageSize} OFFSET ${page * pageSize}`);
     let total = rows[0]?.total ?? 0;
     // A page past the end has no row to carry the total.
     if (!rows.length && page > 0) {
       const [counted] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`
-        WITH x AS (${reviewRows(ctx.accountId, kind, voiceFields)}) SELECT count(*)::int AS total FROM x`);
+        WITH x AS (${reviewRows(ctx.accountId, kind, voice)}) SELECT count(*)::int AS total FROM x`);
       total = counted?.total ?? 0;
     }
     return {
@@ -341,7 +352,7 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
 export async function countNeedsReview(ctx: ReviewMember): Promise<number> {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx.$queryRaw<{ total: number }[]>(Prisma.sql`
-      WITH x AS (${reviewRows(ctx.accountId, null, await voiceFieldsShown(tx, ctx, null))}) SELECT count(*)::int AS total FROM x`);
+      WITH x AS (${reviewRows(ctx.accountId, null, await voiceRowsShown(tx, ctx, null))}) SELECT count(*)::int AS total FROM x`);
     return row?.total ?? 0;
   });
 }
@@ -398,11 +409,11 @@ async function resolveVoiceRun(accountId: string, userId: string, id: string, ac
  * Records an admin's decision on one uncertain send. Throws NeedsReviewError not_found (not in this
  * workspace) or not_open (already resolved, or its job is sending right now).
  */
-export async function resolveNeedsReview(ctx: TenantContext & { userId: string }, id: string, action: NeedsReviewAction):
+export async function resolveNeedsReview(ctx: ReviewMember & { userId: string }, id: string, action: NeedsReviewAction):
   Promise<{ id: string; action: NeedsReviewAction; requeued: boolean }> {
   if (!UUID_RE.test(id)) throw new NeedsReviewError('not_found', 404);
   const { accountId, userId } = ctx;
-  if (await resolveVoiceRun(accountId, userId, id, action)) return { id, action, requeued: false };
+  if (voiceArea(ctx) && await resolveVoiceRun(accountId, userId, id, action)) return { id, action, requeued: false };
   return withTenant(ctx, async (tx) => {
     // The lock serialises a double click or two admins: the second sees the row no longer open.
     const [row] = await tx.$queryRaw<{ id: string; status: string; k: string; job_id: string | null }[]>(Prisma.sql`

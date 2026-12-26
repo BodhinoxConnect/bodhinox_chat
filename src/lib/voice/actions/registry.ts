@@ -104,10 +104,14 @@ const describeReach = async (tx: TenantTransaction, ctx: ActionContext): Promise
 /** Tied to the call: for an unknown caller that is staff's way to the number, and how an erasure finds the task. */
 const callTask = async (tx: TenantTransaction, ctx: ActionContext, title: string, dueAt: string | null = null): Promise<string> =>
   (await createTask(tx, ctx.accountId, null, { title, due_at: dueAt, contact_id: ctx.contactId }, ctx.callId)).id;
-/** The same ownership test as aiOwnedConversation (auto-reply.ts). A chat in Spam is nobody's. */
-const chatWithStaff = async (tx: TenantTransaction, ctx: ActionContext): Promise<boolean> => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations
-  WHERE account_id=${ctx.accountId}::uuid AND id=${ctx.conversationId}::uuid AND spam_at IS NULL
-    AND (assigned_agent_id IS NOT NULL OR ai_autoreply_disabled OR (bot_paused AND (bot_paused_until IS NULL OR bot_paused_until > now())))`).length > 0;
+/**
+ * Whether a hand-off of this call paused the chat, which is what alerts staff. A chat that was already assigned, paused or without
+ * AI stays as it was and nobody hears of the caller. From the start of the call, so a step finished after a crash finds its own pause.
+ */
+const pausedByThisCall = async (tx: TenantTransaction, ctx: ActionContext): Promise<boolean> => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations v
+  JOIN voice_calls c ON c.account_id=v.account_id AND c.id=${ctx.callId}::uuid
+  WHERE v.account_id=${ctx.accountId}::uuid AND v.id=${ctx.conversationId}::uuid AND v.bot_paused
+    AND v.ai_handoff_summary=${HANDOFF_SUMMARY} AND v.ai_handoff_at >= c.started_at`).length > 0;
 const upcoming = async (tx: TenantTransaction, accountId: string, contactId: string | null): Promise<object[]> => (contactId === null ? []
   : (await contactBookings(tx, accountId, contactId, { kind: 'upcoming', limit: 10 })).items.filter((item) => item.status === 'confirmed')
     .map((item) => ({ appointment_id: item.id, service: item.service_name, start_at: item.start_at, ...localTime(item.start_at, item.timezone) })));
@@ -310,7 +314,7 @@ export const VOICE_CALL_ACTIONS = {
           { accountId: ctx.accountId, conversationId: ctx.conversationId, contactId: ctx.contactId, summary: HANDOFF_SUMMARY });
       }
       // The pause above reports nothing, and with no task it is all that staff get.
-      if (!ctx.tasks && !await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => chatWithStaff(tx, ctx), getWorkerPrisma())) {
+      if (!ctx.tasks && !await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => pausedByThisCall(tx, ctx), getWorkerPrisma())) {
         return { state: 'refused', code: 'staff_not_told' };
       }
       return { state: 'done', code: 'handed_off' };

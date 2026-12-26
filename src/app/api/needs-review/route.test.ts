@@ -100,7 +100,7 @@ describe('POST /api/needs-review/[id]/resolve', () => {
   it('resolves for an admin with the session tenant, never an id from the body', async () => {
     const res = await post({ action: 'send_again', account_id: 'x' });
     expect(res.status).toBe(200);
-    expect(h.resolve).toHaveBeenCalledWith(tenant('admin'), INTENT, 'send_again');
+    expect(h.resolve).toHaveBeenCalledWith({ ...tenant('admin'), customRole: undefined }, INTENT, 'send_again');
   });
 
   it('refuses agents and viewers', async () => {

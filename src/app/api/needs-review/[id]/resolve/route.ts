@@ -25,7 +25,7 @@ export async function POST(request: Request, context: Context) {
     const action = body && typeof body === 'object' && !Array.isArray(body) ? body.action : undefined;
     if (!isNeedsReviewAction(action))
       return NextResponse.json({ error: 'Invalid request', code: 'invalid_request' }, { status: 400 });
-    const result = await resolveNeedsReview({ accountId: session.accountId, userId: session.userId, role: session.role }, id, action);
+    const result = await resolveNeedsReview({ accountId: session.accountId, userId: session.userId, role: session.role, customRole: session.customRole }, id, action);
     return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     if (error instanceof NeedsReviewError) return NextResponse.json({ error: error.code, code: error.code }, { status: error.status });

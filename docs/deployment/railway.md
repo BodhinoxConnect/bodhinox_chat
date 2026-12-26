@@ -874,7 +874,7 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Phone calls have no actions yet:** the app acts only on a call the phone company confirmed, and that happens after its end. This needs an owner decision before the switch is useful for customers.
 - **Check:** in an internal workspace switch on "free times" and "book" for an agent and start a browser test: free times are real, a booking answers `simulated` and no booking appears.
 - **Watch:** Needs review for a WhatsApp text whose answer was lost, and for a **Step of an AI call** that did not finish: a process stopped in between and the voice service did not ask again. Staff do it by hand and close it.
-- **Rollback:** unset the variable. An older release does not know the booking source `voice` by name (it shows a missing label on that booking), refuses no booking and keeps working. It does not delete the action rows when their days are over (they still go with the call). Never drop the table while rows are in use.
+- **Rollback:** unset the variable. An older release does not know the booking source `voice` by name (it shows a missing label on that booking), refuses no booking and keeps working. It does not delete the action rows when their days are over (they still go with the call). **Do not delete single AI calls while rolled back:** an older release does not first untie the task of a known caller, so that task would go with the call. Never drop the table while rows are in use.
 
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 

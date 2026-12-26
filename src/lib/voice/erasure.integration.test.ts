@@ -115,6 +115,28 @@ describe.skipIf(!ownerUrl || !workerUrl)('AI calls and contact erasure on Postgr
     expect(await tasksLeft()).toEqual([]);
   });
 
+  it('waits for the delete of one call without a deadlock (ca2-b)', async () => {
+    const person = await contact(A, ownerA, PHONE), linked = await call({ contactId: person }), known = await task({ contactId: person, callId: linked });
+    await q('BEGIN');
+    // delete-call.ts: the call, then its task, then the call's delete.
+    await q('SELECT 1 FROM voice_calls WHERE id=$1 FOR UPDATE', [linked]);
+    const erased = erase(person);
+    const other = new pg.Client({ connectionString: ownerUrl });
+    await other.connect();
+    try {
+      await vi.waitFor(async () => {
+        expect((await other.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")).rowCount).toBeGreaterThan(0);
+      }, { timeout: 10_000, interval: 50 });
+      await q('UPDATE tasks SET voice_call_id=NULL WHERE id=$1', [known]);
+      await q('DELETE FROM voice_calls WHERE id=$1', [linked]);
+    } finally {
+      await other.end();
+      await q('COMMIT');
+    }
+    expect(await erased).toMatchObject({ voiceCalls: 0, tasks: 1 });
+    expect(await tasksLeft()).toEqual([]);
+  });
+
   it('retention removes an unknown caller\'s task with the number, also while it is open, and keeps a known caller\'s (ca2-b)', async () => {
     const person = await contact(A, ownerA, OTHER), old = [await call({ phone: PHONE }), await call({ contactId: person })], fresh = await call({ phone: PHONE });
     await q("UPDATE voice_calls SET started_at=now()-interval '400 days', answered_at=now()-interval '400 days', ended_at=now()-interval '400 days' WHERE id=ANY($1::uuid[])", [old]);
