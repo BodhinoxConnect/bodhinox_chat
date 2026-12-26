@@ -3,8 +3,8 @@
 -- member's library ids (src/lib/inbox/quick-reply-files.ts). owner_user_id: empty = the whole team, as every reply today.
 -- own_or_shared is RESTRICTIVE, so it is ANDed with the workspace policies: another member's private reply does not exist for
 -- the app and worker roles, whatever the member's role. It is in force whether or not INBOX_COMPOSER_TOOLS_ENABLED is on.
--- The size check is validated in 20270410130500, the key to account_memberships is in 20270410130100.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270410130000_quick_replies_private_files, then deploy again.
+-- The size check is validated in 20270412110500, the key to account_memberships is in 20270412110100.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270412110000_quick_replies_private_files, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE quick_replies ADD COLUMN files jsonb NOT NULL DEFAULT '[]'::jsonb;

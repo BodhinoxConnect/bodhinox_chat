@@ -1,7 +1,7 @@
 -- A02 (232): which message templates a member starred and when they last sent one from the inbox. Ids and times only. A new
--- table, so no existing row is touched. Its keys to message_templates and account_memberships are in 20270410130300 and
--- 20270410130400 (one table lock per file). Each member reads and writes only their own rows; the worker has no access.
--- If this fails, nothing is applied: prisma migrate resolve --rolled-back 20270410130200_template_member_state, then deploy again.
+-- table, so no existing row is touched. Its keys to message_templates and account_memberships are in 20270412110300 and
+-- 20270412110400 (one table lock per file). Each member reads and writes only their own rows; the worker has no access.
+-- If this fails, nothing is applied: prisma migrate resolve --rolled-back 20270412110200_template_member_state, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

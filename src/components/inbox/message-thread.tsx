@@ -123,6 +123,8 @@ import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
 import { TicketDialog } from '@/components/customer-tickets/ticket-dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { ChatDeleteDialog, ChatDeleteItems } from './chat-delete';
+import type { ChatDeleteAction } from '@/lib/inbox/chat-delete';
 import { HiddenMessageRow } from './hidden-message-row';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { addDays } from '@/lib/analytics/range';
@@ -247,6 +249,8 @@ interface MessageThreadProps {
   onForward?: (messages: Message[], onEnd: () => void) => void;
   /** A01: grows when a message of this chat was hidden or deleted, so an open Starred or Files panel reads again. */
   goneRevision?: number;
+  /** A01 225: grows when this chat was cleared, so the search hits and the messages chosen for a forward end. */
+  clearedRevision?: number;
   /** The contact changed here (blocked or unblocked). */
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
@@ -402,6 +406,7 @@ export function MessageThread({
   onOwnAction,
   onForward,
   goneRevision = 0,
+  clearedRevision = 0,
   onContactUpdated,
   onConversationPatch,
   features,
@@ -439,7 +444,7 @@ export function MessageThread({
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
-  const { user, canSendMessages, accountRole } = useAuth();
+  const { user, canSendMessages, accountRole, access } = useAuth();
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -469,6 +474,8 @@ export function MessageThread({
   const stars = useChatStars(chatToolsOn ? conversation?.id ?? null : null, resyncToken, goneRevision, () => toast.error(tTools('starFailed')));
   const reloadStars = stars.reload;
   const [hideFor, setHideFor] = useState<Message | null>(null);
+  // A01 225: Clear messages or Delete chat (INBOX_CHAT_DELETE_ENABLED), while its window asks.
+  const [chatDeleteAsked, setChatDeleteAsked] = useState<ChatDeleteAction | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
   const tTasks = useTranslations('Tasks');
   const [taskFor, setTaskFor] = useState<string | null>(null);
@@ -1279,10 +1286,17 @@ export function MessageThread({
     setBlockOpen(false);
     spam.ask(null);
     setHideFor(null);
+    setChatDeleteAsked(null);
     setTaskFor(null);
     setTicketFor(null);
     setSearchOpen(false);
     setToolPanel(null);
+    setSelected(null);
+  }
+  const [clearedSeen, setClearedSeen] = useState(clearedRevision);
+  if (clearedSeen !== clearedRevision) {
+    setClearedSeen(clearedRevision);
+    setSearchOpen(false);
     setSelected(null);
   }
   const handleOpenTemplates = useCallback(() => {
@@ -2289,6 +2303,8 @@ export function MessageThread({
                   )}
                 </>
               )}
+              {/* `access`: a member with a custom role, who never gets these. */}
+              {workspaceChannels?.chatDelete && isAdmin && !access && <ChatDeleteItems onAsk={setChatDeleteAsked} />}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -2771,6 +2787,7 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
+      <ChatDeleteDialog conversationId={conversation.id} action={chatDeleteAsked} onClose={() => setChatDeleteAsked(null)} />
       <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
         body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>
