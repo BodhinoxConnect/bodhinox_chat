@@ -1796,7 +1796,8 @@
       "failed": "No ha funcionado. Inténtalo de nuevo.",
       "clearFailedTitle": "No se pudo vaciar un chat por completo",
       "deleteFailedTitle": "No se pudo eliminar un chat por completo",
-      "failedBody": "Aún quedan algunos mensajes o archivos. Vuelve a pedirlo en el menú del chat."
+      "failedBody": "Aún quedan algunos mensajes o archivos. Vuelve a pedirlo en el menú del chat.",
+      "callsStay": "Las llamadas, sus grabaciones y transcripciones se conservan."
     },
     "chatExport": {
       "title": "Exportar chat",
@@ -32930,7 +32931,10 @@
       "pushChangesText": "Cuando un contacto vinculado cambia aquí, el cambio se envía a {provider}.",
       "pushChangesConfirmTitle": "¿Enviar los cambios posteriores a {provider}?",
       "pushChangesConfirmText": "Cuando cambian aquí el nombre, el teléfono, el correo, la empresa o la ciudad de un contacto vinculado, Bodhinox escribe lo que cambió, y los campos elegidos que hayan cambiado, sobre los mismos campos de {provider}. El nombre solo se escribe en los registros que añadió Bodhinox. Borrar un valor aquí no cambia nada allí. En un contacto vinculado antes a un registro que {provider} ya tenía, el primer cambio se guarda como punto de partida y no se envía.",
-      "pushChangesReconnect": "{provider} se conectó sin acceso para cambiar registros. Permítelo primero en Elegir campos."
+      "pushChangesReconnect": "{provider} se conectó sin acceso para cambiar registros. Permítelo primero en Elegir campos.",
+      "logAllCalls": "Registrar llamadas",
+      "logAllCallsText": "Cada llamada de WhatsApp y cada llamada telefónica de IA, contestada o perdida, se añade a la persona vinculada en el CRM: dirección, resultado, hora y duración. Sin audio ni transcripción.",
+      "allCallLinksText": "Añade un enlace al chat o a la llamada de IA en Bodhinox, donde los miembros del equipo con sesión iniciada pueden reproducir la grabación."
     },
     "errors": {
       "not_enabled": "Este CRM no está disponible en este servidor.",
@@ -33825,7 +33829,9 @@
         "unknown": "Resultado desconocido",
         "testNotStarted": "La prueba no empezó",
         "testCancelled": "Prueba cancelada"
-      }
+      },
+      "incoming": "Llamada telefónica entrante",
+      "outgoing": "Llamada telefónica saliente"
     },
     "call": {
       "title": "Llamada de IA",
@@ -34235,6 +34241,21 @@
       "saveFailed": "No se pudieron guardar las acciones de llamada. Inténtalo de nuevo.",
       "notAllowed": "No se guardó: tu rol no permite este cambio.",
       "loadFailed": "No se pudieron cargar las acciones de llamada."
+    },
+    "changed": {
+      "text": "Otra persona cambió esta lista. Vuelve a cargarla antes de guardar.",
+      "load": "Volver a cargar"
+    },
+    "fromCalls": {
+      "title": "De las llamadas",
+      "all": "Abrir la lista completa"
+    },
+    "stats": {
+      "title": "Últimos 30 días",
+      "returned": "Devueltas",
+      "talk": "Tiempo de conversación",
+      "none": "No hay llamadas telefónicas de IA en los últimos 30 días.",
+      "failed": "No se pudieron cargar los números de los últimos 30 días."
     }
   }
 }

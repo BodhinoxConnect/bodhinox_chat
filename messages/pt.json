@@ -1796,7 +1796,8 @@
       "failed": "Não funcionou. Tente novamente.",
       "clearFailedTitle": "Não foi possível limpar uma conversa por completo",
       "deleteFailedTitle": "Não foi possível excluir uma conversa por completo",
-      "failedBody": "Ainda restam mensagens ou arquivos. Peça mais uma vez no menu da conversa."
+      "failedBody": "Ainda restam mensagens ou arquivos. Peça mais uma vez no menu da conversa.",
+      "callsStay": "As chamadas, suas gravações e transcrições permanecem."
     },
     "chatExport": {
       "title": "Exportar conversa",
@@ -32930,7 +32931,10 @@
       "pushChangesText": "Quando um contato vinculado muda aqui, a alteração é enviada ao {provider}.",
       "pushChangesConfirmTitle": "Enviar alterações posteriores ao {provider}?",
       "pushChangesConfirmText": "Quando o nome, o telefone, o e-mail, a empresa ou a cidade de um contato vinculado muda aqui, o Bodhinox grava o que mudou, e os campos escolhidos que mudaram, sobre os mesmos campos no {provider}. O nome só é gravado em registros que o Bodhinox adicionou. Apagar um valor aqui não muda nada lá. Em um contato vinculado antes a um registro que o {provider} já tinha, a primeira alteração é guardada como ponto de partida e não é enviada.",
-      "pushChangesReconnect": "O {provider} foi conectado sem acesso para alterar registros. Permita primeiro em Escolher campos."
+      "pushChangesReconnect": "O {provider} foi conectado sem acesso para alterar registros. Permita primeiro em Escolher campos.",
+      "logAllCalls": "Registrar chamadas",
+      "logAllCallsText": "Cada chamada do WhatsApp e cada chamada telefônica de IA, atendida ou perdida, é adicionada à pessoa vinculada no CRM: direção, resultado, horário e duração. Sem áudio nem transcrição.",
+      "allCallLinksText": "Adiciona um link para a conversa ou a chamada de IA no Bodhinox, onde membros da equipe conectados podem ouvir a gravação."
     },
     "errors": {
       "not_enabled": "Este CRM não está disponível neste servidor.",
@@ -33825,7 +33829,9 @@
         "unknown": "Resultado desconhecido",
         "testNotStarted": "O teste não começou",
         "testCancelled": "Teste cancelado"
-      }
+      },
+      "incoming": "Chamada telefônica recebida",
+      "outgoing": "Chamada telefônica realizada"
     },
     "call": {
       "title": "Chamada de IA",
@@ -34235,6 +34241,21 @@
       "saveFailed": "Não foi possível salvar as ações da chamada. Tente novamente.",
       "notAllowed": "Não foi salvo: sua função não permite esta mudança.",
       "loadFailed": "Não foi possível carregar as ações da chamada."
+    },
+    "changed": {
+      "text": "Outra pessoa alterou esta lista. Carregue-a de novo antes de salvar.",
+      "load": "Carregar de novo"
+    },
+    "fromCalls": {
+      "title": "Das chamadas",
+      "all": "Abrir a lista completa"
+    },
+    "stats": {
+      "title": "Últimos 30 dias",
+      "returned": "Retornadas",
+      "talk": "Tempo de conversa",
+      "none": "Nenhuma chamada telefônica de IA nos últimos 30 dias.",
+      "failed": "Não foi possível carregar os números dos últimos 30 dias."
     }
   }
 }

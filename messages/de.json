@@ -1796,7 +1796,8 @@
       "failed": "Das hat nicht geklappt. Versuche es noch einmal.",
       "clearFailedTitle": "Ein Chat konnte nicht vollständig geleert werden",
       "deleteFailedTitle": "Ein Chat konnte nicht vollständig gelöscht werden",
-      "failedBody": "Einige Nachrichten oder Dateien sind noch vorhanden. Starten Sie es im Chat-Menü noch einmal."
+      "failedBody": "Einige Nachrichten oder Dateien sind noch vorhanden. Starten Sie es im Chat-Menü noch einmal.",
+      "callsStay": "Anrufe, ihre Aufnahmen und Transkripte bleiben."
     },
     "chatExport": {
       "title": "Chat exportieren",
@@ -5699,7 +5700,9 @@
         "unknown": "Ergebnis unbekannt",
         "testNotStarted": "Test wurde nicht gestartet",
         "testCancelled": "Test abgebrochen"
-      }
+      },
+      "incoming": "Eingehender Telefonanruf",
+      "outgoing": "Ausgehender Telefonanruf"
     },
     "call": {
       "title": "KI-Anruf",
@@ -6109,6 +6112,21 @@
       "saveFailed": "Die Anrufaktionen konnten nicht gespeichert werden. Versuchen Sie es erneut.",
       "notAllowed": "Nicht gespeichert: Ihre Rolle erlaubt diese Änderung nicht.",
       "loadFailed": "Die Anrufaktionen konnten nicht geladen werden."
+    },
+    "changed": {
+      "text": "Jemand anderes hat diese Liste geändert. Laden Sie sie vor dem Speichern neu.",
+      "load": "Neu laden"
+    },
+    "fromCalls": {
+      "title": "Aus Anrufen",
+      "all": "Vollständige Liste öffnen"
+    },
+    "stats": {
+      "title": "Letzte 30 Tage",
+      "returned": "Zurückgerufen",
+      "talk": "Gesprächszeit",
+      "none": "Keine KI-Telefonanrufe in den letzten 30 Tagen.",
+      "failed": "Die Zahlen der letzten 30 Tage konnten nicht geladen werden."
     }
   },
   "Api": {
@@ -6125,5 +6143,12 @@
   "NoAccess": {
     "message": "Sie haben keinen Zugriff auf diese Seite. Bitte fragen Sie den Inhaber des Arbeitsbereichs.",
     "profile": "Ihr Profil öffnen"
+  },
+  "Crm": {
+    "card": {
+      "logAllCalls": "Anrufe protokollieren",
+      "logAllCallsText": "Jeder angenommene oder verpasste WhatsApp-Anruf und KI-Telefonanruf wird bei der verknüpften Person im CRM eingetragen: Richtung, Ergebnis, Zeit und Dauer. Kein Audio und kein Transkript.",
+      "allCallLinksText": "Fügt einen Link zum Chat oder zum KI-Anruf in Bodhinox hinzu, wo angemeldete Teammitglieder die Aufnahme abspielen können."
+    }
   }
 }

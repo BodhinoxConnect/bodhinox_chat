@@ -1796,7 +1796,8 @@
       "failed": "Cela n’a pas fonctionné. Réessayez.",
       "clearFailedTitle": "Une discussion n'a pas pu être entièrement vidée",
       "deleteFailedTitle": "Une discussion n'a pas pu être entièrement supprimée",
-      "failedBody": "Il reste des messages ou des fichiers. Relancez l'action depuis le menu de la discussion."
+      "failedBody": "Il reste des messages ou des fichiers. Relancez l'action depuis le menu de la discussion.",
+      "callsStay": "Les appels, leurs enregistrements et leurs transcriptions sont conservés."
     },
     "chatExport": {
       "title": "Exporter la discussion",
@@ -5699,7 +5700,9 @@
         "unknown": "Résultat inconnu",
         "testNotStarted": "Le test n’a pas démarré",
         "testCancelled": "Test annulé"
-      }
+      },
+      "incoming": "Appel téléphonique entrant",
+      "outgoing": "Appel téléphonique sortant"
     },
     "call": {
       "title": "Appel IA",
@@ -6109,6 +6112,21 @@
       "saveFailed": "Impossible d’enregistrer les actions d’appel. Réessayez.",
       "notAllowed": "Non enregistré : votre rôle ne permet pas ce changement.",
       "loadFailed": "Impossible de charger les actions d’appel."
+    },
+    "changed": {
+      "text": "Quelqu’un d’autre a modifié cette liste. Rechargez-la avant d’enregistrer.",
+      "load": "Recharger"
+    },
+    "fromCalls": {
+      "title": "Issu des appels",
+      "all": "Ouvrir la liste complète"
+    },
+    "stats": {
+      "title": "30 derniers jours",
+      "returned": "Rappelés",
+      "talk": "Temps de conversation",
+      "none": "Aucun appel téléphonique IA au cours des 30 derniers jours.",
+      "failed": "Impossible de charger les chiffres des 30 derniers jours."
     }
   },
   "Api": {
@@ -6125,5 +6143,12 @@
   "NoAccess": {
     "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
     "profile": "Ouvrir votre profil"
+  },
+  "Crm": {
+    "card": {
+      "logAllCalls": "Consigner les appels",
+      "logAllCallsText": "Chaque appel WhatsApp et chaque appel téléphonique IA, répondu ou manqué, est ajouté à la personne liée dans le CRM : sens, résultat, heure et durée. Ni audio ni transcription.",
+      "allCallLinksText": "Ajoute un lien vers la discussion ou l’appel IA dans Bodhinox, où les membres de l’équipe connectés peuvent écouter l’enregistrement."
+    }
   }
 }

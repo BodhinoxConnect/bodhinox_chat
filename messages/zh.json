@@ -1796,7 +1796,8 @@
       "failed": "操作未成功，请重试。",
       "clearFailedTitle": "有一个聊天未能完全清空",
       "deleteFailedTitle": "有一个聊天未能完全删除",
-      "failedBody": "仍有部分消息或文件。请在聊天菜单中再操作一次。"
+      "failedBody": "仍有部分消息或文件。请在聊天菜单中再操作一次。",
+      "callsStay": "通话及其录音和文字记录会保留。"
     },
     "chatExport": {
       "title": "导出对话",
@@ -5699,7 +5700,9 @@
         "unknown": "结果未知",
         "testNotStarted": "测试未开始",
         "testCancelled": "测试已取消"
-      }
+      },
+      "incoming": "呼入电话",
+      "outgoing": "呼出电话"
     },
     "call": {
       "title": "AI 通话",
@@ -6109,6 +6112,21 @@
       "saveFailed": "无法保存通话操作。请重试。",
       "notAllowed": "未保存：您的角色不允许此更改。",
       "loadFailed": "无法加载通话操作。"
+    },
+    "changed": {
+      "text": "其他人更改了此列表。请重新加载后再保存。",
+      "load": "重新加载"
+    },
+    "fromCalls": {
+      "title": "来自通话",
+      "all": "打开完整列表"
+    },
+    "stats": {
+      "title": "最近 30 天",
+      "returned": "已回电",
+      "talk": "通话时长",
+      "none": "最近 30 天没有 AI 电话。",
+      "failed": "无法加载最近 30 天的数据。"
     }
   },
   "Api": {
@@ -6125,5 +6143,12 @@
   "NoAccess": {
     "message": "您无权访问此页面。请咨询工作区所有者。",
     "profile": "打开您的个人资料"
+  },
+  "Crm": {
+    "card": {
+      "logAllCalls": "记录通话",
+      "logAllCallsText": "每个已接或未接的 WhatsApp 通话和 AI 电话都会添加到 CRM 中关联的联系人：方向、结果、时间和时长。不含音频或文字记录。",
+      "allCallLinksText": "添加指向 Bodhinox 中聊天或 AI 通话的链接，已登录的团队成员可以在那里播放录音。"
+    }
   }
 }
