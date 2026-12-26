@@ -1,9 +1,10 @@
 'use client';
 
 // ca2-a on the page of one AI call: what the call was about and the contact fields heard in it. Shows nothing while the feature is
-// off (404), when the member may not read calls (403) and when the call was not read.
+// off (404) and when the member may not read calls (403), and only the health line, if any, when the call was not read.
 import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { TriangleAlert } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { InlineError } from '@/components/ui/inline-error';
@@ -57,10 +58,17 @@ export function CallCaptureView({ capture, onChange, onRetry }: {
   const { formatDate } = useWorkspaceTime();
   if (capture === null || capture === 'hidden') return null;
   if (capture === 'failed') return <InlineError message={t('failed')} onRetry={onRetry} />;
-  const { summary, fields } = capture;
-  if (!summary && !fields?.length) return null;
+  const { summary, fields, health_topic } = capture;
+  const wasRead = summary !== null || !!fields?.length;
+  if (!wasRead && !health_topic) return null;
   return (
     <>
+      {health_topic && (
+        <p className="flex items-start gap-2 text-sm" data-voice-health>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0 text-amber-500" aria-hidden />
+          <span className="min-w-0 break-words">{t('healthTopic')}</span>
+        </p>
+      )}
       {summary && (
         <section className="space-y-3" data-voice-summary>
           <h2 className="text-headline text-foreground">{t('summary')}</h2>
@@ -76,7 +84,7 @@ export function CallCaptureView({ capture, onChange, onRetry }: {
         </section>
       )}
       {/* Null: this member may not view contacts. */}
-      {fields && (
+      {wasRead && fields && (
         <section className="space-y-3">
           <h2 className="text-headline text-foreground">{t('title')}</h2>
           {fields.length ? <CapturedFieldList fields={fields} onChange={onChange} /> : <p className="text-muted-foreground text-sm">{t('noneHeard')}</p>}

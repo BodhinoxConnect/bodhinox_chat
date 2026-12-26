@@ -32,6 +32,7 @@ import { oneLine, wantedFields, type Wanted } from './capture-fields';
 import { callbackAt, heardSchema, holdsMask, postcallSchema, provenTurns, quoteSupports, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
 import { voiceConfirmation } from './confirmation';
 import { voiceCaptureEnabled } from './flag';
+import { maskSpokenNumbers } from './safety/spoken-numbers';
 
 /** A call of 15 minutes has some 15,000 characters. More than this can only come from a faulty service; the newest words are kept. */
 const MAX_TRANSCRIPT_CHARS = 120_000;
@@ -97,7 +98,7 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
   if (!config) { log('not_configured'); return 'not_configured'; }
 
   // Personal data is masked before the words leave for the provider. The quotes are compared with what the model saw.
-  const shown = turns.map((turn) => ({ ...turn, content: oneLine(redactForProvider(turn.content).text) }));
+  const shown = turns.map((turn) => ({ ...turn, content: oneLine(redactForProvider(maskSpokenNumbers(turn.content)).text) }));
   const transcript = shown.map((turn) => `[${turn.seq}] ${turn.speaker}: ${turn.content}`).join('\n').slice(-MAX_TRANSCRIPT_CHARS);
   const untrusted = delimitUntrusted([{ source: 'customer', label: 'call transcript', text: transcript }]);
   const systemPrompt = prompt(call, wanted, untrusted.instruction);

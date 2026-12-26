@@ -25,6 +25,7 @@ import { loadPhoneMask, maskCallRow } from '@/lib/inbox/masking-apply';
 import { voiceCallVisibleSql } from './call-list';
 import type { VoiceOutcome, VoiceSentiment } from './capture-rules';
 import { auditVoiceReview } from './review';
+import { voiceSensitive } from './safety/sensitive';
 import type { SettingsMember } from './settings';
 
 export type CaptureErrorCode = 'not_found' | 'already_decided' | 'no_contact' | 'value_changed' | 'field_gone' | 'not_undoable' | 'invalid_field';
@@ -75,8 +76,11 @@ export interface CapturedField {
 }
 
 export interface VoiceCallSummary { summary: string; outcome: VoiceOutcome; sentiment: VoiceSentiment; callback_at: string | null; created_at: string }
-/** `summary` is null while the call was not read (yet), `fields` for a member who may not view contacts. */
-export interface CallCapture { summary: VoiceCallSummary | null; fields: CapturedField[] | null }
+/**
+ * `summary` is null while the call was not read (yet), `fields` for a member who may not view contacts. `health_topic`: the caller spoke
+ * of health or safety. It is found when the page is read, and neither stored nor logged.
+ */
+export interface CallCapture { summary: VoiceCallSummary | null; fields: CapturedField[] | null; health_topic: boolean }
 export interface WaitingCaptures { items: CapturedField[]; total: number; page: number; page_size: number }
 export const CAPTURE_PAGE_SIZE = 25;
 
@@ -133,7 +137,10 @@ export async function readCallCapture(ctx: CaptureMember, callId: string): Promi
       SELECT summary, outcome, sentiment, callback_at, created_at FROM voice_call_summaries WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid`;
     const fields = areaRole(ctx, 'contacts')
       ? (await fieldRows(tx, ctx, Prisma.sql`f.call_id = ${callId}::uuid`, Prisma.sql`ORDER BY f.created_at, f.field`)).items : null;
+    const said = await tx.$queryRaw<{ content: string }[]>`SELECT content FROM voice_call_turns
+      WHERE account_id = ${ctx.accountId}::uuid AND call_id = ${callId}::uuid AND speaker = 'caller' ORDER BY seq`;
     return {
+      health_topic: said.some(({ content }) => voiceSensitive(content).length > 0),
       summary: summary ? { ...summary, callback_at: summary.callback_at?.toISOString() ?? null, created_at: summary.created_at.toISOString() } : null,
       fields,
     };

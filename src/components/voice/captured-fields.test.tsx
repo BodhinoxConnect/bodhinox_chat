@@ -132,18 +132,28 @@ const page = (capture: React.ComponentProps<typeof CallCaptureView>['capture'], 
 
 describe('the call page', () => {
   it('shows the summary and the fields', () => {
-    const html = page({ summary, fields: [heard()] });
+    const html = page({ summary, fields: [heard()], health_topic: false });
     for (const text of [summary.summary, c.outcomes.callback, c.sentiments.positive, '2027', c.title, 'Pune']) expect(html).toContain(text);
-    expect(page({ summary, fields: [] })).toContain(c.noneHeard);
+    expect(page({ summary, fields: [], health_topic: false })).toContain(c.noneHeard);
+  });
+
+  it('shows the health line, also without a summary, and then no word about fields', () => {
+    expect(page({ summary, fields: [heard()], health_topic: true })).toContain(c.healthTopic);
+    expect(page({ summary, fields: [heard()], health_topic: false })).not.toContain(c.healthTopic);
+    for (const fields of [null, []]) {
+      const alone = page({ summary: null, fields, health_topic: true });
+      expect(alone).toContain(c.healthTopic);
+      for (const text of [c.title, c.noneHeard, c.summary]) expect(alone).not.toContain(text);
+    }
   });
 
   it('shows nothing while the feature is off, before the answer, and for a call that was not read', async () => {
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(404)), 'c1')).toBe('hidden');
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(403)), 'c1')).toBe('hidden');
     // Without View on contacts: the summary alone, and no word that nothing was heard.
-    expect(page({ summary, fields: null })).toContain(summary.summary);
-    for (const text of [c.title, c.noneHeard]) expect(page({ summary, fields: null })).not.toContain(text);
-    for (const nothing of [page({ summary: null, fields: null }), page('hidden'), page(null), page({ summary: null, fields: [] })]) expect(nothing).toBe('');
+    expect(page({ summary, fields: null, health_topic: false })).toContain(summary.summary);
+    for (const text of [c.title, c.noneHeard]) expect(page({ summary, fields: null, health_topic: false })).not.toContain(text);
+    for (const nothing of [page({ summary: null, fields: null, health_topic: false }), page('hidden'), page(null), page({ summary: null, fields: [], health_topic: false })]) expect(nothing).toBe('');
     expect(await fetchCapture(vi.fn().mockResolvedValue(answer(500)), 'c1')).toBe('failed');
     expect(page('failed')).toContain(c.failed);
   });

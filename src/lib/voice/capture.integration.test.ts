@@ -159,6 +159,16 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       expect(await run(a, id)).toBe('stored');
       expect(await fields(id)).toEqual([]);
     });
+    it('the provider never sees a phone number said in words, and its mask is no value', async () => {
+      await settings(a, ['name', 'company'], true);
+      const c = await contact(a), id = await call(a, c, { talk: ['मेरा नंबर नौ आठ सात छह पाँच चार तीन दो एक शून्य है', 'Thank you', 'Or nine double eight seven six five four three two one'] });
+      says(heard('company', '[phone]', { quote: 'मेरा नंबर [phone] है' }));
+      expect(await run(a, id)).toBe('stored');
+      expect(asked[0]).toContain('मेरा नंबर [phone] है');
+      expect(asked[0]).toContain('Or [phone]');
+      expect(asked[0]).not.toMatch(/नौ|शून्य|nine|double/);
+      expect(await fields(id)).toEqual([]);
+    });
     it('drops a value whose quote says nothing, and writes no value without a read-back', async () => {
       const c = await contact(a), first = await call(a, c, { talk: ['I want the price list', 'Sure', 'Yes'] });
       says(heard('city', 'Delhi', { quote: 'I' }));
@@ -332,6 +342,22 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
       const rows = await audits(a);
       expect(rows.map((r) => r.action)).toEqual(['voice.field.approved', 'voice.field.undone']);
       expect(JSON.stringify(rows)).not.toMatch(/Ravi|Suresh/);
+    });
+    it('says that the caller spoke of health or danger, also without a summary, to nobody else and in no log or audit row', async () => {
+      const logged: string[] = [];
+      const spies = (['log', 'info', 'warn', 'error'] as const).map((name) => vi.spyOn(console, name).mockImplementation((...args) => { logged.push(JSON.stringify(args)); }));
+      const c = await contact(a);
+      const ill = await call(a, c, { talk: ['मुझे बुख़ार है', 'Thank you'] }), well = await call(a, c), agentOnly = await call(a, c, { talk: ['Hello', 'Do you have fever?'] });
+      expect((await http(callCapture, a, ill)).body).toEqual({ summary: null, fields: [], health_topic: true });
+      for (const id of [well, agentOnly]) expect((await http(callCapture, a, id)).body.health_topic).toBe(false);
+      // An agent sees no call without a chat, and another workspace sees none.
+      for (const reply of [await http(callCapture, a, ill, 'GET', undefined, 'agent'), await http(callCapture, b, ill)]) {
+        expect(reply.status).toBe(404);
+        expect(reply.body).not.toHaveProperty('health_topic');
+      }
+      for (const spy of spies) spy.mockRestore();
+      const rows = await q("SELECT action, metadata FROM audit_logs WHERE account_id = $1 AND action LIKE 'voice.%'", [a.accountId]);
+      expect(JSON.stringify(rows) + logged.join()).not.toMatch(/health|medical|sensitive|बुख/);
     });
     it('undo of an automatic write empties the field again, and is refused once the value changed', async () => {
       const c = await contact(a), id = await call(a, c);
