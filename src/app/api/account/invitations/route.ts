@@ -15,6 +15,19 @@
 // shares it via WhatsApp/Slack/whatever they like. If they
 // dismiss the modal without copying, the only recourse is to
 // revoke and re-issue.
+//
+// A03 (202), while INVITE_EMAIL_ENABLED is on (off: `send_to_email` is
+// ignored and both answers are as before):
+//   GET  also answers `email_available`: whether an invite can be sent
+//        by email (a mail server and the app's address are configured).
+//   POST takes `send_to_email`, one address ('' or null = none). The
+//        invite is saved first, then the email goes out directly
+//        (src/lib/auth/invite-email.ts). The answer gets
+//        `email: { sent: true }` or `{ sent: false, code }` with code
+//        unavailable | limit | failed; the invite is valid either way.
+//        400 invalid_email: nothing is created. The answer never says
+//        whether the address has an account. An empty label becomes
+//        the address.
 // ============================================================
 
 import { NextResponse } from "next/server";
@@ -26,6 +39,7 @@ import {
   inviteExpiresAt,
   inviteUrl,
 } from "@/lib/auth/invitations";
+import { inviteEmailAvailable, inviteEmailEnabled, parseInviteAddress, sendInviteEmail } from "@/lib/auth/invite-email";
 import { isAccountRole } from "@/lib/auth/roles";
 import {
   checkRateLimit,
@@ -165,7 +179,10 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({ invitations: data ?? [] });
+    return NextResponse.json({
+      invitations: data ?? [],
+      ...(inviteEmailEnabled() ? { email_available: await inviteEmailAvailable(tenantOf(ctx)) } : {}),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -186,7 +203,7 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
 
     const body = (await request.json().catch(() => null)) as
-      | { role?: unknown; expiresInDays?: unknown; label?: unknown }
+      | { role?: unknown; expiresInDays?: unknown; label?: unknown; send_to_email?: unknown }
       | null;
 
     const role = body?.role;
@@ -221,6 +238,16 @@ export async function POST(request: Request) {
       label = trimmed === "" ? null : trimmed;
     }
 
+    const emailGiven = inviteEmailEnabled() && body?.send_to_email !== undefined && body.send_to_email !== null && body.send_to_email !== "";
+    const sendTo = emailGiven ? parseInviteAddress(body?.send_to_email) : null;
+    if (emailGiven && !sendTo) {
+      return NextResponse.json(
+        { error: t('account.invitations.emailInvalid'), code: "invalid_email" },
+        { status: 400 },
+      );
+    }
+    label ??= sendTo?.slice(0, MAX_LABEL_LEN) ?? null;
+
     const { token, hash } = generateInviteToken();
 
     // Members plus open invitations count as seats on the plan: checked and
@@ -249,6 +276,9 @@ export async function POST(request: Request) {
       );
     }
 
+    // After the invite is saved, so a mail server that does not answer never loses it.
+    const email = sendTo ? await sendInviteEmail(tenantOf(ctx), { to: sendTo, token, role, expiresAt }) : null;
+
     return NextResponse.json(
       {
         invitation: data,
@@ -256,6 +286,7 @@ export async function POST(request: Request) {
         token,
         url: inviteUrl(token, getBaseUrl(request)),
         expiresInDays: expiryDays,
+        ...(email ? { email } : {}),
       },
       { status: 201 },
     );

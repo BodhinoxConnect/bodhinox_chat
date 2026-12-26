@@ -66,6 +66,8 @@ process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
 process.env.INBOX_RULES_ENABLED = 'true';
 // A03 (233, 235): the settings "Send new chats to the contact's owner" and the member's name for customers; off in every workspace until a test turns them on.
 process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
+// A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
+process.env.INVITE_EMAIL_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.

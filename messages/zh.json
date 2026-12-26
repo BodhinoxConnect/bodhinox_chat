@@ -4702,7 +4702,9 @@
     "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
     "unknownDetail": "未知",
     "mfaCodeSubject": "您的 Bodhinox 登录代码",
-    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。"
+    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。",
+    "inviteSubject": "邀请您加入 Bodhinox Connect 上的“{workspace}”",
+    "inviteBody": "您被邀请加入 Bodhinox Connect 上的工作区“{workspace}”。\n角色：{role}\n\n打开此链接即可加入：{link}\n此链接在 {until} 之前有效，且只能使用一次。任何拥有此链接的人都可以使用它，请不要转发此邮件。\n\n如果您没有预料到此邀请，请忽略此邮件。"
   },
   "MfaPage": {
     "title": "账户安全",
@@ -5716,6 +5718,9 @@
       "members": {
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      },
+      "invitations": {
+        "emailInvalid": "请输入一个有效的电子邮件地址"
       }
     },
     "send": {

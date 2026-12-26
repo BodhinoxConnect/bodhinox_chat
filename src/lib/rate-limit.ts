@@ -204,6 +204,9 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** A03 (202): invites sent by email, per workspace, beside adminAction per admin (src/lib/auth/invite-email.ts). */
+  inviteEmailHour: { limit: 20, windowMs: 3_600_000 },
+  inviteEmailDay: { limit: 50, windowMs: 86_400_000 },
   /** v2.1-h: refreshing the CRM details of a contact, per member and per workspace. */
   crmRefreshUser: { limit: 30, windowMs: 60_000 },
   crmRefreshAccount: { limit: 120, windowMs: 60_000 },

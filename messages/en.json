@@ -9011,7 +9011,9 @@
     "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
     "unknownDetail": "Unknown",
     "mfaCodeSubject": "Your Bodhinox sign-in code",
-    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
+    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now.",
+    "inviteSubject": "Invitation to join \"{workspace}\" on Bodhinox Connect",
+    "inviteBody": "You are invited to join the workspace \"{workspace}\" on Bodhinox Connect.\nRole: {role}\n\nOpen this link to join: {link}\nThe link works once, until {until}. Anyone who has it can use it, so do not forward this email.\n\nIf you did not expect this invitation, ignore this email."
   },
   "Notifications": {
     "archive": {
@@ -11182,7 +11184,8 @@
         "loadFailed": "Failed to load invitations",
         "roleInvalid": "'role' must be one of admin, agent, viewer",
         "labelTooLong": "Label must be {max} characters or fewer",
-        "createFailed": "Failed to create invitation"
+        "createFailed": "Failed to create invitation",
+        "emailInvalid": "Enter one valid email address"
       },
       "members": {
         "loadFailed": "Failed to load members",

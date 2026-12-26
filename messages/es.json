@@ -9011,7 +9011,9 @@
     "approveDeviceBody": "Alguien inició sesión en tu cuenta de Bodhinox con la contraseña correcta desde un dispositivo nuevo. Este espacio de trabajo necesita que lo apruebes primero.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, aprueba el dispositivo en 10 minutos y vuelve a iniciar sesión: {approveLink}\nSi no fuiste tú, abre este enlace para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
     "unknownDetail": "Desconocido",
     "mfaCodeSubject": "Tu código de inicio de sesión de Bodhinox",
-    "mfaCodeBody": "Tu código de inicio de sesión de Bodhinox es {code}.\nFunciona una sola vez, durante 10 minutos. No lo compartas con nadie, ni siquiera con nuestro equipo.\nSi no lo pediste, es posible que alguien conozca tu contraseña: cámbiala ahora."
+    "mfaCodeBody": "Tu código de inicio de sesión de Bodhinox es {code}.\nFunciona una sola vez, durante 10 minutos. No lo compartas con nadie, ni siquiera con nuestro equipo.\nSi no lo pediste, es posible que alguien conozca tu contraseña: cámbiala ahora.",
+    "inviteSubject": "Invitación para unirte a \"{workspace}\" en Bodhinox Connect",
+    "inviteBody": "Te han invitado a unirte al espacio de trabajo \"{workspace}\" en Bodhinox Connect.\nRol: {role}\n\nAbre este enlace para unirte: {link}\nEl enlace funciona una sola vez, hasta el {until}. Cualquiera que lo tenga puede usarlo, así que no reenvíes este correo.\n\nSi no esperabas esta invitación, ignora este correo."
   },
   "Notifications": {
     "archive": {
@@ -11182,7 +11184,8 @@
         "loadFailed": "Error al cargar las invitaciones",
         "roleInvalid": "El rol debe ser admin, agent o viewer",
         "labelTooLong": "La etiqueta debe tener {max} caracteres o menos",
-        "createFailed": "Error al crear la invitación"
+        "createFailed": "Error al crear la invitación",
+        "emailInvalid": "Escribe una sola dirección de correo válida"
       },
       "members": {
         "loadFailed": "Error al cargar los miembros",

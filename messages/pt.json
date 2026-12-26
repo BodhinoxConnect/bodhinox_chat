@@ -9011,7 +9011,9 @@
     "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
     "unknownDetail": "Desconhecido",
     "mfaCodeSubject": "Seu código de login do Bodhinox",
-    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
+    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora.",
+    "inviteSubject": "Convite para entrar em \"{workspace}\" no Bodhinox Connect",
+    "inviteBody": "Você foi convidado para entrar no espaço de trabalho \"{workspace}\" no Bodhinox Connect.\nFunção: {role}\n\nAbra este link para entrar: {link}\nO link funciona uma única vez, até {until}. Qualquer pessoa que o tenha pode usá-lo, por isso não encaminhe este e-mail.\n\nSe você não esperava este convite, ignore este e-mail."
   },
   "Notifications": {
     "archive": {
@@ -11182,7 +11184,8 @@
         "loadFailed": "Falha ao carregar os convites",
         "roleInvalid": "A função deve ser admin, agent ou viewer",
         "labelTooLong": "O rótulo deve ter no máximo {max} caracteres",
-        "createFailed": "Falha ao criar o convite"
+        "createFailed": "Falha ao criar o convite",
+        "emailInvalid": "Digite um único endereço de e-mail válido"
       },
       "members": {
         "loadFailed": "Falha ao carregar os membros",

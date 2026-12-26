@@ -4702,7 +4702,9 @@
     "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
     "unknownDetail": "Inconnu",
     "mfaCodeSubject": "Votre code de connexion Bodhinox",
-    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant."
+    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant.",
+    "inviteSubject": "Invitation à rejoindre « {workspace} » sur Bodhinox Connect",
+    "inviteBody": "Vous êtes invité à rejoindre l'espace de travail « {workspace} » sur Bodhinox Connect.\nRôle : {role}\n\nOuvrez ce lien pour le rejoindre : {link}\nLe lien fonctionne une seule fois, jusqu'au {until}. Toute personne qui le possède peut l'utiliser, ne transférez donc pas cet e-mail.\n\nSi vous n'attendiez pas cette invitation, ignorez cet e-mail."
   },
   "MfaPage": {
     "title": "Sécurité du compte",
@@ -5716,6 +5718,9 @@
       "members": {
         "customRoleNotFound": "Rôle introuvable",
         "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      },
+      "invitations": {
+        "emailInvalid": "Saisissez une seule adresse e-mail valide"
       }
     },
     "send": {

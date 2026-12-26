@@ -2741,6 +2741,14 @@ Agent name for the customer, server side (A03 235): four additive migrations, un
 - **Check:** in a test workspace turn the setting on, set a name and send a text to a real phone: it starts with the bold name, the inbox shows the text without it. Send the same text from the chat again: the name is there once.
 - **Rollback:** unset it on web, or turn the setting off. The next text has no name; stored names stay. No migration rollback.
 
+Invite by email, server side (A03 202): no migration and one new variable, `INVITE_EMAIL_ENABLED`, default off.
+
+- **Off (default):** making and listing invites is exactly as before.
+- **Turning it on:** `INVITE_EMAIL_ENABLED=true` (exactly) on Bodhinox-Web only. It uses the mail server of the account emails (`SMTP_URL`, `AUTH_EMAIL_FROM`) and `APP_URL` for the link; without one of them the screens do not offer it.
+- **Check:** in a test workspace invite an address you can read: the email comes in the workspace's language, its link opens the join page of this app, and the invite is in the list once.
+- **Watch:** the web log lines `Authentication email delivery failed` (code of the mail server) and `[invite email] not sent` (error kind). Neither has the address or the link. The admin sees that it was not sent and can copy the link.
+- **Rollback:** unset it. Invites already sent stay valid until they end or are revoked.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
