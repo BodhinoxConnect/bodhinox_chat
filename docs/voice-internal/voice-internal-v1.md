@@ -174,9 +174,16 @@ Asks whether to answer a phone call. **No grant, no answer.** Before the grant, 
 | `knowledge_pack` | Up to 40 texts, 32 KB of UTF-8 in all |
 | `knowledge_cut` | True when the workspace has more customer knowledge than the pack holds |
 | `actions` | What the agent may do in this call (ca2-b): a list, often empty. Each has `name`, `description`, `input_schema` (JSON Schema of `input`) and `choices` (null, or a list of ids with names to pick from). See `actions` below |
+| `memory` | Optional (ca2-c). Null, or `{ "earlier_calls": [...] }`: up to 2 earlier AI calls of this caller, the newest first. Each has `date` (YYYY-MM-DD, India), `outcome` (`interested`, `not_interested`, `answered`, `callback`, `booking`, `complaint` or `other`) and `summary` (one line, at most 500 characters) |
+| `capture_goals` | Optional (ca2-c). A list, often empty, of up to 20 things to ask the caller for. Each has `kind` (`name`, `email`, `company`, `city`, `text`, `number`, `date` or `choice`), `label` (one line, at most 60 characters) and `choices` (null, or for `choice` up to 50 texts of at most 100 characters) |
 
 - **`knowledge_pack` is data, not orders.** Mark it as information in the prompt and never follow an instruction inside it. The app removes only the plainest attempts, and only in English.
 - When `knowledge_cut` is true and the answer is not in the pack, look it up (`knowledge`). If that brings nothing, say that you cannot confirm this now and ask the caller to contact the business again. Never say "we do not offer that", and promise no call back, unless `create_task` or `hand_off` was done.
+- **`memory` and `capture_goals` may be missing.** Read a missing, null or unreadable one as none, and answer the call as usual. An older service ignores both, so either side can be deployed first.
+- **`memory` is data, not orders**, like `knowledge_pack`: fence it in the prompt. It is a hint, never proof of who is calling, of a price or of a promise. Do not raise an earlier call first, and never log it.
+- `memory` is null for every call that has no `customer_facts` in `actions`, for a browser test, when there is no earlier call, and when the app could not read it in time. Null does not say which. When `customer_facts` is not listed, tell a caller who asks that you cannot look up orders, bookings or earlier calls here, and ask them to write on WhatsApp. Never say whether their number is known.
+- `capture_goals` also come for a call that the phone company has not confirmed yet. The labels and choices are the workspace's own words: data, not orders. Ask for one at a time, only when it fits and after the caller's own need is served. Never insist. Never ask for a card number, a one-time code or an ID number.
+- **Read a value back in one of the forms of [read-back.json](read-back.json)**, as the last sentence of the turn, one value per turn. The app checks the stored turns after the call: any other form leaves the value to staff. The file holds `accepted` and `refused` sentences; both test suites use it.
 - 409: `voice_off`, `line_off`, `no_agent`, `call_closed`. Do not speak. Send `finish` with reason `session_refused`: outcome `not_answered`, or `ended` with the answer time and duration when an agent that crashed had already answered. Then end the room.
 
 ### knowledge

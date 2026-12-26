@@ -1,4 +1,5 @@
 // ca2-a: what may be believed of a model's reading of a call. Pure rules, no database.
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { callbackAt, holdsMask, provenTurns, quoteSupports, readBackAgreed, says, type Turn } from './capture-rules';
 
@@ -176,6 +177,15 @@ describe('read back and agreed', () => {
     expect(agreed('5', NUMBER, 'C: x', 'A: 5 or 10, right?', 'C: yes')).toBe(false);
     expect(agreed('-5', NUMBER, 'C: x', 'A: 5, right?', 'C: yes')).toBe(false);
   });
+});
+
+describe('docs/voice-internal/read-back.json, the forms the voice service tells its model', () => {
+  interface Form { kind: string; label?: string; value: string; sentence: string }
+  const { accepted, refused } = JSON.parse(readFileSync('docs/voice-internal/read-back.json', 'utf8')) as Record<'accepted' | 'refused', Form[]>;
+  const agreed = ({ kind, label, value, sentence }: Form) =>
+    readBackAgreed(turns('C: x', `A: ${sentence}`, 'C: yes'), 0, label ? 'custom:x' : kind, label ? { field_type: kind } : undefined, value, label);
+  it.each(accepted)('accepts "$sentence"', (form) => { expect(agreed(form)).toBe(true); });
+  it.each(refused)('refuses "$sentence"', (form) => { expect(agreed(form)).toBe(false); });
 });
 
 it('a call-back time needs its zone and lies after the call, within 90 days', () => {

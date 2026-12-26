@@ -1,0 +1,20 @@
+{
+  "contract": "voice-internal/v1",
+  "note": "How the agent reads a value back (ca2-c). The app checks every sentence with its own rule (readBackAgreed in src/lib/voice/capture-rules.ts) and the voice service puts every accepted one in the prompt. `sentence` is the whole turn of the agent, the caller answers yes. `label` is the name of a workspace's own field. All values are fake. See voice-internal-v1.md.",
+  "accepted": [
+    { "kind": "name", "language": "en-IN", "value": "Ravi", "sentence": "Your name is Ravi, right?" },
+    { "kind": "name", "language": "hi-IN", "value": "रवि", "sentence": "आपका नाम रवि है, सही है?" },
+    { "kind": "name", "language": "te-IN", "value": "రవి", "sentence": "మీ పేరు రవి, కరెక్టేనా?" },
+    { "kind": "city", "language": "en-IN", "value": "Pune", "sentence": "Your city is Pune, right?" },
+    { "kind": "company", "language": "en-IN", "value": "Asha Traders", "sentence": "Your company is Asha Traders, right?" },
+    { "kind": "number", "language": "en-IN", "label": "Class", "value": "10", "sentence": "10, right?" },
+    { "kind": "date", "language": "en-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 March 2027, right?" }
+  ],
+  "refused": [
+    { "kind": "name", "language": "en-IN", "value": "Ravi", "sentence": "Got it, your name is Ravi. Is that right?" },
+    { "kind": "number", "language": "en-IN", "label": "Class", "value": "10", "sentence": "Your class is 10, right?" },
+    { "kind": "number", "language": "en-IN", "label": "Class", "value": "10", "sentence": "Thank you. 10, right?" },
+    { "kind": "number", "language": "en-IN", "label": "Class", "value": "10", "sentence": "ten, right?" },
+    { "kind": "date", "language": "en-IN", "label": "Joining date", "value": "2027-03-05", "sentence": "5 March, right?" }
+  ]
+}
