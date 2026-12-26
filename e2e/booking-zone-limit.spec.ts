@@ -58,7 +58,7 @@ test.describe('a visitor in New York on a small phone', () => {
     await expect(page.getByText('Times in GMT+5:30')).toBeVisible();
     await expect(picked).toHaveCount(1);
     expect(await picked.innerText()).not.toBe(mine);
-    await zone.getByText('My time').click();
+    await page.keyboard.press('ArrowLeft');
     await expect(page.getByText(/^Times in E[DS]T/)).toBeVisible();
     await expect(picked).toHaveText(mine);
 

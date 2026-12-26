@@ -123,7 +123,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('daily booking limit on Post
     await limit(1);
     const results = await Promise.allSettled(Array.from({ length: people }, (_, i) => {
       const start = at(day, `${String(9 + i).padStart(2, '0')}:00`);
-      return i % 2 ? hold(start) : book(start);
+      // Holds and bookings with both practitioners each, so that no practitioner's own lock does the work.
+      const who = { staffId: i % 4 < 2 === (i % 2 === 0) ? ids.s1 : ids.s2 };
+      return i % 2 ? hold(start, who) : book(start, who);
     }));
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(await active(day)).toBe(1);
