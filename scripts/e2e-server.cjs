@@ -124,6 +124,11 @@ process.env.SMS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
 process.env.SMS_CAMPAIGNS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
+process.env.MFA_SMS_CODE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';
+process.env.SHOP_SMS_CODE_ENABLED = 'true';
+for (const name of ['ACCOUNT_SID', 'API_KEY', 'API_TOKEN']) process.env[`SYSTEM_SMS_${name}`] = '';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

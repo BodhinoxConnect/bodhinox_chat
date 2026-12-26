@@ -9,6 +9,7 @@ import { postLoginPath } from './callback';
 import { IpNotAllowedError } from './ip-allowlist';
 import { requestIp } from './request-ip';
 import { assertMutation, requireSession, resolveSession } from './session';
+import type { CodeSendNote } from './mfa';
 import { enforceAuthRateLimit } from './service';
 import {
   beginGoogleFlow,
@@ -157,7 +158,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
     });
     if (result.kind === 'mfa') {
       const response = redirect(result.method !== 'totp'
-        ? `/login?google=mfa&method=${result.method}${result.sent ? '' : '&sent=0'}`
+        ? `/login?google=mfa&method=${result.method}${result.sent ? '' : '&sent=0'}${result.limited ? '&limited=1' : ''}`
         : '/login?google=mfa');
       clearCookie(response, names.flow);
       const pending: PendingMfa = { userId: result.userId, next: flow!.next, invite: flow!.invite };
@@ -189,7 +190,7 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
 
 /**
  * POST /api/auth/google/callback {mfaCode}: finishes sign-in for users with two-step verification.
- * {resend: true} sends a new code instead, for those whose second step is a code by email or on WhatsApp: { ok, sent }.
+ * {resend: true} sends a new code instead, for those whose second step is a code by email or on WhatsApp or by SMS: { ok, sent, limited? }.
  */
 export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
   const config = googleConfig();
@@ -205,7 +206,8 @@ export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
     ]).parse(await smallJson(request));
     const names = googleCookieNames();
     const pending = openCookie<PendingMfa & { jti?: unknown }>('mfa', readCookie(request, names.mfa), config);
-    if ('resend' in input) return json({ ok: true, sent: await resendGooglePendingCode(pending) });
+    const note: CodeSendNote = {};
+    if ('resend' in input) return json({ ok: true, sent: await resendGooglePendingCode(pending, note), ...note });
     const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request), signInClient(request));
     const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next, session.enrollmentOnly) });
     setSessionCookies(response, session);
