@@ -14030,6 +14030,7 @@
           "name_required": "Un SKU nuevo necesita nombre de producto.",
           "not_tracked": "Esta variante no controla stock.",
           "below_reserved": "Por debajo de las unidades reservadas para pedidos abiertos.",
+          "not_allowed": "Existencias sin cambios: quien importa no tiene permiso para ajustar existencias.",
           "needs_priced_variant": "Un producto publicado necesita una variante con precio.",
           "sku_taken": "Este SKU ya está en uso.",
           "conflict": "Cambiado por otra persona.",

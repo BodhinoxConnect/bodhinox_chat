@@ -14030,6 +14030,7 @@
           "name_required": "새 SKU에는 상품 이름이 필요합니다.",
           "not_tracked": "이 옵션은 재고를 관리하지 않습니다.",
           "below_reserved": "진행 중인 주문에 예약된 수량보다 적습니다.",
+          "not_allowed": "재고가 바뀌지 않았습니다. 가져오기를 한 사람에게 재고 조정 권한이 없습니다.",
           "needs_priced_variant": "게시된 상품에는 가격이 있는 옵션이 필요합니다.",
           "sku_taken": "이미 사용 중인 SKU입니다.",
           "conflict": "다른 사람이 변경했습니다.",
