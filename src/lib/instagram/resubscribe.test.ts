@@ -95,12 +95,16 @@ describe('runResubscribe', () => {
     expect(h.health.mock.calls[0].slice(2, 5)).toEqual(['1', 'enc', 'token_invalid']);
   });
 
-  it('retries the job after a throttle, and logs another failure by status only', async () => {
+  it('retries the job after a throttle, a 5xx or no answer, and only logs another failure, by status', async () => {
     h.rows = [row('1', [...DM, COMMENTS])];
     h.subscribe.mockRejectedValueOnce(new MetaApiError('Meta API error', { httpStatus: 429, code: 4 } as never));
-    await expect(runResubscribe(ACCOUNT)).rejects.toThrow('throttled');
+    await expect(runResubscribe(ACCOUNT)).rejects.toThrow('not finished');
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-    h.subscribe.mockRejectedValueOnce(new MetaApiError('secret detail from Meta', { httpStatus: 500 } as never));
+    for (const error of [new MetaApiError('secret detail from Meta', { httpStatus: 503 } as never), new TypeError('secret detail from Meta')]) {
+      h.subscribe.mockRejectedValueOnce(error);
+      await expect(runResubscribe(ACCOUNT)).rejects.toThrow('not finished');
+    }
+    h.subscribe.mockRejectedValueOnce(new MetaApiError('secret detail from Meta', { httpStatus: 400 } as never));
     expect(await runResubscribe(ACCOUNT)).toMatchObject({ failures: 1 });
     expect(JSON.stringify(log.mock.calls)).not.toContain('secret detail');
     log.mockRestore();
