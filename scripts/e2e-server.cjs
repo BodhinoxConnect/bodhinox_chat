@@ -102,6 +102,8 @@ process.env.VOICE_AGENT_ENABLED = 'true';
 process.env.NEXT_PUBLIC_VOICE_AGENT_ENABLED = 'true';
 process.env.VOICE_CAPTURE_ENABLED = 'true';
 process.env.VOICE_ACTIONS_ENABLED = 'true';
+// ca3-a: without a price nothing is charged or shown; e2e/voice-wallet.spec.ts sets one.
+process.env.VOICE_WALLET_ENABLED = 'true';
 delete process.env.NEXT_PUBLIC_VOICE_LIVEKIT_URL;
 delete process.env.LIVEKIT_API_KEY;
 delete process.env.LIVEKIT_API_SECRET;

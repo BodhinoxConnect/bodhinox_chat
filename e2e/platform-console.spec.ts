@@ -184,7 +184,7 @@ test('a platform admin uses every console page', async ({ page }) => {
   await expect(page.locator('body')).not.toContainText(VOICE_CALLER.slice(2));
   await shoot(page, 'voice', WIDE);
 
-  // Support may open it too; billing may not, by the menu or by the address.
+  // Support may open it too. Billing opens the page for the price and the usage (ca3-a), and never reads the calls.
   const role = (name: string) => withDb((db) => db.query('UPDATE platform_staff SET role=$2 WHERE id=$1', [staffId, name]));
   try {
     await role('support');
@@ -194,7 +194,7 @@ test('a platform admin uses every console page', async ({ page }) => {
     await page.goto('/platform');
     await settled(page);
     await expect(nav.getByRole('link', { name: 'Overview' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Voice health' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Voice health' })).toBeVisible();
   } finally { await role('super_admin'); }
 
   await visit('/platform/support', 'Support access');
