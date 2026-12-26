@@ -1,8 +1,8 @@
 -- Backlog 341: the limits of one-time codes made by a flow or a campaign also hold in the database: 1 to 50 percent (basis
 --   points) and an end at most 168 hours after the code was made, with a day to spare for clocks that differ.
 --   Coupons made by an admin and the codes of cart reminders and win-back messages are not limited by it.
--- Additive: a check that is not yet validated (no scan); 20270401170100 validates it. Alone in its file: one busy table per
---   transaction. If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270401170000_coupons_one_time_limits.
+-- Additive: a check that is not yet validated (no scan); 20270410170100 validates it. Alone in its file: one busy table per
+--   transaction. If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270410170000_coupons_one_time_limits.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

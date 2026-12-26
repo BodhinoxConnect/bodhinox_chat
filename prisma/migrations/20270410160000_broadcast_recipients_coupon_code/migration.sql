@@ -1,7 +1,7 @@
 -- Backlog 341: the one-time discount code this person gets in a campaign, saved before the message goes out so that a retry,
 --   a resume or an unclear send uses the same code. NULL = none made (yet).
--- Additive: a nullable column (no rewrite); the check is validated in 20270401160100. Alone in its file: one busy table per
---   transaction. If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270401160000_broadcast_recipients_coupon_code.
+-- Additive: a nullable column (no rewrite); the check is validated in 20270410160100. Alone in its file: one busy table per
+--   transaction. If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270410160000_broadcast_recipients_coupon_code.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
