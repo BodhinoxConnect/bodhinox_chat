@@ -161,6 +161,26 @@ describe.skipIf(!fixtureDatabaseUrls())('phone numbers for other workspaces, the
     expect(await during('UPDATE voice_lines SET deleted_at = now() WHERE id = $1', [a.lineId], () => giveBack({ last4 }))).toMatchObject({ status: 404, code: 'not_found' });
   });
 
+  it.each<[string, () => Promise<{ status: number }>]>([
+    ['a change', () => change({ label: 'Shop' })],
+    ['giving back', () => giveBack({ last4: a.number.slice(-4) })],
+  ])('%s of a line while the workspace is being deleted waits for the workspace and does not hold the line', async (_what, route) => {
+    const other = await fixtureOwnerPool().connect();
+    try {
+      await other.query('BEGIN');
+      const { pid } = (await other.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0];
+      await other.query('SELECT 1 FROM accounts WHERE id = $1 FOR UPDATE', [a.accountId]);
+      const answer = route();
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid])).not.toEqual([]), { timeout: 10_000, interval: 20 });
+      await other.query('SELECT 1 FROM voice_lines WHERE id = $1 FOR UPDATE NOWAIT', [a.lineId]);
+      await other.query('COMMIT');
+      expect((await answer).status).toBe(200);
+    } finally {
+      await other.query('ROLLBACK');
+      other.release();
+    }
+  });
+
   it('a request is taken back once, also when two do it at once', async () => {
     const { id } = (await want()).json.request;
     expect((await Promise.all([cancel(id), cancel(id, a.users.owner)])).map((r) => [r.status, r.code]).sort()).toEqual([[200, undefined], [409, 'request_closed']]);
