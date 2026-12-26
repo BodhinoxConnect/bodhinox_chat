@@ -22,6 +22,7 @@ import type { Area } from '@/lib/auth/route-areas';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
+import { contactBulkConsentEnabled } from '@/lib/contacts/bulk-consent-flag';
 import { whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { inboxCollisionEnabled } from '@/lib/inbox/conversation-presence-shared';
@@ -113,7 +114,7 @@ const RULES = {
   push: notYet,
   keyed_sends: notYet,
   keyed_schedule: notYet,
-  bulk_consent: notYet,
+  bulk_consent: { role: 'agent', area: 'contacts', on: () => contactBulkConsentEnabled() },
   // Reading it; writing it follows the same rules as the contact's other fields (agent and above).
   contact_source: always('viewer', 'contacts'),
   import_history: notYet,
