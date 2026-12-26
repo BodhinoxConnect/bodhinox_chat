@@ -119,6 +119,7 @@ export function FlowBuilder() {
     dirty,
     section,
     nodeTypes,
+    extraSteps,
     triggerTypes,
     flashKey,
     flashSeq,
@@ -259,7 +260,8 @@ export function FlowBuilder() {
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
-              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' ? undefined : () => duplicate(selected.node_key)}
+              // The server refuses a new map pin while its switch is off (step_not_enabled), and with it the whole draft.
+              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' || (selected.node_type === 'send_location' && !extraSteps) ? undefined : () => duplicate(selected.node_key)}
               t={t}
             />
           ) : (
@@ -721,7 +723,7 @@ function StepEditor({
   canMoveDown: boolean;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  /** Absent for a step a flow has only one of (start, private reply). */
+  /** Absent for a step a flow has only one of (start, private reply), and for a map pin while its switch is off. */
   onDuplicate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {

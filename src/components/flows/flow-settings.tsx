@@ -78,6 +78,8 @@ export function parseTestUsernames(raw: string): { list: string[]; invalid: stri
   return { list: valid.slice(0, MAX_TEST_USERNAMES), invalid: entries.filter((u) => !USERNAME.test(u)), tooMany: valid.length > MAX_TEST_USERNAMES };
 }
 
+/** Where the publish check reports a wrong entry limit. */
+const ENTRY_LIMIT_FIELD = "fallback_policy.entry_limit";
 const HOURS = { hours: 1, days: 24 } as const;
 type EntryUnit = keyof typeof HOURS;
 
@@ -101,7 +103,7 @@ function EntryLimitSection() {
   const unit: EntryUnit = hours !== null && (hoursPicked || hours % 24 !== 0) ? "hours" : "days";
   // What is being typed, while the field has the focus; it may be empty or too large until then.
   const [typed, setTyped] = useState<string | null>(null);
-  const issue = issues?.find((i) => i.field === "fallback_policy.entry_limit")?.message;
+  const issue = issues?.find((i) => i.field === ENTRY_LIMIT_FIELD)?.message;
 
   const save = (limit: FlowEntryLimit | undefined) =>
     setState((s) => {
@@ -127,7 +129,8 @@ function EntryLimitSection() {
             <Input type="number" inputMode="numeric" min={1} max={FLOW_ENTRY_LIMIT_MAX_HOURS / HOURS[unit]} step={1} aria-label={t("entryTime")}
               aria-invalid={issue ? true : undefined} aria-describedby={issue ? "flow-entry-error flow-entry-help" : "flow-entry-help"}
               value={typed ?? (hours === null ? "" : hours / HOURS[unit])}
-              onChange={(e) => { setTyped(e.target.value); if (Number(e.target.value) >= 1) save(entryLimitHours(Number(e.target.value), unit)); }}
+              // The unit stays as it is while the author types: "24" on the way to "240" hours is not one day.
+              onChange={(e) => { setTyped(e.target.value); setHoursPicked(unit === "hours"); if (Number(e.target.value) >= 1) save(entryLimitHours(Number(e.target.value), unit)); }}
               onBlur={() => setTyped(null)} className={field} />
             <OptionSelect aria-label={tForm("delayUnit")} className="w-32 shrink-0 rounded-xl border-transparent bg-muted! shadow-none" value={unit}
               onValueChange={(value) => { setTyped(null); setHoursPicked(value === "hours"); save(entryLimitHours(hours === null ? 1 : hours / HOURS[unit], value as EntryUnit)); }}
@@ -142,12 +145,17 @@ function EntryLimitSection() {
 }
 
 export function FlowSettings() {
-  const { state, setState, flow, triggerNumber, setTriggerNumber, entryLimit } = useFlowEditor();
+  const { state, setState, flow, triggerNumber, setTriggerNumber, entryLimit, issues } = useFlowEditor();
   const tHeader = useTranslations("Flows.header");
   const t = useTranslations("Flows.menuFallback");
   const tn = useTranslations("whatsappNumbers");
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const [savingNumber, setSavingNumber] = useState(false);
+
+  // With the switch off, a wrong stored limit still blocks Set live: show it, and keep it here while it is being corrected.
+  const limitWrong = issues?.some((i) => i.field === ENTRY_LIMIT_FIELD) ?? false;
+  const [limitWasWrong, setLimitWasWrong] = useState(limitWrong);
+  if (limitWrong && !limitWasWrong) setLimitWasWrong(true);
 
   const saveTriggerNumber = async (next: string | null) => {
     setSavingNumber(true);
@@ -205,7 +213,7 @@ export function FlowSettings() {
         )}
       </section>
 
-      {entryLimit && (
+      {(entryLimit || limitWrong || limitWasWrong) && (
         <>
           <div aria-hidden className="h-px bg-border" />
           <EntryLimitSection />

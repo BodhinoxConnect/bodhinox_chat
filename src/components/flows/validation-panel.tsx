@@ -70,14 +70,16 @@ export function ValidationPanel() {
  */
 /**
  * An issue its own control shows, so lists skip it: a button or list option without a next step ("Choose what
- * happens next"), "skip if known", what a condition rule tests, and the map pin's own fields (A05).
+ * happens next"), "skip if known", what a condition rule tests, and the map pin's own fields (A05). Those A05
+ * settings show errors only (useFieldIssue), so their warnings stay in the lists.
  */
 export function shownInPlace(issue: ValidationIssue, nodeType?: string): boolean {
   const field = issue.field ?? "";
   return /^(buttons|rows|sections)\.\d+(\.rows\.\d+)?\.next_node_key$/.test(field)
-    || (nodeType === "collect_input" && field === "skip_if_known")
-    || (nodeType === "condition" && /^(rules\.\d+\.)?subject_key$/.test(field))
-    || (nodeType === "send_location" && /^(latitude|name|address)$/.test(field));
+    || (issue.severity === "error" && (
+      (nodeType === "collect_input" && field === "skip_if_known")
+      || (nodeType === "condition" && /^(rules\.\d+\.)?subject_key$/.test(field))
+      || (nodeType === "send_location" && /^(latitude|name|address)$/.test(field))));
 }
 
 export function IssueLine({

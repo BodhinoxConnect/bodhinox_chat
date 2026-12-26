@@ -7,11 +7,13 @@ vi.mock('./flow-editor-state', () => ({ useFlowEditor: () => ({ issues: h.issues
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string, values?: { errorCount?: number; warningCount?: number }) => key === 'summary' ? `${values?.errorCount} errors, ${values?.warningCount} warnings` : key }))
 import { shownInPlace, ValidationPanel } from './validation-panel'
 it('leaves out of the list only what the step itself shows at the setting', () => {
-  const at = (field: string) => ({ severity: 'error', scope: 'node', node_key: 'n', field, message: 'x' }) as ValidationIssue
+  const at = (field: string, severity = 'error') => ({ severity, scope: 'node', node_key: 'n', field, message: 'x' }) as ValidationIssue
   expect(shownInPlace(at('buttons.0.next_node_key'))).toBe(true)
   for (const [type, field] of [['collect_input', 'skip_if_known'], ['condition', 'rules.2.subject_key'], ['condition', 'subject_key'], ['send_location', 'latitude'], ['send_location', 'address']] as const) {
     expect(shownInPlace(at(field), type)).toBe(true)
     expect(shownInPlace(at(field), 'send_message')).toBe(false)
+    // The setting shows errors only, so its warning stays in the list.
+    expect(shownInPlace(at(field, 'warning'), type)).toBe(false)
   }
   expect(shownInPlace(at('next_node_key'), 'send_location')).toBe(false)
 })

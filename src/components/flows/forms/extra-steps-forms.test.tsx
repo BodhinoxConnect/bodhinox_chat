@@ -30,7 +30,7 @@ const node = (node_type: BuilderNode["node_type"], config: Record<string, unknow
 const editor = (over: Record<string, unknown> = {}) => {
   h.editor = { channelScope: "whatsapp", extraSteps: true, issues: [], nodeTypes: [], state: { nodes: [] }, ...over };
 };
-const issue = (field: string) => ({ issues: [{ severity: "error", scope: "node", node_key: "n1", field, message: `problem with ${field}` }] });
+const issue = (field: string, severity = "error") => ({ issues: [{ severity, scope: "node", node_key: "n1", field, message: `problem with ${field}` }] });
 beforeEach(() => editor());
 
 describe("map pin", () => {
@@ -56,6 +56,13 @@ describe("map pin", () => {
     expect(html).toContain(`problem with ${field}`);
     expect(html.match(/aria-invalid="true"/g)).toHaveLength(1);
   });
+
+  it.each(["name", "address"])("does not show a warning as an error at %s", (field) => {
+    editor(issue(field, "warning"));
+    const html = form({ latitude: 17.4, longitude: 78.4, [field]: "{{vars.city}}" });
+    expect(html).not.toContain("problem with");
+    expect(html).not.toContain('aria-invalid="true"');
+  });
 });
 
 describe("skip if we already know the answer", () => {
@@ -76,6 +83,13 @@ describe("skip if we already know the answer", () => {
       expect(form()).not.toContain("Flows.saveTo");
       expect(form({ skip_if_known: true })).toContain("Flows.saveTo.skipKnown");
     }
+  });
+
+  it("shows where the answer is saved with the switch off, once it is set", () => {
+    editor({ extraSteps: false });
+    const html = form({ save_to: { target: "contact_field", key: "email" } });
+    expect(html).toContain("Flows.saveTo.label");
+    expect(html).not.toContain("Flows.saveTo.skipKnown");
   });
 
   it("warns that a saved name may be the profile name, and shows its problem in place", () => {
@@ -113,5 +127,7 @@ describe("new or returning customer", () => {
     expect(html).not.toContain('<p id="n1-rule-0-error"');
     editor(issue("subject_key"));
     expect(form(rule)).toContain('<p id="n1-rule-0-error"');
+    editor(issue("rules.0.subject_key", "warning"));
+    expect(form({ rules: [{ subject: "var", subject_key: "city", operator: "present" }] })).not.toContain("problem with");
   });
 });

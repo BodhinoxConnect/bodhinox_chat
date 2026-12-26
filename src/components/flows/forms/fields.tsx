@@ -40,9 +40,9 @@ import { routableTargets } from "../nodes/ig-node-config";
 import { insertAtCursor, VariablePicker } from "./variable-picker";
 import { utf8Bytes } from "@/lib/instagram/graph-limits";
 
-/** What the publish check says about one setting of a step, shown at that setting (shownInPlace leaves it out of the list). */
+/** The publish check's error about one setting of a step, shown at that setting (shownInPlace leaves it out of the list). Warnings stay in the list. */
 export function useFieldIssue(nodeKey: string, field: string): string | undefined {
-  return useOptionalFlowEditor()?.issues?.find((i) => i.node_key === nodeKey && i.field === field)?.message;
+  return useOptionalFlowEditor()?.issues?.find((i) => i.severity === "error" && i.node_key === nodeKey && i.field === field)?.message;
 }
 
 /** A setting's own error, under it. */

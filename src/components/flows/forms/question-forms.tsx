@@ -183,6 +183,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
   // A05: WhatsApp and Instagram, while the switch is on. A tick already set always shows, so it can be taken off.
   const knownOffered = editor?.extraSteps === true && editor.channelScope !== "webchat";
   const showKnown = node.node_type === "collect_input" && (knownOffered || cfg.skip_if_known === true);
+  // A place already set always shows too: the engine saves the answer there whatever the switch says.
+  const saveTo = readSaveTo(cfg.save_to);
   const format = typeof cfg.validation === "string" ? cfg.validation : "any";
   const canSkip = node.node_type === "collect_input" || node.node_type === "ask_media";
   // Answer expiry (Ask Question only) follows the same "attempts used up" step.
@@ -260,8 +262,8 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "ask_location" && <p className="text-xs text-muted-foreground">{t("locationHelp", { name: varName })}</p>}
       {node.node_type === "ask_address" && <p className="text-xs text-muted-foreground">{t("addressHelp", { name: varName })}</p>}
       <VarKeyField id={`var-${key}`} value={typeof cfg.var_key === "string" ? cfg.var_key : ""} onChange={(var_key) => onUpdateConfig({ var_key })} t={t} />
-      {node.node_type === "collect_input" && (instagram || showKnown) && (
-        <SaveToField id={`save-to-${key}`} value={readSaveTo(cfg.save_to)} onChange={(save_to) => onUpdateConfig({ save_to })} />
+      {node.node_type === "collect_input" && (instagram || showKnown || saveTo) && (
+        <SaveToField id={`save-to-${key}`} value={saveTo} onChange={(save_to) => onUpdateConfig({ save_to })} />
       )}
       {showKnown && <SkipKnownField node={node} onUpdateConfig={onUpdateConfig} />}
       {instagram && node.node_type === "collect_input" && (
