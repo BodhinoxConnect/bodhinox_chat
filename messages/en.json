@@ -6745,7 +6745,7 @@
         "reasons": {
           "policy": {
             "what": "Meta says the text goes against WhatsApp's policies.",
-            "fix": "Remove threats, misleading claims and requests for card, bank or ID numbers. Check that WhatsApp allows what you sell."
+            "fix": "Remove threats, misleading claims and requests for card, bank or identity numbers. Check that WhatsApp allows what you sell."
           },
           "category": {
             "what": "The text does not fit the category you chose.",

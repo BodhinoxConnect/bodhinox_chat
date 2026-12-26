@@ -71,7 +71,7 @@ import { TemplateAiDialog } from '@/components/templates/template-ai-dialog';
 import {
   ArchivedTemplates, TemplateArchivedButton, TemplateBulkBar, TemplateOrganiseBadges, TemplateSelect, useTemplateOrganise,
 } from '@/components/templates/template-organise';
-import { TemplateAdvice, UnpauseTemplateButton, useReasonText } from '@/components/templates/template-help';
+import { hasAdvice, TemplateAdvice, UnpauseTemplateButton, useReasonText } from '@/components/templates/template-help';
 import type { TemplateDraftInput } from '@/components/templates/types';
 import {
   TEMPLATE_TABS,
@@ -585,7 +585,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
             {t('health.label', { level: healthLabel[health] })}
           </p>
         )}
-        {organise.help && template.rejection_reason ? <TemplateAdvice template={template} canEdit={canEdit} /> : issue && (
+        {organise.help && hasAdvice(template) ? <TemplateAdvice template={template} canEdit={canEdit} /> : issue && (
           <p className="flex items-start gap-1.5 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">
             <AlertCircle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
             <span className="min-w-0 [overflow-wrap:anywhere]">

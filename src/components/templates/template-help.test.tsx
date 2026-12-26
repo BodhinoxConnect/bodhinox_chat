@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 import type { MessageTemplate } from '@/types';
-import { latestMetaText, REASON_ADVICE, TemplateAdvice } from './template-help';
+import { hasAdvice, latestMetaText, REASON_ADVICE, TemplateAdvice } from './template-help';
 import { splitTemplateReason, type TemplateStatusEvent } from './template-timeline';
 
 // What each state draws. Clicking through it is e2e/template-help.spec.ts.
@@ -56,6 +56,12 @@ describe('help with a template Meta refused', () => {
     expect(html).toContain('Open WhatsApp Manager');
     expect(html).not.toContain('Appeal');
     expect(render({ rejection_reason: 'SCAM' }, false)).not.toContain('href');
+  });
+
+  it('still offers the appeal when Meta refused a template without a code', () => {
+    expect(render({ rejection_reason: undefined })).toContain('Appeal in WhatsApp Manager');
+    expect(hasAdvice(template({}))).toBe(true);
+    expect(hasAdvice(template({ status: 'PAUSED' }))).toBe(false);
   });
 
   it("finds Meta's text of the current rejection only", () => {

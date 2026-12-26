@@ -53,7 +53,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
   it.each(['FLAGGED', 'LOCKED', 'UNARCHIVED', 'DELETED', 'LIMIT_EXCEEDED', 'SOMETHING_NEW'])(
     'keeps the stored status for %s, notes it once and queues one sync, for its own workspace only', async (event) => {
       const id = await campaign();
-      for (const _ of [1, 2]) await report({ event, reason: 'NONE', message_template_category: 'UTILITY' });
+      for (let i = 0; i < 2; i++) await report({ event, reason: 'NONE', message_template_category: 'UTILITY' });
       expect(await stored()).toEqual({ status: 'APPROVED', rejection_reason: null, category: 'Marketing' });
       expect(await history()).toEqual([{ status: 'APPROVED', reason: event, source: 'webhook' }]);
       expect(await campaignState(id)).toMatchObject({ status: 'sending' });
@@ -87,7 +87,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
 
   it('stores an archived template as disabled with its reason, twice the same, and pauses its campaign', async () => {
     const id = await campaign();
-    for (const _ of [1, 2]) await report({ event: 'ARCHIVED', reason: 'NONE' });
+    for (let i = 0; i < 2; i++) await report({ event: 'ARCHIVED', reason: 'NONE' });
     expect(await stored()).toMatchObject({ status: 'DISABLED', rejection_reason: 'ARCHIVED' });
     expect(await history()).toEqual([{ status: 'DISABLED', reason: 'ARCHIVED', source: 'webhook' }]);
     expect(await campaignState(id)).toEqual({ status: 'paused', pause_reason: 'template_unavailable' });
@@ -98,7 +98,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
     await report(rejected);
     expect(await history()).toEqual([{ status: 'REJECTED', reason: 'INVALID_FORMAT', source: 'webhook' }]);
     vi.stubEnv('TEMPLATE_HELP_ENABLED', 'true');
-    for (const _ of [1, 2]) await report(rejected);
+    for (let i = 0; i < 2; i++) await report(rejected);
     const lines = await history();
     expect(lines).toHaveLength(2);
     expect(lines[1].reason).toBe('INVALID_FORMAT\nTwo variables in a row.\n<b>Add</b> text between them.');
@@ -115,7 +115,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
 
   it('reads the same statuses in the sync', async () => {
     vi.stubGlobal('fetch', meta('FLAGGED'));
-    for (const _ of [1, 2]) await runScheduledTemplateSync(pair.a.accountId);
+    for (let i = 0; i < 2; i++) await runScheduledTemplateSync(pair.a.accountId);
     expect(await stored()).toMatchObject({ status: 'APPROVED' });
     expect(await history()).toEqual([{ status: 'APPROVED', reason: 'FLAGGED', source: 'sync' }]);
     vi.stubGlobal('fetch', meta('ARCHIVED'));
@@ -142,10 +142,10 @@ describe.skipIf(!fixtureDatabaseUrls())('template status reports (real database)
   it('queues at most one extra sync an hour, and the next hour when this one already ran', async () => {
     const now = Date.now();
     const next = new Date((Math.floor(now / HOUR) + 1) * HOUR);
-    for (const _ of [1, 2, 3]) await queueTemplateSync(pair.a.accountId, now);
+    for (let i = 0; i < 3; i++) await queueTemplateSync(pair.a.accountId, now);
     expect(await syncs()).toHaveLength(1);
     await q("UPDATE jobs SET status='done' WHERE type='whatsapp.template_sync' AND tenant_id=$1", [pair.a.accountId]);
-    for (const _ of [1, 2]) await queueTemplateSync(pair.a.accountId, now);
+    for (let i = 0; i < 2; i++) await queueTemplateSync(pair.a.accountId, now);
     const jobs = await syncs();
     expect(jobs.map((job) => job.status)).toEqual(['done', 'pending']);
     expect(jobs[1].run_at).toEqual(next);

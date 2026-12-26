@@ -9,10 +9,11 @@ import { AlertCircle, ExternalLink, Play } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { WHATSAPP_MANAGER_URL } from '@/components/settings/numbers/finish-setup-checklist';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { authFetch } from '@/lib/auth/client';
 import { templateStatusConfig } from '@/lib/template-status';
+import { cn } from '@/lib/utils';
 import type { MessageTemplate, MessageTemplateStatus } from '@/types';
 import { splitTemplateReason, type TemplateStatusEvent } from './template-timeline';
 
@@ -70,6 +71,9 @@ function useMetaText(template: MessageTemplate): string | null {
   return rejected && read?.key === key ? read.text : null;
 }
 
+/** A template there is something to say about: Meta gave a code, or refused it without one. */
+export const hasAdvice = (template: MessageTemplate): boolean => Boolean(template.rejection_reason) || template.status === 'REJECTED';
+
 /** Why Meta refused or archived the template and what to do. Shown instead of the bare code. */
 export function TemplateAdvice({ template, canEdit }: { template: MessageTemplate; canEdit: boolean }) {
   const t = useTranslations('Settings.templates');
@@ -83,7 +87,8 @@ export function TemplateAdvice({ template, canEdit }: { template: MessageTemplat
         <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
         <span className="min-w-0">
           <span className="sr-only">{t('issueLabel')}: </span>
-          {reasonText(code)}
+          {/* Meta may refuse a template without a code: the status is all there is to say then. */}
+          {code ? reasonText(code) : templateStatusConfig[template.status ?? 'REJECTED'].label}
           {advice && template.status === 'REJECTED' && <span className="font-normal"> ({code})</span>}
         </span>
       </p>
@@ -96,11 +101,11 @@ export function TemplateAdvice({ template, canEdit }: { template: MessageTemplat
         </div>
       )}
       {canEdit && (
-        <Button variant="outline" size="sm" nativeButton={false} className="h-auto min-h-7 self-start py-1 whitespace-normal pointer-coarse:min-h-11"
-          render={<a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer" />}>
+        <a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer"
+          className={cn(buttonVariants({ variant: 'outline', size: 'sm' }), 'h-auto min-h-7 self-start py-1 whitespace-normal')}>
           <ExternalLink aria-hidden />
           {t(template.status === 'REJECTED' ? 'help.appeal' : 'help.openManager')}
-        </Button>
+        </a>
       )}
     </div>
   );

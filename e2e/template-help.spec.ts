@@ -34,7 +34,8 @@ for (const { width, scheme } of [{ width: 1440, scheme: 'light' }, { width: 320,
   test(`explains a rejection and unpauses a template at ${width} px`, async ({ page }, testInfo) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height: width === 320 ? 720 : 900 });
-    await page.emulateMedia({ colorScheme: scheme });
+    // The app keeps its own light or dark choice in the browser.
+    await page.addInitScript((mode) => localStorage.setItem('wacrm.mode', mode), scheme);
     let asked = 0;
     let answer: Record<string, unknown> = { result: 'unclear', status: 'PAUSED', meta_message: null };
     await page.route('**/api/whatsapp/templates/*/unpause', async (route) => {
@@ -46,6 +47,7 @@ for (const { width, scheme } of [{ width: 1440, scheme: 'light' }, { width: 320,
     await page.goto('/templates');
     await page.getByPlaceholder(/search/i).first().fill('helpspec');
 
+    await expect(page.locator('html')).toHaveAttribute('data-mode', scheme);
     // The row's name breaks after underscores, so it is found by the row's own words.
     const row = (name: string) => page.getByRole('button', { name, exact: true });
     await expect(page.getByText('The template is not built the way Meta needs it.').first()).toBeVisible();
