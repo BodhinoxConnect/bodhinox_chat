@@ -2812,6 +2812,13 @@ Up to 12 paths and the contact's own time zone in flow steps (A06 115 and 146): 
 - **Check:** in a test workspace publish a flow with a pause that only goes on from 09:00 to 18:00, with the tick, and start it at night for a contact with a number from Dubai: the next message comes at 09:00 in Dubai.
 - **Rollback:** unset it on web first, then on the worker. Live flows with 7 to 12 paths go on, also on an older worker, but cannot be published again with more than 6. The tick is ignored from then on, and the step's or the workspace's time counts; a pause that already waits keeps its time. No migration rollback.
 
+QR code and extra data for Instagram ref links (A06 100, first part): no migration, no new worker job, one new variable, `INSTAGRAM_REF_EXTRAS_ENABLED`, default off.
+
+- **Off (default):** a ref link with a key works as before; a link with data after the key (`?ref=summer=partner42`) starts nothing, and no QR button shows.
+- **Turning it on:** `INSTAGRAM_REF_EXTRAS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The other way round members could share links with data that start nothing yet.
+- **Check:** in a test workspace publish a flow with the ref key `summer` that answers `{{vars.ig_ref_data}}`. On Instagram > Ref links type `partner42` as extra data, download the QR code, scan it with a phone that has no chat with the account yet, and send a message: the answer is `partner42`. Whether Instagram delivers the `=` can only be seen here, never in a local test.
+- **Rollback:** unset it on web first, then on the worker. **Links and printed QR codes with data then start nothing**, also with an older worker; links without data go on. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
