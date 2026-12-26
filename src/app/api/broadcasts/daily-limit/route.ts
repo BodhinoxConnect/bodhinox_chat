@@ -29,7 +29,7 @@ const bodySchema = z.object({
 export async function GET() {
   try {
     const ctx = await requireRole('agent');
-    const numbers = await withTenant(tenantOf(ctx), (tx) => readDailyLimits(tx, ctx.accountId));
+    const numbers = await withTenant(tenantOf(ctx), (tx) => readDailyLimits(tx, tenantOf(ctx)));
     return numbers ? answer(numbers) : notFound();
   } catch (error) {
     return toErrorResponse(error);
@@ -45,9 +45,9 @@ export async function PUT(request: Request) {
     if (!parsed.success) return NextResponse.json({ error: 'Invalid daily limit' }, { status: 400, headers });
     const { whatsappConfigId, perDay } = parsed.data;
     return await withTenant(tenantOf(ctx), async (tx) => {
-      if (!campaignDailyLimitEnabled() && !(await readDailyLimits(tx, ctx.accountId))?.some((n) => n.id === whatsappConfigId)) return notFound();
+      if (!campaignDailyLimitEnabled() && !(await readDailyLimits(tx, tenantOf(ctx)))?.some((n) => n.id === whatsappConfigId)) return notFound();
       await saveDailyLimit(tx, tenantOf(ctx), whatsappConfigId, perDay);
-      return answer(await readDailyLimits(tx, ctx.accountId));
+      return answer(await readDailyLimits(tx, tenantOf(ctx)));
     });
   } catch (error) {
     return toErrorResponse(error);

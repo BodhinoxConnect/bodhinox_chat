@@ -9,12 +9,14 @@ import { Prisma } from '@prisma/client';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
-import { outboundMessagesCommitted } from '@/lib/billing/limits';
+import { outboundMessagesCommitted, requireCampaignSendRoom } from '@/lib/billing/limits';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { createCampaign } from './create-campaign';
-import { readGate, startDay, takePlace } from './daily-limit';
+import { addApiCampaignRecipients } from './api-campaign';
+import { readGate, requireRoomInNewMonth, startDay, takePlace } from './daily-limit';
+import { createAdminClient } from '@/lib/data/admin';
 import { cancelRemainingBroadcast, pauseBroadcast, unpauseBroadcast } from './pause';
 import { localDay } from './send-window';
 
@@ -324,6 +326,72 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     expect((await campaign(id)).waiting_until).toBeNull();
   });
 
+  it('"Go on now" with no job left queues a pass instead of promising the next day; two people pressing at once make one job', async () => {
+    await limit(1);
+    const { id, targets } = await create(3);
+    await work(id);
+    // The waiting job runs while the number is disconnected and ends.
+    await q("UPDATE whatsapp_config SET status='disconnected', access_token='' WHERE id=$1", [number]);
+    try { await work(id, tomorrow('09:00')); } finally {
+      await q("UPDATE whatsapp_config SET status='connected', access_token=$2 WHERE id=$1", [number, encrypt('test-only-token')]);
+    }
+    expect(await jobs(id)).toEqual([]);
+    expect((await campaign(id)).waiting_until).not.toBeNull();
+    // No place left today either.
+    const pressed = await Promise.all([resume(id), resume(id)]);
+    expect(pressed.map((r) => r.status)).toEqual([202, 202]);
+    expect(await jobs(id)).toHaveLength(1);
+    await work(id, new Date(Date.now() + 1000));
+    expect(accepted).toHaveLength(1);
+    expect((await jobs(id)).map((j) => j.run_at)).toEqual([(await campaign(id)).waiting_until]);
+    // Now its job exists: the refusal is true again, and with more room two presses run that one job.
+    expect((await resume(id)).body.code).toBe('daily_limit');
+    await limit(5);
+    expect((await Promise.all([resume(id), resume(id)])).map((r) => r.status)).toEqual([202, 202]);
+    expect(await jobs(id)).toHaveLength(1);
+    await work(id, new Date(Date.now() + 1000));
+    expect(accepted).toEqual(targets);
+  });
+
+  it('an API campaign that waits can be cancelled, one that does not wait cannot; a later or simultaneous batch is never left waiting', async () => {
+    const { accountId, users: { owner, agent } } = pair.a;
+    const { POST } = await import('@/app/api/broadcasts/[id]/cancel-remaining/route');
+    const cancel = async (id: string) => (await callRoute(POST, await signedRequest(agent, 'POST', `/api/broadcasts/${id}/cancel-remaining`, {}), { id })).status;
+    const batch = (id: string) => addApiCampaignRecipients(createAdminClient({ accountId, role: 'owner' }), accountId, owner.userId, id,
+      [{ to: `+919${seed}${String(phones++).padStart(3, '0')}` }]);
+    const waiting = async () => {
+      await limit(null);
+      const { id } = await create(2);
+      await q("UPDATE broadcasts SET kind='api', status='sending' WHERE id=$1", [id]);
+      expect(await cancel(id)).toBe(409);
+      await limit(1);
+      await work(id);
+      expect((await campaign(id)).waiting_reason).toBe('daily_limit');
+      return id;
+    };
+    const one = await waiting();
+    expect(await cancel(one)).toBe(200);
+    expect((await states(one)).filter((s) => s === 'pending')).toEqual([]);
+    expect(await jobs(one)).toEqual([]);
+    await expect(batch(one)).rejects.toMatchObject({ status: 409, code: 'conflict' });
+    // Cancelled after the batch looked, before it stored anyone.
+    const two = await waiting();
+    const before = (await states(two)).length;
+    let late: Promise<unknown> = Promise.resolve();
+    await worker(async (tx) => {
+      await tx.$executeRaw`UPDATE broadcasts SET status='cancelled' WHERE id=${two}::uuid`;
+      late = batch(two).then(() => 'stored', (error) => error);
+      await new Promise((done) => setTimeout(done, 1500));
+    });
+    expect(await late).toMatchObject({ status: 409, code: 'conflict' });
+    expect(await states(two)).toHaveLength(before);
+    // The batch first: its person is cancelled with the rest.
+    const three = await waiting();
+    await Promise.allSettled([batch(three), cancel(three)]);
+    expect((await campaign(three)).status).toBe('cancelled');
+    expect((await states(three)).filter((s) => s === 'pending')).toEqual([]);
+  });
+
   it('the gate and the day start search their indexes with the rights of the worker', async () => {
     const { id } = await create(1);
     await work(id);
@@ -361,6 +429,15 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     await expect(worker((tx) => tx.$executeRaw`UPDATE campaign_number_limits SET per_day=9 WHERE whatsapp_config_id=${number}::uuid`)).rejects.toThrow();
     await expect(withTenant(pair.a.users.owner.context, (tx) => tx.$executeRaw`UPDATE campaign_number_days SET taken=0`)).rejects.toThrow();
     expect(await withTenant(pair.b.users.owner.context, (tx) => tx.$queryRaw`SELECT 1 FROM campaign_number_limits`)).toEqual([]);
+    // A member who may not work on this number does not get its phone, as in /api/whatsapp/numbers.
+    await q("UPDATE whatsapp_config SET display_phone_number='919000000001' WHERE id=$1", [number]);
+    expect((await (await get()).json()).numbers[0].phone).toBe('919000000001');
+    await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [pair.a.accountId, pair.a.users.agent.userId]);
+    try {
+      expect((await (await get()).json()).numbers).toMatchObject([{ id: number, phone: null, per_day: 5 }]);
+    } finally {
+      await q('DELETE FROM member_channel_scopes WHERE account_id=$1', [pair.a.accountId]);
+    }
     vi.stubEnv('CAMPAIGN_DAILY_LIMIT_ENABLED', '');
     expect((await get()).status).toBe(200);
     expect((await put('owner', { whatsappConfigId: number, perDay: null })).status).toBe(200);
@@ -398,8 +475,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
       await q("UPDATE broadcasts SET created_at=now() - interval '40 days' WHERE id=$1", [id]);
       await q("UPDATE broadcast_recipients SET created_at=created_at - interval '40 days' WHERE broadcast_id=$1", [id]);
     };
-    const one = await create(3), two = await create(3), three = await create(2);
-    for (const { id } of [one, two, three]) await lastMonth(id);
+    const one = await create(3), two = await create(3), three = await create(2), four = await create(2);
+    for (const { id } of [one, two, three, four]) await lastMonth(id);
     await q(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Daily','{"broadcasts":true}','{}')`, [plan]);
     await q('INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,$2)', [pair.a.accountId, plan]);
     try {
@@ -421,6 +498,28 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
       expect((await resume(two.id)).status).toBe(202);
       await work(two.id, new Date(Date.now() + 1000));
       expect(await states(two.id)).toEqual(['sent', 'sent', 'sent']);
+      // A new month and an API batch at once: both take the campaign first, so neither waits for the other's lock.
+      await room(50);
+      let asked: Promise<unknown> = Promise.resolve();
+      await worker(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM broadcasts WHERE id=${three.id}::uuid FOR UPDATE`;
+        asked = worker((other) => requireRoomInNewMonth(other, pair.a.accountId, three.id)).then(() => 'room', (error) => error);
+        await new Promise((done) => setTimeout(done, 1000));
+        await requireCampaignSendRoom(tx, pair.a.accountId, 1);
+      });
+      expect(await asked).toBe('room');
+      await q('UPDATE broadcasts SET plan_month=NULL WHERE id=$1', [three.id]);
+      // Only failed people are left: Resume counts nobody, and "Retry failed" is still asked.
+      await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [four.id]);
+      await q("UPDATE broadcasts SET status='paused', pause_reason='plan_limit' WHERE id=$1", [four.id]);
+      await room(0);
+      expect((await resume(four.id)).status).toBe(202);
+      await work(four.id, new Date(Date.now() + 1000));
+      const sentBefore = calls.length;
+      expect((await resume(four.id, 'failed')).status).toBe(202);
+      await work(four.id, new Date(Date.now() + 1000));
+      expect(calls).toHaveLength(sentBefore);
+      expect(await campaign(four.id)).toMatchObject({ status: 'paused', pause_reason: 'plan_limit' });
       // Switch off and no limit: as before, the new month is not asked.
       vi.stubEnv('CAMPAIGN_DAILY_LIMIT_ENABLED', '');
       await room(0);

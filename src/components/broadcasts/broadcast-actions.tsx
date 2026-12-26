@@ -52,7 +52,8 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     // The campaign page has it on its own card.
     if (!opts.inDetail && waitsForNextDay(b)) list.push('goOnNow');
     if (b.status === 'paused') list.push('resume');
-    if ((b.status === 'sending' || b.status === 'paused') && b.kind !== 'api') list.push('cancelRemaining');
+    // An API campaign only while it waits for the next day.
+    if ((b.status === 'sending' || b.status === 'paused') && (b.kind !== 'api' || b.waiting_until)) list.push('cancelRemaining');
     // The campaign page has its own Retry failed card, which counts only what can be retried.
     if (!opts.inDetail && (b.status === 'sent' || b.status === 'failed') && (b.failed_count ?? 0) > 0) list.push('retryFailed');
     if (opts.inDetail && STARTED.has(b.status)) list.push('createSegment');

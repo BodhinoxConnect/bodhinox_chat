@@ -95,21 +95,22 @@ export interface CancelRemainingResult {
 }
 
 /**
- * "Cancel remaining": stop a sending or paused dashboard campaign for good.
+ * "Cancel remaining": stop a sending or paused dashboard campaign for good, or an API campaign that waits for the next day
+ * (backlog 79); a batch added to that one afterwards is refused (api-campaign.ts).
  * One transaction: the campaign row is locked and moved to 'cancelled' (the
  * dispatcher reads that before every recipient and broadcastDispatchable
  * refuses it, so no later pass sends), then every pending or held-back recipient without an
  * open outbound intent becomes 'cancelled'. A pending row with an intent
  * (dispatching, unknown or accepted: Meta may have it) is left untouched for
  * reconciliation; nothing clears an intent here. Returns null when the
- * campaign is not sending or paused (or is an API campaign); a 404 AuthError
+ * campaign is not sending or paused (or is an API campaign that does not wait); a 404 AuthError
  * when it is not in this workspace.
  */
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
-      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND kind<>'api'
+      WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND (kind<>'api' OR waiting_until IS NOT NULL)
       RETURNING id`;
     if (!rows.length) {
       await assertInWorkspace(tx, scope.accountId, broadcastId);

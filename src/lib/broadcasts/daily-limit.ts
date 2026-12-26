@@ -21,6 +21,7 @@ import { BILLING_TIME_ZONE } from '@/lib/billing/usage';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { allowsNumber, loadChannelAccess } from '@/lib/inbox/channel-access';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -138,6 +139,8 @@ export async function takePlace(tx: TenantTransaction, accountId: string, whatsa
  * A campaign made in an earlier month (Asia/Kolkata, like the plan's meter) needs room for its waiting people in the current
  * one before it sends: creation counted them in the old month. Asked once per campaign and month; from then on its waiting
  * people count for everyone else too (outboundMessagesCommitted reads plan_month). Throws PlanLimitError without room.
+ * With nobody to count it is not noted, or a later "Retry failed" would no longer be asked.
+ * LOCK ORDER: the campaign's row, then the plan's lock, as an API batch does (api-campaign.ts).
  */
 export async function requireRoomInNewMonth(tx: TenantTransaction, accountId: string, broadcastId: string, retrying = 0): Promise<void> {
   const [due] = await tx.$queryRaw<{ month: string; waiting: number }[]>`
@@ -146,9 +149,11 @@ export async function requireRoomInNewMonth(tx: TenantTransaction, accountId: st
         WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status IN ('pending','held')
           AND r.created_at < m.local AT TIME ZONE ${BILLING_TIME_ZONE}) AS waiting
     FROM broadcasts b, month m WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid
-      AND b.created_at < m.local AT TIME ZONE ${BILLING_TIME_ZONE} AND (b.plan_month IS NULL OR b.plan_month < m.local::date)`;
-  if (!due) return;
-  await requireCampaignSendRoom(tx, accountId, due.waiting || retrying);
+      AND b.created_at < m.local AT TIME ZONE ${BILLING_TIME_ZONE} AND (b.plan_month IS NULL OR b.plan_month < m.local::date)
+    FOR UPDATE OF b`;
+  const people = due ? due.waiting || retrying : 0;
+  if (!people) return;
+  await requireCampaignSendRoom(tx, accountId, people);
   await tx.$executeRaw`UPDATE broadcasts SET plan_month=${due.month}::date WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
 }
 
@@ -185,24 +190,34 @@ export async function markWaiting(accountId: string, broadcastId: string, until:
 
 /**
  * "Go on now" on a campaign that waits: its own waiting job runs now, with everything it carries. 'full': its number still has
- * no place today, and nothing changes. False: it does not wait, or its job is gone, and the caller queues a pass as usual.
+ * no place today, and nothing changes. False: it does not wait, or no job is left for its waiting people (it ran while the
+ * number was disconnected or the workspace on hold), and the caller queues a pass, which waits by itself if there is no room.
  */
 export async function goOnNow(scope: TenantContext, broadcastId: string): Promise<boolean | 'full'> {
   return withTenant(scope, async (tx) => {
-    const [row] = await tx.$queryRaw<{ waiting_until: Date; number: string | null }[]>`
+    const [row] = await tx.$queryRaw<{ waiting_until: Date | null; number: string | null }[]>`
       SELECT b.waiting_until, COALESCE(b.whatsapp_config_id, (SELECT w.id FROM whatsapp_config w WHERE w.account_id=b.account_id AND w.is_default))::text AS number
-      FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending' AND b.waiting_until IS NOT NULL
+      FROM broadcasts b WHERE b.account_id=${scope.accountId}::uuid AND b.id=${broadcastId}::uuid AND b.status='sending'
       FOR UPDATE OF b`;
     if (!row) return false;
-    if (row.number) {
+    // A job that only retries failed people does not help while others still wait to be sent to.
+    const [{ queued, due }] = await tx.$queryRaw<{ queued: boolean; due: boolean }[]>`
+      SELECT count(*) > 0 AS queued, COALESCE(bool_or(j.run_at <= now() + interval '5 seconds'), false) AS due
+      FROM jobs j WHERE j.tenant_id=${scope.accountId}::uuid AND j.type='broadcast.dispatch' AND j.status='pending' AND j.payload->>'broadcastId'=${broadcastId}
+        AND (j.payload->>'scope' IS DISTINCT FROM 'failed' OR NOT EXISTS (SELECT 1 FROM broadcast_recipients r
+          WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending'))`;
+    // Somebody else pressed a moment ago: their job is on its way.
+    if (!row.waiting_until) return due;
+    if (queued && row.number) {
       const limit = await numberLimit(tx, scope.accountId, row.number);
       if (limit !== null && await usedOn(tx, scope.accountId, row.number, localDay(new Date(), await workspaceTimezone(tx, scope.accountId))) >= limit) return 'full';
     }
     await tx.$executeRaw`UPDATE broadcasts SET waiting_until=NULL, waiting_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid`;
-    return await tx.$executeRaw`UPDATE jobs SET run_at=${new Date()}, updated_at=now()
+    await tx.$executeRaw`UPDATE jobs SET run_at=${new Date()}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND type='broadcast.dispatch' AND status='pending'
-        AND payload->>'broadcastId'=${broadcastId} AND run_at >= ${row.waiting_until}` > 0;
+        AND payload->>'broadcastId'=${broadcastId} AND run_at >= ${row.waiting_until}`;
+    return queued;
   }, getWorkerPrisma());
 }
 
@@ -219,8 +234,10 @@ export async function ownDailyLimit(tx: TenantTransaction, accountId: string, wh
   return { perDay, usedToday: await usedOn(tx, accountId, whatsappConfigId, localDay(at, await workspaceTimezone(tx, accountId))) };
 }
 
-/** The workspace's numbers with their limits; null when the switch is off and none has one. */
-export async function readDailyLimits(tx: TenantTransaction, accountId: string): Promise<NumberDailyLimit[] | null> {
+/** The workspace's numbers with their limits; null when the switch is off and none has one. The phone only of numbers this member may access. */
+export async function readDailyLimits(tx: TenantTransaction, scope: TenantContext): Promise<NumberDailyLimit[] | null> {
+  const { accountId } = scope;
+  const access = await loadChannelAccess(tx, scope);
   const day = localDay(new Date(), await workspaceTimezone(tx, accountId));
   const rows = await tx.$queryRaw<(Omit<NumberDailyLimit, 'meta_per_day'> & { tier: string | null })[]>`
     SELECT w.id::text AS id, w.display_name AS name, w.display_phone_number AS phone, l.per_day, COALESCE(d.taken,0) AS used_today, w.messaging_limit_tier AS tier
@@ -233,7 +250,7 @@ export async function readDailyLimits(tx: TenantTransaction, accountId: string):
   if (!shown.length && !campaignDailyLimitEnabled()) return null;
   return shown.map(({ tier, ...row }) => {
     const meta = parseMessagingLimit(tier);
-    return { ...row, meta_per_day: meta?.kind === 'tier' ? meta.perDay : null };
+    return { ...row, phone: allowsNumber(access, row.id) ? row.phone : null, meta_per_day: meta?.kind === 'tier' ? meta.perDay : null };
   });
 }
 

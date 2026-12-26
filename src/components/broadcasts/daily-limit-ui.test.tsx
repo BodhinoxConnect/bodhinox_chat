@@ -61,6 +61,9 @@ describe('when a waiting campaign goes on', () => {
     expect(availableActions({ ...b, waiting_until: null }, { canSend: true })).not.toContain('goOnNow');
     expect(availableActions(b, { canSend: false })).toEqual(['open']);
     expect(availableActions(b, { canSend: true, inDetail: true })).not.toContain('goOnNow');
+    // An API campaign can only be cancelled, and only while it waits.
+    expect(availableActions({ ...b, kind: 'api' }, { canSend: true })).toEqual(['open', 'goOnNow', 'cancelRemaining', 'delete']);
+    expect(availableActions({ ...b, kind: 'api', waiting_until: null }, { canSend: true })).not.toContain('cancelRemaining');
   });
 });
 
@@ -71,6 +74,8 @@ describe('the limits on the Campaigns page', () => {
     expect(html(<DailyLimits isAdmin />)).toBe('');
     expect(rows([], true)).toBe('');
     expect(rows([number({ per_day: null })], false)).toBe('');
+    // A number whose phone this member does not get, and without a name, still has a readable row.
+    expect(rows([number({ name: null, phone: null, id: 'abcdef12-0000-4000-8000-000000000000' })], false)).toMatch(/abcdef12.*2,000/);
   });
 
   it('shows a limit to everyone and says what counts; only admins change it', () => {
