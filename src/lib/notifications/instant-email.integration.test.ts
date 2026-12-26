@@ -209,6 +209,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
     expect(mails[0].subject).toBe('1 new notification in Bodhinox');
   });
 
+  it.each([['at once', 0, sendInstantAlertEmails], ['in the digest', 11, sendNotificationDigest]] as const)(
+    'masks numbers %s for a member whose role has no access to contacts', async (_name, minutes, run) => {
+      const acc = await workspace();
+      const [role] = await all(`INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,'Chats only','agent','{"chats":"agent","contacts":"none"}') RETURNING id`, [acc]);
+      await all("UPDATE account_memberships SET role='agent', custom_role_id=$3 WHERE account_id=$1 AND user_id=$2", [acc, ben, role.id]);
+      await raise(acc, { title: 'Call +919876543210', forceEmail: true });
+      await age(acc, minutes);
+      await run(acc, { send });
+      const mailTo = (user: string) => mails.filter((m) => m.to.startsWith(user)).map((m) => `${m.subject} ${m.text}`).join();
+      expect(mailTo(ada)).toContain('Call +919876543210');
+      expect(mailTo(ben)).toContain('Call +91 98•••••210');
+      expect(mailTo(ben)).not.toContain('9876543210');
+    });
+
   it('sends a former member nothing, neither at once nor in the digest', async () => {
     const acc = await workspace();
     await raise(acc, { userIds: [ben], forceEmail: true });

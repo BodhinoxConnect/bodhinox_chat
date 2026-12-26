@@ -20,6 +20,7 @@ import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
 import type { Translate } from '@/lib/i18n/translate';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { maskPhonesInText, shouldMask } from '@/lib/inbox/masking';
+import { MEMBER_MASK_SQL } from '@/lib/inbox/masking-apply';
 import { conversationLink, handoffBodyName } from './emit';
 import { safeNotificationLink } from './link';
 
@@ -162,7 +163,7 @@ export interface PreviewMember {
 export async function loadPreviewMember(tx: TenantTransaction, accountId: string, userId: string): Promise<PreviewMember | null> {
   const [row] = await tx.$queryRaw<{ role: AccountRole; mask_phone_numbers: boolean; push_preview: boolean; forbidden: boolean;
     language: string | null; workspace_language: string | null }[]>`
-    SELECT m.role::text AS role, m.mask_phone_numbers, COALESCE(mp.push_preview, false) AS push_preview,
+    SELECT m.role::text AS role, ${Prisma.raw(MEMBER_MASK_SQL)} AS mask_phone_numbers, COALESCE(mp.push_preview, false) AS push_preview,
       COALESCE(s.push_preview_forbidden, false) AS forbidden, mp.language, a.default_language AS workspace_language
     FROM account_memberships m
     JOIN accounts a ON a.id=m.account_id
