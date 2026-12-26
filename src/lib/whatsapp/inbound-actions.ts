@@ -610,7 +610,9 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
   if(routing) {
     // After the reply to a newer campaign, the next message still counts for an older one, as before, but gives nobody the chat.
     const mayAssign=(await newest([...OPEN_RECIPIENT,"replied"]))?.id===recipient.id;
-    return await saveCampaignReply({accountId:input.accountId,recipientId:recipient.id,messageId:input.messageId,mayAssign})&&mayAssign;
+    if(await saveCampaignReply({accountId:input.accountId,contactId:input.contactId,recipientId:recipient.id,messageId:input.messageId,mayAssign})) return mayAssign;
+    // Another worker with this same message was first: decide what it decided.
+    return (await savedCampaignReply(input))?.mayAssign??false;
   }
   const reply=await db.from("broadcast_recipients").update({status:"replied",replied_at:new Date().toISOString()})
     .eq("id",recipient.id).in("status",OPEN_RECIPIENT);

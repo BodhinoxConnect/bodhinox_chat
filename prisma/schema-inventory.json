@@ -2588,6 +2588,38 @@
         "definition": "person_media_kind text"
       },
       {
+        "name": "reply_assign_to",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_assign_to jsonb"
+      },
+      {
+        "name": "reply_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_mode text"
+      },
+      {
+        "name": "reply_last_user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_last_user_id uuid"
+      },
+      {
+        "name": "quiet_until_reply",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "quiet_until_reply boolean NOT NULL DEFAULT false"
+      },
+      {
         "name": "archived_at",
         "type": "timestamptz",
         "nullable": true,
@@ -2788,6 +2820,22 @@
         "default": null,
         "reference": null,
         "definition": "header_media_checked_at timestamptz"
+      },
+      {
+        "name": "reply_message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_message_id uuid"
+      },
+      {
+        "name": "reply_handled_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_handled_at timestamptz"
       },
       {
         "name": "header_media_tries",

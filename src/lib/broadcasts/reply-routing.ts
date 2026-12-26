@@ -43,14 +43,16 @@ export async function savedCampaignReply(input: { accountId: string; contactId: 
 }
 
 /**
- * Marks the person as replied, with the message. False when another message did so first. `mayAssign` false: a newer campaign
+ * Marks the person as replied, with the message. False when another message did so first, or this message counted already. `mayAssign` false: a newer campaign
  * already had its reply, so this one only counts; it is closed at once (reply_handled_at = replied_at).
  */
-export async function saveCampaignReply(input: { accountId: string; recipientId: string; messageId: string; mayAssign: boolean }): Promise<boolean> {
+export async function saveCampaignReply(input: { accountId: string; contactId: string; recipientId: string; messageId: string; mayAssign: boolean }): Promise<boolean> {
   return withTenant({ accountId: input.accountId, role: 'owner' }, async (tx) => (await tx.$executeRaw`
     UPDATE broadcast_recipients SET status='replied', replied_at=now(), reply_message_id=${input.messageId}::uuid,
       reply_handled_at=CASE WHEN ${input.mayAssign}::boolean THEN NULL ELSE now() END
-    WHERE account_id=${input.accountId}::uuid AND id=${input.recipientId}::uuid AND status IN ('sent','delivered','read')`) > 0, getWorkerPrisma());
+    WHERE account_id=${input.accountId}::uuid AND id=${input.recipientId}::uuid AND status IN ('sent','delivered','read')
+      AND NOT EXISTS(SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${input.accountId}::uuid AND o.contact_id=${input.contactId}::uuid
+        AND o.reply_message_id=${input.messageId}::uuid)`) > 0, getWorkerPrisma());
 }
 
 /** The saved replies of this chat (`broadcast_recipients r`, `broadcasts b`) whose campaign may still give it; the bounds keep it on the contact's index. */

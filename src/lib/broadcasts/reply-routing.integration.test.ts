@@ -15,7 +15,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fi
 import { createCampaign } from './create-campaign';
 import { loadCampaignDraft, saveCampaignDraft } from './drafts';
 import { isQuietCampaignMessage } from './message-origin';
-import { savedCampaignReply } from './reply-routing';
+import { savedCampaignReply, saveCampaignReply } from './reply-routing';
 import { recordBroadcastThreadMessage } from './thread-message';
 
 // The first access read of a pick can be stale, as if an admin removed the access right after it.
@@ -170,10 +170,18 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
 
     it('[DUR] two workers: the same message gives one chat once, two chats take two turns', async () => {
       const team = await makeTeam(['admin', 'agent']), order = [id('admin'), id('agent')].sort();
-      const c = await chat(), { broadcastId } = await campaign(c, { to: team });
-      const first = await say(c, 'hello');
-      await Promise.all([first.run(), first.run()]);
+      const c = await chat(), older = await campaign(c, { hoursAgo: 5, to: team }), { broadcastId } = await campaign(c, { to: team });
+      const first = await say(c, 'zebra');
+      // The stage checkpoints may refuse the slower worker; its retry then finds everything decided.
+      const both = await Promise.allSettled([first.run(), first.run()]);
+      expect(both.some((r) => r.status === 'fulfilled')).toBe(true);
+      await first.run();
       expect(await owner(c)).toBe(order[0]);
+      expect(sends).toEqual([]);
+      expect(await saved(older.recipientId)).toMatchObject({ status: 'delivered' });
+      // The slower worker had looked up the older campaign before: the message still counts once.
+      expect(await saveCampaignReply({ accountId: a.accountId, contactId: c.contactId, recipientId: older.recipientId, messageId: first.messageId, mayAssign: false })).toBe(false);
+      expect(await saved(older.recipientId)).toMatchObject({ status: 'delivered' });
       expect(await turn(broadcastId)).toBe(order[0]);
       const chats = [await chat(), await chat()];
       for (const other of chats) await recipient(broadcastId, other);
