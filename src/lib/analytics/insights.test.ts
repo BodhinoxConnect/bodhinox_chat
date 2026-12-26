@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Prisma } from '@prisma/client';
 
 import { parseRange } from './range';
@@ -200,6 +200,25 @@ describe('team', () => {
     expect(d?.channels.map((c) => c.key)).toEqual(['whatsapp', 'instagram']);
     expect(squash(last().text)).toContain('AND f.member=$');
     expect(last().values).toContain(MEMBER);
+    expect(d).not.toHaveProperty('numbers');
+    expect(last().text).not.toContain('whatsapp_config');
+  });
+
+  it('splits by number only while TEAM_REPORTS_ENABLED is on, and names both tables with the workspace', async () => {
+    vi.stubEnv('TEAM_REPORTS_ENABLED', 'true');
+    try {
+      const row = { ...emptyRow(NUMBER), handled: 2, msgs: 5, resolved: 1, frtMedian: 60 };
+      respond = (text) => (text.includes('SELECT 1 AS ok') ? [{ ok: 1 }]
+        : [{ detail: { points: [], channels: [], totals: [], numbers: [row, { ...row, key: 'hidden' }], labels: { [NUMBER]: 'Shop', other: null } } }]);
+      const line = { handled: 2, msgs: 5, resolved: 1, frtMedian: 60 };
+      expect((await memberDetail(tx, ACCOUNT, week, MEMBER))?.numbers).toEqual([{ key: NUMBER, label: 'Shop', ...line }, { key: 'hidden', label: null, ...line }]);
+      expect(squash(last().text)).toMatch(/JOIN conversations nc ON nc\.account_id=\$\d+::uuid AND nc\.id=f\.cid/);
+      expect(squash(last().text)).toMatch(/FROM whatsapp_config w WHERE w\.account_id=\$\d+::uuid/);
+      // The label is the business's own number, no customer's.
+      expectScoped(last().text.replaceAll('w.display_phone_number', ''), last().values);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

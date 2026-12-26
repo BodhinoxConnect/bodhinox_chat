@@ -14,7 +14,7 @@ import { idTokenEmail, revokeToken, SheetsHttpError, tokenRequest } from '@/lib/
 import { auditTx } from '@/lib/payments/ledger';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import {
-  GOOGLE_CALENDAR_HOSTS, GOOGLE_CALENDAR_SCOPES, googleCalendarConfig, googleCalendarStatus, REQUIRED_CALENDAR_SCOPES,
+  GOOGLE_CALENDAR_HOSTS, GOOGLE_CALENDAR_SCOPES, googleCalendarConfig, googleCalendarStatus, meetLinksEnabled, REQUIRED_CALENDAR_SCOPES,
   type GoogleCalendarConfig, type GoogleCalendarDisabledReason,
 } from './config';
 
@@ -52,6 +52,8 @@ export interface CalendarConnectionDto {
   /** Whether a practitioner is linked to this member: without one the calendar has no effect yet. */
   is_practitioner: boolean;
   last_read_error_at: string | null;
+  /** Backlog 330 c: Google refused to make Meet links with this connection. Absent otherwise. */
+  meet_permission_missing?: true;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,7 +75,11 @@ async function ownDto(tx: TenantTransaction, accountId: string, userId: string):
     WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
   const [staff] = status.enabled ? await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM appointment_staff
     WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid AND archived_at IS NULL) AS found` : [];
+  const [refused] = meetLinksEnabled() ? await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS(SELECT 1 FROM calendar_connections c
+    JOIN appointment_calendar_events e ON e.account_id=c.account_id AND e.connection_id=c.id
+    WHERE c.account_id=${accountId}::uuid AND c.user_id=${userId}::uuid AND e.meet_error_code='meet_permission') AS found` : [];
   return {
+    ...(refused?.found && { meet_permission_missing: true as const }),
     available: status.enabled,
     reason: status.enabled ? null : status.reason,
     connected: status.enabled && row?.status === 'active',
@@ -248,15 +254,17 @@ async function revokeStored(encrypted: string, googleEmail: string, fetcher: typ
  */
 async function queueComingAppointments(tx: TenantTransaction, accountId: string, of: { userId: string } | { staffId: string }, cause: string): Promise<void> {
   const userId = 'userId' in of ? of.userId : null, staffId = 'staffId' in of ? of.staffId : null;
-  const rows = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT a.id::text AS id, a.version FROM appointments a
+  const rows = await tx.$queryRaw<{ id: string; version: number; linked: boolean }[]>`SELECT a.id::text AS id, a.version, a.meet_url IS NOT NULL AS linked
+    FROM appointments a
     JOIN appointment_staff s ON s.account_id=a.account_id AND s.id=a.staff_id
     WHERE a.account_id=${accountId}::uuid AND (s.user_id=${userId}::uuid OR s.id=${staffId}::uuid)
       AND a.status IN ('confirmed','cancelled') AND a.start_at > now()
       AND (EXISTS(SELECT 1 FROM calendar_connections c WHERE c.account_id=a.account_id AND c.user_id=s.user_id)
-        OR EXISTS(SELECT 1 FROM appointment_calendar_events e WHERE e.account_id=a.account_id AND e.appointment_id=a.id AND e.sync_state <> 'deleted'))
+        OR EXISTS(SELECT 1 FROM appointment_calendar_events e WHERE e.account_id=a.account_id AND e.appointment_id=a.id AND e.sync_state <> 'deleted')
+        OR (${staffId}::uuid IS NOT NULL AND a.meet_url IS NOT NULL))
     ORDER BY a.start_at LIMIT ${BACKFILL_LIMIT}`;
   if (!rows.length) return;
-  const jobs = rows.map((r) => ({ payload: { appointmentId: r.id, version: r.version, sweep: true }, key: appointmentKeys.calendarSyncConnect(r.id, cause) }));
+  const jobs = rows.map((r) => ({ payload: { appointmentId: r.id, version: r.version, sweep: true, ...(staffId && r.linked && { reassigned: true }) }, key: appointmentKeys.calendarSyncConnect(r.id, cause) }));
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
     SELECT 'appointments.calendar_sync', ${accountId}::uuid, j->'payload', j->>'key', now() + greatest(0, n - ${BACKFILL_AT_ONCE}::int) * interval '1 second'
     FROM jsonb_array_elements(${JSON.stringify(jobs)}::jsonb) WITH ORDINALITY AS x(j, n)

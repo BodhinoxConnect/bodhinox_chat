@@ -5,8 +5,9 @@ import { AuthError } from '@/lib/auth/errors';
 const h=vi.hoisted(()=>({session:vi.fn(),mutation:vi.fn(),create:vi.fn()}));
 vi.mock('@/lib/auth/session',()=>({requireSession:h.session,assertMutation:h.mutation}));
 vi.mock('@/lib/broadcasts/create-campaign',()=>({createCampaign:h.create,CAMPAIGN_LIMITS:{bodyBytes:1024*1024}}));
-// Feature permissions are covered in src/lib/auth/permissions.test.ts; allowed here.
-vi.mock('@/lib/auth/permissions', () => ({ requirePermission: async () => undefined }));
+// Feature permissions are covered in src/lib/auth/permissions.test.ts; allowed here unless a test says otherwise.
+const permission=vi.hoisted(()=>vi.fn<(...args:unknown[])=>Promise<void>>(async()=>undefined));
+vi.mock('@/lib/auth/permissions', () => ({ requirePermission: permission }));
 // v3.1-d: the team limit; its own rules are in template-team-gate.test.ts.
 const gate=vi.hoisted(()=>vi.fn<(...args:unknown[])=>Promise<'team'|'deleting'|null>>(async()=>null));
 vi.mock('@/lib/whatsapp/template-team-gate',async(importOriginal)=>({...(await importOriginal<typeof import('@/lib/whatsapp/template-team-gate')>()),templateSendRefusalFor:gate}));
@@ -33,6 +34,12 @@ describe('POST /api/broadcasts/create',()=>{
     expect((await POST(request(body))).status).toBe(403);
     h.mutation.mockRejectedValueOnce(new AuthError('Invalid CSRF proof',403));
     expect((await POST(request(body))).status).toBe(403);
+    expect(h.create).not.toHaveBeenCalled();
+  });
+  it('lets a role without the campaign permission choose nobody for the replies (backlog 71)',async()=>{
+    permission.mockRejectedValueOnce(new AuthError('This feature is turned off for your role',403));
+    expect((await POST(request({...input,replies:{mode:'direct',assignTo:{mode:'member',user_id:userId}}}))).status).toBe(403);
+    expect(permission).toHaveBeenCalledWith({accountId,userId,role:'agent'},'campaigns.send');
     expect(h.create).not.toHaveBeenCalled();
   });
   it('refuses a template limited to other teams or being deleted, also as version B, and creates nothing',async()=>{

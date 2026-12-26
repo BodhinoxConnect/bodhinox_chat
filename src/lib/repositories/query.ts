@@ -1,3 +1,4 @@
+import { DISCOUNT_CODE_MARK } from '@/lib/flows/discount-code-vars';
 import {
   columnFor,
   ContractError,
@@ -256,6 +257,9 @@ class Compiler {
       ['agent', 'viewer'].includes(this.role(resource) ?? 'viewer')
     )
       return `CASE WHEN ${alias}.user_id = ${this.parameter(this.context.userId ?? null, { name: 'user_id', type: 'UUID' })} THEN ${alias}.email ELSE NULL END`;
+    // Backlog 341: the engine's marks of the discount codes a run made stay on the server.
+    if (this.browser && resource.table === 'flow_runs' && name === 'vars')
+      return `(SELECT COALESCE(jsonb_object_agg(v.key, v.value), '{}'::jsonb) FROM jsonb_each(CASE WHEN jsonb_typeof(${alias}.vars) = 'object' THEN ${alias}.vars ELSE '{}'::jsonb END) v WHERE NOT starts_with(v.key, '${DISCOUNT_CODE_MARK}'))`;
     return `${alias}.${identifier(name)}`;
   }
   projection(resource: Resource, alias: string, nodes: Projection[]): string {

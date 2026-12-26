@@ -7,13 +7,14 @@
 // Every Meta read is for an ad account linked to the workspace, or an object
 // already stored for it, so a member can never read another account's ads
 // through the workspace's login. Chat quality runs in the member's own tenant
-// scope (row-level security decides which deals they see).
+// scope; its deal figures are given only to members with the area Deals.
 
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from '@/lib/analytics/range';
 import { workspaceTimezone } from '@/lib/analytics/range';
+import { adsQualifiedLeadsEnabled } from './config';
 import { loadActiveConnectionTx, MetaAdsError, type MetaAdsActor } from './connection';
 import {
   getAdPreview, getBreakdownInsights, INSIGHT_BREAKDOWNS, isMetaThrottle, isMetaTokenInvalid, metaErrorCode,
@@ -156,9 +157,11 @@ export interface ChatQualityRow {
   chats: number;
   /** Of those, chats your team or a bot answered. */
   replied: number;
-  /** Deals opened for those contacts after their ad click. */
-  deals: number;
-  won: number;
+  /** Deals opened for those contacts after their ad click. These three only for members with the area Deals. */
+  deals?: number;
+  won?: number;
+  /** People with at least one of those deals, each once, whatever its stage (backlog 314). Only while ADS_QUALIFIED_LEADS_ENABLED is on. */
+  qualified?: number;
 }
 
 export function parseQualityQuery(params: URLSearchParams, now: number = Date.now()): { from: string; to: string; adAccountId: string | null } | null {
@@ -169,8 +172,10 @@ export function parseQualityQuery(params: URLSearchParams, now: number = Date.no
 
 const n = (value: unknown) => (value == null ? 0 : Number(value));
 
-export async function chatQuality(actor: MetaAdsActor, query: { from: string; to: string; adAccountId: string | null }): Promise<ChatQualityRow[]> {
+/** `seesDeals`: the member has the area Deals; without it the rows carry no deal figure at all. */
+export async function chatQuality(actor: MetaAdsActor, query: { from: string; to: string; adAccountId: string | null }, seesDeals: boolean): Promise<ChatQualityRow[]> {
   const { accountId } = actor;
+  const qualified = seesDeals && adsQualifiedLeadsEnabled();
   return withTenant({ accountId, userId: actor.userId, role: actor.role }, async (tx) => {
     const tz = await workspaceTimezone(tx, accountId);
     const start = Prisma.sql`(${query.from}::date::timestamp AT TIME ZONE ${tz})`;
@@ -178,7 +183,7 @@ export async function chatQuality(actor: MetaAdsActor, query: { from: string; to
     const accountFilter = (column: Prisma.Sql) => (query.adAccountId
       ? Prisma.sql`AND ${column} IN (SELECT object_id FROM meta_ad_objects WHERE account_id=${accountId}::uuid AND level='ad' AND ad_account_id=${query.adAccountId})`
       : Prisma.empty);
-    const rows = await tx.$queryRaw<{ ad_id: string; name: string | null; currency: string | null; spend: unknown; chats: unknown; replied: unknown; deals: unknown; won: unknown }[]>`
+    const rows = await tx.$queryRaw<{ ad_id: string; name: string | null; currency: string | null; spend: unknown; chats: unknown; replied: unknown; deals: unknown; won: unknown; qualified?: unknown }[]>`
       WITH refs AS (
         SELECT r.source_id AS ad_id, r.contact_id, r.conversation_id, min(r.created_at) AS first_at
         FROM ad_referrals r
@@ -193,6 +198,7 @@ export async function chatQuality(actor: MetaAdsActor, query: { from: string; to
               AND m.sender_type IN ('agent','bot') AND m.created_at >= f.first_at)) AS replied,
           count(DISTINCT d.id) AS deals,
           count(DISTINCT d.id) FILTER (WHERE d.status='won') AS won
+          ${qualified ? Prisma.sql`, count(DISTINCT f.contact_id) FILTER (WHERE d.id IS NOT NULL) AS qualified` : Prisma.empty}
         FROM refs f
         LEFT JOIN deals d ON d.account_id=${accountId}::uuid AND d.contact_id=f.contact_id AND d.created_at >= f.first_at
         GROUP BY f.ad_id
@@ -205,12 +211,13 @@ export async function chatQuality(actor: MetaAdsActor, query: { from: string; to
       )
       SELECT coalesce(q.ad_id, s.ad_id) AS ad_id, s.name, s.currency, coalesce(s.spend, 0) AS spend,
         coalesce(q.chats, 0) AS chats, coalesce(q.replied, 0) AS replied, coalesce(q.deals, 0) AS deals, coalesce(q.won, 0) AS won
+        ${qualified ? Prisma.sql`, coalesce(q.qualified, 0) AS qualified` : Prisma.empty}
       FROM quality q FULL JOIN spend s ON s.ad_id = q.ad_id
       ORDER BY coalesce(q.chats, 0) DESC, coalesce(s.spend, 0) DESC, 1
       LIMIT 200`;
     return rows.map((r) => ({
       adId: r.ad_id, name: r.name, currency: r.currency, spend: Math.round(n(r.spend) * 100) / 100,
-      chats: n(r.chats), replied: n(r.replied), deals: n(r.deals), won: n(r.won),
+      chats: n(r.chats), replied: n(r.replied), ...(seesDeals && { deals: n(r.deals), won: n(r.won) }), ...(qualified && { qualified: n(r.qualified) }),
     }));
   });
 }

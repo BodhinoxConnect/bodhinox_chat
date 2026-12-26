@@ -229,8 +229,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store plan phase 4: full Me
     // A product without a picture is refused here, without a call; a draft is not considered at all.
     expect(await item('FS-NOIMG')).toMatchObject({ status: 'failed', error_code: 'missing_image', batch_handle: null });
     expect(await item('FS-DRAFT')).toBeUndefined();
-    // Nothing of the product is stored in the status rows.
-    expect(JSON.stringify((await db.query('SELECT * FROM shop_meta_sync_items WHERE account_id=$1', [accountA])).rows)).not.toMatch(/Trail shoe|Grippy|1299/);
+    // Nothing of the product is stored in the status rows. Digits inside an id, hash or time can be 1299 by chance; a price stands alone.
+    expect(JSON.stringify((await db.query('SELECT * FROM shop_meta_sync_items WHERE account_id=$1', [accountA])).rows)).not.toMatch(/Trail shoe|Grippy|(?<![0-9a-f-])1299(00|\.00?)?(?![0-9a-f-])/);
     // Tenancy: B's catalogue was never called and B has no rows, although it sells the same SKU.
     expect(graph.calls.some((c) => c.catalog === catalogB || c.auth === `Bearer ${TOKEN_B}`)).toBe(false);
     expect(await count('SELECT count(*) AS n FROM shop_meta_sync_items WHERE account_id=$1', [accountB])).toBe(0);

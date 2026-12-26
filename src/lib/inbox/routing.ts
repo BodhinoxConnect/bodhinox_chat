@@ -534,7 +534,7 @@ export async function readAssignMethod(tx: TenantTransaction, accountId: string)
  * Held until the caller commits, so two rules sharing members, or two hand-offs, never count the same open chats and choose the same
  * member. Taken before any rule or cursor row (and after the conversation row), so it cannot deadlock with them.
  */
-const lockWorkload = (tx: TenantTransaction, accountId: string) =>
+export const lockWorkload = (tx: TenantTransaction, accountId: string) =>
   tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`routing_workload:${accountId}`}, 0))`;
 
 /** Each member's open chats, counted as withinCapacity does (any status but closed, no spam); 0 without any. */

@@ -108,10 +108,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads reports on PostgreSQL',
   });
 
   it('chat quality counts chats, answers, deals opened after the click and wins, per ad', async () => {
-    const rows = await chatQuality(asA, { from: day(7), to: day(0), adAccountId: null });
+    const rows = await chatQuality(asA, { from: day(7), to: day(0), adAccountId: null }, true);
     expect(rows).toEqual([{ adId: ID.ad, name: 'Diwali ad', currency: 'INR', spend: 250, chats: 2, replied: 1, deals: 1, won: 1 }]);
-    expect(await chatQuality(asA, { from: day(7), to: day(0), adAccountId: `99${seed}` })).toEqual([]);
-    expect(await chatQuality(asB, { from: day(7), to: day(0), adAccountId: null })).toEqual([]);
+    expect(await chatQuality(asA, { from: day(7), to: day(0), adAccountId: `99${seed}` }, true)).toEqual([]);
+    expect(await chatQuality(asB, { from: day(7), to: day(0), adAccountId: null }, true)).toEqual([]);
   });
 
   it('the Ads summary report has one row per campaign with chats and attributed revenue', async () => {

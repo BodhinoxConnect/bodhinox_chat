@@ -34,6 +34,7 @@ import {
   mergeFetchedPage,
   prependOlderMessages,
 } from '@/lib/inbox/optimistic-messages';
+import { isQuietCampaignMessage } from '@/lib/broadcasts/message-origin';
 import { latestCustomerMessageAt } from '@/lib/inbox/session';
 import type {
   Conversation,
@@ -526,7 +527,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         // the preview and triggering a hydrate — see the comment on
         // knownConvIdsRef for why a closure flag inside the updater would
         // always read false here.
-        if (knownConvIdsRef.current.has(newMsg.conversation_id)) {
+        if (isQuietCampaignMessage(newMsg.interactive_payload)) {
+          // Backlog 71: the chat stays where it is; the refresh above reads the rest.
+        } else if (knownConvIdsRef.current.has(newMsg.conversation_id)) {
           // Patched in place, then moved to its place in the list order.
           setConversations((prev) => {
             const loaded = prev.find((c) => c.id === newMsg.conversation_id);

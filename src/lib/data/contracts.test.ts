@@ -43,12 +43,25 @@ describe('fixed CRM resource authorization', () => {
   it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
     const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
     expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
-    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
+    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }, { waiting_until: null }, { waiting_reason: null }, { plan_month: null },
+      { send_time_mode: null }, { local_start: 0 }, { local_latest: 1439 }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
   });
+  it('shows a campaign\'s time of day, never when one person\'s time comes (backlog 92)', () => {
+    expect(() => validateQuery('broadcasts', { projection: 'id,send_time_mode,local_start,local_latest' }, tenant)).not.toThrow();
+    const read = (projection: string) => compileSelect(validateQuery('broadcast_recipients', { projection }, tenant, true), tenant, true).text;
+    expect(() => read('id,send_after')).toThrow();
+    expect(read('*')).toContain('sent_at');
+    expect(read('*')).not.toContain('send_after');
+    expect(() => validateWrite('broadcast_recipients', { send_after: null }, tenant, true, 'update')).toThrow();
+  });
   it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
-    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' },
+      { reply_mode: 'direct' }, { reply_assign_to: { mode: 'member', user_id: 'x' } }, { quiet_until_reply: true }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+    // A campaign's header file is fixed at creation; a template's is the member's own to save.
+    expect(() => validateWrite('broadcasts', { header_media_url: 'https://cdn.example.org/a.png' }, tenant, true, 'update')).toThrow(/server-managed/);
+    expect(() => validateWrite('message_templates', { header_media_url: 'https://cdn.example.org/a.png' }, { ...tenant, role: 'admin' }, true, 'update')).not.toThrow();
     for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
       expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);
       expect(() => validateWrite('broadcast_recipients', values, tenant, false, 'update', true)).not.toThrow();

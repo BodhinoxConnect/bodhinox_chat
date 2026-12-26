@@ -6,12 +6,16 @@ import { BroadcastError, broadcastNumberError } from '@/lib/whatsapp/broadcast-c
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
-import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { campaignHeaderMedia, unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { costCapStillReached } from '@/lib/broadcasts/cost-cap'
+import { goOnNow, requireRoomInNewMonth } from '@/lib/broadcasts/daily-limit'
+import { campaignDailyLimitEnabled } from '@/lib/broadcasts/daily-limit-flag'
+import { getWorkerPrisma } from '@/lib/db/prisma'
 import { campaignCostCapEnabled, type CostCapHit } from '@/lib/broadcasts/cost-cap-flag'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import { lostVersionUnavailable, versionTemplateUnavailable } from '@/lib/broadcasts/ab-variants'
+import { campaignProductsProblem } from '@/lib/broadcasts/campaign-products'
 import { withTenant, type TenantContext } from '@/lib/db/tenant'
 import { campaignWaitsForQuietHours } from '@/lib/send-guard/campaign'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
@@ -26,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until,waiting_reason,send_time_mode').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -43,6 +47,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const hit = await costCapStillReached({ accountId, userId, role }, id)
       if (hit) return NextResponse.json({ error: COST_CAP_REACHED[hit], code: 'cost_cap', hit }, { status: 409 })
     }
+    // The end of an offer is fixed at creation: resuming would only pause again.
+    if (data.status === 'paused' && data.pause_reason === 'offer_ended')
+      return refused('offer_ended', 'The limited offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.')
+    // Still no room in the plan this month: 402 with the reason instead of an immediate pause.
+    if (data.status === 'paused' && data.pause_reason === 'plan_limit' && (campaignDailyLimitEnabled() || data.send_time_mode))
+      await withTenant({ accountId, userId, role }, (tx) => requireRoomInNewMonth(tx, accountId, id), getWorkerPrisma())
     const instagram = data.channel === 'instagram'
     // Its own number (the default when it has none) must be connected: a held
     // campaign stays held, never moved to another number. Instagram campaigns
@@ -62,6 +72,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // An A/B campaign needs every version's template.
         await withTenant({ accountId, userId, role }, (tx) => versionTemplateUnavailable(tx, accountId, id))))
       return templateRefused()
+    const productsProblem = instagram ? null : await withTenant({ accountId, userId, role }, (tx) => campaignProductsProblem(tx, accountId, id))
+    if (productsProblem === 'products_missing')
+      return refused(productsProblem, 'This campaign has no products that fit its template. Duplicate the campaign and choose the products, or use another template.')
+    if (productsProblem)
+      return refused(productsProblem, 'A product of this campaign is hidden or no longer in the catalogue of its number. Show it again and resume, or duplicate the campaign with other products.')
     const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
@@ -95,9 +110,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           .order('created_at', { ascending: true }).order('id', { ascending: true }).range(0, RESUME_MAX_PER_REQUEST - 1)).catch(() => false)
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
+    // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
+    // One that waits for its people's own times (backlog 92) has nobody to go on with: its pass finds that out and waits again.
+    const went = scope === 'pending' && data.waiting_until && data.waiting_reason !== 'local_time' ? await goOnNow({ accountId, userId, role }, id) : false
+    if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
+    if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).
     if (data.status === 'paused') await unpauseBroadcast({ accountId, userId, role }, id)
-    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(headerMediaUrl ? { headerMediaUrl } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
+    // In the job as well: a worker of the release before reads the header file only there.
+    const header = headerMediaUrl || (instagram ? null : await campaignHeaderMedia({ accountId, userId, role }, id))
+    const jobId = await enqueueJob('broadcast.dispatch', { broadcastId: id, scope, ...(retryId ? { retryId } : {}), ...(header ? { headerMediaUrl: header } : {}) }, { tenantId: accountId, requeueCompleted: true, dedupeKey: retryId ? `broadcast:${id}:retry:${retryId}` : `broadcast:${id}:initial` })
     return NextResponse.json({ success: true, broadcast_id: id, scope, job_id: jobId, queued: true, resuming, remaining: inScope - resuming, unsendable: 0, ...(waits ? { waits_for_quiet_hours: true } : {}) }, { status: 202 })
   } catch (error) { return toErrorResponse(error) }
 }

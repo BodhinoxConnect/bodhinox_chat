@@ -125,7 +125,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
     await q(`INSERT INTO flow_runs(id,account_id,flow_id,user_id,contact_id,status,current_node_key,started_at) VALUES
       (gen_random_uuid(),$1,$2,$3,$4,'completed','end','2026-10-02T10:00:00Z'), ($6,$1,$2,$3,$4,'handed_off','ask','2026-10-03T10:00:00Z'),
       (gen_random_uuid(),$1,$2,$3,$4,'timed_out','ask','2026-10-04T10:00:00Z'), ($7,$1,$2,$3,$4,'failed','start','2026-10-05T10:00:00Z'),
-      (gen_random_uuid(),$1,$2,$3,$5,'active','ask','2026-10-06T10:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'failed','start','2026-09-05T10:00:00Z')`,
+      (gen_random_uuid(),$1,$2,$3,$5,'active','ask','2026-10-06T10:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'paused_by_agent','ask','2026-10-06T11:00:00Z'), (gen_random_uuid(),$1,$2,$3,$5,'failed','start','2026-09-05T10:00:00Z')`,
     [A, flow, owner, c1, c2, runHanded, runFailed]);
     await q(`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,created_at) VALUES
       ($1,$2,'started','start','2026-10-03T10:00:00Z'), ($1,$2,'node_entered','ask','2026-10-03T10:00:01Z'),
@@ -351,8 +351,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
 
   it('reports flow outcomes and where runs stopped', async () => {
     const stats = await runAnalytics(ctxA, (tx) => flowStats(tx, A, range, flow));
-    expect(stats).toEqual({ started: 5, completed: 1, handedOff: 1, timedOut: 1, failed: 1, cancelled: 0, active: 1,
-      dropOff: [{ flowId: flow, nodeKey: 'ask', nodeType: 'send_buttons', runs: 1 }, { flowId: flow, nodeKey: 'human', nodeType: 'handoff', runs: 1 },
+    // The outcomes add up to the runs started, also those a person answered.
+    expect(stats).toEqual({ started: 6, completed: 1, handedOff: 1, timedOut: 1, pausedByAgent: 1, failed: 1, cancelled: 0, active: 1,
+      dropOff: [{ flowId: flow, nodeKey: 'ask', nodeType: 'send_buttons', runs: 2 }, { flowId: flow, nodeKey: 'human', nodeType: 'handoff', runs: 1 },
         { flowId: flow, nodeKey: 'send', nodeType: 'send_message', runs: 1 }] });
   });
 
@@ -381,11 +382,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('analytics reports on Postgr
       ($1,$2,$3,$6,'delivered','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z',NULL,NULL),
       ($1,$2,$4,$7,'read','2026-08-02T07:00:00Z','2026-08-02T07:01:00Z','2026-08-02T07:02:00Z','2026-08-02T07:03:00Z'),
       ($1,$2,$5,$7,'sent','2026-08-02T07:00:00Z',NULL,NULL,NULL)`, [A, test, c1, c2, c3, versionA, versionB]);
+    await q("UPDATE broadcast_recipients SET whatsapp_message_id='wamid.ab.' || id WHERE broadcast_id=$1", [test]);
+    // Each version's message in the chat, as the campaign writes it: not a second send.
+    await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,template_name,status,created_at,interactive_payload,message_id)
+      SELECT $1, c.id, 'bot', 'template', CASE WHEN r.variant_id=$3 THEN 'ab_one' ELSE 'ab_two' END, 'delivered', r.sent_at,
+        jsonb_build_object('broadcast_id', $2::text), r.whatsapp_message_id
+      FROM broadcast_recipients r JOIN conversations c ON c.contact_id=r.contact_id AND c.id=ANY($4::uuid[]) WHERE r.broadcast_id=$2::uuid`, [A, test, versionA, [v1, v2, v3]]);
     const one = { day: '2026-08-02', templateName: 'ab_one', sent: 1, delivered: 1, read: 0, replied: 0, clicked: 0, failed: 0 };
     const two = { day: '2026-08-02', templateName: 'ab_two', sent: 2, delivered: 1, read: 1, replied: 0, clicked: 1, failed: 0 };
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days))).toEqual([one, two]);
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_one'))).toEqual([one]);
     expect(await runAnalytics(ctxA, (tx) => templateDaily(tx, A, days, 'ab_two'))).toEqual([two]);
+    await q("DELETE FROM messages WHERE interactive_payload->>'broadcast_id'=$1", [test]);
     await q('DELETE FROM broadcasts WHERE id=$1', [test]);
   });
 

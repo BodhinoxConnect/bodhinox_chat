@@ -10,6 +10,8 @@ import { emitOrderCreated, emitOrderPaid } from '@/lib/webhooks/commerce-events'
 import { externalOrdersEnabled, mapShopifyOrder, upsertExternalOrder } from '../external-orders';
 import { earliestStoreTime, storeDate } from '../store-date';
 import { SHOPIFY_REFUND_TOPIC } from './admin-api';
+import { shopifyCartLinkEnabled } from '@/lib/commerce/shopify-cart-flag';
+import { cartReference, finishChatCartTx } from '@/lib/commerce/shopify-cart-link';
 import { isShopDomain } from './oauth';
 import { SHOPIFY_REFUND_SYNC_JOB } from './refunds';
 import { resolveShopifyStores, stopShopifyStore } from './store';
@@ -37,6 +39,8 @@ import { resolveShopifyStores, stopShopifyStore } from './store';
  * `checkout_abandoned` event per checkout token, once the checkout carries a
  * phone number. The rule's delay schedules the send; the send job skips it if
  * an order event with the same checkout_token arrived meanwhile.
+ *
+ * A chat cart finished in the store (backlog 340): a saved order that carries our order id closes that cart (shopify-cart-link.ts).
  *
  * Refunds (refunds/create, only with EXTERNAL_ORDERS_ENABLED): the delivery only
  * queues a shopify.refund_sync job in the transaction that claims it. The job
@@ -219,7 +223,9 @@ export function mapShopifyEvent(topic: string, body: Json, shop: string, opts: {
     payload.checkout_token = token;
     // The box can change until the order is placed: a no counts from this version of the checkout, not from when it was opened.
     if (consent === false) payload.consent_at ??= earliestStoreTime(storeDate(body.updated_at) ?? new Date());
-    payload.checkout_url = str(body.abandoned_checkout_url, 1000);
+    // Left out by Shopify when the app may not see it. One that is too long to keep whole would not work.
+    const link = str(body.abandoned_checkout_url, 1001);
+    payload.checkout_url = link && link.length <= 1000 ? link : null;
     dedupeKey = dedupe(shop, event, token);
   } else {
     const id = str(body.id, 40);
@@ -352,6 +358,9 @@ export async function redactShopifyCustomer(
     await tx.$executeRaw`
       UPDATE orders SET contact_id=NULL, conversation_id=NULL, customer_note=NULL
       WHERE account_id=${accountId}::uuid AND source='shopify' AND external_id = ANY(${orderIds}::text[])`;
+    // The chat cart keeps its customer, so it may not name the store order any more (340). It stays finished.
+    await tx.$executeRaw`UPDATE orders c SET finished_order_id=NULL FROM orders s WHERE c.account_id=${accountId}::uuid AND s.account_id=c.account_id
+      AND s.id=c.finished_order_id AND s.source='shopify' AND s.external_id = ANY(${orderIds}::text[])`;
   }
   return redactEvents(tx, accountId, rows.map((r) => r.id));
 }
@@ -368,6 +377,8 @@ export async function redactShopifyShop(tx: TenantTransaction, accountId: string
   await tx.$executeRaw`
     UPDATE orders SET contact_id=NULL, conversation_id=NULL, customer_note=NULL
     WHERE account_id=${accountId}::uuid AND source='shopify' AND external_store_id=${shop}`;
+  await tx.$executeRaw`UPDATE orders c SET finished_order_id=NULL FROM orders s WHERE c.account_id=${accountId}::uuid AND s.account_id=c.account_id
+    AND s.id=c.finished_order_id AND s.source='shopify' AND s.external_store_id=${shop}`;
   const changed = await redactEvents(tx, accountId, rows.map((r) => r.id));
   await tx.$executeRaw`DELETE FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${shop} AND uninstalled_at IS NOT NULL`;
   return changed;
@@ -435,7 +446,9 @@ export async function processShopifyWebhook(delivery: ShopifyDelivery): Promise<
       if (externalOrdersEnabled() && input.event !== 'checkout_abandoned') {
         const mapped = mapShopifyOrder(topic, body, shop);
         if (!('skip' in mapped)) {
-          await upsertExternalOrder(tx, active.account_id, mapped, result.contactId);
+          const { orderId } = await upsertExternalOrder(tx, active.account_id, mapped, result.contactId);
+          const cart = shopifyCartLinkEnabled() ? cartReference(body) : null;
+          if (cart) await finishChatCartTx(tx, active.account_id, orderId, cart);
           saved = true;
         }
       }

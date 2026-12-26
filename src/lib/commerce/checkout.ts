@@ -43,7 +43,9 @@ import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
 import { creditOrderTx, lockOrderTx } from '@/lib/payments/settle';
 import { loadBuyerSettingsTx } from './buyer-settings';
+import { pickConversation } from './cart-followup-jobs';
 import { startCodConfirmationTx } from './cart-followups';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { queueCodPrepaidOfferTx } from '@/lib/payments/cod-prepaid-rules';
 import { queueOrderEmailTx, recordCheckoutEmailTx } from './email-jobs';
 import { isEmailAddress } from './email-rules';
@@ -54,6 +56,7 @@ import { lockCouponTx, redeemCouponTx, releaseCouponTx } from './coupons';
 import { MARKETING_OPT_IN_VERSION } from './marketing-consent';
 import { minorFromDb } from './money';
 import { CART_LIMITS, type QuoteLine } from './pricing';
+import { cartTargetTx, shopifyCartLinesTx, shopifyCheckoutLink, shopifyLinkFailed, type CartLine } from './shopify-cart-link';
 import { releaseTx, reserveTx, StockError } from './stock';
 import {
   assertOpen, issueSessionTx, linkMessageText, loadOrder, loadSession, onlinePaymentReady, orderReference, OPEN_WINDOW_MS,
@@ -679,15 +682,21 @@ async function settleOrderMessage(accountId: string, orderId: string, outcome: M
  * the order reference). Every refusal is decided before the send and recorded
  * in order_messages; an ambiguous send is recorded outcome_unknown and never
  * repeated.
+ *
+ * Backlog 340: with the setting on Shopify the same one message carries a link to the cart in the workspace's store (shopify-cart-link.ts).
+ * Nothing is priced or held here then, so the checkout's own conditions do not apply. While Shopify does not answer, the job tries again;
+ * after its last attempt the team is told.
  */
-export async function prepareWhatsAppOrderJob(accountId: string, payload: PrepareWhatsAppOrderJobPayload): Promise<void> {
+export async function prepareWhatsAppOrderJob(accountId: string, payload: PrepareWhatsAppOrderJobPayload,
+  run: { attempts: number; maxAttempts: number } = { attempts: 1, maxAttempts: 1 }): Promise<void> {
   if (!isUuid(payload.orderId)) throw new Error('Invalid prepare order job contract');
   const orderId = payload.orderId;
   const intentKey = `order:${orderId}:checkout_link`;
   type Plan =
     | { kind: 'done' }
     | { kind: 'settle'; outcome: MessageOutcome; uncertain?: boolean }
-    | { kind: 'send'; contactId: string; conversationId: string | null; url: string; reference: string; windowOpen: boolean;
+    | { kind: 'no_link'; failed: Parameters<typeof shopifyLinkFailed>[2]; line: Parameters<typeof shopifyLinkFailed>[3] }
+    | { kind: 'send'; contactId: string; conversationId: string | null; url: string; store: { shop: string; lines: CartLine[] } | null; reference: string; windowOpen: boolean;
       template: { name: string; language: string | null; body: string } | null };
   const plan = await worker(accountId, async (tx): Promise<Plan> => {
     const order = await loadOrder(tx, accountId, orderId);
@@ -704,37 +713,53 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     if (order.source !== 'whatsapp' || order.priced_at || !['new', 'confirmed'].includes(order.status))
       return { kind: 'settle', outcome: { status: 'skipped', reason: 'order_not_open' } };
     if (!order.contact_id) return { kind: 'settle', outcome: { status: 'skipped', reason: 'contact_missing' } };
-    try {
+    const target = await cartTargetTx(tx, accountId, orderId);
+    if (target === 'finished') return { kind: 'settle', outcome: { status: 'skipped', reason: 'order_not_open' } };
+    if (target === 'asked') return { kind: 'settle', outcome: { status: 'skipped', reason: 'payment_open' } };
+    if (target === 'none' || target === 'off') return { kind: 'settle', outcome: { status: 'skipped', reason: target === 'none' ? 'no_cart_link' : 'shopify_link_off' } };
+    const inStore = target === 'shopify';
+    if (!inStore) try {
       await requireFeature(tx, accountId, 'storefront');
     } catch {
       return { kind: 'settle', outcome: { status: 'skipped', reason: 'feature_unavailable' } };
     }
     const settings = await loadPricingSettings(tx, accountId);
-    if (!settings?.checkout_enabled) return { kind: 'settle', outcome: { status: 'skipped', reason: 'checkout_disabled' } };
+    if (!settings || (!inStore && !settings.checkout_enabled)) return { kind: 'settle', outcome: { status: 'skipped', reason: 'checkout_disabled' } };
     const [contact] = await tx.$queryRaw<{ blocked_at: Date | null }[]>`SELECT blocked_at FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
     if (!contact) return { kind: 'settle', outcome: { status: 'skipped', reason: 'contact_missing' } };
     if (contact.blocked_at) return { kind: 'settle', outcome: { status: 'skipped', reason: 'contact_blocked' } };
     // No link for a contact already at the open-order cap: placing it would be refused anyway.
-    if (await openOrderCountTx(tx, accountId, order.contact_id, orderId, new Date()) >= CONTACT_HOLD_LIMITS.openOrders)
+    if (!inStore && await openOrderCountTx(tx, accountId, order.contact_id, orderId, new Date()) >= CONTACT_HOLD_LIMITS.openOrders)
       return { kind: 'settle', outcome: { status: 'skipped', reason: 'too_many_open_orders' } };
     if (await isSuspended(tx, accountId)) return { kind: 'settle', outcome: { status: 'blocked', reason: 'workspace_suspended' } };
 
+    let conversationId = order.conversation_id;
+    let store: { shop: string; lines: CartLine[] } | null = null;
+    if (inStore) {
+      // The chat may be gone: the customer's live one, never one that is about to be deleted (the message would keep it).
+      conversationId = (await pickConversation(tx, accountId, order.contact_id, order.conversation_id, true))?.id ?? null;
+      if (!conversationId || await chatBeingDeleted(tx, accountId, conversationId)) return { kind: 'settle', outcome: { status: 'failed', reason: 'no_conversation' } };
+      const cart = await shopifyCartLinesTx(tx, accountId, orderId);
+      if (!cart.ok) return { kind: 'no_link', failed: cart.reason, line: cart.line };
+      store = cart;
+    }
+
     // Reuse the order's session (a retried job) or issue it, valid 24 h.
-    const [session] = await tx.$queryRaw<{ id: string; token_epoch: number }[]>`SELECT id::text AS id, token_epoch FROM storefront_sessions
+    const [session] = inStore ? [] : await tx.$queryRaw<{ id: string; token_epoch: number }[]>`SELECT id::text AS id, token_epoch FROM storefront_sessions
       WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND purpose='order' AND revoked_at IS NULL`;
-    let url: string;
+    let url = '';
     if (session) url = storefrontUrl(deriveStorefrontToken(session.id, session.token_epoch));
-    else url = (await issueSessionTx(tx, accountId, {
+    else if (!inStore) url = (await issueSessionTx(tx, accountId, {
       sessionId: seededUuid(`storefront:order:${accountId}:${orderId}`), contactId: order.contact_id,
       conversationId: order.conversation_id, whatsappConfigId: order.whatsapp_config_id, purpose: 'order', orderId,
       ttlHours: STOREFRONT_TTL.defaultHours, createdBy: null,
     })).url;
 
-    const [conversation] = order.conversation_id ? await tx.$queryRaw<{ last_customer_at: Date | null }[]>`
+    const [conversation] = conversationId ? await tx.$queryRaw<{ last_customer_at: Date | null }[]>`
       SELECT (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
         AND m.sender_type='customer') AS last_customer_at
-      FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.id=${order.conversation_id}::uuid` : [];
+      FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid` : [];
     const last = conversation?.last_customer_at ? new Date(conversation.last_customer_at).getTime() : NaN;
     const windowOpen = Number.isFinite(last) && Date.now() - last < OPEN_WINDOW_MS;
     let template: { name: string; language: string | null; body: string } | null = null;
@@ -751,7 +776,7 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
       if (String(row.category ?? '').toUpperCase() !== 'UTILITY') return { kind: 'settle', outcome: { status: 'blocked', reason: 'category' } };
       template = { name: row.name, language: row.language, body: row.body_text ?? '' };
     }
-    return { kind: 'send', contactId: order.contact_id, conversationId: order.conversation_id, url, reference: orderReference(orderId), windowOpen, template };
+    return { kind: 'send', contactId: order.contact_id, conversationId, url, store, reference: orderReference(orderId), windowOpen, template };
   });
 
   if (plan.kind === 'done') return;
@@ -760,11 +785,21 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     if (plan.uncertain) throw new UncertainDispatchError();
     return;
   }
+  if (plan.kind === 'no_link') return shopifyLinkFailed(accountId, orderId, plan.failed, plan.line);
+  let url = plan.url;
+  if (plan.store) {
+    const link = await shopifyCheckoutLink(accountId, orderId, plan.store);
+    if (!link.ok) {
+      if (link.reason === 'shopify_unreachable' && run.attempts < run.maxAttempts) throw new Error('Shopify did not answer; the cart link waits');
+      return shopifyLinkFailed(accountId, orderId, link.reason, link.line);
+    }
+    url = link.url;
+  }
   try {
     if (!plan.template) {
       await sendStorefrontText({
         accountId, contactId: plan.contactId, conversationId: plan.conversationId, intentKey,
-        text: linkMessageText(getT('Storefront.payment')('checkoutMessage', { reference: plan.reference }), plan.url),
+        text: linkMessageText(getT('Storefront.payment')(plan.store ? 'shopifyCheckoutMessage' : 'checkoutMessage', { reference: plan.reference }), url),
         sender: { kind: 'bot', service: true },
       });
     } else {
@@ -777,7 +812,7 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
       const userId = await resolveAuditUserId(db, accountId);
       const indices = extractVariableIndices(template.body);
       const count = indices.length ? Math.max(...indices) : 0;
-      const values = [plan.url, plan.reference];
+      const values = [url, plan.reference];
       const params = Array.from({ length: count }, (_, i) => values[i] ?? '-');
       await dispatchOnce(accountId, intentKey, () => engineSendTemplate({
         accountId, userId, conversationId: plan.conversationId!, contactId: plan.contactId, templateName: template.name,
