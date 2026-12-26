@@ -237,7 +237,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Date flows that start days 
     expect(await start(w, old)).toBe('unavailable');
     expect(await records(flow)).toEqual(['2027-06-10']);
     expect((await jobsOf(flow)).map((j) => j.dedupe_key)).toContain(`flow-date-start:${flow}:${contact}:2027-06-10`);
-    expect((await Promise.all([start(w, fresh[0]), start(w, fresh[0])])).sort()).toEqual(['duplicate', 'started']);
+    // At once, the second finds the run at its first step and carries it on, or finds it done: one run either way.
+    expect(await Promise.all([start(w, fresh[0]), start(w, fresh[0])])).toContain('started');
+    expect(await startKeys(flow)).toHaveLength(1);
     // And after it ran: the record stays, so nobody is started twice.
     expect(await start(w, old)).toBe('duplicate');
     expect(await sweep(w, '2027-06-10T07:00:00Z')).toBe(0);
