@@ -25296,7 +25296,10 @@
         "topup_unknown": "알 수 없는 충전에 대한 결제",
         "topup_not_credited": "결제되었지만 추가되지 않은 충전",
         "topup_refund_unrecorded": "Razorpay 환불이 잔액에서 차감되지 않음",
-        "topup_dispute": "이의가 제기된 충전 결제"
+        "topup_dispute": "이의가 제기된 충전 결제",
+        "line_left": "Plivo에서 확인하거나 반납해야 할 전화번호",
+        "line_rent_unpaid": "오랫동안 요금이 지불되지 않은 전화번호",
+        "line_provider_mismatch": "Plivo에서 전화번호 또는 승인 상태가 올바르지 않음"
       },
       "noWorkspace": "워크스페이스 없음",
       "openedAt": "{when} 열림",

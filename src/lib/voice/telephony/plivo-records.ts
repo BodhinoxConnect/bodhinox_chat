@@ -26,19 +26,18 @@
  * id), a number, a call id, a body or the token.
  */
 import { advanceDeepTo, advanceReadTo, providerCheckState, recordProviderCheck, type ProviderCheckError, type ProviderCheckState } from '@/lib/voice/provider-check';
-import { isStaging } from '@/lib/runtime/app-env';
 import { RECORD_DELAY_SECONDS } from '@/lib/voice/confirmation';
 import { endedCall, persistProviderReceipts, type ProviderEndedCall } from '@/lib/voice/provider-receipts';
+import { plivoCredentials, plivoGet, type PlivoCredentials } from './plivo-http';
 
-export const PLIVO_API_ORIGIN = 'https://api.plivo.com';
+export { plivoCredentials };
+
 /** Plivo's maximum. */
 export const RECORDS_PAGE_SIZE = 20;
 /** A slice with more records than this is halved. */
 export const RECORDS_SPLIT_OVER = 100;
 /** No new request after this long. */
 export const RECORDS_RUN_BUDGET_MS = 20_000;
-const REQUEST_TIMEOUT_MS = 10_000;
-const BODY_CAP_BYTES = 256 * 1024;
 const OVERLAP_MS = 30 * 60_000;
 const LOOK_BACK_MS = 24 * 3_600_000;
 const DEEP_EVERY_MS = 3_600_000;
@@ -46,15 +45,6 @@ const DEEP_EVERY_MS = 3_600_000;
 const MAX_BACK_MS = 30 * 24 * 3_600_000;
 /** A slice is not halved below this; it is read to its end instead. */
 const MIN_SLICE_MS = 60_000;
-
-export interface PlivoCredentials { authId: string; authToken: string }
-
-/** Both names set, or null: no credentials means the reader is off. Always off on staging (APP_ENV): Plivo has no test keys. */
-export function plivoCredentials(env: Record<string, string | undefined> = process.env): PlivoCredentials | null {
-  if (isStaging(env)) return null;
-  const authId = env.PLIVO_AUTH_ID?.trim(), authToken = env.PLIVO_AUTH_TOKEN?.trim();
-  return authId && authToken ? { authId, authToken } : null;
-}
 
 /** One record of the list. Null when it is not a usable ended call. */
 export function parsePlivoRecord(raw: unknown): ProviderEndedCall | null {
@@ -75,51 +65,15 @@ export function plivoFilterTime(at: Date): string {
   return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())} ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:${pad(at.getUTCSeconds())}`;
 }
 
-/** The body as text, or null when it is larger than the cap. */
-async function boundedText(response: Response): Promise<string | null> {
-  const reader = response.body?.getReader();
-  if (!reader) return '';
-  const chunks: Uint8Array[] = [];
-  let bytes = 0;
-  while (true) {
-    const next = await reader.read();
-    if (next.done) break;
-    bytes += next.value.byteLength;
-    if (bytes > BODY_CAP_BYTES) { await reader.cancel().catch(() => undefined); return null; }
-    chunks.push(next.value);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
 /** One page of the calls that ended in [from, to]. Never throws; nothing of the reply but the word leaves this function on an error. */
 export async function fetchRecordPage(credentials: PlivoCredentials, query: { from: Date; to: Date; offset: number },
   fetcher: typeof fetch = fetch): Promise<PageResult> {
-  // The id becomes a part of the path, so its form is checked first: the request can only go where it is meant to.
-  if (!/^[A-Za-z0-9]{8,40}$/.test(credentials.authId)) return { ok: false, error: 'sign_in_failed' };
   const filters = `end_time__gte=${encodeURIComponent(plivoFilterTime(query.from))}&end_time__lte=${encodeURIComponent(plivoFilterTime(query.to))}`;
-  const url = `${PLIVO_API_ORIGIN}/v1/Account/${credentials.authId}/Zentrunk/Call/?${filters}&limit=${RECORDS_PAGE_SIZE}&offset=${query.offset}`;
-  let status: number, body: string | null;
-  try {
-    const response = await fetcher(url, {
-      method: 'GET', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { accept: 'application/json', authorization: `Basic ${Buffer.from(`${credentials.authId}:${credentials.authToken}`).toString('base64')}` },
-    });
-    status = response.status;
-    if (status !== 200) await response.body?.cancel().catch(() => undefined);
-    body = status === 200 ? await boundedText(response) : '';
-  } catch {
-    // A refused connection, a timeout, a redirect. The error text can hold the address, so it is dropped.
-    return { ok: false, error: 'unavailable' };
-  }
-  if (status === 401 || status === 403) return { ok: false, error: 'sign_in_failed' };
-  if (status === 429) return { ok: false, error: 'too_many' };
-  if (status !== 200) return { ok: false, error: 'unavailable' };
-  if (body === null) return { ok: false, error: 'bad_reply' };
-  let reply: unknown;
-  try { reply = JSON.parse(body); } catch { return { ok: false, error: 'bad_reply' }; }
-  const root = reply && typeof reply === 'object' && !Array.isArray(reply) ? reply as { meta?: unknown; objects?: unknown } : null;
-  const meta = root?.meta && typeof root.meta === 'object' ? root.meta as { total_count?: unknown } : null;
-  const total = meta?.total_count, objects = root?.objects;
+  const got = await plivoGet(credentials, `Zentrunk/Call/?${filters}&limit=${RECORDS_PAGE_SIZE}&offset=${query.offset}`, fetcher);
+  if (!got.ok) return { ok: false, error: got.error };
+  const root = got.reply;
+  const meta = root.meta && typeof root.meta === 'object' ? root.meta as { total_count?: unknown } : null;
+  const total = meta?.total_count, objects = root.objects;
   if (typeof total !== 'number' || !Number.isInteger(total) || total < 0 || !Array.isArray(objects) || objects.length > RECORDS_PAGE_SIZE)
     return { ok: false, error: 'bad_reply' };
   const calls: ProviderEndedCall[] = [];

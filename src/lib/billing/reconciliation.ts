@@ -9,6 +9,9 @@
 //   topup_*            a payment for the calling balance that needs a person (voice-topups.ts, one reason per kind)
 //   wallet_left        a purged workspace still had a calling balance (privacy/workspace-purge.ts)
 //   wallet_mismatch    a calling balance that differs from its ledger
+//   line_left          a phone number that must be given back at the phone company (voice/line-check.ts)
+//   line_rent_unpaid   a phone number not paid for a long time
+//   line_provider_mismatch  an application no longer accepted, or a number in the wrong place at the phone company (voice/line-check.ts)
 //   shared_razorpay_key  opened by crm_platform_integration_health (a commerce key equal to the platform key)
 // Each is inserted ON CONFLICT (kind, source_ref) DO NOTHING, in the producer's
 // own transaction; nothing re-opens a resolved item automatically.

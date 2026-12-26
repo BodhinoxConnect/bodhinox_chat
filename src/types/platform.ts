@@ -9,10 +9,13 @@ export type SupportGrantStatus = 'requested' | 'approved' | 'denied' | 'revoked'
 export type ReconciliationKind = 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key'
   // ca3-a: the prepaid calling balance.
   | 'wallet_mismatch' | 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited'
-  | 'topup_refund_unrecorded' | 'topup_dispute';
+  | 'topup_refund_unrecorded' | 'topup_dispute'
+  // ca3-b: phone numbers of outside workspaces.
+  | 'line_left' | 'line_rent_unpaid' | 'line_provider_mismatch';
 /** The kinds a fresh look at the provider's subscription cannot settle: the console offers no "Re-fetch from provider" for them. */
 export const NO_REFETCH_KINDS: readonly ReconciliationKind[] = ['shared_razorpay_key', 'wallet_mismatch', 'wallet_left', 'topup_amount',
-  'topup_second_payment', 'topup_unknown', 'topup_not_credited', 'topup_refund_unrecorded', 'topup_dispute'];
+  'topup_second_payment', 'topup_unknown', 'topup_not_credited', 'topup_refund_unrecorded', 'topup_dispute',
+  'line_left', 'line_rent_unpaid', 'line_provider_mismatch'];
 export type ReconciliationStatus = 'open' | 'resolved';
 
 /** The signed-in, MFA-verified platform admin: an env-listed owner or active platform staff. */

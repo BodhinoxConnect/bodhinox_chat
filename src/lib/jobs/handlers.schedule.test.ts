@@ -59,6 +59,7 @@ vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminder
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 vi.mock('@/lib/voice/sweep', () => ({ scheduleVoiceSweeps: vi.fn(async () => 0), scheduleProviderRecords: vi.fn(async () => 0), runVoiceCallsSweep: vi.fn() }));
 vi.mock('@/lib/voice/wallet/settle', () => ({ scheduleVoiceWallets: vi.fn(async () => 0), settleWallet: vi.fn() }));
+vi.mock('@/lib/voice/line-check', () => ({ scheduleVoiceLineChecks: vi.fn(async () => 0), runVoiceLineCheck: vi.fn() }));
 vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/profile-photo', () => ({ scheduleInstagramPhotoRefresh: vi.fn(async () => 0) }));
@@ -68,6 +69,7 @@ import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { reviveThemePlanJobs } from '@/lib/commerce/shop-publish-plans';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
+import { scheduleVoiceLineChecks } from '@/lib/voice/line-check';
 import { scheduleProviderRecords, scheduleVoiceSweeps } from '@/lib/voice/sweep';
 import { scheduleInstagramPhotoRefresh } from '@/lib/instagram/profile-photo';
 import { scheduleWork } from './handlers';
@@ -171,6 +173,8 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     for (const [failing, other, line] of [
       [scheduleVoiceSweeps, scheduleProviderRecords, '[worker] voice sweep scheduling failed'],
       [scheduleProviderRecords, scheduleVoiceSweeps, '[worker] voice provider records scheduling failed'],
+      // ca3-b
+      [scheduleVoiceLineChecks, scheduleVoiceSweeps, '[worker] voice line check scheduling failed'],
     ] as const) {
       for (const fn of [failing, other, scheduleSequenceSweeps]) vi.mocked(fn).mockClear();
       vi.mocked(failing).mockRejectedValueOnce(new Error('database unavailable'));

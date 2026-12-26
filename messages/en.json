@@ -25296,7 +25296,10 @@
         "topup_unknown": "Payment for an unknown top-up",
         "topup_not_credited": "Top-up paid but not added",
         "topup_refund_unrecorded": "Refund at Razorpay not taken from the balance",
-        "topup_dispute": "Top-up payment disputed"
+        "topup_dispute": "Top-up payment disputed",
+        "line_left": "Phone number to check or give back at Plivo",
+        "line_rent_unpaid": "Phone number not paid for a long time",
+        "line_provider_mismatch": "Phone number or its approval not right at Plivo"
       },
       "noWorkspace": "No workspace",
       "openedAt": "Opened {when}",
