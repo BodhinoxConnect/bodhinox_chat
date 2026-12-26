@@ -143,6 +143,30 @@ describe.skipIf(!fixtureDatabaseUrls())('unpausing a template (real database)', 
     expect(await history()).toEqual([]);
   });
 
+  it('does not overwrite a pause that is newer than the one it asked about, and reads again later', async () => {
+    meta(Response.json({ success: true }), async () => {
+      await q("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [id]);
+      await q("UPDATE message_templates SET status='PAUSED' WHERE id=$1", [id]);
+      return says('APPROVED');
+    });
+    expect(await (await call()).json()).toEqual({ result: 'changed', status: 'PAUSED', meta_message: null });
+    expect(await status()).toBe('PAUSED');
+    expect(await history()).toEqual([]);
+    expect(await syncs()).toHaveLength(1);
+  });
+
+  it('reads "ACTIVE", as Meta\'s page about pausing calls it, as approved', async () => {
+    meta(Response.json({ success: true }), says('ACTIVE'));
+    expect(await (await call()).json()).toEqual({ result: 'active', status: 'APPROVED', meta_message: null });
+    expect(await history()).toEqual([{ status: 'APPROVED', reason: null, source: 'sync' }]);
+  });
+
+  it('saves a template deleted at Meta as disabled with that reason', async () => {
+    meta(refusal('Gone'), says('DELETED'));
+    expect(await (await call()).json()).toMatchObject({ result: 'changed', status: 'DISABLED' });
+    expect(await history()).toEqual([{ status: 'DISABLED', reason: 'DELETED', source: 'sync' }]);
+  });
+
   it('refuses everyone else before Meta is asked', async () => {
     meta(Response.json({ success: true }), says('APPROVED'));
     const { a, b } = pair;

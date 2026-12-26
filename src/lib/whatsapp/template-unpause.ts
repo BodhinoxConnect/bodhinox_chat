@@ -20,7 +20,7 @@ import { queueTemplateSync } from './template-sync-job';
 
 /**
  * active: Meta says it can be sent again. paused: Meta took the request but still shows the pause. refused: Meta said no.
- * changed: Meta shows another status now (disabled, in review). unclear: Meta did not answer, or not in a way we can read.
+ * changed: Meta shows another status now (disabled, in review), or the template changed here during the call. unclear: Meta did not answer, or not in a way we can read.
  */
 export type UnpauseResult = 'active' | 'paused' | 'refused' | 'changed' | 'unclear';
 export interface UnpauseOutcome {
@@ -39,6 +39,9 @@ export class UnpauseError extends Error {
 
 const META_MESSAGE_MAX = 500;
 
+/** Meta's page about pausing calls a template that can be sent "Active"; its lists of status values say APPROVED. */
+const statusAfterUnpause = (raw: string | undefined) => (raw?.trim().toUpperCase() === 'ACTIVE' ? 'APPROVED' : statusFromMeta(raw));
+
 /** What Meta made of the request. Only an answer that clearly refuses counts as a refusal. */
 async function ask(metaTemplateId: string, accessToken: string): Promise<{ kind: 'accepted' | 'refused' | 'unclear'; message: string | null }> {
   try {
@@ -56,6 +59,9 @@ export async function unpauseTemplate(db: DataClient, member: TenantContext & { 
     where: { id: templateId, account_id: accountId },
     select: { status: true, meta_template_id: true, waba_id: true, delete_requested_at: true },
   })));
+  // As text: a JavaScript date drops the microseconds. Every write to the row moves it (trigger set_updated_at).
+  const [version] = await withTenant(member, (tx) => tx.$queryRaw<{ at: string | null }[]>`
+    SELECT updated_at::text AS at FROM message_templates WHERE account_id=${accountId}::uuid AND id=${templateId}::uuid`);
   const template = await stored();
   if (!template) throw new UnpauseError('notFound');
   if (template.delete_requested_at) throw new UnpauseError('deleting');
@@ -74,16 +80,19 @@ export async function unpauseTemplate(db: DataClient, member: TenantContext & { 
   const asked = await ask(metaTemplateId, accessToken);
   // Read in every case: a request that timed out may have worked.
   const read = await readTemplateStatus({ metaTemplateId, accessToken }).catch(() => null);
-  const status = statusFromMeta(read?.status);
+  const status = statusAfterUnpause(read?.status);
   let current: string | null = null;
+  let overtaken = false;
   try {
     if (read && status && status !== 'PAUSED') {
       const reason = normalizeRejectionReason(status, read.rejectedReason, read.status);
-      // Only a template that is still paused here: a report from Meta that arrived meanwhile is newer than this answer.
-      const { count } = await withTenant(member, (tx) => tx.message_templates.updateMany({
-        where: { id: templateId, account_id: accountId, status: 'PAUSED', meta_template_id: metaTemplateId },
-        data: { status, rejection_reason: reason, updated_at: new Date() },
-      }));
+      // Only a template nobody wrote since the start, also when it is paused again: a report that arrived meanwhile may be
+      // newer than this answer.
+      const count = await withTenant(member, (tx) => tx.$executeRaw`
+        UPDATE message_templates SET status=${status}, rejection_reason=${reason}
+        WHERE account_id=${accountId}::uuid AND id=${templateId}::uuid AND status='PAUSED' AND meta_template_id=${metaTemplateId}
+          AND updated_at IS NOT DISTINCT FROM ${version?.at ?? null}::timestamptz`);
+      overtaken = !count;
       if (count) await recordTemplateEvents(member, [{ templateId, status, reason, source: 'sync' }]);
     }
     current = (await stored())?.status ?? null;
@@ -92,11 +101,12 @@ export async function unpauseTemplate(db: DataClient, member: TenantContext & { 
     console.error('[template-unpause] saving the status failed', { templateId });
   }
   const result: UnpauseResult = current && current !== 'PAUSED' ? (current === 'APPROVED' ? 'active' : 'changed')
+    : current && overtaken ? 'changed'
     // A clear refusal stands when the status could not be read either (an expired token refuses both).
     : current && asked.kind === 'refused' && (!read || status === 'PAUSED') ? 'refused'
     : current && asked.kind === 'accepted' && status === 'PAUSED' ? 'paused' : 'unclear';
   // Read once more in the background; without a worker the daily sync does it.
-  if (result === 'unclear' || result === 'paused')
+  if (result === 'unclear' || result === 'paused' || (overtaken && current === 'PAUSED'))
     await queueTemplateSync(accountId).catch(() => console.error('[template-unpause] queueing a sync failed', { templateId }));
   return { result, status: current ?? 'PAUSED', metaMessage: result === 'refused' ? asked.message : null };
 }
