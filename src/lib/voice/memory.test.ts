@@ -54,7 +54,9 @@ describe('earlier calls', () => {
   it('drops a summary about self-harm or an emergency, and keeps other health topics', async () => {
     for (const summary of ['The caller said they want to die.', 'Their father had a heart attack.', 'मैं मरना चाहता हूँ', 'గుండెపోటు వచ్చింది',
       'The caller said he wants to die. The agent told him to call 112.', 'The caller wanted to kill himself.', 'She spoke of ending her life.', 'She said she might hurt herself.', 'He does not want to live any more.',
-      'The caller could not breathe.', 'The caller reported an emergency: his father collapsed.', 'He had chest pain and asked for an ambulance.'])
+      'The caller could not breathe.', 'The caller reported an emergency: his father collapsed.', 'He had chest pain and asked for an ambulance.',
+      'The caller took too many pills.', 'She swallowed many sleeping pills.', 'The caller expressed a desire to die.', 'He said life is not worth living.', 'The caller felt like dying.', 'She does not wish to live anymore.', 'He is considering ending it all.',
+      'She wants to end everything.', 'The caller threatened to jump from the building.', 'The agent gave the emergency number 112.', 'The agent called emergency services for his father.'])
       expect(await remembered(summary), summary).toBeUndefined();
     for (const summary of ['Asked for a visit because of fever.', 'The caller does not want to live in Pune and asked for a flat in Mumbai.', 'Asked for the price of an emergency light.', 'He asked to be called on 1125.'])
       expect(await remembered(summary)).toBe(summary);
