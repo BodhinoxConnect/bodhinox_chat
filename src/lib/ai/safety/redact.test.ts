@@ -185,6 +185,19 @@ describe('redactForProvider', () => {
     for (const n of [inDigits('0'), devanagari, telugu]) expect(r(n(text))).toEqual({ text: n(masked), redacted: true })
   })
 
+  it.each([
+    ['98765 43210 पर ओटीपी भेजो', '[phone] पर ओटीपी भेजो'],
+    ['ओटीपी 98765 43210 पर भेजो', 'ओटीपी [phone] पर भेजो'],
+    ['+91 98765 43210 पर ओटीपी नहीं आया', '[phone] पर ओटीपी नहीं आया'],
+    ['ఓటీపీ రాలేదు, 98765 43210', 'ఓటీపీ రాలేదు, [phone]'],
+    ['पिन भूल गया, नंबर 98765 43210', 'पिन भूल गया, नंबर [phone]'],
+    ['ओटीपी +1 415 555 0134 पर', 'ओटीपी [phone] पर'],
+    ['98765 43210 ओटीपी 482913', '[phone] ओटीपी [code]'],
+    ['पिन 98765@okaxis', 'पिन [upi]'],
+  ])('masks a whole phone or UPI name beside those words: %j', (text, masked) => {
+    for (const n of [inDigits('0'), devanagari, telugu]) expect(r(n(text))).toEqual({ text: n(masked), redacted: true })
+  })
+
   it('keeps numbers beside other Hindi and Telugu words', () => {
     for (const text of ['स्पिन 4829', 'पिनकोड 500001', 'पिन्नी 2500 की है', 'ओपिनियन 2024', 'పిన్ని 4829', 'పిన్\u200cకోడ్ 500001', 'pincode 500001',
       'ओटीपी नहीं आया, मेरे ऑर्डर का कुल 1500 है', 'ఓటీపీ రాలేదు, నా ఆర్డర్ మొత్తం ధర 1500', 'पिन 123', 'ओटीपी\n1500 रुपये']) {

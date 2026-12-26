@@ -171,7 +171,6 @@ function redactRead(input: string, read: (text: string) => string, readForCodes 
     mask(before, (m, written) => `[code]${written(m[1].length, m[1].length + m[2].length)} ${m[3] ?? ''}${m[4]}`, readCodes);
   };
   maskCodes(LATIN_CODE, readForCodes);
-  maskCodes(INDIC_CODE, (t) => blockCodes(readForCodes(t)));
   // Phones: + E.164 (spaces, dashes, dots or parentheses between digits, as
   // in '+1 (415) 555 0134'), or Indian mobiles (6-9 then 9 digits in any
   // grouping, optional +91/0, spaces, dashes or dots).
@@ -183,6 +182,8 @@ function redactRead(input: string, read: (text: string) => string, readForCodes 
   });
   // UPI VPA: name@handle with no dot in the handle (emails were masked above).
   mask(/\b[A-Z0-9._-]{1,64}@[A-Z][A-Z0-9]{1,30}\b(?![.@\w-])/gi, () => '[upi]');
+  // After phones and UPI names, so half a phone near these words is not taken for a code.
+  maskCodes(INDIC_CODE, (t) => blockCodes(readForCodes(t)));
   // The 3-4 digit security code right behind a card, or behind its expiry date. Last, so it never cuts a phone number.
   mask(/\[card\](?:[ ,-]+(?:0?[1-9]|1[0-2]) ?[/-]? ?\d{2,4})?[ ,-]+(\d{3,4})(?!\d|[.,/]\d|[ -]\d{3})/g,
     (m, written) => `${written(0, m[0].length - m[1].length)}[code]`, (t) => read(tidy(t)));
