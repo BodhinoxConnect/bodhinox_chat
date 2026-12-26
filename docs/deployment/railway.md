@@ -2776,6 +2776,17 @@ Repeated and paused scheduled messages, and reminders on one message or by email
 - **Watch:** `SELECT status, reason_code, count(*) FROM scheduled_replies WHERE repeat_rule IS NOT NULL GROUP BY 1, 2;`. An unclear send is listed in Settings, Needs review, and ends its repeat.
 - **Rollback:** unset it on web first, then on the worker: repeats and paused messages wait. A repeat that comes due is not sent later; on turning it on again the next one goes. **Before going back to an older release** cancel the waiting repeats, because its worker would send the next one of each as a single message: `UPDATE scheduled_replies SET status='cancelled' WHERE repeat_rule IS NOT NULL AND status IN ('pending','paused');`. No migration rollback.
 
+Edited messages (A04 249): one additive migration, two new variables, `WHATSAPP_MESSAGE_EDIT_ENABLED` and `INSTAGRAM_MESSAGE_EDIT_ENABLED`, default off, and one new worker job, `inbox.message_edit_retry`.
+
+- **Migration:** `20270413225000_message_edited_by_customer`, one empty column on `messages` (no rewrite, no scan). It waits at most 5 seconds for its lock. If it fails, its header has the command.
+- **Off (default):** a WhatsApp edit is stored as an unsupported message and an Instagram edit is only counted, exactly as before.
+- **Turning it on:** set the variable to `true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. An older worker does not know the job, so both must run this release first. The old text of an edited message is **not kept** and cannot be brought back from the app.
+- **Instagram:** the owner first turns on the webhook field `message_edit` in the Meta app settings. After the switch every workspace with Instagram is subscribed again once, within an hour. If Meta refuses the field, the account keeps its other fields and the log says `message_edit subscription refused`. An account connected through a Facebook Page is not subscribed; that needs a test with real data.
+- **Check:** on a number that is also on the WhatsApp Business app, send a text from a customer phone, then edit it: the chat and the list show the new text, the bubble says "Edited", the unread count stays. Do the same with a DM.
+- **Watch:** unroutable webhooks named `EDIT_NOT_MATCHED` in the platform Health console are WhatsApp edits that matched no message: a few are normal; if every test edit lands there, Meta's fields differ from its reference.
+- **What stays elsewhere until it expires:** the first text in the raw webhook copies, realtime events, webhooks already sent or queued, and backups.
+- **Rollback:** unset the variable on web first, then on the worker: waiting edits are dropped. Before going back to an older release, wait until no `inbox.message_edit_retry` job is pending. Changed texts and the mark stay. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
