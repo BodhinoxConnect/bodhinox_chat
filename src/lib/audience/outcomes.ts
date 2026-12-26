@@ -14,6 +14,9 @@ export const CAMPAIGN_OUTCOMES = [
 ] as const;
 export type CampaignOutcome = (typeof CAMPAIGN_OUTCOMES)[number];
 
+/** What an SMS campaign can tell (v2.3-b): there is no read, reply or click, so "not read" would be everybody. */
+export const SMS_CAMPAIGN_OUTCOMES: readonly CampaignOutcome[] = ['received', 'delivered', 'failed', 'not_received'];
+
 /** Recipient statuses that match each outcome (`not_received` is the negation of `received`; `clicked` is any status with a click). */
 export const OUTCOME_STATUSES: Record<CampaignOutcome, readonly string[]> = {
   received: ['sent', 'delivered', 'read', 'replied'],

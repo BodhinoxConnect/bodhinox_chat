@@ -187,7 +187,7 @@ export async function conversationStats(tx: TenantTransaction, accountId: string
       SELECT r.contact_id, r.sent_at, ${numberOf('b.whatsapp_config_id')} AS number_id
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} - ${REPLY_WINDOW} AND r.sent_at < ${to(range)}
-        AND r.contact_id IS NOT NULL
+        AND r.contact_id IS NOT NULL AND b.channel<>'sms' -- An SMS cannot be answered in a WhatsApp chat (v2.3-b).
     ), started AS (
       SELECT s.id, s.contact_id, s.created_at, s.inbound, s.inbound_created_meta_id, s.channel, ${numberOf('s.whatsapp_config_id')} AS number_id
       FROM scope s WHERE s.created_at >= ${from(range)} AND s.created_at < ${to(range)}
@@ -336,15 +336,16 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
     for (const id of ids) assertUuid(id, 'campaign');
     match = Prisma.sql`id = ANY(${ids}::uuid[])`;
   } else {
-    match = Prisma.sql`COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
+    // SMS campaigns have no read, reply or click: in the totals of a period they would only lower every rate.
+    match = Prisma.sql`channel<>'sms' AND COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
   }
   const rows = await tx.$queryRaw<{ funnel: CampaignFunnel }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, b AS (
-      SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id
+      SELECT id, name, template_name, channel, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
-        r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+        b.channel<>'sms' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM b.number_id
@@ -524,7 +525,7 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
             AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
-      WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
+      WHERE r.account_id=${accountId}::uuid AND b.channel<>'sms' AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
         ${templateName ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=${templateName}` : Prisma.empty}
       UNION ALL
       SELECT m.template_name, m.created_at, m.status IN ('delivered','read'), m.status='read', false, m.status='failed',

@@ -23,7 +23,7 @@ export const GET = withApiLog('/api/v1/broadcasts/:id', async function GET(
     const { data, error } = await ctx.db
       .from('broadcasts')
       .select(
-        'id, name, template_name, template_language, status, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, created_at, updated_at'
+        'id, name, channel, template_name, template_language, status, total_recipients, sent_count, delivered_count, read_count, replied_count, failed_count, created_at, updated_at'
       )
       .eq('id', id)
       .eq('account_id', ctx.accountId)

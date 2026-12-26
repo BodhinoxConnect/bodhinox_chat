@@ -168,7 +168,7 @@ function campaignCtes(accountId: string, range: AnalyticsRange) {
   return Prisma.sql`
     b AS (
       SELECT id, name, template_name, status, user_id, created_at, scheduled_at FROM broadcasts
-      WHERE account_id=${accountId}::uuid
+      WHERE account_id=${accountId}::uuid AND channel<>'sms' -- As campaignFunnel.
         AND COALESCE(scheduled_at, created_at) >= ${from(range)} AND COALESCE(scheduled_at, created_at) < ${to(range)}
     ), r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,

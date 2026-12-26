@@ -25,11 +25,11 @@ const RANK: Record<CampaignMeasure, Prisma.Sql> = {
   'campaigns.readRate': Prisma.sql`g.read::numeric / nullif(g.delivered, 0)`,
 };
 
-/** The default number (CTE `dn`) and the campaigns with the number they were sent from, both as in campaignFunnel. */
+/** The default number (CTE `dn`) and the campaigns with the number they were sent from, both as in campaignFunnel; no SMS campaigns. */
 const campaigns = (accountId: string) => Prisma.sql`dn AS (
   SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
   FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid), b AS (
-  SELECT id, name, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts WHERE account_id=${accountId}::uuid)`;
+  SELECT id, name, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts WHERE account_id=${accountId}::uuid AND channel<>'sms')`;
 
 /** The reply rule of campaignFunnel, word for word (a test keeps them equal). */
 const replied = (accountId: string) => Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (

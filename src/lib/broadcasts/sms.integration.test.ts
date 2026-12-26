@@ -12,11 +12,20 @@ import { POST as CREATE } from '@/app/api/broadcasts/sms/route';
 import { POST as ESTIMATE } from '@/app/api/broadcasts/sms/estimate/route';
 import { POST as RECONCILE } from '@/app/api/whatsapp/broadcast/[id]/reconcile/route';
 import { POST as RESUME } from '@/app/api/whatsapp/broadcast/[id]/resume/route';
+import { GET as USAGE } from '@/app/api/broadcasts/usage/route';
+import { campaignCostComparison } from '@/lib/analytics/campaign-cost';
+import { campaignsSource } from '@/lib/analytics/explore/campaigns';
+import { failureReport } from '@/lib/analytics/failures';
+import { campaignFunnel, conversationStats, runAnalytics, templateDaily } from '@/lib/analytics/queries';
+import { parseRange } from '@/lib/analytics/range';
+import { campaignDailyRows, campaignSummaryRows, memberCampaignRows } from '@/lib/analytics/reports';
+import { previewAudience } from '@/lib/audience/segments';
 import { appOrigin } from '@/lib/auth/csrf';
 import { outboundMessagesCommitted } from '@/lib/billing/limits';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
+import { loadDashboardOperations } from '@/lib/dashboard/operations';
 import { countNeedsReview } from '@/lib/needs-review/review';
 import { checkSendGuard, MARKETING_LIMIT_SKIP_MESSAGE } from '@/lib/send-guard/guard';
 import { smsWorkerTx } from '@/lib/sms/connection';
@@ -27,6 +36,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { SMS_PROVIDER_REFUSED_CODE, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { campaignCostStatus } from './cost-cap';
 import { CAMPAIGN_LIMITS } from './create-campaign';
 import { broadcastChannel, knownChannel } from './instagram';
 import { cancelRemainingBroadcast, pauseBroadcast } from './pause';
@@ -475,6 +485,50 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
   });
 
   const notices = (id: string) => q<{ body: string }>('SELECT body FROM notifications WHERE account_id=$1 AND link=$2', [a.accountId, `/broadcasts/${id}`]);
+
+  it('is never counted as a WhatsApp campaign: reports, costs, the daily tier, results without a read, and the webhook', async () => {
+    await q('DELETE FROM broadcasts WHERE account_id=$1', [a.accountId]);
+    const [got] = await people(2, {});
+    const [hook] = await q<{ id: string }>(`INSERT INTO webhook_endpoints(account_id,url,secret,events,created_by) VALUES($1,'https://hooks.example.test/x',$2,'{broadcast.completed}',$3) RETURNING id`,
+      [a.accountId, encrypt('whsec_x'), a.users.owner.userId]);
+    const hooks = async () => (await q<{ n: number }>("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type LIKE 'webhook%' AND payload::text LIKE '%broadcast.completed%'", [a.accountId]))[0].n;
+    const ctx = a.users.owner.context as Parameters<typeof runAnalytics>[0];
+    const numbers = async () => {
+      const usage = await callRoute(USAGE as never, await signedRequest(a.users.owner, 'GET', '/api/broadcasts/usage')) as Response;
+      const read = await runAnalytics(ctx, async (tx, timezone) => {
+        const range = parseRange({ preset: '7d' }, timezone);
+        const chats = await conversationStats(tx, a.accountId, range);
+        return {
+          funnel: (await campaignFunnel(tx, a.accountId, { range })).totals, failed: (await failureReport(tx, a.accountId, range, {}, 'owner')).totals,
+          chats, reports: [await campaignDailyRows(tx, a.accountId, range), await campaignSummaryRows(tx, a.accountId, range), await memberCampaignRows(tx, a.accountId, range)],
+          templates: await templateDaily(tx, a.accountId, range),
+          explore: await campaignsSource.run({ tx, accountId: a.accountId, role: 'owner', range, filters: {}, group: 'campaign', split: null, measures: ['campaigns.sent'], where: [] }),
+        };
+      });
+      return { usage: await usage.json(), ...read };
+    };
+    // They get the SMS, and one of them writes on WhatsApp afterwards.
+    const [chat] = await q<{ id: string }>("INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id", [a.accountId, a.users.owner.userId, got.id]);
+    const write = () => q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','hi')", [a.accountId, chat.id]);
+    await write();
+    const before = await numbers(), hooksBefore = await hooks();
+    const id = await campaign(ids.service);
+    reply = (_to, n) => (n === 2 ? refusal(99999) : took());
+    await run(id);
+    await q("UPDATE broadcast_recipients SET sent_at=now() - interval '1 minute' WHERE broadcast_id=$1 AND status='sent'", [id]);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 1, failed_count: 1 });
+    expect(await numbers()).toEqual(before);
+    expect(await hooks()).toBe(hooksBefore);
+    // Its own page still has its figures, without a reply that was not one to the SMS.
+    expect((await runAnalytics(ctx, (tx) => campaignFunnel(tx, a.accountId, { broadcastId: id }))).totals).toMatchObject({ replied: 0, failed: 1 });
+    expect(await campaignCostComparison(ctx, id)).toBeNull();
+    expect(await campaignCostStatus(ctx, id)).toBeNull();
+    expect((await loadDashboardOperations(ctx)).latestBroadcast).toMatchObject({ id, channel: 'sms' });
+    const result = (op: string) => previewAudience(ctx, { filter: { match: 'all', conditions: [{ field: 'campaign', broadcastId: id, op }] } });
+    for (const op of ['received', 'failed', 'not_received']) await expect(result(op), op).resolves.toBeTruthy();
+    for (const op of ['not_read', 'replied', 'clicked', 'delivered_not_read']) await expect(result(op), op).rejects.toThrow('SMS campaign');
+    await q('DELETE FROM webhook_endpoints WHERE id=$1', [hook.id]);
+  });
 
   it('a provider that is down stops the campaign after five unclear people in a row, also over several passes; the others stay pending', async () => {
     await people(8, {});
