@@ -45,8 +45,7 @@ vi.mock('@/lib/rate-limit', () => ({
 vi.mock('@/lib/voice/settings', () => h.lib);
 vi.mock('@/lib/voice/line-requests', () => ({ LINE_DOCUMENTS: ['gst', 'udyam', 'cin'], LINE_AREAS: ['022', '080'], currentLineRequest: h.lib.currentLineRequest,
   requestVoiceLine: h.lib.requestVoiceLine, cancelLineRequest: h.lib.cancelLineRequest }));
-vi.mock('@/lib/voice/complaints', () => ({ COMPLAINT_KINDS: ['unwanted_call', 'other'], COMPLAINT_SOURCES: ['caller', 'other'], COMPLAINT_RESULTS: ['solved', 'not_true'],
-  listComplaints: h.lib.listComplaints, recordComplaint: h.lib.recordComplaint, closeComplaint: h.lib.closeComplaint }));
+vi.mock('@/lib/voice/complaints', () => ({ listComplaints: h.lib.listComplaints, recordComplaint: h.lib.recordComplaint, closeComplaint: h.lib.closeComplaint }));
 vi.mock('@/lib/voice/dnc-list', () => ({ listDncEntries: h.lib.listDncEntries, addCallToDnc: h.lib.addCallToDnc, addPhoneToDnc: h.lib.addPhoneToDnc, removeFromDnc: h.lib.removeFromDnc }));
 vi.mock('@/lib/voice/terms', () => ({ getVoiceTerms: h.lib.getVoiceTerms, acceptVoiceTerms: h.lib.acceptVoiceTerms }));
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));

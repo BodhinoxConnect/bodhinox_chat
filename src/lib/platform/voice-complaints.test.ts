@@ -36,14 +36,19 @@ describe('complaints in the console', () => {
 
   it('a number needs its country code, goes on in the one spelling of the list, and is not in the refusal', async () => {
     for (const [typed, number] of [['+919000012345', '919000012345'], [' +91 90000-12345 ', '919000012345'], ['0091 (0) 90000 12345', '919000012345'], ['+9109000012345', '919000012345'],
-      ['+1 202.555.0123', '12025550123'], ['+390346123456', '390346123456']]) {
+      ['+1 202.555.0123', '12025550123'], ['+390346123456', '390346123456'], ['+91 ( 0 ) 90000 12345', '919000012345'], ['+44 20 7946 0958', '442079460958']]) {
       for (const body of [complaint, allow]) {
         expect(await change({ ...body, phone: typed }), typed).toBe('accepted');
         expect(given(), typed).toContain(number);
       }
     }
+    // In the reason it would stay in the audit trail, also in Hindi, Telugu or wide digits.
     h.query.mockClear();
-    for (const typed of ['', '9000012345', '09000012345', '919000012345', '+0919000012345', '+91', '+91x9000012345', '++919000012345', '+1234567890123456', '+٩١٩٠٠٠٠١٢٣٤٥', 'hidden']) {
+    for (const reason of ['Call 90000 12345 no more', 'Asks for 000-12345 to stop', 'नंबर ९०००० १२३४५ हटाओ', 'నంబర్ ౯౦౦౦౦ ౧౨౩౪౫ తీసేయండి', 'Number ９００００１２３４５ please']) {
+      for (const body of [complaint, allow]) expect(await change({ ...body, phone: '+919000012345', reason }), reason).toBe('400 reason_has_number');
+    }
+    expect(h.query).not.toHaveBeenCalled();
+    for (const typed of ['', '9000012345', '09000012345', '919000012345', '+0919000012345', '+91', '+91x9000012345', '++919000012345', '+1234567890123456', '+٩١٩٠٠٠٠١٢٣٤٥', 'hidden', '+44 (0)20 7946 0958', '0044 ( 0 ) 20 7946 0958']) {
       for (const body of [complaint, allow]) expect(await change({ ...body, phone: typed }), typed).toBe('400 invalid_phone');
     }
     const refused = await changeVoiceComplaints(ADMIN, { ...allow, phone: '9000012345' }).catch((e: Error) => e);
@@ -61,7 +66,9 @@ describe('complaints in the console', () => {
     expect(given()).toEqual([ID, ID, 'solved', ADMIN.email, REASON]);
     expect(await loadVoiceComplaints(new URLSearchParams())).toEqual({ linesOn: false, page: 0, pageSize: 50, total: 0, items: [] });
     expect(given()).toEqual([false, 50, 0]);
-    await loadVoiceComplaints(new URLSearchParams('open=1&page=2'));
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    expect(await loadVoiceComplaints(new URLSearchParams('open=1&page=2'))).toMatchObject({ linesOn: true, page: 2 });
+    vi.unstubAllEnvs();
     expect(given()).toEqual([true, 50, 100]);
   });
 

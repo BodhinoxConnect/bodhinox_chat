@@ -9,13 +9,10 @@ import { can } from '@/lib/auth/permissions';
 import { dataError } from '@/lib/data/errors';
 import { withTenant } from '@/lib/db/tenant';
 import { voiceCallVisibleSql } from './call-list';
+import type { COMPLAINT_KINDS, COMPLAINT_RESULTS, COMPLAINT_SOURCES } from './config';
 import { listNumberOfCall, type ListedNumber } from './dnc-list';
 import { audit, VoiceSettingsError, type SettingsMember } from './settings';
 
-export const COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
-/** Who sent it to the workspace. */
-export const COMPLAINT_SOURCES = ['caller', 'operator', 'authority', 'other'] as const;
-export const COMPLAINT_RESULTS = ['solved', 'not_ours', 'not_true'] as const;
 export const COMPLAINT_PAGE_SIZE = 25;
 
 export type ComplaintResult = (typeof COMPLAINT_RESULTS)[number];

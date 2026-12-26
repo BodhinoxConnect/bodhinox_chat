@@ -4,7 +4,8 @@
 
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
-import { callerSpellings } from '@/lib/voice/caller-number';
+import { asciiDigits } from '@/lib/voice/capture-rules';
+import { typedDncNumber } from '@/lib/voice/dnc';
 import { voiceLinesEnabled } from '@/lib/voice/flag';
 import { VOICE_COMPLAINT_KINDS, VOICE_COMPLAINT_RESULTS, VOICE_COMPLAINT_SOURCES, type PlatformAdmin, type PlatformVoiceComplaints } from '@/types/platform';
 import { platformVoiceComplaintAdd, platformVoiceComplaintClose, platformVoiceComplaints, platformVoiceDncRemove } from './db';
@@ -20,13 +21,13 @@ export async function loadVoiceComplaints(params: URLSearchParams): Promise<Plat
 }
 
 /**
- * What staff typed as the list spells it. The country code must be there ('+' or '00' first): ten digits alone would be kept as another number.
- * wholeIndian: also refuse an Indian number with a digit too many or too few. Not when taking one out: a call can have brought such a number in.
+ * What staff typed as the list spells it. Taking one out, the number need not be a whole one: a call can have brought in one that is not. The
+ * reason stays in the audit trail, so it may not hold the number; the database checks that too, but knows only the digits 0 to 9.
  */
-function listNumber(typed: string, wholeIndian: boolean): string {
-  const digits = typed.replace(/[\s().-]/g, '');
-  const number = /^(\+|00)\d+$/.test(digits) ? callerSpellings(digits.replace('+', ''))[0] : '';
-  if (!/^[1-9]\d{6,14}$/.test(number) || (wholeIndian && number.startsWith('91') && !/^91[1-9]\d{9}$/.test(number))) throw new AuthError('invalid_phone', 400, 'invalid_phone');
+function listNumber(input: { phone: string; reason: string }, whole: boolean): string {
+  const number = typedDncNumber(input.phone, whole);
+  if (number === null) throw new AuthError('invalid_phone', 400, 'invalid_phone');
+  if (asciiDigits(input.reason).replace(/\D/g, '').includes(number.slice(-8))) throw new AuthError('reason_has_number', 400, 'reason_has_number');
   return number;
 }
 
@@ -39,8 +40,9 @@ const complaintSchema = z.discriminatedUnion('action', [
 
 export async function changeVoiceComplaints(admin: PlatformAdmin, body: unknown): Promise<{ id: string } | { changed: boolean }> {
   const input = parse(complaintSchema, body), by = { accountId: input.accountId, adminEmail: admin.email, reason: input.reason };
-  if (input.action === 'allow_number') return { changed: await platformVoiceDncRemove({ ...by, phone: listNumber(input.phone, false) }) };
-  return { id: await platformVoiceComplaintAdd({ ...by, kind: input.kind, source: input.source, phone: input.phone === null ? null : listNumber(input.phone, true) }) };
+  if (input.action === 'allow_number') return { changed: await platformVoiceDncRemove({ ...by, phone: listNumber(input, false) }) };
+  const { kind, source, phone } = input;
+  return { id: await platformVoiceComplaintAdd({ ...by, kind, source, phone: phone === null ? null : listNumber({ ...input, phone }, true) }) };
 }
 
 const closeSchema = z.strictObject({ accountId: uuid, result: z.enum(VOICE_COMPLAINT_RESULTS), reason });

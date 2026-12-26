@@ -7,7 +7,8 @@
 import { z } from 'zod';
 
 import { RATE_LIMITS } from '@/lib/rate-limit';
-import { COMPLAINT_KINDS, COMPLAINT_SOURCES, listComplaints, recordComplaint } from '@/lib/voice/complaints';
+import { listComplaints, recordComplaint } from '@/lib/voice/complaints';
+import { COMPLAINT_KINDS, COMPLAINT_SOURCES } from '@/lib/voice/config';
 import { json, voiceRoute } from '../_lib/guard';
 
 export const runtime = 'nodejs';
