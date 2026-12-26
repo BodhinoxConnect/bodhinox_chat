@@ -24,9 +24,9 @@ import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { createClient } from '@/lib/data/client';
 import type { SmsAudienceCount } from '@/lib/broadcasts/sms';
 import { formatClock, parseClock } from '@/lib/notifications/quiet-hours';
-import { renderSms, SmsRenderError } from '@/lib/sms/render';
+import { smsValueProblem as valueProblem } from '@/lib/sms/render';
 import type { SmsTemplateDto } from '@/lib/sms/templates';
-import type { SmsTag, SmsVariable } from '@/lib/sms/types';
+import type { SmsTag } from '@/lib/sms/types';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { sampleValue, type SmsSample } from './sms-preview';
 import { FIXED_IN_SETTINGS, SMS_SETTINGS_PATH, SmsCampaignError, useSmsCampaignErrorText, type SmsMapping, type SmsMappings } from './sms-client';
@@ -124,14 +124,6 @@ export function startMappings(template: SmsTemplateDto, host: string): SmsMappin
 }
 export const hasStopLink = (variables: SmsMappings) => Object.values(variables).some((m) => m.type === 'stop_link');
 
-/** Why a typed value does not fit its DLT tag, by the rule the server uses; null for an empty one. */
-export function valueProblem(template: Pick<SmsTemplateDto, 'url_host'>, variable: SmsVariable, value: string, byCustomer = false): string | null {
-  if (!value.trim()) return null;
-  try {
-    renderSms({ body: `{#${variable.tag}#}`, variables: [variable], url_host: template.url_host }, { [variable.name]: value }, byCustomer ? [variable.name] : []);
-    return null;
-  } catch (error) { return error instanceof SmsRenderError ? error.code : 'generic'; }
-}
 /** Every variable has a source that still exists, and every typed value fits. */
 export function valuesReady(template: SmsTemplateDto, variables: SmsMappings, csvColumns: string[]): boolean {
   return template.variables.every((v) => {

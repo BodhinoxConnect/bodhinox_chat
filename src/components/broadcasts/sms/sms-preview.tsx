@@ -5,14 +5,9 @@ import { useTranslations } from 'next-intl';
 
 import { SMS_TEMPLATE_KEY } from '@/lib/sms/config';
 import { smsParts } from '@/lib/sms/parts';
+import { fillSmsMarks } from '@/lib/sms/render';
 import type { SmsVariable } from '@/lib/sms/types';
 import type { SmsMapping, SmsMappings } from './sms-client';
-
-const MARK = /\{#\s*[a-z]+\s*#\}/gi;
-const fill = (template: { body: string; variables: SmsVariable[] }, value: (name: string) => string) => {
-  let index = 0;
-  return template.body.replace(MARK, () => value(template.variables[index++]?.name ?? ''));
-};
 
 export interface SmsSample {
   contact: { name?: string | null; phone?: string | null; email?: string | null } | null;
@@ -31,14 +26,14 @@ export function sampleValue(m: SmsMapping, sample: SmsSample): string {
 /** The text for the sample person; a value that is not known shows as [variable]. */
 export function sampleSmsText(template: { body: string; variables: SmsVariable[] }, mappings: SmsMappings, sample: SmsSample): string {
   const of = (m: SmsMapping | undefined): string => (m ? sampleValue(m, sample) || ('fallback' in m && m.fallback?.trim()) || '' : '');
-  return fill(template, (name) => of(mappings[name]) || `[${name}]`);
+  return fillSmsMarks(template, (name) => of(mappings[name]) || `[${name}]`);
 }
 
 /** A stored campaign's text: fixed values as they are, a value per person as {name}, {custom field}, {column} or {stop link}. */
 export function storedSmsText(variables: Record<string, unknown> | undefined, labels: { customField: string; stopLink: string }): string {
   const template = variables?.[SMS_TEMPLATE_KEY] as { body?: unknown; variables?: SmsVariable[] } | undefined;
   if (typeof template?.body !== 'string') return '';
-  return fill({ body: template.body, variables: template.variables ?? [] }, (name) => {
+  return fillSmsMarks({ body: template.body, variables: template.variables ?? [] }, (name) => {
     const m = variables?.[name] as SmsMapping | undefined;
     return !m ? `{${name}}` : m.type === 'static' ? m.value : m.type === 'stop_link' ? `{${labels.stopLink}}` : `{${m.type === 'custom_field' ? labels.customField : m.value}}`;
   });

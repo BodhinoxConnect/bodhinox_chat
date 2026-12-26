@@ -98,6 +98,21 @@ function checkValue(tag: SmsTag, value: string, host: string | null, fromCustome
 
 export interface SmsTemplateText { body: string; variables: SmsVariable[]; url_host: string | null }
 
+/** The template's text with `value` in place of each mark, for a preview: nothing is checked. */
+export function fillSmsMarks(template: Pick<SmsTemplateText, 'body' | 'variables'>, value: (name: string) => string): string {
+  let index = 0;
+  return template.body.replace(MARK, () => value(template.variables[index++]?.name ?? ''));
+}
+
+/** Why a typed value does not fit its DLT tag, by the rule of the send; null for an empty one. */
+export function smsValueProblem(template: Pick<SmsTemplateText, 'url_host'>, variable: SmsVariable, value: string, byCustomer = false): string | null {
+  if (!value.trim()) return null;
+  try {
+    renderSms({ body: `{#${variable.tag}#}`, variables: [variable], url_host: template.url_host }, { [variable.name]: value }, byCustomer ? [variable.name] : []);
+    return null;
+  } catch (error) { return error instanceof SmsRenderError ? error.code : 'generic'; }
+}
+
 /** `customerValues`: the variables whose value the customer chose (the name on their profile). For them "Raju9876543210" is a phone number, not an
  * id like "ORD8123456789". */
 export function renderSms(template: SmsTemplateText, values: Record<string, unknown>, customerValues: readonly string[] = []): string {
