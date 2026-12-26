@@ -21,6 +21,9 @@ export interface MediaDraft {
   path: string;
   filename: string;
   caption: string;
+  /** A02: goes out as a sticker (`kind` image), or as a voice message (`kind` audio, recorded here). */
+  sticker?: boolean;
+  voice?: boolean;
 }
 
 /** Whether a drag carries files (not text or a link, which the browser drops by itself). */
@@ -90,7 +93,7 @@ export function ComposerDrafts({
               <div className="flex h-20 items-center justify-center overflow-hidden rounded-lg">
                 {draft.kind === "image" && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={draft.mediaUrl} alt="" className="size-full object-cover" />
+                  <img src={draft.mediaUrl} alt="" className={cn("size-full", draft.sticker ? "object-contain" : "object-cover")} />
                 )}
                 {draft.kind === "video" && <video src={draft.mediaUrl} preload="metadata" muted playsInline aria-hidden className="size-full object-cover" />}
                 {draft.kind === "audio" && <audio src={draft.mediaUrl} controls aria-label={draft.filename} className="mt-8 w-full dark:scheme-dark" />}
@@ -106,7 +109,7 @@ export function ComposerDrafts({
               >
                 <X className="size-4" aria-hidden />
               </button>
-              {allowCaption && draft.kind !== "audio" && (
+              {allowCaption && draft.kind !== "audio" && !draft.sticker && (
                 <input
                   dir="auto"
                   value={draft.caption}
