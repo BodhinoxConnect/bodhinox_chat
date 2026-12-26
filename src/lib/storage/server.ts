@@ -55,7 +55,9 @@ export async function putMedia(
   contentType: string,
   upsert = false,
   worker = false,
-  enforceStorage = !worker
+  enforceStorage = !worker,
+  /** Ends a store that does not finish, which then counts as failed. */
+  signal?: AbortSignal
 ) {
   authorizeObject(bucket, path, context, 'write');
   validateUpload(bucket, contentType, body.byteLength);
@@ -88,7 +90,8 @@ export async function putMedia(
         Body: body,
         ContentType: contentType,
         ...(upsert ? {} : { IfNoneMatch: '*' }),
-      })
+      }),
+      { abortSignal: signal }
     );
   } catch (error) {
     await withTenant(
@@ -353,8 +356,8 @@ export async function deleteWorkspaceObjects(accountId: string, maxPages = 20): 
 export async function putPrivateObject(key: string, body: Uint8Array, contentType: string): Promise<void> {
   await s3().send(new PutObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key, Body: body, ContentType: contentType, IfNoneMatch: '*' }));
 }
-export async function getPrivateObject(key: string): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
-  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }));
+export async function getPrivateObject(key: string, signal?: AbortSignal): Promise<{ body: ReadableStream<Uint8Array>; size: number | undefined }> {
+  const object = await s3().send(new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { abortSignal: signal });
   if (!object.Body) throw new Error('Object not found');
   return { body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>, size: object.ContentLength };
 }
@@ -362,12 +365,12 @@ export async function getPrivateObject(key: string): Promise<{ body: ReadableStr
 export async function privateObjectUrl(key: string, expiresIn: number): Promise<string> {
   return getSignedUrl(s3(), new GetObjectCommand({ Bucket: process.env.S3_BUCKET, Key: key }), { expiresIn });
 }
-export async function deletePrivateObjects(keys: string[]): Promise<void> {
+export async function deletePrivateObjects(keys: string[], signal?: AbortSignal): Promise<void> {
   if (!keys.length) return;
   if (keys.length > 1000) throw new Error('Too many objects');
   const result = await s3().send(new DeleteObjectsCommand({
     Bucket: process.env.S3_BUCKET, Delete: { Objects: keys.map((Key) => ({ Key })), Quiet: true },
-  }));
+  }), { abortSignal: signal });
   if (result.Errors?.length) throw new Error('Object delete failed');
 }
 /** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */
