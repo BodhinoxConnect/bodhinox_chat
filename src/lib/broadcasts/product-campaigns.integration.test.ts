@@ -320,7 +320,7 @@ describe.skipIf(!fixtureDatabaseUrls())('campaigns with product templates on Pos
       await pass(id, { scope: 'failed', retryId: randomUUID() });
       expect(sent.map((s) => s.template.name)).toEqual(['t_standard']);
       expect(await q('SELECT variant_id::text AS v, status FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY status', [id])).toEqual([{ v: loser, status: 'failed' }, { v: winner, status: 'sent' }]);
-      expect([(await campaign(id)).status, await alerts(id)]).toEqual(['sent', []]);
+      expect([(await campaign(id)).status, await alerts(id)]).toEqual(['sent', [{ title: expect.stringMatching(/finished$/), body: '1 sent, 1 failed of 2 recipients.' }]]);
     } finally { await setKind('t_old', 'standard'); }
   });
 
