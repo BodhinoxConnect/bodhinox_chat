@@ -33,10 +33,10 @@ const earlierCalls = (accountId: string, callId: string): Promise<EarlierCall[]>
     ORDER BY c.started_at DESC, c.id DESC LIMIT ${MEMORY_CALLS}::int`;
 }, getWorkerPrisma(), { maxWaitMs: MEMORY_WAIT_MS, timeoutMs: 2 * MEMORY_WAIT_MS });
 
-/** Digits in one form, then masked, and cut last, so no half of a number is left. */
+/** Digits in one form, then one line, then masked, and cut last, so no half of a number is left. A try to instruct may need its lines or lose them. */
 function safeSummary(summary: string): string | null {
-  const text = asciiDigits(summary);
-  return detectInjectionMarkers(text).length ? null : clip(oneLine(redactForProvider(text).text), MEMORY_SUMMARY_CHARACTERS) || null;
+  const text = asciiDigits(summary), line = oneLine(text);
+  return [text, line].some((form) => detectInjectionMarkers(form).length) ? null : clip(redactForProvider(line).text, MEMORY_SUMMARY_CHARACTERS).trim() || null;
 }
 
 /** Runs in a transaction of its own, after the one of `session`: it holds no lock of the call, and its failure breaks nothing. */

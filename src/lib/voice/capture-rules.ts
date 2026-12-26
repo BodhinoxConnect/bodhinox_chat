@@ -96,10 +96,13 @@ export function quoteSupports(quote: string, value: string): boolean {
   return real.length > 2 || real.some((word) => !/^\p{L}$/u.test(word));
 }
 
-/** The names of the month of an ISO date, in the languages of the calls. */
+/** The names of the month of an ISO date, in the languages of the calls, also as Hindi often writes them: फरवरी for फ़रवरी, सितम्बर for सितंबर. */
 function monthNames(value: string): string[] {
   const at = new Date(value);
-  return VOICE_LANGUAGES.flatMap((language) => (['long', 'short'] as const).map((style) => new Intl.DateTimeFormat(language, { month: style, timeZone: 'UTC' }).format(at)));
+  return VOICE_LANGUAGES.flatMap((language) => (['long', 'short'] as const).flatMap((style) => {
+    const name = plain(new Intl.DateTimeFormat(language, { month: style, timeZone: 'UTC' }).format(at));
+    return [name, name.replaceAll('\u093c', ''), name.replaceAll('\u0902ब', 'म्ब')];
+  }));
 }
 
 function saysDate(text: string, value: string): boolean {

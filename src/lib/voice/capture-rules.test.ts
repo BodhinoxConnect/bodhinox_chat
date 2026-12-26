@@ -156,6 +156,11 @@ describe('read back and agreed', () => {
     const age = (agent: string) => readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes'), 0, 'custom:n', NUMBER, '45', 'Age');
     expect([age('Your budget is 45, right?'), age('45 rupees, right?'), age('45, right?')]).toEqual([false, false, true]);
   });
+  it.each([['2027-02-05', '5 फ़रवरी 2027'], ['2027-02-05', '5 फरवरी 2027'], ['2027-09-05', '5 सितंबर 2027'], ['2027-09-05', '5 सितम्बर 2027'], ['2027-11-05', '5 नवम्बर 2027'], ['2027-12-05', '5 दिसम्बर 2027']])(
+    '%s is read back as "%s", and no other month is', (value, said) => {
+      expect(answered('custom:d', value, `${said}, सही है?`)).toBe(true);
+      expect(answered('custom:d', value.replace(/-\d\d-/, '-10-'), `${said}, सही है?`)).toBe(false);
+    });
   it('a no inside the value hides no real no', () => {
     const house = (...lines: string[]) => agreed('House no 5', undefined, 'C: x', 'A: House no 5, right?', ...lines);
     expect([house('C: Yes, house no 5'), house('C: yes no'), house('C: yes', 'A: Fine', 'C: no'), house('C: yes', 'A: Fine', 'C: no, house no 50')]).toEqual([true, false, false, false]);

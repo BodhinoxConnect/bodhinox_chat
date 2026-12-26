@@ -27,6 +27,7 @@ import { addContactTagIfAbsent, ContactTagWriteError } from '@/lib/contacts/tag-
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { alertHandoffUnassigned } from '@/lib/inbox/handoff-reminder';
 import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { createTask } from '@/lib/tasks/core';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
@@ -110,15 +111,24 @@ const callTask = async (tx: TenantTransaction, ctx: ActionContext, title: string
  * Whether a hand-off of this call alerted staff. The proof is the stored alert (notifyHandoffUnassigned, one key per pause of the chat):
  * the pause is saved before it and says nothing, and the note on the chat may be cleared. A chat that was already assigned, paused
  * or without AI stays as it was, and an alert from before this call's hand-off is about something else. Any step of the call counts,
- * so one finished after a crash finds what it did.
+ * so one finished after a crash finds what it did. A push counts only for a member with a device: without one it is never sent.
  */
 const staffAlerted = async (tx: TenantTransaction, ctx: ActionContext): Promise<boolean> => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations v
   CROSS JOIN LATERAL (SELECT 'handoff-unassigned:' || v.id || ':' || floor(extract(epoch FROM v.ai_handoff_at) * 1000)::bigint AS key) k
   JOIN LATERAL (SELECT created_at FROM notifications WHERE account_id=v.account_id AND dedupe_key=k.key
     UNION ALL SELECT created_at FROM notification_email_queue WHERE account_id=v.account_id AND dedupe_key=k.key
-    UNION ALL SELECT created_at FROM notification_push_queue WHERE account_id=v.account_id AND dedupe_key=k.key) n ON true
+    UNION ALL SELECT q.created_at FROM notification_push_queue q WHERE q.account_id=v.account_id AND q.dedupe_key=k.key
+      AND EXISTS (SELECT 1 FROM push_subscriptions d WHERE d.account_id=q.account_id AND d.user_id=q.user_id)) n ON true
   JOIN voice_action_runs r ON r.account_id=v.account_id AND r.call_id=${ctx.callId}::uuid AND r.action='hand_off' AND r.state <> 'refused' AND r.created_at <= n.created_at
   WHERE v.account_id=${ctx.accountId}::uuid AND v.id=${ctx.conversationId}::uuid AND v.bot_paused LIMIT 1`).length > 0;
+/**
+ * When a call paused the chat with this note since this call began, else null. For an alert that failed or that a stopped process never
+ * made: without it the chat would stay paused and nobody would know. A cleared note means no second try, never a wrong claim.
+ */
+const pausedAt = async (tx: TenantTransaction, ctx: ActionContext): Promise<Date | null> => (await tx.$queryRaw<{ at: Date }[]>`SELECT v.ai_handoff_at AS at FROM conversations v
+  JOIN voice_calls c ON c.account_id=v.account_id AND c.id=${ctx.callId}::uuid
+  WHERE v.account_id=${ctx.accountId}::uuid AND v.id=${ctx.conversationId}::uuid AND v.bot_paused
+    AND v.ai_handoff_summary=${handoffSummary(ctx.tasks)} AND v.ai_handoff_at >= c.started_at`)[0]?.at ?? null;
 const upcoming = async (tx: TenantTransaction, accountId: string, contactId: string | null): Promise<object[]> => (contactId === null ? []
   : (await contactBookings(tx, accountId, contactId, { kind: 'upcoming', limit: 10 })).items.filter((item) => item.status === 'confirmed')
     .map((item) => ({ appointment_id: item.id, service: item.service_name, start_at: item.start_at, ...localTime(item.start_at, item.timezone) })));
@@ -324,11 +334,18 @@ export const VOICE_CALL_ACTIONS = {
         await pauseConversationForStaff(createAdminClient({ accountId: ctx.accountId, role: 'owner' }),
           { accountId: ctx.accountId, conversationId: ctx.conversationId, contactId: ctx.contactId, summary: handoffSummary(ctx.tasks) });
       }
+      if (ctx.tasks) return { state: 'done', code: 'handed_off' };
       // The pause above reports nothing, and with no task it is all that staff get.
-      if (!ctx.tasks && !await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => staffAlerted(tx, ctx), getWorkerPrisma())) {
-        return { state: 'refused', code: 'staff_not_told' };
+      const { accountId, conversationId, contactId } = ctx;
+      const read = <T>(fn: (tx: TenantTransaction, ctx: ActionContext) => Promise<T>) => withTenant({ accountId, role: 'owner' }, (tx) => fn(tx, ctx), getWorkerPrisma());
+      let told = await read(staffAlerted);
+      const at = told ? null : await read(pausedAt);
+      if (at && conversationId && contactId) {
+        // Its key is that of the pause: an alert that is there already is not made twice.
+        await alertHandoffUnassigned({ accountId, conversationId, contactId, handoffAt: at.toISOString() });
+        told = await read(staffAlerted);
       }
-      return { state: 'done', code: 'handed_off' };
+      return told ? { state: 'done', code: 'handed_off' } : { state: 'refused', code: 'staff_not_told' };
     },
     describe: describeReach,
   }),

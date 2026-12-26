@@ -436,9 +436,27 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       const chat = async () => (await q('SELECT bot_paused, ai_handoff_summary FROM conversations WHERE id = $1', [a.conversationId]))[0];
       const wake = () => q('UPDATE conversations SET bot_paused = false, ai_autoreply_disabled = false WHERE id = $1', [a.conversationId]);
       const call = await live(a), ask = async (on = call) => (await act(on, 'hand_off', { reason: 'Complaint' })).body;
+      const alerts = () => q('SELECT user_id FROM notifications WHERE account_id = $1 AND conversation_id = $2 AND created_at > now() - interval \'1 minute\' AND dedupe_key = (SELECT \'handoff-unassigned:\' || id || \':\' || floor(extract(epoch FROM ai_handoff_at) * 1000)::bigint FROM conversations WHERE id = $2)', [a.accountId, a.conversationId]);
       moment.alert = () => { throw new Error('alert failed'); };
       expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
-      expect((await chat()).bot_paused).toBe(true);
+      expect([(await chat()).bot_paused, await alerts()]).toEqual([true, []]);
+      // A call that was not there when the chat was paused does not speak for it.
+      moment.alert = null;
+      expect(await ask(await live(a))).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      expect(await alerts()).toEqual([]);
+      // The next try makes the missing alert, once for each member.
+      await crashed(call, 'again', 'hand_off', { reason: 'Complaint' });
+      expect((await act(call, 'hand_off', { reason: 'Complaint' }, 'again')).body).toMatchObject({ state: 'done', code: 'handed_off' });
+      const members = (await alerts()).length;
+      expect(members).toBeGreaterThan(0);
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      expect(await alerts()).toHaveLength(members);
+      // An alert that fails once is made again in the same step.
+      await wake();
+      let failed = 0;
+      moment.alert = () => { if (!failed++) throw new Error('alert failed'); };
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      expect([failed, (await alerts()).length]).toEqual([2, members]);
       moment.alert = null;
       await wake();
       await q(`INSERT INTO notification_preferences(account_id, user_id, event, in_app, email, push)
@@ -448,6 +466,14 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       await q("UPDATE notification_preferences SET email = true WHERE account_id = $1 AND event = 'handoff_unassigned'", [a.accountId]);
       await wake();
       expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      // A push alone tells only a member who has a device for it.
+      await q("UPDATE notification_preferences SET email = false, push = true WHERE account_id = $1 AND event = 'handoff_unassigned'", [a.accountId]);
+      await wake();
+      expect(await ask()).toMatchObject({ state: 'refused', code: 'staff_not_told' });
+      await q("INSERT INTO push_subscriptions(account_id, user_id, endpoint, p256dh, auth) VALUES($1, $2, 'https://push.example.invalid/x', $3, $4)", [a.accountId, a.users.agent.userId, 'B'.repeat(87), 'a'.repeat(22)]);
+      await wake();
+      expect(await ask()).toMatchObject({ state: 'done', code: 'handed_off' });
+      await q('DELETE FROM push_subscriptions WHERE account_id = $1', [a.accountId]);
       await q("DELETE FROM notification_preferences WHERE account_id = $1 AND event = 'handoff_unassigned'", [a.accountId]);
     });
     it('hand-off without tasks: the note names no task, and clearing the messages does not untell staff', async () => {
