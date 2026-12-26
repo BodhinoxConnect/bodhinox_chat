@@ -101,7 +101,7 @@ const NO_SAVE = "__none__";
  * "Save answer to": a contact field (name, email, phone, company) or a custom
  * field. A phone or email owned by another contact is not written (5B).
  */
-function SaveToField({ id, value, onChange, t }: { id: string; value: FlowSaveTo | undefined; onChange: (v: FlowSaveTo | undefined) => void; t: T }) {
+function SaveToField({ id, value, onChange }: { id: string; value: FlowSaveTo | undefined; onChange: (v: FlowSaveTo | undefined) => void }) {
   const ts = useTranslations("Flows.saveTo");
   const fields = useCustomFields();
   const selected = value ? `${value.target}:${value.key}` : NO_SAVE;
@@ -135,7 +135,7 @@ function SaveToField({ id, value, onChange, t }: { id: string; value: FlowSaveTo
           )}
         </SelectContent>
       </Select>
-      <p className={help}>{value && (value.key === "email" || value.key === "phone") ? ts("conflictNote") : t("varKeyHelp")}</p>
+      {value && (value.key === "email" || value.key === "phone") && <p className={help}>{ts("conflictNote")}</p>}
     </div>
   );
 }
@@ -261,7 +261,7 @@ export function QuestionForm({ node, allNodes, onUpdateConfig, t, instagram = fa
       {node.node_type === "ask_address" && <p className="text-xs text-muted-foreground">{t("addressHelp", { name: varName })}</p>}
       <VarKeyField id={`var-${key}`} value={typeof cfg.var_key === "string" ? cfg.var_key : ""} onChange={(var_key) => onUpdateConfig({ var_key })} t={t} />
       {node.node_type === "collect_input" && (instagram || showKnown) && (
-        <SaveToField id={`save-to-${key}`} value={readSaveTo(cfg.save_to)} onChange={(save_to) => onUpdateConfig({ save_to })} t={t} />
+        <SaveToField id={`save-to-${key}`} value={readSaveTo(cfg.save_to)} onChange={(save_to) => onUpdateConfig({ save_to })} />
       )}
       {showKnown && <SkipKnownField node={node} onUpdateConfig={onUpdateConfig} />}
       {instagram && node.node_type === "collect_input" && (
