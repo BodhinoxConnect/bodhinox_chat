@@ -92,6 +92,14 @@ describe('one-time email callback', () => {
       '/verify-email?next=%2Fdashboard'
     );
   });
+  it('marks the reset page only for a link the phone app asked for; no other `next` reaches the address', async () => {
+    const open = async (next: string) => (await GET(
+      new Request(`https://crm.test/auth/callback?token=${token}&purpose=reset&next=${encodeURIComponent(next)}`)
+    )).headers.get('location');
+    expect(await open('/dashboard?from=app')).toBe('/reset-password?from=app');
+    for (const next of ['/dashboard', '//evil.test?from=app', 'https://evil.test/?from=app'])
+      expect(await open(next)).toBe('/reset-password');
+  });
   it('confirms a new email and clears every browser credential', async () => {
     const response = await GET(
       new Request(

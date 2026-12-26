@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { login, type SeededUser } from './fixtures';
 import { linkIn, mailTo, removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
+import { PHONE_APP_NEXT_PATH } from '../src/lib/auth/callback';
 import { hashInviteToken } from '../src/lib/auth/invitations';
 
 // Real sign-up through the form, with the verification mail read from the local
@@ -74,6 +75,23 @@ test.describe('[WFH-01] [WFH-02] sign-up and invitations', () => {
     const memberships = await withDb(async (db) => (await db.query(
       'SELECT m.role, a.owner_user_id::text AS owner FROM account_memberships m JOIN accounts a ON a.id=m.account_id WHERE m.user_id=$1', [user.id])).rows);
     expect(memberships).toEqual([{ role: 'owner', owner: user.id }]);
+  });
+
+  test('a password reset the phone app asked for ends with going back to the app', async ({ page }) => {
+    // The app's routes need HTTPS, so the website asks for the email and the link gets the app's mark here.
+    await page.goto('/forgot-password');
+    await page.locator('#email').fill(inviter.owner.email);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.getByText('Check your email')).toBeVisible();
+    const link = new URL(linkIn(await mailTo(inviter.owner.email), `${new URL(page.url()).origin}/auth/callback?`));
+    link.searchParams.set('next', PHONE_APP_NEXT_PATH);
+    await page.goto(link.toString());
+    await expect(page).toHaveURL(/\/reset-password\?from=app$/);
+    inviter.owner.password = `Aa1!${randomBytes(12).toString('base64url')}`;
+    await page.locator('#password').fill(inviter.owner.password);
+    await page.locator('#confirmPassword').fill(inviter.owner.password);
+    await page.locator('button[type="submit"]').click();
+    await expect(page.getByText('Go back to the app and sign in.')).toBeVisible();
   });
 
   test('an invited sign-up joins the inviting workspace with the invited role and gets no workspace of its own', async ({ page }) => {
