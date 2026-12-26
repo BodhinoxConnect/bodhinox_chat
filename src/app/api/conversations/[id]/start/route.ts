@@ -5,11 +5,12 @@
 //   400 invalid_request; 403 viewer, or a failed Origin/CSRF check; 404 not_found (a chat of another workspace or hidden from
 //   the member; or INBOX_START_AUTOMATION_ENABLED is off), target_not_found; 409 a refusal code, with kind and id; 429.
 // Agents and above, 30 a minute for each member. The session is read with the request, so a custom role counts with its
-// level for chats (route-areas.ts).
+// level for chats (route-areas.ts), and needs Use in automation too: this names and starts what is made there.
 import { NextResponse } from 'next/server';
 
 import { BodyTooLargeError, readBoundedBody } from '@/lib/api/bounded-body';
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { inboxStartAutomationEnabled } from '@/lib/flows/extra-steps-flag';
@@ -35,6 +36,7 @@ export async function GET(request: Request, context: Context) {
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError();
+    requireAreaRole(session, 'automation', 'agent');
     const limit = await checkRateLimit(`memberStartList:${session.userId}`, RATE_LIMITS.memberStart);
     if (!limit.success) return rateLimitResponse(limit);
     const { accountId, userId, role } = session;
@@ -52,6 +54,7 @@ export async function POST(request: Request, context: Context) {
     const session = await requireSession(request);
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError();
+    requireAreaRole(session, 'automation', 'agent');
     const limit = await checkRateLimit(`memberStart:${session.userId}`, RATE_LIMITS.memberStart);
     if (!limit.success) return rateLimitResponse(limit);
     const { accountId, userId, role } = session;

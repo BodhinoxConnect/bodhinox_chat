@@ -15,6 +15,7 @@ import { RecordingPlayer } from '@/components/calls/call-history/recording-playe
 import { rowOffers } from '@/components/commerce/orders/order-row-offers';
 import { usePromos } from '@/components/dashboard/home-promos';
 import { NoAccess } from '@/components/auth/no-access';
+import { CardPicker } from '@/components/inbox/contact-card-dialog';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { AuthContext, type AuthContextValue } from '@/hooks/use-auth';
 import { AreaScope, useAreaAccess } from '@/hooks/use-area';
@@ -60,6 +61,15 @@ it('campaigns: without sending only looking, segments and deleting stay', () => 
   const Promos = () => <>{usePromos(null, true).join()}</>;
   expect(render(role(), <Promos />)).not.toContain('campaign');
   expect(render(role('campaigns.send'), <Promos />)).toBe(render(null, <Promos />, 'agent'));
+});
+
+it('contact cards: a role without contacts types a card and is not offered the saved ones', () => {
+  const picker = <CardPicker onCancel={() => undefined} onSend={() => undefined} />;
+  const closed = role();
+  closed.levels.contacts = null;
+  expect(render(closed, picker)).toContain(en.Inbox.extras.typeCard);
+  expect(render(closed, picker)).not.toContain('type="search"');
+  for (const access of [role(), null]) expect(render(access, picker)).toContain('type="search"');
 });
 
 it('a page that needs two features is closed when one is gone', () => {

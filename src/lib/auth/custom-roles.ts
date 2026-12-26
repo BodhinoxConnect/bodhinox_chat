@@ -8,7 +8,7 @@
  * (older code, after a rollback, can still open areas the role had closed).
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
+import { effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, PERMISSIONS, requirePermission, roleAllows, visiblePermissions, type FeaturePermission } from './permissions';
 import { ForbiddenError } from './errors';
 import { hasMinRole, isAccountRole, type AccountRole } from './roles';
 import { AREAS, isArea, tableArea, type Area, type RouteArea } from './route-areas';
@@ -124,6 +124,14 @@ export function areaRole(member: RoleHolder, area: RouteArea): AccountRole | nul
 export function requireAreaRole(member: RoleHolder, area: Area, min: AccountRole): void {
   const role = areaRole(member, area);
   if (!role || !hasMinRole(role, min)) throw new ForbiddenError('Your role has no access to this part of the workspace');
+}
+
+/**
+ * 403 when the member's custom role may not use the feature (v3.2-b). For a route that asked only for a level until then: a
+ * member without a custom role is not asked for the feature, as before.
+ */
+export async function requireCustomFeature(member: RoleHolder & { accountId: string; userId: string }, permission: FeaturePermission): Promise<void> {
+  if (member.customRole) await requirePermission({ accountId: member.accountId, userId: member.userId, role: member.role }, permission);
 }
 
 /** A custom member sees masked numbers when masked by hand, or without access to contacts (no area may list the numbers then). */

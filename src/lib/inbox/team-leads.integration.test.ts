@@ -15,6 +15,7 @@ import { loadDashboardOperations } from '@/lib/dashboard/operations';
 import { encodeQuery } from '@/lib/data/transport';
 import { disconnectDatabases, getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { listMemberStarts } from '@/lib/flows/member-start';
 import { notifyInboundAlerts } from '@/lib/notifications/emit';
 import { encodeEventCursor } from '@/lib/realtime/cursor';
 import { mediaObjectUrl } from '@/lib/storage/client';
@@ -25,10 +26,15 @@ import {
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { openChatForExport } from './chat-export';
+import { listChatFiles, parseChatFilesQuery } from './chat-files';
 import { listInboxConversations } from './conversation-list';
+import { showCustomerTyping } from './customer-typing';
+import { loadForwardContent } from './forward-source';
 import { parseListQuery } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
+import { listMuted, setMemberState } from './member-state';
 import { searchInboxMessages } from './search';
+import { listStars, parseStarsQuery } from './stars';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/rate-limit', async (original) => ({
@@ -147,9 +153,16 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
       live: await liveChats(who),
       file: await open((name) => withTenant(reader, async (tx) => (await readableMediaObject(tx, reader as never, 'chat-media', chats[name].media)).length > 0)),
       export: await open((name) => withTenant(reader, (tx) => openChatForExport(tx, reader, chats[name].id)).then(() => true, () => false)),
+      // The tools of a chat (A01, A02, A05). A star and a mute from before the chat was hidden stay stored, and are not listed.
+      files: await open((name) => listChatFiles(reader, chats[name].id, parseChatFilesQuery(new URLSearchParams())!).then((page) => page.files.length > 0, () => false)),
+      stars: names((await listStars(reader, parseStarsQuery(new URLSearchParams())!)).messages.map((row) => row.conversation_id)),
+      muted: names(await listMuted(reader)),
+      forward: await open(async (name) => loadForwardContent(reader, (await q('SELECT id::text AS id FROM messages WHERE conversation_id=$1', [chats[name].id]))[0].id).then(() => true, (error) => error.code !== 'not_found')),
+      start: await open((name) => listMemberStarts(reader, chats[name].id).then(() => true, () => false)),
+      typing: await open(async (name) => await showCustomerTyping(reader, chats[name].id) !== 'not_found'),
     };
   }
-  const same = (chatsSeen: Chat[]) => Object.fromEntries(['list', 'search', 'crm', 'live', 'file', 'export'].map((key) => [key, [...chatsSeen].sort()]));
+  const same = (chatsSeen: Chat[]) => Object.fromEntries(['list', 'search', 'crm', 'live', 'file', 'export', 'files', 'stars', 'muted', 'forward', 'start', 'typing'].map((key) => [key, [...chatsSeen].sort()]));
 
   beforeAll(async () => {
     pair = await createTenantPair({ label: 'team-leads' });
@@ -176,6 +189,10 @@ describe.skipIf(!fixtureDatabaseUrls())('team leads and the chat setting, on Pos
     teamTwo = await id("INSERT INTO teams(account_id,name) VALUES($1,'Two')", [a]);
     for (const [team, who] of [[teamOne, 'lead'], [teamOne, 'agent'], [teamOne, 'mate'], [teamTwo, 'otherLead'], [teamTwo, 'far'], [teamTwo, 'lead']] as const)
       await q('INSERT INTO team_members(account_id,team_id,user_id) VALUES($1,$2,$3)', [a, team, users[who].userId]);
+    for (const user of Object.values(users)) {
+      await q('INSERT INTO message_stars(account_id,user_id,message_id) SELECT account_id,$2,id FROM messages WHERE account_id=$1', [a, user.userId]);
+      await q('INSERT INTO conversation_member_state(account_id,user_id,conversation_id,muted_at) SELECT account_id,$2,id,now() FROM conversations WHERE account_id=$1', [a, user.userId]);
+    }
     for (const user of Object.values(users))
       await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,'new_lead',true,false,false)", [a, user.userId]);
   }, 180_000);

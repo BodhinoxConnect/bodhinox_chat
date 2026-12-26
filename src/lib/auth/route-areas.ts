@@ -97,6 +97,8 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['whatsapp/media', 'chats'],
   ['whatsapp/broadcast', 'campaigns'],
   ['whatsapp/forms', 'automation'],
+  // The member's own stars and last used ones in the chat's template picker.
+  ['whatsapp/templates/state', 'chats'],
   ['whatsapp/templates', 'templates'],
   // v2.3-a: sending an SMS and the list of sent ones; the connection and the sender names are channels, below.
   ['sms/test', 'chats'],
