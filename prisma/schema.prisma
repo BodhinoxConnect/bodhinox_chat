@@ -7316,3 +7316,21 @@ model cod_followup_settings {
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
+
+/// One-time addresses the phone app opens in the browser (lib/mobile/handoff). Digests only. 20270411140000 also has the checks.
+model mobile_handoffs {
+  id String @id @db.Uuid @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  session_id String @db.Uuid
+  purpose String
+  provider String?
+  code_hash String @unique
+  expires_at DateTime @db.Timestamptz(6)
+  used_at DateTime? @db.Timestamptz(6)
+  cookie_hash String? @unique
+  finished_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id], map: "mobile_handoffs_account_idx")
+  @@index([expires_at], map: "mobile_handoffs_expires_idx")
+}

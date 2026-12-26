@@ -29,7 +29,8 @@ vi.mock('next/navigation', async (original) => ({
 
 import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_LOG_STATUSES, CRM_SYNC_KINDS, type CrmConnectionDto, type CrmLogRow, type CrmProviderDto } from '@/lib/integrations/crm/providers';
 import { connectOptions, CrmCard, loadCrmConnections } from './crm-card';
-import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
+import { CrmSalesforceOptions } from './crm-salesforce-options';
+import { salesforceOptionsOf } from '@/lib/integrations/crm/salesforce/choices';
 import { CrmLogItem } from './crm-sync-log';
 
 const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));

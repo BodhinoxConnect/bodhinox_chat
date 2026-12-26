@@ -66,6 +66,8 @@ export interface OAuthState {
   accountId: string;
   userId: string;
   expiresAt: number;
+  /** Set when the sign-in was started on the phone app's hand-off page (src/lib/mobile/handoff-callback.ts). */
+  handoffId?: string;
 }
 
 const stateKey = (secret: string) => createHmac('sha256', secret).update('bodhinox:shopify:oauth-state:v1').digest();
@@ -77,7 +79,7 @@ export function newStateNonce(): string {
 
 /** The signed cookie value carrying the state. */
 export function signState(secret: string, state: OAuthState): string {
-  const body = Buffer.from(JSON.stringify({ n: state.nonce, s: state.shop, a: state.accountId, u: state.userId, e: state.expiresAt })).toString('base64url');
+  const body = Buffer.from(JSON.stringify({ n: state.nonce, s: state.shop, a: state.accountId, u: state.userId, e: state.expiresAt, h: state.handoffId })).toString('base64url');
   return `${body}.${sign(secret, body)}`;
 }
 
@@ -90,13 +92,24 @@ export function readState(secret: string, cookie: string | null | undefined): OA
     const raw = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<string, unknown>;
     const state: OAuthState = {
       nonce: String(raw.n ?? ''), shop: String(raw.s ?? ''), accountId: String(raw.a ?? ''), userId: String(raw.u ?? ''), expiresAt: Number(raw.e),
+      ...(raw.h === undefined ? {} : { handoffId: String(raw.h) }),
     };
     if (!/^[A-Za-z0-9_-]{16,64}$/.test(state.nonce) || !isShopDomain(state.shop) || !UUID.test(state.accountId) || !UUID.test(state.userId)
-      || !Number.isFinite(state.expiresAt)) return null;
+      || !Number.isFinite(state.expiresAt) || (state.handoffId !== undefined && !UUID.test(state.handoffId))) return null;
     return state;
   } catch {
     return null;
   }
+}
+
+/** The store's authorize page for the callback of this server, and the signed state cookie value. */
+export function startInstall(input: { config: ShopifyConfig; shop: string; origin: string; accountId: string; userId: string; handoffId?: string }): { url: string; cookie: string } {
+  const { config, shop, origin, accountId, userId, handoffId } = input;
+  const nonce = newStateNonce();
+  return {
+    url: buildInstallUrl({ config, shop, redirectUri: `${origin}/api/integrations/shopify/callback`, state: nonce }),
+    cookie: signState(config.apiSecret, { nonce, shop, accountId, userId, expiresAt: Date.now() + STATE_TTL_MS, handoffId }),
+  };
 }
 
 // ---------------------------------------------------------------------------

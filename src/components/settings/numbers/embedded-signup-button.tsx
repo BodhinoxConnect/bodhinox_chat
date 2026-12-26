@@ -41,7 +41,15 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authFetch } from "@/lib/auth/client";
-import { coexistencePublicEnabled, embeddedSignupExtras, embeddedSignupPublicConfig, parseEmbeddedSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import {
+  coexistencePublicEnabled,
+  embeddedSignupLoginOptions,
+  embeddedSignupPublicConfig,
+  onlyDigits,
+  parseEmbeddedSignupMessage,
+  PIN_RE,
+  SIGNUP_MESSAGE_WAIT_MS,
+} from "@/lib/whatsapp/embedded-signup";
 import { WHATSAPP_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 
 const SDK_SRC = "https://connect.facebook.net/en_US/sdk.js";
@@ -94,9 +102,6 @@ export interface EmbeddedSignupConnected {
   status: string;
   is_default: boolean;
 }
-
-const PIN_RE = /^\d{6}$/;
-const onlyDigits = (value: string) => value.replace(/\D/g, "").slice(0, 6);
 
 export type SignupResponse = {
   error?: unknown;
@@ -330,14 +335,9 @@ export function EmbeddedSignupButton({
             setBusy(false);
             toast.error(t("noNumberPicked"));
           }
-        }, 15_000);
+        }, SIGNUP_MESSAGE_WAIT_MS);
       },
-      {
-        config_id: config.configId,
-        response_type: "code",
-        override_default_response_type: true,
-        extras: embeddedSignupExtras(coexistence),
-      }
+      embeddedSignupLoginOptions(config.configId, coexistence)
     );
   };
 

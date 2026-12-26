@@ -6,19 +6,14 @@
 // 409 already_connected, 409 token_invalid, 429 rate limited, 502 meta_error.
 
 import { NextResponse } from 'next/server';
-import { demoWorkspaceResponse, isDemoWorkspace } from '@/lib/platform/demo';
 import { z } from 'zod';
-import { ForbiddenError } from '@/lib/auth/account';
-import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
+import { metaAdsConnectLimit, metaAdsConnectRefusal } from '@/lib/meta-ads/connect-checks';
 import { startConnection } from '@/lib/meta-ads/connection';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
-import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
 
 export const runtime = 'nodejs';
-/** Each attempt is one login; a few per hour per workspace is plenty. */
-const ACCOUNT_LIMIT = { limit: 10, windowMs: 60 * 60_000 };
 const Body = z.object({ accessToken: z.string().trim().min(1).max(4096) }).strict();
 
 export async function POST(request: Request) {
@@ -26,17 +21,12 @@ export async function POST(request: Request) {
     if (!metaAdsConfig()) return notEnabledResponse();
     const session = await requireSession(request);
     await assertMutation(request, session);
-    await requireMetaAdsPlan(session);
-    if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
-    // The demo workspace never connects Meta Ads.
-    if (await isDemoWorkspace({ accountId: session.accountId, userId: session.userId, role: session.role })) return demoWorkspaceResponse();
-    const userLimit = await checkRateLimit(`metaAdsConnect:${session.userId}`, RATE_LIMITS.adminAction);
-    if (!userLimit.success) return rateLimitResponse(userLimit);
-    const accountLimit = await checkRateLimit(`metaAdsConnectAccount:${session.accountId}`, ACCOUNT_LIMIT);
-    if (!accountLimit.success) return rateLimitResponse(accountLimit);
+    const actor = actorOf(session);
+    const refused = (await metaAdsConnectRefusal(actor)) ?? (await metaAdsConnectLimit(actor));
+    if (refused) return refused;
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return metaAdsErrorResponse('invalid_request');
-    const connection = await startConnection(actorOf(session), parsed.data.accessToken);
+    const connection = await startConnection(actor, parsed.data.accessToken);
     return NextResponse.json({ connection }, { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);

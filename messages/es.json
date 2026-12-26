@@ -33640,5 +33640,69 @@
       "unreadMark": "Marcada como no leída para ti",
       "starredEmpty": "Aún no hay mensajes destacados"
     }
+  },
+  "MobileHandoff": {
+    "title": "Conectar anuncios de Facebook",
+    "body": "Esto conecta tu cuenta publicitaria y tu página de Facebook con el espacio de trabajo {workspace}.",
+    "requestedBy": "Solicitado por {email}",
+    "safety": "Continúa solo si abriste esta página desde la aplicación.",
+    "continue": "Continuar con Facebook",
+    "waiting": "Termina de iniciar sesión en la ventana de Facebook. Si no se abrió, pulsa el botón otra vez.",
+    "connecting": "Conectando...",
+    "done": "Listo. Cierra esta página y vuelve a la aplicación.",
+    "ended": "Este enlace ya no es válido.",
+    "endedHelp": "Vuelve a la aplicación y pulsa Conectar otra vez.",
+    "errors": {
+      "cancelled": "No se completó el inicio de sesión en Facebook. Inténtalo de nuevo.",
+      "sdk": "No se pudo cargar Facebook. Revisa tu conexión a internet e inténtalo de nuevo.",
+      "notAvailable": "No se pueden conectar anuncios en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+      "notAdmin": "Solo un administrador de este espacio de trabajo puede conectar anuncios.",
+      "alreadyConnected": "Los anuncios ya están conectados en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+      "rateLimited": "Demasiados intentos. Espera un rato e inténtalo de nuevo.",
+      "unclear": "No llegó ninguna respuesta, así que tus anuncios quizá ya estén conectados. Vuelve a la aplicación y compruébalo antes de intentarlo de nuevo.",
+      "generic": "Algo salió mal. Inténtalo de nuevo."
+    },
+    "whatsapp": {
+      "title": "Conectar un número de WhatsApp",
+      "body": "Esto conecta tu número de WhatsApp con el espacio de trabajo {workspace}.",
+      "pinLabel": "PIN de dos pasos del número",
+      "pinHelp": "Solo si el número ya tiene uno: 6 dígitos. Si lo dejas vacío, configuramos un PIN nuevo y te lo mostramos una sola vez.",
+      "pinInvalid": "El PIN debe tener exactamente 6 dígitos.",
+      "pinRetry": "El número está guardado, así que no necesitas Facebook otra vez. Si no conoces el PIN, restablécelo en WhatsApp Manager.",
+      "finish": "Terminar la conexión",
+      "newPin": "Guarda este PIN de dos pasos de tu número",
+      "newPinHelp": "Lo acabamos de configurar y solo lo mostramos esta vez. Anótalo antes de cerrar esta página: lo necesitarás para trasladar el número más adelante.",
+      "errors": {
+        "notAvailable": "No se puede conectar un número de WhatsApp en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+        "numberLimit": "Este espacio de trabajo no puede tener más números de WhatsApp. Cierra esta página y vuelve a la aplicación.",
+        "notAdmin": "Solo un administrador de este espacio de trabajo puede conectar un número de WhatsApp.",
+        "noNumber": "Facebook no nos dio acceso a ningún número. Completa todos los pasos en la ventana de Facebook e inténtalo de nuevo.",
+        "bizApp": "Este número se usa en la app WhatsApp Business y no se puede conectar aquí. Usa un número que no esté en esa app.",
+        "bizAppWebsite": "Este número se usa en la app WhatsApp Business. Conéctalo en nuestro sitio web o usa un número que no esté en esa app.",
+        "linkedElsewhere": "Este número o su cuenta de WhatsApp Business ya está conectado en otro espacio de trabajo.",
+        "notFinished": "El número está guardado, pero Meta no terminó de conectarlo. Inténtalo de nuevo en unos minutos.",
+        "pinMismatch": "Este número ya tiene su propio PIN de dos pasos. Introduce ese PIN para terminar.",
+        "pinLocked": "Demasiados PIN incorrectos. Espera un rato y luego introduce el correcto.",
+        "unclear": "No llegó ninguna respuesta, así que el número quizá ya esté conectado. Vuelve a la aplicación y compruébalo antes de intentarlo de nuevo. Si el número está conectado, es posible que se haya configurado un PIN de dos pasos; puedes restablecerlo en WhatsApp Manager."
+      }
+    },
+    "integration": {
+      "title": "Conectar {provider}",
+      "body": "Esto conecta {provider} con el espacio de trabajo {workspace}. Inicias sesión en la página de {provider}.",
+      "continue": "Continuar a {provider}",
+      "shopLabel": "Dirección de tu tienda",
+      "shopHelp": "Por ejemplo, my-store.myshopify.com",
+      "errors": {
+        "invalidShop": "Escribe la dirección myshopify.com de tu tienda.",
+        "cancelled": "El inicio de sesión no se completó. Vuelve a la aplicación y pulsa Conectar otra vez.",
+        "notAdmin": "Para conectar esto necesitas un rol de administrador con el permiso adecuado en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+        "notAvailable": "Esto no se puede conectar en este espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+        "full": "Este espacio de trabajo no puede tener más conexiones. Cierra esta página y vuelve a la aplicación.",
+        "elsewhere": "Esta cuenta ya está conectada en otro espacio de trabajo. Cierra esta página y vuelve a la aplicación.",
+        "access": "El inicio de sesión no dio todo el acceso necesario. Vuelve a la aplicación, pulsa Conectar otra vez y permite todo lo que se pide.",
+        "partly": "La tienda está conectada, pero no se pudieron configurar algunos de sus eventos. En la aplicación, desconéctala y vuelve a conectarla.",
+        "notFinished": "No se pudo conectar. Vuelve a la aplicación y pulsa Conectar otra vez."
+      }
+    }
   }
 }

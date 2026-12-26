@@ -2498,6 +2498,20 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 - **Check:** signed in, open `/api/account/mobile-config` as an agent and as an admin: `needs_review` is false, then true.
 - **Rollback:** unset the variable, or roll back the web service.
 
+### Phone app: connect in the browser, off by default
+
+The phone app cannot sign in to Facebook itself. An admin's app asks for a one-time address, opens it in the phone's browser and reads the result from the server afterwards. The page connects Meta ads, a WhatsApp number, or a service with a sign-in page of its own: Shopify, Google Sheets, Zoom, HubSpot, Zoho CRM, Salesforce.
+
+- **Migration (additive, one):** `20270411140000_mobile_handoffs` adds one table. If it fails on its lock timeout: `prisma migrate resolve --rolled-back 20270411140000_mobile_handoffs`, then deploy again.
+- **One new variable:** `MOBILE_HANDOFF_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough. It needs the Meta ads settings (`META_ADS_ENABLED`, `META_APP_ID`, `META_ADS_LOGIN_CONFIG_ID` and the app secret) and `APP_URL`, which the address starts with. The worker only deletes old rows (`data.retention_sweep`, a day after they expire) and needs no variable.
+- **WhatsApp numbers:** no migration and no variable of its own. The same switch offers it as soon as the website's **Connect with Facebook** is set up: the build variables `NEXT_PUBLIC_META_APP_ID` and `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID`, and the app secret. Without them only Meta ads is offered, and the other way round. In the Meta app the web address must already be allowed for the JavaScript SDK, as for the website.
+- **Check the WhatsApp page too:** on both phones connect a test number without a two-step PIN (the page shows the new PIN once), then one that has a PIN (the page asks for it). The person has 15 minutes from the button to the finished connection; after that the page says the link has ended, and a new one is needed.
+- **Shopify, Google Sheets, Zoom, CRMs:** no migration, no variable of their own and nothing to change at the providers: they send the browser back to the same callback addresses as for the website. Each one is offered as soon as the website offers it. A callback address set by hand (`GOOGLE_SHEETS_REDIRECT_URI`, `CRM_..._REDIRECT_URI`) must be on the host of `APP_URL`, or the browser does not send the hand-off's cookies.
+- **Check each service once** on both phones with a test account: Connect in the app, sign in, "Done. Close this page and go back to the app.", and the app shows it as connected. Do it once more in a browser that is signed in to the website as somebody else.
+- **Check before customers get it:** on a real Android phone and a real iPhone, press Connect in the app. Facebook's window must open from the page, and after "Done." the app must show the ad account and Page choice. Open the same address again: it says "This link has ended."
+- **Watch:** audit rows `mobile.handoff_created` and `mobile.handoff_used`. Many created and none used means the page or Facebook's window does not open.
+- **Rollback:** unset the variable. Addresses already given out stop working at once. Leave the table in place.
+
 ### More chat list filters (v3.0-b), off by default
 
 - **Migration (additive, one):** `20270320100000_contacts_blocked_idx` builds a small partial index on `contacts` with `CREATE INDEX CONCURRENTLY` (no write lock). If it is interrupted: `DROP INDEX CONCURRENTLY contacts_blocked_idx`, then `prisma migrate resolve --rolled-back 20270320100000_contacts_blocked_idx`, then deploy again.

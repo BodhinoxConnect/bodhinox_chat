@@ -5,13 +5,7 @@ import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
-
-export interface SalesforceOptions { environment: 'production' | 'sandbox'; create_as: 'lead' | 'contact' }
-
-/** The choices of a stored connection, or the defaults. */
-export const salesforceOptionsOf = (stored?: Record<string, string>): SalesforceOptions => ({
-  environment: stored?.environment === 'sandbox' ? 'sandbox' : 'production', create_as: stored?.create_as === 'contact' ? 'contact' : 'lead',
-});
+import type { SalesforceOptions } from '@/lib/integrations/crm/salesforce/choices';
 
 export function CrmSalesforceOptions({ initial, connected = false, onChange }: {
   initial: SalesforceOptions; connected?: boolean; onChange: (options: SalesforceOptions) => void;
