@@ -179,7 +179,7 @@ export function campaignFunnelMetrics(f: CampaignFunnel): { metrics: Record<stri
       failed: num(t.failed),
       delivery_rate_pct: pctOf(num(t.delivered), num(t.sent)),
       read_rate_pct: pctOf(num(t.read), num(t.delivered)),
-      reply_rate_pct: pctOf(num(t.replied), num(t.delivered)),
+      reply_rate_pct: pctOf(num(t.replied), num(f.answers.delivered)),
     },
     rowCount: num(t.recipients),
   };

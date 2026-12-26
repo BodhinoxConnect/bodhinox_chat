@@ -36,6 +36,9 @@ interface ServiceRow {
   noShowRate: number | null;
 }
 
+/** Whether a campaign's answers are counted: a message is a reply to a WhatsApp campaign only. */
+export const countsReplies = (campaign: Pick<Campaign, 'channel'>): boolean => campaign.channel === 'whatsapp';
+
 /** Share of sent as a whole percent, or null without sends. */
 export function shareOfSent(counts: FunnelCounts, stage: (typeof FUNNEL_STAGES)[number]): number | null {
   return counts.sent > 0 ? Math.round((counts[stage] / counts.sent) * 1000) / 10 : null;
@@ -58,15 +61,12 @@ export function uniqueLabels(names: readonly string[]): string[] {
 export function CompareSection({
   query,
   campaigns,
-  noReplies,
   showProducts,
 }: {
   /** The page's range query string (reportQuery(rangeParams(range))). */
   query: string;
   /** The period's campaigns, from the campaign funnel report, to pick from. */
   campaigns: Campaign[];
-  /** Ids of the campaigns whose answers are not counted (Instagram): a dash, not 0%. */
-  noReplies?: ReadonlySet<string>;
   showProducts: boolean;
 }) {
   const t = useTranslations('Analytics.compare');
@@ -80,7 +80,7 @@ export function CompareSection({
           {showProducts && <TabsTrigger value="products">{t('tabs.products')}</TabsTrigger>}
         </TabsList>
         <TabsContent value="campaigns" className="pt-4">
-          {tab === 'campaigns' && <CampaignCompare campaigns={campaigns} noReplies={noReplies} />}
+          {tab === 'campaigns' && <CampaignCompare campaigns={campaigns} />}
         </TabsContent>
         <TabsContent value="services" className="pt-4">
           {tab === 'services' && <ServiceCompare query={query} />}
@@ -95,7 +95,7 @@ export function CompareSection({
   );
 }
 
-function CampaignCompare({ campaigns, noReplies }: { campaigns: Campaign[]; noReplies?: ReadonlySet<string> }) {
+function CampaignCompare({ campaigns }: { campaigns: Campaign[] }) {
   const t = useTranslations('Analytics.compare');
   const stageT = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
@@ -111,7 +111,8 @@ function CampaignCompare({ campaigns, noReplies }: { campaigns: Campaign[]; noRe
       return visible.includes(id) ? visible.filter((x) => x !== id) : visible.length < MAX_CAMPAIGNS ? [...visible, id] : visible;
     });
   const percent = (value: number | null) => (value === null ? '–' : t('percent', { value: format.number(value) }));
-  const share = (row: Campaign, stage: (typeof FUNNEL_STAGES)[number]) => (stage === 'replied' && noReplies?.has(row.id) ? null : shareOfSent(row, stage));
+  // Answers are counted for WhatsApp only: a dash for the others, not 0%.
+  const share = (row: Campaign, stage: (typeof FUNNEL_STAGES)[number]) => (stage === 'replied' && !countsReplies(row) ? null : shareOfSent(row, stage));
 
   if (campaigns.length < 2) return <p className="text-sm text-muted-foreground">{t('campaigns.needTwo')}</p>;
   return (

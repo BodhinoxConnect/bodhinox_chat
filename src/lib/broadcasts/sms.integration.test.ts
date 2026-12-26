@@ -548,11 +548,11 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     await q('DELETE FROM webhook_endpoints WHERE id=$1', [hook.id]);
   });
 
-  it('a WhatsApp message is a reply to a WhatsApp campaign only, the same in the campaign figures and in the custom charts', async () => {
+  it('a WhatsApp message is a reply to a WhatsApp campaign only, the same in the campaign figures, the custom charts and the reports', async () => {
     const [person] = await people(1, {}), ctx = a.users.owner.context as Parameters<typeof runAnalytics>[0], range = parseRange({ preset: '7d' }, 'Asia/Kolkata');
     const [chat] = await q<{ id: string }>("INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id", [a.accountId, a.users.owner.userId, person.id]);
     for (const [channel, replies] of [['whatsapp', 1], ['instagram', 0]] as const) {
-      const [{ id }] = await q<{ id: string }>("INSERT INTO broadcasts(account_id,user_id,name,template_name,message_text,channel,status) VALUES($1,$2,'Replies',$3,$4,$5,'sent') RETURNING id",
+      const [{ id }] = await q<{ id: string }>("INSERT INTO broadcasts(account_id,user_id,name,template_name,message_text,channel,status,created_at) VALUES($1,$2,'Replies',$3,$4,$5,'sent',now() - interval '2 minutes') RETURNING id",
         [a.accountId, a.users.owner.userId, channel === 'instagram' ? '' : 'promo', channel === 'instagram' ? 'hi' : null, channel]);
       await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,sent_at) VALUES($1,$2,$3,'sent',now() - interval '1 minute')", [a.accountId, id, person.id]);
       await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','hi')", [a.accountId, chat.id]);
@@ -560,7 +560,15 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
         await campaignsSource.run({ tx, accountId: a.accountId, role: 'owner', range, filters: {}, group: 'campaign', split: null, measures: ['campaigns.replied'], where: [] })] as const);
       expect(figures.totals, channel).toMatchObject({ sent: 1, replied: replies });
       expect(chart.rows.find((r) => r.key === id)?.values['campaigns.replied'], channel).toBe(replies);
+      const reports = await runAnalytics(ctx, async (tx) => [...await campaignSummaryRows(tx, a.accountId, range), ...await campaignDailyRows(tx, a.accountId, range)]);
+      expect(reports.filter((r) => r.campaignId === id).map((r) => r.replied), channel).toEqual([replies, replies]);
+      expect(figures.broadcasts[0].channel).toBe(channel);
     }
+    await q("UPDATE broadcast_recipients SET status='delivered', delivered_at=sent_at WHERE account_id=$1", [a.accountId]);
+    // Of a period with both, the reply rate is a share of the WhatsApp campaign only, in Analytics and in the reports.
+    const [period, byMember] = await runAnalytics(ctx, async (tx) => [await campaignFunnel(tx, a.accountId, { range }), await memberCampaignRows(tx, a.accountId, range)] as const);
+    expect(period).toMatchObject({ totals: { sent: 2, delivered: 2, replied: 1 }, answers: { sent: 1, delivered: 1 } });
+    expect(byMember.find((r) => r.userId === a.users.owner.userId)).toMatchObject({ delivered: 2, answerable: 1, replied: 1 });
   });
 
   it('a provider that is down stops the campaign after five unclear people in a row, also over several passes; the others stay pending', async () => {

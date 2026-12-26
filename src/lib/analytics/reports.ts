@@ -167,15 +167,15 @@ const limit = Prisma.sql`LIMIT ${MAX_REPORT_ROWS + 1}`;
 function campaignCtes(accountId: string, range: AnalyticsRange) {
   return Prisma.sql`
     b AS (
-      SELECT id, name, template_name, status, user_id, created_at, scheduled_at FROM broadcasts
+      SELECT id, name, template_name, status, user_id, created_at, scheduled_at, channel FROM broadcasts
       WHERE account_id=${accountId}::uuid AND channel<>'sms' -- As campaignFunnel.
         AND COALESCE(scheduled_at, created_at) >= ${from(range)} AND COALESCE(scheduled_at, created_at) < ${to(range)}
     ), r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
-        COALESCE(r.sent_at, r.created_at) AS at,
-        r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
+        COALESCE(r.sent_at, r.created_at) AS at, b.channel='whatsapp' AS answers,
+        b.channel='whatsapp' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
-          WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
+          WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer' AND c.channel='whatsapp'
             AND m.created_at >= COALESCE(r.sent_at, r.delivered_at)
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
@@ -189,6 +189,7 @@ const funnel = Prisma.raw(`
   count(*) FILTER (WHERE r.delivered_at IS NOT NULL OR r.status IN ('delivered','read','replied'))::int AS delivered,
   count(*) FILTER (WHERE r.read_at IS NOT NULL OR r.status IN ('read','replied'))::int AS read,
   count(*) FILTER (WHERE r.replied)::int AS replied,
+  count(*) FILTER (WHERE r.answers AND (r.delivered_at IS NOT NULL OR r.status IN ('delivered','read','replied')))::int AS "answerable",
   count(*) FILTER (WHERE r.clicked_at IS NOT NULL)::int AS clicked,
   count(*) FILTER (WHERE r.status='failed')::int AS failed`);
 
@@ -198,6 +199,8 @@ export interface FunnelRow {
   delivered: number;
   read: number;
   replied: number;
+  /** Delivered by campaigns whose answers are counted (WhatsApp): what the reply rate is a share of. */
+  answerable: number;
   clicked: number;
   failed: number;
 }
@@ -260,7 +263,7 @@ export function memberCampaignRows(tx: TenantTransaction, accountId: string, ran
     SELECT k.user_id::text AS "userId", ${memberName('k.user_id')} AS name,
       (SELECT am.role FROM account_memberships am WHERE am.account_id=${accountId}::uuid AND am.user_id=k.user_id) AS role,
       COALESCE(per.campaigns, 0) AS campaigns, COALESCE(per.recipients, 0) AS recipients, COALESCE(per.sent, 0) AS sent,
-      COALESCE(per.delivered, 0) AS delivered, COALESCE(per.read, 0) AS read, COALESCE(per.replied, 0) AS replied,
+      COALESCE(per.delivered, 0) AS delivered, COALESCE(per.read, 0) AS read, COALESCE(per.replied, 0) AS replied, COALESCE(per.answerable, 0) AS answerable,
       COALESCE(per.clicked, 0) AS clicked, COALESCE(per.failed, 0) AS failed
     FROM k LEFT JOIN per ON per.user_id=k.user_id
     ORDER BY COALESCE(per.campaigns, 0) DESC, name NULLS LAST, k.user_id ${limit}`);
@@ -341,7 +344,7 @@ const FUNNEL_COLUMNS: CsvColumn<FunnelRow>[] = [
 const RATE_COLUMNS: CsvColumn<FunnelRow>[] = [
   { header: 'delivery_rate_pct', value: (r) => rate(r.delivered, r.sent), numeric: true },
   { header: 'read_rate_pct', value: (r) => rate(r.read, r.delivered), numeric: true },
-  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.delivered), numeric: true },
+  { header: 'reply_rate_pct', value: (r) => rate(r.replied, r.answerable), numeric: true },
   { header: 'click_rate_pct', value: (r) => rate(r.clicked, r.delivered), numeric: true },
 ];
 

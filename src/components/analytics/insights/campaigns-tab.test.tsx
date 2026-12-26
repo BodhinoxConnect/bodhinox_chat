@@ -11,13 +11,14 @@ vi.mock('@/components/analytics/shared', async (original) => ({
 }));
 
 import en from '../../../../messages/en.json';
-import { CampaignsTab, replyBase } from './campaigns-tab';
+import { CampaignsTab } from './campaigns-tab';
 import { AnalyticsFiltersProvider } from './context';
 import { MessageCostsCard } from './message-costs-card';
 
 const words = en.Analytics.insights.campaigns;
 const range = { startDay: '2026-10-01', endDay: '2026-10-31', days: 31, timezone: 'UTC' };
 const counts = { sent: 10, delivered: 9, read: 5, replied: 1, clicked: 1, failed: 1 };
+const answers = { sent: 10, delivered: 9 };
 const render = (role: string, node = <CampaignsTab />) => {
   h.role = role;
   return renderToStaticMarkup(
@@ -29,8 +30,8 @@ const render = (role: string, node = <CampaignsTab />) => {
 
 describe('campaign results', () => {
   it('leaves orders and revenue out for a viewer and keeps them from agent up', () => {
-    const broadcast = { id: 'b1', name: 'Diwali', templateName: 'offer', at: '2026-10-05T05:00:00Z', ...counts };
-    h.reports = { campaigns: { range, funnel: { totals: counts, broadcasts: [broadcast] }, previous: { totals: counts, count: 1 } } };
+    const broadcast = { id: 'b1', name: 'Diwali', templateName: 'offer', at: '2026-10-05T05:00:00Z', channel: 'whatsapp', ...counts };
+    h.reports = { campaigns: { range, funnel: { totals: counts, answers, broadcasts: [broadcast] }, previous: { totals: counts, answers, count: 1 } } };
     const texts = [words.ordered, words.cols.orders, words.cols.revenue];
     const viewer = render('viewer'), agent = render('agent');
     expect(viewer).toContain('Diwali');
@@ -43,10 +44,18 @@ describe('campaign results', () => {
 });
 
 describe('reply rate', () => {
-  it('is a share of the campaigns whose answers are counted: Instagram is left out', () => {
-    const broadcasts = [{ id: 'wa', ...counts }, { id: 'ig', ...counts, sent: 4, delivered: 3 }];
-    expect(replyBase({ ...counts, sent: 14, delivered: 12 }, broadcasts, new Set(['ig']))).toEqual({ sent: 10, delivered: 9 });
-    expect(replyBase(counts, broadcasts, new Set())).toEqual({ sent: 10, delivered: 9 });
+  it('is a share of the campaigns whose answers are counted, as the server says, and an Instagram campaign shows a dash', () => {
+    const at = '2026-10-05T05:00:00Z';
+    const report = (channel: string) => ({ range, funnel: { totals: { ...counts, delivered: 100, replied: 4 }, answers: { sent: 20, delivered: 16 },
+      broadcasts: [{ id: 'b1', name: 'Diwali', templateName: '', at, channel, ...counts, replied: 0 }] }, previous: { totals: counts, answers, count: 1 } });
+    h.reports = { campaigns: report('whatsapp') };
+    const whatsapp = render('viewer');
+    h.reports = { campaigns: report('instagram') };
+    const instagram = render('viewer');
+    // 4 of 16, not of the 100 delivered in all.
+    for (const html of [whatsapp, instagram]) expect(html).toContain('25.0%');
+    expect(whatsapp).toContain('0.0%');
+    expect(instagram).not.toContain('>0.0%');
   });
 });
 

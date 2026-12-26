@@ -301,16 +301,19 @@ export interface FunnelCounts {
 
 export interface CampaignFunnel {
   totals: FunnelCounts;
-  broadcasts: (FunnelCounts & { id: string; name: string; templateName: string; at: string | null })[];
+  /** The part of the totals whose answers are counted (WhatsApp campaigns): what the reply rate is a share of. */
+  answers: Pick<FunnelCounts, 'sent' | 'delivered'>;
+  broadcasts: (FunnelCounts & { id: string; name: string; templateName: string; at: string | null; channel: string })[];
 }
 
 export const FUNNEL_BROADCAST_LIMIT = 100;
 
+const sendColumns = Prisma.sql`
+  'sent', count(*) FILTER (WHERE sent_at IS NOT NULL OR status IN ('sent','delivered','read','replied')),
+  'delivered', count(*) FILTER (WHERE delivered_at IS NOT NULL OR status IN ('delivered','read','replied'))`;
 // count(broadcast_id): a campaign without recipients LEFT JOINs one NULL row.
 const funnelColumns = Prisma.sql`
-  'recipients', count(broadcast_id),
-  'sent', count(*) FILTER (WHERE sent_at IS NOT NULL OR status IN ('sent','delivered','read','replied')),
-  'delivered', count(*) FILTER (WHERE delivered_at IS NOT NULL OR status IN ('delivered','read','replied')),
+  'recipients', count(broadcast_id), ${sendColumns},
   'read', count(*) FILTER (WHERE read_at IS NOT NULL OR status IN ('read','replied')),
   'replied', count(*) FILTER (WHERE replied),
   'clicked', count(*) FILTER (WHERE clicked_at IS NOT NULL),
@@ -345,7 +348,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       SELECT id, name, template_name, channel, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
-      SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
+      SELECT r.broadcast_id, b.channel, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
         b.channel='whatsapp' AND r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
@@ -354,13 +357,14 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
             AND m.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
       FROM broadcast_recipients r JOIN b ON b.id=r.broadcast_id WHERE r.account_id=${accountId}::uuid
     ), per AS (
-      SELECT b.id, b.name, b.template_name, b.at, json_build_object(${funnelColumns}) AS counts
-      FROM b LEFT JOIN r ON r.broadcast_id=b.id GROUP BY b.id, b.name, b.template_name, b.at
+      SELECT b.id, b.name, b.template_name, b.at, b.channel, json_build_object(${funnelColumns}) AS counts
+      FROM b LEFT JOIN r ON r.broadcast_id=b.id GROUP BY b.id, b.name, b.template_name, b.at, b.channel
     )
     SELECT json_build_object(
       'totals', (SELECT json_build_object(${funnelColumns}) FROM r),
+      'answers', (SELECT json_build_object(${sendColumns}) FROM r WHERE channel='whatsapp'),
       'broadcasts', COALESCE((SELECT json_agg(x) FROM (
-        SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at)::jsonb || counts::jsonb) AS x
+        SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at, 'channel', channel)::jsonb || counts::jsonb) AS x
         FROM per ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
     ) AS funnel`);
   return rows[0].funnel;

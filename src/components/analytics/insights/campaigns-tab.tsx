@@ -21,12 +21,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import { authFetch } from '@/lib/auth/client';
-import { createClient } from '@/lib/data/client';
 import { formatMoney } from '@/lib/format/money';
 import type { AutomationRunRow, AutomationStats } from '@/lib/analytics/insights';
 import type { CampaignFunnel, FlowStats, FunnelCounts } from '@/lib/analytics/queries';
 import type { CampaignSales } from '@/lib/broadcasts/attribution';
-import { CompareSection } from '@/components/analytics/compare-section';
+import { CompareSection, countsReplies } from '@/components/analytics/compare-section';
 import { FlowDropOff } from '@/components/analytics/flow-dropoff';
 import { Block, PageGrid } from '@/components/analytics/kit/block';
 import { FunnelSteps, type FunnelStep } from '@/components/analytics/kit/funnel-steps';
@@ -44,10 +43,11 @@ import { Empty, MiniToggle, SortableTable, type Column } from './parts';
 interface CampaignsResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
   funnel: CampaignFunnel;
-  previous: { totals: FunnelCounts; count: number };
+  previous: { totals: FunnelCounts; answers: Sends; count: number };
 }
 type Broadcast = CampaignFunnel['broadcasts'][number];
 type Sales = Record<string, CampaignSales>;
+type Sends = CampaignFunnel['answers'];
 
 const STEPS = ['sent', 'delivered', 'read', 'replied', 'clicked', 'failed'] as const;
 const ratio = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : null);
@@ -76,33 +76,6 @@ function useCampaignSales(ids: string[]): Sales | null {
     return () => controller.abort();
   }, [key]);
   return result?.key === key ? result.sales : null;
-}
-
-const NONE: ReadonlySet<string> = new Set();
-/**
- * Which of these campaigns went out on Instagram: the report counts no answers for them and does not name the channel. Null while that is read
- * (the reply figures wait); a failed read keeps the figures as the report gives them.
- */
-function useInstagramCampaigns(ids: string[]): ReadonlySet<string> | null {
-  const key = ids.join(',');
-  const [result, setResult] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null);
-  useEffect(() => {
-    if (!key) return;
-    let live = true;
-    const done = (rows: { id: string }[]) => { if (live) setResult({ key, ids: new Set(rows.map((row) => row.id)) }); };
-    createClient().from('broadcasts').select('id').eq('channel', 'instagram').in('id', key.split(','))
-      .then(({ data }) => done((data ?? []) as { id: string }[]), () => done([]));
-    return () => { live = false; };
-  }, [key]);
-  if (!key) return NONE;
-  return result?.key === key ? result.ids : null;
-}
-
-type Sends = Pick<FunnelCounts, 'sent' | 'delivered'>;
-/** What answers are a share of: the figures without the Instagram campaigns. */
-export function replyBase(totals: Sends, broadcasts: readonly (Sends & { id: string })[], instagram: ReadonlySet<string>): Sends {
-  return broadcasts.reduce((left, b) => (instagram.has(b.id) ? { sent: left.sent - b.sent, delivered: left.delivered - b.delivered } : left),
-    { sent: totals.sent, delivered: totals.delivered });
 }
 
 /** Orders and revenue of several campaigns together; currencies are listed apart, never added. */
@@ -183,9 +156,7 @@ export function CampaignsTab() {
   const tot = f?.totals;
   const a = automations.data?.automations;
   const has = Boolean(f && f.broadcasts.length);
-  const instagram = useInstagramCampaigns(f?.broadcasts.map((b) => b.id) ?? []);
-  const answers = f && instagram ? replyBase(f.totals, f.broadcasts, instagram) : null;
-  const repliedOf = (b: Broadcast) => (!instagram || instagram.has(b.id) ? null : ratio(b.replied, b.delivered));
+  const repliedOf = (b: Broadcast) => (countsReplies(b) ? ratio(b.replied, b.delivered) : null);
   // Orders are closed to viewers (RLS), so their zeros would be wrong: nothing about sales is asked or shown.
   const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ids = canSeeProducts ? salesIds(f?.broadcasts ?? []) : [];
@@ -194,7 +165,7 @@ export function CampaignsTab() {
   const covered = new Set(ids);
   const coveredSum = (key: 'sent' | 'delivered') => f?.broadcasts.reduce((sum, b) => sum + (covered.has(b.id) ? b[key] : 0), 0) ?? 0;
   // Orders are known for the newest campaigns only, so their share is out of those campaigns' sends.
-  const steps = tot ? funnelSteps(tot, canSeeProducts ? total?.orders ?? null : undefined, coveredSum('delivered'), answers ?? undefined).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
+  const steps = tot ? funnelSteps(tot, canSeeProducts ? total?.orders ?? null : undefined, coveredSum('delivered'), f?.answers).map((s) => (s.key === 'ordered' ? { ...s, whole: coveredSum('sent') } : s)) : [];
 
   const stats: Metric[] = [
     ...(whatsappHidden ? [] : [
@@ -202,9 +173,8 @@ export function CampaignsTab() {
       { key: 'sent', label: t('stats.sent'), value: tot ? n(tot.sent) : '–', delta: tot && prev ? change(tot.sent, prev.totals.sent) : null },
       { key: 'delivered', label: t('stats.delivered'), value: tot && has ? pct(ratio(tot.delivered, tot.sent)) : '–', delta: tot && prev && has ? change(ratio(tot.delivered, tot.sent), ratio(prev.totals.delivered, prev.totals.sent)) : null },
       { key: 'read', label: t('stats.read'), value: tot && has ? pct(ratio(tot.read, tot.delivered), 0) : '–', delta: tot && prev && has ? change(ratio(tot.read, tot.delivered), ratio(prev.totals.read, prev.totals.delivered)) : null },
-      { key: 'replied', label: t('stats.replied'), value: tot && has && answers ? pct(ratio(tot.replied, answers.delivered)) : '–',
-        // The report gives the period before as one total, so it compares only when no Instagram campaign is in the way.
-        delta: tot && prev && has && instagram && !instagram.size ? change(ratio(tot.replied, tot.delivered), ratio(prev.totals.replied, prev.totals.delivered)) : null },
+      { key: 'replied', label: t('stats.replied'), value: f && has ? pct(ratio(f.totals.replied, f.answers.delivered)) : '–',
+        delta: f && prev && has ? change(ratio(f.totals.replied, f.answers.delivered), ratio(prev.totals.replied, prev.answers.delivered)) : null },
     ]),
     { key: 'runs', label: t('stats.runs'), value: a ? n(a.total) : '–', delta: a ? change(a.total, automations.data!.previousTotal) : null },
   ];
@@ -244,7 +214,7 @@ export function CampaignsTab() {
   ];
   const exportBroadcasts = () => f && downloadCsv(`${t('fileName')} ${campaigns.data?.range.startDay ?? ''} ${campaigns.data?.range.endDay ?? ''}`,
     [t('cols.broadcast'), t('cols.template'), t('cols.sentOn'), ...STEPS.map((k) => ts(k))],
-    f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => (k === 'replied' && instagram?.has(b.id) ? '' : b[k]))]));
+    f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => (k === 'replied' && !countsReplies(b) ? '' : b[k]))]));
   // Meta spend is billing-class: owners and admins (the API and the table's RLS enforce it too).
   const canSeeCosts = accountRole ? hasMinRole(accountRole, 'admin') : false;
 
@@ -309,15 +279,16 @@ export function CampaignsTab() {
         {!whatsappHidden && canSeeCosts && <MessageCostsCard query={rangeQuery} />}
         <FlowDropOff stats={flows.data?.stats ?? null} flows={flows.data?.flows ?? []} flowId={flowId} onFlowChange={setFlowId}
           loading={flows.loading} refreshing={flows.refreshing} error={flows.error} onRetry={flows.retry} />
-        {!whatsappHidden && <CompareSection query={rangeQuery} campaigns={f?.broadcasts ?? []} noReplies={instagram ?? undefined} showProducts={canSeeProducts} />}
+        {!whatsappHidden && <CompareSection query={rangeQuery} campaigns={f?.broadcasts ?? []} showProducts={canSeeProducts} />}
       </PageGrid>
-      {open && <BroadcastDialog broadcast={open} answered={!instagram?.has(open.id)} sales={canSeeProducts ? sales?.[open.id] ?? null : undefined} onClose={() => setOpen(null)} />}
+      {open && <BroadcastDialog broadcast={open} sales={canSeeProducts ? sales?.[open.id] ?? null : undefined} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 /** `sales` is null outside the newest 50 campaigns and until they load, undefined for a member who cannot read orders. */
-function BroadcastDialog({ broadcast: b, answered, sales, onClose }: { broadcast: Broadcast; /** Its answers are counted: not on Instagram. */ answered: boolean; sales: CampaignSales | null | undefined; onClose: () => void }) {
+function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcast; sales: CampaignSales | null | undefined; onClose: () => void }) {
+  const answered = countsReplies(b);
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
