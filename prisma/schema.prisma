@@ -3951,7 +3951,8 @@ model billing_reconciliation_items {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String? @db.Uuid
   /// 'event_error' | 'intent_unknown' | 'invoice_unissued' | 'state_mismatch' | 'shared_razorpay_key', and since ca3-a 'wallet_mismatch' |
-  /// 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited' | 'topup_refund_unrecorded' | 'topup_dispute'
+  /// 'wallet_left' | 'topup_amount' | 'topup_second_payment' | 'topup_unknown' | 'topup_not_credited' | 'topup_refund_unrecorded' | 'topup_dispute',
+  /// and since ca3-b 'line_left' | 'line_rent_unpaid' | 'line_provider_mismatch'
   kind String
   source_ref String
   detail Json @db.JsonB @default("{}")
@@ -7129,9 +7130,10 @@ model voice_settings {
   words Json @db.JsonB @default("[]")
 }
 
-/// ca1-a: a phone number the AI answers. The app role updates label and agent_id only and cannot read sip_trunk_id (column grants: a
-/// new column must be granted by name). One live row per number and per trunk across all workspaces (partial unique indexes in the
-/// SQL). (account_id, agent_id) references ai_agents, ON DELETE SET NULL (agent_id).
+/// ca1-a: a phone number the AI answers. The app role updates label and agent_id, and since ca3-b fallback, forward_number and (owner only,
+/// by trigger) the two release_requested columns; it cannot read sip_trunk_id (column grants: a new column must be granted by name). One
+/// live row per number and per trunk across all workspaces (partial unique indexes in the SQL). (account_id, agent_id) references
+/// ai_agents, ON DELETE SET NULL (agent_id).
 model voice_lines {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -7147,6 +7149,17 @@ model voice_lines {
   deleted_at DateTime? @db.Timestamptz(6)
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// ca3-b: what a caller gets when the AI cannot answer: 'message' | 'forward'
+  fallback String @default("message")
+  forward_number String?
+  /// The number that was tested. Forwarding counts only while it equals forward_number.
+  forward_allowed_number String?
+  release_requested_at DateTime? @db.Timestamptz(6)
+  release_requested_by String? @db.Uuid
+  /// First day that is not paid; null = this line pays no rent.
+  rent_paid_to DateTime? @db.Date
+  /// When the phone company no longer had the number of a removed line.
+  provider_released_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -7212,6 +7225,8 @@ model voice_calls {
   started_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// ca3-b: what the caller got when the AI could not answer: 'message' | 'forward'; null = nothing
+  fallback String?
   @@unique([account_id, id])
   @@unique([account_id, livekit_call_id], map: "voice_calls_livekit_call_key")
   @@index([account_id, started_at(sort: Desc)], map: "voice_calls_account_started_idx")
@@ -7359,7 +7374,7 @@ model voice_action_runs {
 /// platform console. The app and worker roles cannot read created_by_email (column grants).
 model voice_rate_cards {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  /// 'pstn_minute'
+  /// 'pstn_minute' | 'number_month' (ca3-b)
   item String
   paise BigInt
   valid_from DateTime @db.Timestamptz(6) @default(now())
@@ -7380,14 +7395,14 @@ model voice_wallets {
 }
 
 /// ca3-a: why the balance moved. Append-only for every role; goes only with its workspace. (account_id, topup_id) references voice_topups.
-/// The worker adds 'topup' and 'call' only; the rest comes from crm_platform_voice_wallet_entry.
+/// The worker adds 'topup', 'call' and 'rent' only; the rest comes from crm_platform_voice_wallet_entry. A 'rent' entry takes free money only (trigger).
 model voice_wallet_ledger {
   seq BigInt @id @default(autoincrement())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
-  /// 'topup' | 'credit' (plus), 'call' | 'refund' | 'correction' (minus)
+  /// 'topup' | 'credit' (plus), 'call' | 'refund' | 'correction' | 'rent' (minus)
   kind String
   amount_paise BigInt
-  /// 'topup:<top-up id>' | 'call:<call id>' | 'staff:<request id>'
+  /// 'topup:<top-up id>' | 'call:<call id>' | 'staff:<request id>' | 'rent:<line id>:<period_start>'
   entry_key String
   /// No key: a deleted or erased call must not touch the money records.
   call_id String? @db.Uuid
@@ -7397,6 +7412,10 @@ model voice_wallet_ledger {
   /// A correction only: takes back free credit given by mistake; any other correction takes paid money first.
   from_credit Boolean @default(false)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// ca3-b, 'rent' only: the line and the first day of the paid month. No key, as for call_id. Paid months of a line never overlap (trigger;
+  /// partial index in the SQL).
+  line_id String? @db.Uuid
+  period_start DateTime? @db.Date
   @@unique([account_id, entry_key], map: "voice_wallet_ledger_entry_key")
   @@index([account_id, seq(sort: Desc)], map: "voice_wallet_ledger_account_idx")
 }
@@ -7439,6 +7458,61 @@ model voice_topups {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "voice_topups_account_idx")
+}
+
+/// ca3-b (20270421100000_voice_line_onboarding): a workspace asks for a phone number. An admin adds one and cancels it by writing
+/// cancelled_at; a trigger keeps the order of the steps for every role and sets closed_at. One open request per workspace (partial unique
+/// index in the SQL). (account_id, line_id) references voice_lines, ON DELETE SET NULL (line_id).
+model voice_line_requests {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'submitted' | 'checking' | 'needs_customer' | 'approved' | 'connected' | 'rejected' | 'cancelled'
+  status String @default("submitted")
+  label String
+  legal_name String
+  /// 'gst' | 'udyam' | 'cin': the kind only, never the document or its number
+  document_type String
+  /// '022' | '080'
+  area String?
+  reason_code String?
+  line_id String? @db.Uuid
+  emergency_ack_at DateTime @db.Timestamptz(6)
+  cancelled_at DateTime? @db.Timestamptz(6)
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  closed_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// ca3-b: a workspace's own sub-account and application at the phone company. The ids are written by crm_platform_voice_provider_link only
+/// and the app role cannot read them; the worker keeps kyc_status. No credential is stored.
+model voice_provider_accounts {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  provider String @default("plivo")
+  subaccount_id String? @unique
+  compliance_id String? @unique
+  /// 'unknown' | 'draft' | 'submitted' | 'accepted' | 'rejected' | 'suspended' | 'expired'
+  kyc_status String @default("unknown")
+  checked_at DateTime? @db.Timestamptz(6)
+  last_error String?
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// ca3-b: the filing outgoing calls from a line need. Written by crm_platform_voice_declaration_set only (super admins). One that is not
+/// withdrawn per line (partial unique index in the SQL). (account_id, line_id) references voice_lines, ON DELETE CASCADE.
+model voice_line_declarations {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  line_id String @db.Uuid
+  declared_on DateTime @db.Date
+  reference String
+  recorded_by_email String
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  withdrawn_at DateTime? @db.Timestamptz(6)
+  withdrawn_by_email String?
+  @@unique([account_id, id])
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).

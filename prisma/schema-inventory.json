@@ -26436,6 +26436,62 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "fallback",
+        "type": "text",
+        "nullable": false,
+        "default": "'message'",
+        "reference": null,
+        "definition": "fallback text NOT NULL DEFAULT 'message'"
+      },
+      {
+        "name": "forward_number",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "forward_number text"
+      },
+      {
+        "name": "forward_allowed_number",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "forward_allowed_number text"
+      },
+      {
+        "name": "release_requested_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "release_requested_at timestamptz"
+      },
+      {
+        "name": "release_requested_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "release_requested_by uuid"
+      },
+      {
+        "name": "rent_paid_to",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "rent_paid_to date"
+      },
+      {
+        "name": "provider_released_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_released_at timestamptz"
       }
     ],
     "voice_agent_profiles": [
@@ -26784,6 +26840,14 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "fallback",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "fallback text"
       }
     ],
     "voice_call_turns": [
@@ -27476,6 +27540,22 @@
         "default": "now()",
         "reference": null,
         "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "line_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "line_id uuid"
+      },
+      {
+        "name": "period_start",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "period_start date"
       }
     ],
     "voice_wallet_holds": [
@@ -27578,6 +27658,288 @@
         "default": null,
         "reference": null,
         "definition": "settled_at timestamptz"
+      }
+    ],
+    "voice_line_requests": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'submitted'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'submitted' CHECK (status IN ('submitted', 'checking', 'needs_customer', 'approved', 'connected', 'rejected', 'cancelled'))"
+      },
+      {
+        "name": "label",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "label text NOT NULL CHECK (char_length(label) BETWEEN 1 AND 80 AND label = btrim(label))"
+      },
+      {
+        "name": "legal_name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "legal_name text NOT NULL CHECK (char_length(legal_name) BETWEEN 1 AND 200 AND legal_name = btrim(legal_name))"
+      },
+      {
+        "name": "document_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "document_type text NOT NULL CHECK (document_type IN ('gst', 'udyam', 'cin'))"
+      },
+      {
+        "name": "area",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "area text CHECK (area IN ('022', '080'))"
+      },
+      {
+        "name": "reason_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reason_code text CHECK (reason_code ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "line_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "line_id uuid"
+      },
+      {
+        "name": "emergency_ack_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "emergency_ack_at timestamptz NOT NULL"
+      },
+      {
+        "name": "cancelled_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "cancelled_at timestamptz"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "closed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "closed_at timestamptz"
+      }
+    ],
+    "voice_provider_accounts": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid PRIMARY KEY DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "provider",
+        "type": "text",
+        "nullable": false,
+        "default": "'plivo'",
+        "reference": null,
+        "definition": "provider text NOT NULL DEFAULT 'plivo' CHECK (provider IN ('plivo'))"
+      },
+      {
+        "name": "subaccount_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "subaccount_id text UNIQUE CHECK (subaccount_id ~ '^[A-Za-z0-9]{8,40}$')"
+      },
+      {
+        "name": "compliance_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "compliance_id text UNIQUE CHECK (compliance_id ~ '^[A-Za-z0-9-]{8,64}$')"
+      },
+      {
+        "name": "kyc_status",
+        "type": "text",
+        "nullable": false,
+        "default": "'unknown'",
+        "reference": null,
+        "definition": "kyc_status text NOT NULL DEFAULT 'unknown' CHECK (kyc_status IN ('unknown', 'draft', 'submitted', 'accepted', 'rejected', 'suspended', 'expired'))"
+      },
+      {
+        "name": "checked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "checked_at timestamptz"
+      },
+      {
+        "name": "last_error",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_error text CHECK (last_error ~ '^[a-z_]{1,40}$')"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "voice_line_declarations": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "line_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "line_id uuid NOT NULL"
+      },
+      {
+        "name": "declared_on",
+        "type": "date",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "declared_on date NOT NULL"
+      },
+      {
+        "name": "reference",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "reference text NOT NULL CHECK (char_length(reference) BETWEEN 1 AND 120 AND reference = btrim(reference))"
+      },
+      {
+        "name": "recorded_by_email",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "recorded_by_email text NOT NULL CHECK (char_length(recorded_by_email) BETWEEN 3 AND 254)"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "withdrawn_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "withdrawn_at timestamptz"
+      },
+      {
+        "name": "withdrawn_by_email",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "withdrawn_by_email text CHECK (char_length(withdrawn_by_email) BETWEEN 3 AND 254)"
       }
     ]
   }
