@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SegmentedControl } from "@/components/ui/segmented-control";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import type { ProductSyncView } from "@/lib/commerce/catalogue/product-sync";
@@ -86,8 +86,8 @@ export function ProductSyncSection({ store, view, checkoutOn, canTurnOn = true, 
       )}
 
       <div className="space-y-1.5">
-        <p className="text-xs font-medium">{t("mode")}</p>
-        <SegmentedControl aria-label={t("mode")} value={mode} onValueChange={setMode} className="max-w-full"
+        <Label htmlFor={`${id}-mode`}>{t("mode")}</Label>
+        <OptionSelect fit id={`${id}-mode`} value={mode} onValueChange={(v) => setMode(v === "everything" ? v : "prices")} className="w-full"
           options={[{ value: "prices", label: t("modePrices") }, { value: "everything", label: t("modeEverything") }]} />
         <p className="text-xs text-muted-foreground">{t(mode === "prices" ? "pricesHelp" : "everythingHelp")}</p>
       </div>
@@ -124,11 +124,13 @@ export function ProductSyncSection({ store, view, checkoutOn, canTurnOn = true, 
 
       {state !== "off" && view && (
         <div className="space-y-2">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {view.last_run && view.last_run.status !== "queued" && view.last_run.status !== "running"
-              ? t("lastRun", { when: formatDate(view.last_run.at), created: view.last_run.created_count, updated: view.last_run.updated_count, problems: view.last_run.error_count })
-              : view.last_run ? tp(`job.${view.last_run.status}`) : t("never")}
-          </p>
+          {(view.last_run || state === "on") && (
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {!view.last_run ? t("never")
+                : view.last_run.status === "queued" || view.last_run.status === "running" ? tp(`job.${view.last_run.status}`)
+                : t("lastRun", { when: formatDate(view.last_run.at), created: view.last_run.created_count, updated: view.last_run.updated_count, problems: view.last_run.error_count })}
+            </p>
+          )}
           {state === "on" && view.last_run?.error_code && (
             <p className="text-xs text-muted-foreground">
               {tp.has(`jobErrors.${view.last_run.error_code}`) ? tp(`jobErrors.${view.last_run.error_code}`) : tp("jobErrors.import_failed")}
