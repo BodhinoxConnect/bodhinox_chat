@@ -81,6 +81,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.template_delete',
   // v3.1-b: one frozen segment copied into a list in a single statement (up to hundreds of thousands of rows).
   'audience.freeze_segment',
+  // v3.2-e: a bulk contact update from the public API: up to 500 contacts, 50 per pass, one transaction each.
+  'api.contacts_bulk',
   // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
   'commerce.store_cod_cancel',
 ] as const;

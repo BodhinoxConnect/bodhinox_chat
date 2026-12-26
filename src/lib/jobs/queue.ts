@@ -32,7 +32,7 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
   'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
-  'api.start_flow', 'sequences.due',
+  'api.start_flow', 'api.contacts_bulk', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
