@@ -135,6 +135,36 @@ describe.skipIf(!fixtureDatabaseUrls())('clientRequestId on /api/meta-ads/drafts
     expect((await send(pair.a.users.owner, body)).json.draft.id).toBe(a.json.draft.id);
   });
 
+  it('judges a custom role by its level in ads, for a new id and for a repeat', async () => {
+    const { accountId, users: { agent } } = pair.a;
+    const { clearSessionCacheForTests } = await import('@/lib/auth/session-cache');
+    const { rows: [{ id }] } = await owner().query("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Ad key test','admin') RETURNING id", [accountId]);
+    const access = async (levels: Record<string, string>) => {
+      await owner().query('UPDATE account_roles SET access=$2 WHERE id=$1', [id, levels]);
+      clearSessionCacheForTests();
+    };
+    // The member's own row holds the standing role, here a viewer: the level in ads decides, not that one.
+    await owner().query("UPDATE account_memberships SET custom_role_id=$3, role='viewer' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId, id]);
+    try {
+      const body = create({ clientRequestId: randomUUID() });
+      await access({ ads: 'admin', chats: 'none' });
+      const first = await send(agent, body);
+      expect(first.status).toBe(202);
+      expect(await send(agent, body)).toEqual({ status: 200, json: first.json });
+      const before = await made(accountId);
+      for (const levels of [{ ads: 'agent', chats: 'admin' }, { ads: 'none' }, {}] as Record<string, string>[]) {
+        await access(levels);
+        expect((await send(agent, body)).status, JSON.stringify(levels)).toBe(403);
+        expect((await send(agent, create({ clientRequestId: randomUUID() }))).status, JSON.stringify(levels)).toBe(403);
+      }
+      expect(await made(accountId)).toEqual(before);
+    } finally {
+      await owner().query("UPDATE account_memberships SET custom_role_id=NULL, role='agent' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId]);
+      await owner().query('DELETE FROM account_roles WHERE id=$1', [id]);
+      clearSessionCacheForTests();
+    }
+  });
+
   it('holds for a duplicate and for an A/B variant', async () => {
     const { accountId, users } = pair.a;
     const source = (await send(users.admin, create({ name: `Source ${randomUUID().slice(0, 6)}` }))).json.draft.id;

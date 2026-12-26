@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
+import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { requestContactErasure, runContactErasure } from './contact-erasure';
 import { runWorkspacePurge } from './workspace-purge';
 
@@ -83,6 +84,70 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     await db.end();
     await disconnectDatabases();
   }, 60_000);
+
+  it('empties the send records of an erased contact, keeps their state, and sends nothing a second time', async () => {
+    const S1 = randomUUID(), S2 = randomUUID();
+    await workspace(S1, ownerA, 'Send records');
+    await workspace(S2, ownerB, 'Send records, other workspace');
+    try {
+      // One contact with a flow run, a rule log and a campaign row, and every kind of record that names it.
+      const seed = async (account: string, owner: string, phone: string) => {
+        const one = async (sql: string, params: unknown[]) => (await q(sql, params)).rows[0].id as string;
+        const contact = await one("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Asha Rao',$3) RETURNING id", [account, owner, phone]);
+        const chat = await one('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id', [account, owner, contact]);
+        const inbound = `wamid.in-${randomUUID()}`, outbound = `wamid.out-${randomUUID()}`;
+        for (const [sender, mid] of [['customer', inbound], ['bot', outbound]])
+          await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,$3,'text','x',$4)", [account, chat, sender, mid]);
+        const flow = await one("INSERT INTO flows(account_id,user_id,name,trigger_type,status) VALUES($1,$2,'Lead','keyword','active') RETURNING id", [account, owner]);
+        const flowRun = await one("INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,status,current_node_key) VALUES($1,$2,$3,$4,'completed','end') RETURNING id",
+          [account, flow, owner, contact]);
+        const rows: [string, string, unknown][] = [
+          [`ai-goal-extract:${flowRun}:wamid.old`, 'accepted', { values: { name: 'Asha Rao', company: 'Rao Foods' }, refused: false }],
+          [`ai-goal-extract:conv:${chat}:wamid.old`, 'accepted', { values: { name: 'Asha Rao' }, refused: false }],
+          [`flow-ai:${flowRun}:${inbound}:generation`, 'accepted', { kind: 'answer', text: 'Hello Asha Rao' }],
+          [`flow-api:${flowRun}:api:0:0`, 'unknown', null],
+          [`flow-api:${flowRun}:api:1:0`, 'dispatching', null],
+          [`crm:${randomUUID()}:${contact}:contact_push`, 'failed', null],
+          [`ai-reply:${inbound}`, 'accepted', { whatsapp_message_id: 'wamid.unlinked' }],
+          [`order:${randomUUID()}:confirmation`, 'accepted', { whatsapp_message_id: outbound }],
+          [`api_send:${randomUUID()}`, 'accepted', { fingerprint: 'f', sent: { conversation_id: chat, message_id: 'm' } }],
+        ];
+        for (const [key, status, result] of rows)
+          await q('INSERT INTO outbound_intents(account_id,idempotency_key,status,result) VALUES($1,$2,$3,$4::jsonb)', [account, `${account}:${key}`, status, result && JSON.stringify(result)]);
+        return { contact, flowRun, keys: rows.map(([key]) => key) };
+      };
+      const gone = await seed(S1, ownerA, PHONE), kept = await seed(S1, ownerA, `${PHONE}7`), other = await seed(S2, ownerB, PHONE);
+      const records = async (account: string, keys: string[]) => (await q(`SELECT substr(idempotency_key, 38) AS key, status, result FROM outbound_intents
+        WHERE account_id=$1 AND substr(idempotency_key, 38) = ANY($2::text[]) ORDER BY array_position($2::text[], substr(idempotency_key, 38))`, [account, keys])).rows;
+      const [before, keptBefore, otherBefore] = [await records(S1, gone.keys), await records(S1, kept.keys), await records(S2, other.keys)];
+
+      // A send still open while the contact is erased: it finishes, and what it learned is not stored.
+      const openKey = `flow-ai:${gone.flowRun}:wamid.open:generation`;
+      let counts: Awaited<ReturnType<typeof runContactErasure>> = null;
+      expect(await dispatchOnce(S1, openKey, async () => {
+        counts = await runContactErasure(S1, { contactId: gone.contact });
+        return { text: 'Hello Asha Rao' };
+      })).toEqual({ text: 'Hello Asha Rao' });
+      expect(counts).toMatchObject({ contacts: 1, sendRecords: 8 });
+      expect((await records(S1, [openKey]))[0]).toMatchObject({ status: 'accepted', result: {} });
+
+      // Every row is still there with its key and state; only the results are empty.
+      expect(await records(S1, gone.keys)).toEqual(before.map((r) => ({ ...r, result: r.result || r.status === 'dispatching' ? {} : null })));
+      expect(await records(S1, kept.keys)).toEqual(keptBefore);
+      expect(await records(S2, other.keys)).toEqual(otherBefore);
+      // Nothing is sent again: an accepted record answers with its empty result, an unclear one still refuses.
+      let sends = 0;
+      const send = async () => { sends += 1; return { again: true }; };
+      for (const row of before) {
+        const again = dispatchOnce(S1, row.key, send);
+        if (row.status === 'accepted') expect(await again).toEqual({});
+        else await expect(again).rejects.toBeInstanceOf(UncertainDispatchError);
+      }
+      expect(sends).toBe(0);
+    } finally {
+      await q('DELETE FROM accounts WHERE id = ANY($1::uuid[])', [[S1, S2]]);
+    }
+  });
 
   it('erases one contact everywhere in its workspace and leaves the same number in another workspace alone', async () => {
     await workspace(A, ownerA, 'Retention A');

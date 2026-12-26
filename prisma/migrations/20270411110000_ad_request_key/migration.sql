@@ -5,7 +5,7 @@
 -- Additive: two nullable columns and one partial unique index on a small table (at most 20 new rows per workspace per
 -- hour), so the index is built inside the transaction. The previous release ignores all of it.
 -- Tenancy: unchanged; the table's forced row-level security, policies and grants cover the new columns.
--- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270401101300_ad_request_key, then deploy again.
+-- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270411110000_ad_request_key, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

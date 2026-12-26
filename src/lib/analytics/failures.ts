@@ -20,7 +20,7 @@ import { Prisma } from '@prisma/client';
 
 import type { AccountRole } from '@/lib/auth/roles';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { channelAccessSql } from '@/lib/inbox/inbox-scope';
+import { channelAccessSql, SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
 import { csvCell } from '@/lib/audience/csv-cell';
 import {
   FAILURE_GROUPS,
@@ -60,9 +60,6 @@ export interface FailureReport {
   series: { key: string; chat: number; campaign: number }[];
   maxDays: typeof FAILURE_REPORT_MAX_DAYS;
 }
-
-/** The member's role from the tenant transaction (same expression as src/lib/inbox/inbox-scope.ts). */
-const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
 
 /**
  * SQL boolean: the member may see the campaign `b` (recipient `r`). broadcasts has no Instagram account

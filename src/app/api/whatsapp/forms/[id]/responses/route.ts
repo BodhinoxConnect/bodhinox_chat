@@ -7,6 +7,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole } from '@/lib/auth/account';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { tenantOf } from '@/lib/audience/http';
 import { formErrorResponse, listResponses } from '@/lib/whatsapp/forms/service';
 import { maskEmbeddedContact, resolvePhoneMask } from '@/lib/inbox/masking-apply';
@@ -15,6 +16,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   try {
     const { id } = await context.params;
     const ctx = await requireRole('viewer');
+    requireAreaRole(ctx, 'contacts', 'viewer'); // names, numbers and emails as typed
     const query = new URL(request.url).searchParams;
     const limit = query.get('limit');
     const page = await listResponses(tenantOf(ctx), id, {

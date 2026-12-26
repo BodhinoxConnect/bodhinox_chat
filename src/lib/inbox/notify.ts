@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { instantEmailApplies, NOTIFICATION_INSTANT_EMAIL_JOB } from '@/lib/notifications/alert-settings';
+import { chatToolsEnabled } from './chat-tools-flag';
 
 /**
  * In-app notifications and email digest entries for inbox events, respecting
@@ -21,6 +22,9 @@ import { instantEmailApplies, NOTIFICATION_INSTANT_EMAIL_JOB } from '@/lib/notif
  * Urgent alerts the workspace sends at once (v1.3-a, notifications/alert-settings.ts) mark the email entry
  * `instant` and queue one inbox.notification_instant_email job in the same transaction; the digest takes
  * whatever that job could not send.
+ *
+ * A01: while INBOX_CHAT_TOOLS_ENABLED is on, a member who muted the chat gets none of the alerts that say a customer wrote
+ * (CHAT_ALERT_EVENTS), on any channel. Mentions, assignments, calls and every other event still arrive.
  *
  * Titles and bodies are stored, never logged.
  */
@@ -101,6 +105,9 @@ export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as cons
 /** Opt-in events: a member with no stored choice gets nothing, on any channel (notifications/all-chats.ts). */
 export const ALL_CHATS_NOTIFICATION_EVENTS = ['new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
 
+/** The alerts that say a customer wrote; notifications.type and the queues' event are the same words. A muted chat holds back only these. */
+export const CHAT_ALERT_EVENTS = ['assigned_message', 'new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
+
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
 
 /** Events whose browser push is on for a member who has not chosen (a stored choice always wins). */
@@ -175,9 +182,18 @@ export async function createNotification(
   const contactId = optionalUuid(input.contactId, 'contact');
   const configId = optionalUuid(input.whatsappConfigId, 'number');
 
-  const userIds = [...new Set(input.userIds)].filter((id) => UUID.test(id) && id !== actor);
+  let userIds = [...new Set(input.userIds)].filter((id) => UUID.test(id) && id !== actor);
   if (userIds.length > MAX_NOTIFICATION_RECIPIENTS) throw new Error('Too many notification recipients');
   const result: CreateNotificationResult = { inApp: [], emailQueued: [] };
+  if (userIds.length && conversationId && (CHAT_ALERT_EVENTS as readonly string[]).includes(input.event) && chatToolsEnabled()) {
+    // New-message alerts are raised on the worker role, which may read every member's row; the app role sees only its own.
+    const muted = await tx.$queryRaw<{ user_id: string }[]>`
+      SELECT user_id::text AS user_id FROM conversation_member_state
+      WHERE account_id=${input.accountId}::uuid AND conversation_id=${conversationId}::uuid
+        AND user_id = ANY(${userIds}::uuid[]) AND muted_at IS NOT NULL`;
+    const skip = new Set(muted.map((row) => row.user_id));
+    userIds = userIds.filter((id) => !skip.has(id.toLowerCase()));
+  }
   if (!userIds.length) return result;
 
   const recipients = await tx.$queryRaw<{ user_id: string; in_app: boolean; email: boolean; push?: boolean }[]>`

@@ -1181,6 +1181,8 @@ model account_memberships {
   mask_phone_numbers Boolean  @default(false)
   /// Stage 5 (20261118000600): automatic assignment skips an agent at this many open conversations; NULL is no limit.
   max_open_conversations Int?
+  /// v3.2-a: (account_id, custom_role_id) references account_roles. With one, role is the standing role (agent or viewer).
+  custom_role_id String? @db.Uuid
   @@unique([account_id, user_id])
   @@unique([account_id, id])
 }
@@ -1890,6 +1892,8 @@ model member_preferences {
   sound_volume Int? @db.SmallInt
   /// v3.0-g (20270319300000): when the workspace's default alerts were looked at for this member, once.
   alert_defaults_applied_at DateTime? @db.Timestamptz(6)
+  /// A01 (20270410110300): the member's sort of the chat list (newest, oldest, waiting, open); NULL = newest.
+  inbox_sort String?
   @@id([account_id, user_id])
 }
 
@@ -4262,6 +4266,28 @@ model conversation_pins {
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
 }
 
+/// A01 (20270410110000): messages a member starred (own rows only; INBOX_CHAT_TOOLS_ENABLED).
+model message_stars {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  message_id String @db.Uuid
+  starred_at DateTime @default(now()) @db.Timestamptz(3)
+  @@id([account_id, user_id, message_id])
+  @@index([account_id, user_id, starred_at(sort: Desc), message_id(sort: Desc)], map: "message_stars_list_idx")
+  @@index([account_id, message_id], map: "message_stars_message_idx")
+}
+
+/// A01 (20270410110100): what a member set on a chat for themselves: muted, marked unread (own rows only; the worker reads mutes).
+model conversation_member_state {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  conversation_id String @db.Uuid
+  muted_at DateTime? @db.Timestamptz(6)
+  unread_marked_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, user_id, conversation_id])
+  @@index([account_id, conversation_id], map: "conversation_member_state_conversation_idx")
+}
+
 /// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;
 /// INBOX_COLLISION_ENABLED). Short-lived: ignored after 20 s, swept after 10 minutes.
 model conversation_presence {
@@ -4636,7 +4662,7 @@ model meta_ad_drafts {
   bid_cap_minor BigInt?
   /// The Meta ad this draft replaces (paused once this one exists)
   replaces_ad_id String?
-  /// The request's own id and a hash of its body (20270401101300): a repeat gets this draft. The SQL owns the partial unique index.
+  /// The request's own id and a hash of its body (20270411110000): a repeat gets this draft. The SQL owns the partial unique index.
   client_request_id String? @db.Uuid
   client_request_hash String?
   @@unique([account_id, id])
@@ -6316,6 +6342,21 @@ model account_ip_allowlist {
   entries Json @default("[]")
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   updated_by String? @db.Uuid
+}
+
+/// v3.2-a: a custom role: a base role minus what the workspace took away. Written by the identity service only.
+/// access: { <area>: none | viewer | agent | admin } (src/lib/auth/route-areas.ts).
+model account_roles {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  name String
+  base_role String
+  access Json @default("{}")
+  restricted_permissions String[] @default([])
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
 }
 
 /// v1.4-q: one emailed sign-in code (keyed hash). Identity service only.

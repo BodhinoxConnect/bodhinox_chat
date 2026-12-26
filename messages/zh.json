@@ -4362,6 +4362,11 @@
       "autoHideSaved": "隐藏规则已保存。",
       "autoHiddenLastDay": "{count, plural, other {过去 24 小时自动隐藏了 # 条评论}}",
       "autoHideFooter": "被隐藏的评论不会启动任何自动化。可在“Moderate”中找到并重新显示。直播中的评论不会因链接或屏蔽词而隐藏。"
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook 拒绝了此主页的这次登录。请使用连接 Ads 的 Facebook 账号重新开始，并接受所有权限。"
+      }
     }
   },
   "FailureReasons": {
@@ -5362,5 +5367,129 @@
       "title": "表单“{form}”已填写",
       "body": "打开回复即可查看答案。"
     }
+  },
+  "ChatTools": {
+    "messageOptions": "消息选项",
+    "star": "加星标",
+    "unstar": "取消星标",
+    "starredMark": "已加星标",
+    "starred": "星标消息",
+    "starredEmpty": "此聊天中没有星标消息",
+    "starredHint": "只有你能看到自己的星标。",
+    "starFailed": "无法更新星标，请重试。",
+    "copyLink": "复制链接",
+    "linkCopied": "链接已复制",
+    "linkCopyFailed": "无法复制链接",
+    "chatUnavailable": "此聊天不可用。它可能已被删除，或者你没有访问权限。",
+    "messageUnavailable": "此消息不可用。它可能已被删除或隐藏。",
+    "finding": "正在查找消息…",
+    "stop": "停止",
+    "search": {
+      "open": "在此聊天中搜索",
+      "count": "第 {index} 条，共 {total} 条",
+      "countCapped": "第 {index} 条，共 {total}+ 条",
+      "none": "没有结果。请输入完整的词。",
+      "next": "较早的结果",
+      "previous": "较新的结果",
+      "close": "关闭搜索"
+    },
+    "files": {
+      "title": "文件",
+      "kinds": "文件类型",
+      "image": "照片",
+      "video": "视频",
+      "document": "文档",
+      "audio": "语音消息",
+      "search": "按文件名搜索",
+      "empty": "这里还没有内容",
+      "noMatch": "没有该名称的文件",
+      "showInChat": "在聊天中显示"
+    },
+    "forward": {
+      "action": "转发",
+      "title": "转发消息",
+      "hint": "仅列出回复窗口仍开放的 WhatsApp 聊天。",
+      "effect": "转发等同于回复：机器人会暂停，未分配的聊天会分配给你。",
+      "search": "搜索聊天",
+      "noChats": "未找到聊天",
+      "chosen": "已选 {count} 个聊天，最多 {max} 个",
+      "selected": "已选 {count} 条，最多 {max} 条",
+      "select": "选择：{text}",
+      "remove": "移除 {name}",
+      "send": "发送",
+      "progress": "已发送 {sent}/{total}",
+      "done": "完成",
+      "unclearAdvice": "部分消息可能已发送。再次转发前请先查看这些聊天。",
+      "gone": "该消息或聊天已不可用",
+      "targetUnsupported": "此聊天无法接收转发的消息",
+      "state": {
+        "waiting": "等待中",
+        "sending": "正在发送…",
+        "sent": "已发送",
+        "failed": "未发送",
+        "unclear": "可能已发送",
+        "not_sent": "未尝试"
+      },
+      "refusal": {
+        "hidden": "隐藏的消息无法转发",
+        "deleted": "已删除的消息无法转发",
+        "unsupported": "此类消息无法转发",
+        "file_not_stored": "文件已不再保存，无法转发",
+        "sending": "仍在发送"
+      }
+    },
+    "list": {
+      "sort": "排序",
+      "sortedBy": "排序：{order}",
+      "newest": "最新优先",
+      "oldest": "最早优先",
+      "waiting": "等待回复最久",
+      "open": "打开时间最长",
+      "sortFailed": "无法保存排序。请重试。",
+      "mute": "静音",
+      "unmute": "取消静音",
+      "muted": "已静音",
+      "mutedDone": "已为你静音。提及、分配和来电仍会提醒你。",
+      "unmutedDone": "已取消静音",
+      "unreadForMe": "仅对我标为未读",
+      "unreadMark": "已为你标为未读",
+      "starredEmpty": "还没有星标消息"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "此 Facebook 主页的另一项更改仍在进行中；请一分钟后重试"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "未找到角色",
+        "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      }
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "移除自定义角色",
+          "buttonNamed": "移除 {name} 的自定义角色",
+          "title": "要移除 {name} 的自定义角色吗？",
+          "body": "仅当所有者通过其本人邮箱地址提出书面请求且无法自行操作时，才使用此功能。该用户将变为普通客服或查看者，并退出此工作区。其自定义角色关闭过的区域可能重新开放，因此所有者应立即设置正确的角色。工作区可在审计日志中看到此操作。",
+          "reason": "原因（至少 10 个字符）",
+          "cancel": "取消",
+          "done": "自定义角色已移除。该用户需要重新登录。",
+          "none": "此人没有自定义角色。未做任何更改。",
+          "errors": {
+            "invalid": "请输入 10 到 500 个字符的原因。",
+            "not_member": "此人已不在工作区中。",
+            "rate_limited": "尝试次数过多。请等待一分钟后重试。"
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "您无权访问此页面。请咨询工作区所有者。",
+    "profile": "打开您的个人资料"
   }
 }

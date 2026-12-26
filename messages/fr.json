@@ -4362,6 +4362,11 @@
       "autoHideSaved": "Règles enregistrées.",
       "autoHiddenLastDay": "{count, plural, one {# commentaire masqué automatiquement ces dernières 24 heures} other {# commentaires masqués automatiquement ces dernières 24 heures}}",
       "autoHideFooter": "Un commentaire masqué ne lance aucune automatisation. Retrouvez-le dans « Moderate » pour l’afficher à nouveau. Pendant un live, les commentaires ne sont pas masqués à cause d’un lien ou d’un mot."
+    },
+    "pageLogin": {
+      "errors": {
+        "pageRefused": "Facebook a refusé cette connexion pour la Page. Recommencez avec le compte Facebook qui a connecté Ads et acceptez toutes les autorisations."
+      }
     }
   },
   "FailureReasons": {
@@ -5362,5 +5367,129 @@
       "title": "Le formulaire \"{form}\" a été rempli",
       "body": "Ouvrez les réponses pour les consulter."
     }
+  },
+  "ChatTools": {
+    "messageOptions": "Options du message",
+    "star": "Ajouter une étoile",
+    "unstar": "Retirer l’étoile",
+    "starredMark": "Avec étoile",
+    "starred": "Messages avec étoile",
+    "starredEmpty": "Aucun message avec étoile dans cette discussion",
+    "starredHint": "Vous seul voyez vos étoiles.",
+    "starFailed": "Impossible de modifier l’étoile. Réessayez.",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié",
+    "linkCopyFailed": "Impossible de copier le lien",
+    "chatUnavailable": "Cette discussion n’est pas disponible. Elle a peut-être été supprimée ou vous n’y avez pas accès.",
+    "messageUnavailable": "Ce message n’est pas disponible. Il a peut-être été supprimé ou masqué.",
+    "finding": "Recherche du message…",
+    "stop": "Arrêter",
+    "search": {
+      "open": "Rechercher dans cette discussion",
+      "count": "{index} sur {total}",
+      "countCapped": "{index} sur {total}+",
+      "none": "Aucun résultat. Saisissez des mots entiers.",
+      "next": "Résultat plus ancien",
+      "previous": "Résultat plus récent",
+      "close": "Fermer la recherche"
+    },
+    "files": {
+      "title": "Fichiers",
+      "kinds": "Type de fichier",
+      "image": "Photos",
+      "video": "Vidéos",
+      "document": "Documents",
+      "audio": "Notes vocales",
+      "search": "Rechercher par nom de fichier",
+      "empty": "Rien ici pour le moment",
+      "noMatch": "Aucun fichier ne porte ce nom",
+      "showInChat": "Afficher dans la discussion"
+    },
+    "forward": {
+      "action": "Transférer",
+      "title": "Transférer des messages",
+      "hint": "Seules les discussions WhatsApp dont la fenêtre de réponse est ouverte sont affichées.",
+      "effect": "Un transfert compte comme une réponse : il met le bot en pause et vous attribue la discussion si elle n’a pas de responsable.",
+      "search": "Rechercher des discussions",
+      "noChats": "Aucune discussion trouvée",
+      "chosen": "Discussions : {count} sur {max}",
+      "selected": "Sélection : {count} sur {max}",
+      "select": "Sélectionner : {text}",
+      "remove": "Retirer {name}",
+      "send": "Envoyer",
+      "progress": "Envoyés : {sent} sur {total}",
+      "done": "Terminé",
+      "unclearAdvice": "Certains messages ont peut-être été envoyés. Vérifiez ces discussions avant de transférer à nouveau.",
+      "gone": "Le message ou la discussion n’est plus disponible",
+      "targetUnsupported": "Cette discussion ne peut pas recevoir de messages transférés",
+      "state": {
+        "waiting": "En attente",
+        "sending": "Envoi…",
+        "sent": "Envoyé",
+        "failed": "Non envoyé",
+        "unclear": "Peut-être envoyé",
+        "not_sent": "Non tenté"
+      },
+      "refusal": {
+        "hidden": "Les messages masqués ne peuvent pas être transférés",
+        "deleted": "Les messages supprimés ne peuvent pas être transférés",
+        "unsupported": "Ce type de message ne peut pas être transféré",
+        "file_not_stored": "Le fichier n’est plus stocké et ne peut pas être transféré",
+        "sending": "Envoi encore en cours"
+      }
+    },
+    "list": {
+      "sort": "Trier",
+      "sortedBy": "Tri : {order}",
+      "newest": "Plus récentes d’abord",
+      "oldest": "Plus anciennes d’abord",
+      "waiting": "En attente de réponse depuis le plus longtemps",
+      "open": "Ouvertes depuis le plus longtemps",
+      "sortFailed": "Impossible d’enregistrer l’ordre. Réessayez.",
+      "mute": "Mettre en sourdine",
+      "unmute": "Réactiver",
+      "muted": "En sourdine",
+      "mutedDone": "En sourdine pour vous. Les mentions, attributions et appels vous alertent toujours.",
+      "unmutedDone": "Sourdine désactivée",
+      "unreadForMe": "Marquer comme non lue pour moi",
+      "unreadMark": "Marquée comme non lue pour vous",
+      "starredEmpty": "Aucun message avec étoile pour l’instant"
+    }
+  },
+  "Api": {
+    "instagram": {
+      "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
+    },
+    "account": {
+      "members": {
+        "customRoleNotFound": "Rôle introuvable",
+        "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      }
+    }
+  },
+  "Platform": {
+    "workspace": {
+      "team": {
+        "removeCustomRole": {
+          "button": "Retirer le rôle personnalisé",
+          "buttonNamed": "Retirer le rôle personnalisé de {name}",
+          "title": "Retirer le rôle personnalisé de {name} ?",
+          "body": "N’utilisez ceci que si le propriétaire l’a demandé par écrit depuis sa propre adresse e-mail et ne peut pas le faire lui-même. La personne devient un simple agent ou lecteur et est déconnectée de cet espace de travail. Les zones que son rôle personnalisé avait fermées peuvent se rouvrir ; le propriétaire doit donc attribuer le bon rôle sans attendre. L’espace de travail le voit dans son journal d’audit.",
+          "reason": "Motif (au moins 10 caractères)",
+          "cancel": "Annuler",
+          "done": "Le rôle personnalisé a été retiré. La personne doit se reconnecter.",
+          "none": "Cette personne n’a pas de rôle personnalisé. Rien n’a changé.",
+          "errors": {
+            "invalid": "Indiquez un motif de 10 à 500 caractères.",
+            "not_member": "Cette personne n’est plus dans l’espace de travail.",
+            "rate_limited": "Trop de tentatives. Attendez une minute et réessayez."
+          }
+        }
+      }
+    }
+  },
+  "NoAccess": {
+    "message": "Vous n’avez pas accès à cette page. Veuillez demander au propriétaire de l’espace de travail.",
+    "profile": "Ouvrir votre profil"
   }
 }

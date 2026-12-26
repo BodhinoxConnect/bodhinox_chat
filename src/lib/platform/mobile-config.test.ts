@@ -110,15 +110,23 @@ describe('mobileConfig', () => {
     expect(await off('viewer')).toEqual([...adminOnly, ...agentOnly, 'allowed_addresses'].sort());
   });
 
+  it('judges making an ad by the custom role\'s level in ads', async () => {
+    const adKey = async (access: Record<string, 'none' | 'agent' | 'admin'>) => (await mobileConfig({ accountId: ACCOUNT, userId: USER, role: 'viewer',
+      customRole: { id: 'r', name: 'R', baseRole: 'admin', access, restricted: [] } })).features.ad_request_key;
+    expect(await adKey({ ads: 'admin', chats: 'none' })).toBe(true);
+    for (const access of [{}, { ads: 'none' }, { ads: 'agent', chats: 'admin' }] as Parameters<typeof adKey>[0][]) expect(await adKey(access)).toBe(false);
+  });
+
   it('follows a permission taken away from the role, and only that role', async () => {
     h.restrictions = [{ role: 'agent', permission: 'ai.assist' }];
     expect(await off('agent')).toEqual(expect.arrayContaining(['ai_assist', 'ai_rewrite', 'create_image']));
     expect(await off('admin')).toEqual(['allowed_addresses']);
   });
 
-  it('keeps billing details readable for an admin who may not save them', async () => {
+  it('hides billing details from an admin without the billing permission, never from the owner', async () => {
     h.restrictions = [{ role: 'admin', permission: 'settings.billing' }];
-    expect(await off('admin')).toEqual(['allowed_addresses']);
+    expect(await off('admin')).toEqual(['allowed_addresses', 'billing_details']);
+    expect(await off('owner')).toEqual([]);
   });
 
   it('create_image needs the workspace\'s own key at a provider that makes pictures', async () => {
