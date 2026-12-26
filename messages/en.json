@@ -1345,14 +1345,19 @@
         "tooFar": "A reminder can be set up to a year ahead.",
         "notFound": "This reminder no longer exists.",
         "failed": "Could not save the reminder. Try again.",
-        "forbidden": "Your role cannot set reminders."
+        "forbidden": "Your role cannot set reminders.",
+        "messageNotFound": "This message is no longer there.",
+        "emailUnavailable": "Emails cannot be sent right now. Untick the email and save again."
       },
       "changeTitle": "Change reminder",
       "followUp": "Follow up {when}",
       "done": "Done",
       "change": "Change",
       "woken": "Conversation woken",
-      "cleared": "Reminder cleared"
+      "cleared": "Reminder cleared",
+      "aboutMessage": "About the message you chose",
+      "alsoEmail": "Also by email",
+      "alsoEmailHint": "To your own address, without the customer’s name or message."
     },
     "scheduled": {
       "title": "Scheduled replies",
@@ -1372,14 +1377,21 @@
         "failed": "Failed",
         "unknown": "Needs a check",
         "cancelled": "Cancelled",
-        "skipped": "Skipped"
+        "skipped": "Skipped",
+        "paused": "Paused"
       },
       "reason": {
         "window_closed": "The messaging window had closed.",
         "conversation_closed": "The conversation was resolved.",
         "channel_off": "The channel was turned off.",
         "human_agent_off": "Replies after 24 hours are not available.",
-        "send_failed": "The message could not be sent."
+        "send_failed": "The message could not be sent.",
+        "missed": "It could not be sent in time.",
+        "creator_left": "The member who made it can no longer work in this chat.",
+        "contact_blocked": "The contact is blocked.",
+        "opted_out": "The contact no longer wants messages.",
+        "spam": "The chat is in Spam.",
+        "other": "The message did not go out."
       },
       "reconcile": {
         "title": "Check this message",
@@ -1400,7 +1412,16 @@
         "notPending": "It has already been sent or cancelled.",
         "failed": "Could not schedule the reply. Try again.",
         "forbidden": "Your role cannot schedule replies.",
-        "demo_workspace": "This is a demo workspace, so this is not sent."
+        "demo_workspace": "This is a demo workspace, so this is not sent.",
+        "notPaused": "This message is not paused.",
+        "newTimeNeeded": "This time has passed. Choose a new one.",
+        "repeatEndTooEarly": "The last day must not be before the first message.",
+        "repeatTooLong": "The last day can be at most 90 days from today.",
+        "repeatWeekday": "The first message must be on a day from Monday to Friday.",
+        "repeatExists": "This chat already has a repeated message.",
+        "repeatEnded": "This repeat is over.",
+        "repeatNotPossible": "A repeated message is not possible here now.",
+        "changeFailed": "Could not save the change. Try again."
       },
       "message": "Message",
       "repeatStopped": {
@@ -1414,6 +1435,26 @@
         "send_failed": "The last message could not be sent, so your repeated message has stopped.",
         "unclear": "We could not confirm whether the last message was sent, so your repeated message has stopped. Check the chat before you send it again.",
         "merged": "Two contacts were merged and the chat already had a repeated message, so yours will not go out any more."
+      },
+      "editTitle": "Change scheduled message",
+      "newTimeTitle": "Choose a new time",
+      "save": "Save",
+      "edit": "Change",
+      "pause": "Pause",
+      "resume": "Continue",
+      "duplicate": "Duplicate",
+      "endRepeat": "End repeat",
+      "options": "Options for the message of {when}",
+      "repeat": {
+        "label": "Repeat",
+        "none": "Does not repeat",
+        "daily": "Every day",
+        "weekdays": "Monday to Friday",
+        "weekly": "Every week",
+        "until": "Last day",
+        "line": "{rule}, until {until}",
+        "skipped": "Skipped in a row: {count}",
+        "hint": "Each message only goes out if the customer wrote in the last 24 hours. After {count} skipped messages in a row the repeat ends."
       }
     },
     "pause": {
@@ -11951,6 +11992,25 @@
       "title": "Agent name",
       "label": "Show customers the agent's name",
       "description": "WhatsApp text replies start with the name of the member who writes them. Each member can choose the name in their profile. Templates, files, bots and AI replies have no name."
+    },
+    "waitReply": {
+      "title": "Holding reply",
+      "description": "A customer who waits too long for an answer in your working hours gets this one text. It goes once until a person answers, and at most once in 12 hours.",
+      "limits": "A wait that ends after closing time sends nothing. The text also goes when the bot is paused.",
+      "whatsapp": "Send on WhatsApp",
+      "instagram": "Send on Instagram",
+      "text": "Text",
+      "useSuggestion": "Use the suggested text",
+      "textMissing": "Write the text first.",
+      "textTooLong": "This text is too long. Make it shorter.",
+      "textInvalid": "Leave out {marks} and tabs.",
+      "minutes": "Minutes to wait",
+      "minutesInvalid": "Enter a whole number from {min} to {max}.",
+      "offline": "Sooner when nobody is online",
+      "offlineHint": "Then it goes after {count} minutes.",
+      "later": "Also later in the chat",
+      "laterHint": "Also after a person has answered. When off, it goes only before the first answer.",
+      "incomplete": "Write the text and the minutes before you turn on a channel."
     }
   },
   "Plan": {
@@ -31059,7 +31119,8 @@
       "quiet-messages": "Quiet Instagram messages",
       "route-to-owner": "Send new chats to the contact's owner",
       "agent-name": "Agent name",
-      "customer-name": "Name customers see"
+      "customer-name": "Name customers see",
+      "wait-reply": "Holding reply"
     }
   },
   "Workspaces": {

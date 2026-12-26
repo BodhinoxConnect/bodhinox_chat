@@ -1345,14 +1345,19 @@
         "tooFar": "Eine Erinnerung kann höchstens ein Jahr im Voraus festgelegt werden.",
         "notFound": "Diese Erinnerung gibt es nicht mehr.",
         "failed": "Die Erinnerung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-        "forbidden": "Ihre Rolle darf keine Erinnerungen festlegen."
+        "forbidden": "Ihre Rolle darf keine Erinnerungen festlegen.",
+        "messageNotFound": "Diese Nachricht gibt es nicht mehr.",
+        "emailUnavailable": "E-Mails können gerade nicht gesendet werden. Entferne das Häkchen bei E-Mail und speichere erneut."
       },
       "changeTitle": "Erinnerung ändern",
       "followUp": "Nachfassen {when}",
       "done": "Fertig",
       "change": "Ändern",
       "woken": "Unterhaltung zurückgeholt",
-      "cleared": "Erinnerung entfernt"
+      "cleared": "Erinnerung entfernt",
+      "aboutMessage": "Zur ausgewählten Nachricht",
+      "alsoEmail": "Auch per E-Mail",
+      "alsoEmailHint": "An deine eigene Adresse, ohne Namen und Nachricht des Kunden."
     },
     "scheduled": {
       "title": "Geplante Antworten",
@@ -1372,14 +1377,21 @@
         "failed": "Fehlgeschlagen",
         "unknown": "Prüfung nötig",
         "cancelled": "Abgebrochen",
-        "skipped": "Übersprungen"
+        "skipped": "Übersprungen",
+        "paused": "Pausiert"
       },
       "reason": {
         "window_closed": "Das Nachrichtenfenster war geschlossen.",
         "conversation_closed": "Die Unterhaltung wurde als gelöst markiert.",
         "channel_off": "Der Kanal wurde ausgeschaltet.",
         "human_agent_off": "Antworten nach 24 Stunden sind nicht verfügbar.",
-        "send_failed": "Die Nachricht konnte nicht gesendet werden."
+        "send_failed": "Die Nachricht konnte nicht gesendet werden.",
+        "missed": "Sie konnte nicht rechtzeitig gesendet werden.",
+        "creator_left": "Das Mitglied, das sie erstellt hat, kann in diesem Chat nicht mehr arbeiten.",
+        "contact_blocked": "Der Kontakt ist blockiert.",
+        "opted_out": "Der Kontakt möchte keine Nachrichten mehr.",
+        "spam": "Der Chat ist im Spam.",
+        "other": "Die Nachricht wurde nicht gesendet."
       },
       "reconcile": {
         "title": "Diese Nachricht prüfen",
@@ -1400,7 +1412,16 @@
         "notPending": "Sie wurde bereits gesendet oder abgebrochen.",
         "failed": "Die Antwort konnte nicht geplant werden. Versuchen Sie es erneut.",
         "forbidden": "Ihre Rolle darf keine Antworten planen.",
-        "demo_workspace": "Dies ist ein Demo-Workspace, deshalb wird nichts gesendet."
+        "demo_workspace": "Dies ist ein Demo-Workspace, deshalb wird nichts gesendet.",
+        "notPaused": "Diese Nachricht ist nicht pausiert.",
+        "newTimeNeeded": "Diese Zeit ist vorbei. Wähle eine neue.",
+        "repeatEndTooEarly": "Der letzte Tag darf nicht vor der ersten Nachricht liegen.",
+        "repeatTooLong": "Der letzte Tag darf höchstens 90 Tage nach heute liegen.",
+        "repeatWeekday": "Die erste Nachricht muss an einem Tag von Montag bis Freitag rausgehen.",
+        "repeatExists": "Dieser Chat hat schon eine wiederholte Nachricht.",
+        "repeatEnded": "Diese Wiederholung ist vorbei.",
+        "repeatNotPossible": "Eine wiederholte Nachricht ist hier gerade nicht möglich.",
+        "changeFailed": "Die Änderung konnte nicht gespeichert werden. Versuche es erneut."
       },
       "message": "Nachricht",
       "repeatStopped": {
@@ -1414,6 +1435,26 @@
         "send_failed": "Die letzte Nachricht konnte nicht gesendet werden. Die Wiederholung wurde beendet.",
         "unclear": "Wir konnten nicht bestätigen, ob die letzte Nachricht gesendet wurde. Die Wiederholung wurde beendet. Prüfe den Chat, bevor du sie noch einmal sendest.",
         "merged": "Zwei Kontakte wurden zusammengeführt und der Chat hatte schon eine wiederholte Nachricht. Deine wird nicht mehr gesendet."
+      },
+      "editTitle": "Geplante Nachricht ändern",
+      "newTimeTitle": "Neue Zeit wählen",
+      "save": "Speichern",
+      "edit": "Ändern",
+      "pause": "Pausieren",
+      "resume": "Fortsetzen",
+      "duplicate": "Duplizieren",
+      "endRepeat": "Wiederholung beenden",
+      "options": "Optionen für die Nachricht vom {when}",
+      "repeat": {
+        "label": "Wiederholen",
+        "none": "Keine Wiederholung",
+        "daily": "Jeden Tag",
+        "weekdays": "Montag bis Freitag",
+        "weekly": "Jede Woche",
+        "until": "Letzter Tag",
+        "line": "{rule}, bis {until}",
+        "skipped": "Nacheinander übersprungen: {count}",
+        "hint": "Jede Nachricht geht nur raus, wenn der Kunde in den letzten 24 Stunden geschrieben hat. Nach {count} übersprungenen Nachrichten in Folge endet die Wiederholung."
       }
     },
     "pause": {
@@ -3785,6 +3826,25 @@
       "title": "Name des Agenten",
       "label": "Kunden den Namen des Agenten zeigen",
       "description": "WhatsApp-Textantworten beginnen mit dem Namen des Mitglieds, das sie schreibt. Jedes Mitglied kann den Namen in seinem Profil wählen. Vorlagen, Dateien, Bots und KI-Antworten haben keinen Namen."
+    },
+    "waitReply": {
+      "title": "Warte-Antwort",
+      "description": "Wer in deinen Arbeitszeiten zu lange auf eine Antwort wartet, bekommt diesen einen Text. Er geht einmal raus, bis ein Mensch antwortet, und höchstens einmal in 12 Stunden.",
+      "limits": "Endet die Wartezeit nach Feierabend, wird nichts gesendet. Der Text geht auch raus, wenn der Bot pausiert ist.",
+      "whatsapp": "Auf WhatsApp senden",
+      "instagram": "Auf Instagram senden",
+      "text": "Nachrichtentext",
+      "useSuggestion": "Vorgeschlagenen Text verwenden",
+      "textMissing": "Schreibe zuerst den Text.",
+      "textTooLong": "Dieser Text ist zu lang. Kürze ihn.",
+      "textInvalid": "Verwende kein {marks} und keine Tabulatoren.",
+      "minutes": "Wartezeit in Minuten",
+      "minutesInvalid": "Gib eine ganze Zahl von {min} bis {max} ein.",
+      "offline": "Früher, wenn niemand online ist",
+      "offlineHint": "Dann geht er nach {count} Minuten raus.",
+      "later": "Auch später im Chat",
+      "laterHint": "Auch nachdem ein Mensch geantwortet hat. Ausgeschaltet geht er nur vor der ersten Antwort raus.",
+      "incomplete": "Gib Text und Minuten ein, bevor du einen Kanal einschaltest."
     }
   },
   "FormMessages": {
@@ -4478,7 +4538,8 @@
       "quiet-messages": "Stille Instagram-Nachrichten",
       "route-to-owner": "Neue Chats an den Zuständigen des Kontakts geben",
       "agent-name": "Name des Agenten",
-      "customer-name": "Name, den Kunden sehen"
+      "customer-name": "Name, den Kunden sehen",
+      "wait-reply": "Warte-Antwort"
     }
   },
   "Workspaces": {

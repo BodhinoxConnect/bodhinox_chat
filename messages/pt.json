@@ -1345,14 +1345,19 @@
         "tooFar": "Um lembrete pode ser definido com até um ano de antecedência.",
         "notFound": "Este lembrete não existe mais.",
         "failed": "Não foi possível salvar o lembrete. Tente novamente.",
-        "forbidden": "Sua função não pode criar lembretes."
+        "forbidden": "Sua função não pode criar lembretes.",
+        "messageNotFound": "Esta mensagem não existe mais.",
+        "emailUnavailable": "Não é possível enviar e-mails agora. Desmarque o e-mail e salve de novo."
       },
       "changeTitle": "Alterar lembrete",
       "followUp": "Acompanhar em {when}",
       "done": "Concluído",
       "change": "Alterar",
       "woken": "Conversa reativada",
-      "cleared": "Lembrete removido"
+      "cleared": "Lembrete removido",
+      "aboutMessage": "Sobre a mensagem que você escolheu",
+      "alsoEmail": "Também por e-mail",
+      "alsoEmailHint": "Para o seu próprio endereço, sem o nome nem a mensagem do cliente."
     },
     "scheduled": {
       "title": "Respostas agendadas",
@@ -1372,14 +1377,21 @@
         "failed": "Falhou",
         "unknown": "Requer verificação",
         "cancelled": "Cancelado",
-        "skipped": "Ignorado"
+        "skipped": "Ignorado",
+        "paused": "Pausada"
       },
       "reason": {
         "window_closed": "A janela de mensagens estava fechada.",
         "conversation_closed": "A conversa estava resolvida.",
         "channel_off": "O canal estava desativado.",
         "human_agent_off": "Respostas após 24 horas não estão disponíveis.",
-        "send_failed": "Não foi possível enviar a mensagem."
+        "send_failed": "Não foi possível enviar a mensagem.",
+        "missed": "Não foi possível enviar a tempo.",
+        "creator_left": "O membro que a criou não pode mais trabalhar nesta conversa.",
+        "contact_blocked": "O contato está bloqueado.",
+        "opted_out": "O contato não quer mais receber mensagens.",
+        "spam": "A conversa está no Spam.",
+        "other": "A mensagem não foi enviada."
       },
       "reconcile": {
         "title": "Verifique esta mensagem",
@@ -1400,7 +1412,16 @@
         "notPending": "Já foi enviada ou cancelada.",
         "failed": "Não foi possível agendar a resposta. Tente novamente.",
         "forbidden": "Sua função não pode agendar respostas.",
-        "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
+        "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado.",
+        "notPaused": "Esta mensagem não está pausada.",
+        "newTimeNeeded": "Esse horário já passou. Escolha um novo.",
+        "repeatEndTooEarly": "O último dia não pode ser antes da primeira mensagem.",
+        "repeatTooLong": "O último dia pode ser no máximo daqui a 90 dias.",
+        "repeatWeekday": "A primeira mensagem deve ser em um dia de segunda a sexta.",
+        "repeatExists": "Esta conversa já tem uma mensagem repetida.",
+        "repeatEnded": "Esta repetição terminou.",
+        "repeatNotPossible": "Uma mensagem repetida não é possível aqui agora.",
+        "changeFailed": "Não foi possível salvar a alteração. Tente novamente."
       },
       "message": "Mensagem",
       "repeatStopped": {
@@ -1414,6 +1435,26 @@
         "send_failed": "A última mensagem não pôde ser enviada, por isso sua mensagem repetida foi interrompida.",
         "unclear": "Não foi possível confirmar se a última mensagem foi enviada, por isso sua mensagem repetida foi interrompida. Verifique a conversa antes de enviar de novo.",
         "merged": "Dois contatos foram mesclados e a conversa já tinha uma mensagem repetida, por isso a sua não será mais enviada."
+      },
+      "editTitle": "Alterar mensagem agendada",
+      "newTimeTitle": "Escolha um novo horário",
+      "save": "Salvar",
+      "edit": "Alterar",
+      "pause": "Pausar",
+      "resume": "Continuar",
+      "duplicate": "Duplicar",
+      "endRepeat": "Encerrar repetição",
+      "options": "Opções da mensagem de {when}",
+      "repeat": {
+        "label": "Repetir",
+        "none": "Não se repete",
+        "daily": "Todos os dias",
+        "weekdays": "De segunda a sexta",
+        "weekly": "Toda semana",
+        "until": "Último dia",
+        "line": "{rule}, até {until}",
+        "skipped": "Puladas seguidas: {count}",
+        "hint": "Cada mensagem só é enviada se o cliente escreveu nas últimas 24 horas. Após {count} mensagens puladas seguidas, a repetição termina."
       }
     },
     "pause": {
@@ -11951,6 +11992,25 @@
       "title": "Nome do agente",
       "label": "Mostrar aos clientes o nome do agente",
       "description": "As respostas de texto do WhatsApp começam com o nome do membro que as escreve. Cada membro pode escolher o nome no perfil. Modelos, arquivos, bots e respostas da IA não levam nome."
+    },
+    "waitReply": {
+      "title": "Resposta de espera",
+      "description": "O cliente que espera demais por uma resposta no seu horário de trabalho recebe este único texto. Ele é enviado uma vez até uma pessoa responder, e no máximo uma vez a cada 12 horas.",
+      "limits": "Se a espera terminar depois do horário de fechamento, nada é enviado. O texto também é enviado quando o bot está pausado.",
+      "whatsapp": "Enviar no WhatsApp",
+      "instagram": "Enviar no Instagram",
+      "text": "Texto",
+      "useSuggestion": "Usar o texto sugerido",
+      "textMissing": "Escreva o texto primeiro.",
+      "textTooLong": "Este texto é longo demais. Deixe-o mais curto.",
+      "textInvalid": "Não use {marks} nem tabulações.",
+      "minutes": "Minutos de espera",
+      "minutesInvalid": "Digite um número inteiro de {min} a {max}.",
+      "offline": "Mais cedo se ninguém estiver on-line",
+      "offlineHint": "Nesse caso, é enviado após {count} minutos.",
+      "later": "Também mais tarde na conversa",
+      "laterHint": "Também depois que uma pessoa respondeu. Desativado, é enviado só antes da primeira resposta.",
+      "incomplete": "Escreva o texto e os minutos antes de ativar um canal."
     }
   },
   "Plan": {
@@ -31059,7 +31119,8 @@
       "quiet-messages": "Mensagens silenciosas do Instagram",
       "route-to-owner": "Enviar novos chats ao dono do contato",
       "agent-name": "Nome do agente",
-      "customer-name": "Nome que os clientes veem"
+      "customer-name": "Nome que os clientes veem",
+      "wait-reply": "Resposta de espera"
     }
   },
   "Workspaces": {

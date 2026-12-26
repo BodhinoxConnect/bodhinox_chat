@@ -1345,14 +1345,19 @@
         "tooFar": "提醒最多可提前一年设置。",
         "notFound": "此提醒已不存在。",
         "failed": "无法保存提醒。请重试。",
-        "forbidden": "您的角色不能设置提醒。"
+        "forbidden": "您的角色不能设置提醒。",
+        "messageNotFound": "这条消息已不存在。",
+        "emailUnavailable": "现在无法发送邮件。请取消勾选邮件，然后重新保存。"
       },
       "changeTitle": "更改提醒",
       "followUp": "跟进 {when}",
       "done": "完成",
       "change": "更改",
       "woken": "对话已恢复",
-      "cleared": "提醒已清除"
+      "cleared": "提醒已清除",
+      "aboutMessage": "关于您选择的消息",
+      "alsoEmail": "同时发送邮件",
+      "alsoEmailHint": "发送到您自己的邮箱，不含客户的姓名或消息。"
     },
     "scheduled": {
       "title": "定时回复",
@@ -1372,14 +1377,21 @@
         "failed": "失败",
         "unknown": "需要检查",
         "cancelled": "已取消",
-        "skipped": "已跳过"
+        "skipped": "已跳过",
+        "paused": "已暂停"
       },
       "reason": {
         "window_closed": "消息窗口已关闭。",
         "conversation_closed": "对话已解决。",
         "channel_off": "渠道已关闭。",
         "human_agent_off": "无法在 24 小时后回复。",
-        "send_failed": "消息无法发送。"
+        "send_failed": "消息无法发送。",
+        "missed": "未能按时发送。",
+        "creator_left": "创建它的成员无法再处理此聊天。",
+        "contact_blocked": "联系人已被屏蔽。",
+        "opted_out": "联系人不想再接收消息。",
+        "spam": "聊天在垃圾消息中。",
+        "other": "消息未发出。"
       },
       "reconcile": {
         "title": "检查此消息",
@@ -1400,7 +1412,16 @@
         "notPending": "它已发送或已取消。",
         "failed": "无法安排回复。请重试。",
         "forbidden": "您的角色不能安排定时回复。",
-        "demo_workspace": "这是演示工作区，因此不会发送。"
+        "demo_workspace": "这是演示工作区，因此不会发送。",
+        "notPaused": "这条消息没有暂停。",
+        "newTimeNeeded": "这个时间已过。请选择新的时间。",
+        "repeatEndTooEarly": "最后一天不能早于第一条消息。",
+        "repeatTooLong": "最后一天最多为今天起 90 天内。",
+        "repeatWeekday": "第一条消息必须在周一至周五。",
+        "repeatExists": "此聊天已有一条重复消息。",
+        "repeatEnded": "此重复已结束。",
+        "repeatNotPossible": "现在无法在这里设置重复消息。",
+        "changeFailed": "无法保存更改。请重试。"
       },
       "message": "消息",
       "repeatStopped": {
@@ -1414,6 +1435,26 @@
         "send_failed": "上一条消息未能发送，您的重复消息已停止。",
         "unclear": "我们无法确认上一条消息是否已发送，您的重复消息已停止。再次发送前请先查看聊天。",
         "merged": "两个联系人已合并，而聊天中已有一条重复消息，您的重复消息不会再发送。"
+      },
+      "editTitle": "更改定时消息",
+      "newTimeTitle": "选择新时间",
+      "save": "保存",
+      "edit": "更改",
+      "pause": "暂停",
+      "resume": "继续",
+      "duplicate": "复制",
+      "endRepeat": "结束重复",
+      "options": "{when} 消息的选项",
+      "repeat": {
+        "label": "重复",
+        "none": "不重复",
+        "daily": "每天",
+        "weekdays": "周一至周五",
+        "weekly": "每周",
+        "until": "最后一天",
+        "line": "{rule}，直到 {until}",
+        "skipped": "连续跳过：{count}",
+        "hint": "只有客户在过去 24 小时内发过消息，每条消息才会发出。连续跳过 {count} 条消息后，重复结束。"
       }
     },
     "pause": {
@@ -3785,6 +3826,25 @@
       "title": "客服姓名",
       "label": "向客户显示客服的姓名",
       "description": "WhatsApp 文本回复以撰写者的姓名开头。每位成员可以在个人资料中选择姓名。模板、文件、机器人和 AI 回复不带姓名。"
+    },
+    "waitReply": {
+      "title": "等待回复",
+      "description": "在您的工作时间内等待太久的客户会收到这一条文字。在有人回复之前只发送一次，12 小时内最多一次。",
+      "limits": "如果等待在下班后才结束，则不会发送任何内容。机器人暂停时也会发送这条文字。",
+      "whatsapp": "在 WhatsApp 上发送",
+      "instagram": "在 Instagram 上发送",
+      "text": "文字",
+      "useSuggestion": "使用建议的文字",
+      "textMissing": "请先填写文字。",
+      "textTooLong": "文字太长。请缩短。",
+      "textInvalid": "请不要使用 {marks} 和制表符。",
+      "minutes": "等待分钟数",
+      "minutesInvalid": "请输入 {min} 到 {max} 之间的整数。",
+      "offline": "无人在线时提前发送",
+      "offlineHint": "此时会在 {count} 分钟后发送。",
+      "later": "聊天后续也发送",
+      "laterHint": "有人回复之后也会发送。关闭时，只在首次回复之前发送。",
+      "incomplete": "开启渠道之前，请填写文字和分钟数。"
     }
   },
   "FormMessages": {
@@ -4478,7 +4538,8 @@
       "quiet-messages": "安静的 Instagram 消息",
       "route-to-owner": "将新对话分配给联系人的负责人",
       "agent-name": "客服姓名",
-      "customer-name": "客户看到的姓名"
+      "customer-name": "客户看到的姓名",
+      "wait-reply": "等待回复"
     }
   },
   "Workspaces": {

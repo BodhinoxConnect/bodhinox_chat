@@ -1345,14 +1345,19 @@
         "tooFar": "리마인더는 최대 1년 후까지 설정할 수 있습니다.",
         "notFound": "이 리마인더는 더 이상 존재하지 않습니다.",
         "failed": "리마인더를 저장하지 못했습니다. 다시 시도하세요.",
-        "forbidden": "현재 역할로는 리마인더를 설정할 수 없습니다."
+        "forbidden": "현재 역할로는 리마인더를 설정할 수 없습니다.",
+        "messageNotFound": "이 메시지는 더 이상 없습니다.",
+        "emailUnavailable": "지금은 이메일을 보낼 수 없습니다. 이메일 선택을 해제하고 다시 저장하세요."
       },
       "changeTitle": "알림 변경",
       "followUp": "{when}에 후속 조치",
       "done": "완료",
       "change": "변경",
       "woken": "대화를 다시 깨웠습니다",
-      "cleared": "알림을 지웠습니다"
+      "cleared": "알림을 지웠습니다",
+      "aboutMessage": "선택한 메시지에 대한 리마인더",
+      "alsoEmail": "이메일로도 받기",
+      "alsoEmailHint": "내 주소로만 전송되며, 고객 이름이나 메시지는 포함되지 않습니다."
     },
     "scheduled": {
       "title": "예약 답장",
@@ -1372,14 +1377,21 @@
         "failed": "실패",
         "unknown": "확인 필요",
         "cancelled": "취소됨",
-        "skipped": "건너뜀"
+        "skipped": "건너뜀",
+        "paused": "일시 중지됨"
       },
       "reason": {
         "window_closed": "메시지 창이 닫혀 있었습니다.",
         "conversation_closed": "대화가 해결됨 상태였습니다.",
         "channel_off": "채널이 꺼져 있었습니다.",
         "human_agent_off": "24시간이 지난 답장은 사용할 수 없습니다.",
-        "send_failed": "메시지를 보내지 못했습니다."
+        "send_failed": "메시지를 보내지 못했습니다.",
+        "missed": "제시간에 보내지 못했습니다.",
+        "creator_left": "이 메시지를 만든 멤버가 더 이상 이 채팅에서 작업할 수 없습니다.",
+        "contact_blocked": "연락처가 차단되었습니다.",
+        "opted_out": "연락처가 더 이상 메시지를 원하지 않습니다.",
+        "spam": "채팅이 스팸에 있습니다.",
+        "other": "메시지가 전송되지 않았습니다."
       },
       "reconcile": {
         "title": "이 메시지 확인",
@@ -1400,7 +1412,16 @@
         "notPending": "이미 전송되었거나 취소되었습니다.",
         "failed": "답장을 예약하지 못했습니다. 다시 시도하세요.",
         "forbidden": "현재 역할로는 답장을 예약할 수 없습니다.",
-        "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
+        "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다.",
+        "notPaused": "이 메시지는 일시 중지 상태가 아닙니다.",
+        "newTimeNeeded": "이미 지난 시간입니다. 새 시간을 선택하세요.",
+        "repeatEndTooEarly": "마지막 날은 첫 메시지보다 빠를 수 없습니다.",
+        "repeatTooLong": "마지막 날은 오늘부터 최대 90일 이내여야 합니다.",
+        "repeatWeekday": "첫 메시지는 월요일부터 금요일 사이여야 합니다.",
+        "repeatExists": "이 채팅에는 이미 반복 메시지가 있습니다.",
+        "repeatEnded": "이 반복은 종료되었습니다.",
+        "repeatNotPossible": "지금은 여기에서 반복 메시지를 만들 수 없습니다.",
+        "changeFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요."
       },
       "message": "메시지",
       "repeatStopped": {
@@ -1414,6 +1435,26 @@
         "send_failed": "마지막 메시지를 보내지 못해 반복 메시지가 중지되었습니다.",
         "unclear": "마지막 메시지가 전송되었는지 확인할 수 없어 반복 메시지가 중지되었습니다. 다시 보내기 전에 채팅을 확인하세요.",
         "merged": "두 연락처가 병합되었고 채팅에 이미 반복 메시지가 있어 내 반복 메시지는 더 이상 전송되지 않습니다."
+      },
+      "editTitle": "예약 메시지 변경",
+      "newTimeTitle": "새 시간 선택",
+      "save": "저장",
+      "edit": "변경",
+      "pause": "일시 중지",
+      "resume": "계속",
+      "duplicate": "복제",
+      "endRepeat": "반복 종료",
+      "options": "{when} 메시지 옵션",
+      "repeat": {
+        "label": "반복",
+        "none": "반복 안 함",
+        "daily": "매일",
+        "weekdays": "월요일~금요일",
+        "weekly": "매주",
+        "until": "마지막 날",
+        "line": "{rule}, {until}까지",
+        "skipped": "연속으로 건너뜀: {count}",
+        "hint": "고객이 최근 24시간 안에 메시지를 보낸 경우에만 각 메시지가 전송됩니다. 연속으로 {count}개를 건너뛰면 반복이 종료됩니다."
       }
     },
     "pause": {
@@ -11951,6 +11992,25 @@
       "title": "상담원 이름",
       "label": "고객에게 상담원 이름 표시",
       "description": "WhatsApp 텍스트 답장이 작성한 팀원의 이름으로 시작합니다. 이름은 각 팀원이 프로필에서 정할 수 있습니다. 템플릿, 파일, 봇, AI 답장에는 이름이 없습니다."
+    },
+    "waitReply": {
+      "title": "대기 안내 답장",
+      "description": "업무 시간에 답변을 너무 오래 기다린 고객에게 이 텍스트를 한 번 보냅니다. 사람이 답할 때까지 한 번만, 12시간에 최대 한 번만 전송됩니다.",
+      "limits": "대기 시간이 영업 종료 후에 끝나면 아무것도 전송되지 않습니다. 봇이 일시 중지된 상태에서도 전송됩니다.",
+      "whatsapp": "WhatsApp에서 보내기",
+      "instagram": "Instagram에서 보내기",
+      "text": "텍스트",
+      "useSuggestion": "추천 텍스트 사용",
+      "textMissing": "먼저 텍스트를 입력하세요.",
+      "textTooLong": "텍스트가 너무 깁니다. 더 짧게 써 주세요.",
+      "textInvalid": "{marks} 및 탭 문자는 사용하지 마세요.",
+      "minutes": "대기 시간(분)",
+      "minutesInvalid": "{min}에서 {max} 사이의 정수를 입력하세요.",
+      "offline": "온라인인 사람이 없으면 더 빨리",
+      "offlineHint": "이 경우 {count}분 후에 전송됩니다.",
+      "later": "채팅 중 나중에도",
+      "laterHint": "사람이 답한 뒤에도 전송됩니다. 끄면 첫 답변 전에만 전송됩니다.",
+      "incomplete": "채널을 켜기 전에 텍스트와 시간(분)을 입력하세요."
     }
   },
   "Plan": {
@@ -31059,7 +31119,8 @@
       "quiet-messages": "조용한 Instagram 메시지",
       "route-to-owner": "새 채팅을 연락처 소유자에게 보내기",
       "agent-name": "상담원 이름",
-      "customer-name": "고객에게 보이는 이름"
+      "customer-name": "고객에게 보이는 이름",
+      "wait-reply": "대기 안내 답장"
     }
   },
   "Workspaces": {
