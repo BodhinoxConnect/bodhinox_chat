@@ -13,11 +13,16 @@ it('says which extras are on, only for exactly "true"', async () => {
   vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', '');
   vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', '1');
   vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'yes');
-  expect(await (await get()).json()).toEqual({ organise: false, one_tap: false, products: false });
+  vi.stubEnv('TEMPLATE_HELP_ENABLED', '1');
+  vi.stubEnv('TEMPLATE_UNPAUSE_ENABLED', 'TRUE');
+  expect(await (await get()).json()).toEqual({ organise: false, one_tap: false, products: false, help: false, unpause: false });
   vi.stubEnv('TEMPLATE_ORGANISE_ENABLED', 'true');
   vi.stubEnv('TEMPLATE_ONE_TAP_ENABLED', 'true');
   vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');
-  expect(await (await get()).json()).toEqual({ organise: true, one_tap: true, products: true });
+  vi.stubEnv('TEMPLATE_HELP_ENABLED', 'true');
+  expect(await (await get()).json()).toEqual({ organise: true, one_tap: true, products: true, help: true, unpause: false });
+  vi.stubEnv('TEMPLATE_UNPAUSE_ENABLED', 'true');
+  expect((await (await get()).json()).unpause).toBe(true);
 });
 
 it('needs a session', async () => {

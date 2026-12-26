@@ -6748,7 +6748,49 @@
           "submit": "Enviar mesmo assim"
         }
       },
-      "statusFilter": "Status"
+      "statusFilter": "Status",
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "A Meta diz que o texto vai contra as políticas do WhatsApp.",
+            "fix": "Remova ameaças, afirmações enganosas e pedidos de números de cartão, banco ou documento. Verifique se o WhatsApp permite o que você vende."
+          },
+          "category": {
+            "what": "O texto não combina com a categoria escolhida.",
+            "fix": "Ofertas e novidades ficam em Marketing. Utilidade é para algo que o cliente pediu, como um pedido de compra. Mude o texto, ou duplique o modelo e escolha a outra categoria."
+          },
+          "format": {
+            "what": "O modelo não está no formato que a Meta precisa.",
+            "fix": "Não comece nem termine o texto com uma variável. Coloque palavras entre as variáveis, numere-as em ordem e adicione um exemplo de cada uma."
+          },
+          "region": {
+            "what": "A Meta não permitiu modelos de código de login nesta região.",
+            "fix": "A Meta não usa mais este motivo. Envie o modelo para revisão de novo. Se o motivo voltar, fale com o suporte da Meta."
+          },
+          "archived": {
+            "what": "A Meta arquivou este modelo, normalmente porque não foi usado por um ano. Ele não pode ser enviado.",
+            "fix": "Recupere-o no WhatsApp Manager em até 28 dias e depois toque aqui em \"Sincronizar da Meta\". Depois disso a Meta o exclui."
+          },
+          "deleted": {
+            "what": "Este modelo foi excluído na Meta. Ele não pode ser enviado.",
+            "fix": "Se ainda precisar dele, duplique o modelo e envie a cópia para revisão."
+          }
+        },
+        "fromMeta": "Da Meta",
+        "appeal": "Recorrer no WhatsApp Manager",
+        "openManager": "Abrir o WhatsApp Manager",
+        "unpause": "Retirar a pausa",
+        "unpauseTitle": "Retirar a pausa deste modelo?",
+        "unpauseBody": "A Meta pausou este modelo porque as pessoas reagiram mal. Depois da terceira vez ele é desativado para sempre. As campanhas que o usam continuam pausadas até você retomá-las.",
+        "results": {
+          "active": "A Meta diz que o modelo pode ser enviado de novo. As campanhas continuam pausadas até você retomá-las.",
+          "paused": "A Meta aceitou o pedido, mas ainda mostra o modelo como pausado. Veja de novo em alguns minutos.",
+          "refused": "A Meta não retirou a pausa do modelo.",
+          "unclear": "Não foi possível saber se a Meta retirou a pausa. Vamos verificar de novo; você também pode tocar em \"Sincronizar da Meta\".",
+          "changed": "A Meta agora mostra este modelo como: {status}"
+        },
+        "failed": "Não foi possível consultar a Meta. Tente de novo."
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -11372,7 +11414,11 @@
         "facts_changed": "A IA mudou um link, um número ou a ordem das variáveis, então seu texto foi mantido. Tente de novo.",
         "too_long": "O texto da IA ficou longo demais para um modelo, então o seu foi mantido. Tente Mais curto."
       },
-      "productTemplatesOff": "Os modelos de produto não estão disponíveis."
+      "productTemplatesOff": "Os modelos de produto não estão disponíveis.",
+      "unpause": {
+        "notPaused": "Este modelo não está pausado. Recarregue a página para ver o status.",
+        "notConfigured": "Conecte primeiro o número do WhatsApp deste modelo."
+      }
     },
     "formsEndpoint": {
       "required": "{label} é obrigatório.",

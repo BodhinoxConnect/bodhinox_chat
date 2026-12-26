@@ -24,7 +24,8 @@ import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
 import { templateOneTapEnabled } from '@/lib/whatsapp/template-organise-flag'
 import { productTemplatesEnabled } from '@/lib/whatsapp/product-templates'
 import { isAuthSupportedApp } from '@/lib/whatsapp/template-validators'
-import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
+import { isDeletedAtMeta, statusFromMeta } from '@/lib/whatsapp/template-status-normalize'
+import { metaEnum } from '@/lib/whatsapp/waba-webhooks'
 import {
   normalizeRejectionReason,
   recordTemplateEvents,
@@ -385,6 +386,8 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
   let updated = 0
   const errors: { name: string; language: string; message: string }[] = []
   const events: TemplateStatusEventInput[] = []
+  /** Templates Meta itself calls approved; one that only kept its stored status is not among them. */
+  const approved: string[] = []
 
   for (const t of metaTemplates) {
     const body = (t.components ?? []).find((c) => c.type === 'BODY')
@@ -405,11 +408,13 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         ? headerFormat.toLowerCase()
         : null
 
-    const status = normalizeStatus(t.status)
+    // Null: a status the app does not know. A stored template keeps its own then; one seen for the first time is "In review".
+    const known = statusFromMeta(t.status)
+    const status = known ?? 'PENDING'
     const qualityScore = normalizeQualityScore(t.quality_score)
     // Meta reports 'NONE' (or nothing) unless the template is rejected;
     // shared with the webhook so both store the same value.
-    const rejectionReason = normalizeRejectionReason(status, t.rejected_reason)
+    const rejectionReason = normalizeRejectionReason(status, t.rejected_reason, t.status)
 
     const row = {
       // Account tenancy + user audit, same split as the submit
@@ -440,7 +445,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id,category,auth_options,body_text')
+      .select('id,template_kind,cards,waba_id,category,auth_options,body_text,status,meta_template_id')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -455,6 +460,9 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       continue
     }
 
+    // A template deleted at Meta is not added, and says nothing about a newer one with the same name.
+    if (isDeletedAtMeta(t.status) && existing?.meta_template_id !== t.id) continue
+
     // (name, language) is unique per workspace: a same-named template in
     // another WABA is reported, never written over the stored one.
     if (existing?.waba_id && existing.waba_id !== t.waba_id) {
@@ -467,6 +475,9 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
     }
 
     if (existing?.id) {
+      // Unknown status: the stored one is not written at all, so a report that lands meanwhile is not undone. A draft with
+      // the same name exists at Meta now, so it is not a draft any more.
+      const kept = !known && existing.status && existing.status !== 'DRAFT' ? (existing.status as string) : null
       const update = {
         ...row,
         ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
@@ -478,6 +489,10 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
           && t.components?.some((c) => c.buttons?.some((b) => b.type?.toUpperCase() === 'CATALOG')) ? { template_kind: existing.template_kind } : {}),
         // Meta drops the limit when it moves the template to another category, and this answer could not say so.
         ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
+      }
+      if (kept) {
+        delete (update as Partial<typeof row>).status
+        delete (update as Partial<typeof row>).rejection_reason
       }
       const { error: updErr } = await db
         .from('message_templates')
@@ -491,10 +506,12 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         })
       } else {
         updated++
+        if (known === 'APPROVED') approved.push(existing.id)
         events.push({
           templateId: existing.id,
-          status,
-          reason: rejectionReason,
+          status: kept ?? status,
+          // The history names the status Meta gave; the stored one stays.
+          reason: known ? rejectionReason : metaEnum(t.status),
           qualityScore,
           source: 'sync',
         })
@@ -514,6 +531,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       } else {
         inserted++
         if (created?.id) {
+          if (known === 'APPROVED') approved.push(created.id)
           events.push({
             templateId: created.id,
             status,
@@ -530,7 +548,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
   // against their latest recorded event.
   await recordTemplateEvents(args.events.context, events, args.events.worker ? { worker: true } : undefined)
   // Backstop for a missed approval webhook: starts waiting campaigns and alerts (off with its switch; never throws).
-  await handleTemplatesApproved(accountId, events.filter((e) => e.status === 'APPROVED').map((e) => e.templateId), { recentOnly: true })
+  await handleTemplatesApproved(accountId, approved, { recentOnly: true })
 
   return { total: metaTemplates.length, inserted, updated, errors, truncated }
 }
