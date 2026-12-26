@@ -2,13 +2,25 @@
 // provider. Precision over recall: order, booking, invoice and AWB numbers
 // must survive (staff and customers talk about them), so phone-shaped digits
 // right after those words are kept, and card and Aadhaar numbers are masked
-// only when their checksum (Luhn, Verhoeff) passes.
+// only when their checksum (Luhn, Verhoeff) passes. Numbers are masked in every
+// digit set (0-9, Devanagari, Telugu, Arabic-Indic, full-width, also mixed);
+// whatever is not masked stays exactly as the customer wrote it.
 
 export interface RedactionResult {
   text: string;
   /** True when anything was masked (the caller adds the 'pii_redacted' guard flag). */
   redacted: boolean;
 }
+
+// Every decimal digit of the basic plane -> 0-9 (Unicode keeps each set in order from its zero).
+// One character for one character, so positions in the folded text are positions in the original.
+const ASCII_DIGIT = new Map<string, string>();
+for (let code = 0x80, run = 0; code <= 0xffff; code++) {
+  const ch = String.fromCharCode(code);
+  if (/\p{Nd}/u.test(ch)) ASCII_DIGIT.set(ch, String(run++ % 10));
+  else run = 0;
+}
+const foldDigits = (s: string) => s.replace(/[^\P{Nd}0-9]/gu, (ch) => ASCII_DIGIT.get(ch) ?? ch);
 
 const digitsOf = (s: string) => s.replace(/\D/g, '');
 
@@ -66,35 +78,50 @@ const REFERENCE_BEFORE = /(?:order|#|booking|invoice|awb|ref(?:erence)?|ticket|t
 export function redactForProvider(input: string): RedactionResult {
   let text = input;
   let redacted = false;
-  const mark = (replacement: string) => { redacted = true; return replacement; };
+  // Matches on the folded text and edits the original: `edit` gets the match and the same
+  // stretch as written, and returns its replacement (null keeps it).
+  const mask = (pattern: RegExp, edit: (m: RegExpExecArray, written: string, folded: string) => string | null) => {
+    const folded = foldDigits(text);
+    let out = '';
+    let at = 0;
+    for (const m of folded.matchAll(pattern)) {
+      const end = m.index + m[0].length;
+      const replacement = edit(m, text.slice(m.index, end), folded);
+      if (replacement === null) continue;
+      out += text.slice(at, m.index) + replacement;
+      at = end;
+      redacted = true;
+    }
+    text = out + text.slice(at);
+  };
 
   // Query strings can carry tokens and personal data; keep the page, drop the query.
-  text = text.replace(/\b(https?:\/\/[^\s?#<>"']+)\?[^\s#<>"']*/gi, (_m, base: string) => mark(base));
-  text = text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/gi, () => mark('[email]'));
+  mask(/\b(https?:\/\/[^\s?#<>"']+)\?[^\s#<>"']*/gi, (m, written) => written.slice(0, m[1].length));
+  mask(/\b[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}\b/gi, () => '[email]');
   // Cards: 13-19 digits (spaces or dashes allowed) that pass Luhn.
-  text = text.replace(/(?<![\d])(?:\d[ -]?){12,18}\d(?![\d])/g, (m) => {
-    const d = digitsOf(m);
-    return d.length >= 13 && d.length <= 19 && luhnValid(d) ? mark('[card]') : m;
+  mask(/(?<![\d])(?:\d[ -]?){12,18}\d(?![\d])/g, (m) => {
+    const d = digitsOf(m[0]);
+    return d.length >= 13 && d.length <= 19 && luhnValid(d) ? '[card]' : null;
   });
   // Aadhaar: 12 digits (optionally 4-4-4) that pass Verhoeff.
-  text = text.replace(/(?<![\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?![\d])/g, (m) => (verhoeffValid(digitsOf(m)) ? mark('[id]') : m));
-  text = text.replace(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, (m) => (ibanValid(m) ? mark('[id]') : m));
-  text = text.replace(/\b[A-Z]{5}\d{4}[A-Z]\b/g, () => mark('[id]'));
+  mask(/(?<![\d])\d{4}[ -]?\d{4}[ -]?\d{4}(?![\d])/g, (m) => (verhoeffValid(digitsOf(m[0])) ? '[id]' : null));
+  mask(/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/g, (m) => (ibanValid(m[0]) ? '[id]' : null));
+  mask(/\b[A-Z]{5}\d{4}[A-Z]\b/g, () => '[id]');
   // One-time codes: 4-8 digits within three words of otp / code / pin.
-  text = text.replace(/\b(otp|code|pin|passcode)\b((?:[^\w\n]+\w+){0,3}?)([^\w\n]+)(\d{4,8})\b/gi,
-    (_m, word: string, between: string, sep: string) => mark(`${word}${between}${sep}[code]`));
-  text = text.replace(/\b(\d{4,8})\b((?:[^\w\n]+\w+){0,2}?)[^\w\n]+(is\s+(?:your|the)\s+)?(otp|code|pin|passcode)\b/gi,
-    (_m, _d: string, between: string, is: string | undefined, word: string) => mark(`[code]${between} ${is ?? ''}${word}`));
+  mask(/\b(?:otp|code|pin|passcode)\b(?:[^\w\n]+\w+){0,3}?[^\w\n]+(\d{4,8})\b/gi,
+    (m, written) => `${written.slice(0, -m[1].length)}[code]`);
+  mask(/\b(\d{4,8})\b((?:[^\w\n]+\w+){0,2}?)[^\w\n]+(is\s+(?:your|the)\s+)?(otp|code|pin|passcode)\b/gi,
+    (m, written) => `[code]${written.slice(m[1].length, m[1].length + m[2].length)} ${m[3] ?? ''}${m[4]}`);
   // Phones: + E.164 (spaces, dashes, dots or parentheses between digits, as
   // in '+1 (415) 555 0134'), or Indian mobiles (6-9 then 9 digits in any
   // grouping, optional +91/0, spaces, dashes or dots).
   const phone = /(?<![\w+])(?:\+\d{1,3}[\s.-]?\(?\d(?:[\s().-]{0,2}\d){6,13}|(?:(?:\+?91|0)[\s-]?)?[6-9](?:[\s.-]?\d){9})(?![\d])/g;
-  text = text.replace(phone, (m, offset: number, whole: string) => {
-    if (REFERENCE_BEFORE.test(whole.slice(Math.max(0, offset - 24), offset))) return m;
-    const n = digitsOf(m).length;
-    return n >= 8 && n <= 15 ? mark('[phone]') : m;
+  mask(phone, (m, _written, folded) => {
+    if (REFERENCE_BEFORE.test(folded.slice(Math.max(0, m.index - 24), m.index))) return null;
+    const n = digitsOf(m[0]).length;
+    return n >= 8 && n <= 15 ? '[phone]' : null;
   });
   // UPI VPA: name@handle with no dot in the handle (emails were masked above).
-  text = text.replace(/\b[A-Z0-9._-]{1,64}@[A-Z][A-Z0-9]{1,30}\b(?![.@\w-])/gi, () => mark('[upi]'));
+  mask(/\b[A-Z0-9._-]{1,64}@[A-Z][A-Z0-9]{1,30}\b(?![.@\w-])/gi, () => '[upi]');
   return { text, redacted };
 }

@@ -58,6 +58,70 @@ describe('redactForProvider', () => {
     expect(r('pin: 4321').text).toBe('pin: [code]')
   })
 
+  // The same text with every 0-9 written in another digit set.
+  const inDigits = (zero: string) => (text: string) =>
+    text.replace(/[0-9]/g, (d) => String.fromCharCode(zero.charCodeAt(0) + Number(d)))
+  const devanagari = inDigits('०')
+  const telugu = inDigits('౦')
+  const DIGIT_SETS = {
+    'Devanagari (hi, mr)': '०', 'Bengali (bn)': '০', 'Gujarati (gu)': '૦', 'Gurmukhi (pa)': '੦', 'Tamil (ta)': '௦',
+    'Telugu (te)': '౦', 'Kannada (kn)': '೦', 'Malayalam (ml)': '൦', 'Arabic-Indic (ar)': '٠', 'Persian and Urdu': '۰',
+    Odia: '୦', Thai: '๐', 'full-width': '０',
+  }
+
+  it('masks Hindi and Telugu numbers inside a sentence', () => {
+    expect(r('मेरा नंबर ९८७६५४३२१० है').text).toBe('मेरा नंबर [phone] है')
+    expect(r('नंबर९८७६५४३२१०है').text).toBe('नंबर[phone]है')
+    expect(r('నా నంబర్ ౯౮౭౬౫౪౩౨౧౦ కి కాల్ చేయండి').text).toBe('నా నంబర్ [phone] కి కాల్ చేయండి')
+    expect(r('कार्ड ४१११ ११११ ११११ ११११ है').text).toBe('कार्ड [card] है')
+    expect(r('కార్డ్ ౪౧౧౧-౧౧౧౧-౧౧౧౧-౧౧౧౧').text).toBe('కార్డ్ [card]')
+    expect(r('आधार २३४१ २३४१ २३४६').text).toBe('आधार [id]')
+    expect(r('ఆధార్ ౨౩౪౧౨౩౪౧౨౩౪౬').text).toBe('ఆధార్ [id]')
+    expect(r('मेरा OTP है ४८२९१३').text).toBe('मेरा OTP है [code]')
+    expect(r('౪౮౨౯౧౩ is your OTP').text).toBe('[code] is your OTP')
+  })
+
+  it.each(Object.entries(DIGIT_SETS))('masks every kind of number in %s digits', (_name, zero) => {
+    const n = inDigits(zero)
+    for (const [text, masked] of [
+      ['call +91 98765 43210 now', 'call [phone] now'], ['call +1 (415) 555 0134 now', 'call [phone] now'],
+      ['or 98765-43210', 'or [phone]'], ['card 4111 1111 1111 1111', 'card [card]'], ['aadhaar 2341 2341 2346', 'aadhaar [id]'],
+      ['PAN ABCDE1234F', 'PAN [id]'], ['IBAN GB82 WEST 1234 5698 7654 32', 'IBAN [id]'],
+      ['my OTP is 482913', 'my OTP is [code]'], ['pay ravi99@okaxis', 'pay [upi]'], ['mail priya99@example.com', 'mail [email]'],
+    ]) expect(r(n(text))).toEqual({ text: masked, redacted: true })
+  })
+
+  it('masks a number that mixes digit sets', () => {
+    expect(r('+91 ९८७६५ 43210').text).toBe('[phone]')
+    expect(r('98765౪౩౨౧౦').text).toBe('[phone]')
+    expect(r('4111 ११११ ౧౧౧౧ 1111').text).toBe('[card]')
+  })
+
+  it('keeps references and failed checksums in every digit set, byte for byte', () => {
+    for (const zero of Object.values(DIGIT_SETS)) {
+      for (const text of ['order 9876543210 is late', 'Order #9876543210', 'booking no. 7012345678', 'invoice 8123456789',
+        'AWB 9123456780 not moving', 'ref 4111 1111 1111 1112', 'aadhaar 2341 2341 2347', 'size 42, 3 pieces, ₹1,250.50'].map(inDigits(zero))) {
+        expect(r(text)).toEqual({ text, redacted: false })
+      }
+    }
+    const plain = 'कीमत ₹१,२५० है 😀 𝟗𝟖\u200d\r\n ౩ కావాలి'
+    expect(r(plain)).toEqual({ text: plain, redacted: false })
+  })
+
+  it('leaves the text around a masked number as it was written', () => {
+    expect(r('😀 ३ साड़ी, order ९८७६५४३२१०, फोन ९८७६५४३२१०, ౨ రోజులు').text)
+      .toBe('😀 ३ साड़ी, order ९८७६५४३२१०, फोन [phone], ౨ రోజులు')
+    expect(r('OTP for २ is ४८२९१३').text).toBe('OTP for २ is [code]')
+    expect(r('४८२९१३ for २ otp').text).toBe('[code] for २ otp')
+    expect(r('https://shop.example.com/p/१२?u=९ देखो').text).toBe('https://shop.example.com/p/१२ देखो')
+  })
+
+  it('reads long digit text in linear time', () => {
+    const started = performance.now()
+    for (const text of [devanagari('9').repeat(20_000), telugu('98 ').repeat(7_000), devanagari('4111-').repeat(4_000), `otp ${telugu('12 ').repeat(7_000)}`]) r(text)
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
   it('reports whether anything was masked', () => {
     expect(r('hello, what are your prices?')).toEqual({ text: 'hello, what are your prices?', redacted: false })
     expect(r('x@y.com').redacted).toBe(true)
