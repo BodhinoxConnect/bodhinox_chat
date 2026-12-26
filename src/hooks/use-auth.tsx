@@ -23,6 +23,7 @@ import {
 import { parseAccess, roleIn, unknownAccess, type MemberAccess } from '@/lib/auth/member-access';
 import { AreaContext } from '@/hooks/area-context';
 import { forgetPlaces } from '@/components/inbox/saved-places';
+import { forgetChatTabs } from '@/components/inbox/chat-tabs-storage';
 
 interface Profile {
   id: string;
@@ -483,6 +484,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const result = await db.auth.signOut();
     if (result.error) throw new Error(result.error.message);
     forgetPlaces();
+    forgetChatTabs();
     setUser(null);
     setProfile(null);
     setAccount(null);

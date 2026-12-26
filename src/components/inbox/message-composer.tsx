@@ -8,6 +8,7 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   KeyboardEvent,
 } from "react";
@@ -282,10 +283,19 @@ interface MessageComposerProps {
   aiControl?: React.ReactNode | ((tools: ComposerAiTools) => React.ReactNode);
   /** The chat's contact, for + > New order / New quote / New deal (hidden without it). */
   contact?: ComposerContact | null;
+  /** A03 (205): the typed text of each open chat, kept in memory by the inbox for the chats in tabs. */
+  typedTexts?: Map<string, TypedText>;
+  /** A03 (205): lets the R shortcut start a reply. */
+  actionsRef?: React.Ref<ComposerActions>;
 }
 
+/** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
+export interface TypedText { text: string; note: boolean }
+
+export interface ComposerActions { writeReply: () => void }
+
 /** WhatsApp Cloud API text body limit (characters). */
-const WHATSAPP_TEXT_MAX = 4096;
+export const WHATSAPP_TEXT_MAX = 4096;
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -322,6 +332,8 @@ export function MessageComposer({
   remindersInBanner = false,
   aiControl,
   contact = null,
+  typedTexts,
+  actionsRef,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -338,9 +350,12 @@ export function MessageComposer({
     : null;
   const windowClosed = isWebchat ? false : igBanner ? igBanner.kind === "closed" : sessionExpired;
 
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => typedTexts?.get(conversationId)?.text ?? "");
   // Reply goes to the customer; Note posts an internal note into the thread.
-  const [mode, setMode] = useState<"reply" | "note">("reply");
+  const [mode, setMode] = useState<"reply" | "note">(() => (typedTexts?.get(conversationId)?.note ? "note" : "reply"));
+  useEffect(() => {
+    typedTexts?.set(conversationId, { text, note: mode === "note" });
+  }, [typedTexts, conversationId, text, mode]);
   const noteMode = mode === "note" && !!onAddNote;
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
@@ -512,6 +527,17 @@ export function MessageComposer({
     el.style.height = `${Math.min(el.scrollHeight, 6 * 20 + 16)}px`;
   }, []);
 
+  // A text that came back with its tab gets its height; the R shortcut is a press on Reply.
+  useEffect(() => {
+    if (textareaRef.current?.value) adjustHeight();
+  }, [adjustHeight]);
+  useImperativeHandle(actionsRef, () => ({
+    writeReply: () => {
+      setMode("reply");
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    },
+  }), []);
+
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
     setText(next);
@@ -528,6 +554,8 @@ export function MessageComposer({
       try {
         if (await onAddNote(trimmed)) {
           setText("");
+          // The member may have gone to another tab: the note must not wait there to be added twice.
+          if (typedTexts?.get(conversationId)?.text === text) typedTexts.delete(conversationId);
           if (textareaRef.current) textareaRef.current.style.height = "auto";
         }
       } finally {
@@ -604,7 +632,7 @@ export function MessageComposer({
       }
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate,
+  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, typedTexts, collision, collisionGate,
     composerTools, drafts, busy, recording, link.preview, onSendMedia, onClearReply, changeDrafts, removeStaged, conversationId, t]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});

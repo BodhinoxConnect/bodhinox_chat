@@ -20,7 +20,7 @@ import {
 import { authFetch } from '@/lib/auth/client';
 import { resolveWithFollowUps } from './resolve-api';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useAreaAccess } from '@/hooks/use-area';
@@ -165,7 +165,9 @@ import { collectMediaGallery } from '@/lib/media/gallery';
 import {
   MessageComposer,
   CHAT_MEDIA_BUCKET,
+  type ComposerActions,
   type SendMediaPayload,
+  type TypedText,
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
@@ -265,6 +267,18 @@ interface MessageThreadProps {
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
+  /** A03 (205): the typed text of the chats in tabs (message-composer.tsx). */
+  typedTexts?: Map<string, TypedText>;
+  /** A03 (205): the buttons the keyboard shortcuts press. */
+  actionsRef?: React.Ref<ThreadActions>;
+}
+
+/** The thread's own functions behind its buttons, for the inbox's keyboard shortcuts. */
+export interface ThreadActions {
+  /** Resolve or Reopen. Whatever the button asks first, the shortcut asks too. */
+  toggleResolved: () => void;
+  openAssign: () => void;
+  writeReply: () => void;
 }
 
 /** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
@@ -416,6 +430,8 @@ export function MessageThread({
   features,
   onStartNew,
   folders,
+  typedTexts,
+  actionsRef,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
   const collisionOthers = collision?.others;
@@ -1289,6 +1305,23 @@ export function MessageThread({
     }
   }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
 
+  // A03 (205): the assign menu also opens with the A key.
+  const [assignOpen, setAssignOpen] = useState(false);
+  const loadOpenCounts = openCounts.load;
+  const changeAssignOpen = useCallback((open: boolean) => {
+    setAssignOpen(open);
+    loadOpenCounts(open);
+  }, [loadOpenCounts]);
+  const composerActions = useRef<ComposerActions>(null);
+  const shown = !!conversation && !!contact;
+  useImperativeHandle(actionsRef, () => ({
+    toggleResolved: () => void handleResolveToggle(),
+    openAssign: () => {
+      if (shown) changeAssignOpen(true);
+    },
+    writeReply: () => composerActions.current?.writeReply(),
+  }), [handleResolveToggle, shown, changeAssignOpen]);
+
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
@@ -1298,6 +1331,7 @@ export function MessageThread({
     setWindowsFor(conversationId);
     setTemplateModalOpen(false);
     setIgTemplatesOpen(false);
+    setAssignOpen(false);
     setReminderOpen(false);
     setExportOpen(false);
     setBlockOpen(false);
@@ -1973,7 +2007,7 @@ export function MessageThread({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
-                <DropdownMenu onOpenChange={openCounts.load}>
+                <DropdownMenu open={assignOpen} onOpenChange={changeAssignOpen}>
                   <DropdownMenuTrigger
                     title={t('assign')}
                     data-assignee
@@ -2768,6 +2802,8 @@ export function MessageThread({
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
+        typedTexts={typedTexts}
+        actionsRef={composerActions}
       />}
       </div>
       {notesOpen && (
@@ -2900,6 +2936,6 @@ function ThreadSkeleton() {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+export function failedSendUpdate(response: unknown, status: number): Partial<Message> {
   return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

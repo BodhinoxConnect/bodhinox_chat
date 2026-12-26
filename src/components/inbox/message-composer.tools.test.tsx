@@ -42,7 +42,8 @@ vi.mock('react', async (importOriginal) => {
     c.deps = deps; c.run = run;
     h.pending.push(c);
   };
-  const hooks = { useState, useRef, useMemo: memo, useCallback, useEffect };
+  const useImperativeHandle: typeof actual.useImperativeHandle = (ref, make, deps) => { if (!h.on) actual.useImperativeHandle(ref, make, deps); };
+  const hooks = { useState, useRef, useMemo: memo, useCallback, useEffect, useImperativeHandle };
   return { ...actual, ...hooks, default: { ...actual, ...hooks } };
 });
 vi.mock('next-intl', () => ({
