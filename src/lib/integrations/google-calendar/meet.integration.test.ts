@@ -563,7 +563,7 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       expect((await press(row.id, action, a.users.viewer)).status).toBe(403);
     }
     // The service itself refuses too, whatever the route checked.
-    await expect(meetStaffAction(pair.b.users.admin.context, row.id, 'recreate')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(meetStaffAction({ accountId: pair.b.accountId, userId: pair.b.users.admin.userId, role: 'admin' }, row.id, 'recreate')).rejects.toMatchObject({ code: 'not_found' });
     expect(await state(row.id)).toEqual(before);
     // The link and its state are written by the worker only; the service setting by admins of the workspace only.
     await expect(withTenant(admin().context, (tx) => tx.$executeRaw`UPDATE appointments SET meet_url=NULL WHERE id=${row.id}::uuid`)).rejects.toThrow();
