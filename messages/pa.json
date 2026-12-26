@@ -11745,16 +11745,13 @@
           "refund_restocked": "ਰਿਫੰਡ ਹੋਈਆਂ ਆਈਟਮਾਂ ਵਾਪਸ ਸਟਾਕ ਵਿੱਚ",
           "refund_external": "ਰਿਫੰਡ Bodhinox ਤੋਂ ਬਾਹਰ ਕੀਤਾ ਗਿਆ",
           "refund_to_store_credit": "ਸਟੋਰ ਕ੍ਰੈਡਿਟ ਵਜੋਂ ਰਿਫੰਡ ਹੋਇਆ",
-<<<<<<< HEAD
-          "finished_in_store": "ਕਾਰਟ Shopify ਵਿੱਚ ਪੂਰੀ ਹੋਈ",
-          "shopify_link_failed": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ"
-=======
           "shopify_cancel_requested": "Shopify ਵਿੱਚ ਰੱਦ ਕਰਨ ਲਈ ਕਿਹਾ ਗਿਆ",
           "shopify_cancel_refused": "Shopify ਵਿੱਚ ਰੱਦ ਨਹੀਂ ਹੋਇਆ",
           "shopify_cancel_done": "Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕੀਤਾ",
           "shopify_cancel_not_done": "Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਨਹੀਂ ਕੀਤਾ",
-          "shopify_cancel_unclear": "ਪਤਾ ਨਹੀਂ ਲੱਗਾ ਕਿ Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕੀਤਾ ਜਾਂ ਨਹੀਂ। Shopify ਵਿੱਚ ਦੇਖੋ"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "ਪਤਾ ਨਹੀਂ ਲੱਗਾ ਕਿ Shopify ਨੇ ਆਰਡਰ ਰੱਦ ਕੀਤਾ ਜਾਂ ਨਹੀਂ। Shopify ਵਿੱਚ ਦੇਖੋ",
+          "finished_in_store": "ਕਾਰਟ Shopify ਵਿੱਚ ਪੂਰੀ ਹੋਈ",
+          "shopify_link_failed": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ"
         },
         "documents": "ਡਾਕੂਮੈਂਟ",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "ਅਜੇ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ"
       },
-      "finished": {
-        "withOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ, ਆਰਡਰ {reference}",
-        "noOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ"
-      },
       "store": {
         "readOnly": "ਇਹ ਆਰਡਰ {source} ਤੋਂ ਆਇਆ ਹੈ। ਇਸਨੂੰ {source} ਵਿੱਚ ਬਦਲੋ, ਭੇਜੋ ਜਾਂ ਰਿਫੰਡ ਕਰੋ।",
         "open": "{source} ਵਿੱਚ ਖੋਲ੍ਹੋ",
@@ -12230,6 +12223,10 @@
         "requested": "Shopify ਨੂੰ ਇਹ ਆਰਡਰ ਰੱਦ ਕਰਨ ਲਈ ਕਿਹਾ ਗਿਆ ਹੈ। Shopify ਦੀ ਪੁਸ਼ਟੀ ਹੋਣ 'ਤੇ ਇਹ ਇੱਥੇ ਬਦਲ ਜਾਵੇਗਾ।",
         "unclear": "Shopify ਨੇ ਸਾਫ਼ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ। ਅਸੀਂ ਦੇਖਾਂਗੇ ਕਿ ਆਰਡਰ ਰੱਦ ਹੋਇਆ ਜਾਂ ਨਹੀਂ ਅਤੇ ਇਤਿਹਾਸ ਵਿੱਚ ਦਿਖਾਵਾਂਗੇ।",
         "failed": "ਆਰਡਰ ਰੱਦ ਨਹੀਂ ਹੋਇਆ: {reason}।"
+      },
+      "finished": {
+        "withOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ, ਆਰਡਰ {reference}",
+        "noOrder": "Shopify ਵਿੱਚ ਪੂਰਾ ਹੋਇਆ"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "ਕੋਈ ਕਨੈਕਟ ਪੇਮੈਂਟ ਪ੍ਰੋਵਾਈਡਰ ਇਹ ਕਰੰਸੀ ਨਹੀਂ ਲੈਂਦਾ",
         "other": "Razorpay ਨੇ ਬੇਨਤੀ ਮਨ੍ਹਾ ਕੀਤੀ"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ",
-      "body": "ਆਰਡਰ {reference}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।",
-      "bodyProduct": "ਆਰਡਰ {reference}, {product}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।"
     },
     "storeSite": {
       "title": "ਔਨਲਾਈਨ ਸਟੋਰ",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "ਇਹ ਫਾਈਲ ਮਿਟਾਉਣੀ ਹੈ?",
       "deleteBody": "ਇਹ ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਤੋਂ ਹਟ ਜਾਵੇਗੀ। ਜੇ ਮੈਸੇਜ ਜਾਂ ਹੋਰ ਫੀਚਰ ਇਸਨੂੰ ਅਜੇ ਵਰਤਦੇ ਹਨ, ਤਾਂ ਉਹਨਾਂ ਲਈ ਸਟੋਰ ਕੀਤੀ ਫਾਈਲ ਰੱਖੀ ਜਾਂਦੀ ਹੈ।",
       "deleteUsedBody": "ਤੁਹਾਡੀ ਸ਼ੌਪ ਇਹ ਫਾਈਲ ਵਰਤਦੀ ਹੈ। ਇਹ ਤੁਹਾਡੀ ਲਾਇਬ੍ਰੇਰੀ ਤੋਂ ਹਟ ਜਾਵੇਗੀ, ਅਤੇ ਜਦੋਂ ਤੱਕ ਤੁਸੀਂ ਉੱਥੇ ਇਸਨੂੰ ਨਹੀਂ ਬਦਲਦੇ, ਸ਼ੌਪ ਇਸਨੂੰ ਦਿਖਾਉਂਦੀ ਰਹੇਗੀ।"
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify ਲਿੰਕ ਨਹੀਂ ਬਣ ਸਕਿਆ",
+      "body": "ਆਰਡਰ {reference}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।",
+      "bodyProduct": "ਆਰਡਰ {reference}, {product}: {reason}। ਗਾਹਕ ਨੂੰ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ।"
     }
   },
   "Payments": {

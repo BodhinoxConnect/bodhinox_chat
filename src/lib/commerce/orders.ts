@@ -362,14 +362,11 @@ async function decorate(tx: TenantTransaction, accountId: string, rows: ListRow[
     contactIds.length ? tx.contacts.findMany({ where: { account_id: accountId, id: { in: contactIds } }, select: { id: true, name: true, phone: true } }) : [],
   ]);
   const risks = await loadOrderRisks(tx, accountId, rows);
-<<<<<<< HEAD
+  const duplicates = duplicateOrdersEnabled() ? await loadPossibleDuplicates(tx, accountId, ids) : null;
   const finishedIds = rows.map((r) => r.finished_order_id).filter((v): v is string => Boolean(v));
   const finished = new Map(finishedIds.length ? (await tx.orders.findMany({
     where: { account_id: accountId, id: { in: finishedIds } }, select: { id: true, source: true, external_id: true, external_number: true },
   })).map((o) => [o.id, { id: o.id, ref: orderRef(o) }]) : []);
-=======
-  const duplicates = duplicateOrdersEnabled() ? await loadPossibleDuplicates(tx, accountId, ids) : null;
->>>>>>> origin/b/feat/b02-product-templates
   const countOf = new Map(counts.map((c) => [c.order_id, c._sum.quantity ?? 0]));
   const contactOf = new Map(contacts.map((c) => [c.id, c]));
   return rows.map((r) => {

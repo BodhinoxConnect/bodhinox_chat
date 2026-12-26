@@ -13142,16 +13142,13 @@
           "refund_restocked": "Refunded items back in stock",
           "refund_external": "Refund made outside Bodhinox",
           "refund_to_store_credit": "Refunded as store credit",
-<<<<<<< HEAD
-          "finished_in_store": "Cart finished in Shopify",
-          "shopify_link_failed": "Could not make the Shopify link"
-=======
           "shopify_cancel_requested": "Cancelling in Shopify asked for",
           "shopify_cancel_refused": "Not cancelled in Shopify",
           "shopify_cancel_done": "Shopify cancelled the order",
           "shopify_cancel_not_done": "Shopify did not cancel the order",
-          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "It is not known whether Shopify cancelled the order. Check it in Shopify",
+          "finished_in_store": "Cart finished in Shopify",
+          "shopify_link_failed": "Could not make the Shopify link"
         },
         "documents": "Documents",
         "documentKinds": {
@@ -13604,10 +13601,6 @@
         },
         "notShipped": "Not shipped yet"
       },
-      "finished": {
-        "withOrder": "Finished in Shopify, order {reference}",
-        "noOrder": "Finished in Shopify"
-      },
       "store": {
         "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
         "open": "Open in {source}",
@@ -13627,6 +13620,10 @@
         "requested": "Shopify was asked to cancel this order. It changes here when Shopify confirms it.",
         "unclear": "Shopify gave no clear answer. We check whether the order was cancelled and show it in the history.",
         "failed": "The order was not cancelled: {reason}."
+      },
+      "finished": {
+        "withOrder": "Finished in Shopify, order {reference}",
+        "noOrder": "Finished in Shopify"
       }
     },
     "attention": {
@@ -15395,11 +15392,6 @@
         "currency_unsupported": "no connected payment provider accepts this currency",
         "other": "Razorpay refused the request"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Could not make the Shopify link",
-      "body": "Order {reference}: {reason}. No link was sent to the customer.",
-      "bodyProduct": "Order {reference}, {product}: {reason}. No link was sent to the customer."
     },
     "storeSite": {
       "title": "Online store",
@@ -19207,6 +19199,11 @@
       "deleteTitle": "Delete this file?",
       "deleteBody": "It leaves your library. If messages or other features still use it, the stored file is kept for them.",
       "deleteUsedBody": "Your shop uses this file. It leaves your library, and the shop keeps showing it until you replace it there."
+    },
+    "shopifyLinkFailed": {
+      "title": "Could not make the Shopify link",
+      "body": "Order {reference}: {reason}. No link was sent to the customer.",
+      "bodyProduct": "Order {reference}, {product}: {reason}. No link was sent to the customer."
     }
   },
   "Payments": {

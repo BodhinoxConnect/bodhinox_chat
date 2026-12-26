@@ -11745,16 +11745,13 @@
           "refund_restocked": "রিফান্ড করা জিনিস আবার স্টকে",
           "refund_external": "Bodhinox-এর বাইরে রিফান্ড করা হয়েছে",
           "refund_to_store_credit": "স্টোর ক্রেডিট হিসেবে রিফান্ড হয়েছে",
-<<<<<<< HEAD
-          "finished_in_store": "কার্ট Shopify-তে শেষ হয়েছে",
-          "shopify_link_failed": "Shopify লিংক তৈরি করা যায়নি"
-=======
           "shopify_cancel_requested": "Shopify-তে বাতিল করতে বলা হয়েছে",
           "shopify_cancel_refused": "Shopify-তে বাতিল হয়নি",
           "shopify_cancel_done": "Shopify অর্ডার বাতিল করেছে",
           "shopify_cancel_not_done": "Shopify অর্ডার বাতিল করেনি",
-          "shopify_cancel_unclear": "Shopify অর্ডার বাতিল করেছে কি না জানা যায়নি। Shopify-তে দেখুন"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify অর্ডার বাতিল করেছে কি না জানা যায়নি। Shopify-তে দেখুন",
+          "finished_in_store": "কার্ট Shopify-তে শেষ হয়েছে",
+          "shopify_link_failed": "Shopify লিংক তৈরি করা যায়নি"
         },
         "documents": "ডকুমেন্ট",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "এখনও পাঠানো হয়নি"
       },
-      "finished": {
-        "withOrder": "Shopify-তে শেষ হয়েছে, অর্ডার {reference}",
-        "noOrder": "Shopify-তে শেষ হয়েছে"
-      },
       "store": {
         "readOnly": "এই অর্ডার {source} থেকে এসেছে। বদল, পাঠানো বা রিফান্ড {source}-এ করুন।",
         "open": "{source}-এ খুলুন",
@@ -12230,6 +12223,10 @@
         "requested": "Shopify-কে এই অর্ডার বাতিল করতে বলা হয়েছে। Shopify নিশ্চিত করলে এটি এখানে বদলাবে।",
         "unclear": "Shopify স্পষ্ট উত্তর দেয়নি। অর্ডার বাতিল হয়েছে কি না আমরা দেখে ইতিহাসে জানাব।",
         "failed": "অর্ডার বাতিল হয়নি: {reason}।"
+      },
+      "finished": {
+        "withOrder": "Shopify-তে শেষ হয়েছে, অর্ডার {reference}",
+        "noOrder": "Shopify-তে শেষ হয়েছে"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "কানেক্ট করা কোনো পেমেন্ট প্রোভাইডার এই মুদ্রা নেয় না",
         "other": "Razorpay অনুরোধটি নেয়নি"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify লিংক তৈরি করা যায়নি",
-      "body": "অর্ডার {reference}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।",
-      "bodyProduct": "অর্ডার {reference}, {product}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।"
     },
     "storeSite": {
       "title": "অনলাইন স্টোর",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "এই ফাইলটি মুছবেন?",
       "deleteBody": "এটি আপনার লাইব্রেরি থেকে সরে যাবে। মেসেজ বা অন্য ফিচারে এটি এখনও ব্যবহার হলে, সেগুলোর জন্য ফাইলটি রেখে দেওয়া হবে।",
       "deleteUsedBody": "আপনার শপে এই ফাইল ব্যবহার হচ্ছে। এটি আপনার লাইব্রেরি থেকে সরে যাবে, তবে শপে গিয়ে না বদলানো পর্যন্ত সেখানে দেখা যাবে।"
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify লিংক তৈরি করা যায়নি",
+      "body": "অর্ডার {reference}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।",
+      "bodyProduct": "অর্ডার {reference}, {product}: {reason}। গ্রাহককে কোনো লিংক পাঠানো হয়নি।"
     }
   },
   "Payments": {

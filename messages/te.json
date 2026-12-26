@@ -11745,16 +11745,13 @@
           "refund_restocked": "రీఫండ్ చేసిన వస్తువులు తిరిగి స్టాక్‌లోకి వచ్చాయి",
           "refund_external": "Bodhinox బయట చేసిన రీఫండ్",
           "refund_to_store_credit": "స్టోర్ క్రెడిట్‌గా రీఫండ్ అయింది",
-<<<<<<< HEAD
-          "finished_in_store": "కార్ట్ Shopifyలో పూర్తయింది",
-          "shopify_link_failed": "Shopify లింక్ తయారు చేయలేకపోయాం"
-=======
           "shopify_cancel_requested": "Shopifyలో రద్దు చేయమని అడిగారు",
           "shopify_cancel_refused": "Shopifyలో రద్దు కాలేదు",
           "shopify_cancel_done": "Shopify ఆర్డర్‌ను రద్దు చేసింది",
           "shopify_cancel_not_done": "Shopify ఆర్డర్‌ను రద్దు చేయలేదు",
-          "shopify_cancel_unclear": "Shopify ఆర్డర్‌ను రద్దు చేసిందో లేదో తెలియలేదు. Shopifyలో చూడండి"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify ఆర్డర్‌ను రద్దు చేసిందో లేదో తెలియలేదు. Shopifyలో చూడండి",
+          "finished_in_store": "కార్ట్ Shopifyలో పూర్తయింది",
+          "shopify_link_failed": "Shopify లింక్ తయారు చేయలేకపోయాం"
         },
         "documents": "డాక్యుమెంట్‌లు",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "ఇంకా షిప్ కాలేదు"
       },
-      "finished": {
-        "withOrder": "Shopifyలో పూర్తయింది, ఆర్డర్ {reference}",
-        "noOrder": "Shopifyలో పూర్తయింది"
-      },
       "store": {
         "readOnly": "ఈ ఆర్డర్ {source} నుండి వచ్చింది. మార్పులు, షిప్పింగ్, రీఫండ్ {source}లో చేయండి.",
         "open": "{source}లో తెరవండి",
@@ -12230,6 +12223,10 @@
         "requested": "ఈ ఆర్డర్‌ను రద్దు చేయమని Shopifyని అడిగాం. Shopify నిర్ధారించగానే ఇక్కడ మారుతుంది.",
         "unclear": "Shopify స్పష్టమైన సమాధానం ఇవ్వలేదు. ఆర్డర్ రద్దైందో లేదో చూసి చరిత్రలో చూపిస్తాం.",
         "failed": "ఆర్డర్ రద్దు కాలేదు: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopifyలో పూర్తయింది, ఆర్డర్ {reference}",
+        "noOrder": "Shopifyలో పూర్తయింది"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "కనెక్ట్ అయిన ఏ పేమెంట్ ప్రొవైడర్ కూడా ఈ కరెన్సీని అంగీకరించదు",
         "other": "Razorpay రిక్వెస్ట్‌ను తిరస్కరించింది"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify లింక్ తయారు చేయలేకపోయాం",
-      "body": "ఆర్డర్ {reference}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు.",
-      "bodyProduct": "ఆర్డర్ {reference}, {product}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు."
     },
     "storeSite": {
       "title": "ఆన్‌లైన్ స్టోర్",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "ఈ ఫైల్‌ను తొలగించాలా?",
       "deleteBody": "ఇది మీ లైబ్రరీ నుండి పోతుంది. మెసేజ్‌లు లేదా ఇతర ఫీచర్‌లు దీన్ని ఇంకా వాడుతుంటే, వాటి కోసం ఫైల్ అలాగే ఉంటుంది.",
       "deleteUsedBody": "మీ షాప్ ఈ ఫైల్‌ను వాడుతోంది. ఇది మీ లైబ్రరీ నుండి పోతుంది, మీరు షాప్‌లో మార్చే వరకు అక్కడ కనిపిస్తూనే ఉంటుంది."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify లింక్ తయారు చేయలేకపోయాం",
+      "body": "ఆర్డర్ {reference}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు.",
+      "bodyProduct": "ఆర్డర్ {reference}, {product}: {reason}. కస్టమర్‌కు లింక్ పంపలేదు."
     }
   },
   "Payments": {

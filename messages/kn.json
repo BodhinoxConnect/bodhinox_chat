@@ -11745,16 +11745,13 @@
           "refund_restocked": "ರಿಫಂಡ್ ಆದ ವಸ್ತುಗಳು ಮತ್ತೆ ಸ್ಟಾಕ್‌ಗೆ ಸೇರಿವೆ",
           "refund_external": "Bodhinox ಹೊರಗೆ ರಿಫಂಡ್ ಮಾಡಲಾಗಿದೆ",
           "refund_to_store_credit": "ಸ್ಟೋರ್ ಕ್ರೆಡಿಟ್ ಆಗಿ ರಿಫಂಡ್ ಮಾಡಲಾಗಿದೆ",
-<<<<<<< HEAD
-          "finished_in_store": "ಕಾರ್ಟ್ Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ",
-          "shopify_link_failed": "Shopify ಲಿಂಕ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ"
-=======
           "shopify_cancel_requested": "Shopify ನಲ್ಲಿ ರದ್ದುಮಾಡಲು ಕೇಳಲಾಗಿದೆ",
           "shopify_cancel_refused": "Shopify ನಲ್ಲಿ ರದ್ದಾಗಲಿಲ್ಲ",
           "shopify_cancel_done": "Shopify ಆರ್ಡರ್ ರದ್ದುಮಾಡಿತು",
           "shopify_cancel_not_done": "Shopify ಆರ್ಡರ್ ರದ್ದುಮಾಡಲಿಲ್ಲ",
-          "shopify_cancel_unclear": "Shopify ಆರ್ಡರ್ ರದ್ದುಮಾಡಿತೇ ಎಂದು ತಿಳಿದಿಲ್ಲ. Shopify ನಲ್ಲಿ ನೋಡಿ"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify ಆರ್ಡರ್ ರದ್ದುಮಾಡಿತೇ ಎಂದು ತಿಳಿದಿಲ್ಲ. Shopify ನಲ್ಲಿ ನೋಡಿ",
+          "finished_in_store": "ಕಾರ್ಟ್ Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ",
+          "shopify_link_failed": "Shopify ಲಿಂಕ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ"
         },
         "documents": "ದಾಖಲೆಗಳು",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "ಇನ್ನೂ ರವಾನೆಯಾಗಿಲ್ಲ"
       },
-      "finished": {
-        "withOrder": "Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ, ಆರ್ಡರ್ {reference}",
-        "noOrder": "Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ"
-      },
       "store": {
         "readOnly": "ಈ ಆರ್ಡರ್ {source}-ನಿಂದ ಬಂದಿದೆ. ಬದಲಾಯಿಸಲು, ಶಿಪ್ ಮಾಡಲು ಅಥವಾ ರಿಫಂಡ್ ಮಾಡಲು {source} ಬಳಸಿ.",
         "open": "{source}-ನಲ್ಲಿ ತೆರೆಯಿರಿ",
@@ -12230,6 +12223,10 @@
         "requested": "ಈ ಆರ್ಡರ್ ರದ್ದುಮಾಡಲು Shopify ಅನ್ನು ಕೇಳಲಾಗಿದೆ. Shopify ಖಚಿತಪಡಿಸಿದಾಗ ಇಲ್ಲಿ ಬದಲಾಗುತ್ತದೆ.",
         "unclear": "Shopify ಸ್ಪಷ್ಟ ಉತ್ತರ ನೀಡಲಿಲ್ಲ. ಆರ್ಡರ್ ರದ್ದಾಯಿತೇ ಎಂದು ಪರಿಶೀಲಿಸಿ ಇತಿಹಾಸದಲ್ಲಿ ತೋರಿಸುತ್ತೇವೆ.",
         "failed": "ಆರ್ಡರ್ ರದ್ದಾಗಲಿಲ್ಲ: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ, ಆರ್ಡರ್ {reference}",
+        "noOrder": "Shopify ನಲ್ಲಿ ಪೂರ್ಣಗೊಂಡಿದೆ"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "ಕನೆಕ್ಟ್ ಆಗಿರುವ ಯಾವ ಪೇಮೆಂಟ್ ಪೂರೈಕೆದಾರರೂ ಈ ಕರೆನ್ಸಿ ಸ್ವೀಕರಿಸುವುದಿಲ್ಲ",
         "other": "Razorpay ರಿಕ್ವೆಸ್ಟ್ ನಿರಾಕರಿಸಿದೆ"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify ಲಿಂಕ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ",
-      "body": "ಆರ್ಡರ್ {reference}: {reason}. ಗ್ರಾಹಕರಿಗೆ ಲಿಂಕ್ ಕಳುಹಿಸಿಲ್ಲ.",
-      "bodyProduct": "ಆರ್ಡರ್ {reference}, {product}: {reason}. ಗ್ರಾಹಕರಿಗೆ ಲಿಂಕ್ ಕಳುಹಿಸಿಲ್ಲ."
     },
     "storeSite": {
       "title": "ಆನ್‌ಲೈನ್ ಸ್ಟೋರ್",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "ಈ ಫೈಲ್ ಅಳಿಸಬೇಕೇ?",
       "deleteBody": "ಇದು ನಿಮ್ಮ ಲೈಬ್ರರಿಯಿಂದ ಹೋಗುತ್ತದೆ. ಮೆಸೇಜ್‌ಗಳು ಅಥವಾ ಬೇರೆ ಫೀಚರ್‌ಗಳು ಇದನ್ನು ಇನ್ನೂ ಬಳಸುತ್ತಿದ್ದರೆ, ಉಳಿಸಿದ ಫೈಲ್ ಅವುಗಳಿಗಾಗಿ ಇರುತ್ತದೆ.",
       "deleteUsedBody": "ನಿಮ್ಮ ಶಾಪ್ ಈ ಫೈಲ್ ಬಳಸುತ್ತಿದೆ. ಇದು ನಿಮ್ಮ ಲೈಬ್ರರಿಯಿಂದ ಹೋಗುತ್ತದೆ, ಆದರೆ ನೀವು ಶಾಪ್‌ನಲ್ಲಿ ಬದಲಾಯಿಸುವವರೆಗೆ ಅಲ್ಲಿ ಕಾಣಿಸುತ್ತಿರುತ್ತದೆ."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify ಲಿಂಕ್ ಮಾಡಲು ಆಗಲಿಲ್ಲ",
+      "body": "ಆರ್ಡರ್ {reference}: {reason}. ಗ್ರಾಹಕರಿಗೆ ಲಿಂಕ್ ಕಳುಹಿಸಿಲ್ಲ.",
+      "bodyProduct": "ಆರ್ಡರ್ {reference}, {product}: {reason}. ಗ್ರಾಹಕರಿಗೆ ಲಿಂಕ್ ಕಳುಹಿಸಿಲ್ಲ."
     }
   },
   "Payments": {

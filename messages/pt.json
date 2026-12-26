@@ -13142,16 +13142,13 @@
           "refund_restocked": "Itens reembolsados de volta ao estoque",
           "refund_external": "Reembolso feito fora do Bodhinox",
           "refund_to_store_credit": "Reembolsado como crédito da loja",
-<<<<<<< HEAD
-          "finished_in_store": "Carrinho finalizado no Shopify",
-          "shopify_link_failed": "Não foi possível criar o link do Shopify"
-=======
           "shopify_cancel_requested": "Cancelamento solicitado na Shopify",
           "shopify_cancel_refused": "Não cancelado na Shopify",
           "shopify_cancel_done": "A Shopify cancelou o pedido",
           "shopify_cancel_not_done": "A Shopify não cancelou o pedido",
-          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify",
+          "finished_in_store": "Carrinho finalizado no Shopify",
+          "shopify_link_failed": "Não foi possível criar o link do Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13604,10 +13601,6 @@
         },
         "notShipped": "Ainda não enviado"
       },
-      "finished": {
-        "withOrder": "Finalizado no Shopify, pedido {reference}",
-        "noOrder": "Finalizado no Shopify"
-      },
       "store": {
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
         "open": "Abrir em {source}",
@@ -13627,6 +13620,10 @@
         "requested": "Foi pedido à Shopify que cancele este pedido. Ele muda aqui quando a Shopify confirmar.",
         "unclear": "A Shopify não deu uma resposta clara. Verificamos se o pedido foi cancelado e mostramos no histórico.",
         "failed": "O pedido não foi cancelado: {reason}."
+      },
+      "finished": {
+        "withOrder": "Finalizado no Shopify, pedido {reference}",
+        "noOrder": "Finalizado no Shopify"
       }
     },
     "attention": {
@@ -15395,11 +15392,6 @@
         "currency_unsupported": "nenhum provedor de pagamento conectado aceita esta moeda",
         "other": "O Razorpay recusou a solicitação"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Não foi possível criar o link do Shopify",
-      "body": "Pedido {reference}: {reason}. Nenhum link foi enviado ao cliente.",
-      "bodyProduct": "Pedido {reference}, {product}: {reason}. Nenhum link foi enviado ao cliente."
     },
     "storeSite": {
       "title": "Loja online",
@@ -19207,6 +19199,11 @@
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
+    },
+    "shopifyLinkFailed": {
+      "title": "Não foi possível criar o link do Shopify",
+      "body": "Pedido {reference}: {reason}. Nenhum link foi enviado ao cliente.",
+      "bodyProduct": "Pedido {reference}, {product}: {reason}. Nenhum link foi enviado ao cliente."
     }
   },
   "Payments": {

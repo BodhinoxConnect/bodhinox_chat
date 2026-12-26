@@ -11745,16 +11745,13 @@
           "refund_restocked": "റീഫണ്ട് ചെയ്ത സാധനങ്ങൾ വീണ്ടും സ്റ്റോക്കിൽ",
           "refund_external": "Bodhinox-ന് പുറത്ത് റീഫണ്ട് ചെയ്തു",
           "refund_to_store_credit": "സ്റ്റോർ ക്രെഡിറ്റായി റീഫണ്ട് ചെയ്തു",
-<<<<<<< HEAD
-          "finished_in_store": "കാർട്ട് Shopify-ൽ പൂർത്തിയായി",
-          "shopify_link_failed": "Shopify ലിങ്ക് ഉണ്ടാക്കാനായില്ല"
-=======
           "shopify_cancel_requested": "Shopify-ൽ റദ്ദാക്കാൻ ആവശ്യപ്പെട്ടു",
           "shopify_cancel_refused": "Shopify-ൽ റദ്ദായില്ല",
           "shopify_cancel_done": "Shopify ഓർഡർ റദ്ദാക്കി",
           "shopify_cancel_not_done": "Shopify ഓർഡർ റദ്ദാക്കിയില്ല",
-          "shopify_cancel_unclear": "Shopify ഓർഡർ റദ്ദാക്കിയോ എന്ന് അറിയില്ല. Shopify-ൽ പരിശോധിക്കുക"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify ഓർഡർ റദ്ദാക്കിയോ എന്ന് അറിയില്ല. Shopify-ൽ പരിശോധിക്കുക",
+          "finished_in_store": "കാർട്ട് Shopify-ൽ പൂർത്തിയായി",
+          "shopify_link_failed": "Shopify ലിങ്ക് ഉണ്ടാക്കാനായില്ല"
         },
         "documents": "രേഖകൾ",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "ഇതുവരെ അയച്ചിട്ടില്ല"
       },
-      "finished": {
-        "withOrder": "Shopify-ൽ പൂർത്തിയായി, ഓർഡർ {reference}",
-        "noOrder": "Shopify-ൽ പൂർത്തിയായി"
-      },
       "store": {
         "readOnly": "ഈ ഓർഡർ {source}-ൽ നിന്നാണ്. മാറ്റാനും ഷിപ്പ് ചെയ്യാനും റീഫണ്ട് ചെയ്യാനും {source} ഉപയോഗിക്കുക.",
         "open": "{source}-ൽ തുറക്കുക",
@@ -12230,6 +12223,10 @@
         "requested": "ഈ ഓർഡർ റദ്ദാക്കാൻ Shopify-നോട് ആവശ്യപ്പെട്ടു. Shopify സ്ഥിരീകരിക്കുമ്പോൾ ഇവിടെ മാറും.",
         "unclear": "Shopify വ്യക്തമായ മറുപടി നൽകിയില്ല. ഓർഡർ റദ്ദായോ എന്ന് പരിശോധിച്ച് ചരിത്രത്തിൽ കാണിക്കും.",
         "failed": "ഓർഡർ റദ്ദായില്ല: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify-ൽ പൂർത്തിയായി, ഓർഡർ {reference}",
+        "noOrder": "Shopify-ൽ പൂർത്തിയായി"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "കണക്റ്റ് ചെയ്ത ഒരു പേയ്മെന്റ് പ്രൊവൈഡറും ഈ കറൻസി സ്വീകരിക്കുന്നില്ല",
         "other": "Razorpay അഭ്യർത്ഥന നിരസിച്ചു"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify ലിങ്ക് ഉണ്ടാക്കാനായില്ല",
-      "body": "ഓർഡർ {reference}: {reason}. കസ്റ്റമർക്ക് ലിങ്ക് അയച്ചില്ല.",
-      "bodyProduct": "ഓർഡർ {reference}, {product}: {reason}. കസ്റ്റമർക്ക് ലിങ്ക് അയച്ചില്ല."
     },
     "storeSite": {
       "title": "ഓൺലൈൻ സ്റ്റോർ",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "ഈ ഫയൽ ഡിലീറ്റ് ചെയ്യണോ?",
       "deleteBody": "ഇത് നിങ്ങളുടെ ലൈബ്രറിയിൽ നിന്ന് പോകും. മെസേജുകളോ മറ്റ് ഫീച്ചറുകളോ ഇത് ഉപയോഗിക്കുന്നുണ്ടെങ്കിൽ അവയ്ക്കായി ഫയൽ സൂക്ഷിക്കും.",
       "deleteUsedBody": "നിങ്ങളുടെ ഷോപ്പ് ഈ ഫയൽ ഉപയോഗിക്കുന്നുണ്ട്. ഇത് ലൈബ്രറിയിൽ നിന്ന് പോകും, ഷോപ്പിൽ നിങ്ങൾ മാറ്റുന്നതുവരെ അവിടെ തുടർന്നും കാണിക്കും."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify ലിങ്ക് ഉണ്ടാക്കാനായില്ല",
+      "body": "ഓർഡർ {reference}: {reason}. കസ്റ്റമർക്ക് ലിങ്ക് അയച്ചില്ല.",
+      "bodyProduct": "ഓർഡർ {reference}, {product}: {reason}. കസ്റ്റമർക്ക് ലിങ്ക് അയച്ചില്ല."
     }
   },
   "Payments": {

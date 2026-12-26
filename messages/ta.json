@@ -11745,16 +11745,13 @@
           "refund_restocked": "ரீஃபண்ட் செய்த பொருட்கள் மீண்டும் ஸ்டாக்கில்",
           "refund_external": "Bodhinox தளத்திற்கு வெளியே ரீஃபண்ட் செய்யப்பட்டது",
           "refund_to_store_credit": "ஸ்டோர் கிரெடிட்டாக ரீஃபண்ட் செய்யப்பட்டது",
-<<<<<<< HEAD
-          "finished_in_store": "கார்ட் Shopify-இல் முடிந்தது",
-          "shopify_link_failed": "Shopify இணைப்பை உருவாக்க முடியவில்லை"
-=======
           "shopify_cancel_requested": "Shopify-இல் ரத்து செய்யக் கேட்கப்பட்டது",
           "shopify_cancel_refused": "Shopify-இல் ரத்தாகவில்லை",
           "shopify_cancel_done": "Shopify ஆர்டரை ரத்து செய்தது",
           "shopify_cancel_not_done": "Shopify ஆர்டரை ரத்து செய்யவில்லை",
-          "shopify_cancel_unclear": "Shopify ஆர்டரை ரத்து செய்ததா என்று தெரியவில்லை. Shopify-இல் பாருங்கள்"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify ஆர்டரை ரத்து செய்ததா என்று தெரியவில்லை. Shopify-இல் பாருங்கள்",
+          "finished_in_store": "கார்ட் Shopify-இல் முடிந்தது",
+          "shopify_link_failed": "Shopify இணைப்பை உருவாக்க முடியவில்லை"
         },
         "documents": "ஆவணங்கள்",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "இன்னும் அனுப்பப்படவில்லை"
       },
-      "finished": {
-        "withOrder": "Shopify-இல் முடிந்தது, ஆர்டர் {reference}",
-        "noOrder": "Shopify-இல் முடிந்தது"
-      },
       "store": {
         "readOnly": "இந்த ஆர்டர் {source} தளத்திலிருந்து வருகிறது. அங்கேயே மாற்றவும், அனுப்பவும் அல்லது ரீஃபண்ட் செய்யவும்: {source}.",
         "open": "{source} தளத்தில் திறக்கவும்",
@@ -12230,6 +12223,10 @@
         "requested": "இந்த ஆர்டரை ரத்து செய்ய Shopify-இடம் கேட்கப்பட்டது. Shopify உறுதி செய்ததும் இங்கே மாறும்.",
         "unclear": "Shopify தெளிவாகப் பதிலளிக்கவில்லை. ஆர்டர் ரத்தானதா என்று சரிபார்த்து வரலாற்றில் காட்டுவோம்.",
         "failed": "ஆர்டர் ரத்தாகவில்லை: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify-இல் முடிந்தது, ஆர்டர் {reference}",
+        "noOrder": "Shopify-இல் முடிந்தது"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "இணைக்கப்பட்ட எந்த பேமெண்ட் வழங்குநரும் இந்த நாணயத்தை ஏற்பதில்லை",
         "other": "Razorpay கோரிக்கையை மறுத்தது"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify இணைப்பை உருவாக்க முடியவில்லை",
-      "body": "ஆர்டர் {reference}: {reason}. வாடிக்கையாளருக்கு இணைப்பு அனுப்பப்படவில்லை.",
-      "bodyProduct": "ஆர்டர் {reference}, {product}: {reason}. வாடிக்கையாளருக்கு இணைப்பு அனுப்பப்படவில்லை."
     },
     "storeSite": {
       "title": "ஆன்லைன் ஸ்டோர்",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "இந்தக் கோப்பை நீக்கவா?",
       "deleteBody": "இது உங்கள் லைப்ரரியிலிருந்து நீங்கும். மெசேஜ்களோ மற்ற அம்சங்களோ இதை இன்னும் பயன்படுத்தினால், அவற்றுக்காகக் கோப்பு வைத்திருக்கப்படும்.",
       "deleteUsedBody": "உங்கள் கடை இந்தக் கோப்பைப் பயன்படுத்துகிறது. இது உங்கள் லைப்ரரியிலிருந்து நீங்கும், ஆனால் கடையில் நீங்கள் மாற்றும் வரை அங்கே தொடர்ந்து தெரியும்."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify இணைப்பை உருவாக்க முடியவில்லை",
+      "body": "ஆர்டர் {reference}: {reason}. வாடிக்கையாளருக்கு இணைப்பு அனுப்பப்படவில்லை.",
+      "bodyProduct": "ஆர்டர் {reference}, {product}: {reason}. வாடிக்கையாளருக்கு இணைப்பு அனுப்பப்படவில்லை."
     }
   },
   "Payments": {

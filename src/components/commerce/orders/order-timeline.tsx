@@ -31,13 +31,10 @@ const KNOWN_EVENTS = new Set([
   // v3.1-f: nobody answered the COD question (why it was only tagged is the detail), the automatic cancel here or in WooCommerce,
   // and an answer that came after it.
   "cod_unconfirmed", "cod_auto_cancelled", "cod_auto_cancel_requested", "cod_late_answer", "store_cancel_saved", "store_cancel_failed",
-<<<<<<< HEAD
-  // 340: a WhatsApp cart finished in the Shopify store, or why it got no link to it.
-  "finished_in_store", "shopify_link_failed",
-=======
   // B02 329 c: an admin asked Shopify to cancel a duplicate order, and how it ended (a refusal's reason is the detail).
   "shopify_cancel_requested", "shopify_cancel_refused", "shopify_cancel_done", "shopify_cancel_not_done", "shopify_cancel_unclear",
->>>>>>> origin/b/feat/b02-product-templates
+  // 340: a WhatsApp cart finished in the Shopify store, or why it got no link to it.
+  "finished_in_store", "shopify_link_failed",
   // Checkout, payments and refunds.
   "priced", "reserved", "released", "expired",
   "tender_applied", "tender_returned", "payment_captured", "payment_recorded",

@@ -5439,32 +5439,6 @@
       "deleteUsedBody": "Dein Shop verwendet diese Datei. Sie verlässt die Mediathek, und der Shop zeigt sie weiter, bis du sie dort ersetzt."
     },
     "orders": {
-<<<<<<< HEAD
-      "finished": {
-        "withOrder": "In Shopify abgeschlossen, Bestellung {reference}",
-        "noOrder": "In Shopify abgeschlossen"
-      },
-      "timeline": {
-        "events": {
-          "finished_in_store": "Warenkorb in Shopify abgeschlossen",
-          "shopify_link_failed": "Shopify-Link konnte nicht erstellt werden"
-        },
-        "messageReasons": {
-          "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
-          "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
-          "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
-          "shopify_unreachable": "Shopify hat nicht geantwortet",
-          "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
-          "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
-          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
-        }
-      }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify-Link konnte nicht erstellt werden",
-      "body": "Bestellung {reference}: {reason}. Es wurde kein Link an den Kunden gesendet.",
-      "bodyProduct": "Bestellung {reference}, {product}: {reason}. Es wurde kein Link an den Kunden gesendet."
-=======
       "duplicate": {
         "badge": "Mögliches Duplikat",
         "text": "Gleicher Kunde, gleiche Artikel und gleiche Summe wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Vergleiche zuerst beide Bestellungen.",
@@ -5486,7 +5460,9 @@
           "shopify_cancel_refused": "In Shopify nicht storniert",
           "shopify_cancel_done": "Shopify hat die Bestellung storniert",
           "shopify_cancel_not_done": "Shopify hat die Bestellung nicht storniert",
-          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify"
+          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify",
+          "finished_in_store": "Warenkorb in Shopify abgeschlossen",
+          "shopify_link_failed": "Shopify-Link konnte nicht erstellt werden"
         },
         "shopifyCancelReasons": {
           "with_email": "Shopify schickt dem Kunden eine E-Mail",
@@ -5505,9 +5481,26 @@
           "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
           "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",
           "no_sku": "ein Artikel ohne SKU kann eine andere Größe oder Farbe haben"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
+          "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
+          "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
+          "shopify_unreachable": "Shopify hat nicht geantwortet",
+          "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
+          "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
+          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
         }
+      },
+      "finished": {
+        "withOrder": "In Shopify abgeschlossen, Bestellung {reference}",
+        "noOrder": "In Shopify abgeschlossen"
       }
->>>>>>> origin/b/feat/b02-product-templates
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify-Link konnte nicht erstellt werden",
+      "body": "Bestellung {reference}: {reason}. Es wurde kein Link an den Kunden gesendet.",
+      "bodyProduct": "Bestellung {reference}, {product}: {reason}. Es wurde kein Link an den Kunden gesendet."
     }
   },
   "ShopPublic": {

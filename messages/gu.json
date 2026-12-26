@@ -11745,16 +11745,13 @@
           "refund_restocked": "રિફંડ થયેલી આઇટમ સ્ટોકમાં પાછી આવી",
           "refund_external": "રિફંડ Bodhinoxની બહાર થયું",
           "refund_to_store_credit": "સ્ટોર ક્રેડિટ તરીકે રિફંડ થયું",
-<<<<<<< HEAD
-          "finished_in_store": "કાર્ટ Shopify માં પૂરી થઈ",
-          "shopify_link_failed": "Shopify લિંક બની શકી નહીં"
-=======
           "shopify_cancel_requested": "Shopify માં રદ કરવા કહ્યું",
           "shopify_cancel_refused": "Shopify માં રદ થયો નથી",
           "shopify_cancel_done": "Shopify એ ઓર્ડર રદ કર્યો",
           "shopify_cancel_not_done": "Shopify એ ઓર્ડર રદ કર્યો નથી",
-          "shopify_cancel_unclear": "Shopify એ ઓર્ડર રદ કર્યો કે નહીં તે ખબર નથી. Shopify માં તપાસો"
->>>>>>> origin/b/feat/b02-product-templates
+          "shopify_cancel_unclear": "Shopify એ ઓર્ડર રદ કર્યો કે નહીં તે ખબર નથી. Shopify માં તપાસો",
+          "finished_in_store": "કાર્ટ Shopify માં પૂરી થઈ",
+          "shopify_link_failed": "Shopify લિંક બની શકી નહીં"
         },
         "documents": "દસ્તાવેજો",
         "documentKinds": {
@@ -12207,10 +12204,6 @@
         },
         "notShipped": "હજી રવાના થયો નથી"
       },
-      "finished": {
-        "withOrder": "Shopify માં પૂરું થયું, ઑર્ડર {reference}",
-        "noOrder": "Shopify માં પૂરું થયું"
-      },
       "store": {
         "readOnly": "આ ઓર્ડર {source} પરથી આવે છે. ફેરફાર, શિપિંગ કે રિફંડ {source}માં કરો.",
         "open": "{source}માં ખોલો",
@@ -12230,6 +12223,10 @@
         "requested": "Shopify ને આ ઓર્ડર રદ કરવા કહ્યું છે. Shopify પુષ્ટિ કરે ત્યારે તે અહીં બદલાશે.",
         "unclear": "Shopify એ સ્પષ્ટ જવાબ આપ્યો નથી. ઓર્ડર રદ થયો કે નહીં તે અમે તપાસીશું અને ઇતિહાસમાં બતાવીશું.",
         "failed": "ઓર્ડર રદ થયો નથી: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify માં પૂરું થયું, ઑર્ડર {reference}",
+        "noOrder": "Shopify માં પૂરું થયું"
       }
     },
     "attention": {
@@ -13963,11 +13960,6 @@
         "currency_unsupported": "કોઈ કનેક્ટ કરેલો પેમેન્ટ પ્રોવાઇડર આ કરન્સી સ્વીકારતો નથી",
         "other": "Razorpayએ રિક્વેસ્ટ નકારી"
       }
-    },
-    "shopifyLinkFailed": {
-      "title": "Shopify લિંક બની શકી નહીં",
-      "body": "ઑર્ડર {reference}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી.",
-      "bodyProduct": "ઑર્ડર {reference}, {product}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી."
     },
     "storeSite": {
       "title": "ઓનલાઇન સ્ટોર",
@@ -17599,6 +17591,11 @@
       "deleteTitle": "આ ફાઇલ ડિલીટ કરવી છે?",
       "deleteBody": "તે તમારી લાઇબ્રેરીમાંથી નીકળી જશે. જો મેસેજ કે બીજી સુવિધાઓ તેને વાપરતી હોય, તો તેમના માટે ફાઇલ સચવાયેલી રહેશે.",
       "deleteUsedBody": "તમારી શોપ આ ફાઇલ વાપરે છે. તે તમારી લાઇબ્રેરીમાંથી નીકળી જશે, અને તમે શોપમાં તેને ન બદલો ત્યાં સુધી ત્યાં દેખાતી રહેશે."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify લિંક બની શકી નહીં",
+      "body": "ઑર્ડર {reference}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી.",
+      "bodyProduct": "ઑર્ડર {reference}, {product}: {reason}. ગ્રાહકને કોઈ લિંક મોકલાઈ નથી."
     }
   },
   "Payments": {
