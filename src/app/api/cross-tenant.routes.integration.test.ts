@@ -822,6 +822,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   await pool.query("INSERT INTO order_message_fallbacks(account_id,kind,rule) VALUES($1,'dispatched','{}')", [a]);
   // A stop kept for the number of a contact that is gone: no route may change another workspace's.
   await pool.query("INSERT INTO sms_kept_opt_outs(account_id,number_code,opted_out_at) VALUES($1,sha256($2::bytea),now())", [a, tag]);
+  // The campaign has a backup SMS (v2.3-d), so its route has something to answer.
+  await pool.query('UPDATE broadcasts SET fallback_rule=$2 WHERE id=$1', [t.broadcastId, JSON.stringify({ steps: [{ channel: 'sms', template_id: a, values: {} }], on_marketing_limit: false, marketing: false })]);
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
   // ... whose held back people wait for a choice (v1.4-m).
