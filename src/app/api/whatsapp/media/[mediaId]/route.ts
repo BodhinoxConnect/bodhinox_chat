@@ -5,7 +5,8 @@ import { decrypt } from '@/lib/whatsapp/encryption'
 import { orderNumbers } from '@/lib/whatsapp/sender-config'
 import { getT } from '@/lib/i18n/translate'
 import { mediaProxyHeaders } from '@/lib/media/proxy-response-headers'
-import { getCurrentAccount } from '@/lib/auth/account'
+import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account'
+import { AuthError } from '@/lib/auth/errors'
 import { tenantOf } from '@/lib/audience/http'
 import { channelAccessFor } from '@/lib/inbox/channel-access'
 
@@ -118,6 +119,7 @@ export async function GET(
       },
     })
   } catch (error) {
+    if (error instanceof AuthError) return toErrorResponse(error)
     console.error('Error in WhatsApp media GET:', error)
     return NextResponse.json(
       { error: t('media.fetchFailed') },
