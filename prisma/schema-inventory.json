@@ -7716,6 +7716,54 @@
         "default": "false",
         "reference": null,
         "definition": "show_agent_name boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_whatsapp_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_whatsapp_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_instagram_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_instagram_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "wait_reply_text text CHECK (char_length(btrim(wait_reply_text)) >= 1 AND char_length(wait_reply_text) <= 300)"
+      },
+      {
+        "name": "wait_reply_minutes",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "wait_reply_minutes integer CHECK (wait_reply_minutes BETWEEN 5 AND 720)"
+      },
+      {
+        "name": "wait_reply_sooner_when_offline",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_sooner_when_offline boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_later_in_chat",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_later_in_chat boolean NOT NULL DEFAULT false"
       }
     ],
     "routing_rules": [
@@ -18532,6 +18580,22 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "message_id uuid"
+      },
+      {
+        "name": "also_email",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "also_email boolean NOT NULL DEFAULT false"
       }
     ],
     "scheduled_replies": [
@@ -18662,6 +18726,46 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "repeat_rule",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_rule text CHECK (repeat_rule IN ('daily','weekdays','weekly'))"
+      },
+      {
+        "name": "repeat_until",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_until date"
+      },
+      {
+        "name": "repeat_local_at",
+        "type": "timestamp",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_local_at timestamp"
+      },
+      {
+        "name": "series_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "series_id uuid"
+      },
+      {
+        "name": "skipped_in_row",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "skipped_in_row smallint NOT NULL DEFAULT 0 CHECK (skipped_in_row BETWEEN 0 AND 3)"
       }
     ],
     "flow_folders": [

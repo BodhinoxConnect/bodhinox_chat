@@ -98,7 +98,10 @@ describe('Stage 4A migration inventory', () => {
 
   it('keeps the scheduled reply values in step with the shared types and holds the no-double-send rules', () => {
     const text = sql('20261117190100_scheduled_replies');
-    expect(inList(text, 'status')).toEqual([...SCHEDULED_REPLY_STATUSES]);
+    // 'paused' came later, with the repeats (20270413224000_scheduled_replies_repeat, A04).
+    expect(inList(text, 'status')).toEqual(SCHEDULED_REPLY_STATUSES.filter((status) => status !== 'paused'));
+    expect(sql('20270413224000_scheduled_replies_repeat').match(/scheduled_replies_status_paused_check\s+CHECK\s*\(status IN \(([^)]*)\)/)?.[1].match(/[a-z]+/g)?.sort())
+      .toEqual([...SCHEDULED_REPLY_STATUSES].sort());
     expect(text).toContain(`BETWEEN 1 AND ${SCHEDULED_REPLY_LIMITS.contentChars}`);
     expect(text).toContain(`interval '${SCHEDULED_REPLY_LIMITS.maxDaysAhead.whatsapp} days'`);
     expect(text).toContain(`channel <> 'instagram' OR send_at <= created_at + interval '${SCHEDULED_REPLY_LIMITS.maxDaysAhead.instagram} days'`);
@@ -132,9 +135,10 @@ describe('Stage 4A migration inventory', () => {
 
   it('records every Stage 4 column and table in schema-inventory.json', () => {
     expect(columns('conversation_reminders')).toEqual(['id', 'account_id', 'conversation_id', 'user_id', 'kind', 'remind_at', 'note',
-      'status', 'fired_at', 'created_at', 'updated_at']);
+      'status', 'fired_at', 'created_at', 'updated_at', 'message_id', 'also_email']);
     expect(columns('scheduled_replies')).toEqual(['id', 'account_id', 'conversation_id', 'channel', 'created_by_user_id', 'content',
-      'send_at', 'status', 'claimed_at', 'attempts', 'message_id', 'sent_at', 'reason_code', 'created_at', 'updated_at']);
+      'send_at', 'status', 'claimed_at', 'attempts', 'message_id', 'sent_at', 'reason_code', 'created_at', 'updated_at',
+      'repeat_rule', 'repeat_until', 'repeat_local_at', 'series_id', 'skipped_in_row']);
     expect(columns('instagram_accounts')).toEqual(expect.arrayContaining(['connection_kind', 'facebook_page_id']));
   });
 });

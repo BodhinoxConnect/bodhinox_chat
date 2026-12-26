@@ -12,12 +12,13 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { errorCode } from '@/lib/ops/error-scrub';
+import { notHolding } from './holding-mark';
 import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
 import { readyContactOwner, routedContactOwner } from './owner-route';
 import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
 import { spamProtectionEnabled } from './spam/config';
-import { closeToolsEnabled } from './resolve-flags';
+import { closeToolsEnabled, scheduleToolsEnabled } from './resolve-flags';
 import { isWithinWorkingHours } from './working-hours';
 
 /**
@@ -312,14 +313,17 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   if (!minutes) return 0;
   const cutoff = new Date(now.getTime() - minutes * 60_000);
   const tools = closeToolsEnabled();
-  const noReplyWaits = tools
-    ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND s.status IN ('pending','sending'))`
-    : Prisma.empty;
+  // Closing would end a repeat and stop a waiting reply, and a paused one (A04 218) with it.
+  // Without the close tools a single waiting reply does not keep the chat open, as ever; what the schedule tools made does.
+  const waits = tools ? Prisma.sql`s.status=ANY(${scheduleToolsEnabled() ? ['pending', 'sending', 'paused'] : ['pending', 'sending']}::text[])`
+    : scheduleToolsEnabled() ? Prisma.sql`(s.status='paused' OR (s.repeat_rule IS NOT NULL AND s.status IN ('pending','sending')))` : null;
+  const noReplyWaits = waits
+    ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND ${waits})` : Prisma.empty;
   const notReopened = (alias: 'c' | 'o') => tools ? Prisma.sql`AND (${Prisma.raw(alias)}.reopened_at IS NULL OR ${Prisma.raw(alias)}.reopened_at < ${cutoff})` : Prisma.empty;
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker. The outer conditions are
+  // answered only by a bot still counts as the last speaker. A holding reply (A04) never is an answer. The outer conditions are
   // checked again on the locked row, for a message or a reopening that came meanwhile.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
     WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff} ${notReopened('c')}
@@ -328,7 +332,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
           AND o.last_message_at < ${cutoff} ${notReopened('o')}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
-            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
+            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot') AND ${Prisma.raw(notHolding('m'))}
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'
           AND NOT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=o.account_id AND r.conversation_id=o.id AND r.status='active')
           ${noReplyWaits}

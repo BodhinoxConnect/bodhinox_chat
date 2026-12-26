@@ -1347,14 +1347,19 @@
         "tooFar": "A reminder can be set up to a year ahead.",
         "notFound": "This reminder no longer exists.",
         "failed": "Could not save the reminder. Try again.",
-        "forbidden": "Your role cannot set reminders."
+        "forbidden": "Your role cannot set reminders.",
+        "messageNotFound": "This message is no longer there.",
+        "emailUnavailable": "Emails cannot be sent right now. Untick the email and save again."
       },
       "changeTitle": "Change reminder",
       "followUp": "Follow up {when}",
       "done": "Done",
       "change": "Change",
       "woken": "Conversation woken",
-      "cleared": "Reminder cleared"
+      "cleared": "Reminder cleared",
+      "aboutMessage": "About the message you chose",
+      "alsoEmail": "Also by email",
+      "alsoEmailHint": "To your own address, without the customer’s name or message."
     },
     "scheduled": {
       "title": "Scheduled replies",
@@ -1374,14 +1379,21 @@
         "failed": "Failed",
         "unknown": "Needs a check",
         "cancelled": "Cancelled",
-        "skipped": "Skipped"
+        "skipped": "Skipped",
+        "paused": "Paused"
       },
       "reason": {
         "window_closed": "The messaging window had closed.",
         "conversation_closed": "The conversation was resolved.",
         "channel_off": "The channel was turned off.",
         "human_agent_off": "Replies after 24 hours are not available.",
-        "send_failed": "The message could not be sent."
+        "send_failed": "The message could not be sent.",
+        "missed": "It could not be sent in time.",
+        "creator_left": "The member who made it can no longer work in this chat.",
+        "contact_blocked": "The contact is blocked.",
+        "opted_out": "The contact no longer wants messages.",
+        "spam": "The chat is in Spam.",
+        "other": "The message did not go out."
       },
       "reconcile": {
         "title": "Check this message",
@@ -1402,9 +1414,51 @@
         "notPending": "It has already been sent or cancelled.",
         "failed": "Could not schedule the reply. Try again.",
         "forbidden": "Your role cannot schedule replies.",
-        "demo_workspace": "This is a demo workspace, so this is not sent."
+        "demo_workspace": "This is a demo workspace, so this is not sent.",
+        "workspace_manual_blocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
+        "notPaused": "This message is not paused.",
+        "newTimeNeeded": "This time has passed. Choose a new one.",
+        "repeatEndTooEarly": "The last day must not be before the first message.",
+        "repeatTooLong": "The last day can be at most 90 days from today.",
+        "repeatWeekday": "The first message must be on a day from Monday to Friday.",
+        "repeatExists": "This chat already has a repeated message.",
+        "repeatEnded": "This repeat is over.",
+        "repeatNotPossible": "A repeated message is not possible here now.",
+        "changeFailed": "Could not save the change. Try again."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Repeated message stopped",
+        "conversation_closed": "The chat was closed, so your repeated message will not go out any more.",
+        "contact_blocked": "The contact was blocked, so your repeated message will not go out any more.",
+        "opted_out": "The contact no longer wants messages, so your repeated message will not go out any more.",
+        "spam": "The chat is in Spam, so your repeated message will not go out any more.",
+        "creator_left": "You can no longer work in the chat, so your repeated message will not go out any more.",
+        "skips": "3 messages in a row could not go out, so your repeated message has stopped.",
+        "send_failed": "The last message could not be sent, so your repeated message has stopped.",
+        "unclear": "We could not confirm whether the last message was sent, so your repeated message has stopped. Check the chat before you send it again.",
+        "merged": "Two contacts were merged and the chat already had a repeated message, so yours will not go out any more."
+      },
+      "editTitle": "Change scheduled message",
+      "newTimeTitle": "Choose a new time",
+      "save": "Save",
+      "edit": "Change",
+      "pause": "Pause",
+      "resume": "Continue",
+      "duplicate": "Duplicate",
+      "endRepeat": "End repeat",
+      "options": "Options for the message of {when}",
+      "repeat": {
+        "label": "Repeat",
+        "none": "Does not repeat",
+        "daily": "Every day",
+        "weekdays": "Monday to Friday",
+        "weekly": "Every week",
+        "until": "Last day",
+        "line": "{rule}, until {until}",
+        "skipped": "Skipped in a row: {count}",
+        "hint": "Each message only goes out if the customer wrote in the last 24 hours. After {count} skipped messages in a row the repeat ends."
+      }
     },
     "pause": {
       "running": "Flows and AI replies are on",
@@ -2622,6 +2676,10 @@
           "optedInOn": "Opted in on {date}",
           "noRecord": "Receives messages. No opt-in recorded.",
           "subscribed": "Subscribed to messages",
+          "askTitle": "Turn on WhatsApp messages for {name}?",
+          "askText": "Record an opt-in only if they agreed to receive messages from you. The change is saved with your name.",
+          "yesAgreed": "Yes, they agreed",
+          "onlyClear": "Only remove the opt-out",
           "smsName": "Promotional SMS",
           "smsUnknown": "Not known, so none are sent",
           "smsRefused": "They do not want SMS",
@@ -2631,11 +2689,7 @@
           "smsStopTitle": "Stop promotional SMS for {name}?",
           "smsStopText": "They get no promotional SMS any more, and nobody can turn it on again for {days} days.",
           "smsStopYes": "Yes, stop",
-          "smsLocked": "This person opted out less than {days} days ago, so SMS cannot be turned on yet.",
-          "askTitle": "Turn on WhatsApp messages for {name}?",
-          "askText": "Record an opt-in only if they agreed to receive messages from you. The change is saved with your name.",
-          "yesAgreed": "Yes, they agreed",
-          "onlyClear": "Only remove the opt-out"
+          "smsLocked": "This person opted out less than {days} days ago, so SMS cannot be turned on yet."
         },
         "errors": {
           "failed": "Could not save. Try again.",
@@ -4253,9 +4307,6 @@
       "emptyHint": "A run appears here each time someone starts this flow."
     },
     "builder": {
-      "smsForm": {
-        "sampleProblem": "With the sample person this value does not fit: {reason} People with a value like this get no SMS."
-      },
       "basic": {
         "stepsNav": "Steps",
         "startingStep": "Starting step",
@@ -4640,10 +4691,6 @@
           "label": "Send location",
           "blurb": "Sends a place on the map"
         },
-        "send_sms": {
-          "label": "Send SMS",
-          "blurb": "Sends an approved SMS template to their phone number"
-        },
         "collect_input": {
           "label": "Ask question",
           "blurb": "Asks a question, checks and saves the answer"
@@ -4763,6 +4810,10 @@
         "google_sheets": {
           "label": "Google Sheets",
           "blurb": "Adds, finds or updates a row in a spreadsheet"
+        },
+        "send_sms": {
+          "label": "Send SMS",
+          "blurb": "Sends an approved SMS template to their phone number"
         }
       },
       "ports": {
@@ -4819,7 +4870,6 @@
         "branchFalse": "Condition is false",
         "branchFallback": "Any other result",
         "template": "Template: {name}",
-        "sms": "By SMS",
         "templateUnset": "Template (none chosen)",
         "emptyMessage": "(empty message)",
         "listFallback": "Options",
@@ -4882,7 +4932,8 @@
         "today": "Today",
         "tomorrow": "Tomorrow",
         "calendarLabel": "Choose a day",
-        "phoneSubtitleWebchat": "Website chat"
+        "phoneSubtitleWebchat": "Website chat",
+        "sms": "By SMS"
       },
       "studioLockedHint": "The canvas is locked. Unlock it to edit this step.",
       "triggerOrderReceivedTitle": "A customer sends a cart from the catalogue",
@@ -5027,7 +5078,10 @@
       "triggerMessageReceivedTitle": "Any message is received",
       "triggerButtonReplyTitle": "Button or list option is tapped",
       "triggerScheduleTitle": "On a schedule",
-      "triggerNewWebchatTitle": "New website chat"
+      "triggerNewWebchatTitle": "New website chat",
+      "smsForm": {
+        "sampleProblem": "With the sample person this value does not fit: {reason} People with a value like this get no SMS."
+      }
     },
     "validation": {
       "noIssues": "No issues. Ready to activate.",
@@ -10458,17 +10512,6 @@
       "captionTooLong": "Caption exceeds {max} chars (WhatsApp limit).",
       "sendMediaNeedsNext": "Choose what happens after this step.",
       "sendMediaMissingNext": "This step leads to a step that no longer exists.",
-      "smsNeedsTemplate": "Choose an SMS template.",
-      "smsTemplateMissing": "This SMS template is not in this workspace. Choose another one.",
-      "smsTemplateArchived": "This SMS template is archived. Choose another one.",
-      "smsTemplateCode": "A template for one-time codes cannot be used here. Choose another one.",
-      "smsTemplateUntested": "Send one test SMS with this template in the SMS settings first.",
-      "smsNeedsValue": "Enter a value for \"{name}\".",
-      "smsStopLinkPlace": "The stop link does not fit \"{name}\". Enter a value.",
-      "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
-      "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
-      "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
-      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "smsNotPromotional": "This WhatsApp message is marketing, so its backup SMS needs a promotional template.",
       "backupSmsInvalid": "The backup SMS of this step is not complete. Set it up again.",
       "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now.",
@@ -10653,7 +10696,18 @@
       "wordingsTooMany": "Up to {max} wordings (the text and 4 more).",
       "wordingEmpty": "Wording {n} is empty.",
       "wordingTooLong": "Wording {n} is longer than {max}.",
-      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes."
+      "wordingsOff": "Extra wordings are saved but not sent: DM wordings are turned off, so only the first text goes.",
+      "smsNeedsTemplate": "Choose an SMS template.",
+      "smsTemplateMissing": "This SMS template is not in this workspace. Choose another one.",
+      "smsTemplateArchived": "This SMS template is archived. Choose another one.",
+      "smsTemplateCode": "A template for one-time codes cannot be used here. Choose another one.",
+      "smsTemplateUntested": "Send one test SMS with this template in the SMS settings first.",
+      "smsNeedsValue": "Enter a value for \"{name}\".",
+      "smsStopLinkPlace": "The stop link does not fit \"{name}\". Enter a value.",
+      "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
+      "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
+      "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
+      "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -11060,6 +11114,10 @@
       "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
       "close_reason_needed": "Add at least one closing reason before you make it required.",
       "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels.",
+      "invalid_wait_reply": "The holding reply switches must be on or off.",
+      "invalid_wait_reply_text": "The holding reply can have 1 to 300 characters. Do not use double curly brackets.",
+      "invalid_wait_reply_minutes": "Choose a waiting time from 5 to 720 minutes.",
+      "wait_reply_incomplete": "Write a holding reply and choose a waiting time before you turn it on.",
       "invalid_route_to_contact_owner": "Sending new chats to the contact's owner must be on or off.",
       "invalid_show_agent_name": "Showing customers the team member's name must be on or off."
     },
@@ -11953,6 +12011,25 @@
       "title": "Agent name",
       "label": "Show customers the agent's name",
       "description": "WhatsApp text replies start with the name of the member who writes them. Each member can choose the name in their profile. Templates, files, bots and AI replies have no name."
+    },
+    "waitReply": {
+      "title": "Holding reply",
+      "description": "A customer who waits too long for an answer in your working hours gets this one text. It goes once until a person answers, and at most once in 12 hours.",
+      "limits": "A wait that ends after closing time sends nothing. The text also goes when the bot is paused.",
+      "whatsapp": "Send on WhatsApp",
+      "instagram": "Send on Instagram",
+      "text": "Text",
+      "useSuggestion": "Use the suggested text",
+      "textMissing": "Write the text first.",
+      "textTooLong": "This text is too long. Make it shorter.",
+      "textInvalid": "Leave out {marks} and tabs.",
+      "minutes": "Minutes to wait",
+      "minutesInvalid": "Enter a whole number from {min} to {max}.",
+      "offline": "Sooner when nobody is online",
+      "offlineHint": "Then it goes after {count} minutes.",
+      "later": "Also later in the chat",
+      "laterHint": "Also after a person has answered. When off, it goes only before the first answer.",
+      "incomplete": "Write the text and the minutes before you turn on a channel."
     }
   },
   "Plan": {
@@ -13151,9 +13228,6 @@
         "failed": "Failed"
       },
       "reasons": {
-        "sms_no_phone": "The customer has no valid Indian mobile number.",
-        "sms_too_late": "The SMS waited too long, so it was not sent.",
-        "sms_refused": "The SMS was not sent. See the reason in the SMS settings, under Recent SMS.",
         "no_rule": "No message is set up for this event.",
         "rule_disabled": "The message for this event is turned off.",
         "no_phone": "The customer has no valid WhatsApp number.",
@@ -13174,7 +13248,10 @@
         "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
         "marketing_limit": "This person already received the weekly number of marketing messages you allow, so nothing was sent.",
         "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
-        "disabled": "This feature is turned off, so the message was not sent."
+        "disabled": "This feature is turned off, so the message was not sent.",
+        "sms_no_phone": "The customer has no valid Indian mobile number.",
+        "sms_too_late": "The SMS waited too long, so it was not sent.",
+        "sms_refused": "The SMS was not sent. See the reason in the SMS settings, under Recent SMS."
       }
     },
     "orders": {
@@ -19811,14 +19888,6 @@
       }
     },
     "commerceRules": {
-      "sms": {
-        "channel": "Send by",
-        "sms": "SMS",
-        "chooseField": "Choose a value",
-        "emptyField": "If the store has no value for one of these, the SMS is not sent.",
-        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS.",
-        "blocked": "Blocked contacts never receive these messages."
-      },
       "loadFailed": "Could not load the order messages",
       "saveFailed": "Could not save the message",
       "saved": "Message saved",
@@ -19878,7 +19947,15 @@
       "delayMinutes": "{count, plural, =0 {sent right away} one {after # minute} other {after # minutes}}",
       "moreFor": "More for {event}",
       "removeTitle": "Remove the \"{event}\" message?",
-      "removeBody": "Customers stop getting this message. You can set it up again later."
+      "removeBody": "Customers stop getting this message. You can set it up again later.",
+      "sms": {
+        "channel": "Send by",
+        "sms": "SMS",
+        "chooseField": "Choose a value",
+        "emptyField": "If the store has no value for one of these, the SMS is not sent.",
+        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS.",
+        "blocked": "Blocked contacts never receive these messages."
+      }
     },
     "googleSheets": {
       "title": "Google Sheets",
@@ -20058,11 +20135,6 @@
       "label": "Missed WhatsApp calls",
       "description": "A customer's WhatsApp call ended before anyone answered."
     },
-    "conversation_assigned": {
-      "label": "Chats assigned to me",
-      "description": "Someone else, a rule or an automation assigns a chat to you.",
-      "alert": "{count, plural, one {A chat was assigned to you} other {# chats were assigned to you}}"
-    },
     "new_message_any": {
       "label": "Every new message",
       "description": "A customer writes in a chat that is unassigned or assigned to you. At most one alert per chat every 5 minutes."
@@ -20086,6 +20158,11 @@
     "task_due": {
       "label": "Task reminders",
       "description": "A reminder you or a teammate set on a task is due."
+    },
+    "conversation_assigned": {
+      "label": "Chats assigned to me",
+      "description": "Someone else, a rule or an automation assigns a chat to you.",
+      "alert": "{count, plural, one {A chat was assigned to you} other {# chats were assigned to you}}"
     }
   },
   "TimeZonePicker": {
@@ -31097,7 +31174,8 @@
       "quiet-messages": "Quiet Instagram messages",
       "route-to-owner": "Send new chats to the contact's owner",
       "agent-name": "Agent name",
-      "customer-name": "Name customers see"
+      "customer-name": "Name customers see",
+      "wait-reply": "Holding reply"
     }
   },
   "Workspaces": {
@@ -34473,20 +34551,12 @@
       "staging_refused": "This test system may not send to this number.",
       "outcome_unknown": "No clear answer from Exotel. The SMS may have arrived: do not send again until you have checked.",
       "number_removed": "The test number was deleted with the data of a contact.",
+      "internal_error": "Something went wrong on our side before it was sent.",
       "waited_too_long": "It waited too long, so it was not sent.",
       "notice_stopped": "The store notice was stopped before the SMS could go, for example because the order was placed or the rule was changed.",
-      "internal_error": "Something went wrong on our side before it was sent.",
       "contact_blocked": "The contact is blocked.",
       "no_consent": "The person has not agreed to promotional SMS."
     }
-  },
-  "SmsStop": {
-    "title": "Stop promotional SMS",
-    "help": "Press the button and the business that sent you this link stops its promotional SMS to you. SMS about your orders can still come.",
-    "button": "Stop SMS",
-    "done": "Done. The business that sent you this link will not send you promotional SMS any more.",
-    "error": "Something went wrong. Please try again.",
-    "tooMany": "Too many people are doing this at the moment. Please try again in a minute."
   },
   "ChatTools": {
     "messageOptions": "Message options",
@@ -34589,6 +34659,9 @@
     "failed": "This voice note couldn’t be played. Try again.",
     "offline": "You’re offline. Connect to the internet and try again."
   },
+  "InboxWaitReply": {
+    "suggestion": "Thank you for your message. Our team will reply as soon as possible."
+  },
   "FindTools": {
     "views": {
       "onlyMe": "Only me",
@@ -34681,5 +34754,13 @@
       "openChat": "Open chat",
       "tooLong": "This message is too long."
     }
+  },
+  "SmsStop": {
+    "title": "Stop promotional SMS",
+    "help": "Press the button and the business that sent you this link stops its promotional SMS to you. SMS about your orders can still come.",
+    "button": "Stop SMS",
+    "done": "Done. The business that sent you this link will not send you promotional SMS any more.",
+    "error": "Something went wrong. Please try again.",
+    "tooMany": "Too many people are doing this at the moment. Please try again in a minute."
   }
 }

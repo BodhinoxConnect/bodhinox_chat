@@ -91,6 +91,10 @@ export async function requestChatDelete(ctx: TenantContext & { userId: string },
       FROM messages WHERE account_id=${ctx.accountId}::uuid AND conversation_id=${chat.id}::uuid`;
     const request: Request = { accountId: ctx.accountId, conversationId: chat.id, action, cutoff: at.cutoff, requestedAt: at.requested_at, requestedBy: ctx.userId };
     await stopRunning(tx, request);
+    // A04: a repeat ends with the request, or the messages it makes until the job runs would keep the chat. One going out right now
+    // makes no next one (scheduled-repeats.ts).
+    if (action === 'delete') await tx.$executeRaw`UPDATE scheduled_replies SET status='cancelled' WHERE account_id=${ctx.accountId}::uuid
+      AND conversation_id=${chat.id}::uuid AND repeat_rule IS NOT NULL AND status IN ('pending','paused')`;
     await queue(tx, request, START_DELAY_SECONDS, null);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,${`inbox.chat_${action}_requested`},${chat.id},'{}'::jsonb)`;
@@ -166,7 +170,7 @@ async function run(r: Request, jobId: string, assertLease: () => void, budgetMs:
     await stopRunning(tx, r);
     // A reply waiting for its time must not go out into a chat that is being deleted.
     if (r.action === 'delete') await tx.$executeRaw`DELETE FROM scheduled_replies WHERE account_id=${accountId}::uuid
-      AND conversation_id=${r.conversationId}::uuid AND status='pending' AND created_at<=${r.requestedAt}::timestamptz`;
+      AND conversation_id=${r.conversationId}::uuid AND status IN ('pending','paused') AND created_at<=${r.requestedAt}::timestamptz`;
     return row;
   });
   if (!chat) return 'gone';
@@ -329,6 +333,7 @@ async function noteCustomerOnIntents(tx: TenantTransaction, r: Request): Promise
         WHEN 'scheduled-reply' THEN EXISTS (SELECT 1 FROM scheduled_replies s WHERE s.account_id=${accountId}::uuid AND s.conversation_id=c.id AND s.id::text=split_part(x.k,':',2))
         WHEN 'crm' THEN split_part(x.k,':',4) IN ('chat_log','ai_summary') AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid
           AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',3))
+        WHEN 'wait-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.id::text=split_part(x.k,':',2))
         WHEN 'ai-reply' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,10))
         WHEN 'ai-handoff' THEN EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id AND m.message_id=substr(x.k,12))
         ELSE false END`;
@@ -421,8 +426,8 @@ async function removeCopies(tx: TenantTransaction, r: Request, left: Left, jobId
   await tx.$executeRaw`DELETE FROM ai_reply_events WHERE ${chat} AND ${notKept(Prisma.sql`inbound_message_id`, left.providerIds)}`;
   await tx.$executeRaw`DELETE FROM conversation_notes WHERE ${chat} AND ${inTime(r)} AND id=ANY(${
     Array.from({ length: left.reopened + 1 }, (_, cycle) => summaryNoteId(accountId, conversationId, cycle))}::uuid[])`;
-  // Scheduled replies that are over hold their text; one still waiting stays with a cleared chat.
-  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','sending')`;
+  // Scheduled replies that are over hold their text; one still waiting, or paused (A04), stays with a cleared chat.
+  await tx.$executeRaw`DELETE FROM scheduled_replies WHERE ${chat} AND created_at<=${r.requestedAt}::timestamptz AND status NOT IN ('pending','paused','sending')`;
 
   // Flow answers and automation contexts. A failed run cannot be replayed without its answers.
   await removeStepResults(tx, r);
@@ -465,7 +470,7 @@ async function removeStepResults(tx: TenantTransaction, r: Request): Promise<voi
 /** Jobs that hold the text or would still answer a removed message. A webhook names its message by Meta's id, on the website chat by ours. */
 async function removeJobCopies(tx: TenantTransaction, r: Request, left: Pick<Left, 'ids' | 'providerIds'>, jobId: string): Promise<void> {
   await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${r.accountId}::uuid AND status<>'running' AND id<>${jobId}::uuid AND (
-    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup') AND payload->>'conversationId'=${r.conversationId}
+    (type IN ('inbound.actions','ai.auto_reply_burst','ai.auto_reply_retry','ai.voice_followup','inbox.wait_reply') AND payload->>'conversationId'=${r.conversationId}
       AND ${notKept(Prisma.sql`payload->>'messageId'`, left.ids)})
     OR (type='webhook.delivery' AND strpos(COALESCE(payload->>'payload',''),${r.conversationId})>0 AND (
       (payload->>'event'='flow.completed' AND created_at<=${r.requestedAt}::timestamptz)

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BellRing, CalendarClock, CalendarDays, Clock, Loader2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/format/use-formatter";
@@ -8,14 +8,17 @@ import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { addDays } from "@/lib/analytics/range";
-import { dayInZone, fromZonedInput, toZonedInput, wallTimeToUtc } from "@/lib/time/workspace-time";
+import { fromZonedInput } from "@/lib/time/workspace-time";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "./panel-icon";
 import { TimeWheels } from "./time-wheels";
 import { MonthCalendar } from "./month-calendar";
+import { presetTime, QuickTimes, toLocalInput } from "./quick-times";
+import { isTooOld, reasonKey, refusedWithWords, repeatOver, ScheduleDialog, scheduledActions, ScheduledRow, shownScheduled, useSayRefusal, writeScheduled, type ScheduledAction, type ScheduleForm } from "./scheduled-messages";
 import {
   Dialog,
   DialogContent,
@@ -25,42 +28,24 @@ import {
 } from "@/components/ui/dialog";
 import {
   CONVERSATION_REMINDER_LIMITS,
-  SCHEDULED_REPLY_LIMITS,
   type Channel,
   type ConversationReminder,
   type ConversationReminderKind,
   type ScheduledReply,
 } from "@/types";
-import { DatePicker } from "@/components/ui/date-picker";
 
 /** Fired when the member's snoozes change, so the inbox list can hide or show the conversation. */
 export const SNOOZES_CHANGED_EVENT = "inbox:snoozes-changed";
 
-/** A datetime-local value for a date, in the workspace time zone. */
-export function toLocalInput(date: Date, timeZone: string): string {
-  return toZonedInput(date, timeZone);
-}
+export { presetTime, toLocalInput, type ReminderPreset } from "./quick-times";
 
-export type ReminderPreset = "oneHour" | "threeHours" | "tomorrow" | "nextWeek";
-
-/** The time a preset means from `now`; "tomorrow morning" and "next week" are 09:00 workspace time. */
-export function presetTime(preset: ReminderPreset, timeZone: string, now: Date = new Date()): Date {
-  if (preset === "oneHour") return new Date(now.getTime() + 60 * 60_000);
-  if (preset === "threeHours") return new Date(now.getTime() + 3 * 60 * 60_000);
-  const day = addDays(dayInZone(now, timeZone), preset === "tomorrow" ? 1 : 7);
-  // 09:00 exists in every zone's day; the 10:00 fallback is defensive.
-  return wallTimeToUtc(day, "09:00", timeZone) ?? wallTimeToUtc(day, "10:00", timeZone) ?? new Date(now.getTime() + 24 * 3_600_000);
-}
-
-/** A server error code as the key under Inbox.reminders.errors / Inbox.scheduled.errors. */
+/** A server error code as the key under Inbox.reminders.errors. */
 export function errorKey(code: unknown, known: readonly string[]): string {
   return typeof code === "string" && known.includes(code) ? code : "failed";
 }
-const REMINDER_ERRORS = ["past", "tooFar", "notFound", "forbidden"] as const;
-const SCHEDULED_ERRORS = [
-  "past", "tooFarWhatsapp", "tooFarInstagram", "windowClosed", "humanAgentOff", "empty",
-  "tooLongInstagram", "tooLong", "notFound", "notPending", "forbidden", "demo_workspace",
-] as const;
+const REMINDER_ERRORS = ["past", "tooFar", "notFound", "forbidden", "messageNotFound", "emailUnavailable"] as const;
+/** The answer of GET /api/inbox/reminders; email_available only while INBOX_SCHEDULE_TOOLS_ENABLED is on. */
+type RemindersAnswer = { reminders: ConversationReminder[]; email_available?: boolean };
 
 interface FollowUpsOptions {
   conversationId: string;
@@ -73,6 +58,10 @@ interface FollowUpsOptions {
   scheduleDisabled: boolean;
   /** The reply was stored as scheduled: the composer clears its text. */
   onScheduled: () => void;
+  /** A new message was refused after the member went to another chat: its words, and whether they began as the composer's. True when this chat's composer keeps them. */
+  onLost?: (text: string, fromComposer: boolean) => boolean;
+  /** A04 (218), features.schedule_tools: quick times, repeats, pause, change and duplicate. */
+  scheduleTools?: boolean;
   /** The thread shows reminders in its own banner (ReminderBanner); the list then shows scheduled replies only. */
   hideReminders?: boolean;
   /** No Schedule send item (website chat, v1.2-w3: scheduled replies are not supported there). */
@@ -87,29 +76,31 @@ interface FollowUpsOptions {
  * `dialogs` (always rendered). The server decides everything (role, channel,
  * window); this only collects the time and shows what is queued.
  */
-export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false,
-  scheduleHidden = false }: FollowUpsOptions) {
+export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, onLost, scheduleTools = false,
+  hideReminders = false, scheduleHidden = false }: FollowUpsOptions) {
   const t = useTranslations("Inbox.reminders");
   const ts = useTranslations("Inbox.scheduled");
-  const tZone = useTranslations("TimeZonePicker");
-  const { timeZone, zoneShort } = useWorkspaceTime();
+  const { timeZone } = useWorkspaceTime();
+  const { user, canEditSettings } = useAuth();
   const format = useFormatter();
-  const [reminders, setReminders] = useState<ConversationReminder[]>([]);
+  const say = useSayRefusal(scheduleTools);
+  const [{ reminders, email_available: emailAvailable = false }, setAnswer] = useState<RemindersAnswer>({ reminders: [] });
   const [scheduled, setScheduled] = useState<ScheduledReply[]>([]);
   const [reminderOpen, setReminderOpen] = useState(false);
-  const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [when, setWhen] = useState("");
-  /** The reply being scheduled: the composer's text to start with, or written in the window. */
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  /** The scheduling window: a new message, a change, or a new time for a paused one. */
+  const [form, setForm] = useState<ScheduleForm | null>(null);
+  const formCount = useRef(0);
+  const writing = useRef(false);
   // The composer stays mounted when another chat is opened: its windows close, so a reply written for one is never saved to the next.
   const [openFor, setOpenFor] = useState(conversationId);
   if (openFor !== conversationId) {
     setOpenFor(conversationId);
-    setScheduleOpen(false);
+    setForm(null);
     setReminderOpen(false);
-    setMessage("");
   }
+  // The open chat, for an answer that comes late; null once the composer is gone.
+  const openedFor = useRef<string | null>(null);
+  useEffect(() => { openedFor.current = conversationId; return () => { openedFor.current = null; }; }, [conversationId]);
 
   const when_ = useCallback(
     (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short" }),
@@ -122,7 +113,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         authFetch(`/api/inbox/reminders?conversation_id=${conversationId}`),
         authFetch(`/api/inbox/scheduled-replies?conversation_id=${conversationId}`),
       ]);
-      if (r.ok) setReminders(((await r.json()) as { reminders: ConversationReminder[] }).reminders);
+      if (r.ok) setAnswer((await r.json()) as RemindersAnswer);
       if (s.ok) setScheduled(((await s.json()) as { scheduled_replies: ScheduledReply[] }).scheduled_replies);
     } catch {
       // An extra: a failed read shows nothing rather than an error over the thread.
@@ -130,6 +121,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   }, [conversationId]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the request answers
     void load();
     const timer = setInterval(() => void load(), 60_000);
     // A reminder set from the thread header shows here straight away.
@@ -141,46 +133,46 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     };
   }, [load]);
 
-  const send = async (url: string, method: "POST" | "PATCH", body: unknown, errors: readonly string[], scope: "reminders" | "scheduled") => {
-    setBusy(true);
-    try {
-      const res = await authFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      if (res.ok) return true;
-      const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
-      const key = errorKey(data?.error, errors);
-      toast.error(scope === "reminders" ? t(`errors.${key}` as never) : ts(`errors.${key}` as never));
-      return false;
-    } catch {
-      toast.error(scope === "reminders" ? t("errors.failed") : ts("errors.failed"));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+  const patchReminder = async (id: string, body: unknown) => {
+    const refusal = await writeReminder(id, body);
+    if (refusal) return void toast.error(t(`errors.${errorKey(refusal.error, REMINDER_ERRORS)}` as never));
+    await load();
+    window.dispatchEvent(new Event(SNOOZES_CHANGED_EVENT));
   };
 
-  const saveSchedule = async () => {
-    const at = fromZonedInput(when, timeZone);
-    if (!at) return;
-    const ok = await send("/api/inbox/scheduled-replies", "POST", {
-      conversation_id: conversationId, content: message, send_at: at.toISOString(),
-    }, SCHEDULED_ERRORS, "scheduled");
-    if (!ok) return;
-    setScheduleOpen(false);
-    onScheduled();
+  const openForm = (next: Omit<ScheduleForm, "id" | "open">) => setForm({ ...next, id: ++formCount.current, open: true });
+  const closeForm = (id: number) => setForm((now) => (now?.id === id ? { ...now, open: false } : now));
+  const openSchedule = () => openForm({ mode: "new", text: draftText, when: toLocalInput(presetTime("oneHour", timeZone), timeZone), fromComposer: true });
+  const saved = async (stored: ScheduleForm) => {
+    closeForm(stored.id);
+    if (stored.fromComposer) onScheduled();
     await load();
   };
 
-  const patchReminder = async (id: string, body: unknown) => {
-    if (await send(`/api/inbox/reminders/${id}`, "PATCH", body, REMINDER_ERRORS, "reminders")) {
-      await load();
-      window.dispatchEvent(new Event(SNOOZES_CHANGED_EVENT));
-    }
-  };
-  const patchScheduled = async (id: string, body: unknown) => {
-    if (await send(`/api/inbox/scheduled-replies/${id}`, "PATCH", body, SCHEDULED_ERRORS, "scheduled")) await load();
-  };
+  const duplicate = (reply: ScheduledReply) => openForm({ mode: "new", text: reply.content, when: "" });
 
-  const openSchedule = () => { setMessage(draftText); setWhen(toLocalInput(presetTime("oneHour", timeZone), timeZone)); setScheduleOpen(true); };
+  /** Pause, go on, cancel or say what became of it: one at a time. */
+  const patchScheduled = async (reply: ScheduledReply, body: unknown) => {
+    if (writing.current) return;
+    writing.current = true;
+    const refusal = await writeScheduled(reply.id, body).finally(() => { writing.current = false; });
+    // Its time passed during the pause: ask for a new one.
+    if (refusal?.error === "newTimeNeeded" && openedFor.current === reply.conversation_id)
+      return isTooOld(reply) ? duplicate(reply) : openForm({ mode: "resume", reply, text: reply.content, when: "" });
+    if (refusal) say(refusal, true);
+    // Also after a refusal: another member or the worker may have changed it.
+    await load();
+    // The row is gone and the focus with it: the next row's menu, or the button that schedules.
+    requestAnimationFrame(() => {
+      if (openedFor.current === reply.conversation_id && document.activeElement === document.body)
+        document.querySelector<HTMLElement>("[data-scheduled-menu], [data-composer-more]")?.focus();
+    });
+  };
+  const act = (reply: ScheduledReply, action: ScheduledAction) => {
+    if (action === "duplicate") duplicate(reply);
+    else if (action === "edit") openForm({ mode: "edit", reply, text: reply.content, when: toLocalInput(new Date(reply.send_at), timeZone) });
+    else void patchScheduled(reply, { status: action === "cancel" ? "cancelled" : action === "pause" ? "paused" : "pending" });
+  };
 
   const visibleReminders = hideReminders ? [] : reminders.filter((r) => r.status === "pending" || r.status === "fired");
   const hasItems = visibleReminders.length > 0 || scheduled.length > 0;
@@ -202,6 +194,19 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     </>
   );
 
+  const reconcile = (s: ScheduledReply) => (
+    <div className="mt-1 ps-5">
+      <p className="font-medium">{ts("reconcile.title")}</p>
+      <p className="text-muted-foreground">{ts("reconcile.body")}</p>
+      <div className="mt-1 flex gap-1">
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs"
+          onClick={() => void patchScheduled(s, { reconcile: "sent" })}>{ts("reconcile.markSent")}</Button>
+        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs"
+          onClick={() => void patchScheduled(s, { reconcile: "failed" })}>{ts("reconcile.markFailed")}</Button>
+      </div>
+    </div>
+  );
+
   const list = hasItems ? (
     <ul className="mb-1.5 space-y-1" data-follow-up-list>
       {visibleReminders.map((r) => (
@@ -221,7 +226,12 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
           </Button>
         </li>
       ))}
-      {scheduled.map((s) => (
+      {scheduled.length > 0 && (scheduleTools ? shownScheduled(scheduled).map((s) => (
+        <ScheduledRow key={s.id} reply={s} ended={repeatOver(s, scheduled)} onAction={(action) => act(s, action)}
+          actions={readOnly ? [] : scheduledActions(s, canEditSettings || (!!user && s.created_by_user_id === user.id), !scheduleDisabled)}>
+          {s.status === "unknown" && reconcile(s)}
+        </ScheduledRow>
+      )) : scheduled.map((s) => (
         <li key={s.id} className="bg-muted/50 rounded-md px-2 py-1 text-xs">
           <div className="flex items-center gap-2">
             <CalendarClock className="text-muted-foreground h-3.5 w-3.5 shrink-0" aria-hidden />
@@ -230,64 +240,45 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
             </span>
             {s.status === "pending" && (
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs"
-                onClick={() => void patchScheduled(s.id, { status: "cancelled" })}>
+                onClick={() => void patchScheduled(s, { status: "cancelled" })}>
                 <X className="me-1 h-3 w-3" aria-hidden />
                 {ts("cancel")}
               </Button>
             )}
           </div>
           {(s.status === "skipped" || s.status === "failed") && s.reason_code && (
-            <p className="text-muted-foreground mt-0.5 ps-5">{ts(`reason.${s.reason_code}` as never)}</p>
+            <p className="text-muted-foreground mt-0.5 ps-5">{ts(`reason.${reasonKey(s.reason_code)}` as never)}</p>
           )}
-          {s.status === "unknown" && (
-            <div className="mt-1 ps-5">
-              <p className="font-medium">{ts("reconcile.title")}</p>
-              <p className="text-muted-foreground">{ts("reconcile.body")}</p>
-              <div className="mt-1 flex gap-1">
-                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs"
-                  onClick={() => void patchScheduled(s.id, { reconcile: "sent" })}>{ts("reconcile.markSent")}</Button>
-                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs"
-                  onClick={() => void patchScheduled(s.id, { reconcile: "failed" })}>{ts("reconcile.markFailed")}</Button>
-              </div>
-            </div>
-          )}
+          {s.status === "unknown" && reconcile(s)}
         </li>
-      ))}
+      )))}
     </ul>
   ) : null;
 
   const dialogs = (
     <>
-      <ReminderDialog conversationId={conversationId} open={reminderOpen} onOpenChange={setReminderOpen} />
-
-      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader><DialogTitle>{ts("schedule")}</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <label className="block text-xs font-medium">
-              {ts("message")}
-              <Textarea value={message} maxLength={SCHEDULED_REPLY_LIMITS.contentChars} rows={3} autoFocus
-                onChange={(e) => setMessage(e.target.value)} className="customer-text mt-1 max-h-40 font-normal" data-schedule-message />
-            </label>
-            <label className="block text-xs font-medium">
-              {ts("sendAt")}
-              <DatePicker time label={ts("sendAt")} value={when} onChange={(v) => setWhen(v)} variant="field" className="mt-1" />
-              <span className="text-muted-foreground mt-1 block font-normal">{tZone("inZone", { zone: zoneShort })}</span>
-            </label>
-            <p className="text-muted-foreground text-xs">{channel === "instagram" ? ts("hintInstagram") : ts("hintWhatsapp")}</p>
-          </div>
-          <DialogFooter>
-            <Button type="button" disabled={busy || !when || !message.trim()} onClick={() => void saveSchedule()}>
-              {busy && <Loader2 className="me-1 h-4 w-4 animate-spin" aria-hidden />}
-              {ts("confirm")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ReminderDialog conversationId={conversationId} open={reminderOpen} onOpenChange={setReminderOpen} emailAvailable={emailAvailable} />
+      {form && (
+        <ScheduleDialog key={form.id} conversationId={conversationId} channel={channel} form={form} tools={scheduleTools}
+          onClose={() => closeForm(form.id)} onSaved={() => void saved(form)} onRefused={() => void load()}
+          onLost={(text) => onLost?.(text, form.fromComposer === true) ?? false} />
+      )}
     </>
   );
 
   return { menuItems, list, dialogs };
+}
+
+/** A write to the reminders: null once stored, else the server's refusal. */
+async function writeReminder(id: string | null, body: unknown): Promise<{ error?: unknown } | null> {
+  try {
+    const res = await authFetch(`/api/inbox/reminders${id ? `/${encodeURIComponent(id)}` : ""}`, {
+      method: id ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    return res.ok ? null : ((await res.json().catch(() => null)) as { error?: unknown } | null) ?? {};
+  } catch {
+    return {};
+  }
 }
 
 interface ReminderDialogProps {
@@ -295,61 +286,66 @@ interface ReminderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Change this pending reminder (its time and note) instead of adding one. */
-  reminder?: Pick<ConversationReminder, "id" | "remind_at" | "note"> | null;
+  reminder?: Pick<ConversationReminder, "id" | "remind_at" | "note" | "message_id" | "also_email"> | null;
+  /** A04 (197): the message a new reminder is about; its alert opens the chat there. */
+  messageId?: string | null;
+  /** A04 (197): this server sends emails, so the reminder can come by email too. */
+  emailAvailable?: boolean;
 }
 
 /** Set a reminder or snooze for one conversation. Opened from the composer's tools and the thread header's bell. */
-export function ReminderDialog({ conversationId, open, onOpenChange, reminder = null }: ReminderDialogProps) {
+export function ReminderDialog({ conversationId, open, onOpenChange, reminder = null, messageId = null, emailAvailable = false }: ReminderDialogProps) {
   const t = useTranslations("Inbox.reminders");
   const format = useFormatter();
   const tZone = useTranslations("TimeZonePicker");
+  const tScheduled = useTranslations("Inbox.scheduled");
   const { timeZone, zoneShort } = useWorkspaceTime();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
+  const [email, setEmail] = useState(false);
   const [busy, setBusy] = useState(false);
   // The calendar or the time wheels, one at a time, inside the dialog.
   const [picker, setPicker] = useState<"date" | "time" | null>(null);
 
   // Each opening starts an hour from now with an empty note.
   const [openedFor, setOpenedFor] = useState<string | null>(null);
-  const openKey = open ? `${conversationId}:${reminder?.id ?? ""}` : null;
+  const openKey = open ? `${conversationId}:${reminder?.id ?? messageId ?? ""}` : null;
   if (openKey !== openedFor) {
     setOpenedFor(openKey);
     if (openKey) {
       setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour", timeZone), timeZone));
       setNote(reminder?.note ?? "");
+      setEmail(reminder?.also_email === true);
+      setBusy(false);
       setPicker(null);
     }
   }
+  // Asked after a save: the window may be open for another chat or message by then.
+  const shownKey = useRef(openKey);
+  useEffect(() => { shownKey.current = openKey; }, [openKey]);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const save = async (kind: ConversationReminderKind) => {
     const at = fromZonedInput(when, timeZone);
     if (!at || busy) return;
     setBusy(true);
-    try {
-      const res = reminder
-        ? await authFetch(`/api/inbox/reminders/${encodeURIComponent(reminder.id)}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ remind_at: at.toISOString(), note: note.trim() }),
-          })
-        : await authFetch("/api/inbox/reminders", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ conversation_id: conversationId, kind, remind_at: at.toISOString(), note: note.trim() || undefined }),
-          });
-      if (!res.ok) {
-        const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
-        toast.error(t(`errors.${errorKey(data?.error, REMINDER_ERRORS)}` as never));
-        return;
-      }
-      onOpenChange(false);
-      window.dispatchEvent(new Event(SNOOZES_CHANGED_EVENT));
-    } catch {
-      toast.error(t("errors.failed"));
-    } finally {
-      setBusy(false);
+    const about = { remind_at: at.toISOString(), note: note.trim() };
+    const refusal = reminder
+      ? await writeReminder(reminder.id, { ...about, ...(emailAvailable && email !== (reminder.also_email === true) ? { also_email: email } : {}) })
+      : await writeReminder(null, {
+          conversation_id: conversationId, kind, ...about, note: about.note || undefined,
+          ...(messageId ? { message_id: messageId } : {}), ...(emailAvailable && email ? { also_email: true } : {}),
+        });
+    if (shownKey.current === openKey) setBusy(false);
+    if (refusal) {
+      const text = t(`errors.${errorKey(refusal.error, REMINDER_ERRORS)}` as never);
+      // The window is gone or shows something else: a note written there shows with the refusal.
+      const lost = (!mounted.current || shownKey.current !== openKey) && !!about.note && about.note !== (reminder?.note ?? "").trim();
+      return void (lost ? refusedWithWords(text, note) : toast.error(text));
     }
+    if (shownKey.current === openKey) onOpenChange(false);
+    window.dispatchEvent(new Event(SNOOZES_CHANGED_EVENT));
   };
 
   // The chosen time in words ("Sat, Dec 6 · 9:00 AM"), and each preset's own time under its name.
@@ -366,7 +362,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   const field = "bg-muted/70 focus-visible:bg-card mt-1.5 rounded-xl border-transparent shadow-none";
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    // Stays while it saves, so a refusal finds the note where it was.
+    <Dialog open={open} onOpenChange={(next) => { if (next || !busy) onOpenChange(next); }}>
       <DialogContent className="gap-2.5 sm:max-w-[420px]" data-support-area="inbox.thread.follow-up-dialog">
         <DialogHeader className="flex-row items-center gap-3">
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
@@ -378,30 +375,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
           </div>
         </DialogHeader>
         <div className="space-y-2.5">
-          {/* Quick picks as tiles: the name, then the time it means; the one in use is highlighted. */}
-          <div role="group" aria-label={t("remindAt")} className="grid grid-cols-2 gap-2">
-            {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => {
-              const at = presetTime(p, timeZone);
-              const on = when === toLocalInput(at, timeZone);
-              return (
-                <button
-                  key={p}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setWhen(toLocalInput(at, timeZone))}
-                  className={cn(
-                    "rounded-xl px-3 py-1.5 text-start ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
-                    on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
-                  )}
-                >
-                  <span className={cn("block text-[13px] font-semibold", on && "text-primary")}>{t(`presets.${p}`)}</span>
-                  <span className="text-muted-foreground block text-[11px] tabular-nums">
-                    {format.dateTime(at, { timeZone, ...(p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {(reminder ? reminder.message_id : messageId) && <p data-reminder-message className="text-muted-foreground text-xs">{t("aboutMessage")}</p>}
+          <QuickTimes label={t("remindAt")} value={when} onChange={setWhen} />
           {/* Or any day and time: the date on a calendar, the time on wheels. */}
           <div role="group" aria-label={t("remindAt")}>
             <p className="text-[12px] font-semibold">{t("remindAt")}</p>
@@ -429,6 +404,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
               <TimeWheels className="mt-1.5" value={when.slice(11, 16)}
                 onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date(), timeZone).slice(0, 10)}T${time}`)} />
             )}
+            {/* The hour the clocks skip has no such time. */}
+            {when && !picked && <p role="alert" className="text-destructive mt-1 text-xs">{tScheduled("newTimeTitle")}</p>}
             <p className="text-muted-foreground mt-1 text-[11px]">{tZone("inZone", { zone: zoneShort })}</p>
           </div>
           <label className="block text-[12px] font-semibold">
@@ -436,16 +413,25 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
             <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")} rows={1}
               onChange={(e) => setNote(e.target.value)} className={cn(field, "field-sizing-content min-h-10 max-h-32 resize-none py-2 font-normal")} />
           </label>
+          {emailAvailable && (
+            <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-1 text-[13px]">
+              <Checkbox className="mt-0.5" checked={email} onCheckedChange={(on) => setEmail(on === true)} data-reminder-email />
+              <span>
+                <span className="block font-semibold">{t("alsoEmail")}</span>
+                <span className="text-muted-foreground block text-xs">{t("alsoEmailHint")}</span>
+              </span>
+            </label>
+          )}
         </div>
         <DialogFooter className="min-w-0 items-stretch gap-2 py-3 sm:items-center sm:gap-2">
-          {!reminder && <p id="reminder-snooze-help" className="sr-only">{t("snoozeHelp")}</p>}
-          {!reminder && (
-            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !when} onClick={() => void save("snooze")}>
+          {!reminder && !messageId && <p id="reminder-snooze-help" className="sr-only">{t("snoozeHelp")}</p>}
+          {!reminder && !messageId && (
+            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !picked} onClick={() => void save("snooze")}>
               <Clock className="size-4" aria-hidden />
               {t("snooze")}
             </Button>
           )}
-          <Button type="button" className="rounded-full" disabled={busy || !when} onClick={() => void save("reminder")}>
+          <Button type="button" className="rounded-full" disabled={busy || !picked} onClick={() => void save("reminder")}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
             {t("save")}
           </Button>
@@ -460,21 +446,30 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
  * reminder on this conversation, with Done and Change; a snooze shows with
  * Wake. Reads /api/inbox/reminders and follows SNOOZES_CHANGED_EVENT.
  */
-export function ReminderBanner({ conversationId, readOnly }: { conversationId: string; readOnly: boolean }) {
+export function ReminderBanner({ conversationId, readOnly, onEmailAvailable }: {
+  conversationId: string; readOnly: boolean;
+  /** A04 (197): whether this server can send a reminder by email, for the thread's own reminder window. */
+  onEmailAvailable?: (available: boolean) => void;
+}) {
   const t = useTranslations("Inbox.reminders");
   const format = useFormatter();
   const [reminders, setReminders] = useState<ConversationReminder[]>([]);
+  const [emailAvailable, setEmailAvailable] = useState(false);
   const [changing, setChanging] = useState<ConversationReminder | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const res = await authFetch(`/api/inbox/reminders?conversation_id=${encodeURIComponent(conversationId)}`);
-      if (res.ok) setReminders(((await res.json()) as { reminders: ConversationReminder[] }).reminders);
+      if (!res.ok) return;
+      const answer = (await res.json()) as RemindersAnswer;
+      setReminders(answer.reminders);
+      setEmailAvailable(answer.email_available === true);
+      onEmailAvailable?.(answer.email_available === true);
     } catch {
       // Advisory: nothing shows when the read fails.
     }
-  }, [conversationId]);
+  }, [conversationId, onEmailAvailable]);
 
   useEffect(() => {
     void load();
@@ -538,9 +533,11 @@ export function ReminderBanner({ conversationId, readOnly }: { conversationId: s
       </span>
       <ReminderDialog
         conversationId={conversationId}
-        open={changing !== null}
+        // Another chat may have opened under it.
+        open={changing?.conversation_id === conversationId}
         onOpenChange={(open) => !open && setChanging(null)}
         reminder={changing}
+        emailAvailable={emailAvailable}
       />
     </div>
   );

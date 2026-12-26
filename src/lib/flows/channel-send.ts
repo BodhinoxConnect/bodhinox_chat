@@ -343,8 +343,9 @@ async function prepare(target: InstagramTarget, send: FlowSend, ctx: InstagramSe
  * the conversation preview, in one tenant transaction. Meta's echo of this send
  * may already be stored under the same mid; it is replaced by this bot row
  * rather than failing the unique index (which would mark a delivered send 'unknown').
+ * Also for the holding reply (lib/inbox/wait-reply.ts).
  */
-async function persist(accountId: string, conversationId: string, sent: SentMessage, row: Prepared['row'], preview: string): Promise<void> {
+export async function persist(accountId: string, conversationId: string, sent: SentMessage, row: Prepared['row'], preview: string): Promise<void> {
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     // null: another non-echo row already holds this mid; the message was delivered, so the intent stands.
     await storeInstagramSentMessage(tx, {

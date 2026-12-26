@@ -1891,6 +1891,18 @@ model workspace_inbox_settings {
   route_to_contact_owner Boolean @default(false)
   /// A03 (20270413221000): WhatsApp text replies written by a member start with that member's customer_name (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
   show_agent_name Boolean @default(false)
+
+  /// A04 (20270413223000): the holding reply, all read only while INBOX_WAIT_REPLY_ENABLED is on. Each channel has its own switch over one text and wait.
+  wait_reply_whatsapp_enabled Boolean @default(false)
+  wait_reply_instagram_enabled Boolean @default(false)
+  /// 1 to 300 characters; needed while a channel is on, as are the minutes.
+  wait_reply_text String?
+  /// 5 to 720.
+  wait_reply_minutes Int?
+  /// After 2 minutes when nobody is online.
+  wait_reply_sooner_when_offline Boolean @default(false)
+  /// Also after a person answered in the chat.
+  wait_reply_later_in_chat Boolean @default(false)
 }
 
 model routing_rules {
@@ -3760,6 +3772,10 @@ model conversation_reminders {
   fired_at DateTime? @db.Timestamptz(6)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413224500): the message it is about; emptied when that message is deleted (key of 20270413224700, partial index of 224600).
+  message_id String? @db.Uuid
+  /// A04: also sent to the member's own address when it is due.
+  also_email Boolean @default(false)
   @@unique([account_id, id])
   @@index([account_id, user_id, status, remind_at], map: "conversation_reminders_owner_idx")
   @@index([account_id, conversation_id], map: "conversation_reminders_conversation_idx")
@@ -3779,7 +3795,7 @@ model scheduled_replies {
   created_by_user_id String? @db.Uuid
   content String
   send_at DateTime @db.Timestamptz(6)
-  /// 'pending' | 'sending' | 'sent' | 'failed' | 'unknown' | 'cancelled' | 'skipped'
+  /// 'pending' | 'paused' (A04) | 'sending' | 'sent' | 'failed' | 'unknown' | 'cancelled' | 'skipped'
   status String @default("pending")
   claimed_at DateTime? @db.Timestamptz(6)
   attempts Int @default(0)
@@ -3788,10 +3804,21 @@ model scheduled_replies {
   reason_code String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// A04 (20270413224000): 'daily' | 'weekdays' | 'weekly', empty for a single message. Each message of a repeat is a row of its own.
+  repeat_rule String?
+  /// The last day it may go out, in the workspace's time zone.
+  repeat_until DateTime? @db.Date
+  /// The day and time this row is meant for, as the clock on the wall shows it; the next one is counted from here.
+  repeat_local_at DateTime? @db.Timestamp(6)
+  /// The same for every row of one repeat.
+  series_id String? @db.Uuid
+  /// Written by the worker only: messages skipped one after the other. The third ends the repeat.
+  skipped_in_row Int @default(0) @db.SmallInt
   @@unique([account_id, id])
   @@index([account_id, conversation_id, status], map: "scheduled_replies_conversation_idx")
   // 20261117190100 also owns the partial index scheduled_replies_due_idx, the status guard trigger and
-  // crm_due_scheduled_reply_accounts().
+  // crm_due_scheduled_reply_accounts(). 20270413224000 to 224400 (A04) own crm_due_scheduled_repeat_accounts() and the partial unique
+  // indexes scheduled_replies_series_time (series and time) and scheduled_replies_one_repeat (one live repeat for each chat).
 }
 
 /// Phase 13 (20261111100000_ai_workspace_settings): per-workspace AI assistant switches; a missing row means all off.

@@ -1,5 +1,6 @@
 // PATCH /api/inbox/reminders/:id — { status: 'dismissed' | 'cancelled' } or { remind_at?, note? } (agent or above).
 //   200 { reminder }; 400 invalid_request | past | tooFar; 404 notFound (not the caller's row, or already decided).
+// A04, while INBOX_SCHEDULE_TOOLS_ENABLED is on (off: ignored): also_email, alone or with remind_at and note; 409 emailUnavailable.
 // Only the member who owns a reminder can change it; another member's id is a 404.
 
 import { NextResponse } from 'next/server';

@@ -44,3 +44,13 @@ it('shows Create ticket (v2.2-d) only with a handler, without the message\'s tex
   expect(html).not.toContain('my secret text');
   expect(renderTicket({ deleted_by_customer_at: '2027-01-01T00:00:00Z' }, vi.fn())).not.toContain('Create ticket');
 });
+
+it('opens the message\'s menu for Remind me alone (A04, 197), and not on a deleted message', () => {
+  const html = (tools?: object, over: Partial<Message> = {}) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+      <MessageActions message={{ ...message, ...over }} tools={tools}><p>bubble</p></MessageActions>
+    </NextIntlClientProvider>);
+  expect(html({})).not.toContain('data-message-more');
+  expect(html({ onRemind: vi.fn() })).toContain('data-message-more');
+  expect(html({ onRemind: vi.fn() }, { deleted_by_customer_at: '2027-01-01T00:00:00Z' })).not.toContain('data-message-more');
+});

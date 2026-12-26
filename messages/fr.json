@@ -1345,14 +1345,19 @@
         "tooFar": "Un rappel peut être fixé jusqu’à un an à l’avance.",
         "notFound": "Ce rappel n’existe plus.",
         "failed": "Impossible d’enregistrer le rappel. Réessayez.",
-        "forbidden": "Votre rôle ne permet pas de définir des rappels."
+        "forbidden": "Votre rôle ne permet pas de définir des rappels.",
+        "messageNotFound": "Ce message n’existe plus.",
+        "emailUnavailable": "Impossible d’envoyer des e-mails pour le moment. Décochez l’e-mail et enregistrez à nouveau."
       },
       "changeTitle": "Modifier le rappel",
       "followUp": "Relancer {when}",
       "done": "Terminé",
       "change": "Modifier",
       "woken": "Conversation réactivée",
-      "cleared": "Rappel effacé"
+      "cleared": "Rappel effacé",
+      "aboutMessage": "À propos du message choisi",
+      "alsoEmail": "Aussi par e-mail",
+      "alsoEmailHint": "À votre propre adresse, sans le nom ni le message du client."
     },
     "scheduled": {
       "title": "Réponses planifiées",
@@ -1372,14 +1377,21 @@
         "failed": "Échec",
         "unknown": "À vérifier",
         "cancelled": "Annulée",
-        "skipped": "Ignorée"
+        "skipped": "Ignorée",
+        "paused": "En pause"
       },
       "reason": {
         "window_closed": "La fenêtre de messagerie était fermée.",
         "conversation_closed": "La conversation a été résolue.",
         "channel_off": "Le canal a été désactivé.",
         "human_agent_off": "Les réponses après 24 heures ne sont pas disponibles.",
-        "send_failed": "Le message n’a pas pu être envoyé."
+        "send_failed": "Le message n’a pas pu être envoyé.",
+        "missed": "Il n’a pas pu partir à temps.",
+        "creator_left": "Le membre qui l’a créé ne peut plus travailler dans cette discussion.",
+        "contact_blocked": "Le contact est bloqué.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages.",
+        "spam": "La discussion est dans les spams.",
+        "other": "Le message n’est pas parti."
       },
       "reconcile": {
         "title": "Vérifiez ce message",
@@ -1400,9 +1412,51 @@
         "notPending": "Elle a déjà été envoyée ou annulée.",
         "failed": "Impossible de planifier la réponse. Réessayez.",
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
-        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé."
+        "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé.",
+        "workspace_manual_blocked": "Le support Bodhinox a suspendu les réponses de cet espace de travail. Contactez le support Bodhinox pour en savoir plus.",
+        "notPaused": "Ce message n’est pas en pause.",
+        "newTimeNeeded": "Cette heure est passée. Choisissez-en une nouvelle.",
+        "repeatEndTooEarly": "Le dernier jour ne peut pas précéder le premier message.",
+        "repeatTooLong": "Le dernier jour peut être au plus à 90 jours d’aujourd’hui.",
+        "repeatWeekday": "Le premier message doit partir un jour du lundi au vendredi.",
+        "repeatExists": "Cette discussion a déjà un message répété.",
+        "repeatEnded": "Cette répétition est terminée.",
+        "repeatNotPossible": "Un message répété n’est pas possible ici pour le moment.",
+        "changeFailed": "Impossible d’enregistrer la modification. Réessayez."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Message répété arrêté",
+        "conversation_closed": "La discussion a été fermée, votre message répété ne sera donc plus envoyé.",
+        "contact_blocked": "Le contact a été bloqué, votre message répété ne sera donc plus envoyé.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages, votre message répété ne sera donc plus envoyé.",
+        "spam": "La discussion est dans les spams, votre message répété ne sera donc plus envoyé.",
+        "creator_left": "Vous ne pouvez plus travailler dans cette discussion, votre message répété ne sera donc plus envoyé.",
+        "skips": "3 messages de suite n’ont pas pu partir, votre message répété s’est donc arrêté.",
+        "send_failed": "Le dernier message n’a pas pu être envoyé, votre message répété s’est donc arrêté.",
+        "unclear": "Nous n’avons pas pu confirmer l’envoi du dernier message, votre message répété s’est donc arrêté. Vérifiez la discussion avant de le renvoyer.",
+        "merged": "Deux contacts ont été fusionnés et la discussion avait déjà un message répété, le vôtre ne sera donc plus envoyé."
+      },
+      "editTitle": "Modifier le message planifié",
+      "newTimeTitle": "Choisir une nouvelle heure",
+      "save": "Enregistrer",
+      "edit": "Modifier",
+      "pause": "Mettre en pause",
+      "resume": "Reprendre",
+      "duplicate": "Dupliquer",
+      "endRepeat": "Arrêter la répétition",
+      "options": "Options du message du {when}",
+      "repeat": {
+        "label": "Répéter",
+        "none": "Ne se répète pas",
+        "daily": "Chaque jour",
+        "weekdays": "Du lundi au vendredi",
+        "weekly": "Chaque semaine",
+        "until": "Dernier jour",
+        "line": "{rule}, jusqu’au {until}",
+        "skipped": "Ignorés de suite : {count}",
+        "hint": "Chaque message ne part que si le client a écrit dans les dernières 24 heures. Après {count} messages ignorés de suite, la répétition s’arrête."
+      }
     },
     "pause": {
       "running": "Les flux et les réponses de l’IA sont activés",
@@ -3773,6 +3827,25 @@
       "title": "Nom de l’agent",
       "label": "Montrer aux clients le nom de l’agent",
       "description": "Les réponses texte WhatsApp commencent par le nom du membre qui les écrit. Chaque membre peut choisir ce nom dans son profil. Les modèles, les fichiers, les bots et les réponses de l’IA n’ont pas de nom."
+    },
+    "waitReply": {
+      "title": "Réponse d’attente",
+      "description": "Un client qui attend trop longtemps une réponse pendant vos heures de travail reçoit ce seul texte. Il part une fois jusqu’à ce qu’une personne réponde, et au plus une fois en 12 heures.",
+      "limits": "Si l’attente se termine après la fermeture, rien n’est envoyé. Le texte part aussi quand le bot est en pause.",
+      "whatsapp": "Envoyer sur WhatsApp",
+      "instagram": "Envoyer sur Instagram",
+      "text": "Texte",
+      "useSuggestion": "Utiliser le texte proposé",
+      "textMissing": "Écrivez d’abord le texte.",
+      "textTooLong": "Ce texte est trop long. Raccourcissez-le.",
+      "textInvalid": "N’utilisez ni {marks} ni tabulations.",
+      "minutes": "Minutes d’attente",
+      "minutesInvalid": "Saisissez un nombre entier de {min} à {max}.",
+      "offline": "Plus tôt si personne n’est en ligne",
+      "offlineHint": "Il part alors après {count} minutes.",
+      "later": "Aussi plus tard dans la discussion",
+      "laterHint": "Aussi après la réponse d’une personne. Désactivé, il part seulement avant la première réponse.",
+      "incomplete": "Écrivez le texte et les minutes avant d’activer un canal."
     }
   },
   "FormMessages": {
@@ -3865,11 +3938,6 @@
       "label": "Appels WhatsApp manqués",
       "description": "L’appel WhatsApp d’un client s’est terminé avant que quelqu’un réponde."
     },
-    "conversation_assigned": {
-      "label": "Discussions qui me sont attribuées",
-      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
-      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
-    },
     "new_message_any": {
       "label": "Chaque nouveau message",
       "description": "Un client écrit dans une discussion non attribuée ou qui vous est attribuée. Au plus une alerte par discussion toutes les 5 minutes."
@@ -3893,6 +3961,11 @@
     "task_due": {
       "label": "Rappels de tâches",
       "description": "Un rappel que vous ou un membre de l’équipe avez défini sur une tâche arrive à échéance."
+    },
+    "conversation_assigned": {
+      "label": "Discussions qui me sont attribuées",
+      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
+      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
     }
   },
   "TimeZonePicker": {
@@ -4466,7 +4539,8 @@
       "quiet-messages": "Messages Instagram discrets",
       "route-to-owner": "Envoyer les nouvelles discussions au responsable du contact",
       "agent-name": "Nom de l’agent",
-      "customer-name": "Nom vu par les clients"
+      "customer-name": "Nom vu par les clients",
+      "wait-reply": "Réponse d’attente"
     }
   },
   "Workspaces": {
@@ -6086,12 +6160,19 @@
   "Validation": {
     "inboxSettings": {
       "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_wait_reply": "Les options de la réponse d'attente doivent être activées ou désactivées.",
+      "invalid_wait_reply_text": "La réponse d'attente peut contenir de 1 à 300 caractères. N'utilisez pas d'accolades doubles.",
+      "invalid_wait_reply_minutes": "Choisissez un délai d'attente de 5 à 720 minutes.",
+      "wait_reply_incomplete": "Rédigez une réponse d'attente et choisissez un délai avant de l'activer.",
       "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé.",
       "invalid_show_agent_name": "L'affichage du nom du membre de l'équipe aux clients doit être activé ou désactivé."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."
     }
+  },
+  "InboxWaitReply": {
+    "suggestion": "Merci pour votre message. Notre équipe vous répondra dès que possible."
   },
   "FindTools": {
     "views": {

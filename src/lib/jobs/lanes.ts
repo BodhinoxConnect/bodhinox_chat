@@ -100,6 +100,8 @@ export const TIMER_JOB_TYPES = [
   'flow.schedule_start',
   // Inbox and notification sweeps.
   'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.handoff_reminder', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
+  // A04 237: the holding reply to a customer who waits, due after the workspace's minutes.
+  'inbox.wait_reply',
   'inbox.notification_digest', 'inbox.notification_push', 'inbox.assignment_alert', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',

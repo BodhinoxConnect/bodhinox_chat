@@ -618,6 +618,24 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
 }
 
 /**
+ * The owners, admins and agents who are online now, with access to the chat's channel and on shift at `at`: `ordered` is
+ * everybody online by id, `available` those of them who may take the chat. Automatic assignment and the holding reply (A04 237).
+ */
+export async function onlineMembers(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef,
+  at: Date): Promise<{ ordered: string[]; available: Set<string> }> {
+  const online = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT m.user_id::text AS user_id FROM account_memberships m
+    JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
+    WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin','agent')
+      AND p.status='online' AND p.last_seen_at > now() - make_interval(secs => ${ONLINE_WITHIN_SECONDS})
+      ${agentStatusV2Enabled() ? Prisma.sql`AND NOT p.manual_busy` : Prisma.empty}
+    ORDER BY m.user_id::text`;
+  const ordered = online.map((row) => row.user_id.toLowerCase());
+  // A member limited to other channels is skipped (per-channel team access).
+  return { ordered, available: await onShift(tx, accountId, await membersWithChannelAccess(tx, accountId, ordered, conversation), at) };
+}
+
+/**
  * 'basic' mode: the next online owner, admin or agent with room, in a stable
  * rotation kept in the workspace's round-robin cursor (assignment_cursors, the
  * one round-robin automations use). Runs in the inbound's worker transaction
@@ -628,17 +646,8 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
  */
 async function pickBasicAssignee(tx: TenantTransaction, accountId: string, conversation: ConversationChannelRef,
   method: AutoAssignMethod, at: Date): Promise<string | null> {
-  const online = await tx.$queryRaw<{ user_id: string }[]>`
-    SELECT m.user_id::text AS user_id FROM account_memberships m
-    JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
-    WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin','agent')
-      AND p.status='online' AND p.last_seen_at > now() - make_interval(secs => ${ONLINE_WITHIN_SECONDS})
-      ${agentStatusV2Enabled() ? Prisma.sql`AND NOT p.manual_busy` : Prisma.empty}
-    ORDER BY m.user_id::text`;
-  const ordered = online.map((row) => row.user_id.toLowerCase());
-  // A member limited to other channels is skipped (per-channel team access).
-  const eligible = await onShift(tx, accountId,
-    await withinCapacity(tx, accountId, await membersWithChannelAccess(tx, accountId, ordered, conversation)), at);
+  const { ordered, available } = await onlineMembers(tx, accountId, conversation, at);
+  const eligible = await withinCapacity(tx, accountId, available);
   if (!eligible.size) return null;
   await tx.$executeRaw`INSERT INTO assignment_cursors(account_id) VALUES (${accountId}::uuid) ON CONFLICT (account_id) DO NOTHING`;
   const [cursor] = await tx.$queryRaw<{ last_user_id: string | null }[]>`

@@ -68,6 +68,10 @@ process.env.INBOX_RULES_ENABLED = 'true';
 process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
 // A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
 process.env.INVITE_EMAIL_ENABLED = 'true';
+// A04 the holding reply is off by default; its settings card needs it on.
+process.env.INBOX_WAIT_REPLY_ENABLED = 'true';
+// A04 repeated and paused scheduled messages, and the reminder's email and message, are off by default.
+process.env.INBOX_SCHEDULE_TOOLS_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
