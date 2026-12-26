@@ -13,8 +13,9 @@ import type { Job } from '@/lib/jobs/queue';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import en from '../../../../messages/en.json';
 import { activateVoiceLine, pauseVoiceLine } from '../lines';
-import { resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
+import { RENT_GRACE_DAYS, resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
 import { settleWallet } from './settle';
 import { getWallet, walletEntries } from './view';
 
@@ -98,6 +99,10 @@ async function meanwhile<T>(work: (db: PoolClient) => Promise<T>): Promise<T> {
 const lockWaits = (atLeast: number) => vi.waitFor(async () => {
   expect((await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).length).toBeGreaterThanOrEqual(atLeast);
 }, { timeout: 4_000, interval: 20 });
+
+it('the customer reads the real days of grace', () => {
+  expect(en.Voice.lines.rent.unpaid).toContain(`${RENT_GRACE_DAYS} days after this date`);
+});
 
 describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on PostgreSQL (ca3-b)', { timeout: 120_000 }, () => {
   let a: VoiceTenant, b: VoiceTenant;
