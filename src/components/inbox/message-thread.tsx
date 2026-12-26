@@ -257,7 +257,7 @@ interface MessageThreadProps {
 }
 
 /** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
-const TILE_LABEL = 'mx-auto w-min max-w-full text-center leading-tight text-balance break-words';
+const TILE_LABEL = 'mx-auto w-min max-w-full text-center leading-tight text-balance break-keep break-words';
 
 /** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
 export function formatDateSeparator(
@@ -460,7 +460,7 @@ export function MessageThread({
   const selectBarRef = useRef<HTMLDivElement>(null);
   // The More menu gives the focus back to its button, unless what it opened takes it.
   const menuOpensTool = useRef(false);
-  const stars = useChatStars(chatToolsOn ? conversation?.id ?? null : null, resyncToken, () => toast.error(tTools('starFailed')));
+  const stars = useChatStars(chatToolsOn ? conversation?.id ?? null : null, resyncToken, goneRevision, () => toast.error(tTools('starFailed')));
   const reloadStars = stars.reload;
   const [hideFor, setHideFor] = useState<Message | null>(null);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
@@ -2695,7 +2695,6 @@ export function MessageThread({
       {chatToolsOn && toolPanel === 'starred' && (
         <StarredPanel
           rows={stars.rows}
-          revision={goneRevision}
           status={stars.status}
           contactLabel={contactDisplayName}
           onRetry={stars.reload}

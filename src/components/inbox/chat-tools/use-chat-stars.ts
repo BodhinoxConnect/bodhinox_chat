@@ -21,8 +21,11 @@ const rowOf = (message: Message): StarredMessage => ({
   contact_name: null,
 });
 
-/** `conversationId` null (the switch off, or no chat): nothing is asked for. `onError`: a star was not saved. */
-export function useChatStars(conversationId: string | null, resyncToken: number, onError: () => void) {
+/**
+ * `conversationId` null (the switch off, or no chat): nothing is asked for. `goneRevision` grows when a message of the
+ * chat was hidden or deleted: the stars are read again, also while the panel is closed. `onError`: a star was not saved.
+ */
+export function useChatStars(conversationId: string | null, resyncToken: number, goneRevision: number, onError: () => void) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [reloads, setReloads] = useState(0);
   // Counts the member's own changes: a list read before one of them would undo it on screen.
@@ -54,7 +57,7 @@ export function useChatStars(conversationId: string | null, resyncToken: number,
       }
     })();
     return () => { cancelled = true; };
-  }, [conversationId, resyncToken, reloads]);
+  }, [conversationId, resyncToken, goneRevision, reloads]);
 
   useEffect(() => {
     if (!conversationId) return;
