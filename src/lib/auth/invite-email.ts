@@ -26,6 +26,9 @@ export function parseInviteAddress(value: unknown): string | null {
   return address.length <= 254 && ADDRESS.test(address) ? address : null;
 }
 
+/** What the list shows for an invite without a label: enough to know it by, not the address ("a•••@example.com"). */
+export const shortInviteAddress = (address: string): string => `${address[0]}•••${address.slice(address.lastIndexOf('@'))}`;
+
 /** The app's own address from its configuration, never the request's; null when there is none. */
 function configuredOrigin(): string | null {
   try { return appOrigin(); } catch { return null; }
@@ -57,6 +60,8 @@ export async function sendInviteEmail(tenant: TenantContext, invite: { to: strin
     // Counted in the database, one atomic step each, so two requests or two web servers never share a place.
     for (const [span, budget] of [['hour', RATE_LIMITS.inviteEmailHour], ['day', RATE_LIMITS.inviteEmailDay]] as const)
       if (!(await checkRateLimit(`invite-email:${span}:${tenant.accountId}`, budget)).success) return { sent: false, code: 'limit' };
+    // One mailbox, from all workspaces together. Last, so a workspace over its own limit uses up nobody's. Only a hash is stored.
+    if (!(await checkRateLimit(`invite-email:to:${invite.to.toLowerCase()}`, RATE_LIMITS.inviteEmailRecipient)).success) return { sent: false, code: 'limit' };
     const { name, locale, timeZone } = await withTenant(tenant, async (tx) => ({
       name: (await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${tenant.accountId}::uuid`)[0].name,
       locale: await workspaceEmailLocale(tx, tenant.accountId),
