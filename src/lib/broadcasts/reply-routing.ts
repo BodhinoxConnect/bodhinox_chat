@@ -84,11 +84,12 @@ export async function closeCampaignReply(chat: Chat): Promise<void> {
 /** The member who gets the chat now, or null when nobody can. The caller writes the assignment in the same savepoint. */
 export async function pickForCampaign(tx: TenantTransaction, accountId: string, broadcastId: string, conversation: ConversationChannelRef): Promise<string | null> {
   // One pick at a time, before anyone's open chats are counted: replies arriving together never pass a member's chat limit.
-  // The first lock also covers other campaigns and rules set to "fewest open chats"; the row is the team's turn.
-  await lockWorkload(tx, accountId);
+  // The row is the team's turn. The second lock also covers other campaigns and rules set to "fewest open chats"; it comes
+  // after the row, so a campaign whose row is busy (Cancel remaining) does not hold up the others.
   const [campaign] = await tx.$queryRaw<{ assign_to: unknown; last: string | null }[]>`SELECT reply_assign_to AS assign_to,
       reply_last_user_id::text AS last FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid FOR NO KEY UPDATE`;
+  await lockWorkload(tx, accountId);
   const target = parseLinkAssignTo(campaign?.assign_to);
   if (!target) return null;
   const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, target, conversation);
