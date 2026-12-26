@@ -2,7 +2,7 @@
 
 /**
  * Sign-in on the public shop's account page (store plan Phase 5): the buyer's
- * phone, then the WhatsApp code. The server sets the account cookie; the page
+ * phone, then the code on WhatsApp or by SMS (v2.3-c). The server sets the account cookie; the page
  * then reloads its data. Nothing is kept in the browser's storage.
  */
 import { useState } from 'react';
@@ -13,21 +13,26 @@ import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { shopErrorKey, shopPostJson } from './shop-post';
 import css from './shop.module.css';
 
-export function AccountSignIn({ handle, available }: { handle: string; available: boolean }) {
+export function AccountSignIn({ handle, available, otpBySms = false, otpByBoth = false }: { handle: string; available: boolean; otpBySms?: boolean; otpByBoth?: boolean }) {
   const t = useTranslations('ShopPublic');
   const router = useRouter();
   const api = accountApiPath(handle);
   const [phone, setPhone] = useState('+91');
   const [challenge, setChallenge] = useState<string | null>(null);
+  // The answer to a request says which way that code went.
+  const [bySms, setBySms] = useState(otpBySms);
+  // Before that: by SMS, on WhatsApp, or either ('Any': it depends on the number).
+  const way = !challenge && otpByBoth ? 'Any' : bySms ? 'Sms' : '';
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const sendCode = async () => {
     setBusy(true); setError(null);
-    const result = await shopPostJson<{ challengeId: string }>(`${api}/sign-in`, { phone });
+    const result = await shopPostJson<{ challengeId: string; bySms?: true }>(`${api}/sign-in`, { phone });
     setBusy(false);
     if (!result.ok) { setError(result.code); return; }
+    setBySms(result.data.bySms === true);
     setChallenge(result.data.challengeId);
   };
   const verify = async () => {
@@ -46,19 +51,19 @@ export function AccountSignIn({ handle, available }: { handle: string; available
       <h1 id="account-sign-in" className={`text-2xl font-semibold ${css.heading}`}>{t('account.signIn')}</h1>
       {!available ? <p className="text-sm">{t('account.signInUnavailable')}</p> : (
         <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); void (challenge ? verify() : sendCode()); }}>
-          <p className="text-sm opacity-80">{t('account.signInIntro')}</p>
-          {error && <p role="alert" className="rounded-[var(--shop-radius)] bg-red-50 p-3 text-sm text-red-800">{t(shopErrorKey(error))}</p>}
+          <p className="text-sm opacity-80">{t(`account.signInIntro${way}`)}</p>
+          {error && <p role="alert" className="rounded-[var(--shop-radius)] bg-red-50 p-3 text-sm text-red-800">{t(shopErrorKey(error, bySms, otpByBoth))}</p>}
           {!challenge ? (
             <>
-              <label htmlFor="account-phone" className="text-xs opacity-70">{t('phoneLabel')}</label>
+              <label htmlFor="account-phone" className="text-xs opacity-70">{t(`phoneLabel${way}`)}</label>
               <input id="account-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={field} />
               <button type="submit" disabled={busy} className={button}>
-                {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t('sendCode')}
+                {busy ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t(`sendCode${way}`)}
               </button>
             </>
           ) : (
             <>
-              <label htmlFor="account-code" className="text-xs opacity-70">{t('codeLabel')}</label>
+              <label htmlFor="account-code" className="text-xs opacity-70">{t(bySms ? 'codeLabelSms' : 'codeLabel')}</label>
               <input id="account-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} className={`${field} text-center text-lg tracking-[0.4em]`} />
               <button type="submit" disabled={busy || code.length !== 6} className={button}>
