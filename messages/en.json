@@ -8850,6 +8850,16 @@
     "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
   },
   "Notifications": {
+    "archive": {
+      "action": "Archive",
+      "allRead": "Archive all read",
+      "filter": "Archived",
+      "empty": "No archived notifications",
+      "older": "Show older",
+      "failed": "Couldn't archive the notification. Try again.",
+      "allFailed": "Couldn't archive the read notifications. Try again.",
+      "olderFailed": "Couldn't load older notifications. Try again."
+    },
     "unreadCount": "{count} unread",
     "expand": "Open the Notifications page",
     "seeAll": "See all notifications",

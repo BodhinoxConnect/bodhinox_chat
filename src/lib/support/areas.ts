@@ -148,7 +148,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   // Notifications
   "notifications.page": { crumbs: ["All notifications"], files: ["src/app/(dashboard)/notifications/page.tsx"] },
   "notifications.filters": { crumbs: ["Filters"], files: ["src/components/notifications/notifications-panel.tsx", "src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
-  "notifications.list": { crumbs: ["Notification list"], files: ["src/app/(dashboard)/notifications/page.tsx", "src/components/notifications/notification-meta.ts"] },
+  "notifications.list": { crumbs: ["Notification list"], files: ["src/app/(dashboard)/notifications/page.tsx", "src/hooks/use-alert-list.ts", "src/components/notifications/notification-meta.ts"] },
   "notifications.bell-panel": { crumbs: ["Notifications panel"], files: ["src/components/notifications/notifications-panel.tsx", "src/components/layout/header.tsx"] },
 
   // Support (the /support page; markers in its page and src/components/support-center/ only)

@@ -21,10 +21,13 @@ vi.mock('@/hooks/use-auth', () => ({
 }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.isAdmin }));
 vi.mock('@/hooks/use-total-unread', () => ({ useTotalUnread: () => h.unread }));
-vi.mock('@/hooks/use-unread-notifications', () => ({ useUnreadNotifications: () => 0, useUnreadBookingNotifications: () => 0 }));
+vi.mock('@/hooks/use-unread-notifications', () => ({ useUnreadNotifications: () => 5, useUnreadBookingNotifications: () => 0 }));
 vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ data: h.data, loading: false, error: false, refresh: vi.fn(), save: vi.fn() }),
 }));
+
+const tab = vi.hoisted(() => vi.fn());
+vi.mock('@/hooks/use-tab-unread', () => ({ useTabUnread: tab }));
 
 import { AppDirection } from '@/components/app-direction';
 import { Sidebar } from './sidebar';
@@ -66,6 +69,17 @@ describe('Sidebar with a custom role (v3.2-a)', () => {
     expect(sectionsIn(render())).toEqual(['home', 'orders', 'products', 'store', 'settings']);
     h.access = { name: 'Nothing', role: 'viewer', levels: { ...h.access.levels, shop: null } };
     expect(sectionsIn(render())).toEqual(['home', 'settings']);
+  });
+});
+
+describe('Sidebar and the browser tab (A03, 222)', () => {
+  it("gives the tab the bell's number only while the switch is on", () => {
+    h.data = workspace({}, {});
+    render();
+    expect(tab).toHaveBeenLastCalledWith(0);
+    h.data = { ...workspace({}, {}), findTools: true };
+    render();
+    expect(tab).toHaveBeenLastCalledWith(5);
   });
 });
 
