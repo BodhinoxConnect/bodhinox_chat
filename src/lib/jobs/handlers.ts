@@ -919,9 +919,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
     }
     else if (job.type === 'commerce.review_request')
-      // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
+      // Ask the buyer to rate the order's main product some days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,
-        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+        { orderId: uuid(job.payload.orderId), ...(typeof job.payload.shippedAt === 'string' && { shippedAt: job.payload.shippedAt }) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'appointments.meeting_sync')
       // Zoom meeting create/update/delete for one appointment version; claimed, an ambiguous create is reconciled, never repeated.
       await (await import('@/lib/meetings/sync')).handleMeetingSyncJob(accountId,

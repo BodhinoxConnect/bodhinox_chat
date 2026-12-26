@@ -252,6 +252,14 @@ export async function repeatPurchaseDueAt(tx: TenantTransaction, accountId: stri
   return row?.days ? new Date(deliveredAt.getTime() + row.days * 86_400_000) : null;
 }
 
+/** The Shopify or WooCommerce store the order came from is still connected. A disconnected one no longer reports what happens to its orders. */
+export async function storeConnectedTx(tx: TenantTransaction, accountId: string, order: { source: string; external_store_id: string | null }): Promise<boolean> {
+  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
+    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
+    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
+  return connected;
+}
+
 /** Why a store order's reorder reminder no longer applies (a skip code), or null. */
 async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
   order: FollowupOrderRow & { id: string; contact_id: string | null; created_at: Date; source: string; external_store_id: string | null }): Promise<string | null> {
@@ -259,10 +267,7 @@ async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
   if (order.status !== 'dispatched' && order.status !== 'fulfilled') return 'stale_status';
   if (order.refund_state === 'full') return 'refunded';
   // Queued up to a year ahead. A store disconnected since then no longer reports new orders, and its merchant is done with it.
-  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
-    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
-    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
-  if (!connected) return 'store_disconnected';
+  if (!(await storeConnectedTx(tx, accountId, order))) return 'store_disconnected';
   const [{ newer }] = await tx.$queryRaw<{ newer: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id=${accountId}::uuid
     AND contact_id=${order.contact_id}::uuid AND id<>${order.id}::uuid AND created_at >= ${order.created_at}
     AND status NOT IN ('cancelled','expired')) AS newer`;

@@ -19,8 +19,10 @@ import { auditStoreChange, isUuid, StoreError } from './store-settings';
 // ---------------------------------------------------------------------------
 // Public shop
 
-export interface PublicReview { rating: number; body: string | null; reviewer: string | null; date: string; /** The shop's public answer. */ reply?: string }
-export interface ProductReviews { summary: RatingSummary | null; latest: PublicReview[] }
+export interface PublicReview { rating: number; body: string | null; reviewer: string | null; date: string; /** The shop's public answer. */ reply?: string;
+  /** Added from a file by the shop: no order here stands behind it, and the shop page says so. */ imported?: true }
+export interface ProductReviews { summary: RatingSummary | null; latest: PublicReview[];
+  /** Only when some are imported: the rating of the others, which is what search engines are told. */ fromOrders?: RatingSummary | null }
 
 /** Average and count of the published reviews of these products: one grouped query for any number of products. */
 export async function loadRatingSummaries(tx: TenantTransaction, accountId: string, productIds: string[]): Promise<Map<string, RatingSummary>> {
@@ -33,14 +35,23 @@ export async function loadRatingSummaries(tx: TenantTransaction, accountId: stri
   return out;
 }
 
+interface PublicRow { rating: number; body: string | null; reviewer_initial: string | null; created_at: Date; reply: string | null; imported: boolean }
+const toPublic = (r: PublicRow): PublicReview => ({
+  rating: r.rating, body: r.body, reviewer: r.reviewer_initial, date: r.created_at.toISOString(), ...(r.reply && { reply: r.reply }), ...(r.imported && { imported: true as const }),
+});
+
 /** One product's rating summary and its latest published reviews. */
 export async function loadProductReviews(tx: TenantTransaction, accountId: string, productId: string): Promise<ProductReviews> {
   const summary = (await loadRatingSummaries(tx, accountId, [productId])).get(productId) ?? null;
-  const rows = summary ? await tx.$queryRaw<{ rating: number; body: string | null; reviewer_initial: string | null; created_at: Date; reply: string | null }[]>`
-    SELECT rating::int AS rating, body, reviewer_initial, created_at, reply FROM shop_reviews
+  const rows = summary ? await tx.$queryRaw<(PublicRow & { own: number; own_avg: number | null })[]>`
+    SELECT rating::int AS rating, body, reviewer_initial, created_at, reply, source='import' AS imported,
+      (count(*) FILTER (WHERE source='order') OVER ())::int AS own, (avg(rating) FILTER (WHERE source='order') OVER ())::float8 AS own_avg
+    FROM shop_reviews
     WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid AND status='published'
     ORDER BY created_at DESC, id DESC LIMIT ${PUBLIC_REVIEW_LIMIT}` : [];
-  return { summary, latest: rows.map((r) => ({ rating: r.rating, body: r.body, reviewer: r.reviewer_initial, date: r.created_at.toISOString(), ...(r.reply && { reply: r.reply }) })) };
+  const [first] = rows;
+  return { summary, latest: rows.map(toPublic), ...(summary && first && first.own < summary.count && {
+    fromOrders: first.own_avg === null ? null : { average: Math.round(first.own_avg * 10) / 10, count: first.own } }) };
 }
 
 /** A published review beside the product it is about. `address`: the last part of that product's page. */
@@ -62,13 +73,13 @@ export async function loadShopReviews(tx: TenantTransaction, accountId: string, 
     WHERE r.account_id=${accountId}::uuid AND r.status='published' AND ${SELLABLE} ${inCategory} ${ofProducts}`;
   const [all] = await tx.$queryRaw<{ n: number; avg: number | null }[]>(Prisma.sql`SELECT count(*)::int AS n, avg(r.rating)::float8 AS avg ${scope}`);
   if (!all?.n) return { summary: null, latest: [] };
-  const rows = await tx.$queryRaw<{ rating: number; body: string | null; reviewer_initial: string | null; created_at: Date; reply: string | null; name: string; address: string }[]>(Prisma.sql`
-    SELECT r.rating::int AS rating, r.body, r.reviewer_initial, r.created_at, r.reply, p.name, COALESCE(p.slug, p.id::text) AS address ${scope}
+  const rows = await tx.$queryRaw<(PublicRow & { name: string; address: string })[]>(Prisma.sql`
+    SELECT r.rating::int AS rating, r.body, r.reviewer_initial, r.created_at, r.reply, r.source='import' AS imported, p.name, COALESCE(p.slug, p.id::text) AS address ${scope}
     ${best ? Prisma.sql`AND r.rating >= 4 AND r.body IS NOT NULL ORDER BY r.rating DESC, r.created_at DESC, r.id DESC` : Prisma.sql`ORDER BY r.created_at DESC, r.id DESC`}
     LIMIT ${SHOP_REVIEW_LIMIT}`);
   return {
     summary: { average: Math.round((all.avg ?? 0) * 10) / 10, count: all.n },
-    latest: rows.map((r) => ({ rating: r.rating, body: r.body, reviewer: r.reviewer_initial, date: r.created_at.toISOString(), ...(r.reply && { reply: r.reply }), product: { name: r.name, address: r.address } })),
+    latest: rows.map((r) => ({ ...toPublic(r), product: { name: r.name, address: r.address } })),
   };
 }
 
@@ -86,16 +97,18 @@ export interface ReviewView {
   created_at: string;
   /** The shop's public answer; left out when there is none. */
   reply?: string;
+  /** Came from a file, not from a buyer's answer to our request. */
+  imported?: true;
 }
 
 export const REVIEW_PAGE_SIZE = 50;
 
 interface ReviewRow { id: string; rating: number; body: string | null; status: ReviewStatus; product_id: string; product_name: string;
-  reviewer_initial: string | null; created_at: Date; reply?: string | null }
+  reviewer_initial: string | null; created_at: Date; reply?: string | null; imported: boolean }
 
 const toView = (r: ReviewRow): ReviewView => ({
   id: r.id, rating: r.rating, body: r.body, status: r.status, product_id: r.product_id, product_name: r.product_name,
-  reviewer: r.reviewer_initial, created_at: r.created_at.toISOString(), ...(r.reply && { reply: r.reply }),
+  reviewer: r.reviewer_initial, created_at: r.created_at.toISOString(), ...(r.reply && { reply: r.reply }), ...(r.imported && { imported: true as const }),
 });
 
 /** A paging cursor is "<created_at ISO>|<id>" of the last row seen. */
@@ -123,7 +136,7 @@ export async function listReviews(ctx: TenantContext, filter: ReviewFilter):
   return withTenant(ctx, async (tx) => {
     const rows = await tx.$queryRaw<ReviewRow[]>`
       SELECT r.id::text AS id, r.rating::int AS rating, r.body, r.status, r.product_id::text AS product_id, p.name AS product_name,
-        r.reviewer_initial, r.created_at, r.reply
+        r.reviewer_initial, r.created_at, r.reply, r.source='import' AS imported
       FROM shop_reviews r JOIN shop_products p ON p.account_id=r.account_id AND p.id=r.product_id
       WHERE r.account_id=${ctx.accountId}::uuid AND (${status}::text IS NULL OR r.status=${status})
         AND (${rating}::int IS NULL OR r.rating=${rating}::int) AND (${productId}::uuid IS NULL OR r.product_id=${productId}::uuid)
@@ -152,7 +165,7 @@ export async function moderateReview(ctx: TenantContext & { userId: string }, id
     await auditStoreChange(tx, ctx, 'commerce.review_moderated', id, { status });
     const [row] = await tx.$queryRaw<ReviewRow[]>`
       SELECT r.id::text AS id, r.rating::int AS rating, r.body, r.status, r.product_id::text AS product_id, p.name AS product_name,
-        r.reviewer_initial, r.created_at, r.reply
+        r.reviewer_initial, r.created_at, r.reply, r.source='import' AS imported
       FROM shop_reviews r JOIN shop_products p ON p.account_id=r.account_id AND p.id=r.product_id
       WHERE r.account_id=${ctx.accountId}::uuid AND r.id=${id}::uuid`;
     return toView(row);
@@ -182,7 +195,7 @@ export async function replyReview(ctx: TenantContext & { userId: string }, id: s
     await auditStoreChange(tx, ctx, 'commerce.review_replied', id, { removed: reply === null });
     const [row] = await tx.$queryRaw<ReviewRow[]>`
       SELECT r.id::text AS id, r.rating::int AS rating, r.body, r.status, r.product_id::text AS product_id, p.name AS product_name,
-        r.reviewer_initial, r.created_at, r.reply
+        r.reviewer_initial, r.created_at, r.reply, r.source='import' AS imported
       FROM shop_reviews r JOIN shop_products p ON p.account_id=r.account_id AND p.id=r.product_id
       WHERE r.account_id=${ctx.accountId}::uuid AND r.id=${id}::uuid`;
     return toView(row);
