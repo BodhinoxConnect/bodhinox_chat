@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useApprovedTemplates } from "@/components/flows/forms/use-pickers";
 import { REVIEW_DELAY_DAYS } from "@/lib/commerce/reviews";
+import { CART_CHECKOUTS, isCartCheckout } from "@/lib/commerce/shopify-cart-flag";
 import { moneyInputText, parseMoneyInput } from "@/lib/format/money-input";
 import { useReportDirty } from "./section-dirty";
 import { Field, bpsToPercent, percentToBps, useErrorText } from "./settings-fields";
@@ -81,6 +82,8 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
   // The days are checked and sent only while their field is shown.
   const reviewDaysShown = reviewPart && reviewTools && s.review_requests_enabled;
   const reviewDelay = reviewDays.trim() ? Number(reviewDays) : NaN;
+  // Backlog 340: only while SHOPIFY_CART_LINK_ENABLED is on, and sent from its own section only.
+  const cartPart = part === "checkout" && s.whatsapp_cart_checkout !== undefined;
   const reviewDelayInvalid = reviewDaysShown && !(Number.isInteger(reviewDelay) && reviewDelay >= REVIEW_DELAY_DAYS.min && reviewDelay <= REVIEW_DELAY_DAYS.max);
 
   async function save() {
@@ -98,6 +101,7 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
       ...(reviewPart && { review_requests_enabled: s.review_requests_enabled }),
       ...(reviewPart && reviewTools && { review_store_orders: s.review_store_orders }),
       ...(reviewDaysShown && { review_request_delay_days: reviewDelay }),
+      ...(cartPart && { whatsapp_cart_checkout: s.whatsapp_cart_checkout }),
     };
     try {
       const r = await storeApi.saveSettings(input);
@@ -140,6 +144,20 @@ export function CoreSettingsForm({ part, initial, canEdit, onSaved }: {
             {switchRow(s.checkout_enabled, set("checkout_enabled"), t("checkoutEnabled"))}
             {s.checkout_enabled && !initial.online_payment_ready && (
               <p className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300" role="status">{t("razorpayMissing")}</p>
+            )}
+            {cartPart && (
+              <div className="space-y-3">
+                <Field id="ss-cart-checkout" label={t("cartCheckout.label")} help={t("cartCheckout.help")}>
+                  <OptionSelect fit id="ss-cart-checkout" className="w-full" disabled={!canEdit} value={s.whatsapp_cart_checkout!}
+                    onValueChange={(v) => { if (isCartCheckout(v)) set("whatsapp_cart_checkout")(v); }}
+                    options={CART_CHECKOUTS.map((value) => ({ value, label: t(`cartCheckout.options.${value}`) }))} />
+                </Field>
+                {s.whatsapp_cart_checkout === "shopify" && (
+                  <p className={s.shopify_connected ? "text-xs text-muted-foreground"
+                    : "rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"} role="status">
+                    {t(s.shopify_connected ? "cartCheckout.shopifyHelp" : "cartCheckout.shopifyMissing")}</p>
+                )}
+              </div>
             )}
             <div className="space-y-3">
               <h3 className="text-sm font-semibold">{t("cod.title")}</h3>

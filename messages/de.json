@@ -2906,6 +2906,26 @@
         },
         "showList": "{group}: {count}, Liste anzeigen",
         "empty": "Zurzeit ist niemand in dieser Gruppe."
+      },
+      "pauseReason": {
+        "products_missing": "Pausiert, weil keine Produkte gewählt wurden, die zur Vorlage dieser Kampagne passen. Duplizieren Sie die Kampagne und wählen Sie die Produkte, oder verwenden Sie eine andere Vorlage.",
+        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten."
+      }
+    },
+    "wizard": {
+      "chooseTemplate": {
+        "productsUnavailable": "Produktvorlagen können hier nicht verwendet werden."
+      },
+      "personalize": {
+        "products": {
+          "product": "Produkt",
+          "product_list": "Produkte",
+          "catalog": "Produkt, dessen Bild gezeigt wird",
+          "hint": "Alle erhalten dieselben Produkte aus dem Katalog der sendenden Nummer. Wird eines vor dem Senden ausgeblendet, pausiert die Kampagne.",
+          "numberHint": "Jede Nummer hat ihren eigenen Katalog. Wenn Sie eine andere Nummer wählen, wird die Produktauswahl gelöscht.",
+          "required": "Wählen Sie ein Produkt, um fortzufahren.",
+          "listRequired": "Geben Sie jedem Abschnitt einen Titel und mindestens ein Produkt."
+        }
       }
     }
   },
@@ -2913,6 +2933,18 @@
     "pageTitle": "Einstellungen",
     "pageDesc": "Alles an einem Ort: Ihr Konto und Ihr Workspace. Wählen Sie einen Bereich aus, um ihn zu verwalten.",
     "sectionsNav": "Einstellungsbereiche",
+    "templates": {
+      "kinds": {
+        "product": "Ein Produkt",
+        "product_list": "Mehrere Produkte",
+        "catalog": "Ganzer Katalog"
+      },
+      "kindHints": {
+        "product": "Ein Produkt aus Ihrem Katalog mit Bild und Preis. Sie wählen es beim Erstellen der Kampagne.",
+        "product_list": "Bis zu 30 Produkte in bis zu 10 Abschnitten. Sie wählen sie beim Erstellen der Kampagne.",
+        "catalog": "Eine Schaltfläche, die Ihren ganzen Katalog öffnet. Beim Erstellen der Kampagne wählen Sie, von welchem Produkt das Bild gezeigt wird."
+      }
+    },
     "sections": {
       "overview": "Übersicht",
       "profile": "Ihr Profil",
@@ -3212,7 +3244,16 @@
     },
     "unsavedChanges": "Nicht gespeicherte Änderungen",
     "paneBack": "Zurück",
-    "paneForward": "Vorwärts"
+    "paneForward": "Vorwärts",
+    "shopify": {
+      "cancelTitle": "Doppelte Bestellungen stornieren",
+      "cancelHelp": "Admins können eine unbezahlte doppelte Bestellung auf der Bestellseite in Shopify stornieren. Shopify bittet dich, das zu erlauben. Alles andere funktioniert auch ohne.",
+      "cancelAllow": "Erlauben",
+      "cancelAllowed": "Erlaubt",
+      "outcomes": {
+        "cancel_not_allowed": "Der Shop ist verbunden, aber Shopify hat das Stornieren von Bestellungen nicht erlaubt."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Die Passwörter stimmen nicht überein",
@@ -3430,6 +3471,20 @@
     "notFoundTitle": "Seite nicht gefunden",
     "notFoundDesc": "Der Link ist möglicherweise falsch geschrieben oder veraltet."
   },
+  "Validation": {
+    "templates": {
+      "productsRequired": "Wählen Sie die Produkte dieser Vorlage: Sie kann nur mit einer Kampagne gesendet werden.",
+      "productCategory": "Produktvorlagen müssen die Kategorie Marketing verwenden.",
+      "productNoButtons": "Produktvorlagen haben eine feste Schaltfläche von WhatsApp; entfernen Sie die anderen Schaltflächen.",
+      "productNoHeader": "Diese Produktvorlage kann keine Kopfzeile haben: WhatsApp zeigt das Produktbild.",
+      "productListHeader": "Eine Vorlage mit mehreren Produkten braucht eine Kopfzeile mit Text.",
+      "productHeaderVariable": "Die Kopfzeile einer Produktvorlage darf keine Variable enthalten."
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "Produktvorlagen können nur mit einer Kampagne gesendet werden; dort werden die Produkte gewählt.",
+      "productsInvalid": "Wählen Sie bis zu 30 Produkte in bis zu 10 Abschnitten, jedes Produkt nur einmal und Abschnittstitel mit höchstens 24 Zeichen."
+    }
+  },
   "PageSearch": {
     "title": "Suche",
     "description": "Seiten, Kontakte, Bestellungen, Produkte und Buchungen finden.",
@@ -3558,6 +3613,15 @@
       "keep": "Nachricht behalten und als gelöscht markieren",
       "save": "Speichern",
       "saved": "Einstellung für gelöschte Nachrichten gespeichert"
+    }
+  },
+  "Templates": {
+    "studio": {
+      "preview": {
+        "media": {
+          "product": "Produkt"
+        }
+      }
     }
   },
   "FormMessages": {
@@ -4145,12 +4209,17 @@
       "scheduled_reply": "Geplante Antwort",
       "instagram_comment": "Instagram-Kommentaraktion",
       "other": "Nachricht",
-      "crm": "Kontakt an Ihr CRM gesendet"
+      "crm": "Kontakt an Ihr CRM gesendet",
+      "shopify_cancel": "Stornierung in Shopify"
     },
     "reasons": {
       "outcome_unknown": "Keine Antwort vom Anbieter",
       "stuck_sending": "Das Senden wurde nicht abgeschlossen"
-    }
+    },
+    "openOrder": "Bestellung öffnen",
+    "wasCancelled": "Wurde storniert",
+    "notCancelled": "Wurde nicht storniert",
+    "doneSaved": "Gespeichert"
   },
   "SettingsSearch": {
     "label": "Einstellungen durchsuchen",
@@ -4570,6 +4639,39 @@
         },
         "moreColumns": "Außerdem: cost (nur für Ihr Team) und barcode."
       },
+      "sync": {
+        "title": "Produkte synchron halten",
+        "help": "Liest jede Stunde die Änderungen und einmal pro Nacht alles, bis zu 5.000 Produkte. Neue Produkte kommen als Entwürfe an.",
+        "on": "An",
+        "paused": "Pausiert",
+        "off": "Aus",
+        "mode": "Was aktualisiert wird",
+        "modePrices": "Preise und Bestand",
+        "modeEverything": "Alles",
+        "pricesHelp": "Namen, Texte und Fotos bleiben so, wie Sie sie hier geschrieben haben.",
+        "everythingHelp": "Ersetzt auch Namen, Texte und Fotos, die Sie hier geändert haben.",
+        "stock": "Bestand aktualisieren",
+        "stockHelp": "Nur in eine Richtung, vom Shop hierher. Verkäufe hier werden nicht zurückgemeldet.",
+        "stockWarning": "Ihr Checkout hier ist an. Der Shop kennt die Verkäufe von hier nicht. Mit seinem Bestand kann dasselbe Stück zweimal verkauft werden.",
+        "keyHelp": "Fügen Sie einen REST-API-Schlüssel mit reinem Lesezugriff aus WooCommerce ein (Einstellungen, Erweitert, REST-API).",
+        "keyStored": "Ein Schlüssel ist gespeichert. Nur ausfüllen, um ihn zu ersetzen.",
+        "keepKey": "Diesen Schlüssel verschlüsselt behalten, bis die Synchronisierung ausgeschaltet oder der Shop getrennt wird.",
+        "turnOn": "Einschalten",
+        "turnOff": "Ausschalten",
+        "save": "Speichern",
+        "saved": "Einstellungen der Synchronisierung gespeichert.",
+        "reconnect": "Shopify neu verbinden",
+        "lastRun": "Zuletzt gelesen {when}: {created} hinzugefügt, {updated} aktualisiert, {problems} Probleme.",
+        "never": "Das erste Lesen beginnt in ein paar Minuten.",
+        "gone": "Im Shop nicht mehr im Verkauf:",
+        "options": "Optionen weichen vom Shop ab:",
+        "error_currency_mismatch": "Dieser Shop verkauft in einer anderen Währung als Ihr Shop hier, daher können seine Preise nicht übernommen werden. Beide brauchen dieselbe Währung.",
+        "error_currency_unreadable": "Der Shop hat seine Währung nicht genannt, daher wurde nichts geändert. Verwenden Sie bei WooCommerce einen Schlüssel eines Administrators oder Shop-Managers.",
+        "error_too_many_changes": "Seit dem letzten Lesen haben sich im Shop mehr als 50.000 Produkte geändert. Wenn Sie den Abgleich aus- und wieder einschalten, wird der Shop von Anfang an gelesen.",
+        "whatsapp": "Damit ein Produkt in WhatsApp erscheint, veröffentlichen Sie es und schalten Sie die Synchronisierung mit dem Meta-Katalog ein.",
+        "alertTitle": "Produktsynchronisierung pausiert",
+        "alertBody": "Produkte aus {store} werden nicht mehr aktualisiert. Öffnen Sie den Katalog, um den Grund zu sehen und die Synchronisierung wieder einzuschalten."
+      },
       "form": {
         "photos": {
           "describe": "Fotos beschreiben",
@@ -4672,7 +4774,18 @@
         }
       },
       "deleteRateTitle": "{name} löschen?",
-      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr."
+      "deleteRateBody": "Bestehende Bestellungen behalten ihre Versandkosten. Neue Warenkörbe erhalten diesen Tarif nicht mehr.",
+      "cartCheckout": {
+        "label": "WhatsApp-Warenkörbe abschließen in",
+        "help": "Wer einen Warenkorb aus Ihrem WhatsApp-Katalog sendet, erhält eine Nachricht mit einem Link, um ihn dort abzuschließen.",
+        "options": {
+          "bodhinox": "Bodhinox-Checkout",
+          "shopify": "Shopify",
+          "none": "Nirgends"
+        },
+        "shopifyHelp": "Jedes Produkt im Warenkorb muss aus Ihrem verbundenen Shopify-Shop stammen und dort verkäuflich sein. Trifft das auf eines nicht zu, wird kein Link gesendet und Ihr Team informiert.",
+        "shopifyMissing": "Es ist kein Shopify-Shop verbunden, daher kann kein Link erstellt werden. Verbinden Sie zuerst einen Shop und halten Sie seine Produkte synchron."
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5324,6 +5437,72 @@
       "deleteTitle": "Diese Datei löschen?",
       "deleteBody": "Die Datei verlässt die Mediathek. Wird sie noch in Nachrichten oder anderswo verwendet, bleibt sie dafür gespeichert.",
       "deleteUsedBody": "Dein Shop verwendet diese Datei. Sie verlässt die Mediathek, und der Shop zeigt sie weiter, bis du sie dort ersetzt."
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "Mögliches Duplikat",
+        "text": "Gleicher Kunde, gleiche Artikel und gleiche Summe wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Vergleiche zuerst beide Bestellungen.",
+        "open": "Bestellung {ref} öffnen",
+        "textNames": "Gleicher Kunde, gleiche Summe und gleiche Produktnamen wie Bestellung {ref}, bis zu 24 Stunden früher aufgegeben. Artikel ohne SKU können eine andere Größe oder Farbe haben. Vergleiche zuerst beide Bestellungen."
+      },
+      "shopifyCancel": {
+        "button": "In Shopify stornieren",
+        "title": "Bestellung {ref} in Shopify stornieren?",
+        "body": "Das kann nicht rückgängig gemacht werden. Shopify legt die Artikel zurück ins Lager. Wenn du bei stornierten Bestellungen eine WhatsApp-Nachricht sendest, bekommt der Kunde sie.",
+        "email": "Shopify schickt dem Kunden auch eine E-Mail",
+        "requested": "Shopify wurde gebeten, diese Bestellung zu stornieren. Sie ändert sich hier, sobald Shopify es bestätigt.",
+        "unclear": "Shopify hat nicht eindeutig geantwortet. Wir prüfen, ob die Bestellung storniert wurde, und zeigen es im Verlauf.",
+        "failed": "Die Bestellung wurde nicht storniert: {reason}."
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "Stornierung in Shopify angefragt",
+          "shopify_cancel_refused": "In Shopify nicht storniert",
+          "shopify_cancel_done": "Shopify hat die Bestellung storniert",
+          "shopify_cancel_not_done": "Shopify hat die Bestellung nicht storniert",
+          "shopify_cancel_unclear": "Es ist nicht bekannt, ob Shopify die Bestellung storniert hat. Prüfe es in Shopify",
+          "finished_in_store": "Warenkorb in Shopify abgeschlossen",
+          "shopify_link_failed": "Shopify-Link konnte nicht erstellt werden"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify schickt dem Kunden eine E-Mail",
+          "cancel_pending": "Shopify wurde bereits gefragt",
+          "not_duplicate": "die andere Bestellung ist nicht mehr offen, also ist diese kein Duplikat mehr",
+          "not_connected": "der Shop ist nicht verbunden",
+          "no_permission": "Shopify erlaubt es noch nicht. Ein Admin kann es in den Shopify-Einstellungen erlauben",
+          "already_cancelled": "sie ist in Shopify bereits storniert",
+          "already_shipped": "sie ist versendet oder wird vorbereitet",
+          "already_paid": "sie ist bezahlt, teilweise bezahlt oder eine Zahlung ist vorgemerkt",
+          "order_not_found": "Shopify hat die Bestellung nicht gefunden",
+          "store_refused": "Shopify hat es abgelehnt. Öffne die Bestellung in Shopify, um den Grund zu sehen",
+          "shopify_unreachable": "Shopify war nicht erreichbar. Versuche es erneut",
+          "kept": "eine andere Bestellung wurde storniert, weil diese bleibt",
+          "other_cancel_pending": "eine andere Stornierung unter diesen Bestellungen ist in Shopify noch nicht fertig. Versuche es danach erneut",
+          "edited": "eine der beiden Bestellungen wurde in Shopify bearbeitet, sie können sich also unterscheiden",
+          "payment_pending": "bei einer der beiden Bestellungen läuft vielleicht noch eine Online-Zahlung. Hier lassen sich nur Bestellungen mit Nachnahme oder einer anderen manuellen Zahlung stornieren",
+          "no_sku": "ein Artikel ohne SKU kann eine andere Größe oder Farbe haben"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
+          "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
+          "shopify_sync_off": "Der Produktabgleich mit Shopify ist pausiert oder aus",
+          "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
+          "shopify_unreachable": "Shopify hat nicht geantwortet",
+          "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
+          "payment_open": "Der Kunde kann diesen Warenkorb bereits hier bezahlen",
+          "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
+          "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
+        }
+      },
+      "finished": {
+        "withOrder": "In Shopify abgeschlossen, Bestellung {reference}",
+        "noOrder": "In Shopify abgeschlossen"
+      }
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify-Link konnte nicht erstellt werden",
+      "body": "Bestellung {reference}: {reason}. Es wurde kein Link an den Kunden gesendet.",
+      "bodyProduct": "Bestellung {reference}, {product}: {reason}. Es wurde kein Link an den Kunden gesendet."
     }
   },
   "ShopPublic": {
@@ -5512,6 +5691,9 @@
         "customRoleNotFound": "Rolle nicht gefunden",
         "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
       }
+    },
+    "templates": {
+      "productTemplatesOff": "Produktvorlagen sind nicht verfügbar."
     }
   },
   "Platform": {

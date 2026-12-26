@@ -107,6 +107,7 @@ const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-clien
 const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CUSTOM_ROLES_ON = { CUSTOM_ROLES_ENABLED: 'true' };
+const SHOPIFY_CANCEL_ON = { EXTERNAL_ORDERS_ENABLED: 'true', DUPLICATE_ORDERS_ENABLED: 'true', SHOPIFY_ORDER_CANCEL_ENABLED: 'true' };
 const EXTERNAL_BOOKINGS_ON = { EXTERNAL_BOOKINGS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
@@ -242,6 +243,7 @@ export const CASES: Case[] = [
   { route: 'commerce/orders/[id]/dispatch', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/deliver', method: 'POST', params: id('orderId'), body: () => ({}) },
   { route: 'commerce/orders/[id]/cancel-refund', method: 'POST', params: id('orderId'), body: () => ({ reason: 'p15' }) },
+  { route: 'commerce/orders/[id]/cancel-in-shopify', method: 'POST', params: id('orderId'), body: () => ({}), env: SHOPIFY_CANCEL_ON },
   { route: 'commerce/orders/[id]/offline-payment', method: 'POST', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }) },
   { route: 'commerce/orders/[id]/returns', method: 'GET', params: id('orderId') },
   // GST tax invoice: another workspace's order cannot be read, edited or invoiced.
@@ -557,6 +559,10 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
   'POST commerce/orders/[id]/edit/[editId]/balance-link': {
     status: 404,
     reason: 'the fixture order has no edit, so an unknown edit id is not found for its own workspace too; the owner path (and another workspace refused) is in order-edits.integration.test.ts',
+  },
+  'POST commerce/orders/[id]/cancel-in-shopify': {
+    status: 404,
+    reason: 'the fixture order is not from a connected store; the owner path (and another workspace refused) is in order-cancel.integration.test.ts',
   },
   'POST commerce/orders/[id]/shipment/pickup': {
     status: 404,

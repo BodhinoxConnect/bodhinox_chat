@@ -1,3 +1,5 @@
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
+import { campaignProductsNow } from '@/lib/broadcasts/campaign-products';
 import { payloadRange, scheduledSlotsBetween, scheduleRange } from './schedule';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { createAdminClient } from '@/lib/data/admin';
@@ -196,6 +198,9 @@ export async function scheduleWork() {
   // B02: renew the access of quiet Shopify stores before it ends, and (SHOPIFY_EXPIRING_TOKENS_ENABLED) exchange lasting tokens.
   await import('@/lib/integrations/shopify/token-upkeep').then((m) => m.scheduleShopifyTokenUpkeep())
     .catch(() => console.error('[worker] shopify token upkeep scheduling failed'));
+  // Backlog 333: hourly product reads per store with the sync on; while PRODUCT_SYNC_ENABLED is off it only ends dead ones.
+  await import('@/lib/commerce/catalogue/product-sync-schedule').then((m) => m.scheduleProductSyncs())
+    .catch(() => console.error('[worker] product sync scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
@@ -407,6 +412,20 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           await finalizeBroadcastStatus(db, broadcastId);
           if (ended.left && pending) await queuePendingPass();
           return;
+        }
+        // Backlog 75: every product must still be shown in the catalogue of the campaign's number, or nothing of this batch goes out.
+        const chosen = plan.sendExtras?.products;
+        const kinds = (plan.versions ? [...plan.versions.values()] : [plan]).map((content) => content.templateRow?.template_kind);
+        if (chosen || kinds.some(isProductTemplateKind)) {
+          const { products, problem } = await withTenant({ accountId, role: 'owner' },
+            (tx) => campaignProductsNow(tx, accountId, { kinds, products: chosen, whatsappConfigId: plan.whatsappConfigId }), getWorkerPrisma());
+          if (problem) {
+            await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId,
+              { broadcastId, reason: 'products_unavailable', productsMissing: problem === 'products_missing' }), getWorkerPrisma());
+            console.warn('[worker] broadcast paused', { broadcastId, reason: problem });
+            return;
+          }
+          plan.sendExtras = { ...plan.sendExtras, products };
         }
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()
@@ -743,6 +762,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.platform_import')
       // A queued import from a connected Shopify or WooCommerce store, a page at a time with a saved checkpoint (resumable by SKU).
       await (await import('@/lib/commerce/catalogue/platform-import-job')).handlePlatformImportJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
+    else if (job.type === 'shopify.cancel_check')
+      // Reads whether Shopify cancelled an order an admin asked it to cancel. Never cancels.
+      await (await import('@/lib/integrations/shopify/order-cancel')).runShopifyCancelCheck(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'shopify.refund_sync')
       // fix-g: the refunded total of one saved store order, asked from Shopify; safe to repeat, sends nothing to the buyer.
       await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);
@@ -809,8 +831,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);
     else if (job.type === 'commerce.prepare_whatsapp_order')
-      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once.
-      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) });
+      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once, or (340) a link to the same cart in Shopify.
+      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,

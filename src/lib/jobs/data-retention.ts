@@ -36,6 +36,7 @@
 //   - Instagram account insights (v2.4-h), per workspace: daily rows older than 400 days;
 //   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
 //     person has deleted their account; the row itself stays;
+//   - runs of the product sync (backlog 333), per workspace: finished ones older than 14 days;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
@@ -90,6 +91,8 @@ export const DATA_RETENTION = {
   instagramInsightsDays: 400,
   /** v2.4-g: the Mailchimp push log (ids and codes only), also a row a dead job left working (no job lasts 90 days). */
   emailToolPushDays: 90,
+  /** Backlog 333: finished runs of the product sync (imports by hand stay). */
+  productSyncRunDays: 14,
   batchSize: 5000,
   maxBatches: 20,
   // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
@@ -150,7 +153,7 @@ export interface RetentionResult {
   incomingHookReceipts: number; instagramCommentActions: number; instagramCommentCatchupRuns: number;
   apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
   productViews: number; contactNudges: number; sendGuardLedger: number; automationHealthRuns: number; webFormDrafts: number; linkPageClicks: number;
-  instagramInsights: number; emailToolPushes: number;
+  instagramInsights: number; emailToolPushes: number; productSyncRuns: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -213,6 +216,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let linkPageClicks = 0;
   let instagramInsights = 0;
   let emailToolPushes = 0;
+  let productSyncRuns = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -318,6 +322,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     emailToolPushes += await step('email_tool_pushes', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM email_tool_pushes WHERE id IN (
       SELECT id FROM email_tool_pushes WHERE account_id=${accountId}::uuid
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.emailToolPushDays}::int) LIMIT ${batchSize})`, db)));
+    productSyncRuns += await step('product_sync_runs', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM shop_platform_imports WHERE id IN (
+      SELECT id FROM shop_platform_imports WHERE account_id=${accountId}::uuid AND trigger='automatic' AND status IN ('done','failed','canceled')
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.productSyncRunDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -343,7 +350,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT id FROM auth_mfa_challenges WHERE expires_at < now() - interval '1 day' LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, webPopupCodes, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions, instagramCommentCatchupRuns,
-    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks, productViews, contactNudges, sendGuardLedger, automationHealthRuns, crmSyncLog, webFormDrafts, linkPageClicks, instagramInsights, emailToolPushes, productSyncRuns, knownDevices, mfaChallenges, statusSubscribers, statusDeliveries };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

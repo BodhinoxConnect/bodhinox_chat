@@ -15,7 +15,7 @@ const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
 const template = (id: string, over: Partial<MessageTemplate> = {}) =>
   ({ id, user_id: 'u', name: `tpl_${id}`, category: 'Marketing', language: 'en_US', body_text: 'Hi', created_at: '', ...over }) as MessageTemplate;
 const organise = (over: Partial<TemplateOrganise> = {}): TemplateOrganise => ({
-  enabled: true, oneTap: false, selected: new Set(), toggle: vi.fn(), selectAll: vi.fn(), clear: vi.fn(), keepOnly: vi.fn(),
+  enabled: true, oneTap: false, products: false, selected: new Set(), toggle: vi.fn(), selectAll: vi.fn(), clear: vi.fn(), keepOnly: vi.fn(),
   archived: [], deleting: [], stalled: [], teams: [{ id: 'x', name: 'Sales' }], limits: new Map(), showArchived: false, setShowArchived: vi.fn(),
   busy: false, run: vi.fn(), ...over,
 });

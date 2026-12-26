@@ -25,6 +25,16 @@ export function shopifyExpiringTokensEnabled(): boolean {
   return process.env.SHOPIFY_EXPIRING_TOKENS_ENABLED === 'true';
 }
 
+/** Cancelling a Shopify order needs this permission. It is not in the list above: an admin allows it later, per store (install/route.ts). */
+export const SHOPIFY_CANCEL_SCOPE = 'write_orders';
+
+/** A person may cancel an unpaid Shopify order that is marked as a possible duplicate (B02 329 c, order-cancel.ts). */
+export function shopifyOrderCancelEnabled(): boolean {
+  return process.env.SHOPIFY_ORDER_CANCEL_ENABLED === 'true';
+}
+
+export const allowsOrderCancel = (scopes: string): boolean => parseScopes(scopes).includes(SHOPIFY_CANCEL_SCOPE);
+
 export function parseScopes(value: string | null | undefined): string[] {
   return [...new Set((value ?? '').split(',').map((s) => s.trim()).filter((s) => /^[a-z_]{1,64}$/.test(s)))];
 }

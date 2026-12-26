@@ -3193,6 +3193,8 @@
       "pauseReason": {
         "spam_limit": "Meta 스팸 한도(131048)로 일시중지됨: 이 번호의 최근 메시지 중 반응이 없는 메시지가 너무 많습니다. 품질이 회복된 뒤 재개하고 하루에 보내는 사람 수를 줄이세요.",
         "payment_issue": "WhatsApp Business 계정의 결제 문제(131042)로 일시중지됨. Meta가 직접 청구합니다: WhatsApp Manager에서 결제 수단을 수정한 뒤 재개하세요.",
+        "products_missing": "이 캠페인의 템플릿에 맞는 상품이 선택되지 않아 일시중지됨. 캠페인을 복제해 상품을 선택하거나 다른 템플릿을 사용하세요.",
+        "products_unavailable": "이 캠페인의 상품이 숨겨졌거나 발신 번호의 카탈로그에 더 이상 없어 일시중지됨. 상품을 다시 표시한 뒤 재개를 누르거나, 다른 상품으로 캠페인을 복제하세요.",
         "template_unavailable": "Meta가 이 캠페인의 템플릿을 일시중지, 비활성화 또는 거부하여 일시중지됨. Meta가 다시 승인하면 재개하거나, 승인된 템플릿으로 캠페인을 복제하세요.",
         "token_invalid": "Meta가 이 번호의 액세스 토큰을 거부해(만료 또는 취소) 일시 중지되었습니다. 설정 > WhatsApp에서 Facebook으로 번호를 다시 연결한 뒤 재개하세요.",
         "awaiting_template": "Meta가 이 캠페인의 템플릿을 승인하기를 기다리는 중입니다. 승인되는 즉시 자동으로 발송을 시작합니다. Meta가 템플릿을 거부하면 수정해 다시 제출하거나 이 캠페인을 취소하세요.",
@@ -3243,7 +3245,8 @@
         "waitingTitle": "승인 대기 중",
         "checkStatus": "상태 확인",
         "waitingHint": "Meta가 새 템플릿을 검토하며 보통 몇 분 안에 끝납니다. 승인되면 아래 목록에서 선택할 수 있습니다.",
-        "pendingSendsOnApproval": "검토 중입니다. 지금 캠페인을 설정해 두면 Meta가 템플릿을 승인할 때 발송됩니다."
+        "pendingSendsOnApproval": "검토 중입니다. 지금 캠페인을 설정해 두면 Meta가 템플릿을 승인할 때 발송됩니다.",
+        "productsUnavailable": "여기서는 상품 템플릿을 사용할 수 없습니다."
       },
       "selectAudience": {
         "title": "대상 선택",
@@ -3398,7 +3401,16 @@
         "mediaSame": "모두에게 동일",
         "mediaPerPerson": "CSV 열에서 사람마다 하나씩",
         "mediaColumnLabel": "링크가 있는 열",
-        "mediaColumnHint": "각 셀에는 파일로 바로 연결되는 공개 https 링크가 있어야 합니다: {formats}, 최대 {max}MB. 작동하는 링크가 없는 사람은 건너뜁니다."
+        "mediaColumnHint": "각 셀에는 파일로 바로 연결되는 공개 https 링크가 있어야 합니다: {formats}, 최대 {max}MB. 작동하는 링크가 없는 사람은 건너뜁니다.",
+        "products": {
+          "product": "상품",
+          "product_list": "상품",
+          "catalog": "이미지가 표시될 상품",
+          "hint": "모든 사람이 발신 번호의 카탈로그에 있는 같은 상품을 받습니다. 캠페인을 보내기 전에 상품이 숨겨지면 캠페인이 일시중지됩니다.",
+          "numberHint": "번호마다 카탈로그가 다릅니다. 다른 번호를 선택하면 선택한 상품이 지워집니다.",
+          "required": "계속하려면 상품을 선택하세요.",
+          "listRequired": "모든 섹션에 제목과 상품을 하나 이상 넣으세요."
+        }
       },
       "scheduleSend": {
         "title": "검토 및 전송",
@@ -6514,13 +6526,19 @@
         "standard": "기본",
         "carousel": "캐러셀",
         "authentication": "인증",
-        "limited_time_offer": "기간 한정 혜택"
+        "limited_time_offer": "기간 한정 혜택",
+        "product": "상품 하나",
+        "product_list": "여러 상품",
+        "catalog": "전체 카탈로그"
       },
       "kindHints": {
         "standard": "선택 사항인 머리글, 바닥글, 버튼이 있는 텍스트입니다.",
         "carousel": "짧은 메시지 뒤에 미디어와 버튼이 있는 카드 2~10장이 옆으로 넘겨 보이도록 이어집니다.",
         "authentication": "복사 버튼이 있는 일회용 코드입니다. 메시지 문구는 WhatsApp이 작성합니다.",
-        "limited_time_offer": "혜택 배너와 종료 시점까지의 선택적 카운트다운이 있는 프로모션입니다."
+        "limited_time_offer": "혜택 배너와 종료 시점까지의 선택적 카운트다운이 있는 프로모션입니다.",
+        "product": "카탈로그의 상품 하나를 이미지, 가격과 함께 보여 줍니다. 캠페인을 만들 때 선택합니다.",
+        "product_list": "최대 10개 섹션에 상품 최대 30개. 캠페인을 만들 때 선택합니다.",
+        "catalog": "전체 카탈로그를 여는 버튼입니다. 어떤 상품의 이미지를 표시할지 캠페인을 만들 때 선택합니다."
       },
       "dialogDraftTitle": "초안 편집",
       "preview": "미리보기",
@@ -7799,7 +7817,8 @@
         "exchange_failed": "Shopify가 접근 권한을 발급하지 않았습니다. 다시 시도하세요.",
         "missing_scopes": "Shopify가 앱에 필요한 권한을 모두 허용하지 않았습니다.",
         "connected_elsewhere": "이 스토어는 이미 다른 워크스페이스에 연결되어 있습니다.",
-        "save_failed": "스토어를 저장하지 못했습니다. 다시 시도하세요."
+        "save_failed": "스토어를 저장하지 못했습니다. 다시 시도하세요.",
+        "cancel_not_allowed": "스토어는 연결되었지만 Shopify가 주문 취소를 허용하지 않았습니다."
       },
       "errors": {
         "generic": "문제가 발생했습니다. 다시 시도하세요.",
@@ -7816,7 +7835,11 @@
       "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
       "ordersLink": "주문 보기",
       "sendThisMessage": "이 메시지 보내기",
-      "flowAlsoOn": "실행 중인 플로우도 이 이벤트에 메시지를 보냅니다. 고객이 두 메시지를 모두 받게 됩니다. 둘 중 하나를 끄세요."
+      "flowAlsoOn": "실행 중인 플로우도 이 이벤트에 메시지를 보냅니다. 고객이 두 메시지를 모두 받게 됩니다. 둘 중 하나를 끄세요.",
+      "cancelTitle": "중복 주문 취소",
+      "cancelHelp": "관리자가 주문 페이지에서 Shopify의 미결제 중복 주문을 취소할 수 있습니다. Shopify가 허용을 요청합니다. 다른 기능은 이것 없이도 작동합니다.",
+      "cancelAllow": "허용",
+      "cancelAllowed": "허용됨"
     },
     "workingHours": {
       "title": "운영 시간 및 부재 메시지",
@@ -10633,7 +10656,13 @@
       "authOneTapApps": "원탭 자동 완성에는 Android 앱이 1~{max}개 필요합니다.",
       "authOneTapPackage": "앱 {n}: com.example.app과 같은 올바른 Android 패키지 이름을 입력하세요(최대 {max}자).",
       "authOneTapHash": "앱 {n}: 서명 해시는 영문자, 숫자, +, /, =로 된 정확히 {length}자여야 합니다.",
-      "authOneTapDuplicate": "앱 {n}이(가) 중복되었습니다."
+      "authOneTapDuplicate": "앱 {n}이(가) 중복되었습니다.",
+      "productsRequired": "이 템플릿의 상품을 선택하세요. 캠페인에서만 보낼 수 있습니다.",
+      "productCategory": "상품 템플릿은 마케팅 카테고리를 사용해야 합니다.",
+      "productNoButtons": "상품 템플릿에는 WhatsApp의 고정 버튼이 하나 있습니다. 다른 버튼은 삭제하세요.",
+      "productNoHeader": "이 상품 템플릿에는 헤더를 넣을 수 없습니다. WhatsApp이 상품 이미지를 표시합니다.",
+      "productListHeader": "여러 상품이 있는 템플릿에는 텍스트 헤더가 필요합니다.",
+      "productHeaderVariable": "상품 템플릿의 헤더에는 변수를 넣을 수 없습니다."
     },
     "interactive": {
       "buttonCount": "인터랙티브 버튼 메시지에는 버튼이 1-{max}개 필요합니다(현재 {got}개).",
@@ -10674,7 +10703,9 @@
       "authCodeInvalid": "일회용 코드를 입력하세요.",
       "authCodeTooLong": "일회용 코드는 최대 {max}자까지 입력할 수 있습니다.",
       "flowOfferMinutes": "혜택 유지 시간을 1분에서 {max}분 사이로 입력하세요.",
-      "cardValueEmpty": "카드 {card}: 값 {n}이(가) 비어 있습니다."
+      "cardValueEmpty": "카드 {card}: 값 {n}이(가) 비어 있습니다.",
+      "productsOnlyCampaign": "상품 템플릿은 상품을 선택하는 캠페인에서만 보낼 수 있습니다.",
+      "productsInvalid": "최대 10개 섹션에 상품을 최대 30개까지 선택하세요. 상품은 한 번씩만 넣고 섹션 제목은 최대 24자로 입력하세요."
     },
     "forms": {
       "notObject": "양식 정의가 올바르지 않습니다.",
@@ -10849,6 +10880,8 @@
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
       "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
       "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "shopify_cart": "이 장바구니는 Shopify 스토어에서 결제되므로 여기에서 결제를 요청할 수 없습니다.",
+      "wp_shopify_cart": "이 장바구니는 Shopify 스토어에서 결제되므로 여기에서 결제를 요청할 수 없습니다.",
       "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
       "payuInvalidSettings": "가맹점 키, 솔트, 클라이언트 ID, 클라이언트 시크릿, 가맹점 ID, 모드를 입력하세요.",
       "payuKeyRejected": "PayU가 이 클라이언트 ID와 시크릿을 승인하지 않았습니다.",
@@ -11328,7 +11361,8 @@
         "variables_changed": "AI가 변수를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
         "facts_changed": "AI가 링크, 숫자 또는 변수 순서를 바꿔서 원래 텍스트를 유지했습니다. 다시 시도하세요.",
         "too_long": "AI 텍스트가 템플릿에 비해 너무 길어서 원래 텍스트를 유지했습니다. 더 짧게를 사용해 보세요."
-      }
+      },
+      "productTemplatesOff": "상품 템플릿을 사용할 수 없습니다."
     },
     "formsEndpoint": {
       "required": "{label} 항목은 필수입니다.",
@@ -12075,7 +12109,8 @@
           "image": "이미지",
           "video": "동영상",
           "document": "문서",
-          "location": "위치"
+          "location": "위치",
+          "product": "상품"
         },
         "authBody": "인증 코드는 {code}입니다.",
         "authSecurity": "보안을 위해 이 코드를 다른 사람과 공유하지 마세요.",
@@ -13109,7 +13144,14 @@
           "refund_failed": "환불 실패",
           "refund_restocked": "환불 상품 재고 복구됨",
           "refund_external": "Bodhinox 외부에서 환불됨",
-          "refund_to_store_credit": "적립금으로 환불됨"
+          "refund_to_store_credit": "적립금으로 환불됨",
+          "shopify_cancel_requested": "Shopify에 취소 요청함",
+          "shopify_cancel_refused": "Shopify에서 취소되지 않음",
+          "shopify_cancel_done": "Shopify가 주문을 취소함",
+          "shopify_cancel_not_done": "Shopify가 주문을 취소하지 않음",
+          "shopify_cancel_unclear": "Shopify가 주문을 취소했는지 알 수 없습니다. Shopify에서 확인하세요",
+          "finished_in_store": "Shopify에서 장바구니 완료",
+          "shopify_link_failed": "Shopify 링크를 만들 수 없음"
         },
         "documents": "문서",
         "documentKinds": {
@@ -13196,7 +13238,34 @@
           "no_product": "리뷰할 상품이 없음",
           "already_reviewed": "이미 리뷰를 작성함",
           "store_disconnected": "스토어 연결이 끊김",
+          "shopify_item_missing": "연결된 Shopify 스토어에 없는 상품이 있습니다",
+          "shopify_item_unavailable": "지금 Shopify에서 판매하지 않거나 이 수량으로 살 수 없는 상품이 있습니다",
+          "shopify_sync_off": "Shopify 상품 동기화가 일시 중지되었거나 꺼져 있습니다",
+          "shopify_not_connected": "Shopify 스토어가 연결되어 있지 않습니다",
+          "shopify_unreachable": "Shopify가 응답하지 않았습니다",
+          "shopify_cart_too_long": "장바구니의 상품이 너무 많아 링크 하나에 담을 수 없습니다",
+          "payment_open": "고객이 이미 여기에서 이 장바구니를 결제할 수 있습니다",
+          "no_cart_link": "WhatsApp 장바구니에 링크를 보내지 않습니다(스토어 설정)",
+          "shopify_link_off": "Shopify 링크가 꺼져 있습니다",
           "other": "보낼 수 없음"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify가 고객에게 이메일을 보냄",
+          "cancel_pending": "이미 Shopify에 요청함",
+          "not_duplicate": "다른 주문이 더 이상 열려 있지 않아 이 주문은 중복이 아님",
+          "not_connected": "스토어가 연결되어 있지 않음",
+          "no_permission": "Shopify가 아직 허용하지 않음. 관리자가 Shopify 설정에서 허용할 수 있음",
+          "already_cancelled": "Shopify에서 이미 취소됨",
+          "already_shipped": "발송되었거나 준비 중임",
+          "already_paid": "결제되었거나 일부 결제되었거나 보류 중인 결제가 있음",
+          "order_not_found": "Shopify가 주문을 찾지 못함",
+          "store_refused": "Shopify가 거부함. Shopify에서 주문을 열어 이유를 확인하세요",
+          "shopify_unreachable": "Shopify에 연결할 수 없음. 다시 시도하세요",
+          "kept": "이 주문을 남기기 위해 다른 주문이 이미 취소되었습니다",
+          "other_cancel_pending": "이 주문들 중 다른 취소가 Shopify에서 아직 끝나지 않음. 끝난 후 다시 시도하세요",
+          "edited": "두 주문 중 하나가 Shopify에서 수정되어 서로 다를 수 있음",
+          "payment_pending": "두 주문 중 하나에 온라인 결제가 아직 진행 중일 수 있음. 여기서는 착불 등 수동 결제 주문만 취소할 수 있음",
+          "no_sku": "SKU가 없는 상품은 사이즈나 색상이 다를 수 있음"
         }
       },
       "cod": {
@@ -13541,6 +13610,25 @@
         "readOnly": "{source}에서 들어온 주문입니다. 변경, 배송, 환불은 {source}에서 하세요.",
         "open": "{source}에서 열기",
         "status": "{source} 상태"
+      },
+      "duplicate": {
+        "badge": "중복 가능성",
+        "text": "주문 {ref}과(와) 고객, 상품, 합계가 같고 그 후 24시간 이내에 접수되었습니다. 먼저 두 주문을 비교하세요.",
+        "open": "주문 {ref} 열기",
+        "textNames": "주문 {ref}과(와) 고객, 합계, 상품 이름이 같고 그 후 24시간 이내에 접수되었습니다. SKU가 없는 상품은 사이즈나 색상이 다를 수 있습니다. 먼저 두 주문을 비교하세요."
+      },
+      "shopifyCancel": {
+        "button": "Shopify에서 취소",
+        "title": "Shopify에서 주문 {ref}을(를) 취소할까요?",
+        "body": "되돌릴 수 없습니다. Shopify가 상품을 재고로 되돌립니다. 취소된 주문에 WhatsApp 메시지를 보내고 있다면 고객이 받게 됩니다.",
+        "email": "Shopify가 고객에게 이메일도 보냅니다",
+        "requested": "Shopify에 이 주문의 취소를 요청했습니다. Shopify가 확인하면 여기에 반영됩니다.",
+        "unclear": "Shopify가 명확하게 답하지 않았습니다. 주문이 취소되었는지 확인해 기록에 표시합니다.",
+        "failed": "주문이 취소되지 않았습니다: {reason}."
+      },
+      "finished": {
+        "withOrder": "Shopify에서 완료됨, 주문 {reference}",
+        "noOrder": "Shopify에서 완료됨"
       }
     },
     "attention": {
@@ -14026,8 +14114,43 @@
           "import_failed": "여러 번 시도한 뒤 가져오기가 중단되었습니다. 이미 가져온 상품은 유지됩니다. 다시 시작해 마무리하세요.",
           "queue_failed": "가져오기를 대기열에 넣지 못했습니다. 다시 시도하세요.",
           "plan_limit": "요금제의 상품 한도에 도달해 멈췄습니다. 이미 가져온 상품은 유지됩니다. 요금제를 업그레이드하거나 상품을 보관한 뒤 나머지를 가져오세요.",
-          "product_limit": "가져오기 한 번에 읽을 수 있는 최대인 5,000개에서 멈췄습니다."
+          "product_limit": "가져오기 한 번에 읽을 수 있는 최대인 5,000개에서 멈췄습니다.",
+          "currency_mismatch": "이 스토어는 여기 상점과 다른 통화로 판매하므로 가격을 사용할 수 없습니다. 두 곳의 통화가 같아야 합니다.",
+          "currency_unreadable": "스토어가 사용하는 통화를 알려주지 않아 아무것도 변경하지 않았습니다. WooCommerce에서는 관리자 또는 상점 관리자의 키를 사용하세요."
         }
+      },
+      "sync": {
+        "title": "상품 동기화 유지",
+        "help": "매시간 변경 사항을, 매일 밤 한 번 전체를 읽습니다(최대 5,000개 상품). 새 상품은 초안으로 들어옵니다.",
+        "on": "켜짐",
+        "paused": "일시 중지됨",
+        "off": "꺼짐",
+        "mode": "업데이트할 항목",
+        "modePrices": "가격 및 재고",
+        "modeEverything": "전체",
+        "pricesHelp": "이름, 설명, 사진은 여기에 작성한 대로 유지됩니다.",
+        "everythingHelp": "여기에서 변경한 이름, 설명, 사진도 바꿉니다.",
+        "stock": "재고 업데이트",
+        "stockHelp": "스토어에서 여기로만 전달됩니다. 여기의 판매는 스토어로 보내지 않습니다.",
+        "stockWarning": "여기의 결제가 켜져 있습니다. 스토어는 여기의 판매를 알지 못하므로 스토어 재고를 가져오면 같은 상품이 두 번 팔릴 수 있습니다.",
+        "keyHelp": "WooCommerce의 읽기 전용 REST API 키를 붙여 넣으세요(설정, 고급, REST API).",
+        "keyStored": "저장된 키가 있습니다. 바꿀 때만 입력하세요.",
+        "keepKey": "동기화를 끄거나 스토어 연결을 해제할 때까지 이 키를 암호화하여 보관합니다.",
+        "turnOn": "켜기",
+        "turnOff": "끄기",
+        "save": "저장",
+        "saved": "동기화 설정을 저장했습니다.",
+        "reconnect": "Shopify 다시 연결",
+        "lastRun": "마지막 읽기 {when}: {created}개 추가, {updated}개 업데이트, 문제 {problems}개.",
+        "never": "첫 번째 읽기가 몇 분 안에 시작됩니다.",
+        "gone": "스토어에서 더 이상 판매하지 않음:",
+        "options": "스토어와 옵션이 다름:",
+        "error_currency_mismatch": "이 스토어는 여기 상점과 다른 통화로 판매하므로 가격을 사용할 수 없습니다. 두 곳의 통화가 같아야 합니다.",
+        "error_currency_unreadable": "스토어가 사용하는 통화를 알려주지 않아 아무것도 변경하지 않았습니다. WooCommerce에서는 관리자 또는 상점 관리자의 키를 사용하세요.",
+        "error_too_many_changes": "마지막으로 읽은 뒤 스토어에서 50,000개가 넘는 상품이 변경되었습니다. 동기화를 껐다가 다시 켜면 스토어를 처음부터 읽습니다.",
+        "whatsapp": "WhatsApp에 상품을 표시하려면 상품을 게시하고 Meta 카탈로그 동기화를 켜세요.",
+        "alertTitle": "상품 동기화가 일시 중지됨",
+        "alertBody": "{store}의 상품이 더 이상 업데이트되지 않습니다. 카탈로그를 열어 이유를 확인하고 동기화를 다시 켜세요."
       },
       "form": {
         "addTitle": "상품 추가",
@@ -14576,6 +14699,17 @@
       "perContactLimit": "고객당 사용 횟수",
       "startsAt": "시작",
       "endsAt": "종료",
+      "cartCheckout": {
+        "label": "WhatsApp 장바구니를 완료할 곳",
+        "help": "고객이 WhatsApp 카탈로그에서 장바구니를 보내면 그곳에서 주문을 완료할 수 있는 링크가 담긴 메시지를 한 번 받습니다.",
+        "options": {
+          "bodhinox": "Bodhinox 결제",
+          "shopify": "Shopify",
+          "none": "없음"
+        },
+        "shopifyHelp": "장바구니의 모든 상품이 연결된 Shopify 스토어의 상품이고 그곳에서 판매 중이어야 합니다. 하나라도 아니면 링크를 보내지 않고 팀에 알립니다.",
+        "shopifyMissing": "연결된 Shopify 스토어가 없어 링크를 만들 수 없습니다. 먼저 스토어를 연결하고 상품을 동기화하세요."
+      },
       "cod": {
         "title": "착불 결제",
         "enabled": "착불 결제(COD) 제공",
@@ -19070,6 +19204,11 @@
       "deleteTitle": "이 파일을 삭제할까요?",
       "deleteBody": "라이브러리에서 제거됩니다. 메시지나 다른 기능에서 사용 중이면 파일은 보관됩니다.",
       "deleteUsedBody": "샵에서 사용 중인 파일입니다. 라이브러리에서는 제거되지만, 샵에서 교체할 때까지 계속 표시됩니다."
+    },
+    "shopifyLinkFailed": {
+      "title": "Shopify 링크를 만들 수 없음",
+      "body": "주문 {reference}: {reason}. 고객에게 링크를 보내지 않았습니다.",
+      "bodyProduct": "주문 {reference}, {product}: {reason}. 고객에게 링크를 보내지 않았습니다."
     }
   },
   "Payments": {
@@ -24510,6 +24649,7 @@
     "payment": {
       "linkDescription": "주문 {reference}",
       "checkoutMessage": "주문 {reference} 감사합니다. 여기에서 주소를 입력하고 안전하게 결제하세요:",
+      "shopifyCheckoutMessage": "주문 {reference} 감사합니다. 여기 온라인 스토어에서 주문을 완료하고 결제해 주세요. 최종 가격은 스토어에 표시됩니다:",
       "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:",
       "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:",
       "aiConfirmIntro": "주문 내용을 확인해 주세요:",
@@ -30602,12 +30742,17 @@
       "scheduled_reply": "예약된 답장",
       "instagram_comment": "Instagram 댓글 작업",
       "crm": "CRM으로 보낸 연락처",
-      "other": "메시지"
+      "other": "메시지",
+      "shopify_cancel": "Shopify 주문 취소"
     },
     "reasons": {
       "outcome_unknown": "제공업체 응답 없음",
       "stuck_sending": "전송이 끝나지 않음"
-    }
+    },
+    "openOrder": "주문 열기",
+    "wasCancelled": "취소됨",
+    "notCancelled": "취소되지 않음",
+    "doneSaved": "저장됨"
   },
   "SettingsSearch": {
     "label": "설정 검색",

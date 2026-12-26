@@ -21,6 +21,8 @@ import { applyUtm, trackedButtonIndex, UTM_MAX, validTrackedUrl } from '@/lib/br
 import type { LinkTags } from '@/lib/broadcast-create';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { MEDIA_HEADER_SPECS } from '@/lib/whatsapp/media-header-types';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
+import { CampaignProductsField, campaignProductsReady, type CampaignProductsFieldProps } from './campaign-products-field';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { BookingPageLinkPicker } from '@/components/appointments/booking-page-link-picker';
 import {
@@ -75,6 +77,8 @@ interface Step3Props {
   mediaPerPersonEnabled?: boolean;
   headerMediaColumn?: string;
   onHeaderMediaColumnChange?: (column: string) => void;
+  /** Product templates (backlog 75): the sending number and the product names; the products are in sendExtras. */
+  productChoice?: Pick<CampaignProductsFieldProps, 'names' | 'onNames' | 'fromNumberId' | 'onFromNumberChange'>;
   onNext: () => void;
   onBack: () => void;
 }
@@ -130,6 +134,7 @@ export function Step3Personalize({
   mediaPerPersonEnabled = false,
   headerMediaColumn = '',
   onHeaderMediaColumnChange,
+  productChoice,
   onNext,
   onBack,
 }: Step3Props) {
@@ -205,6 +210,8 @@ export function Step3Personalize({
     updateExtras({ offerExpirationTimeMs: Number.isFinite(ms) ? ms : undefined });
   }
 
+  const productKind = isProductTemplateKind(template.template_kind) ? template.template_kind : null;
+  const productsError = !!productKind && !campaignProductsReady(productKind, sendExtras.products);
   const locationError = needs.location && !sendExtras.location;
   // The server checks the end against the send (or schedule) time again.
   const offerPast = !!sendExtras.offerExpirationTimeMs && sendExtras.offerExpirationTimeMs <= Date.now();
@@ -307,6 +314,11 @@ export function Step3Personalize({
       <div>
         <h2 className="text-base font-semibold text-foreground">{t('personalize.title')}</h2>
       </div>
+
+      {productKind && productChoice && (
+        <CampaignProductsField kind={productKind} templateWaba={(template as { waba_id?: string | null }).waba_id}
+          products={sendExtras.products} onChange={(products) => updateExtras({ products })} {...productChoice} />
+      )}
 
       {mediaHeaderType && (
         <div className="rounded-xl border border-border p-4">
@@ -494,7 +506,7 @@ export function Step3Personalize({
         </div>
       )}
 
-      {slots.length === 0 && !mediaHeaderType ? (
+      {slots.length === 0 && !mediaHeaderType && !productKind ? (
         <div className="rounded-xl border border-border p-6 text-center">
           <p className="text-sm text-muted-foreground">
             {t('personalize.noPreview')}
@@ -722,7 +734,7 @@ export function Step3Personalize({
         </Button>
         <Button
           onClick={onNext}
-          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError || oneTimeError || oneTimeDuplicates}
+          disabled={unmappedKeys.length > 0 || headerMediaError !== null || trackedInvalid || locationError || offerError || oneTimeError || oneTimeDuplicates || productsError}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

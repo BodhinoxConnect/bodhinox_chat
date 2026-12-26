@@ -70,6 +70,8 @@ process.env.CAMPAIGN_AB_TEST_ENABLED = 'true';
 process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
 // v3.1-d tidy templates is off by default; e2e/template-organise.spec.ts needs it on. No worker runs here, so a delete stays queued.
 process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
+// Backlog 75 product templates are off by default; e2e/product-templates.spec.ts needs them on.
+process.env.PRODUCT_TEMPLATES_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
 // queued note stays pending and the made-up key is never used.
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
