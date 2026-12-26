@@ -28,7 +28,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit, type Entitlements } from './entitlements';
 import { withinCeiling, type LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
-import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, usagePeriod } from './usage';
+import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, removedOutboundMessages, usagePeriod } from './usage';
 
 export { aiCreditLimitQuarters, aiCreditState };
 import { notifyLimitRefused, notifyLimitWarning } from './usage-notices';
@@ -154,7 +154,7 @@ export async function requireContactRoom(tx: TenantTransaction, accountId: strin
 
 /**
  * Outbound messages this IST month for the messages_monthly gate: messages
- * already sent by an agent or a bot, plus campaign recipients still waiting to
+ * already sent by an agent or a bot (removed ones too), plus campaign recipients still waiting to
  * be sent, held back by an A/B test included (queued campaigns use up the allowance before they go out, so two
  * campaigns created back to back cannot both pass). Uncached, unlike the meter.
  */
@@ -163,6 +163,7 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
     WITH month AS (SELECT date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE} AS start)
     SELECT ((SELECT count(*) FROM messages m, month
         WHERE m.account_id=${accountId}::uuid AND m.created_at >= month.start AND m.sender_type IN ('agent','bot'))
+      + ${removedOutboundMessages(accountId)}
       + (SELECT count(*) FROM broadcast_recipients r, month
         WHERE r.account_id=${accountId}::uuid AND r.status IN ('pending','held') AND r.created_at >= month.start))::bigint AS n`;
   return Number(row?.n ?? 0);

@@ -11,6 +11,9 @@ const h = vi.hoisted(() => ({
   canPlay: vi.fn(() => true),
   unlock: vi.fn(),
   quiet: vi.fn(() => false),
+  mutedKey: null as string | null,
+  loadMuted: vi.fn(async () => {}),
+  mutedNow: vi.fn((): boolean | Promise<boolean> => false),
 }));
 vi.mock('react', async (original) => ({
   ...(await original<typeof import('react')>()),
@@ -33,6 +36,8 @@ vi.mock('@/lib/notifications/message-sound-store', async (original) => ({
   ...(await original<typeof import('@/lib/notifications/message-sound-store')>()),
   playMessageSound: h.play, canPlayMessageSound: h.canPlay, unlockMessageSound: h.unlock,
 }));
+
+vi.mock('@/components/inbox/chat-tools/muted-chats', () => ({ useMutedKey: () => h.mutedKey, loadMuted: h.loadMuted, mutedNow: h.mutedNow }));
 
 import { BROWSER_NOTIFY_STORAGE_KEY } from '@/lib/notifications/browser-notify';
 import { setMessageSound } from '@/lib/notifications/message-sound-store';
@@ -60,6 +65,7 @@ beforeEach(() => {
   h.cleanups = [];
   h.quiet.mockReturnValue(false);
   h.canPlay.mockReturnValue(true);
+  h.mutedKey = null;
   FakeNotification.permission = 'granted';
   store = new Map();
   page = Object.assign({
@@ -123,6 +129,46 @@ describe('message sound', () => {
     h.cleanups.forEach((fn) => fn());
     expect(page.removeEventListener.mock.calls.map((c) => c[0])).toEqual(['pointerdown', 'pointerup', 'keydown']);
     expect(h.removeChannel).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('muted chats (A01)', () => {
+  const start = () => {
+    setMessageSound({ enabled: true, volume: 40 });
+    store.set(BROWSER_NOTIFY_STORAGE_KEY, '1');
+    mount();
+  };
+  it('keeps the sound and the desktop alert back, and only for the muted chat', async () => {
+    h.mutedKey = 'a:u';
+    h.mutedNow.mockImplementation(((_key: string, id: string) => id === 'c1') as never);
+    start();
+    expect(h.loadMuted).toHaveBeenCalledWith('a:u');
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.play).not.toHaveBeenCalled();
+    expect(shown).not.toHaveBeenCalled();
+    arrive({ conversation_id: 'c2' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.play).toHaveBeenCalledTimes(1);
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+  it('waits for the list when it is not known, then alerts or stays silent', async () => {
+    h.mutedKey = 'a:u';
+    h.mutedNow.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    start();
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.play).not.toHaveBeenCalled();
+    arrive();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.play).toHaveBeenCalledTimes(1);
+  });
+  it('asks for nothing while the chat tools are off', () => {
+    start();
+    arrive();
+    expect(h.play).toHaveBeenCalledTimes(1);
+    expect(h.loadMuted).not.toHaveBeenCalled();
+    expect(h.mutedNow).not.toHaveBeenCalled();
   });
 });
 

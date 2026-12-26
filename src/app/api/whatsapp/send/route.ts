@@ -22,6 +22,8 @@ import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
 import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
+import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
+import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
 import { instagramErrorResponse, NO_STORE } from '@/lib/instagram/http'
@@ -79,9 +81,23 @@ export async function POST(request: Request) {
       )
     }
 
-    const body = await request.json()
+    let body = await request.json()
     // The demo workspace never sends: a text reply is only stored and shown, anything else is refused.
     if (block === 'demo') return demoReply({ accountId, userId, role }, body)
+    // A01: { conversation_id, forward_message_id } sends a stored message to another WhatsApp chat. What is sent is read
+    // from that message, as this member may see it; every other field the browser gave is dropped.
+    const forwarding = body?.forward_message_id !== undefined
+    if (forwarding) {
+      if (!forwardEnabled()) return NextResponse.json({ error: 'not_found', code: 'not_found' }, { status: 404 })
+      if (typeof body.conversation_id !== 'string' || !UUID.test(body.conversation_id))
+        return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
+      try {
+        body = { conversation_id: body.conversation_id, ...(await loadForwardContent({ accountId, userId, role }, body.forward_message_id)) }
+      } catch (err) {
+        if (err instanceof ForwardError) return NextResponse.json({ error: err.code, code: err.code }, { status: err.status })
+        throw err
+      }
+    }
     const {
       // `conversation_id` targets an existing thread (inbox). `contact_id`
       // lets a caller initiate from a contact that may have no conversation
@@ -189,6 +205,8 @@ export async function POST(request: Request) {
           { status: 404 }
         )
       }
+      if (forwarding && (data as { channel?: string | null }).channel !== 'whatsapp')
+        return NextResponse.json({ error: 'forward_target_unsupported', code: 'forward_target_unsupported' }, { status: 409 })
       // The channel comes from the conversation row, never from the client.
       if ((data as { channel?: string | null }).channel === 'instagram') {
         return sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId })

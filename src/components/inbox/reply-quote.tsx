@@ -7,6 +7,7 @@ import type { Message } from "@/types";
 import { useTranslations } from "next-intl";
 import { isDeletedMessage } from "@/lib/inbox/deleted-message";
 import { isHiddenMessage } from "@/lib/inbox/hidden-message";
+import { FormattedText } from "./chat-tools/formatted-text";
 
 interface ReplyQuoteProps {
   /** Sender label of the quoted message: "You" for our own messages,
@@ -61,7 +62,7 @@ export function ReplyQuote({
          *  `break-words` also wraps long URLs that have no whitespace
          *  to break on. Issue #165. */}
         <div className="customer-text whitespace-pre-wrap break-words text-xs text-foreground/80">
-          {preview}
+          <FormattedText text={preview} />
         </div>
       </div>
       {onDismiss && (
