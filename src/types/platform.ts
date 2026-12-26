@@ -3,6 +3,7 @@
 // codes only; never message bodies, contact fields, secrets or tokens.
 
 import type { PlatformRole } from '@/lib/platform/permissions';
+import { LINE_REASONS } from '@/lib/voice/config';
 
 export type LifecycleStatus = 'active' | 'admin_suspended' | 'closing';
 export type SupportGrantStatus = 'requested' | 'approved' | 'denied' | 'revoked' | 'expired';
@@ -844,12 +845,8 @@ export interface VoiceTopupCheck {
 
 // ---------------------------------------------------------------- phone lines of other workspaces (ca3-b)
 
-/**
- * Why we need something from the customer, or said no (voice_line_requests.reason_code). The customer reads a sentence for each: the same
- * codes as LINE_REASONS of src/lib/voice/config.ts.
- */
-export const VOICE_LINE_REASONS = ['document_missing', 'document_unreadable', 'document_not_accepted', 'name_mismatch', 'details_missing',
-  'area_not_available', 'not_possible'] as const;
+/** Why we need something from the customer, or said no: one list for the console and the customer's screen. */
+export const VOICE_LINE_REASONS = LINE_REASONS;
 export type VoiceLineReason = (typeof VOICE_LINE_REASONS)[number];
 /** The steps staff may set. 'approved' comes from the phone company, 'connected' from the operator, 'cancelled' from the customer. */
 export const VOICE_LINE_STAFF_STEPS = ['checking', 'needs_customer', 'rejected'] as const;
