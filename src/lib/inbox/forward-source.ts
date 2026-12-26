@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { mediaFilename } from '@/lib/media/filename';
 import type { ContentType } from '@/types';
+import { messageBeingRemoved } from './chat-delete-guard';
 import { forwardRefusal, sendableFile, storedObject } from './forward';
 import { isUuid } from './labels';
 import { conversationVisible, messageNotHidden } from './visibility-sql';
@@ -31,10 +32,12 @@ interface Row {
 export async function loadForwardContent(ctx: TenantContext, messageId: unknown): Promise<ForwardContent> {
   if (!isUuid(messageId)) throw new ForwardError('not_found', 404);
   return withTenant(ctx, async (tx) => {
+    // A message being cleared (A01 225) counts as gone: its file could go before the copy that needs it is stored.
     const [message] = await tx.$queryRaw<Row[]>(Prisma.sql`
       SELECT m.content_type, m.content_text, m.media_url, m.media_type, m.created_at, m.hidden_at, m.deleted_by_customer_at, m.deleted_in_phone_app_at
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
-      WHERE m.account_id=${ctx.accountId}::uuid AND m.id=${messageId}::uuid AND ${conversationVisible('c')}${messageNotHidden('m')}`);
+      WHERE m.account_id=${ctx.accountId}::uuid AND m.id=${messageId}::uuid AND ${conversationVisible('c')}${messageNotHidden('m')}
+        AND NOT ${messageBeingRemoved()}`);
     if (!message) throw new ForwardError('not_found', 404);
     const refusal = forwardRefusal(message);
     if (refusal) throw refusal === 'file_not_stored' ? new ForwardError(refusal, 409) : new ForwardError('message_not_forwardable', 409);

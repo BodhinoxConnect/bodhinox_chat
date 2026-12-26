@@ -37,6 +37,7 @@ import { handleAutoLabelJob } from '@/lib/ai/auto-label';
 import { readTranscript } from '@/lib/ai/context-providers/conversation';
 import { createAdminClient } from '@/lib/data/admin';
 import { saveInboxSettings } from '@/lib/inbox/inbox-settings';
+import { requestChatDelete, runChatDelete } from '@/lib/inbox/chat-delete-job';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -422,7 +423,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
       await handleRevokedMediaJob(A, { bucket: 'chat-media', key });
       expect(await sweepRevokedMedia(A)).toBe(0);
       expect(await exists(key)).toBe(true);
-      return { key, to };
+      return { key, to, from };
     }
     const contactOf = async (c: string) => (await one('SELECT contact_id::text AS id FROM conversations WHERE id=$1', [c])).id as string;
 
@@ -436,6 +437,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
       expect(await sweepRevokedMedia(A)).toBe(1);
       expect(await exists(f.key)).toBe(false);
       expect(h.s3.mock.calls.at(-1)![0].input).toMatchObject({ Key: `${A}/chat-media/${f.key}` });
+    });
+
+    it('goes with the last copy, also after the customer’s own chat was deleted (A01 225)', async () => {
+      const f = await deletedAfterForward('chatgone', 1);
+      await requestChatDelete({ accountId: A, userId: userA, role: 'owner' }, f.from.id, 'delete');
+      const job = await one("SELECT id::text, payload FROM jobs WHERE tenant_id=$1 AND type='inbox.chat_delete' AND status='pending' AND payload->>'conversationId'=$2", [A, f.from.id]);
+      expect(await runChatDelete(A, job.payload, job.id)).toBe('deleted');
+      await q("DELETE FROM jobs WHERE tenant_id=$1 AND type='inbox.chat_delete'", [A]);
+      expect(await sweepRevokedMedia(A)).toBe(0);
+      await phoneAppDelete(n.phoneNumberId, f.to[0].copy.wamid, f.to[0].phone);
+      expect(await exists(f.key)).toBe(true);
+      expect(await sweepRevokedMedia(A)).toBe(1);
+      expect(await exists(f.key)).toBe(false);
     });
 
     it('goes when both contacts with a copy are erased at the same time', async () => {
