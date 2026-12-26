@@ -8,6 +8,7 @@ import { MADE_IN_CHAT } from '@/lib/commerce/order-state';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { databaseAdmin } from './admin-client';
 import { effectiveFlow, loadPublishedVersions, type EffectiveFlow } from './versions';
@@ -128,10 +129,11 @@ async function instagramOrderChat(accountId: string, contactId: string, data: Do
   return chat?.id ?? null;
 }
 
-/** Whether an automated message may go to this Instagram chat now. */
+/** Whether an automated message may go to this Instagram chat now: never into one that is about to be deleted. */
 async function instagramSendable(accountId: string, contactId: string, conversationId: string): Promise<boolean> {
   return await instagramAutomationAllowed(accountId, contactId)
-    && await withTenant({ accountId, role: 'owner' }, (tx) => instagramAutomatedWindowOpen(tx, accountId, conversationId), getWorkerPrisma());
+    && await withTenant({ accountId, role: 'owner' }, async (tx) => await instagramAutomatedWindowOpen(tx, accountId, conversationId)
+      && !(await chatBeingDeleted(tx, accountId, conversationId)), getWorkerPrisma());
 }
 
 /** Notes on this event's own intent, before anything starts, that Instagram was chosen. Overwritten once the starts are done. */

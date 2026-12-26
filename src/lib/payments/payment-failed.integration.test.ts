@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
+import { requestChatDelete } from '@/lib/inbox/chat-delete-job';
 import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -314,6 +315,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Payment failed and refund c
       await dispatchAll();
       expect(sent, column).toEqual([]);
     }
+    // Neither the rule nor the flow writes into a chat that waits to be deleted.
+    const leaving = await link();
+    await fail(leaving.order, `F${leaving.k}`);
+    await requestChatDelete({ accountId: A, userId: adminA, role: 'owner' }, leaving.conversation!, 'delete');
+    expect(await runChecks()).toEqual(['recorded']);
+    expect(await dispatchAll()).toBe(1);
+    expect(sent).toEqual([]);
     const gone = await link();
     await fail(gone.order, `F${gone.k}`);
     await q('DELETE FROM conversations WHERE id=$1', [gone.conversation]);

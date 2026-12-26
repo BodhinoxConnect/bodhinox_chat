@@ -1,5 +1,6 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { chatBeingDeleted } from '@/lib/inbox/chat-delete-guard';
 import { createAdminClient } from '@/lib/data/admin';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { runAutomationsForTrigger } from '@/lib/automations/engine';
@@ -50,16 +51,18 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
     if (event.contact_id && (event.type === 'order.paid' || (event.type === 'order.created' && event.data.status === 'paid')))
       await exitSequencesFor(tx, { accountId, contactId: event.contact_id, reason: 'bought', at: event.occurred_at });
     const conversationId = await whatsappConversation(tx, accountId, event);
+    // These two events write nothing into a WhatsApp chat that is about to be deleted.
+    const chatLeaving = conversationId !== null && isPaymentSwitchEvent(event.type) && await chatBeingDeleted(tx, accountId, conversationId);
     const orderNumber = externalOrdersEnabled() && event.subject_kind === 'order' ? await visibleOrderNumber(tx, accountId, event) : null;
     return {
-      event: orderNumber ? { ...event, data: { ...event.data, order_number: orderNumber } } : event, conversationId,
+      event: orderNumber ? { ...event, data: { ...event.data, order_number: orderNumber } } : event, conversationId, chatLeaving,
       webhook: isWebhookEvent(event.type) ? await webhookDataForEvent(tx, event) : null,
       linkPaid: await paymentLinkPaidData(tx, event),
     };
   }, getWorkerPrisma());
   if (!loaded) return;
   if (loaded.call) return dispatchCallEvent(accountId, loaded.call);
-  const { event, conversationId, webhook, linkPaid } = loaded;
+  const { event, conversationId, chatLeaving, webhook, linkPaid } = loaded;
   const key = `domain-event:${event.id}`;
 
   const dormant = event.subject_kind === 'order' && isStoreOrderSource(event.data.source) && !externalOrdersEnabled();
@@ -70,7 +73,7 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
     async (tx) => !linkClosed(await readLinkTx(tx, accountId, event.subject_id), new Date()), getWorkerPrisma());
   if (event.contact_id && !dormant && !optedOut) {
     const contactId = event.contact_id;
-    if (await stillFailed()) await dispatchOnce(accountId, `${key}:rules`, async () => ({
+    if (!chatLeaving && await stillFailed()) await dispatchOnce(accountId, `${key}:rules`, async () => ({
       matched: await runAutomationsForTrigger({
         accountId,
         // Event triggers send over WhatsApp, like the appointment triggers before them.
@@ -86,7 +89,7 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
       }),
     }));
     if (await stillFailed()) await dispatchOnce(accountId, `${key}:flows`, async () => ({
-      started: await startFlowsForEvent({ accountId, event, conversationId, intentKey: `${key}:flows` }),
+      started: await startFlowsForEvent({ accountId, event, conversationId: chatLeaving ? null : conversationId, intentKey: `${key}:flows` }),
     }));
   }
 
