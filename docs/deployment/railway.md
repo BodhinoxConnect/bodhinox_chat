@@ -2617,9 +2617,10 @@ One additive migration, applied by the normal CI `migrate` job before the code d
 
 - **Migration (additive, one):** `20270411200000_api_contact_jobs` creates one empty table with forced row security that only the worker role can use (the web process writes it through its worker connection, like the job queue). `lock_timeout = '5s'`; if it aborts, `prisma migrate resolve --rolled-back 20270411200000_api_contact_jobs` and deploy again.
 - **One new switch:** `API_V1_EXTRAS_ENABLED` (off; exactly `true`). Set it on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough. The new worker code must run before web accepts a bulk update.
-- **Check:** in an internal workspace call `POST /api/v1/contacts/bulk` with two contacts, then `GET /api/v1/contacts/bulk/{id}` until `status` is `done`; send the same call with the same `Idempotency-Key` again: the same `job_id`.
-- **Watch:** `[api contacts bulk] pass failed` (job id and an error code only) and failed `api.contacts_bulk` jobs. `SELECT status, count(*) FROM api_contact_jobs GROUP BY 1;`
-- **Rollback:** unset the variable on web. Updates already accepted finish; leave the worker code and the migration in place.
+- **Check:** in an internal workspace call `POST /api/v1/contacts/bulk` with two contacts, then `GET /api/v1/contacts/bulk/{id}` until `status` is `done`; send the same call with the same `Idempotency-Key` again: the same `job_id`. Then, with a new key that has `lists:read`, `lists:write`, `contacts:read`, `media:read`, `media:write` and `messages:send`: add one contact with `POST /api/v1/lists/{id}/contacts` and see it in `GET` of the same address; open a segment with `GET /api/v1/segments/{id}` and compare its total with the app; upload a PDF with `POST /api/v1/media`, send it to a team phone with `media_id`, and download it with `GET /api/v1/messages/{id}/media`.
+- **Files:** uploads use the existing object storage and count in the plan's storage; no new variable. Each file of up to 16 MB is in web's memory while it moves, at most 3 at once per key and process.
+- **Watch:** 503 answers with code `timeout` on the segment routes in the API request log (a segment that needs over 10 seconds), `[api/v1/media] upload not stored` (an error name only), and `[api contacts bulk] pass failed` (job id and an error code only) and failed `api.contacts_bulk` jobs. `SELECT status, count(*) FROM api_contact_jobs GROUP BY 1;`
+- **Rollback:** unset the variable on web. The routes answer 404 and a send with `media_id` is refused at once; bulk updates already accepted finish, list changes and uploaded files stay. Leave the worker code and the migration in place.
 
 ### Richer webhooks (v3.2-d), off by default
 
