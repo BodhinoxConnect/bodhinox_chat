@@ -509,6 +509,9 @@ describe('fixed CRM resource authorization', () => {
       'workspace_inbox_settings',
       'away_message_sends',
       'quick_reply_favourites',
+      // A01: each member's stars, mutes and unread marks.
+      'message_stars',
+      'conversation_member_state',
       // Settings redesign: own quiet hours and language, browser push devices and queue.
       'member_preferences',
       'push_subscriptions',

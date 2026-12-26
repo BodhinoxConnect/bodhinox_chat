@@ -87,6 +87,24 @@ describe.skipIf(!fixtureDatabaseUrls())('custom roles on PostgreSQL', { timeout:
     expect((await call(team, member, 'POST', '/api/teams', {}, { name: 'New' })).status).toBe(403);
   });
 
+  it('never clears or deletes a chat, also with Manage in chats (A01 225)', async () => {
+    vi.stubEnv('INBOX_CHAT_DELETE_ENABLED', 'true');
+    try {
+      const { POST } = await import('@/app/api/conversations/[id]/erase/route');
+      const id = pair.a.conversationId;
+      const erase = async (user: FixtureUser) => (await call(POST, user, 'POST', `/api/conversations/${id}/erase`, { id }, { action: 'clear' })).status;
+      for (const base of ['admin', 'agent'] as const) {
+        await give(base, { chats: 'admin', contacts: 'admin' });
+        expect(await erase(member)).toBe(403);
+      }
+      expect((await q("SELECT 1 FROM jobs WHERE tenant_id=$1 AND type='inbox.chat_delete'", [pair.a.accountId])).rowCount).toBe(0);
+      expect(await erase(pair.a.users.admin)).toBe(202);
+    } finally {
+      vi.unstubAllEnvs();
+      await q("DELETE FROM jobs WHERE tenant_id=$1 AND type='inbox.chat_delete'", [pair.a.accountId]);
+    }
+  });
+
   it('never goes above the base role, and leaves the other members alone', async () => {
     await give('agent', { contacts: 'admin' });
     const { GET: duplicates } = await import('@/app/api/contacts/duplicates/route');
