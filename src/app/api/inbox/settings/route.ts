@@ -31,8 +31,9 @@
 //   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
 //   inbox_rules_available: true.
 //   A03, while INBOX_TEAM_TOOLS_ENABLED is on (off: absent from both answers and ignored): route_to_contact_owner (boolean,
-//   absent keeps it; a change is audited), new chats go to the contact's owner before the assignment rules. The answers then
-//   carry team_tools_available: true.
+//   absent keeps it; a change is audited), new chats go to the contact's owner before the assignment rules, and
+//   show_agent_name (boolean, the same way), WhatsApp text replies written by a member start with the name customers see
+//   (/api/account/preferences/customer-name). The answers then carry team_tools_available: true.
 //   v3.2-b: agent_visibility 'assigned' is ignored (the stored value stays) while TEAM_LEADS_ENABLED is off; both answers
 //   carry team_leads_available, that switch. A workspace that already saved it keeps it, and may choose another value.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
@@ -42,7 +43,7 @@
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
 //   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
 //   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed |
-//   invalid_quiet_messages | invalid_route_to_contact_owner.
+//   invalid_quiet_messages | invalid_route_to_contact_owner | invalid_show_agent_name.
 
 import { NextResponse } from 'next/server';
 

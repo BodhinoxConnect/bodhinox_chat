@@ -5717,6 +5717,9 @@
         "customRoleNotFound": "Rolle nicht gefunden",
         "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
       }
+    },
+    "send": {
+      "tooLongWithName": "Kunden sehen Ihren Namen über dieser Nachricht, daher darf sie höchstens {max} Zeichen haben. Kürzen Sie sie und senden Sie sie erneut."
     }
   },
   "Platform": {
@@ -6041,7 +6044,8 @@
   "Validation": {
     "inboxSettings": {
       "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels.",
-      "invalid_route_to_contact_owner": "Neue Chats an die für den Kontakt zuständige Person zu senden muss ein- oder ausgeschaltet sein."
+      "invalid_route_to_contact_owner": "Neue Chats an die für den Kontakt zuständige Person zu senden muss ein- oder ausgeschaltet sein.",
+      "invalid_show_agent_name": "Kunden den Namen des Teammitglieds zu zeigen muss ein- oder ausgeschaltet sein."
     },
     "routingRules": {
       "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."

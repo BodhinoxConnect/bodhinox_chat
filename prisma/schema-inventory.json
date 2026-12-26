@@ -1350,6 +1350,14 @@
         "default": null,
         "reference": null,
         "definition": "played_at timestamptz"
+      },
+      {
+        "name": "sender_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sender_name text"
       }
     ],
     "whatsapp_config": [
@@ -7700,6 +7708,14 @@
         "default": "false",
         "reference": null,
         "definition": "route_to_contact_owner boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "show_agent_name",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "show_agent_name boolean NOT NULL DEFAULT false"
       }
     ],
     "routing_rules": [
@@ -20924,6 +20940,14 @@
         "default": null,
         "reference": null,
         "definition": "inbox_layout jsonb CONSTRAINT member_preferences_inbox_layout_check CHECK (inbox_layout IS NULL OR (jsonb_typeof(inbox_layout) = 'object' AND pg_column_size(inbox_layout) <= 4096))"
+      },
+      {
+        "name": "customer_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "customer_name text"
       }
     ],
     "push_subscriptions": [

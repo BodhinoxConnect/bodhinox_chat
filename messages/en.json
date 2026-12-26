@@ -10978,7 +10978,8 @@
       "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
       "close_reason_needed": "Add at least one closing reason before you make it required.",
       "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels.",
-      "invalid_route_to_contact_owner": "Sending new chats to the contact's owner must be on or off."
+      "invalid_route_to_contact_owner": "Sending new chats to the contact's owner must be on or off.",
+      "invalid_show_agent_name": "Showing customers the team member's name must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -11358,7 +11359,8 @@
       "idsRequired": "Either conversation_id or contact_id, plus message_type, are required",
       "contactNotFound": "Contact not found",
       "openConversationFailed": "Failed to open a conversation for this contact",
-      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details."
+      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
+      "tooLongWithName": "Customers see your name above this message, so it can have at most {max} characters. Shorten it and send it again."
     },
     "templates": {
       "invalidId": "Invalid template id.",

@@ -10978,7 +10978,8 @@
       "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
       "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
       "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados.",
-      "invalid_route_to_contact_owner": "O envio de novos chats ao dono do contato deve estar ativado ou desativado."
+      "invalid_route_to_contact_owner": "O envio de novos chats ao dono do contato deve estar ativado ou desativado.",
+      "invalid_show_agent_name": "Mostrar aos clientes o nome do membro da equipe deve estar ativado ou desativado."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -11358,7 +11359,8 @@
       "idsRequired": "É necessário informar conversation_id ou contact_id, além de message_type",
       "contactNotFound": "Contato não encontrado",
       "openConversationFailed": "Falha ao abrir uma conversa com este contato",
-      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes."
+      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
+      "tooLongWithName": "Os clientes veem seu nome acima desta mensagem, por isso ela pode ter no máximo {max} caracteres. Encurte-a e envie de novo."
     },
     "templates": {
       "invalidId": "ID de modelo inválido.",

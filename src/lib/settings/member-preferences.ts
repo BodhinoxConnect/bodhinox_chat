@@ -9,6 +9,7 @@ import { storedContactColumns, type ContactColumn } from '@/lib/contacts/column-
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { effectiveRegion, type RegionFormat } from '@/lib/format/region';
 import { isAppLocale, type AppLocale } from '@/lib/i18n/locales';
+import { fallbackCustomerName, parseCustomerName } from '@/lib/inbox/customer-name';
 import { isListSort, type ListSort } from '@/lib/inbox/inbox-filters';
 import { parseInboxLayout, type InboxLayout } from '@/lib/inbox/inbox-layout';
 import { storedStripMode, type StripMode } from '@/lib/inbox/window-strip';
@@ -196,4 +197,38 @@ export async function saveInboxLayout(context: TenantContext, layout: InboxLayou
       RETURNING inbox_layout`;
     return parseInboxLayout(rows[0]?.inbox_layout);
   });
+}
+
+export interface CustomerName {
+  /** The name the member chose (A03, 235); null = the fallback. */
+  customer_name: string | null;
+  /** The first word of the profile name, cleaned; null when nothing is left of it. */
+  fallback_name: string | null;
+  /** The workspace setting show_agent_name. */
+  shown: boolean;
+  /** What a WhatsApp text of theirs starts with now; null = no name. */
+  sent_name: string | null;
+}
+
+/** The name customers see for this member. A stored name that breaks the rules counts as none. */
+export async function getCustomerName(context: TenantContext): Promise<CustomerName> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const [row] = await tx.$queryRaw<{ customer_name: string | null; full_name: string | null; shown: boolean | null }[]>`
+      SELECT (SELECT customer_name FROM member_preferences WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid) AS customer_name,
+        (SELECT full_name FROM profiles WHERE user_id=${member.userId}::uuid) AS full_name,
+        (SELECT show_agent_name FROM workspace_inbox_settings WHERE account_id=${member.accountId}::uuid) AS shown`;
+    const customer_name = parseCustomerName(row?.customer_name), fallback_name = fallbackCustomerName(row?.full_name), shown = row?.shown === true;
+    return { customer_name, fallback_name, shown, sent_name: shown ? customer_name ?? fallback_name : null };
+  });
+}
+
+/** Store the member's own name for customers (already validated by parseCustomerName); null goes back to the fallback. */
+export async function saveCustomerName(context: TenantContext, name: string | null): Promise<CustomerName> {
+  const member = own(context);
+  await withTenant(member, (tx) => tx.$executeRaw`
+    INSERT INTO member_preferences(account_id,user_id,customer_name)
+    VALUES(${member.accountId}::uuid,${member.userId}::uuid,${name}::text)
+    ON CONFLICT (account_id,user_id) DO UPDATE SET customer_name=EXCLUDED.customer_name`);
+  return getCustomerName(member);
 }

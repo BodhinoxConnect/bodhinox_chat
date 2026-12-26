@@ -198,6 +198,8 @@ const immutable = new Set([
   'referred_product_retailer_id',
   // Written only by lib/whatsapp/ingest (A02, 226): when the customer first played a voice message.
   'played_at',
+  // messages (A03, 235): the name the customer saw. Only send-message.ts gives it, with a new message (senderName in validateWrite).
+  'sender_name',
   // quick_replies (A02): written only by the quick reply routes, from library file ids they check. owner_user_id, above, is theirs too.
   'files',
 ]);
@@ -561,9 +563,11 @@ export function validateWrite(
     const invitationRole = !browser && name === 'account_invitations' &&
       operation === 'insert' && field === 'role' &&
       typeof value === 'string' && ['admin', 'agent', 'viewer'].includes(value);
+    const senderName = !browser && name === 'messages' && operation === 'insert' && field === 'sender_name';
     if (
       !resource.writable.includes(field) &&
       !invitationRole &&
+      !senderName &&
       !(field === 'id' && ['insert', 'upsert'].includes(operation)) &&
       !(!browser && worker && internalFields.has(field)) &&
       !(!browser && ['created_at', 'updated_at'].includes(field))

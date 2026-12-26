@@ -342,9 +342,9 @@ export const INBOX_BEHAVIOUR_KEYS = [
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
  * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
  * messages have cards of their own too, and the working hours card leaves them out as well. A03: so is sending
- * new chats to the contact's owner.
+ * new chats to the contact's owner, and so is showing customers the member's name.
  */
-export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'route_to_contact_owner'] as const;
+export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'route_to_contact_owner', 'show_agent_name'] as const;
 export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
@@ -580,6 +580,8 @@ export interface Message {
   read_at?: string | null;
   /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
   played_at?: string | null;
+  /** A03 (235): the member's name the customer saw above this WhatsApp text; content_text is without it. */
+  sender_name?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of

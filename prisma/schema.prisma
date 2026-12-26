@@ -267,6 +267,8 @@ model messages {
   referred_product_retailer_id String?
   /// 20270412120000 (A02): when the customer first played a voice message; set only by src/lib/whatsapp/ingest.ts.
   played_at DateTime? @db.Timestamptz(6)
+  /// 20270413221200 (A03): the member's name the customer saw above this WhatsApp text (content_text is without it); set only by src/lib/whatsapp/send-message.ts.
+  sender_name String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
@@ -1878,6 +1880,8 @@ model workspace_inbox_settings {
   instagram_quiet_messages String[] @default([])
   /// A03 (20270413220000): new chats, and calls in a chat nobody has, go to the contact's owner first (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
   route_to_contact_owner Boolean @default(false)
+  /// A03 (20270413221000): WhatsApp text replies written by a member start with that member's customer_name (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  show_agent_name Boolean @default(false)
 }
 
 model routing_rules {
@@ -1980,6 +1984,8 @@ model member_preferences {
   inbox_sort String?
   /// A03 (20270413200300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
   inbox_layout Json? @db.JsonB
+  /// A03 (20270413221100): the name customers see for this member, 1 to 40 characters (src/lib/inbox/customer-name.ts); NULL = the first word of the profile name.
+  customer_name String?
   @@id([account_id, user_id])
 }
 

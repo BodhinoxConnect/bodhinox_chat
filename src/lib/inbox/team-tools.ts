@@ -6,6 +6,9 @@
  *
  * Members can also turn on email and push for chats assigned to them (236, notifications/assignment-alert.ts), both off until
  * they do. Off: the alert is not listed or accepted in the settings, and a job from a stored choice sends nothing.
+ *
+ * WhatsApp text replies written by a member can start with their name (235, customer-name.ts), where the workspace chose it
+ * (show_agent_name). Off: the setting and the member's name are not listed or accepted, and texts go out as before.
  * Client-safe: no imports.
  */
 export function teamToolsEnabled(env: Record<string, string | undefined> = process.env): boolean {

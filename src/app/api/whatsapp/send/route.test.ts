@@ -28,6 +28,9 @@ vi.mock('@/lib/webchat/composer-send', () => {
 })
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
+// A03 (235): agent-name.integration.test.ts has the real one.
+const getCustomerName = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/settings/member-preferences', () => ({ getCustomerName }))
 
 // ---------------------------------------------------------------------------
 // Tests for the `contact_id` send path (issue #296): sending an approved
@@ -715,6 +718,17 @@ describe('POST /api/whatsapp/send — website chat (v1.2-w3)', () => {
     expect(claimOnAgentReply).toHaveBeenCalledWith({ accountId: 'acct-1', userId: 'user-1', role: 'agent' }, WEB_CONV)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
     expect(messageInserts).toHaveLength(0)
+  })
+
+  it.each(['webchat', 'instagram'])('never asks for the name customers see in a %s chat (A03 235)', async (channel) => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    existingConversation = { ...existingConversation, channel }
+    await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hello there' })
+    expect(getCustomerName).not.toHaveBeenCalled()
+    if (channel === 'webchat') {
+      const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+      expect(sendWebchatFromComposer).toHaveBeenCalledWith(expect.objectContaining({ contentText: 'Hello there' }))
+    }
   })
 
   it('answers a member whose channels leave out website chat with the not-found 404', async () => {

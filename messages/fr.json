@@ -5717,6 +5717,9 @@
         "customRoleNotFound": "Rôle introuvable",
         "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
       }
+    },
+    "send": {
+      "tooLongWithName": "Les clients voient votre nom au-dessus de ce message, il peut donc contenir au maximum {max} caractères. Raccourcissez-le et renvoyez-le."
     }
   },
   "Platform": {
@@ -6041,7 +6044,8 @@
   "Validation": {
     "inboxSettings": {
       "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
-      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé."
+      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé.",
+      "invalid_show_agent_name": "L'affichage du nom du membre de l'équipe aux clients doit être activé ou désactivé."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."

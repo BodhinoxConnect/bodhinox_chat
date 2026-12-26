@@ -5717,6 +5717,9 @@
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
       }
+    },
+    "send": {
+      "tooLongWithName": "客户会在此消息上方看到您的姓名，因此消息最多 {max} 个字符。请缩短后重新发送。"
     }
   },
   "Platform": {
@@ -6041,7 +6044,8 @@
   "Validation": {
     "inboxSettings": {
       "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。",
-      "invalid_route_to_contact_owner": "将新聊天发送给联系人负责人的设置必须为开启或关闭。"
+      "invalid_route_to_contact_owner": "将新聊天发送给联系人负责人的设置必须为开启或关闭。",
+      "invalid_show_agent_name": "向客户显示团队成员姓名的设置必须为开启或关闭。"
     },
     "routingRules": {
       "conditions_masked": "电话号码对您隐藏，因此您无法设置或更改规则中的电话条件。"

@@ -23,6 +23,9 @@ import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumb
 import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { composerToolsEnabled } from '@/lib/inbox/composer-tools'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
+import { customerNameTextLimit } from '@/lib/inbox/customer-name'
+import { teamToolsEnabled } from '@/lib/inbox/team-tools'
+import { getCustomerName } from '@/lib/settings/member-preferences'
 import { forwardEnabled } from '@/lib/inbox/chat-tools-flag'
 import { ForwardError, loadForwardContent } from '@/lib/inbox/forward-source'
 import { instagramConfig } from '@/lib/instagram/config'
@@ -181,6 +184,17 @@ export async function POST(request: Request) {
       throw err
     }
 
+    // A03 (235): the name customers see above a text this member wrote, read here and never from the browser. Asked for only
+    // once the chat is known to be a WhatsApp one, and before a chat is opened. A forwarded text is not theirs: no name.
+    let senderName: string | null = null
+    const nameRefusal = async () => {
+      if (message_type !== 'text' || forwarding || typeof content_text !== 'string' || !teamToolsEnabled()) return null
+      senderName = (await getCustomerName({ accountId, userId, role })).sent_name
+      const max = customerNameTextLimit(senderName)
+      if (!senderName || content_text.length <= max) return null
+      return NextResponse.json({ error: t('send.tooLongWithName', { max }), code: 'text_too_long_with_name', max_length: max }, { status: 400 })
+    }
+
     // Cards and stickers need the open chat, so they never start a conversation.
     if (!conversationIdInput && (message_type === 'contacts' || message_type === 'sticker')) {
       return NextResponse.json({ error: t('send.idsRequired') }, { status: 400 })
@@ -227,6 +241,8 @@ export async function POST(request: Request) {
       if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
         return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
       }
+      const refused = await nameRefusal()
+      if (refused) return refused
       conversationId = data.id
     } else {
       // contact_id path: verify the contact is in this account first so a
@@ -262,6 +278,9 @@ export async function POST(request: Request) {
         }
         throw err
       }
+
+      const refused = await nameRefusal()
+      if (refused) return refused
 
       const resolved = await findOrCreateConversation(
         db,
@@ -308,6 +327,7 @@ export async function POST(request: Request) {
         ...extras,
         replyToMessageId: reply_to_message_id,
         senderId: userId,
+        ...(senderName ? { senderName } : {}),
       })
       // The replying member takes an unassigned conversation. Best effort:
       // the message is already sent, so a failure here must not fail the send.

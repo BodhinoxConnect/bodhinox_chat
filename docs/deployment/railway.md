@@ -2733,6 +2733,14 @@ Email and push for an assigned chat, server side (A03 236): seven additive migra
 - **Watch:** the database warning `assignment alert not queued` with an error code: that alert was lost, the assignment stands.
 - **Rollback:** unset it on web first, then on the worker. Waiting jobs end without sending; stored choices stay. No migration rollback. A worker of an older release does not know the job: such jobs fail and nothing is sent.
 
+Agent name for the customer, server side (A03 235): four additive migrations, under the same variable `INBOX_TEAM_TOOLS_ENABLED`.
+
+- **Migrations:** `20270413221000_show_agent_name` (one column with a constant default on `workspace_inbox_settings`), `20270413221100_member_customer_name` (one nullable column and its check, `NOT VALID`, on `member_preferences`), `20270413221200_message_sender_name` (one nullable column without a default on `messages`: metadata only, no rewrite, no scan) and `20270413221300_member_customer_name_validate`. Each locks one table and waits at most 5 seconds. If one fails, its header has the command. The new code needs them also while the switch is off.
+- **Off (default):** WhatsApp gets the same text and the same message rows are stored as before.
+- **Turning it on:** the variable is the one above; only web uses it for this part. Nothing changes until an admin turns on the workspace setting.
+- **Check:** in a test workspace turn the setting on, set a name and send a text to a real phone: it starts with the bold name, the inbox shows the text without it. Send the same text from the chat again: the name is there once.
+- **Rollback:** unset it on web, or turn the setting off. The next text has no name; stored names stay. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
