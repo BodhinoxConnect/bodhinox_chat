@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
+import { useFeature } from '@/hooks/use-feature';
 import { callRecordingPublicEnabled } from '@/lib/calls/recording-flag';
 import { MAX_RETENTION_DAYS, MIN_RETENTION_DAYS, NOTICE_TEXT_MAX, RECORDING_MODES, type RecordingMode } from '@/lib/calls/recording-limits';
 import type { RecordingSettings } from '@/lib/calls/recordings';
@@ -22,7 +23,8 @@ import type { RecordingSettings } from '@/lib/calls/recordings';
 const URL = '/api/calls/recording-settings';
 
 export function CallRecordingCard({ canEdit }: { canEdit: boolean }) {
-  return canEdit && callRecordingPublicEnabled() ? <CallRecordingLoader /> : null;
+  const mayChange = useFeature('calls.settings');
+  return canEdit && mayChange && callRecordingPublicEnabled() ? <CallRecordingLoader /> : null;
 }
 
 function CallRecordingLoader() {
