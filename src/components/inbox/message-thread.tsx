@@ -2110,7 +2110,9 @@ export function MessageThread({
               finalFocus={chatToolsOn ? () => {
                 const keep = menuOpensTool.current;
                 menuOpensTool.current = false;
-                return !keep;
+                // A function always gets its way, so someone already typing elsewhere (a note) must be left alone here.
+                const at = document.activeElement;
+                return !keep && (!at || at === document.body || !!at.closest('[role=menu]'));
               } : undefined}
               className="border-border bg-popover w-max min-w-64 max-w-72 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
