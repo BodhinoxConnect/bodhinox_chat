@@ -2246,7 +2246,11 @@
         "not_received": "未收到",
         "read_not_replied": "已读但未回复",
         "delivered_not_read": "已送达但未读",
-        "clicked": "点击了其中的链接"
+        "clicked": "点击了其中的链接",
+        "paid": "收到后已付款",
+        "payment_pending": "收到后未完成付款",
+        "payment_failed": "收到后付款失败",
+        "did_not_buy": "收到了但未购买"
       },
       "olderCampaign": "（较早的营销活动）",
       "adIdsLabel": "广告 ID",
@@ -2634,6 +2638,8 @@
         "deleteFailed": "无法删除分群",
         "exportFailed": "无法导出分群",
         "broken": "此分群使用的标签、列表、字段或营销活动已被删除。请编辑分群后再使用。",
+        "notCounted": "暂时无法统计人数，请稍后再试。",
+        "agentsOnly": "只有客服及以上角色可以查看此分群。",
         "deletedItem": "已删除的项目",
         "subscribed": "已订阅",
         "unsubscribed": "已退订",
@@ -2785,6 +2791,8 @@
         "order_returned": "已收到退货",
         "payment_received": "已收到付款",
         "payment_received_amount": "已支付 {amount}",
+        "payment_failed": "付款失败",
+        "refund_completed": "退款已完成",
         "form_submitted": "填写了表单",
         "deal_stage_changed": "线索已移动",
         "deal_stage_changed_named": "线索已移至 {stage}",
@@ -2878,10 +2886,108 @@
       "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
     }
   },
+  "Broadcasts": {
+    "detail": {
+      "payments": {
+        "title": "此活动之后的付款",
+        "hint": "只有连接了店铺订单，才能看到在 Bodhinox 之外完成的付款。",
+        "note": "每个人最多属于一个分组。为 7 天之后下的订单付款、没有订单而付款，或在之后的其他活动后购买的人，不属于任何分组；货到付款订单尚未发货的人和没有收到消息的人也一样。因此各项数字之和可能小于总数。",
+        "groups": {
+          "paid": "已付款",
+          "payment_pending": "待付款",
+          "payment_failed": "付款失败",
+          "did_not_buy": "未购买"
+        },
+        "about": {
+          "paid": "在此活动后 7 天内下单并已付款。",
+          "payment_pending": "在此活动后 7 天内有在线订单或付款链接，但尚未付款或已过期。",
+          "payment_failed": "尝试为此活动带来的订单或付款链接付款，但付款失败。",
+          "did_not_buy": "收到了此活动，但没有付款，没有开始在线付款，也没有下货到付款订单。"
+        },
+        "showList": "{group}：{count}，显示列表",
+        "empty": "目前此分组中没有人。"
+      },
+      "pauseReason": {
+        "products_missing": "已暂停：未选择适合此营销活动模板的商品。请复制此活动并选择商品，或使用其他模板。",
+        "products_unavailable": "已暂停：此营销活动中有商品被隐藏，或已不在其号码的目录中。请重新显示该商品并点击“继续”，或用其他商品复制此活动。",
+        "max_price": "已暂停：Meta 拒绝了该模板，因为它在 Meta 设置了最高价格 (131061)。请在 WhatsApp Manager 中移除最高价格，或在“设置”的 WhatsApp 中为此号码开启优化营销投递（如果您能看到该选项）。然后继续，或用其他模板复制此活动。"
+      }
+    },
+    "wizard": {
+      "chooseTemplate": {
+        "productsUnavailable": "此处不能使用商品模板。"
+      },
+      "personalize": {
+        "products": {
+          "product": "商品",
+          "product_list": "商品",
+          "catalog": "显示其图片的商品",
+          "hint": "所有人收到相同的商品，来自发送号码的目录。如果发送前有商品被隐藏，活动会暂停。",
+          "numberHint": "每个号码都有自己的目录。选择其他号码会清除已选商品。",
+          "required": "请选择一个商品以继续。",
+          "listRequired": "请为每个分组填写标题并至少选择一个商品。"
+        }
+      }
+    }
+  },
   "Settings": {
     "pageTitle": "设置",
     "pageDesc": "您的账户和工作区设置都在这里。选择一个部分进行管理。",
     "sectionsNav": "设置分区",
+    "templates": {
+      "kinds": {
+        "product": "单个商品",
+        "product_list": "多个商品",
+        "catalog": "完整目录"
+      },
+      "kindHints": {
+        "product": "展示目录中的一个商品及其图片和价格。在创建活动时选择。",
+        "product_list": "最多 10 个分组，共 30 个商品。在创建活动时选择。",
+        "catalog": "一个可打开整个目录的按钮。在创建活动时选择显示哪个商品的图片。"
+      },
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta 表示该文本违反了 WhatsApp 的政策。",
+            "fix": "请删除威胁、误导性说法，以及索要银行卡、银行账户或证件号码的内容。请确认 WhatsApp 允许您销售的商品。"
+          },
+          "category": {
+            "what": "文本与您选择的类别不符。",
+            "fix": "优惠和新闻属于 Marketing。Utility 用于客户主动要求的事项，例如订单。请修改文本，或复制模板并选择另一个类别。"
+          },
+          "format": {
+            "what": "模板的格式不符合 Meta 的要求。",
+            "fix": "文本不要以变量开头或结尾。变量之间要有文字，按顺序编号，并为每个变量添加示例。"
+          },
+          "region": {
+            "what": "Meta 不允许在该地区使用登录验证码模板。",
+            "fix": "Meta 已不再使用此原因。请重新提交模板审核。如果再次出现此原因，请咨询 Meta 支持。"
+          },
+          "archived": {
+            "what": "Meta 已归档此模板，通常是因为一年未使用。无法发送。",
+            "fix": "请在 28 天内在 WhatsApp Manager 中恢复，然后在这里点击“Sync from Meta”。之后 Meta 会将其删除。"
+          },
+          "deleted": {
+            "what": "此模板已在 Meta 被删除。无法发送。",
+            "fix": "如果仍然需要，请复制模板并提交副本审核。"
+          }
+        },
+        "fromMeta": "来自 Meta",
+        "appeal": "在 WhatsApp Manager 中申诉",
+        "openManager": "打开 WhatsApp Manager",
+        "unpause": "取消暂停",
+        "unpauseTitle": "要取消暂停此模板吗？",
+        "unpauseBody": "由于用户反馈不佳，Meta 暂停了此模板。第三次之后将永久停用。使用它的活动会保持暂停，直到您手动恢复。",
+        "results": {
+          "active": "Meta 表示该模板可以再次发送。活动会保持暂停，直到您手动恢复。",
+          "paused": "Meta 已接受请求，但仍显示模板为暂停状态。请几分钟后再查看。",
+          "refused": "Meta 没有取消暂停该模板。",
+          "unclear": "无法确定 Meta 是否已取消暂停。我们会再次检查；您也可以点击“Sync from Meta”。",
+          "changed": "Meta 现在显示此模板的状态为：{status}"
+        },
+        "failed": "无法向 Meta 发送请求。请重试。"
+      }
+    },
     "sections": {
       "overview": "概览",
       "profile": "您的个人资料",
@@ -3181,7 +3287,16 @@
     },
     "unsavedChanges": "未保存的更改",
     "paneBack": "后退",
-    "paneForward": "前进"
+    "paneForward": "前进",
+    "shopify": {
+      "cancelTitle": "取消重复订单",
+      "cancelHelp": "管理员可以在订单页面取消 Shopify 中未付款的重复订单。Shopify 会请你允许此操作。没有它，其他功能照常工作。",
+      "cancelAllow": "允许",
+      "cancelAllowed": "已允许",
+      "outcomes": {
+        "cancel_not_allowed": "店铺已连接，但 Shopify 没有允许取消订单。"
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "两次输入的密码不一致",
@@ -3399,6 +3514,20 @@
     "notFoundTitle": "未找到页面",
     "notFoundDesc": "链接可能有误或已过时。"
   },
+  "Validation": {
+    "templates": {
+      "productsRequired": "请选择此模板的商品：它只能通过营销活动发送。",
+      "productCategory": "商品模板必须使用“营销”类别。",
+      "productNoButtons": "商品模板有一个由 WhatsApp 固定的按钮；请删除其他按钮。",
+      "productNoHeader": "此商品模板不能有页眉：WhatsApp 会显示商品图片。",
+      "productListHeader": "包含多个商品的模板需要文本页眉。",
+      "productHeaderVariable": "商品模板的页眉不能包含变量。"
+    },
+    "templateSend": {
+      "productsOnlyCampaign": "商品模板只能通过营销活动发送，并在活动中选择商品。",
+      "productsInvalid": "请选择最多 30 个商品，分为最多 10 个分组，每个商品只能选一次，分组标题最多 24 个字符。"
+    }
+  },
   "PageSearch": {
     "title": "搜索",
     "description": "查找页面、联系人、订单、商品和预订。",
@@ -3527,6 +3656,15 @@
       "keep": "保留消息并标记为已删除",
       "save": "保存",
       "saved": "已删除消息的设置已保存"
+    }
+  },
+  "Templates": {
+    "studio": {
+      "preview": {
+        "media": {
+          "product": "商品"
+        }
+      }
     }
   },
   "FormMessages": {
@@ -4114,12 +4252,17 @@
       "scheduled_reply": "定时回复",
       "instagram_comment": "Instagram 评论操作",
       "other": "消息",
-      "crm": "联系人已发送到您的 CRM"
+      "crm": "联系人已发送到您的 CRM",
+      "shopify_cancel": "在 Shopify 中取消订单"
     },
     "reasons": {
       "outcome_unknown": "服务商未响应",
       "stuck_sending": "发送未完成"
-    }
+    },
+    "openOrder": "打开订单",
+    "wasCancelled": "已取消",
+    "notCancelled": "未取消",
+    "doneSaved": "已保存"
   },
   "SettingsSearch": {
     "label": "搜索设置",
@@ -4385,6 +4528,22 @@
   },
   "FailureReasons": {
     "reasons": {
+      "campaign_price_route": {
+        "title": "模板在 Meta 设置了最高价格",
+        "advice": "Meta 在普通通道上会拒绝此类模板。请在 WhatsApp Manager 中移除最高价格，或为该号码开启优化营销投递（如果您在设置中能看到）。然后重试失败的联系人。"
+      },
+      "campaign_price_no_phone": {
+        "title": "未分享电话号码",
+        "advice": "Meta 不会把此模板发送给未分享电话号码的人。如果该模板在 Meta 设置了最高价格，请移除后重试失败的联系人。或为他们使用其他模板。"
+      },
+      "campaign_price_country": {
+        "title": "该国家/地区不支持最高价格",
+        "advice": "Meta 不会向此人所在的国家/地区发送设有最高价格的模板。请为其使用没有最高价格的模板。"
+      },
+      "campaign_price_not_delivered": {
+        "title": "因价格或质量未送达",
+        "advice": "由于价格或模板质量，Meta 没有送达此消息。下次提高最高价格或改进模板可能会有帮助。"
+      },
       "window_closed": {
         "title": "24 小时回复窗口已关闭",
         "advice": "客户上次发消息已超过 24 小时。请发送已批准的模板，或等待客户回复。"
@@ -4539,6 +4698,39 @@
         },
         "moreColumns": "另有：cost（仅团队可见）和 barcode。"
       },
+      "sync": {
+        "title": "保持商品同步",
+        "help": "每小时读取变更，每晚读取一次全部内容，最多 5,000 个商品。新商品以草稿形式到达。",
+        "on": "已开启",
+        "paused": "已暂停",
+        "off": "已关闭",
+        "mode": "更新内容",
+        "modePrices": "价格和库存",
+        "modeEverything": "全部",
+        "pricesHelp": "名称、文字和照片保持您在此处填写的内容。",
+        "everythingHelp": "还会替换您在此处修改过的名称、文字和照片。",
+        "stock": "更新库存",
+        "stockHelp": "单向，从店铺到此处。此处的销售不会回传。",
+        "stockWarning": "您在此处的结账已开启。店铺不知道此处的销售，因此采用其库存可能会把同一件商品卖出两次。",
+        "keyHelp": "粘贴 WooCommerce 的只读 REST API 密钥（设置、高级、REST API）。",
+        "keyStored": "已保存一个密钥。仅在需要替换时填写。",
+        "keepKey": "加密保留此密钥，直到关闭同步或断开店铺连接。",
+        "turnOn": "开启",
+        "turnOff": "关闭",
+        "save": "保存",
+        "saved": "同步设置已保存。",
+        "reconnect": "重新连接 Shopify",
+        "lastRun": "上次读取 {when}：新增 {created}，更新 {updated}，问题 {problems}。",
+        "never": "首次读取将在几分钟内开始。",
+        "gone": "店铺中已不再出售：",
+        "options": "选项与店铺不同：",
+        "error_currency_mismatch": "该店铺使用的货币与您在此处的商店不同，因此无法使用其价格。两者需要使用相同的货币。",
+        "error_currency_unreadable": "店铺没有说明使用哪种货币，因此未做任何更改。对于 WooCommerce，请使用管理员或店铺经理的密钥。",
+        "error_too_many_changes": "自上次读取以来，店铺中有超过 50,000 个商品发生了变化。关闭再打开同步会从头读取店铺。",
+        "whatsapp": "要在 WhatsApp 中显示商品，请发布该商品并开启 Meta 目录同步。",
+        "alertTitle": "商品同步已暂停",
+        "alertBody": "{store} 的商品不再更新。请打开目录查看原因并重新开启同步。"
+      },
       "form": {
         "photos": {
           "describe": "描述照片",
@@ -4641,7 +4833,18 @@
         }
       },
       "deleteRateTitle": "删除 {name}？",
-      "deleteRateBody": "已下订单的运费保持不变。新购物车将不再使用此运费。"
+      "deleteRateBody": "已下订单的运费保持不变。新购物车将不再使用此运费。",
+      "cartCheckout": {
+        "label": "WhatsApp 购物车的结账位置",
+        "help": "客户从您的 WhatsApp 目录发送购物车后，会收到一条消息，其中的链接可在该处完成下单。",
+        "options": {
+          "bodhinox": "Bodhinox 结账",
+          "shopify": "Shopify",
+          "none": "不发送链接"
+        },
+        "shopifyHelp": "购物车中的每件商品都必须来自您已连接的 Shopify 商店，并且正在那里销售。只要有一件不符合，就不会发送链接，并会通知您的团队。",
+        "shopifyMissing": "尚未连接 Shopify 商店，因此无法生成链接。请先连接商店并保持其商品同步。"
+      }
     },
     "storeEditor": {
       "sections": {
@@ -5293,6 +5496,72 @@
       "deleteTitle": "删除此文件？",
       "deleteBody": "它将从媒体库中移除。如果消息或其他功能仍在使用，文件会保留。",
       "deleteUsedBody": "您的商店正在使用此文件。它将从媒体库移除，在您替换之前商店仍会显示它。"
+    },
+    "orders": {
+      "duplicate": {
+        "badge": "可能重复",
+        "text": "与订单 {ref} 的客户、商品和总额相同，且在其后 24 小时内下单。请先比较两个订单。",
+        "open": "打开订单 {ref}",
+        "textNames": "与订单 {ref} 的客户、总额和商品名称相同，且在其后 24 小时内下单。没有 SKU 的商品可能尺码或颜色不同。请先比较两个订单。"
+      },
+      "shopifyCancel": {
+        "button": "在 Shopify 中取消",
+        "title": "在 Shopify 中取消订单 {ref}？",
+        "body": "此操作无法撤销。Shopify 会把商品放回库存。如果你为已取消的订单发送 WhatsApp 消息，客户会收到。",
+        "email": "Shopify 同时给客户发送电子邮件",
+        "requested": "已请求 Shopify 取消此订单。Shopify 确认后，这里会更新。",
+        "unclear": "Shopify 没有给出明确答复。我们会检查订单是否已取消，并显示在历史记录中。",
+        "failed": "订单未取消：{reason}。"
+      },
+      "timeline": {
+        "events": {
+          "shopify_cancel_requested": "已请求在 Shopify 中取消",
+          "shopify_cancel_refused": "未在 Shopify 中取消",
+          "shopify_cancel_done": "Shopify 已取消订单",
+          "shopify_cancel_not_done": "Shopify 没有取消订单",
+          "shopify_cancel_unclear": "不清楚 Shopify 是否已取消订单。请在 Shopify 中查看",
+          "finished_in_store": "购物车已在 Shopify 完成",
+          "shopify_link_failed": "无法生成 Shopify 链接"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify 会给客户发送电子邮件",
+          "cancel_pending": "已经向 Shopify 提出请求",
+          "not_duplicate": "另一个订单已不再有效，所以此订单不再是重复订单",
+          "not_connected": "店铺未连接",
+          "no_permission": "Shopify 尚未允许。管理员可以在 Shopify 设置中允许",
+          "already_cancelled": "该订单已在 Shopify 中取消",
+          "already_shipped": "该订单已发货或正在准备",
+          "already_paid": "该订单已付款、部分付款或有冻结的款项",
+          "order_not_found": "Shopify 找不到该订单",
+          "store_refused": "Shopify 拒绝了请求。请在 Shopify 中打开订单查看原因",
+          "shopify_unreachable": "无法连接 Shopify。请重试",
+          "kept": "因为保留此订单，另一个订单已被取消",
+          "other_cancel_pending": "这些订单中的另一个取消操作尚未在 Shopify 中完成。请在完成后重试",
+          "edited": "其中一个订单在 Shopify 中被编辑过，两者可能不同",
+          "payment_pending": "其中一个订单可能仍有在线付款正在处理。此处只能取消货到付款或其他手动付款的订单",
+          "no_sku": "没有 SKU 的商品可能尺码或颜色不同"
+        },
+        "messageReasons": {
+          "shopify_item_missing": "有商品不在已连接的 Shopify 商店中",
+          "shopify_item_unavailable": "有商品目前未在 Shopify 销售，或数量不足",
+          "shopify_sync_off": "与 Shopify 的商品同步已暂停或关闭",
+          "shopify_not_connected": "Shopify 商店未连接",
+          "shopify_unreachable": "Shopify 没有响应",
+          "shopify_cart_too_long": "购物车中的商品过多，无法放入一个链接",
+          "payment_open": "客户已经可以在这里为此购物车付款",
+          "no_cart_link": "WhatsApp 购物车不会收到链接（商店设置）",
+          "shopify_link_off": "Shopify 链接已关闭"
+        }
+      },
+      "finished": {
+        "withOrder": "已在 Shopify 完成，订单 {reference}",
+        "noOrder": "已在 Shopify 完成"
+      }
+    },
+    "shopifyLinkFailed": {
+      "title": "无法生成 Shopify 链接",
+      "body": "订单 {reference}：{reason}。未向客户发送链接。",
+      "bodyProduct": "订单 {reference}，{product}：{reason}。未向客户发送链接。"
     }
   },
   "ShopPublic": {
@@ -5300,7 +5569,9 @@
       "askTextQty": "您好，我想咨询 {product}，数量 {quantity}：{url}"
     },
     "reviews": {
-      "reply": "店铺回复"
+      "reply": "店铺回复",
+      "imported": "导入的评价",
+      "someImported": "包含店铺导入的评价。"
     },
     "wishlist": {
       "title": "已收藏的商品",
@@ -5478,6 +5749,13 @@
       "members": {
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      }
+    },
+    "templates": {
+      "productTemplatesOff": "商品模板不可用。",
+      "unpause": {
+        "notPaused": "此模板未处于暂停状态。请刷新页面查看其状态。",
+        "notConfigured": "请先连接此模板的 WhatsApp 号码。"
       }
     }
   },

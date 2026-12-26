@@ -23,6 +23,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from '@/components/templates/template-ttl-note';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -164,6 +165,8 @@ export function Step4ScheduleSend({
   const failedTagName = showFailedTag && failedTag ? failedTagOptions.find((tag) => tag.id === failedTag.tagId)?.name : undefined;
   // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
   const awaiting = template.status === 'PENDING';
+  // Its products belong to the number chosen with them (step 3), and only a campaign can send it, so there is no test (backlog 75).
+  const productTemplate = isProductTemplateKind(template.template_kind);
   const later = chosenLater && !awaiting;
   const SendIcon = awaiting ? Clock : later ? CalendarClock : Send;
   const sendLabel = awaiting ? t('scheduleSend.sendWhenApproved') : later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow');
@@ -284,7 +287,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Send from: only when the workspace has more than one number. */}
-      {allNumbers.length > 1 && (
+      {allNumbers.length > 1 && !productTemplate && (
         <div>
           <div className="mb-1.5 flex items-center gap-1">
             <label htmlFor="broadcast-send-from" className="text-sm font-medium text-foreground">
@@ -311,7 +314,7 @@ export function Step4ScheduleSend({
       <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
-          <div>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
             <p className="text-foreground">{versionB ? `${tAb('versionLabel', { label: 'A' })}: ${template.name}` : template.name}</p>
             {versionB && <p className="text-foreground">{`${tAb('versionLabel', { label: 'B' })}: ${versionB.template.name}`}</p>}
@@ -406,26 +409,28 @@ export function Step4ScheduleSend({
       )}
 
       {/* Test send */}
-      <div className="rounded-xl border border-border p-4 space-y-2">
-        <div className="flex items-center gap-1">
-          <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
-          <InfoHint text={t('scheduleSend.testHint')} />
+      {!productTemplate && (
+        <div className="rounded-xl border border-border p-4 space-y-2">
+          <div className="flex items-center gap-1">
+            <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
+            <InfoHint text={t('scheduleSend.testHint')} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              aria-label={t('scheduleSend.testNumbers')}
+              value={testNumbers}
+              onChange={(e) => setTestNumbers(e.target.value)}
+              placeholder="+919876543210, +14155550123"
+              className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
+            />
+            <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
+              {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
+              {t('scheduleSend.sendTest')}
+            </Button>
+          </div>
+          {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            aria-label={t('scheduleSend.testNumbers')}
-            value={testNumbers}
-            onChange={(e) => setTestNumbers(e.target.value)}
-            placeholder="+919876543210, +14155550123"
-            className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
-          />
-          <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
-            {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
-            {t('scheduleSend.sendTest')}
-          </Button>
-        </div>
-        {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
-      </div>
+      )}
 
       {/* When to send */}
       <div className="rounded-xl border border-border p-4 space-y-3">

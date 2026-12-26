@@ -17,6 +17,7 @@ import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 
 export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
   open: boolean;
@@ -40,8 +41,8 @@ export function ApiCampaignDialog({ open, onOpenChange, onCreated }: {
 
   useEffect(() => {
     if (!open) return;
-    createClient().from('message_templates').select('id,name,language,waba_id').eq('status', 'APPROVED').order('name')
-      .then(({ data }) => setTemplates(data ?? []));
+    createClient().from('message_templates').select('id,name,language,waba_id,template_kind').eq('status', 'APPROVED').order('name')
+      .then(({ data }) => setTemplates((data ?? []).filter((tpl: { template_kind?: unknown }) => !isProductTemplateKind(tpl.template_kind))));
   }, [open]);
 
   async function create() {
