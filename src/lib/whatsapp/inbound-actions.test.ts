@@ -508,3 +508,13 @@ describe('a tap on an AI message (v1.5-d)', () => {
     expect(h.resume.mock.calls.map((c) => [c[0].reserveMenuTextForAi, c[0].context.interactive_reply_id])).toEqual([[false, 'order'], [false, 'qr_token'], [false, 'ai:b1']]);
   });
 });
+
+it('gives a contact card to the team only: no keyword, flow, automation, AI or away message (A02)', async () => {
+  await processInboundActions({ ...input, interactiveReplyId: null, contentText: null, contactCard: true, adReferral: undefined });
+  for (const started of [h.explicit, h.flow, h.resume, h.automations, h.ai, h.mediaSkip, h.away]) expect(started).not.toHaveBeenCalled();
+  expect(h.consentUpdates).toEqual([]);
+  expect(h.lifecycle).toHaveBeenCalledTimes(1);
+  expect(h.alerts).toHaveBeenCalledTimes(1);
+  expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.objectContaining({ content_type: 'interactive', content_text: null }));
+  await expect(processInboundActions({ ...input, contactCard: 'yes' as never })).rejects.toThrow('Invalid message actions contract');
+});

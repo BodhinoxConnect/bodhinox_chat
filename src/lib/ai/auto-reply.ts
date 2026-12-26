@@ -57,6 +57,7 @@ import { sendWebchatAiReply, WebchatAiRefusal, webchatAiReady, webchatFlowRunAct
 import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
 import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 import { closeAiOrderOfPlan } from './reply-commerce'
+import { isContactCards } from '@/lib/whatsapp/contact-cards'
 import type { TapRow } from './goods-order'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
@@ -67,10 +68,11 @@ export const MAX_RATE_LIMIT_RETRIES = 5
  * Customer message types the agent can read; media and locations after a text never supersede it. The one exception is a
  * written-out voice note handed to the AI reply (v1.5-b, newestVoiceForAi), which counts like a text.
  * story_reply (Instagram): only a typed reply counts; an emoji reaction to a story never supersedes a text.
+ * Contact cards (A02) are stored as interactive and are nothing to answer.
  */
 const AI_READABLE_TYPES = ['text', 'interactive', 'template', 'story_reply']
-const readableRow = (row: { content_type?: string | null; content_text?: string | null }) =>
-  row.content_type !== 'story_reply' || isTypedStoryReply(row.content_type, row.content_text)
+const readableRow = (row: { content_type?: string | null; content_text?: string | null; interactive_payload?: unknown }) =>
+  !isContactCards(row.interactive_payload) && (row.content_type !== 'story_reply' || isTypedStoryReply(row.content_type, row.content_text))
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -175,13 +177,13 @@ export async function dispatchInboundToAiReply(
     const conversation = await readConversation()
     if (!conversation || (!inboundMessageId && observedCustomerTimestamp && conversation.last_customer_message_at !== observedCustomerTimestamp)) return null
     if (inboundMessageId) {
-      type Row = { message_id: string | null; content_type?: string | null; content_text?: string | null }
-      const newest = () => db.from('messages').select('message_id, content_type, content_text')
+      type Row = { message_id: string | null; content_type?: string | null; content_text?: string | null; interactive_payload?: unknown }
+      const newest = () => db.from('messages').select('message_id, content_type, content_text, interactive_payload')
         .eq('conversation_id', conversationId).eq('sender_type', 'customer').in('content_type', AI_READABLE_TYPES)
         .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
       let { data: latest, error } = await newest().limit(1).maybeSingle() as { data: Row | null; error: unknown }
       if (!error && latest && !readableRow(latest)) {
-        // An emoji reaction to a story is newest: the newest readable message among the last few decides.
+        // An emoji reaction to a story, or a contact card, is newest: the newest readable message among the last few decides.
         const recent = await newest().limit(5) as { data: Row[] | null; error: unknown }
         error = recent.error
         latest = (recent.data ?? []).find(readableRow) ?? null
