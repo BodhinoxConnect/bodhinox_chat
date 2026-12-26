@@ -57,3 +57,10 @@ restore-drill/
 
 # Translation chunks of scripts/i18n-fill.ts
 /.i18n-work/
+
+# Phone app signing keys and store credentials must never reach this public repo
+*.keystore
+*.jks
+*.p12
+*.p8
+*.mobileprovision

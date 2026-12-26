@@ -8400,6 +8400,7 @@
       }
     },
     "privacy": {
+      "reportProblem": "Informar de un problema o abuso",
       "supportAccess": {
         "title": "Acceso de soporte",
         "description": "El soporte de Bodhinox puede pedir ver los diagnósticos de este espacio de trabajo: estados de conexión, recuentos y códigos de error. El soporte nunca ve mensajes, contactos ni secretos, y el acceso termina automáticamente.",
