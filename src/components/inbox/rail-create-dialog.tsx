@@ -1,12 +1,13 @@
 'use client';
 
 // "New label" / "New tag" from the inbox rail: a name and a colour, nothing else. A saved view takes a name only.
-// The caller does the write (the labels route, or the tags resource) and says whether it worked.
+// `toggle` adds one switch under the colours (a label that is a topic). The caller does the write (the labels route, or the tags resource) and says whether it worked.
 import { useState } from 'react';
 import { Bookmark, Check, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 
 export interface RailColour {
@@ -29,6 +30,7 @@ export function RailCreateDialog({
   colours = [],
   defaultColour = '',
   maxLength = 40,
+  toggle,
   onCreate,
 }: {
   open: boolean;
@@ -43,16 +45,19 @@ export function RailCreateDialog({
   colours?: RailColour[];
   defaultColour?: string;
   maxLength?: number;
+  toggle?: { label: string; hint: string };
   /** Resolves true once created; false keeps the window open (the caller has said why). */
-  onCreate: (name: string, colour: string) => Promise<boolean>;
+  onCreate: (name: string, colour: string, on: boolean) => Promise<boolean>;
 }) {
   const [name, setName] = useState('');
   const [colour, setColour] = useState(defaultColour);
+  const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const close = (next: boolean) => {
     if (!next) {
       setName('');
       setColour(defaultColour);
+      setOn(false);
     }
     onOpenChange(next);
   };
@@ -60,7 +65,7 @@ export function RailCreateDialog({
     const trimmed = name.trim();
     if (!trimmed || busy) return;
     setBusy(true);
-    const ok = await onCreate(trimmed, colour).catch(() => false);
+    const ok = await onCreate(trimmed, colour, on).catch(() => false);
     setBusy(false);
     if (ok) close(false);
   };
@@ -73,6 +78,8 @@ export function RailCreateDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            // Opened from another form's window: the event would bubble to it through React.
+            event.stopPropagation();
             void submit();
           }}
         >
@@ -122,6 +129,15 @@ export function RailCreateDialog({
               ))}
             </div>
           </div>}
+          {toggle && (
+            <label className="border-border flex min-h-11 cursor-pointer items-center gap-3 border-t px-4 py-3">
+              <span className="min-w-0 flex-1 text-sm">
+                {toggle.label}
+                <span className="text-muted-foreground block text-xs">{toggle.hint}</span>
+              </span>
+              <Switch checked={on} onCheckedChange={setOn} aria-label={toggle.label} />
+            </label>
+          )}
           <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">
             <Button type="button" variant="ghost" size="sm" onClick={() => close(false)}>
               {cancelLabel}

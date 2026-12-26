@@ -1449,7 +1449,12 @@
         "violet": "Violeta",
         "pink": "Rosa"
       },
-      "deleteAction": "Eliminar"
+      "deleteAction": "Eliminar",
+      "topic": "Tema",
+      "topicHint": "Un chat tiene como máximo un tema. Uno nuevo lo sustituye.",
+      "topics": "Etiquetas de tema",
+      "topicSwitch": "{name} es un tema",
+      "topicNew": "Usarla como tema"
     },
     "favourites": {
       "add": "Añadir a favoritos",
@@ -11769,7 +11774,93 @@
     "hoursTitle": "Horario de atención",
     "hoursDescription": "Cuándo está disponible tu equipo, qué reciben los clientes cuando estás cerrado y cuándo una respuesta tardía genera una alerta.",
     "assignmentTitle": "Asignación de chats",
-    "assignmentDescription": "Quién recibe cada chat nuevo, qué pueden ver los agentes y cuándo se pausan las automatizaciones para una persona."
+    "assignmentDescription": "Quién recibe cada chat nuevo, qué pueden ver los agentes y cuándo se pausan las automatizaciones para una persona.",
+    "closeReasons": {
+      "title": "Motivos de cierre",
+      "description": "Tu equipo elige por qué se cierra un chat. El motivo aparece en el historial del chat.",
+      "mode": "Pedir un motivo",
+      "off": "No preguntar",
+      "ask": "Preguntar, pero se puede omitir",
+      "compulsory": "Siempre obligatorio",
+      "compulsoryHint": "Las apps del teléfono sin actualizar no pueden cerrar chats mientras el motivo sea obligatorio.",
+      "empty": "Aún no hay motivos.",
+      "name": "Motivo nuevo",
+      "add": "Añadir",
+      "rename": "Cambiar nombre",
+      "renameName": "Nuevo nombre para {name}",
+      "archive": "Archivar",
+      "restore": "Recuperar",
+      "restoreName": "Recuperar {name}",
+      "archived": "Archivados ({count})",
+      "moveUp": "Subir {name}",
+      "moveDown": "Bajar {name}",
+      "moved": "{name} está ahora en el puesto {position}",
+      "more": "Más acciones para {name}",
+      "saved": "Guardado",
+      "loadFailed": "No se pudieron cargar los motivos de cierre.",
+      "errors": {
+        "invalid_name": "Escribe un nombre de hasta {max} caracteres.",
+        "name_taken": "Este nombre ya existe. Mira también en los motivos archivados.",
+        "limit": "Máximo {max} motivos. Archiva uno para añadir otro.",
+        "last_reason": "Conserva al menos un motivo mientras sea obligatorio.",
+        "invalid_order": "La lista ha cambiado. Inténtalo de nuevo.",
+        "not_found": "Este motivo ya no existe.",
+        "close_reason_needed": "Añade primero un motivo."
+      }
+    },
+    "closeTime": {
+      "label": "Cerrar chats inactivos después de",
+      "hint": "Solo chats donde tu equipo escribió el último y no hay una respuesta programada. Puede tardar hasta 5 minutos más.",
+      "unit": "Unidad",
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Días",
+      "off": "Desactivado",
+      "invalid": "Elige entre 10 minutos y 30 días, o déjalo vacío."
+    },
+    "quietMessages": {
+      "title": "Mensajes de Instagram silenciosos",
+      "description": "Lo que actives no abre ningún chat. Los flujos siguen funcionando. El chat queda en {closed} hasta que el cliente envíe un mensaje de verdad.",
+      "story_mention": "Menciones en una historia",
+      "story_emoji": "Un emoji en tu historia",
+      "shared_post": "Publicaciones y reels compartidos",
+      "saved": "Guardado"
+    },
+    "rules": {
+      "title": "Reglas de la bandeja",
+      "description": "Las reglas añaden una etiqueta o ignoran a un remitente. Las reglas nuevas empiezan desactivadas.",
+      "adminsOnly": "Solo los administradores y propietarios pueden gestionar estas reglas.",
+      "loadFailed": "No se pudieron cargar las reglas de la bandeja.",
+      "empty": "Aún no hay reglas.",
+      "sheetHint": "Para chats de WhatsApp e Instagram.",
+      "result": "¿Qué ocurre?",
+      "label": "Añadir una etiqueta",
+      "ignore": "Archivar e ignorar",
+      "pickLabel": "Elige una etiqueta",
+      "newLabel": "Etiqueta nueva",
+      "labelSummary": "Etiqueta: {name}",
+      "labelNote": "Los chats que coinciden no reciben etiquetas de la IA. Una regla nunca quita una etiqueta ni cambia el tema.",
+      "wordsNote": "Sin palabras, la regla solo mira el primer mensaje de un chat nuevo o reabierto.",
+      "ignoreNote": "Sin marca de no leído, alerta ni respuesta. Las palabras de baja, pedidos, formularios, toques en botones y respuestas a anuncios siempre llegan.",
+      "ignoreWhere": "Los chats ignorados están en {archived}, o en {closed} si no tienes la vista {archived}.",
+      "messages": "Mensajes",
+      "created": "Regla guardada. Actívala cuando quieras.",
+      "errors": {
+        "invalid_conditions": "Revisa las condiciones de la regla.",
+        "unknown_label": "Esta etiqueta ya no existe. Elige otra.",
+        "ignore_needs_sender": "Para ignorar hace falta una etiqueta de contacto o un dato del contacto con una de estas opciones: {ops}.",
+        "unknown_tag": "Una etiqueta de contacto ya no existe. Quita esa condición y añádela de nuevo.",
+        "unknown_number": "Este número de WhatsApp ya no está conectado. Elige otro.",
+        "unknown_field": "Un campo de contacto ya no existe. Quita esa condición.",
+        "conditions_masked": "Los números de teléfono están ocultos para ti, así que no puedes poner ni cambiar una condición de teléfono.",
+        "limit": "Máximo {max} reglas.",
+        "not_found": "Esta regla ya no existe.",
+        "invalid_name": "Escribe un nombre de hasta {max} caracteres.",
+        "invalid_order": "La lista ha cambiado. Inténtalo de nuevo.",
+        "invalid_label": "Esta etiqueta ya no existe. Elige otra."
+      },
+      "more": "Más acciones para {name}"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature} no está incluido en tu plan",
@@ -30729,7 +30820,10 @@
       "shop-selling": "Ventas",
       "shop-customers": "Clientes",
       "shop-other": "Otros",
-      "roles": "Roles"
+      "roles": "Roles",
+      "inbox-rules": "Reglas de la bandeja",
+      "close-reasons": "Motivos de cierre",
+      "quiet-messages": "Mensajes de Instagram silenciosos"
     }
   },
   "Workspaces": {

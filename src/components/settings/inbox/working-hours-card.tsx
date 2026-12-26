@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { OptionSelect } from "@/components/ui/option-select";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,7 +25,8 @@ import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import type { WorkspaceInboxSettings } from "@/lib/inbox/inbox-settings";
-import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS } from "@/types";
+import { AUTO_RESOLVE_MINUTES } from "@/lib/inbox/close-reasons-contract";
+import { DEFAULT_INBOX_BEHAVIOUR, INBOX_BEHAVIOUR_KEYS, OWN_CARD_INBOX_KEYS } from "@/types";
 import {
   AWAY_REPLY_MODES,
   DEFAULT_INBOX_SETTINGS,
@@ -47,21 +49,53 @@ const DEFAULT_RANGE: TimeRange = { start: "09:00", end: "18:00" };
 const toLimit = (value: string): number | null => (value.trim() === "" ? null : Number(value));
 const fromLimit = (value: number | null): string => (value === null ? "" : String(value));
 
+type WorkingHoursBody = Omit<WorkspaceInboxSettings, (typeof INBOX_BEHAVIOUR_KEYS)[number] | (typeof OWN_CARD_INBOX_KEYS)[number]>;
+
 /**
  * The settings this card saves. The Stage 5 pause, assignment and visibility
- * settings belong to their own cards; leaving them out of this PUT keeps the
+ * settings, the closing reason mode and the quiet Instagram messages belong to
+ * their own cards; leaving them out of this PUT keeps the
  * stored values, so saving working hours never reverts a change made in
  * another card after this one loaded.
  */
-export function workingHoursBody(settings: WorkspaceInboxSettings): Omit<WorkspaceInboxSettings, (typeof INBOX_BEHAVIOUR_KEYS)[number]> {
+export function workingHoursBody(settings: WorkspaceInboxSettings): WorkingHoursBody {
   const body: Partial<WorkspaceInboxSettings> = { ...settings };
-  for (const key of INBOX_BEHAVIOUR_KEYS) delete body[key];
-  return body as Omit<WorkspaceInboxSettings, (typeof INBOX_BEHAVIOUR_KEYS)[number]>;
+  for (const key of [...INBOX_BEHAVIOUR_KEYS, ...OWN_CARD_INBOX_KEYS]) delete body[key];
+  return body as WorkingHoursBody;
+}
+
+/** A04 (203): the units the closing time is typed in, in minutes. */
+const TIME_UNITS = { minutes: 1, hours: 60, days: 1440 } as const;
+type TimeUnit = keyof typeof TIME_UNITS;
+export interface CloseTime { amount: string; unit: TimeUnit }
+
+/** The stored closing time in the largest unit that fits it exactly; the hours count while no minutes are stored. */
+export function closeTimeOf(settings: Pick<WorkspaceInboxSettings, "auto_resolve_after_minutes" | "auto_resolve_after_hours">): CloseTime {
+  const minutes = settings.auto_resolve_after_minutes ?? (settings.auto_resolve_after_hours ?? 0) * 60;
+  if (!minutes) return { amount: "", unit: "hours" };
+  const unit = minutes % 1440 === 0 ? "days" : minutes % 60 === 0 ? "hours" : "minutes";
+  return { amount: String(minutes / TIME_UNITS[unit]), unit };
+}
+
+/** The minutes typed; null = off, undefined = outside 10 minutes to 30 days. */
+export function closeTimeMinutes({ amount, unit }: CloseTime): number | null | undefined {
+  if (!amount.trim()) return null;
+  const minutes = Number(amount) * TIME_UNITS[unit];
+  return Number.isInteger(minutes) && minutes >= AUTO_RESOLVE_MINUTES.min && minutes <= AUTO_RESOLVE_MINUTES.max ? minutes : undefined;
+}
+
+/** The two closing fields to send: as stored while the time is the same, both empty for off. */
+export function closeTimeBody(stored: WorkspaceInboxSettings, time: CloseTime): Pick<WorkspaceInboxSettings, "auto_resolve_after_minutes" | "auto_resolve_after_hours"> {
+  const minutes = closeTimeMinutes(time) ?? null;
+  if (minutes === closeTimeMinutes(closeTimeOf(stored)))
+    return { auto_resolve_after_minutes: stored.auto_resolve_after_minutes, auto_resolve_after_hours: stored.auto_resolve_after_hours };
+  return { auto_resolve_after_minutes: minutes, auto_resolve_after_hours: minutes === null ? null : Math.ceil(minutes / 60) };
 }
 
 export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations("Settings.workingHours");
   const tDay = useTranslations("Weekdays");
+  const tClose = useTranslations("inboxSettings.closeTime");
   const [settings, setSettings] = useState<WorkspaceInboxSettings>({ ...DEFAULT_INBOX_SETTINGS, instagram_away_message_enabled: false, away_reply_mode: "customer", ...DEFAULT_INBOX_BEHAVIOUR });
   const [awayModeAvailable, setAwayModeAvailable] = useState(false);
   // The Instagram away switch shows only when the workspace uses Instagram (or it is already on).
@@ -70,6 +104,8 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const showInstagram = Boolean(channels?.channels.instagram.enabled) || settings.instagram_away_message_enabled;
   const hasAwayText = Boolean(settings.away_message?.trim());
   const [autoResolve, setAutoResolve] = useState("");
+  // A04 (INBOX_CLOSE_TOOLS_ENABLED): the closing time in minutes, hours or days; null = whole hours only, as before.
+  const [closeTime, setCloseTime] = useState<CloseTime | null>(null);
   const [sla, setSla] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -83,10 +119,11 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
     let live = true;
     authFetch("/api/inbox/settings", { cache: "no-store" })
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
-      .then((json: { settings: WorkspaceInboxSettings; working_hours_v2_available?: boolean }) => {
+      .then((json: { settings: WorkspaceInboxSettings; working_hours_v2_available?: boolean; close_tools_available?: boolean }) => {
         if (!live) return;
         setStored(json.settings);
         setSettings(json.settings);
+        if (json.close_tools_available === true) setCloseTime(closeTimeOf(json.settings));
         setAwayModeAvailable(json.working_hours_v2_available === true);
         setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
         setSla(fromLimit(json.settings.sla_first_response_minutes));
@@ -99,7 +136,12 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   const setDay = (day: Weekday, ranges: TimeRange[]) =>
     setSettings((s) => ({ ...s, working_hours: { ...s.working_hours, [day]: ranges } }));
 
+  const closeMinutes = closeTime ? closeTimeMinutes(closeTime) : null;
   const save = async () => {
+    if (closeMinutes === undefined) {
+      toast.error(tClose("invalid"));
+      return;
+    }
     setSaving(true);
     try {
       const res = await authFetch("/api/inbox/settings", {
@@ -108,7 +150,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         body: JSON.stringify({
           ...workingHoursBody(settings),
           working_hours: Object.fromEntries(WEEKDAYS.map((d) => [d, settings.working_hours[d] ?? []])),
-          auto_resolve_after_hours: toLimit(autoResolve),
+          ...(closeTime && stored ? closeTimeBody(stored, closeTime) : { auto_resolve_after_hours: toLimit(autoResolve) }),
           sla_first_response_minutes: toLimit(sla),
           // Clearing the away text turns the Instagram switch off with it (it has nothing to send).
           instagram_away_message_enabled: hasAwayText && settings.instagram_away_message_enabled,
@@ -118,6 +160,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
       if (!res.ok) throw new Error(typeof json.error === "string" ? json.error : t("saveFailed"));
       setStored(json.settings);
       setSettings(json.settings);
+      if (closeTime) setCloseTime(closeTimeOf(json.settings));
       followTimeZone(json.settings.timezone);
       setAutoResolve(fromLimit(json.settings.auto_resolve_after_hours));
       setSla(fromLimit(json.settings.sla_first_response_minutes));
@@ -132,12 +175,14 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
   // Saved from the page's Save bar: the hours, the away message and the two limits are one record.
   useSettingsDraft("inbox:hours", {
     dirty: canEdit && stored !== null && (JSON.stringify(settings) !== JSON.stringify(stored)
+      || (closeTime !== null && closeMinutes !== closeTimeMinutes(closeTimeOf(stored)))
       || autoResolve !== fromLimit(stored.auto_resolve_after_hours) || sla !== fromLimit(stored.sla_first_response_minutes)),
     saving,
     save,
     discard: () => {
       if (!stored) return;
       setSettings(stored);
+      if (closeTime) setCloseTime(closeTimeOf(stored));
       setAutoResolve(fromLimit(stored.auto_resolve_after_hours));
       setSla(fromLimit(stored.sla_first_response_minutes));
     },
@@ -277,12 +322,36 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             placeholder={t("off")} value={sla} disabled={!editable}
             onChange={(e) => setSla(e.target.value)} className="bg-muted" />
         </SettingsRow>
-        <SettingsRow label={t("autoResolveLabel")} htmlFor="inbox-auto-resolve" hint={t("autoResolveHint")}>
-          <Input id="inbox-auto-resolve" type="number" inputMode="numeric" min={1} max={720} step={1}
-            placeholder={t("off")} value={autoResolve} disabled={!editable}
-            onChange={(e) => setAutoResolve(e.target.value)} className="bg-muted" />
-        </SettingsRow>
+        {closeTime ? (
+          <SettingsRow label={tClose("label")} htmlFor="inbox-auto-resolve" hint={tClose("hint")}
+            error={closeMinutes === undefined ? tClose("invalid") : null} errorId="inbox-auto-resolve-error">
+            <CloseTimeField value={closeTime} invalid={closeMinutes === undefined} disabled={!editable} onChange={setCloseTime} />
+          </SettingsRow>
+        ) : (
+          <SettingsRow label={t("autoResolveLabel")} htmlFor="inbox-auto-resolve" hint={t("autoResolveHint")}>
+            <Input id="inbox-auto-resolve" type="number" inputMode="numeric" min={1} max={720} step={1}
+              placeholder={t("off")} value={autoResolve} disabled={!editable}
+              onChange={(e) => setAutoResolve(e.target.value)} className="bg-muted" />
+          </SettingsRow>
+        )}
       </SettingsGroup>
+    </div>
+  );
+}
+
+/** A04 (203): a number and its unit; empty is off. SettingsRow gives the hint's id. */
+export function CloseTimeField({ value, invalid, disabled, onChange, "aria-describedby": hintId }: {
+  value: CloseTime; invalid: boolean; disabled: boolean; onChange: (value: CloseTime) => void; "aria-describedby"?: string;
+}) {
+  const t = useTranslations("inboxSettings.closeTime");
+  return (
+    <div className="flex gap-2">
+      <Input id="inbox-auto-resolve" type="number" inputMode="numeric" min={1} step={1} placeholder={t("off")} value={value.amount}
+        disabled={disabled} aria-invalid={invalid} aria-describedby={[hintId, invalid ? "inbox-auto-resolve-error" : ""].filter(Boolean).join(" ") || undefined}
+        onChange={(e) => onChange({ ...value, amount: e.target.value })} className="min-w-0 flex-1 bg-muted" />
+      <OptionSelect fit aria-label={t("unit")} value={value.unit} disabled={disabled}
+        onValueChange={(unit) => onChange({ ...value, unit: unit as TimeUnit })}
+        options={(Object.keys(TIME_UNITS) as TimeUnit[]).map((unit) => ({ value: unit, label: t(unit) }))} />
     </div>
   );
 }

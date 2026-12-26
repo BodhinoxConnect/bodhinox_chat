@@ -56,6 +56,7 @@ import { HelpLink } from '@/components/help/help-link';
 import { SettingsSearch } from '@/components/settings/settings-search';
 import { SettingsSectionProvider } from '@/components/settings/settings-tile';
 import { useSendGuard } from '@/hooks/use-send-guard';
+import { readInboxSettings } from '@/components/settings/inbox/save-inbox-setting';
 import { SETTINGS_INDEX, type SettingsIndexEntry } from '@/lib/settings/settings-index';
 import {
   hiddenSections,
@@ -177,6 +178,17 @@ function SettingsPageInner() {
   const listHidden: ReadonlySet<SettingsSection> = access
     ? new Set([...hidden, ...SETTINGS_SECTIONS.filter((id) => !isOpen(`/settings?tab=${id}`))]) : hidden;
   const sendGuardOn = useSendGuard() !== null;
+  // A04: which of the cards of the closing tools and the inbox rules the server offers; unknown counts as none.
+  const [inboxCards, setInboxCards] = useState<readonly string[]>([]);
+  useEffect(() => {
+    let live = true;
+    readInboxSettings()
+      .then((answer) => {
+        if (live) setInboxCards([...(answer.close_tools_available ? ['close-reasons'] : []), ...(answer.inbox_rules_available ? ['inbox-rules', 'quiet-messages'] : [])]);
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [accountId]);
   // Sections that moved out of Settings (Templates, Fields & tags) open their own page; an old
   // ?tab=custom-fields link opens Contacts › Custom fields.
   const movedTo = rawTab === 'custom-fields' ? '/contacts/fields' : SECTION_META[section].href;
@@ -262,12 +274,13 @@ function SettingsPageInner() {
     if (!entry.section || entry.section === REVIEW_SECTION) return true;
     // ie-a: no search result for a card that is not shown (its switch is off).
     if (entry.id === 'send-guard' && !sendGuardOn) return false;
+    if (['close-reasons', 'inbox-rules', 'quiet-messages'].includes(entry.id) && !inboxCards.includes(entry.id)) return false;
     return !listHidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, access, canEditSettings, canManageMembers, sendGuardOn],
+    [hidden, access, canEditSettings, canManageMembers, sendGuardOn, inboxCards],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {

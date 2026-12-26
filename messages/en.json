@@ -1449,7 +1449,12 @@
         "violet": "Violet",
         "pink": "Pink"
       },
-      "deleteAction": "Delete"
+      "deleteAction": "Delete",
+      "topic": "Topic",
+      "topicHint": "A chat has at most one topic. A new one replaces it.",
+      "topics": "Topic labels",
+      "topicSwitch": "{name} is a topic",
+      "topicNew": "Make it a topic"
     },
     "favourites": {
       "add": "Add to favourites",
@@ -11769,7 +11774,93 @@
     "hoursTitle": "Working hours",
     "hoursDescription": "When your team is available, what customers hear when you are closed, and when a late reply raises an alert.",
     "assignmentTitle": "Chat assignment",
-    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person."
+    "assignmentDescription": "Who gets each new chat, what agents can see, and when automations pause for a person.",
+    "closeReasons": {
+      "title": "Closing reasons",
+      "description": "Your team picks why a chat is closed. The reason shows in the chat's history.",
+      "mode": "Ask for a reason",
+      "off": "Do not ask",
+      "ask": "Ask, but it can be skipped",
+      "compulsory": "Always required",
+      "compulsoryHint": "Phone apps that are not updated cannot close chats while a reason is required.",
+      "empty": "No reasons yet.",
+      "name": "New reason",
+      "add": "Add",
+      "rename": "Rename",
+      "renameName": "New name for {name}",
+      "archive": "Archive",
+      "restore": "Bring back",
+      "restoreName": "Bring back {name}",
+      "archived": "Archived ({count})",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "moved": "{name} is now number {position}",
+      "more": "More actions for {name}",
+      "saved": "Saved",
+      "loadFailed": "Could not load the closing reasons.",
+      "errors": {
+        "invalid_name": "Write a name of up to {max} characters.",
+        "name_taken": "This name is taken. Also look under the archived reasons.",
+        "limit": "{max} reasons at most. Archive one to add another.",
+        "last_reason": "Keep at least one reason while a reason is required.",
+        "invalid_order": "The list has changed. Try again.",
+        "not_found": "This reason no longer exists.",
+        "close_reason_needed": "Add a reason first."
+      }
+    },
+    "closeTime": {
+      "label": "Close quiet chats after",
+      "hint": "Only chats where your team spoke last and no scheduled reply waits. It can take up to 5 minutes longer.",
+      "unit": "Unit",
+      "minutes": "Minutes",
+      "hours": "Hours",
+      "days": "Days",
+      "off": "Off",
+      "invalid": "Choose between 10 minutes and 30 days, or leave it empty."
+    },
+    "quietMessages": {
+      "title": "Quiet Instagram messages",
+      "description": "What you turn on opens no chat. Flows still run. The chat stays under {closed} until the customer sends a real message.",
+      "story_mention": "Mentions in a story",
+      "story_emoji": "An emoji on your story",
+      "shared_post": "Shared posts and reels",
+      "saved": "Saved"
+    },
+    "rules": {
+      "title": "Inbox rules",
+      "description": "Rules add a label or ignore a sender. New rules start turned off.",
+      "adminsOnly": "Only admins and owners can manage inbox rules.",
+      "loadFailed": "Could not load the inbox rules.",
+      "empty": "No rules yet.",
+      "sheetHint": "For WhatsApp and Instagram chats.",
+      "result": "What happens?",
+      "label": "Add a label",
+      "ignore": "Archive and ignore",
+      "pickLabel": "Choose a label",
+      "newLabel": "New label",
+      "labelSummary": "Label: {name}",
+      "labelNote": "Chats that match get no AI labels. A rule never removes a label or changes the topic.",
+      "wordsNote": "Without words, a rule only looks at the first message of a new or reopened chat.",
+      "ignoreNote": "No unread mark, alert or answer. Stop words, orders, forms, button taps and replies to ads always arrive.",
+      "ignoreWhere": "Ignored chats are under {archived}, or under {closed} if you have no {archived} view.",
+      "messages": "Messages",
+      "created": "Rule saved. Turn it on when you are ready.",
+      "errors": {
+        "invalid_conditions": "Check the conditions of the rule.",
+        "unknown_label": "This label no longer exists. Choose another one.",
+        "ignore_needs_sender": "Ignoring needs a contact tag, or a contact detail with one of these: {ops}.",
+        "unknown_tag": "A tag no longer exists. Remove the tag condition and add it again.",
+        "unknown_number": "This WhatsApp number is no longer connected. Choose another one.",
+        "unknown_field": "A contact field no longer exists. Remove that condition.",
+        "conditions_masked": "Phone numbers are hidden for you, so you cannot set or change a phone condition.",
+        "limit": "{max} rules at most.",
+        "not_found": "This rule no longer exists.",
+        "invalid_name": "Write a name of up to {max} characters.",
+        "invalid_order": "The list has changed. Try again.",
+        "invalid_label": "This label no longer exists. Choose another one."
+      },
+      "more": "More actions for {name}"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature} is not in your plan",
@@ -30729,7 +30820,10 @@
       "shop-selling": "Selling",
       "shop-customers": "Customers",
       "shop-other": "Other",
-      "roles": "Roles"
+      "roles": "Roles",
+      "inbox-rules": "Inbox rules",
+      "close-reasons": "Closing reasons",
+      "quiet-messages": "Quiet Instagram messages"
     }
   },
   "Workspaces": {

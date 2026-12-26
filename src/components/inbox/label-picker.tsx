@@ -6,12 +6,13 @@
 // create them, viewers see them. The personal favourite sits in the thread's ⋯ menu.
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Bookmark, Check, Plus, Trash2 } from 'lucide-react';
+import { Bookmark, Check, Hash, Plus, Trash2 } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { authFetch } from '@/lib/auth/client';
@@ -35,6 +36,16 @@ export function LabelDot({ color, className }: { color: LabelColor; className?: 
   return <span aria-hidden className={cn('inline-block h-2 w-2 shrink-0 rounded-full', LABEL_DOT_CLASS[color], className)} />;
 }
 
+/** A04 (198): the small mark of a label that is a topic. */
+function TopicMark({ label }: { label: string }) {
+  return (
+    <span title={label} className="inline-flex shrink-0">
+      <Hash className="size-3 opacity-70" aria-hidden />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 interface LabelPickerProps {
   conversationId: string;
   folders: InboxFolders;
@@ -53,7 +64,10 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
   const [managing, setManaging] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('blue');
+  const [topic, setTopic] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A04 (198): the labels carry is_topic only while the server offers topics; admins set it.
+  const topics = canDelete && folders.labels.some((label) => label.is_topic !== undefined);
   const applied = folders.context.labelsByConversation?.get(conversationId) ?? new Set<string>();
   const atLimit = folders.labels.length >= STAGE5_LIMITS.labelsPerWorkspace;
 
@@ -73,7 +87,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
       const res = await authFetch('/api/inbox/labels', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: trimmed, color }),
+        body: JSON.stringify({ name: trimmed, color, ...(topics && topic ? { is_topic: true } : {}) }),
       });
       const body = (await res.json().catch(() => null)) as { code?: string; label?: { id: string } } | null;
       if (!res.ok) {
@@ -81,13 +95,27 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
         return;
       }
       setName('');
-      folders.reloadLabels();
+      setTopic(false);
       if (body?.label?.id) await folders.setLabel(conversationId, body.label.id, true);
+      // After the label is on the chat: a topic also takes the earlier one away.
+      folders.reloadLabels();
     } catch {
       toast.error(t('failed'));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function changeTopic(labelId: string, isTopic: boolean) {
+    setBusy(true);
+    const res = await authFetch(`/api/inbox/labels/${encodeURIComponent(labelId)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ is_topic: isTopic }),
+    }).catch(() => null);
+    setBusy(false);
+    if (!res?.ok) toast.error(t('failed'));
+    folders.reloadLabels();
   }
 
   async function deleteLabel(labelId: string, labelName: string) {
@@ -136,6 +164,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
             <li key={label.id} className="border-primary/40 bg-primary/10 text-foreground inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs">
               <LabelDot color={label.color} />
               <span className="max-w-32 truncate">{label.name}</span>
+              {label.is_topic && <TopicMark label={t('topic')} />}
             </li>
           ))}
         </ul>
@@ -176,6 +205,7 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
                     >
                       <LabelDot color={label.color} />
                       <span className="max-w-32 truncate">{label.name}</span>
+                      {label.is_topic && <TopicMark label={t('topic')} />}
                       {on && <Check className="size-3" aria-hidden />}
                     </button>
                     {managing && canDelete && (
@@ -198,6 +228,20 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
           <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" aria-expanded={managing} onClick={() => setManaging((v) => !v)}>
             {t('manage')}
           </Button>
+          {managing && topics && (
+            <fieldset className="space-y-1" disabled={busy}>
+              <legend className="text-xs font-medium">{t('topics')}</legend>
+              <p className="text-muted-foreground text-xs">{t('topicHint')}</p>
+              {folders.labels.map((label) => (
+                <label key={label.id} className="flex min-h-9 cursor-pointer items-center gap-2 text-xs">
+                  <LabelDot color={label.color} />
+                  <span className="min-w-0 flex-1 truncate">{label.name}</span>
+                  <Switch checked={label.is_topic === true} disabled={busy} aria-label={t('topicSwitch', { name: label.name })}
+                    onCheckedChange={(on) => void changeTopic(label.id, on)} />
+                </label>
+              ))}
+            </fieldset>
+          )}
           {managing && (
             <form className="space-y-2" onSubmit={(event) => void createLabel(event)}>
               <Input
@@ -228,6 +272,12 @@ export function LabelPicker({ conversationId, folders, canEdit, canDelete }: Lab
                   </button>
                 ))}
               </fieldset>
+              {topics && (
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs">
+                  <span className="min-w-0 flex-1">{t('topicNew')}</span>
+                  <Switch checked={topic} disabled={busy || atLimit} onCheckedChange={setTopic} aria-label={t('topicNew')} />
+                </label>
+              )}
               <Button type="submit" size="sm" className="h-7 gap-1 text-xs" disabled={busy || atLimit || !name.trim()}>
                 <Plus className="size-3.5" aria-hidden />
                 {t('add')}

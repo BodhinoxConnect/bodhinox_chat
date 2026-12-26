@@ -1449,7 +1449,12 @@
         "violet": "보라",
         "pink": "분홍"
       },
-      "deleteAction": "삭제"
+      "deleteAction": "삭제",
+      "topic": "주제",
+      "topicHint": "채팅에는 주제가 최대 하나입니다. 새 주제가 기존 주제를 대체합니다.",
+      "topics": "주제 라벨",
+      "topicSwitch": "{name}: 주제로 사용",
+      "topicNew": "주제로 사용"
     },
     "favourites": {
       "add": "즐겨찾기에 추가",
@@ -11769,7 +11774,93 @@
     "hoursTitle": "운영 시간",
     "hoursDescription": "팀이 응대 가능한 시간, 운영 시간 외에 고객에게 보내는 메시지, 답장이 늦을 때 알림을 보내는 기준입니다.",
     "assignmentTitle": "채팅 배정",
-    "assignmentDescription": "새 채팅을 누가 받는지, 상담원이 무엇을 볼 수 있는지, 사람이 응대할 때 자동화가 언제 일시 중지되는지 정합니다."
+    "assignmentDescription": "새 채팅을 누가 받는지, 상담원이 무엇을 볼 수 있는지, 사람이 응대할 때 자동화가 언제 일시 중지되는지 정합니다.",
+    "closeReasons": {
+      "title": "종료 사유",
+      "description": "팀원이 채팅을 종료하는 이유를 선택합니다. 사유는 채팅 기록에 표시됩니다.",
+      "mode": "사유 묻기",
+      "off": "묻지 않음",
+      "ask": "묻지만 건너뛸 수 있음",
+      "compulsory": "항상 필수",
+      "compulsoryHint": "사유가 필수인 동안에는 업데이트하지 않은 휴대폰 앱에서 채팅을 종료할 수 없습니다.",
+      "empty": "아직 사유가 없습니다.",
+      "name": "새 사유",
+      "add": "추가",
+      "rename": "이름 변경",
+      "renameName": "{name}의 새 이름",
+      "archive": "보관",
+      "restore": "되돌리기",
+      "restoreName": "{name} 되돌리기",
+      "archived": "보관됨({count})",
+      "moveUp": "{name} 위로 이동",
+      "moveDown": "{name} 아래로 이동",
+      "moved": "{name}: 이제 {position}번째입니다",
+      "more": "{name} 추가 작업",
+      "saved": "저장됨",
+      "loadFailed": "종료 사유를 불러오지 못했습니다.",
+      "errors": {
+        "invalid_name": "최대 {max}자의 이름을 입력하세요.",
+        "name_taken": "이미 있는 이름입니다. 보관된 사유도 확인하세요.",
+        "limit": "사유는 최대 {max}개입니다. 추가하려면 하나를 보관하세요.",
+        "last_reason": "사유가 필수인 동안에는 사유를 하나 이상 남겨 두세요.",
+        "invalid_order": "목록이 변경되었습니다. 다시 시도하세요.",
+        "not_found": "이 사유는 더 이상 없습니다.",
+        "close_reason_needed": "먼저 사유를 추가하세요."
+      }
+    },
+    "closeTime": {
+      "label": "조용한 채팅 종료 시간",
+      "hint": "팀이 마지막으로 답했고 예약된 답장이 없는 채팅만 해당합니다. 최대 5분 더 걸릴 수 있습니다.",
+      "unit": "단위",
+      "minutes": "분",
+      "hours": "시간",
+      "days": "일",
+      "off": "꺼짐",
+      "invalid": "10분에서 30일 사이로 선택하거나 비워 두세요."
+    },
+    "quietMessages": {
+      "title": "조용한 Instagram 메시지",
+      "description": "켠 항목은 채팅을 열지 않습니다. 플로우는 계속 실행됩니다. 고객이 실제 메시지를 보낼 때까지 채팅은 {closed}에 남습니다.",
+      "story_mention": "스토리 멘션",
+      "story_emoji": "내 스토리에 보낸 이모지",
+      "shared_post": "공유된 게시물과 릴스",
+      "saved": "저장됨"
+    },
+    "rules": {
+      "title": "받은편지함 규칙",
+      "description": "규칙은 라벨을 추가하거나 발신자를 무시합니다. 새 규칙은 꺼진 상태로 시작합니다.",
+      "adminsOnly": "관리자와 소유자만 받은편지함 규칙을 관리할 수 있습니다.",
+      "loadFailed": "받은편지함 규칙을 불러오지 못했습니다.",
+      "empty": "아직 규칙이 없습니다.",
+      "sheetHint": "WhatsApp 및 Instagram 채팅에 적용됩니다.",
+      "result": "어떻게 할까요?",
+      "label": "라벨 추가",
+      "ignore": "보관하고 무시",
+      "pickLabel": "라벨 선택",
+      "newLabel": "새 라벨",
+      "labelSummary": "라벨: {name}",
+      "labelNote": "일치하는 채팅에는 AI 라벨이 붙지 않습니다. 규칙은 라벨을 제거하거나 주제를 바꾸지 않습니다.",
+      "wordsNote": "단어가 없으면 규칙은 새 채팅이나 다시 열린 채팅의 첫 메시지만 확인합니다.",
+      "ignoreNote": "읽지 않음 표시, 알림, 답장이 없습니다. 수신 거부 단어, 주문, 양식, 버튼 탭, 광고 답장은 항상 도착합니다.",
+      "ignoreWhere": "무시된 채팅은 {archived}에 있으며, {archived} 보기가 없으면 {closed}에 있습니다.",
+      "messages": "메시지",
+      "created": "규칙을 저장했습니다. 준비되면 켜세요.",
+      "errors": {
+        "invalid_conditions": "규칙의 조건을 확인하세요.",
+        "unknown_label": "이 라벨은 더 이상 없습니다. 다른 라벨을 선택하세요.",
+        "ignore_needs_sender": "무시하려면 연락처 태그가 필요하거나, 다음 비교 중 하나를 쓰는 연락처 정보가 필요합니다: {ops}.",
+        "unknown_tag": "태그가 더 이상 없습니다. 태그 조건을 제거한 후 다시 추가하세요.",
+        "unknown_number": "이 WhatsApp 번호는 더 이상 연결되어 있지 않습니다. 다른 번호를 선택하세요.",
+        "unknown_field": "연락처 필드가 더 이상 없습니다. 해당 조건을 제거하세요.",
+        "conditions_masked": "전화번호가 숨겨져 있어 전화 조건을 설정하거나 변경할 수 없습니다.",
+        "limit": "규칙은 최대 {max}개입니다.",
+        "not_found": "이 규칙은 더 이상 없습니다.",
+        "invalid_name": "최대 {max}자의 이름을 입력하세요.",
+        "invalid_order": "목록이 변경되었습니다. 다시 시도하세요.",
+        "invalid_label": "이 라벨은 더 이상 없습니다. 다른 라벨을 선택하세요."
+      },
+      "more": "{name} 추가 작업"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature}은(는) 현재 요금제에 포함되어 있지 않습니다",
@@ -30729,7 +30820,10 @@
       "shop-selling": "판매",
       "shop-customers": "고객",
       "shop-other": "기타",
-      "roles": "역할"
+      "roles": "역할",
+      "inbox-rules": "받은편지함 규칙",
+      "close-reasons": "종료 사유",
+      "quiet-messages": "조용한 Instagram 메시지"
     }
   },
   "Workspaces": {

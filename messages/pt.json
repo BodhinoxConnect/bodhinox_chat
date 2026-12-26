@@ -1449,7 +1449,12 @@
         "violet": "Violeta",
         "pink": "Rosa"
       },
-      "deleteAction": "Excluir"
+      "deleteAction": "Excluir",
+      "topic": "Assunto",
+      "topicHint": "Uma conversa tem no máximo um assunto. Um novo substitui o anterior.",
+      "topics": "Etiquetas de assunto",
+      "topicSwitch": "{name} é um assunto",
+      "topicNew": "Usar como assunto"
     },
     "favourites": {
       "add": "Adicionar aos favoritos",
@@ -11769,7 +11774,93 @@
     "hoursTitle": "Horário de atendimento",
     "hoursDescription": "Quando sua equipe está disponível, o que os clientes recebem quando você está fechado e quando uma resposta atrasada gera um alerta.",
     "assignmentTitle": "Atribuição de conversas",
-    "assignmentDescription": "Quem recebe cada nova conversa, o que os agentes podem ver e quando as automações pausam para uma pessoa."
+    "assignmentDescription": "Quem recebe cada nova conversa, o que os agentes podem ver e quando as automações pausam para uma pessoa.",
+    "closeReasons": {
+      "title": "Motivos de encerramento",
+      "description": "Sua equipe escolhe por que uma conversa é encerrada. O motivo aparece no histórico da conversa.",
+      "mode": "Pedir um motivo",
+      "off": "Não perguntar",
+      "ask": "Perguntar, mas pode ser ignorado",
+      "compulsory": "Sempre obrigatório",
+      "compulsoryHint": "Apps de celular sem atualização não conseguem encerrar conversas enquanto o motivo for obrigatório.",
+      "empty": "Ainda não há motivos.",
+      "name": "Novo motivo",
+      "add": "Adicionar",
+      "rename": "Renomear",
+      "renameName": "Novo nome para {name}",
+      "archive": "Arquivar",
+      "restore": "Trazer de volta",
+      "restoreName": "Trazer {name} de volta",
+      "archived": "Arquivados ({count})",
+      "moveUp": "Mover {name} para cima",
+      "moveDown": "Mover {name} para baixo",
+      "moved": "{name} agora está na posição {position}",
+      "more": "Mais ações para {name}",
+      "saved": "Salvo",
+      "loadFailed": "Não foi possível carregar os motivos de encerramento.",
+      "errors": {
+        "invalid_name": "Escreva um nome de até {max} caracteres.",
+        "name_taken": "Este nome já existe. Veja também os motivos arquivados.",
+        "limit": "No máximo {max} motivos. Arquive um para adicionar outro.",
+        "last_reason": "Mantenha pelo menos um motivo enquanto ele for obrigatório.",
+        "invalid_order": "A lista mudou. Tente de novo.",
+        "not_found": "Este motivo não existe mais.",
+        "close_reason_needed": "Adicione um motivo primeiro."
+      }
+    },
+    "closeTime": {
+      "label": "Encerrar conversas paradas após",
+      "hint": "Só conversas em que sua equipe falou por último e sem resposta agendada. Pode levar até 5 minutos a mais.",
+      "unit": "Unidade",
+      "minutes": "Minutos",
+      "hours": "Horas",
+      "days": "Dias",
+      "off": "Desativado",
+      "invalid": "Escolha entre 10 minutos e 30 dias, ou deixe vazio."
+    },
+    "quietMessages": {
+      "title": "Mensagens silenciosas do Instagram",
+      "description": "O que você ativar não abre conversa. Os fluxos continuam funcionando. A conversa fica em {closed} até o cliente enviar uma mensagem de verdade.",
+      "story_mention": "Menções em um story",
+      "story_emoji": "Um emoji no seu story",
+      "shared_post": "Posts e reels compartilhados",
+      "saved": "Salvo"
+    },
+    "rules": {
+      "title": "Regras da caixa de entrada",
+      "description": "As regras adicionam uma etiqueta ou ignoram um remetente. Novas regras começam desativadas.",
+      "adminsOnly": "Só administradores e proprietários podem gerenciar estas regras.",
+      "loadFailed": "Não foi possível carregar as regras da caixa de entrada.",
+      "empty": "Ainda não há regras.",
+      "sheetHint": "Para conversas do WhatsApp e do Instagram.",
+      "result": "O que acontece?",
+      "label": "Adicionar etiqueta",
+      "ignore": "Arquivar e ignorar",
+      "pickLabel": "Escolha uma etiqueta",
+      "newLabel": "Nova etiqueta",
+      "labelSummary": "Etiqueta: {name}",
+      "labelNote": "Conversas que combinam não recebem etiquetas da IA. Uma regra nunca remove uma etiqueta nem muda o assunto.",
+      "wordsNote": "Sem palavras, a regra só olha a primeira mensagem de uma conversa nova ou reaberta.",
+      "ignoreNote": "Sem marca de não lida, alerta ou resposta. Palavras de saída, pedidos, formulários, toques em botões e respostas a anúncios sempre chegam.",
+      "ignoreWhere": "As conversas ignoradas ficam em {archived}, ou em {closed} se você não tiver a visão {archived}.",
+      "messages": "Mensagens",
+      "created": "Regra salva. Ative quando quiser.",
+      "errors": {
+        "invalid_conditions": "Confira as condições da regra.",
+        "unknown_label": "Esta etiqueta não existe mais. Escolha outra.",
+        "ignore_needs_sender": "Para ignorar é preciso uma tag de contato ou um dado do contato com uma destas opções: {ops}.",
+        "unknown_tag": "Uma tag não existe mais. Remova a condição de tag e adicione de novo.",
+        "unknown_number": "Este número do WhatsApp não está mais conectado. Escolha outro.",
+        "unknown_field": "Um campo de contato não existe mais. Remova essa condição.",
+        "conditions_masked": "Os números de telefone estão ocultos para você, então não é possível definir ou mudar uma condição de telefone.",
+        "limit": "No máximo {max} regras.",
+        "not_found": "Esta regra não existe mais.",
+        "invalid_name": "Escreva um nome de até {max} caracteres.",
+        "invalid_order": "A lista mudou. Tente de novo.",
+        "invalid_label": "Esta etiqueta não existe mais. Escolha outra."
+      },
+      "more": "Mais ações para {name}"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature} não está incluído no seu plano",
@@ -30729,7 +30820,10 @@
       "shop-selling": "Vendas",
       "shop-customers": "Clientes",
       "shop-other": "Outros",
-      "roles": "Funções"
+      "roles": "Funções",
+      "inbox-rules": "Regras da caixa de entrada",
+      "close-reasons": "Motivos de encerramento",
+      "quiet-messages": "Mensagens silenciosas do Instagram"
     }
   },
   "Workspaces": {
