@@ -51,7 +51,8 @@ function meta() {
     return json({ error: { message: `unexpected ${init?.method ?? 'GET'}`, code: 100 } }, 400);
   });
 }
-const subscriptionCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes('/subscribed_apps'));
+const subscriptionCalls = () => fetchMock.mock.calls
+  .filter(([url, init]) => String(url).includes('/subscribed_apps') && (init as RequestInit).method !== 'GET');
 
 const row = async () => (await owner.query(
   `SELECT status, access_token_enc, scopes, connection_kind, facebook_page_id, webhook_subscribed_at, token_expires_at

@@ -14,7 +14,6 @@ import {
   channelSteps,
   completedSteps,
   defaultChannel,
-  metricsEmpty,
   ONBOARDING_STEPS,
   onboardingSteps,
   setupOpen,
@@ -135,13 +134,5 @@ describe('per-channel checklist (Home)', () => {
     expect(channelMoves(progress, 'whatsapp')).toBeNull();
     expect(channelMoves({ ...progress, movesDismissed: true }, 'instagram')).toBeNull();
     expect(channelMoves({ ...progress, done: new Set() }, 'instagram')).toBeNull();
-  });
-
-  it('KPI tiles count as empty only when every number is zero', () => {
-    const zero = { current: 0, previous: 0 };
-    const empty = { activeConversations: zero, newContactsToday: zero, messagesSentToday: zero, openDealsValue: 0, openDealsCount: 0 };
-    expect(metricsEmpty(empty)).toBe(true);
-    expect(metricsEmpty({ ...empty, newContactsToday: { current: 0, previous: 1 } })).toBe(false);
-    expect(metricsEmpty({ ...empty, openDealsCount: 1 })).toBe(false);
   });
 });

@@ -172,6 +172,21 @@ it('tells the builder the Failed path is on, and adds nothing while it is off (v
   }
 });
 
+it('tells the builder the phone canvas is on, and adds nothing while it is off (v2.2-c)', async () => {
+  const load = async () => (await GET(new Request('http://localhost/api/flows/flow-a'), { params: Promise.resolve({ id: 'flow-a' }) })).json();
+  const off = await load();
+  expect(off).not.toHaveProperty('phone_canvas');
+  expect(off).not.toHaveProperty('send_failure_path');
+  vi.stubEnv('FLOW_PHONE_CANVAS_ENABLED', 'true');
+  try {
+    const on = await load();
+    expect(on).toMatchObject({ phone_canvas: true });
+    expect(on).not.toHaveProperty('send_failure_path');
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('rejects a foreign account before any flow or node mutation', async () => {
   h.accountId = 'account-b';
   expect(

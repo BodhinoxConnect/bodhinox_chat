@@ -17,6 +17,7 @@ import { conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { requireContactRoom, requireItemRoom } from '@/lib/billing/limits';
+import { contactOwnerAutoEnabled, ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { loadPhoneMask, maskMarkers, maskNotificationRow, maskTemplateParams } from '@/lib/inbox/masking-apply';
 
 export interface SqlTransaction {
@@ -97,7 +98,7 @@ export async function validateReferences(
             ? null
             : 'account_id';
       // A limited agent or viewer may not attach a record to a conversation they cannot see.
-      const visible = target.table === 'conversations' && visibilityRestricted(context.role)
+      const visible = target.table === 'conversations' && visibilityRestricted(context.roleFor ? context.roleFor('conversations') ?? 'viewer' : context.role)
         ? ` AND ${conversationVisibleSql('ref')}` : '';
       const text = scope
         ? `SELECT 1 FROM "${target.table}" ref WHERE ref."${reference.column}" = $1::uuid AND ref."${scope}" = $2::uuid${visible} LIMIT 1`
@@ -302,6 +303,14 @@ export async function executeInTransaction(
     ...query.values
   );
   if (spec.count && spec.operation !== 'select') count = raw.length;
+  // v3.0-d: a chat assigned by hand (the inbox picker, "assign to me", taking over from the AI) may give its contact an
+  // owner. Not for the worker role: flows, automations and the AI hand-off assign with it.
+  if (!worker && spec.resource === 'conversations' && spec.operation === 'update' && contactOwnerAutoEnabled()) {
+    const assignee = (spec.values as Row | undefined)?.assigned_agent_id;
+    if (typeof assignee === 'string')
+      await ownerFromAssignment(tx as unknown as TenantTransaction, context,
+        raw.flatMap((row) => (typeof row.result?.id === 'string' ? [row.result.id] : [])), assignee);
+  }
   // Notification titles/bodies and broadcast recipients' template variables
   // may quote a number; a masked member reads them masked.
   const maskRow = (row: Row) =>

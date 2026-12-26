@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // refunds taken off, currencies kept apart, and nothing read from another workspace.
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { campaignSales } from './attribution';
+import { attributedOrderIds, campaignSales } from './attribution';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -111,6 +111,28 @@ describe.skipIf(!ownerUrl || !appUrl)('campaign sales attribution on PostgreSQL'
     const theirs = await salesOf(other, [b.foreign, b.first]);
     expect(theirs[b.foreign]).toEqual({ orders: 1, revenue: [{ currency: 'INR', minor: 640_000 }] });
     expect(theirs[b.first]).toEqual({ orders: 0, revenue: [] });
+  });
+
+  it('names exactly the orders it counts, newest first, and says when there are more than the cap', async () => {
+    const idsOf = (ac: string, id: string, max?: number) => withTenant({ accountId: ac, userId: owner, role: 'owner' }, (tx) => attributedOrderIds(tx, ac, id, max));
+    const first = await idsOf(account, b.first);
+    const rows = (await db.query('SELECT id::text, contact_id::text, status, account_id::text FROM orders WHERE id=ANY($1::uuid[]) ORDER BY created_at DESC, id DESC', [first.ids])).rows;
+    expect(first).toMatchObject({ ids: rows.map((r) => r.id), capped: false });
+    // Each order's part of the revenue: together exactly the campaign's.
+    const byCurrency = (await db.query('SELECT currency, json_agg(id) AS ids FROM orders WHERE id=ANY($1::uuid[]) GROUP BY currency', [first.ids])).rows
+      .map((r) => ({ currency: r.currency, minor: r.ids.reduce((sum: number, id: string) => sum + first.net[id], 0) }));
+    const { revenue } = (await salesOf(account, [b.first]))[b.first];
+    expect(byCurrency).toHaveLength(revenue.length);
+    expect(byCurrency).toEqual(expect.arrayContaining(revenue));
+    // The same four as above: not a's order (a later campaign took it) and no unpaid one.
+    expect(first.ids).toHaveLength((await salesOf(account, [b.first]))[b.first].orders);
+    expect(new Set(rows.map((r) => r.contact_id))).toEqual(new Set([c.b, c.refunded, c.usd]));
+    expect(rows.every((r) => r.account_id === account && r.status !== 'awaiting_payment' && r.status !== 'cancelled')).toBe(true);
+    expect((await idsOf(account, b.second)).ids).toHaveLength(1);
+    expect(await idsOf(account, b.foreign)).toEqual({ ids: [], net: {}, capped: false });
+    expect(await idsOf(other, b.first)).toEqual({ ids: [], net: {}, capped: false });
+    expect(await idsOf(account, b.first, 3)).toMatchObject({ ids: first.ids.slice(0, 3), capped: true });
+    expect((await idsOf(account, b.first, 4)).capped).toBe(false);
   });
 
   it('is empty for no campaigns', async () => {

@@ -237,6 +237,14 @@ const nextConfig: NextConfig = {
           { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
         ],
       },
+      {
+        // The website pop-up script (v2.2-f), served the same way.
+        source: "/widget/popups-v1.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=300" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+        ],
+      },
     ];
   },
 };

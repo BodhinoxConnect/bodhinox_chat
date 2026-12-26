@@ -5,12 +5,15 @@
 import type { AppointmentRow } from '@/lib/appointments/types';
 import type { ApiContact } from '@/lib/api/v1/contacts';
 import type { CallEventType } from '@/lib/events/types';
+import { ticketWebhookData, type TicketWebhookRow } from '@/lib/customer-tickets/webhook-events';
 import { callWebhookData } from '@/lib/whatsapp/calling/call-events';
 import { appointmentWebhookData } from './appointment-events';
 import { orderWebhookData, paymentLinkWebhookData } from './commerce-events';
+import { commentWebhookData } from './comment-event';
 import { buildWebhookEnvelope } from './deliver';
-import { WEBHOOK_EVENT_SCOPE, type WebhookEvent } from './events';
+import { WEBHOOK_EVENT_SCOPE, webhookSourceEnabled, type WebhookEvent } from './events';
 import { buildContactData, buildContactTagData, buildConversationData, buildDealData } from './record-event';
+import type { WebhookSource } from './source';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const AT = '2027-01-01T00:00:00.000Z';
@@ -56,6 +59,11 @@ const call = (type: CallEventType, status: string, more: Record<string, string |
 const answered = { answered_by_user_id: USER, answered_at: '2027-01-01T00:00:05.000Z' };
 
 const conversation = { id: CONVERSATION, contact_id: CONTACT, channel: 'whatsapp', assigned_agent_id: USER };
+
+const ticket: TicketWebhookRow = {
+  id: id(29), number: 12, status: 'open', priority: 'high', contact_id: CONTACT, conversation_id: CONVERSATION, assigned_to: USER, team_id: null,
+  due_at: new Date('2027-01-03T12:00:00.000Z'), created_at: new Date(AT), solved_at: null,
+};
 
 export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> = {
   // whatsapp/inbound-actions.ts
@@ -124,10 +132,23 @@ export const WEBHOOK_SAMPLE_DATA: Record<WebhookEvent, Record<string, unknown>> 
     id: DEAL, pipeline_id: PIPELINE, stage_id: STAGE, contact_id: CONTACT, conversation_id: CONVERSATION, title: 'Sample deal', value: 1200.5,
     currency: 'INR', status: 'open', assigned_to: USER, created_at: AT,
   }, 'New'),
+  'ticket.created': ticketWebhookData(ticket),
+  'ticket.status_changed': ticketWebhookData({ ...ticket, status: 'solved', solved_at: new Date('2027-01-02T09:30:00.000Z') }, { previousStatus: 'open' }),
+  'instagram.comment_received': commentWebhookData({ instagramAccountId: id(30) }, {
+    commentId: '17900000000000001', mediaId: '17900000000000002', parentCommentId: null, fromIgsid: '17840000000000003', live: false, text: 'Sample comment',
+  }),
 };
 
-/** The whole delivery body for an event, as a WhatsApp endpoint of this workspace would receive it. */
+/** v3.2-d: added to these two while WEBHOOK_SOURCE_ENABLED is on, as real deliveries do (source.ts). */
+const SAMPLE_SOURCE: WebhookSource = { ad_id: '120200000000000001', ad_name: 'Sample ad', product_id: 'SKU-SAMPLE-1', chat_link_id: id(31) };
+const sampleData = (event: WebhookEvent) => webhookSourceEnabled() && (event === 'message.received' || event === 'conversation.created')
+  ? { ...WEBHOOK_SAMPLE_DATA[event], source: SAMPLE_SOURCE } : WEBHOOK_SAMPLE_DATA[event];
+const sampleChannel = (event: WebhookEvent) => {
+  const scope = WEBHOOK_EVENT_SCOPE[event];
+  return scope === 'workspace' ? null : scope === 'instagram' ? 'instagram' : 'whatsapp';
+};
+
+/** The whole delivery body for an event, as an endpoint of this workspace would receive it (WhatsApp, except the comment event). */
 export const buildSampleEnvelope = (event: WebhookEvent, accountId: string) => buildWebhookEnvelope({
-  id: id(0), event, occurredAt: AT, accountId, channel: WEBHOOK_EVENT_SCOPE[event] === 'workspace' ? null : 'whatsapp',
-  data: WEBHOOK_SAMPLE_DATA[event],
+  id: id(0), event, occurredAt: AT, accountId, channel: sampleChannel(event), data: sampleData(event),
 });

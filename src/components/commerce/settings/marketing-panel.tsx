@@ -14,6 +14,8 @@ import { LinkPageGridCard } from "./link-page-grid-card";
 import { LinkPageStatsCard } from "./link-page-stats-card";
 import { MarketingSettingsCard } from "./marketing-settings-card";
 import { ReferralsCard } from "./referrals-card";
+import { CodFollowupCard } from "./cod-followup-card";
+import { PaymentNudgesCard } from "./payment-nudges-card";
 import { WinbackCard } from "./winback-card";
 
 export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; currency: string }) {
@@ -27,6 +29,8 @@ export function MarketingPanel({ canEdit, currency }: { canEdit: boolean; curren
       <CartSeriesCard canEdit={canEdit} />
       <BrowseReminderCard canEdit={canEdit} />
       <WinbackCard canEdit={canEdit} />
+      <PaymentNudgesCard canEdit={canEdit} />
+      <CodFollowupCard canEdit={canEdit} />
       <EmailCampaignsCard canEdit={canEdit} connected={connected} />
       <ReferralsCard canEdit={canEdit} refreshKey={version} />
       <LinkPageCard canEdit={canEdit} />

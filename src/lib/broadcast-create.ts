@@ -1,10 +1,22 @@
 import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
+import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 
-export type VariableMapping = { type: 'static' | 'field' | 'custom_field' | 'csv_column'; value: string };
+export type VariableMapping = {
+  type: 'static' | 'field' | 'custom_field' | 'csv_column'; value: string;
+  /** Used when a person has no value (v3.1-a); never on a static text. */
+  fallback?: string;
+};
+/** The mappings as the server takes them: no blank fallback, and none at all while fallback texts are off. */
+export function sentMappings(variables: Record<string, VariableMapping>, fallbackEnabled: boolean): Record<string, VariableMapping> {
+  return Object.fromEntries(Object.entries(variables).map(([key, { fallback, ...mapping }]) =>
+    [key, fallbackEnabled && mapping.type !== 'static' && fallback?.trim() ? { ...mapping, fallback } : mapping]));
+}
 /** percent 10 to 50, waitHours 1 to 72; lib/broadcasts/create-campaign checks them. */
 export interface AbHoldoutChoice { percent: number; metric: 'read' | 'click' | 'reply'; waitHours: number }
+/** Link tags added to the tracked link when someone clicks (ie-b). */
+export interface LinkTags { source?: string; medium?: string; campaign?: string }
 export interface BroadcastVersionB {
   templateId: string;
   variables: Record<string, VariableMapping>;
@@ -21,6 +33,7 @@ export interface BroadcastCreationInput {
   headerMediaUrl?: string;
   scheduledAt?: string;
   trackedUrl?: string;
+  utm?: LinkTags;
   /** Location, offer end and coupon code, the same for every recipient. */
   sendExtras?: CampaignSendExtras;
   /** The number to send from; the server uses the workspace default when omitted. */
@@ -31,10 +44,16 @@ export interface BroadcastCreationInput {
   sendWindow?: { start: number; end: number } | null;
   /** Tag contacts whose message fails (v1.3-p). */
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
+  /** Pause the campaign before its estimated cost passes this many paise (ie-e). */
+  costCap?: { capMinor: number } | null;
   /** The template is still in review: send once Meta approves it. */
   whenApproved?: boolean;
   /** Version B of an A/B test (v1.4-l): half of the people get it instead. */
   abTest?: BroadcastVersionB;
+  /** People with a missing value and no fallback text (v3.1-a); omitted, the server decides. */
+  missingValues?: MissingValueMode;
+  /** The CSV column with each person's own header picture or file (v3.1-a). */
+  headerMediaColumn?: string;
 }
 
 export async function requestBroadcastCreation(input: BroadcastCreationInput, send: typeof authFetch = authFetch): Promise<string> {

@@ -20,8 +20,8 @@ import { checkTranslation, isSentence } from '@/lib/i18n/script-check';
 //                            inside it: a pull request that adds an English key
 //                            adds its Hindi text too
 //   partial extra (the rest) may miss keys, which show in English; only a floor
-//                            on the daily screens, or on the whole catalogue
-//                            for FULL_INDIC (te, ta, kn, ml)
+//                            on the daily screens, and on the whole catalogue
+//                            for FULL_INDIC (the eight of i18n:fill)
 // No language may add a key or change the placeholders.
 
 const MESSAGES_DIR = join(process.cwd(), 'messages');
@@ -127,7 +127,7 @@ describe('the eight Indian languages of i18n:fill', () => {
     expect(share(locale, Object.keys(en))).toBeGreaterThanOrEqual(0.9);
   });
 
-  it.each(DAILY_INDIC)('%s.json covers at least 95%% of the daily screens', (locale) => {
+  it.each([...FULL_INDIC, ...DAILY_INDIC])('%s.json covers at least 95%% of the daily screens', (locale) => {
     expect(share(locale, PART1_HI)).toBeGreaterThanOrEqual(0.95);
   });
 
@@ -254,4 +254,9 @@ describe('Hindi and text that customers receive', () => {
     // The suggested agent name carries its own role word, so the translated role labels cannot reach it.
     expect(createTranslator({ locale: 'hi', messages: merged, namespace: 'AiStudio' })('editor.sentence.name', { role: 'sales' })).toBe('Sales assistant');
   });
+});
+
+it('ko uses the particles that follow a final consonant after 고객', () => {
+  const wrong = [...leaves(loadCatalogue('ko'))].map((leaf) => JSON.stringify(leaf)).filter((text) => /고객(로|를|가|는|와)(?![가-힣])/.test(text));
+  expect(wrong).toEqual([]);
 });

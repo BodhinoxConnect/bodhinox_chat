@@ -19,6 +19,7 @@ vi.mock('@/hooks/use-workspace-channels', () => ({
   useWorkspaceChannels: () => ({ data: h.channels, loading: false, error: false, refresh: vi.fn(), save: vi.fn() }),
 }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ back: vi.fn(), forward: vi.fn() }), useSearchParams: () => new URLSearchParams() }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn() }));
 
@@ -125,7 +126,7 @@ describe('GeneralTab', () => {
   });
 
   it('shares the tab bar with the pre-chat form (v1.2-w5)', () => {
-    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'rules', 'form', 'ai']);
+    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'rules', 'form', 'ai', 'popups']);
     const html = render(<WidgetTabs widget={widget()} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
     expect(html).toContain('role="tablist"');
     expect(html).toContain(en.Webchat.settings.tab.form);
@@ -240,20 +241,16 @@ describe('preview and install check (v1.2-w4)', () => {
   });
 });
 
+// Website chat is its own Settings rail entry (Channels group); the page hides it with webchatHidden.
 describe('ChannelsSection', () => {
   beforeEach(() => {
     h.channels = effectiveChannels({ rows: {}, connections: { whatsapp: 'none', instagram: 'none' }, instagramPlatform: true, instagramPlan: true });
   });
-  const tabs = (hidden: string[]) => render(<ChannelsSection active="channels" hidden={new Set(hidden) as never} onSelect={() => {}} />);
 
-  it('shows no Website chat tab while it is hidden (switch off or state unknown)', () => {
-    const html = tabs(['webchat']);
-    expect(html).not.toContain('channels-tab-webchat');
-    expect(html).toContain('channels-tab-whatsapp');
-  });
-
-  it('shows the Website chat tab when it is not hidden', () => {
-    expect(tabs([])).toContain('id="channels-tab-webchat"');
+  it('opens the website chat page without the WhatsApp or Instagram switch', () => {
+    const html = render(<ChannelsSection active="webchat" />);
+    expect(html).toContain('data-support-area="settings.channels"');
+    expect(html).not.toContain('consent-keywords');
   });
 });
 

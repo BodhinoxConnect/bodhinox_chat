@@ -93,6 +93,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Meta lead ads on PostgreSQL
     // Already fetched: no second network call.
     await handleLeadgenFetchJob(accountA, { leadgenId: lead1 });
     expect(graph.getLead).toHaveBeenCalledTimes(1);
+    // One alert, for this workspace's admin only (not the agent, not workspace B), with nothing about the person.
+    const alerts = (await owner.query('SELECT account_id, user_id, type, title, body, link, contact_id FROM notifications WHERE account_id = ANY($1::uuid[])', [[accountA, accountB]])).rows;
+    expect(alerts).toEqual([{ account_id: accountA, user_id: admin, type: 'automation_notice', title: 'New lead from the ad "Diwali"',
+      body: 'Open Leads to see the answers.', link: '/ads?tab=leads', contact_id: null }]);
   });
 
   it('shows leads only to their workspace, masks numbers for masked agents, and refuses app writes', async () => {

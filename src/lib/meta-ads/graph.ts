@@ -1,5 +1,5 @@
 // Graph API client for click-to-WhatsApp ads: Marketing API (ad accounts,
-// campaigns, insights), Pages (leadgen subscription, lead forms, leads) and the
+// campaigns, insights), Pages (lead forms, leads) and the
 // Conversions API for business messaging.
 //
 // Rules: tokens travel in the Authorization header, never in a URL (except the
@@ -16,7 +16,7 @@ import {
   MetaApiError,
   readMetaError,
 } from '@/lib/whatsapp/meta-api';
-import type { MetaAdsConfig } from './config';
+import { metaAdsStatusIdentityEnabled, type MetaAdsConfig } from './config';
 
 /**
  * The Marketing API refuses retired versions (error 2635) instead of upgrading
@@ -101,8 +101,8 @@ function url(path: string, params: Params = {}): string {
 async function request<T>(method: 'GET' | 'POST' | 'DELETE', path: string, token: string,
   options: { params?: Params; json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
   // Staging (v1.1-a): no ad, campaign, audience or conversion write reaches Meta. The Page webhook
-  // subscription is allowed so lead webhooks can still be connected.
-  if (method !== 'GET' && !path.endsWith('/subscribed_apps')) assertStagingWriteAllowed('Meta Ads');
+  // subscription is still allowed there; it is written by src/lib/meta/page-subscription.ts.
+  if (method !== 'GET') assertStagingWriteAllowed('Meta Ads');
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
   let body: string | undefined;
   if (options.json !== undefined) {
@@ -222,18 +222,6 @@ export async function listPages(userToken: string): Promise<MetaPage[]> {
 }
 
 // ---------------------------------------------------------------- pages and leads
-
-/** Subscribe this app to the Page's leadgen webhook field. */
-export async function subscribePageLeadgen(pageId: string, pageToken: string): Promise<void> {
-  const result = await request<{ success?: unknown }>('POST', `${assertId(pageId)}/subscribed_apps`, pageToken,
-    { form: { subscribed_fields: 'leadgen' } });
-  if (result.success !== true) throw new MetaApiError('Meta API error: subscribe', { httpStatus: 502 });
-}
-
-/** Remove this app's Page webhook subscription. */
-export async function unsubscribePage(pageId: string, pageToken: string): Promise<void> {
-  await request<unknown>('DELETE', `${assertId(pageId)}/subscribed_apps`, pageToken);
-}
 
 export interface MetaLeadField { name: string; values: string[] }
 export interface MetaLead {
@@ -779,8 +767,12 @@ const ADSET_DELIVERY: Record<AdKind, { destination_type: string; optimization_go
   messenger: { destination_type: 'MESSENGER', optimization_goal: 'CONVERSATIONS' },
 };
 
-/** The ad set's form fields (exported for tests). */
-export function adSetForm(input: AdSetInput): Record<string, string> {
+/** Who and where an ad reaches: the part of an ad set Meta can size before it exists. */
+export type AdTargetingInput = Pick<AdSetInput, 'countries' | 'ageMin' | 'ageMax' | 'genders' | 'audienceIds' | 'excludedAudienceIds'
+  | 'placements' | 'places' | 'interests' | 'locales'>;
+
+/** Meta's targeting object for an ad set and for its audience size estimate. */
+export function adTargeting(input: AdTargetingInput): Record<string, unknown> {
   const places = input.places ?? [];
   // A country that also has one of its cities or regions chosen would overlap them (Meta refuses that).
   const placeCountries = new Set(places.map((p) => p.countryCode).filter(Boolean));
@@ -804,6 +796,14 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
   if (input.interests?.length) targeting.flexible_spec = [{ interests: input.interests.map((i) => ({ id: assertId(i.id), name: i.name })) }];
   if (input.locales?.length) targeting.locales = input.locales.filter((l) => Number.isInteger(l) && l > 0);
   Object.assign(targeting, placementTargeting(input.placements ?? []));
+  // WhatsApp often does not know a person's age, and Meta asks for it to be said for Status ads: counted in
+  // while the ad is for every age, left out once the admin narrowed the ages.
+  if (input.placements?.includes('whatsapp_status')) targeting.user_age_unknown = input.ageMin <= 18 && input.ageMax >= 65;
+  return targeting;
+}
+
+/** The ad set's form fields (exported for tests). */
+export function adSetForm(input: AdSetInput): Record<string, string> {
   const promoted: Record<string, string> | null = input.kind === 'website' ? null
     : { page_id: assertId(input.pageId), ...(input.kind === 'whatsapp' && input.whatsappNumber ? { whatsapp_phone_number: input.whatsappNumber } : {}) };
   return {
@@ -813,7 +813,7 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
     billing_event: 'IMPRESSIONS',
     ...(input.bidCapMinor ? { bid_strategy: 'COST_CAP', bid_amount: String(input.bidCapMinor) } : { bid_strategy: 'LOWEST_COST_WITHOUT_CAP' }),
     daily_budget: String(input.dailyBudgetMinor),
-    targeting: JSON.stringify(targeting),
+    targeting: JSON.stringify(adTargeting(input)),
     ...(promoted ? { promoted_object: JSON.stringify(promoted) } : {}),
     start_time: input.startTime,
     ...(input.endTime ? { end_time: input.endTime } : {}),
@@ -823,6 +823,23 @@ export function adSetForm(input: AdSetInput): Record<string, string> {
 
 export async function createAdSet(adAccountId: string, token: string, input: AdSetInput): Promise<{ id: string }> {
   return created(await request('POST', `act_${assertId(adAccountId)}/adsets`, token, { form: adSetForm(input) }));
+}
+
+/** About how many people Meta could show an ad to. */
+export interface ReachEstimate { low: number; high: number }
+
+/** Meta's estimate as a range; null when Meta gives none (it answers -1 for some custom audiences). */
+export function reachEstimateOf(data: unknown): ReachEstimate | null {
+  const row = (Array.isArray(data) ? data[0] : data) as { users_lower_bound?: unknown; users_upper_bound?: unknown } | null | undefined;
+  const low = row?.users_lower_bound, high = row?.users_upper_bound;
+  return typeof low === 'number' && typeof high === 'number' && low >= 0 && high >= low ? { low, high } : null;
+}
+
+/** Audience size for a targeting (a read; nothing is created). */
+export async function getReachEstimate(adAccountId: string, token: string, input: AdTargetingInput): Promise<ReachEstimate | null> {
+  const result = await request<{ data?: unknown }>('GET', `act_${assertId(adAccountId)}/reachestimate`, token,
+    { params: { targeting_spec: JSON.stringify(adTargeting(input)) } });
+  return reachEstimateOf(result.data);
 }
 
 export interface CreativeInput {
@@ -842,6 +859,9 @@ export interface CreativeInput {
   format?: AdFormat;
   videoId?: string | null;
   cards?: readonly CarouselCard[] | null;
+  /** The ad's placements and its WhatsApp number: a WhatsApp Status ad also names who posts it. */
+  placements?: readonly Placement[];
+  whatsappNumber?: string | null;
 }
 
 export const AD_FORMATS = ['image', 'video', 'carousel'] as const;
@@ -927,10 +947,22 @@ export function creativeSpec(input: CreativeInput): Record<string, unknown> {
   return story;
 }
 
+/**
+ * Whose name and picture a WhatsApp Status ad shows: the chosen WhatsApp number, else the Page. Meta: without
+ * it some ads are not delivered to Status. Null for ads that do not run in Status.
+ */
+export function statusIdentity(input: Pick<CreativeInput, 'kind' | 'pageId' | 'placements' | 'whatsappNumber'>): Record<string, string> | null {
+  if (!input.placements?.includes('whatsapp_status')) return null;
+  return input.kind === 'whatsapp' && input.whatsappNumber
+    ? { whatsapp_phone_number: input.whatsappNumber } : { wamo_whatsapp_identity_id: assertId(input.pageId) };
+}
+
 export async function createCreative(adAccountId: string, token: string, input: CreativeInput): Promise<{ id: string }> {
+  const identity = metaAdsStatusIdentityEnabled() ? statusIdentity(input) : null;
   return created(await request('POST', `act_${assertId(adAccountId)}/adcreatives`, token, { form: {
     name: input.name,
     object_story_spec: JSON.stringify(creativeSpec(input)),
+    ...(identity ? { wamo_whatsapp_identity_spec: JSON.stringify(identity) } : {}),
   } }));
 }
 
@@ -1175,33 +1207,55 @@ export async function getAdPreview(adId: string, token: string, format: PreviewF
 
 export const LEAD_QUESTION_TYPES = ['FULL_NAME', 'EMAIL', 'PHONE', 'CITY', 'COMPANY_NAME', 'JOB_TITLE'] as const;
 export type LeadQuestionType = (typeof LEAD_QUESTION_TYPES)[number];
+export const LEAD_FORM_BUTTONS = ['none', 'website', 'whatsapp'] as const;
+export type LeadFormButton = (typeof LEAD_FORM_BUTTONS)[number];
 export interface LeadFormInput {
   name: string;
   questions: LeadQuestionType[];
-  /** Short-answer questions of the business's own, in order. */
-  customQuestions: string[];
+  /** The business's own questions, in order: a string is a short answer, options make it multiple choice. */
+  customQuestions: (string | { label: string; options: string[] })[];
+  /** Meta's "higher intent" form: people check their answers before sending. */
+  higherIntent: boolean;
+  /** Intro screen shown before the questions (optional). */
+  intro: { title: string; text: string } | null;
   privacyUrl: string;
   privacyText: string;
   thankYouTitle: string;
   thankYouBody: string;
-  /** Where the thank-you button goes (optional). */
+  /**
+   * The thank-you screen's button. 'whatsapp' opens a chat with the Page's own (primary) linked
+   * WhatsApp number: Meta has no field to pick another one.
+   */
+  button: LeadFormButton;
+  /** Where the website button goes; null for the other choices. */
   websiteUrl: string | null;
+}
+
+/** What the thank-you button sends. No phone number for WhatsApp: Meta would make it a call button. */
+function thankYouButton(input: LeadFormInput): Record<string, string> {
+  if (input.button === 'whatsapp') return { button_type: 'WHATSAPP', button_text: 'Chat on WhatsApp' };
+  if (input.button === 'website' && input.websiteUrl) return { button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: input.websiteUrl };
+  return { button_type: 'NONE' };
 }
 
 /** Meta's leadgen_forms body for an instant form (questions, privacy policy, thank-you screen). */
 export function leadFormBody(input: LeadFormInput): Record<string, string> {
   const questions = [
     ...input.questions.map((type) => ({ type })),
-    ...input.customQuestions.map((label, i) => ({ type: 'CUSTOM', key: `question_${i + 1}`, label })),
+    ...input.customQuestions.map((q, i) => ({
+      type: 'CUSTOM', key: `question_${i + 1}`,
+      ...(typeof q === 'string' ? { label: q } : { label: q.label, options: q.options.map((value, j) => ({ key: `option_${j + 1}`, value })) }),
+    })),
   ];
   return {
     name: input.name,
     questions: JSON.stringify(questions),
     privacy_policy: JSON.stringify({ url: input.privacyUrl, link_text: input.privacyText }),
-    thank_you_page: JSON.stringify({
-      title: input.thankYouTitle, body: input.thankYouBody,
-      ...(input.websiteUrl ? { button_type: 'VIEW_WEBSITE', button_text: 'Visit website', website_url: input.websiteUrl } : { button_type: 'NONE' }),
-    }),
+    thank_you_page: JSON.stringify({ title: input.thankYouTitle, body: input.thankYouBody, ...thankYouButton(input) }),
+    ...(input.higherIntent ? { is_optimized_for_quality: 'true' } : {}),
+    ...(input.intro
+      ? { context_card: JSON.stringify({ title: input.intro.title, style: 'PARAGRAPH_STYLE', content: [input.intro.text], button_text: 'Continue' }) }
+      : {}),
     locale: 'en_US',
     block_display_for_non_targeted_viewer: 'false',
   };

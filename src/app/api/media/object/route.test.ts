@@ -5,14 +5,16 @@ const h = vi.hoisted(() => ({
   putMedia: vi.fn(async () => {}),
   removeMedia: vi.fn(async () => {}),
   guard: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
+  getMedia: vi.fn(async () => ({ object: { Body: { transformToWebStream: () => new Response('x').body } }, contentType: 'image/png' })),
   role: 'agent',
   userId: 'u-1',
+  customRole: undefined as object | undefined,
 }));
 vi.mock('@/lib/auth/session', () => ({
-  requireSession: async () => ({ accountId: ACCOUNT, userId: h.userId, role: h.role }),
+  requireSession: async () => ({ accountId: ACCOUNT, userId: h.userId, role: h.role, ...(h.customRole && { customRole: h.customRole }) }),
   assertMutation: async () => {},
 }));
-vi.mock('@/lib/storage/server', () => ({ getMedia: vi.fn(), putMedia: h.putMedia, removeMedia: h.removeMedia }));
+vi.mock('@/lib/storage/server', () => ({ getMedia: h.getMedia, putMedia: h.putMedia, removeMedia: h.removeMedia }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/inbox/media-library', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/media-library')>()),
@@ -20,7 +22,7 @@ vi.mock('@/lib/inbox/media-library', async (original) => ({
 }));
 
 import { MediaLibraryError } from '@/lib/inbox/media-library';
-import { DELETE, POST } from './route';
+import { DELETE, GET, POST } from './route';
 
 function upload(key: string, upsert = false, bucket = 'chat-media') {
   const form = new FormData();
@@ -37,6 +39,8 @@ beforeEach(async () => {
   h.putMedia.mockClear();
   h.removeMedia.mockClear();
   h.guard.mockReset();
+  h.getMedia.mockClear();
+  h.customRole = undefined;
   h.role = 'agent';
   h.userId = 'u-1';
   // The real prefix rule, so the route test does not need a database for it.
@@ -112,4 +116,26 @@ it('lets a member replace their own avatar without the media library guard', asy
   expect(res.status).toBe(200);
   expect(h.guard).not.toHaveBeenCalled();
   expect(h.putMedia).toHaveBeenCalledTimes(1);
+});
+
+it('judges a custom role by the areas that use the bucket (v3.2-a)', async () => {
+  const custom = (access: object) => ({ id: 'r', name: 'x', baseRole: 'admin', access, restricted: [] });
+  const get = (key: string) => GET(new Request(`http://localhost/api/media/object?bucket=chat-media&key=${key}`));
+  const key = `account-${ACCOUNT}/uploads/a.png`;
+  h.role = 'viewer'; // The standing role of a member without chats.
+  h.customRole = custom({ chats: 'none', campaigns: 'none', automation: 'none', templates: 'admin' });
+  expect((await upload(key)).status).toBe(200);
+  expect(h.guard).toHaveBeenLastCalledWith(expect.anything(), ACCOUNT, 'chat-media', key, { userId: 'u-1', role: 'agent' });
+  expect((await upload(key, false, 'flow-media')).status).toBe(403);
+  // Files read at the chats level: a customer's own file never, others under the rules of a viewer.
+  expect((await get(`account-${ACCOUNT}/inbound/a.png`)).status).not.toBe(200);
+  expect(h.getMedia).not.toHaveBeenCalled();
+  expect((await get(key)).status).toBe(200);
+  expect(h.getMedia).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'viewer' }), 'chat-media', key);
+  h.customRole = custom({ chats: 'admin' });
+  await get(`account-${ACCOUNT}/inbound/a.png`);
+  expect(h.getMedia).toHaveBeenLastCalledWith(expect.objectContaining({ role: 'admin' }), 'chat-media', expect.any(String));
+  h.customRole = custom({ chats: 'viewer', templates: 'viewer' });
+  expect((await upload(key)).status).toBe(403);
+  expect((await remove([key])).status).toBe(403);
 });

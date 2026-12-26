@@ -44,7 +44,12 @@ afterEach(() => vi.unstubAllEnvs());
 describe('/api/account/webhooks and the CRM events', () => {
   it.each([['', false], ['true', true]])('GET says whether they are on (%j)', async (value, on) => {
     vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', value);
-    expect(await (await GET()).json()).toEqual({ webhooks: [], crm_events_enabled: on, api_logs_enabled: false });
+    expect(await (await GET()).json()).toEqual({ webhooks: [], crm_events_enabled: on, source_events_enabled: false, api_logs_enabled: false });
+  });
+
+  it('GET says whether the Instagram comment event can be chosen (v3.2-d)', async () => {
+    vi.stubEnv('WEBHOOK_SOURCE_ENABLED', 'true');
+    expect(await (await GET()).json()).toMatchObject({ crm_events_enabled: false, source_events_enabled: true });
   });
 
   it('GET carries the success rate for admins, only while API_LOGS_ENABLED is on (v1.3-o)', async () => {

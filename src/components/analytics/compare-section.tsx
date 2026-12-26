@@ -17,7 +17,8 @@ import { THEME_SERIES } from '@/components/tremor/chart-colors';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
-import { ChartWithTable, DataTable, Panel, ReportState, reportQuery, useReport } from './shared';
+import { Block } from './kit/block';
+import { ChartWithTable, DataTable, ReportState, reportQuery, useReport } from './shared';
 
 const MAX_CAMPAIGNS = 5;
 const FUNNEL_STAGES = ['sent', 'delivered', 'read', 'replied', 'clicked'] as const;
@@ -68,7 +69,7 @@ export function CompareSection({
   const t = useTranslations('Analytics.compare');
   const [tab, setTab] = useState('campaigns');
   return (
-    <Panel title={t('title')} description={t('description')}>
+    <Block title={t('title')} sub={t('description')}>
       <Tabs value={tab} onValueChange={(value) => setTab(String(value))}>
         <TabsList>
           <TabsTrigger value="campaigns">{t('tabs.campaigns')}</TabsTrigger>
@@ -87,7 +88,7 @@ export function CompareSection({
           </TabsContent>
         )}
       </Tabs>
-    </Panel>
+    </Block>
   );
 }
 

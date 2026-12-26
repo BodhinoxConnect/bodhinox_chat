@@ -50,17 +50,23 @@ vi.mock('@/lib/billing/reconciliation', () => ({ scheduleBillingReconcile: vi.fn
 vi.mock('@/lib/jobs/usage-housekeeping', () => ({ scheduleUsageHousekeeping: vi.fn(async () => {}) }));
 vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlerts: vi.fn(async () => 0) }));
 vi.mock('@/lib/jobs/workspace-export', () => ({ scheduleWorkspaceExportSweeps: vi.fn(async () => {}) }));
+vi.mock('@/lib/jobs/chat-export', () => ({ scheduleChatExportSweeps: vi.fn(async () => 0) }));
 vi.mock('@/lib/sequences/jobs', () => ({ SEQUENCES_DUE_JOB: 'sequences.due', scheduleSequenceSweeps: vi.fn(async () => 0), handleSequenceJob: vi.fn() }));
 vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivity: vi.fn(async () => 0) }));
 vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));
 vi.mock('@/lib/automations/doctor/scan', () => ({ scheduleHealthScans: vi.fn(async () => 0), runHealthScan: vi.fn() }));
+vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminders: vi.fn(async () => 0), runApiKeyExpiryReminders: vi.fn() }));
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
+vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
+vi.mock('@/lib/instagram/profile-photo', () => ({ scheduleInstagramPhotoRefresh: vi.fn(async () => 0) }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
+import { reviveThemePlanJobs } from '@/lib/commerce/shop-publish-plans';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
+import { scheduleInstagramPhotoRefresh } from '@/lib/instagram/profile-photo';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -106,6 +112,15 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     expect(h.enqueued).toHaveLength(2);
   });
 
+  it('looks for planned shop designs whose job died on every pass, and keeps scheduling when that fails', async () => {
+    vi.mocked(reviveThemePlanJobs).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(reviveThemePlanJobs).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith('[worker] planned shop design retry failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
   it('offers the automation health check on every pass, and keeps scheduling when it fails (v1.5-k)', async () => {
     await scheduleWork();
     expect(scheduleHealthScans).toHaveBeenCalledTimes(1);
@@ -146,6 +161,16 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     vi.mocked(scheduleSequenceSweeps).mockClear();
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] instagram caption code scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the Instagram photo refresh on every pass, and keeps scheduling when it fails', async () => {
+    vi.mocked(scheduleInstagramPhotoRefresh).mockClear();
+    vi.mocked(scheduleInstagramPhotoRefresh).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(scheduleInstagramPhotoRefresh).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith('[worker] instagram photo refresh scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 

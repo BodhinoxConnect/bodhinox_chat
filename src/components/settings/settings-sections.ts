@@ -7,7 +7,7 @@ import {
   KeyRound,
   LayoutGrid,
   Inbox,
-  Palette,
+  Route,
   PlugZap,
   Shield,
   Tags,
@@ -20,13 +20,21 @@ import {
   Truck,
   AtSign,
   LockKeyhole,
-  Layers,
   Target,
   Building2,
   Plug,
   ScrollText,
+  Receipt,
+  Store,
+  ShoppingCart,
+  Users,
+  SlidersHorizontal,
   MessagesSquare,
+  ChartColumn,
+  MessageSquareReply,
+  MessageCircleHeart,
 } from 'lucide-react';
+import { AiSparkles } from '@/components/ui/ai-sparkles';
 import type { Channel } from '@/types';
 
 /**
@@ -42,25 +50,33 @@ export const SETTINGS_SECTIONS = [
   'profile',
   'security',
   'notifications',
-  'appearance',
   'privacy',
   // Settings redesign: name, time zone, default language and working hours.
   'workspace',
-  'channels',
   'whatsapp',
   'instagram',
   // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
   'webchat',
   'members',
   'inbox',
+  // Inbox › Chat assignment: who gets each chat, what agents see, when automations pause.
+  'assignment',
   'media',
   'templates',
   'quick-replies',
+  // Settings › Khaga AI: the set-once pages from the Khaga AI page. 'ai' is AI behaviour (the old ?tab=ai link).
+  'ai-setup',
+  'ai',
+  'ai-channels',
+  'ai-usage',
   'fields',
   // Stage 5: named conversion events for flows (5F builds the panel).
   'conversion-events',
   'deals',
   'plan',
+  // Billing, like ManyChat's: invoices and the GST billing profile have their own pages.
+  'invoices',
+  'billing-details',
   // Settings redesign: one card grid for the connected tools.
   'integrations',
   'payments',
@@ -68,22 +84,73 @@ export const SETTINGS_SECTIONS = [
   'ads',
   'api',
   'audit-log',
+  // Settings › Shop: the store settings groups (Store, Selling, Customers, Other), mounted from /commerce/settings.
+  'shop-store',
+  'shop-selling',
+  'shop-customers',
+  'shop-other',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
-export const DEFAULT_SECTION: SettingsSection = 'overview';
+// Settings opens on General, like ManyChat; the old Overview page is only reachable by its ?tab= link.
+export const DEFAULT_SECTION: SettingsSection = 'workspace';
 
 /**
- * Rail grouping: `account` is the signed-in member's own settings (shown as
- * "You"), `workspace` the shared setup, `billing` plan, payments and the
- * connections to other tools (shown as "Account").
+ * Rail grouping (redesign plan, section 9): `you` is the signed-in member's own settings, `workspace` the
+ * shared setup (General, Team, Notifications, Currency, billing, Audit log, Media library), then Channels
+ * (one entry per channel), Inbox (Working hours, Chat assignment, Quick replies), Khaga AI (setup, behaviour,
+ * channels, usage), Shop (the store settings
+ * groups) and Connections (Integrations, Payment providers, API and webhooks, Conversion events). `top` is
+ * the Overview, which the rail no longer lists.
  */
+/** The colour of a section's macOS-style icon tile (a --tile-* variable). */
+export type TileTone = 'blue' | 'gray' | 'red' | 'orange' | 'green' | 'purple' | 'pink' | 'indigo' | 'teal' | 'brown';
+
+/** Each section's tile colour, chosen the way System Settings colours its panes. */
+export const SECTION_TONE: Record<SettingsSection, TileTone> = {
+  overview: 'gray',
+  profile: 'blue',
+  security: 'red',
+  notifications: 'red',
+  privacy: 'blue',
+  workspace: 'gray',
+  whatsapp: 'green',
+  instagram: 'pink',
+  webchat: 'teal',
+  members: 'blue',
+  inbox: 'indigo',
+  assignment: 'orange',
+  media: 'pink',
+  templates: 'teal',
+  'quick-replies': 'orange',
+  'ai-setup': 'purple',
+  ai: 'pink',
+  'ai-channels': 'teal',
+  'ai-usage': 'blue',
+  fields: 'purple',
+  'conversion-events': 'red',
+  deals: 'green',
+  plan: 'indigo',
+  invoices: 'green',
+  'billing-details': 'teal',
+  integrations: 'purple',
+  payments: 'green',
+  connections: 'orange',
+  ads: 'orange',
+  api: 'gray',
+  'audit-log': 'indigo',
+  'shop-store': 'blue',
+  'shop-selling': 'green',
+  'shop-customers': 'orange',
+  'shop-other': 'purple',
+};
+
 export interface SectionMeta {
   id: SettingsSection;
   label: string;
   icon: LucideIcon;
-  group: 'top' | 'account' | 'workspace' | 'billing';
+  group: 'top' | 'you' | 'workspace' | 'channels' | 'inbox' | 'khaga' | 'shop' | 'connections';
   /**
    * Shown inside another section rather than as its own rail entry (the
    * redesign's one Channels and one Integrations section). Its `?tab=` still
@@ -108,90 +175,115 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     id: 'profile',
     label: 'Your profile',
     icon: User,
-    group: 'account',
+    group: 'you',
   },
   security: {
     id: 'security',
     label: 'Login & security',
     icon: Shield,
-    group: 'account',
-  },
-  appearance: {
-    id: 'appearance',
-    label: 'Appearance',
-    icon: Palette,
-    group: 'account',
+    group: 'you',
   },
   notifications: {
     id: 'notifications',
     label: 'Notifications',
     icon: Bell,
-    group: 'account',
+    group: 'you',
   },
-  privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'account' },
+  privacy: { id: 'privacy', label: 'Privacy & access', icon: LockKeyhole, group: 'you' },
   workspace: { id: 'workspace', label: 'Workspace', icon: Building2, group: 'workspace' },
-  channels: { id: 'channels', label: 'Channels', icon: Layers, group: 'workspace' },
   whatsapp: {
     id: 'whatsapp',
     label: 'WhatsApp',
     icon: PlugZap,
-    group: 'workspace',
-    parent: 'channels',
+    group: 'channels',
   },
-  instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'workspace', parent: 'channels' },
-  webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'workspace', parent: 'channels' },
-  inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
+  instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
+  webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'channels' },
+  inbox: { id: 'inbox', label: 'Working hours', icon: Inbox, group: 'inbox' },
+  assignment: { id: 'assignment', label: 'Chat assignment', icon: Route, group: 'inbox' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {
     id: 'templates',
     label: 'Templates',
     icon: FileText,
-    group: 'workspace',
+    group: 'channels',
     href: '/templates',
   },
   'quick-replies': {
     id: 'quick-replies',
     label: 'Quick replies',
     icon: Zap,
-    group: 'workspace',
+    group: 'inbox',
   },
+  'ai-setup': { id: 'ai-setup', label: 'AI setup', icon: AiSparkles, group: 'khaga' },
+  ai: { id: 'ai', label: 'AI behaviour', icon: MessageCircleHeart, group: 'khaga' },
+  'ai-channels': { id: 'ai-channels', label: 'AI channels', icon: MessageSquareReply, group: 'khaga' },
+  'ai-usage': { id: 'ai-usage', label: 'AI usage', icon: ChartColumn, group: 'khaga' },
+  // Tags and custom fields live in Contacts; an old ?tab=fields (or tags) link opens Contacts › Tags.
   fields: {
     id: 'fields',
     label: 'Fields & tags',
     icon: Tags,
     group: 'workspace',
+    href: '/contacts/tags',
   },
-  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'workspace' },
+  'conversion-events': { id: 'conversion-events', label: 'Conversion events', icon: Target, group: 'connections' },
+  // Currency is a row of General; ?tab=deals opens General there.
   deals: {
     id: 'deals',
-    label: 'Deals & currency',
+    label: 'Currency',
     icon: Coins,
     group: 'workspace',
+    parent: 'workspace',
   },
   members: {
     id: 'members',
-    label: 'Team members',
+    label: 'Team',
     icon: UsersRound,
     group: 'workspace',
   },
-  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'billing' },
-  payments: { id: 'payments', label: 'Payments', icon: CreditCard, group: 'billing', parent: 'integrations' },
-  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'billing', parent: 'integrations' },
-  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'billing' },
-  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'billing' },
-  plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'billing' },
-  'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'billing' },
+  integrations: { id: 'integrations', label: 'Integrations', icon: Plug, group: 'connections' },
+  payments: { id: 'payments', label: 'Payment providers', icon: CreditCard, group: 'connections' },
+  connections: { id: 'connections', label: 'Meetings & shipping', icon: Truck, group: 'connections', parent: 'integrations' },
+  // The Meta ad account card is one of the Integrations (its connect flow lives only here); ?tab=ads opens it there.
+  ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'connections', parent: 'integrations' },
+  api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'connections' },
+  plan: { id: 'plan', label: 'Plan & billing', icon: Gauge, group: 'workspace' },
+  // Opened from Plan & billing; each keeps its own page and link.
+  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'workspace', parent: 'plan' },
+  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'workspace', parent: 'plan' },
+  'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
+  'shop-store': { id: 'shop-store', label: 'Store', icon: Store, group: 'shop' },
+  'shop-selling': { id: 'shop-selling', label: 'Selling', icon: ShoppingCart, group: 'shop' },
+  'shop-customers': { id: 'shop-customers', label: 'Customers', icon: Users, group: 'shop' },
+  'shop-other': { id: 'shop-other', label: 'Other', icon: SlidersHorizontal, group: 'shop' },
 };
 
+/** The Shop rail entries and the store settings group each one shows. */
+export const SHOP_SECTIONS = {
+  'shop-store': 'store',
+  'shop-selling': 'selling',
+  'shop-customers': 'customers',
+  'shop-other': 'other',
+} as const satisfies Partial<Record<SettingsSection, string>>;
+export type ShopSection = keyof typeof SHOP_SECTIONS;
+export function isShopSection(section: string): section is ShopSection {
+  return section in SHOP_SECTIONS;
+}
+
+/** The rail, top to bottom: each group's heading (`Settings.groups.<group>`) and its entries in order. */
 export const RAIL_GROUPS: {
-  label: string | null;
   group: SectionMeta['group'];
+  sections: readonly SettingsSection[];
 }[] = [
-  { label: null, group: 'top' },
-  { label: 'You', group: 'account' },
-  { label: 'Workspace', group: 'workspace' },
-  { label: 'Account', group: 'billing' },
+  { group: 'you', sections: ['profile', 'security', 'notifications', 'privacy'] },
+  { group: 'workspace', sections: ['workspace', 'members', 'plan', 'audit-log', 'media'] },
+  { group: 'channels', sections: ['whatsapp', 'instagram', 'webchat'] },
+  { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
+  { group: 'khaga', sections: ['ai-setup', 'ai', 'ai-channels', 'ai-usage'] },
+  { group: 'shop', sections: ['shop-store', 'shop-selling', 'shop-customers', 'shop-other'] },
+  { group: 'connections', sections: ['integrations', 'payments', 'api', 'conversion-events'] },
 ];
 
 /** The rail entry that shows a section: its parent, or itself. */
@@ -199,9 +291,9 @@ export function railSection(section: SettingsSection): SettingsSection {
   return SECTION_META[section].parent ?? section;
 }
 
-/** Sections the rail lists (no parented ones, none that live on their own page). */
+/** Sections the rail lists (no parented ones, none that live on their own page, not the old Overview). */
 export function isRailSection(section: SettingsSection): boolean {
-  return !SECTION_META[section].parent && !SECTION_META[section].href;
+  return section !== 'overview' && !SECTION_META[section].parent && !SECTION_META[section].href;
 }
 
 function isSection(value: string | null): value is SettingsSection {
@@ -209,26 +301,31 @@ function isSection(value: string | null): value is SettingsSection {
 }
 
 /**
- * Resolve a raw `?tab=` value to a section. Legacy tabs from the old
- * flat layout collapse onto their new home (Tags + Custom fields → the
- * merged "Fields & tags" section). Anything unknown falls back to the
- * Overview landing.
+ * Resolve a raw `?tab=` value to a section. Legacy tabs collapse onto their
+ * new home: Tags + Custom fields → the merged "Fields & tags" section, the old
+ * Appearance page → Your profile (its accent colour lives there now), and the
+ * old "All channels" page → WhatsApp (each channel page has its own on/off
+ * switch). Anything unknown falls back to General.
  */
 export function resolveSection(raw: string | null): SettingsSection {
   if (raw === 'tags' || raw === 'custom-fields') return 'fields';
+  if (raw === 'appearance') return 'profile';
+  if (raw === 'channels') return 'whatsapp';
+  // Billing notices already sent link to ?tab=billing.
+  if (raw === 'billing') return 'plan';
   if (isSection(raw)) return raw;
   return DEFAULT_SECTION;
 }
 
 /**
- * Settings tabs that belong to one channel (Stage 1 channel separation): a
- * channel's connection tab, and WhatsApp's message templates. They are hidden
- * while that channel is not enabled for the workspace; Settings › Channels is
- * where it is turned on.
+ * Settings tabs hidden while their channel is not enabled for the workspace:
+ * WhatsApp's message templates. A channel's own page (?tab=whatsapp,
+ * ?tab=instagram) always stays in the rail, because its on/off switch is at
+ * the top of that page: a switched-off channel is switched back on there.
  */
 export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
-  whatsapp: ['whatsapp', 'templates'],
-  instagram: ['instagram'],
+  whatsapp: ['templates'],
+  instagram: [],
 };
 
 /**
@@ -255,12 +352,15 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
 
 /**
  * The section to render for a `?tab=`: a hidden channel tab (an old link to
- * `?tab=instagram` while Instagram is off) opens Settings › Channels, where the
- * channel can be turned on, instead of a page for a channel the workspace
+ * `?tab=templates` while WhatsApp is off) opens the WhatsApp page, whose
+ * switch turns the channel on, instead of a page for a channel the workspace
  * does not use.
  */
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
-  // The audit log is hidden from members who may not read it; they land on the Overview.
-  return section === 'audit-log' ? DEFAULT_SECTION : 'channels';
+  // The audit log and the admin-only AI pages are hidden from members who may not read them; they land on General.
+  if (section === 'audit-log' || section === 'ai' || section === 'ai-usage') return DEFAULT_SECTION;
+  // Invoices and billing details are hidden from members; they land on Plan & usage.
+  if (section === 'invoices' || section === 'billing-details') return 'plan';
+  return 'whatsapp';
 }

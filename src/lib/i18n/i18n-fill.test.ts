@@ -41,7 +41,7 @@ it('exports what is missing: no keep-English text, a sentence once, a short labe
   expect(items[2]).toEqual({ i: 3, key: 'Inbox.help', en: 'Read the help page first' });
   expect(items.map((item: { en: string }) => item.en)).toEqual(['Inbox', EN.Inbox.hello, EN.Inbox.help, EN.Inbox.hours, EN.Billing.chats, 'Save', 'Lora', 'Save']);
   expect(run('export te --scope daily').lines[0]).toBe('te: 4 strings, 4 items, 1 chunks (001 to 001)');
-  expect(run('export mr').lines[0]).toContain('4 strings');
+  expect(run('export mr').lines[0]).toContain('9 strings'); // the whole catalogue, as every FULL_INDIC code
 });
 
 it('cuts chunks at 120 items and at 6,000 characters', () => {

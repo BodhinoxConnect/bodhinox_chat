@@ -38,6 +38,8 @@ export interface IngestInboundInput {
   whatsappConfigId?: string | null;
   /** The click-to-WhatsApp ad or post referral (parsed and bounded); stored with the message. */
   referral?: AdReferral | null;
+  /** v3.0-h: Meta's product_retailer_id from context.referred_product (already bounded); stored with the message. */
+  referredProductRetailerId?: string | null;
 }
 export interface MessageActionsPayload {
   kind: "message"; messageId: string; accountId: string; userId: string;
@@ -102,10 +104,12 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
   }
   const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
-    content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
+    content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload,
+    referred_product_retailer_id)
     VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'customer',${input.contentType},${input.contentText},
       ${input.mediaUrl},${input.mediaType},${input.metaMessageId},'delivered',${input.createdAt},${input.replyToMessageId}::uuid,${input.interactiveReplyId},
-      ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb)
+      ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb,
+      ${input.referredProductRetailerId ?? null})
     ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id`;
   if (!inserted.length) {
     const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM messages WHERE account_id=${input.accountId}::uuid

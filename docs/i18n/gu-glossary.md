@@ -1,6 +1,6 @@
 # Gujarati glossary
 
-Status: **pending native review** (wave LANG: the daily screens). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` (tax, refunds, credit notes, store credit), `Storefront`, `ShopPublic`, `Settings.plan`, `Validation.payments` and `Platform.subscription`.
+Status: **pending native review** (the whole app). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` (tax, refunds, credit notes, store credit), `Storefront`, `ShopPublic`, `Settings.plan`, `Validation.payments` and `Platform.subscription`.
 
 ## Rules
 
@@ -298,3 +298,68 @@ An AI agent is "AI એજન્ટ" where a team agent could be meant; on the Kh
 | Pause (automations) | રોકો |
 
 A chat or વાતચીત is feminine: વાંચેલી, ઉકેલાઈ ગઈ, અસાઇન થયેલી. A message is masculine: મોકલાયો.
+
+## Terms added for the whole app (catch-up, wave 35)
+
+| English | Gujarati |
+| --- | --- |
+| Abandoned cart | અધૂરું કાર્ટ |
+| Access token / API token | એક્સેસ ટોકન / API ટોકન |
+| Active / Inactive | સક્રિય / નિષ્ક્રિય |
+| Amount / Total | રકમ / કુલ |
+| Audit log | ઑડિટ લોગ |
+| Auto-reply | ઓટો-રિપ્લાય |
+| Balance (due) | બાકી રકમ |
+| Billing / Subscription | બિલિંગ / સબ્સ્ક્રિપ્શન |
+| Bot | બોટ |
+| Branch / Split (of a flow) | બ્રાન્ચ / વિભાજન |
+| Cancellation | રદ્દીકરણ |
+| Carousel / Card | કેરોયુઝલ / કાર્ડ |
+| Cart / Checkout | કાર્ટ / ચેકઆઉટ |
+| Cash | રોકડ |
+| Character | અક્ષર |
+| Cost / Price | ખર્ચ / ભાવ |
+| Currency | કરન્સી |
+| Event | ઇવેન્ટ |
+| Funnel | ફનલ |
+| Gift / Free | ગિફ્ટ / મફત |
+| Handoff | (વ્યક્તિને) સોંપણી |
+| Limit | મર્યાદા |
+| Link (verb) | જોડો |
+| Model / Provider (AI) | મોડેલ / પ્રોવાઇડર |
+| Offer | ઑફર |
+| Overdue | મોડું (payment: મુદત વીતેલું) |
+| Paid / Unpaid | ચૂકવેલું / ન ચૂકવેલું |
+| Path (of a flow) | પાથ |
+| Period | ગાળો |
+| Post / Story / Reel | પોસ્ટ / સ્ટોરી / રીલ |
+| Quality rating / score | ક્વૉલિટી રેટિંગ / સ્કોર |
+| Question / Answer | સવાલ / જવાબ |
+| Reschedule | સમય બદલો |
+| Scope (of an API key) | સ્કોપ |
+| Settlement | સેટલમેન્ટ |
+| Shipping | શિપિંગ |
+| Staff | સ્ટાફ |
+| Stock | સ્ટોક |
+| Supplier | સપ્લાયર |
+| Survey | સર્વે |
+| Sync | સિંક કરો |
+| Target | લક્ષ્ય |
+| Taxable value | કરપાત્ર મૂલ્ય |
+| Transcript / Voice note | ટ્રાન્સક્રિપ્ટ / વૉઇસ નોટ |
+| Turn on / Turn off | ચાલુ કરો / બંધ કરો |
+| Usage | વપરાશ |
+
+"Tax" is ટેક્સ everywhere except "Taxable value" (કરપાત્ર મૂલ્ય). "Price list" stays ભાવ યાદી. "Contact" the person is કોન્ટેક્ટ; "number" is નંબર for phones and સંખ્યા for a count. An order, a refund and a payment keep the gender of the sentences already in messages/gu.json: ઓર્ડર masculine, રિફંડ and પેમેન્ટ neuter.
+| Task | ટાસ્ક |
+| Needs attention | ધ્યાન જરૂરી |
+| Unassigned | અસાઇન નથી |
+| Confirm / Confirmed | કન્ફર્મ કરો / કન્ફર્મ |
+| Discard | કાઢી નાખો |
+| Section | સેક્શન |
+| Image | ઇમેજ |
+| Saving… / Saved | સચવાય છે… / સચવાયું |
+| Loading… / Deleting… | લોડ થાય છે… / ડિલીટ થાય છે… |
+| Item | આઇટમ |
+
+One spelling: કોઈપણ, હંમેશા, ફોલો, રિફ્રેશ, પૉલિસી, એક્સેસ, વીડિયો, ઑડિયો, ડોક્યુમેન્ટ, વેલ્યૂ, કેશ ઑન ડિલિવરી.

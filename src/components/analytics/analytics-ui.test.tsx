@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ConversationStats } from '@/lib/analytics/queries';
 import { FlowDropOff } from './flow-dropoff';
-import { ConversationCharts, OverviewTiles, percentChange, type OverviewReport } from './overview-section';
+import { OverviewTiles, percentChange, type OverviewReport } from './overview-section';
 import { NumberFilter, rangeParams } from './range-picker';
 import { reportQuery } from './shared';
 
@@ -21,7 +21,7 @@ const noop = () => {};
 const stats = (over: Partial<ConversationStats> = {}): ConversationStats => ({
   started: { total: 10, inbound: 5, business: 3, campaignReply: 1, ad: 1 },
   byLifecycle: { bot: 1, requesting: 2, assigned: 3, resolved: 4 },
-  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000 },
+  firstResponse: { count: 8, unanswered: 2, medianSeconds: 125, p90Seconds: 4000, openCount: 0, openMedianSeconds: null, openP90Seconds: null },
   resolution: { resolved: 4, count: 3, medianSeconds: 90_000, p90Seconds: null },
   ...over,
 });
@@ -76,27 +76,6 @@ describe('analytics panels', () => {
     const picked = render(<NumberFilter numbers={two} value="n2" onChange={noop} />);
     expect(picked).toContain('Analytics.numbers.fallback');
     expect(picked).not.toContain('>n2<');
-  });
-
-  it('pairs every chart with an accessible table', () => {
-    const html = render(<ConversationCharts data={report} loading={false} error={false} onRetry={noop} />);
-    expect(html.match(/role="img"/g)).toHaveLength(3);
-    expect(html.match(/<table/g)).toHaveLength(3);
-    expect(html).toContain('scope="col"');
-    expect(html).toContain('scope="row"');
-    // Click-to-WhatsApp ad starts are their own source row.
-    expect(html).toContain('Analytics.overview.source.ad');
-    // One response-time figure: the median first reply (first-reply.ts).
-    expect(html).toContain('Analytics.overview.firstResponse');
-    expect(html).not.toContain('Analytics.overview.humanFirstResponse');
-  });
-
-  it('shows a retry on error and an empty state without data', () => {
-    expect(render(<ConversationCharts data={null} loading={false} error onRetry={noop} />)).toContain('role="alert"');
-    const empty = { ...report, current: stats({ started: { total: 0, inbound: 0, business: 0, campaignReply: 0, ad: 0 }, byLifecycle: { bot: 0, requesting: 0, assigned: 0, resolved: 0 },
-      firstResponse: { count: 0, unanswered: 0, medianSeconds: null, p90Seconds: null },
- resolution: { resolved: 0, count: 0, medianSeconds: null, p90Seconds: null } }) };
-    expect(render(<ConversationCharts data={empty} loading={false} error={false} onRetry={noop} />)).toContain('Analytics.emptyTitle');
   });
 
   it('lists the flow drop-off as a table', () => {

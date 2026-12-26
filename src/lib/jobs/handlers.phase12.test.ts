@@ -12,6 +12,9 @@ const h = vi.hoisted(() => ({
   spendAlert: vi.fn(async () => false),
   browse: vi.fn(async () => null),
   codAnswer: vi.fn(async () => null),
+  freeze: vi.fn(async () => undefined),
+  codCancel: vi.fn(async () => null),
+  codFollowup: vi.fn(async () => 'sent'),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -65,8 +68,10 @@ vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
 
-vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer }));
+vi.mock('@/lib/integrations/woocommerce/cod-writeback', () => ({ handleStoreCodAnswerJob: h.codAnswer, handleStoreCodCancelJob: h.codCancel }));
+vi.mock('@/lib/commerce/cod-followup', () => ({ handleCodFollowupJob: h.codFollowup }));
 
+vi.mock('@/lib/audience/freeze', () => ({ handleFreezeSegmentJob: h.freeze }));
 import { handleJob } from './handlers';
 import type { Job } from './queue';
 
@@ -83,6 +88,14 @@ describe('inbox.notification_instant_email', () => {
   it('sends for the job tenant only (v1.3-a)', async () => {
     await handleJob(job('inbox.notification_instant_email'));
     expect(h.instant).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+});
+
+describe('audience.freeze_segment', () => {
+  it('fills the list in the job tenant, with the attempt it is on (v3.1-b)', async () => {
+    const payload = { listId: RUN, segmentId: RUN };
+    await handleJob(job('audience.freeze_segment', payload));
+    expect(h.freeze).toHaveBeenCalledExactlyOnceWith(ACCOUNT, payload, { attempts: 1, maxAttempts: 3 });
   });
 });
 
@@ -118,6 +131,19 @@ describe('commerce.browse_reminder', () => {
     expect(h.codAnswer).toHaveBeenCalledWith(expect.any(String), { orderId: RUN }, { attempts: expect.any(Number), maxAttempts: expect.any(Number) });
     await expect(handleJob(job('commerce.store_cod_answer', { orderId: 'nope' }))).rejects.toThrow('Invalid job identifier');
     expect(h.codAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unanswered cash on delivery question runs its step, and a store cancel its order (v3.1-f)', async () => {
+    const attempts = { attempts: expect.any(Number), maxAttempts: expect.any(Number) };
+    for (const step of ['reminder', 'final']) {
+      await handleJob(job('commerce.cod_followup', { orderId: RUN, step }));
+      expect(h.codFollowup).toHaveBeenLastCalledWith(ACCOUNT, { orderId: RUN, step }, attempts);
+    }
+    await expect(handleJob(job('commerce.cod_followup', { orderId: RUN, step: 'cancel' }))).rejects.toThrow('Invalid COD follow-up step');
+    await expect(handleJob(job('commerce.cod_followup', { orderId: 'nope', step: 'final' }))).rejects.toThrow('Invalid job identifier');
+    expect(h.codFollowup).toHaveBeenCalledTimes(2);
+    await handleJob(job('commerce.store_cod_cancel', { orderId: RUN }));
+    expect(h.codCancel).toHaveBeenCalledExactlyOnceWith(ACCOUNT, { orderId: RUN }, attempts);
   });
 
   it('runs for the job tenant, and refuses a bad contact id, a malformed key and a key of another contact (v1.4-b)', async () => {

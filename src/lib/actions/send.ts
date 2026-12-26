@@ -10,6 +10,7 @@ import { databaseAdmin } from '@/lib/flows/admin-client';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
+import { releaseUnsent, watchSend } from '@/lib/send-guard/guard';
 import type { FlowSend, FlowSendResult } from '@/lib/flows/channel-send';
 
 /**
@@ -29,11 +30,23 @@ export async function templateConsentRefusal(db: DataClient, accountId: string, 
  * A flow's template (`flow:` key) that Meta refuses with a throughput limit is retried at most twice in
  * process, re-checking bot pause, suspension and consent after each wait (lib/jobs/dispatch-retry.ts). Rules (`automation:`) can run
  * in bulk, where a wait would stall the run: they keep a single dispatchOnce.
+ * The key also names the send's weekly-limit slot (lib/send-guard), given back when Meta was never reached (a chat
+ * taken over or a suspended workspace included) or refused it.
  */
-export function sendTemplateOnce(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
+export async function sendTemplateOnce(key: string, args: Parameters<typeof engineSendTemplate>[0]): Promise<{ whatsapp_message_id: string }> {
+  const watched = watchSend(() => engineSendTemplate(args));
+  try {
+    return await dispatchTemplate(key, args, watched.send);
+  } catch (error) {
+    await releaseUnsent(args.accountId, key, error, watched.stopped());
+    throw error;
+  }
+}
+
+function dispatchTemplate(key: string, args: Parameters<typeof engineSendTemplate>[0], send: () => Promise<{ whatsapp_message_id: string }>): Promise<{ whatsapp_message_id: string }> {
   if (key.startsWith('flow:') && args.conversationId) {
     const conversationId = args.conversationId;
-    return dispatchWithTransientRetry(args.accountId, key, () => engineSendTemplate(args), {
+    return dispatchWithTransientRetry(args.accountId, key, send, {
       source: 'flow', conversationId,
       providerMessageId: (r) => r.whatsapp_message_id || null,
       // Pause/suspension first, before the intent is re-claimed (a takeover stops cleanly), then consent.
@@ -41,7 +54,7 @@ export function sendTemplateOnce(key: string, args: Parameters<typeof engineSend
         ?? ((await templateConsentRefusal(databaseAdmin(), args.accountId, args.contactId)) ? 'opted_out' : null),
     });
   }
-  return dispatchOnce(args.accountId, key, () => engineSendTemplate(args));
+  return dispatchOnce(args.accountId, key, send);
 }
 
 /**

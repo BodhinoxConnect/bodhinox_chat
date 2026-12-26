@@ -17,11 +17,10 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Banknote, Check, ExternalLink, Link2, Loader2, MessageSquare, MoreHorizontal, PackageCheck, Send, Truck, Undo2, User, X,
+  ChevronLeft, Banknote, Check, ExternalLink, Link2, Loader2, MessageSquare, MoreHorizontal, PackageCheck, Send, Truck, Undo2, User, X,
 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -35,10 +34,11 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Textarea } from "@/components/ui/textarea";
 import { OfflinePaymentDialog } from "@/components/commerce/payments/offline-payment-dialog";
 import { OrderPaymentsPanel } from "@/components/commerce/payments/customer-payments-table";
+import { paymentLinkAction } from "@/components/commerce/payments/payment-api";
 import { formatMoney } from "@/lib/format/money";
 import { ORDER_LIMITS, type OrderStatus } from "@/lib/commerce/order-format";
 import {
-  allowedActions, amountDue, amountRefundable, canStartReturn, COD_CONFIRM_TONE, isUnpaidCodOrder, nextStep, nextStepAction,
+  allowedActions, amountDue, amountRefundable, canStartReturn, closedUnpaid, COD_CONFIRM_TONE, isUnpaidCodOrder, fulfilmentState, nextStep, nextStepAction,
   orderRef, PAYMENT_TONE, paymentState, selectableStatuses, STATE_LABELS, STATUS_TONE, updateTextKey, type OrderAction,
 } from "@/lib/commerce/order-state";
 import { formatShipDate } from "@/lib/commerce/selling-rules";
@@ -61,10 +61,18 @@ import { StateBadge } from "./state-badge";
 export type OrderIntent = "step" | "update" | "link" | "pay" | "cancel" | "refund";
 
 const TRACKING_MAX = 200;
-const ADDRESS_LINES = ["name", "line1", "line2", "city", "state", "postal_code", "country"] as const;
-/** The panels inside a closed section bring their own card and heading: the section supplies both. */
-const BARE = "[&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-0 [&>div>h2:first-child]:sr-only [&>div>div:first-child>h2]:sr-only";
 
+/** A delivery address as people write it: the name only when it is not the customer's, the town on one line, the country's name. */
+function addressLines(address: Record<string, unknown>, customer: string | null | undefined, locale: string): string[] {
+  const part = (key: string) => (typeof address[key] === "string" ? (address[key] as string).trim() : "");
+  const code = part("country");
+  let country = code;
+  try { if (/^[A-Z]{2}$/.test(code)) country = new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code; } catch { /* an unknown code stays as it is */ }
+  return [
+    part("name") === (customer ?? "").trim() ? "" : part("name"), part("line1"), part("line2"),
+    [[part("city"), part("state")].filter(Boolean).join(", "), part("postal_code")].filter(Boolean).join(" "), country,
+  ].filter(Boolean);
+}
 const STEP_ICON: Partial<Record<OrderAction, ReactNode>> = {
   confirm: <Check className="h-4 w-4" />,
   send_payment_link: <Link2 className="h-4 w-4" />,
@@ -74,6 +82,15 @@ const STEP_ICON: Partial<Record<OrderAction, ReactNode>> = {
 };
 
 type SheetKind = "ship" | "update" | "refund" | null;
+
+/** What the page says about a pay-now offer that is not settled. "Sent" only when the offer itself says so. */
+export function prepaidOfferText(offer: { status: string; link_status: string | null }): string {
+  if (offer.link_status === "paid") return "prepaid.paidWaiting";
+  if (offer.link_status === "partially_paid") return "prepaid.partlyPaid";
+  if (offer.status === "sent") return "prepaid.open";
+  if (offer.status === "outcome_unknown") return "prepaid.unclear";
+  return offer.status === "failed" || offer.status === "skipped" ? "prepaid.notSent" : "prepaid.waiting";
+}
 
 export function OrderView({ orderId, onChanged, variant = "page", intent = null }: {
   orderId: string;
@@ -165,6 +182,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const errorText = (r: ApiResult<unknown>) => (r.ok ? "" : r.code === "conflict" ? tLife("conflict") : r.status === 403 ? tLife("forbidden")
     : r.code === "shipment_live" ? tLife("shipmentLive") : r.code === "order_refunded" ? tLife("refundedInFull")
+      : r.code === "prepaid_offer_open" ? tLife("prepaidOfferOpen")
+      : r.code === "prepaid_offer_paid" ? tLife("prepaidOfferPaid")
       : r.code === "bad_transition" ? tLife("notAllowed")
         : r.code === "external_readonly" && order ? tOrders("store.readOnly", { source: tSource(order.source) }) : tSales("stepFailed"));
 
@@ -225,6 +244,21 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
     }
   }
 
+  /** Ends the pay-now offer (ie-f): its link can no longer be paid, and the courier can be booked. */
+  async function cancelPrepaidOffer(linkId: string) {
+    if (!(await confirm({ title: t("prepaid.cancelConfirm"), confirmLabel: t("prepaid.cancel"), destructive: true }))) return;
+    setBusy("cancel_prepaid");
+    try {
+      await paymentLinkAction(linkId, "cancel", t("prepaid.cancelFailed"));
+      toast.success(t("prepaid.cancelled"));
+      await reload();
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : t("prepaid.cancelFailed"));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveNote(o: OrderDetail) {
     const r = await run("note", () => updateOrder(o.id, { note: note.trim() || null }), tOrders("detail.noteSaved"));
     if (r && !r.ok) setNote(o.note ?? "");
@@ -275,15 +309,15 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   }, [order, intent]);
 
   const back = variant === "page" && (
-    <Link href="/commerce/orders" className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground sm:min-h-0">
-      <ArrowLeft className="h-4 w-4" /> {tOrders("detail.back")}
+    <Link href="/commerce/orders" className="inline-flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground max-lg:hidden">
+      <ChevronLeft className="h-4 w-4" /> {tOrders("detail.back")}
     </Link>
   );
 
   if (state === "loading" || (state === "ready" && !order)) return (
       <>
         {variant === "sheet" && <SheetTitle className="sr-only">{tSales("loadingTitle")}</SheetTitle>}
-        <OrderViewSkeleton label={tOrders("loading")} />
+        <OrderViewSkeleton label={tOrders("loading")} inset={variant === "sheet"} />
       </>
     );
   if (state !== "ready" || !order) {
@@ -304,6 +338,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const ref = orderRef(order);
   const total = order.total_minor ?? order.subtotal_minor;
   const due = amountDue(order);
+  const prepaid = order.prepaid_offer ?? null;
   const refundable = amountRefundable(order);
   const allowed = allowedActions(order, { canAct, canAdmin });
   const step = nextStep(order);
@@ -312,10 +347,12 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const pay = paymentState(order);
   const address = order.shipping_address;
   const unpaidCod = isUnpaidCodOrder(order);
+  // Shown while its link can be cancelled, and for as long as it keeps the goods back (the server's rule).
+  const prepaidOpen = prepaid !== null && !prepaid.settled && (prepaid.link_status === "created" || (unpaidCod && Boolean(prepaid.holds))) ? prepaid : null;
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
   const readOnly = order.read_only === true;
-  const breakdown: Array<[string, number]> = order.priced_at || readOnly ? [
+  const breakdown: Array<[string, number | null]> = order.priced_at || readOnly ? [
     [tLife("subtotal"), order.subtotal_minor],
     ...discountRows(order, tLife),
     ...(order.shipping_minor ? [[tLife("shipping"), order.shipping_minor] as [string, number]] : []),
@@ -388,7 +425,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const badges = (
     <div className="flex flex-wrap items-center gap-1.5">
       <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>
-      <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>
+      {/* A paid order that is not shipped yet has "Paid" for both: said once. */}
+      {tPay(pay) !== tStatus(order.status) && !closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>}
       {order.cod_confirmation && (
         <StateBadge tone={COD_CONFIRM_TONE[order.cod_confirmation]}>{tOrders(`cod.confirmation.${order.cod_confirmation}`)}</StateBadge>
       )}
@@ -396,21 +434,168 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         <StateBadge tone="neutral">{tOrders(`delivery.${order.delivery_method}`)}</StateBadge>
       )}
       {order.preorder_ship_date && <StateBadge tone="neutral">{tOrders("preorder.badge", { date: formatShipDate(order.preorder_ship_date, locale) })}</StateBadge>}
-      {order.risk && <OrderRiskBadge risk={order.risk} showReasons />}
+      <OrderRiskBadge risk={order.risk} />
     </div>
   );
 
   const stepLine = step && !primary ? tSales("nextLabel", { step: step === "collect_payment" ? t("waitingForPayment") : tSales(`next.${step}`) })
     : order.status === "fulfilled" ? tSales("complete") : null;
 
+  const itemsPart = (
+    <Section title={t("items")}>
+      <div className="space-y-2 text-sm">
+        {order.items.map((item) => (
+          <div key={item.id} className="flex items-start justify-between gap-3">
+            <span className="min-w-0 break-words">
+              {item.name || item.retailer_id || tOrders("detail.unknownProduct")}{" "}
+              <span className="text-muted-foreground">× {item.quantity}</span>
+              {item.is_gift && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{tLife("freeGift")}</span>}
+            </span>
+            <span className="shrink-0 tabular-nums">{money(item.line_total_minor ?? item.unit_price_minor * item.quantity, item.currency)}</span>
+          </div>
+        ))}
+        {breakdown.length > 0 && <hr className="border-border/60" />}
+        {breakdown.map(([label, minor]) => (
+          <Row key={label} label={label} value={minor === null ? tLife("freeShipping") : minor < 0 ? `−${money(-minor, order.currency)}` : money(minor, order.currency)} muted />
+        ))}
+        <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
+        {tenderRows(order, tLife).map(([label, minor]) => (
+          <Row key={label} label={label} value={`−${money(-minor, order.currency)}`} muted />
+        ))}
+      </div>
+      {order.priced_at && !readOnly && (
+        <div>
+          <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canAct} onChanged={() => void reload()} />
+        </div>
+      )}
+    </Section>
+  );
+  const paymentPart = (
+    <Section title={t("payment")} sectionRef={paymentRef}>
+      <dl className="space-y-1.5 text-sm">
+        {prepaid?.settled && <Row label={t("prepaid.discount")} value={`−${money(prepaid.discount_minor, order.currency)}`} />}
+        {order.amount_paid_minor > 0 && <Row label={t("paid")} value={money(order.amount_paid_minor, order.currency)} />}
+        {order.amount_refunded_minor > 0 && <Row label={t("refunded")} value={money(order.amount_refunded_minor, order.currency)} />}
+        {due > 0 && order.status !== "cancelled" && order.status !== "expired" && <Row label={t("due")} value={money(due, order.currency)} strong />}
+        {readOnly && order.external_status && <Row label={tOrders("store.status", { source: tSource(order.source) })} value={order.external_status} />}
+      </dl>
+      {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
+        <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
+      )}
+      {prepaid?.settled && <p className="text-sm text-muted-foreground">{t("prepaid.paidOnline")}</p>}
+      {prepaidOpen && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-muted-foreground">
+            {t(prepaidOfferText(prepaidOpen), {
+              amount: money(prepaidOpen.amount_minor, order.currency),
+              time: format.dateTime(new Date(prepaidOpen.expires_at), { dateStyle: "medium", timeStyle: "short" }),
+            })}
+          </p>
+          {canAct && prepaidOpen.link_id && prepaidOpen.link_status === "created" && (
+            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void cancelPrepaidOffer(prepaidOpen.link_id!)}>
+              {busy === "cancel_prepaid" && <Loader2 className="h-4 w-4 animate-spin" />} {t("prepaid.cancel")}
+            </Button>
+          )}
+        </div>
+      )}
+      {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
+    </Section>
+  );
+  const shipState = fulfilmentState(order.status);
+  const shipmentPart = !readOnly && (
+    <Section title={t("shipment")}>
+      <p className="text-sm text-foreground">{shipState === "new" || shipState === "confirmed" ? t("notShipped") : tSales(`ful.${shipState}`)}</p>
+      <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
+    </Section>
+  );
+  const returnsPart = !readOnly && (canStartReturn(order.status) || returns.length > 0) && (
+    <Section title={t("returns")}>
+      <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} onChanged={reload} />
+    </Section>
+  );
+  const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} /></Section>;
+  const where = address ? addressLines(address, order.contact?.name, locale) : [];
+  const customerPart = (
+    <Section title={t("customer")}>
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold" aria-hidden>
+          {(order.contact?.name || order.contact?.phone || "?").charAt(0).toUpperCase()}
+        </span>
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="truncate font-medium">{order.contact?.name || tOrders("unknownCustomer")}</p>
+          {order.contact?.phone && <p className="truncate text-muted-foreground tabular-nums">{order.contact.phone}</p>}
+        </div>
+      </div>
+      {where.length > 0 && (
+        <address className="text-sm not-italic text-muted-foreground">{where.map((line) => <div key={line} className="wrap-break-word">{line}</div>)}</address>
+      )}
+      {(order.contact || order.conversation_id) && (
+        <div className="flex flex-wrap gap-2">
+          {order.conversation_id && (
+            <Link href={`/inbox?c=${encodeURIComponent(order.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
+              <MessageSquare className="h-3.5 w-3.5" /> {tSales("chat")}
+            </Link>
+          )}
+          {order.contact && (
+            <Link href={`/contacts?contact=${encodeURIComponent(order.contact.id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
+              <User className="h-3.5 w-3.5" /> {tSales("contact")}
+            </Link>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+  const sidePart = (
+    <>
+      {order.risk && order.risk.level !== "low" && <Section title={tOrders("risk.label")}><OrderRiskBadge risk={order.risk} showReasons /></Section>}
+      <Section title={t("notes")}>
+        {order.customer_note && (
+          <div>
+            <h3 className="text-xs font-medium text-muted-foreground">{tOrders("detail.customerNote")}</h3>
+            <p className="mt-1 text-sm whitespace-pre-wrap break-words">{order.customer_note}</p>
+          </div>
+        )}
+        {order.extras && (
+          <dl className="space-y-1 text-sm">
+            <h3 className="text-xs font-medium text-muted-foreground">{tOrders("detail.buyerExtras.title")}</h3>
+            {order.extras.delivery_date && (
+              <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.deliveryDate")}</dt>
+                <dd>{[order.extras.delivery_date, order.extras.delivery_slot].filter(Boolean).join(", ")}</dd></div>
+            )}
+            {order.extras.note && <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.note")}</dt><dd className="whitespace-pre-wrap break-words">{order.extras.note}</dd></div>}
+            {order.extras.gift_message && <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.giftMessage")}</dt><dd className="whitespace-pre-wrap break-words">{order.extras.gift_message}</dd></div>}
+            {order.extras.custom.map((c, i) => <div key={i}><dt className="text-xs text-muted-foreground">{c.label}</dt><dd className="break-words">{c.value}</dd></div>)}
+          </dl>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor={`order-note-${order.id}`}>{tOrders("detail.note")}</Label>
+          <Textarea id={`order-note-${order.id}`} rows={3} maxLength={ORDER_LIMITS.noteMaxLength} value={note} disabled={!canAct}
+            placeholder={tOrders("detail.notePlaceholder")} onChange={(e) => setNote(e.target.value)} />
+          {canAct && (note.trim() || null) !== (order.note ?? null) && (
+            <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void saveNote(order)} disabled={busy !== null}>
+              {busy === "note" && <Loader2 className="h-4 w-4 animate-spin" />}
+              {tOrders("detail.saveNote")}
+            </Button>
+          )}
+        </div>
+      </Section>
+      <Section title={t("tags")}>
+        <OrderTags orderId={order.id} tags={order.tags ?? []} canEdit={canAct} onSaved={(tags) => setOrder((o) => (o ? { ...o, tags } : o))} />
+      </Section>
+      {order.priced_at && !readOnly && (
+        <Section title={t("taxInvoice")}><OrderTaxInvoicePanel order={order} canAct={canAct} onChanged={reload} /></Section>
+      )}
+    </>
+  );
+
   return (
     // data-support-redact: the customer and order details stay out of Khaga Support notes and screenshots.
-    <div className={cn("space-y-6", variant === "sheet" && "px-5 pb-6")} data-support-redact="" data-support-area="commerce.orders.detail">
+    <div className={cn("space-y-5", variant === "sheet" && "px-5 pb-6")} data-support-redact="" data-support-area="commerce.orders.detail">
       {back}
       {variant === "sheet" ? (
         <SheetHeader className="-mx-5 border-b border-border/60 px-5 pt-4 pb-4 pr-12">
           <SheetDescription className="text-xs">{meta}</SheetDescription>
-          <SheetTitle className="text-xl font-bold tabular-nums">{tSales("title", { ref })}</SheetTitle>
+          <SheetTitle className="text-xl font-bold">{tSales("title", { ref })}</SheetTitle>
           {badges}
           {storeNotice}
           <div className="flex items-center justify-between gap-2 pt-1">
@@ -421,7 +606,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       ) : (
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 space-y-1.5">
-            <h1 className="text-large-title text-foreground tabular-nums">{tSales("title", { ref })}</h1>
+            <h1 className="text-large-title text-foreground">{tSales("title", { ref })}</h1>
             {badges}
             <p className="text-sm text-muted-foreground">{meta}</p>
             {stepLine && <p className="text-sm text-muted-foreground">{stepLine}</p>}
@@ -431,167 +616,31 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
         </header>
       )}
 
-      <Section title={t("payment")} sectionRef={paymentRef}>
-        <dl className="space-y-1.5 text-sm">
-          <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
-          {order.amount_paid_minor > 0 && <Row label={t("paid")} value={money(order.amount_paid_minor, order.currency)} />}
-          {order.amount_refunded_minor > 0 && <Row label={t("refunded")} value={money(order.amount_refunded_minor, order.currency)} />}
-          {due > 0 && order.status !== "cancelled" && order.status !== "expired" && <Row label={t("due")} value={money(due, order.currency)} />}
-          {readOnly && order.external_status && <Row label={tOrders("store.status", { source: tSource(order.source) })} value={order.external_status} />}
-        </dl>
-        {unpaidCod && order.status !== "cancelled" && order.status !== "expired" && (
-          <p className="text-sm text-muted-foreground">{tOrders("cod.collect", { amount: money(due, order.currency) })}</p>
-        )}
-        {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} />}
-      </Section>
-
-      {!readOnly && (
-        <Section title={t("shipment")}>
-          <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
-        </Section>
+      {timeline?.events.some((e) => e.kind === "cod_late_answer" && e.detail === "yes") && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{tOrders("cod.lateYes")}</p>
       )}
 
-      <Section title={t("customer")}>
-        <div className="flex flex-wrap items-start gap-3">
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold" aria-hidden>
-            {(order.contact?.name || order.contact?.phone || "?").charAt(0).toUpperCase()}
-          </span>
-          <div className="min-w-0 flex-1 text-sm">
-            <p className="truncate font-medium">{order.contact?.name || tOrders("unknownCustomer")}</p>
-            {order.contact?.phone && <p className="truncate text-muted-foreground">{order.contact.phone}</p>}
-            {address && (
-              <address className="mt-1 text-xs not-italic text-muted-foreground">
-                {ADDRESS_LINES.map((k) => (typeof address[k] === "string" && address[k] ? <div key={k}>{String(address[k])}</div> : null))}
-              </address>
-            )}
-          </div>
-          <div className="flex gap-2">
-            {order.contact && (
-              <Link href={`/contacts?contact=${encodeURIComponent(order.contact.id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
-                <User className="h-3.5 w-3.5" /> {tSales("contact")}
-              </Link>
-            )}
-            {order.conversation_id && (
-              <Link href={`/inbox?c=${encodeURIComponent(order.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
-                <MessageSquare className="h-3.5 w-3.5" /> {tSales("chat")}
-              </Link>
-            )}
-          </div>
+      {variant === "sheet" ? (
+        <div className="space-y-4">{customerPart}{itemsPart}{paymentPart}{shipmentPart}{returnsPart}{sidePart}{historyPart}</div>
+      ) : (
+        // What was bought and what happens to it on the left; who it is for and the team's own notes on the right.
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+          <div className="lg:col-start-2 lg:row-start-1">{customerPart}</div>
+          <div className="space-y-4 lg:col-start-1 lg:row-span-2 lg:row-start-1">{itemsPart}{paymentPart}{shipmentPart}{returnsPart}{historyPart}</div>
+          <div className="space-y-4 lg:col-start-2 lg:row-start-2">{sidePart}</div>
         </div>
-      </Section>
-
-      <Accordion multiple defaultValue={["items"]} className="border-t border-border/60">
-        <AccordionItem value="items" className="border-b border-border/60">
-          <AccordionTrigger className="min-h-11 items-center">{t("items")}</AccordionTrigger>
-          <AccordionContent className="space-y-4">
-            <div className="space-y-2 text-sm">
-              {order.items.map((item) => (
-                <div key={item.id} className="flex items-start justify-between gap-3">
-                  <span className="min-w-0 break-words">
-                    {item.name || item.retailer_id || tOrders("detail.unknownProduct")}{" "}
-                    <span className="text-muted-foreground">× {item.quantity}</span>
-                    {item.is_gift && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{tLife("freeGift")}</span>}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{money(item.line_total_minor ?? item.unit_price_minor * item.quantity, item.currency)}</span>
-                </div>
-              ))}
-              {breakdown.length > 0 && <hr className="border-border/60" />}
-              {breakdown.map(([label, minor]) => (
-                <Row key={label} label={label} value={minor < 0 ? `−${money(-minor, order.currency)}` : money(minor, order.currency)} muted />
-              ))}
-              <Row label={tOrders("detail.total")} value={money(total, order.currency)} strong />
-              {tenderRows(order, tLife).map(([label, minor]) => (
-                <Row key={label} label={label} value={`−${money(-minor, order.currency)}`} muted />
-              ))}
-            </div>
-            {order.priced_at && !readOnly && (
-              <div className={BARE}>
-                <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canAct} onChanged={() => void reload()} />
-              </div>
-            )}
-          </AccordionContent>
-        </AccordionItem>
-
-        {!readOnly && (canStartReturn(order.status) || returns.length > 0) && (
-          <AccordionItem value="returns" className="border-b border-border/60">
-            <AccordionTrigger className="min-h-11 items-center">{t("returns")}</AccordionTrigger>
-            <AccordionContent className={BARE}>
-              <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} onChanged={reload} />
-            </AccordionContent>
-          </AccordionItem>
-        )}
-
-        {order.priced_at && !readOnly && (
-          <AccordionItem value="tax" className="border-b border-border/60">
-            <AccordionTrigger className="min-h-11 items-center">{t("taxInvoice")}</AccordionTrigger>
-            <AccordionContent className={BARE}>
-              <OrderTaxInvoicePanel order={order} canAct={canAct} onChanged={reload} />
-            </AccordionContent>
-          </AccordionItem>
-        )}
-
-        <AccordionItem value="tags" className="border-b border-border/60">
-          <AccordionTrigger className="min-h-11 items-center">{t("tags")}</AccordionTrigger>
-          <AccordionContent className={BARE}>
-            <OrderTags orderId={order.id} tags={order.tags ?? []} canEdit={canAct} onSaved={(tags) => setOrder((o) => (o ? { ...o, tags } : o))} />
-          </AccordionContent>
-        </AccordionItem>
-
-        <AccordionItem value="history" className="border-b border-border/60">
-          <AccordionTrigger className="min-h-11 items-center">{t("history")}</AccordionTrigger>
-          <AccordionContent className={cn(BARE, "space-y-4")}>
-            <OrderTimelinePanel timeline={timeline} />
-          </AccordionContent>
-        </AccordionItem>
-
-        <AccordionItem value="notes" className="border-b border-border/60">
-          <AccordionTrigger className="min-h-11 items-center">{t("notes")}</AccordionTrigger>
-          <AccordionContent className="space-y-4">
-            {order.customer_note && (
-              <div>
-                <h3 className="text-xs font-medium text-muted-foreground">{tOrders("detail.customerNote")}</h3>
-                <p className="mt-1 text-sm whitespace-pre-wrap break-words">{order.customer_note}</p>
-              </div>
-            )}
-            {order.extras && (
-              <dl className="space-y-1 text-sm">
-                <h3 className="text-xs font-medium text-muted-foreground">{tOrders("detail.buyerExtras.title")}</h3>
-                {order.extras.delivery_date && (
-                  <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.deliveryDate")}</dt>
-                    <dd>{[order.extras.delivery_date, order.extras.delivery_slot].filter(Boolean).join(", ")}</dd></div>
-                )}
-                {order.extras.note && <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.note")}</dt><dd className="whitespace-pre-wrap break-words">{order.extras.note}</dd></div>}
-                {order.extras.gift_message && <div><dt className="text-xs text-muted-foreground">{tOrders("detail.buyerExtras.giftMessage")}</dt><dd className="whitespace-pre-wrap break-words">{order.extras.gift_message}</dd></div>}
-                {order.extras.custom.map((c, i) => <div key={i}><dt className="text-xs text-muted-foreground">{c.label}</dt><dd className="break-words">{c.value}</dd></div>)}
-              </dl>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor={`order-note-${order.id}`}>{tOrders("detail.note")}</Label>
-              <Textarea id={`order-note-${order.id}`} rows={3} maxLength={ORDER_LIMITS.noteMaxLength} value={note} disabled={!canAct}
-                placeholder={tOrders("detail.notePlaceholder")} onChange={(e) => setNote(e.target.value)} />
-              <p className="text-xs text-muted-foreground">{tOrders("detail.noteHelp")}</p>
-              {canAct && (
-                <Button size="sm" className="min-h-11 sm:min-h-8" onClick={() => void saveNote(order)}
-                  disabled={busy !== null || (note.trim() || null) === (order.note ?? null)}>
-                  {busy === "note" && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {tOrders("detail.saveNote")}
-                </Button>
-              )}
-            </div>
-          </AccordionContent>
-        </AccordionItem>
-      </Accordion>
+      )}
 
       <ActionSheet open={dialog === "ship"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={tSales("shipTitle", { ref })} description={tSales("trackingHelp")}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
           <Button className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={async () => {
             const r = await run("ship", () => dispatchOrder(order.id, { from: order.status, tracking_note: tracking.trim() || null }), tLife("dispatched"), true);
             if (r?.ok) setDialog(null);
           }}>
             {busy === "ship" && <Loader2 className="h-4 w-4 animate-spin" />} {tSales("next.ship")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
         </>}>
         <div className="space-y-1.5">
           <Label htmlFor="ship-tracking">{tSales("tracking")}</Label>
@@ -603,10 +652,10 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <ActionSheet open={dialog === "update"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={tSales("updateTitle")} description={tSales("updateHelp")}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
           <Button className="min-h-11 sm:min-h-9" disabled={busy !== null || !updateText.trim() || !order.conversation_id} onClick={() => void sendUpdate(order)}>
             {busy === "send_update" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} {tSales("updateSend")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("cancel")}</Button>
         </>}>
         <Label htmlFor="order-update-text" className="sr-only">{tSales("updateTitle")}</Label>
         <Textarea id="order-update-text" rows={5} maxLength={1000} value={updateText} onChange={(e) => setUpdateText(e.target.value)} />
@@ -615,6 +664,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <ActionSheet open={dialog === "refund"} onClose={() => !busy && setDialog(null)} error={sheetError}
         title={t("refundTitle", { ref })} description={t("refundAmount", { amount: money(refundable, order.currency) })}
         footer={<>
+          <Button variant="outline" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("keep")}</Button>
           <Button variant="destructive" className="min-h-11 bg-destructive text-white hover:bg-destructive/90 sm:min-h-9"
             disabled={busy !== null || (outsideNeeded && !outsideConfirmed)} onClick={async () => {
               const r = await run("cancel_and_refund", () => cancelAndRefundOrder(order.id, refundNote.trim() || null, outsideNeeded && outsideConfirmed),
@@ -623,7 +673,6 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
             }}>
             {busy === "cancel_and_refund" && <Loader2 className="h-4 w-4 animate-spin" />} {tLife("cancelRefundGo")}
           </Button>
-          <Button variant="ghost" className="min-h-11 sm:min-h-9" disabled={busy !== null} onClick={() => setDialog(null)}>{tSales("keep")}</Button>
         </>}>
         <div className="space-y-1.5">
           <Label htmlFor="refund-note">{tLife("refundNotePlaceholder")}</Label>
@@ -685,7 +734,7 @@ function ActionSheet({ open, onClose, title, description, error, footer, childre
           {children}
           {error && <InlineError message={error} className="py-4" />}
         </div>
-        <SheetFooter>{footer}</SheetFooter>
+        <SheetFooter className="border-t border-border sm:flex-row sm:justify-end">{footer}</SheetFooter>
       </SheetContent>
     </Sheet>
   );
@@ -693,8 +742,8 @@ function ActionSheet({ open, onClose, title, description, error, footer, childre
 
 function Section({ title, children, sectionRef }: { title: string; children: ReactNode; sectionRef?: RefObject<HTMLElement | null> }) {
   return (
-    <section ref={sectionRef} className="scroll-mt-4 space-y-3">
-      <h2 className="text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+    <section ref={sectionRef} className="scroll-mt-4 space-y-3 rounded-2xl border border-border bg-card p-4">
+      <h2 className="text-[15px] font-semibold text-foreground">{title}</h2>
       {children}
     </section>
   );
@@ -710,9 +759,9 @@ function Row({ label, value, strong = false, muted = false }: { label: string; v
 }
 
 /** Placeholders shaped like the order while it loads. */
-function OrderViewSkeleton({ label }: { label: string }) {
+function OrderViewSkeleton({ label, inset }: { label: string; inset: boolean }) {
   return (
-    <div className="space-y-6 p-5" aria-busy="true" aria-label={label}>
+    <div className={cn("space-y-6", inset && "p-5")} aria-busy="true" aria-label={label}>
       <div className="space-y-2">
         <div className="h-7 w-48 animate-pulse rounded-md bg-muted" />
         <div className="flex gap-2"><div className="h-5 w-20 animate-pulse rounded-full bg-muted" /><div className="h-5 w-24 animate-pulse rounded-full bg-muted" /></div>

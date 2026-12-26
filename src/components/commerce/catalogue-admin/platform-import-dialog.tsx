@@ -92,7 +92,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
 
           {status && (
             <>
-              <section className="space-y-2 rounded-lg border border-border p-3" aria-labelledby="pi-shopify">
+              <section className="space-y-2 rounded-2xl bg-muted/60 p-3" aria-labelledby="pi-shopify">
                 <h3 id="pi-shopify" className="text-sm font-semibold">Shopify</h3>
                 {!status.shopify.connected ? notConnected
                   : !status.shopify.scope_ok ? (
@@ -108,7 +108,7 @@ export function PlatformImportDialog({ open, onOpenChange, onDone }: { open: boo
                   )}
               </section>
 
-              <section className="space-y-2 rounded-lg border border-border p-3" aria-labelledby="pi-woo">
+              <section className="space-y-2 rounded-2xl bg-muted/60 p-3" aria-labelledby="pi-woo">
                 <h3 id="pi-woo" className="text-sm font-semibold">WooCommerce</h3>
                 {!store ? notConnected : (
                   <div className="space-y-2">
@@ -171,7 +171,7 @@ function ImportCard({ job, onCancel }: { job: PlatformImportView; onCancel: () =
   const fieldName = (f: string) => (t.has(`fields.${f}`) ? t(`fields.${f}`) : tc.has(`fields.${f}`) ? tc(`fields.${f}`) : f);
   const codeName = (c: string) => (t.has(`codes.${c}`) ? t(`codes.${c}`) : tc.has(`codes.${c}`) ? tc(`codes.${c}`) : tc("codes.invalid"));
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+    <div className="space-y-2 rounded-2xl bg-muted/60 p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{job.platform === "shopify" ? "Shopify" : "WooCommerce"} · {t(`job.${job.status}`)}</span>
         {running && (
@@ -181,13 +181,14 @@ function ImportCard({ job, onCancel }: { job: PlatformImportView; onCancel: () =
         )}
       </div>
       <p className="truncate text-xs text-muted-foreground">{job.source_url}</p>
-      <ul className="grid grid-cols-2 gap-2 @container sm:grid-cols-5">
-        {(["pages_done", "created_count", "updated_count", "skipped_count", "error_count"] as const).map((k) => (
-          <li key={k} className="rounded-lg border border-border p-2 text-xs">
-            <b className="block text-base tabular-nums">{job[k]}</b>{t(`stats.${k}`)}
-          </li>
+      <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
+        {(["created_count", "updated_count", "skipped_count", "error_count"] as const).map((k) => (
+          <div key={k} className="flex flex-row-reverse gap-1">
+            <dt>{t(`stats.${k}`)}</dt>
+            <dd className={k === "error_count" && job[k] > 0 ? "font-medium text-destructive" : "font-medium text-foreground"}>{job[k]}</dd>
+          </div>
         ))}
-      </ul>
+      </dl>
       <p className="text-xs text-muted-foreground tabular-nums">{t("seen", { count: job.products_seen })}</p>
       {running && <progress className="h-2 w-full" aria-label={t("job.running")} />}
       {job.error_code && (
@@ -196,7 +197,7 @@ function ImportCard({ job, onCancel }: { job: PlatformImportView; onCancel: () =
         </p>
       )}
       {!running && job.errors.length > 0 && (
-        <div className="max-h-56 overflow-auto rounded-lg border border-border">
+        <div className="overflow-x-auto rounded-xl bg-card">
           <Table>
             <TableHeader>
               <TableRow><TableHead>{t("colProduct")}</TableHead><TableHead>{tc("colColumn")}</TableHead><TableHead>{tc("colProblem")}</TableHead></TableRow>

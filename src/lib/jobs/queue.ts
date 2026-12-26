@@ -86,10 +86,18 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'shop.domain_verify',
   // v1.4-n: status page emails (both first inserted by the database functions that cause them).
   'status.confirm_email', 'status.notify',
+  // A planned design going live, or the one before it coming back (inserted directly by lib/commerce/shop-publish-plans).
+  'shop.theme_plan',
   // v2.1-d: one contact sent to a connected CRM (queued by a trigger on contacts and by lib/integrations/crm/sync-queue).
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
-  'email_tools.push']);
+  'email_tools.push',
+  // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
+  'tickets.event', 'tickets.solved_message',
+  // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
+  'inbox.resolve_summary',
+  // v3.1-d: deletes one template at Meta and here (inserted directly by lib/whatsapp/template-organise).
+  'whatsapp.template_delete']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

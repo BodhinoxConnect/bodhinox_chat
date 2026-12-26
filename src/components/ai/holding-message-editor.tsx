@@ -6,11 +6,14 @@
 
 import { useId, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { GROUP_SURFACE, ROW_HAIRLINE } from '@/components/ai/kit/page-kit';
 import { Button } from '@/components/ui/button';
+import { useSettingsDraft } from '@/components/settings/settings-draft';
+import { groupedControl } from '@/components/ui/grouped-list';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { HOLDING_MESSAGE_MAX_CHARS, parseHoldingMessage } from '@/lib/ai/holding-message-rules';
+import { cn } from '@/lib/utils';
 
 export interface HoldingMessageEditorProps {
   /** The stored custom message, or null for the standard one. */
@@ -37,30 +40,36 @@ export function HoldingMessageEditor({ value, defaultText, busy, onSave }: Holdi
   const count = [...text.replace(/\r\n/g, '\n').trim()].length;
   const error = parsed.ok ? null : parsed.error === 'too_long' ? t('errors.too_long', { max: HOLDING_MESSAGE_MAX_CHARS }) : t('errors.content');
 
+  useSettingsDraft('ai:holding', {
+    dirty: !unchanged,
+    saving: busy,
+    save: () => (parsed.ok ? onSave(parsed.value) : undefined),
+    discard: () => setText(value ?? ''),
+  });
+
   return (
-    <section className="space-y-3 rounded-xl border border-border bg-card p-4" aria-labelledby={`${id}-title`}>
-      <div className="space-y-1">
-        <h2 id={`${id}-title`} className="text-base font-semibold">{t('title')}</h2>
-        <p className="text-[13px] text-muted-foreground">{t('hint')}</p>
+    <section className="flex flex-col gap-1.5" aria-labelledby={`${id}-title`}>
+      <div className="px-4">
+        <h2 id={`${id}-title`} className="text-headline">{t('title')}</h2>
+        <p className="mt-0.5 text-subhead text-muted-foreground">{t('hint')}</p>
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-text`}>{t('label')}</Label>
-        <Textarea id={`${id}-text`} rows={3} value={text} placeholder={defaultText} maxLength={HOLDING_MESSAGE_MAX_CHARS}
-          aria-invalid={error ? true : undefined} aria-describedby={`${id}-help`}
-          onChange={(e) => setText(e.target.value)} />
-        <div id={`${id}-help`} className="flex items-start justify-between gap-3 text-xs text-muted-foreground">
-          {error ? <span role="alert" className="text-destructive">{error}</span> : <span>{t('emptyHint')}</span>}
-          <span className="shrink-0 tabular-nums">{t('counter', { count, max: HOLDING_MESSAGE_MAX_CHARS })}</span>
+      <div className={cn(GROUP_SURFACE, 'overflow-hidden')}>
+        <div className="space-y-1 px-4 py-2.5">
+          <Label htmlFor={`${id}-text`}>{t('label')}</Label>
+          <Textarea id={`${id}-text`} rows={3} value={text} placeholder={defaultText} maxLength={HOLDING_MESSAGE_MAX_CHARS}
+            className={cn(groupedControl, '-mx-2 w-[calc(100%+1rem)] resize-none px-2 md:text-[15px]')}
+            aria-invalid={error ? true : undefined} aria-describedby={`${id}-help`}
+            onChange={(e) => setText(e.target.value)} />
+          <p id={`${id}-help`} className="text-footnote text-muted-foreground">
+            {error ? <span role="alert" className="text-destructive">{error}</span> : t('emptyHint')}
+          </p>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" disabled={busy || unchanged || !parsed.ok} onClick={() => { if (parsed.ok) void onSave(parsed.value); }}>
-          {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
-          {t('save')}
-        </Button>
-        {value !== null && (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(null)}>{t('reset')}</Button>
-        )}
+        <div className={cn(ROW_HAIRLINE, 'flex flex-wrap items-center justify-between gap-2 px-4 py-2.5')}>
+          <span className="text-footnote text-muted-foreground tabular-nums">{t('counter', { count, max: HOLDING_MESSAGE_MAX_CHARS })}</span>
+          {value !== null && (
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void onSave(null)}>{t('reset')}</Button>
+          )}
+        </div>
       </div>
     </section>
   );

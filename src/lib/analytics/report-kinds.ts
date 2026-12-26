@@ -4,21 +4,24 @@
 /** Kinds a member can request or schedule by name (each has a fixed layout). */
 export const REPORT_KINDS = [
   'campaign_daily', 'campaign_summary', 'member_campaigns', 'agent_performance',
-  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary', 'call_summary',
+  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary', 'call_summary', 'ticket_summary',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
 /** WhatsApp call counts per day and number (v2.0-f); only while WHATSAPP_CALLING_ENABLED is on. */
 export const CALL_SUMMARY_KIND = 'call_summary' as const;
 
-/** False only for call_summary while calling is off (it is then refused like an unknown kind). */
-export function kindAvailable(kind: string, callsOn: boolean): boolean {
-  return kind !== CALL_SUMMARY_KIND || callsOn;
+/** Customer tickets opened, solved and gone overdue per day (v2.2-e); only while CUSTOMER_TICKETS_ENABLED is on. */
+export const TICKET_SUMMARY_KIND = 'ticket_summary' as const;
+
+/** False only for call_summary while calling is off and ticket_summary while tickets are off (then refused like an unknown kind). */
+export function kindAvailable(kind: string, callsOn: boolean, ticketsOn = false): boolean {
+  return (kind !== CALL_SUMMARY_KIND || callsOn) && (kind !== TICKET_SUMMARY_KIND || ticketsOn);
 }
 
 /** The kinds the request and schedule menus offer. */
-export function requestableKinds(callsOn: boolean): ReportKind[] {
-  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn));
+export function requestableKinds(callsOn: boolean, ticketsOn = false): ReportKind[] {
+  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn));
 }
 
 /**
@@ -33,8 +36,21 @@ export const MESSAGE_LOG_KIND = 'message_log' as const;
 export const RUN_KINDS = [...REPORT_KINDS, SAVED_REPORT_KIND, MESSAGE_LOG_KIND] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 
+/** The formats offered while Excel files are off. */
 export const REPORT_FORMATS = ['csv', 'pdf'] as const;
-export type ReportFormat = (typeof REPORT_FORMATS)[number];
+/** Excel files (v3.0-e); offered only while REPORT_XLSX_ENABLED is on. */
+export const XLSX_FORMAT = 'xlsx' as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number] | typeof XLSX_FORMAT;
+
+/** The formats a request, schedule or saved report may ask for now. */
+export function reportFormats(xlsxOn: boolean): ReportFormat[] {
+  return xlsxOn ? [...REPORT_FORMATS, XLSX_FORMAT] : [...REPORT_FORMATS];
+}
+
+/** False only for xlsx while Excel files are off (it is then refused like an unknown format). */
+export function formatAvailable(format: ReportFormat, xlsxOn: boolean): boolean {
+  return format !== XLSX_FORMAT || xlsxOn;
+}
 
 export type ShareRole = 'viewer' | 'agent' | 'admin';
 export const SHARE_ROLES: readonly ShareRole[] = ['viewer', 'agent', 'admin'];
@@ -63,6 +79,8 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   saved_report: 'viewer',
   // Customers' phone numbers and, when the admin asked for it, message text.
   message_log: 'admin',
+  // Counts every ticket, also those on chats an agent or viewer may not see.
+  ticket_summary: 'admin',
 };
 
 /** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */
@@ -85,6 +103,12 @@ export function isRunKind(value: unknown): value is RunKind {
   return typeof value === 'string' && (RUN_KINDS as readonly string[]).includes(value);
 }
 
+/** Any format a stored run, schedule or saved report may carry; whether it may be asked for now is formatAvailable. */
 export function isReportFormat(value: unknown): value is ReportFormat {
-  return value === 'csv' || value === 'pdf';
+  return value === 'csv' || value === 'pdf' || value === XLSX_FORMAT;
+}
+
+/** A stored format column, csv when unset. */
+export function storedFormat(value: unknown): ReportFormat {
+  return isReportFormat(value) ? value : 'csv';
 }

@@ -6,10 +6,11 @@ import {
 } from '@/lib/auth/session';
 import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
+import { setRouteHeader } from '@/lib/auth/route-header';
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
-import { webchatEnabled } from '@/lib/webchat/config';
+import { webchatEnabled, webchatPopupsEnabled } from '@/lib/webchat/config';
 import { webFormsEnabled } from '@/lib/web-forms/config';
 import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { chatSourceTrackingEnabled, CLICK_BURST_PER_IP, UNCOUNTED_HEADER } from '@/lib/chat-links/config';
@@ -38,6 +39,7 @@ const protectedPaths = [
   '/agents',
   '/appointments',
   '/tasks',
+  '/tickets',
   '/notifications',
   '/workspaces',
   '/reports',
@@ -75,13 +77,18 @@ function loginNextOf(url: URL): string {
 }
 
 export async function proxy(request: NextRequest) {
+  // The address, for code without the request (v3.2-a custom roles). Set before anything else, so every answer below
+  // forwards ours and never one the caller sent.
+  setRouteHeader(request.headers, request.nextUrl.pathname);
   // A shop's own web address (v1.4-f): only that shop's pages and APIs exist there. Null = the app's own address, as always.
   if (shopCustomDomainEnabled()) {
     const shop = await customShopResponse(request);
     if (shop) return shop;
   }
   const pathname = request.nextUrl.pathname;
-  const response = NextResponse.next();
+  // Which shop a page belongs to is said only below and in shop-host-proxy.ts, never by the visitor.
+  request.headers.delete('x-shop-handle');
+  const response = NextResponse.next({ request: { headers: new Headers(request.headers) } });
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
   if (isStaging()) {
@@ -96,6 +103,8 @@ export async function proxy(request: NextRequest) {
   // ignores case because next.config.ts header rules do: /WIDGET/FRAME/<key> has no X-Frame-Options
   // from there, and frameGuard denies every path that is not exactly /widget/frame/<key>.
   if (pathname === '/widget/v1.js' && !webchatEnabled())
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (pathname === '/widget/popups-v1.js' && !webchatPopupsEnabled())
     return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
   if (pathname.toLowerCase().startsWith('/widget/frame/')) {
     const guard = await frameGuard(request, pathname);
@@ -144,7 +153,17 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/s/')) {
     if (!checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-    return response;
+    // The shop's not-found page gets no params from Next, so the handle goes along as a header; one sent by the client is overwritten.
+    const headers = new Headers(request.headers);
+    headers.set('x-shop-handle', pathname.split('/')[2].slice(0, 64));
+    // Only a shop's own address may name itself (shop-host-proxy.ts).
+    headers.delete('x-shop-domain');
+    const page = NextResponse.next({ request: { headers } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) page.headers.set(name, value);
+    }
+    return page;
   }
   // Tracked chat links (/c/<code>, v1.3-j): anonymous, the same kind of burst budget. One address can be a whole edge of
   // visitors (requestIpKey), so over it nobody is refused: the route opens WhatsApp without counting, from a short cache.

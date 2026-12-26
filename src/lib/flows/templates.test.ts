@@ -4,6 +4,7 @@ import en from '../../../messages/en.json'
 import es from '../../../messages/es.json'
 import ko from '../../../messages/ko.json'
 import pt from '../../../messages/pt.json'
+import { DATE_REPLY_IDS, decideDateReply, readDateAnswer } from './date-answer'
 import { validateFlowForActivation } from './validate'
 import { commentLinkNodes, FLOW_TEMPLATE_CATEGORIES, flowTemplateChannels, getFlowTemplate, INSTAGRAM_TEMPLATE_LINKS_TO_BIND, listFlowTemplates,
   TEMPLATE_TAGS_TO_BIND, type FlowTemplate } from './templates'
@@ -117,6 +118,13 @@ describe('flow template gallery', () => {
     expect(new Set(instagram.map(t => t.trigger_type))).toEqual(new Set(['ig_comment', 'ig_story_reply', 'ig_story_mention', 'keyword', 'default_reply',
       'ig_live_comment', 'manual']))
   })
+
+  it.each(['table_booking', 'clinic_appointment', 'site_visit', 'salon_appointment', 'spa_packages'])(
+    '%s asks for the day with buttons that save a real date from today on', (slug) => {
+      const answer = readDateAnswer(getFlowTemplate(slug)!.nodes.find(n => n.node_key === 'ask_date')!.config as Record<string, unknown>)
+      expect(answer).toMatchObject({ quick: ['today', 'tomorrow'], calendar: true, window: 'future' })
+      expect(decideDateReply({ tap: DATE_REPLY_IDS.tomorrow }, answer, '2026-12-31', {} as never)).toMatchObject({ day: '2027-01-01' })
+    })
 
   it('needs no workspace-specific node types, apart from the tags an author binds', () => {
     const workspaceBound = new Set(['send_template', 'api_request', 'connect_flow', 'assign_agent', 'set_tag', 'send_media'])

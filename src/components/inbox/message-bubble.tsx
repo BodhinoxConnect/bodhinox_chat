@@ -19,10 +19,12 @@ import {
   FileText,
   RotateCw,
   Phone,
+  Star,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
+import { FormattedText } from './chat-tools/formatted-text';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageFailure } from './message-failure';
 import { messageFailureReason, refusalText } from '@/lib/inbox/message-failure';
@@ -38,6 +40,7 @@ import { InteractivePreview } from '@/components/interactive/interactive-preview
 import { VoiceTranscript } from './transcripts/voice-transcript';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
+import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquiry-card';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -101,6 +104,14 @@ interface MessageBubbleProps {
   onRetry?: (message: Message) => void;
   /** This failed text already has a newer copy in the chat, so "Send again" is not offered. */
   resent?: boolean;
+  /** The member starred this message (A01). */
+  starred?: boolean;
+}
+
+/** The member's own star, beside the time. */
+function StarMark() {
+  const t = useTranslations('ChatTools');
+  return <Star role="img" aria-label={t('starredMark')} data-message-star className="size-3 shrink-0 fill-current text-amber-500" />;
 }
 
 /** Instagram's words for a sent message's state (it shows no ticks); null where it shows nothing. */
@@ -211,7 +222,11 @@ function sentQuickReplies(message: Message): string[] {
  * expire (mirroring is deferred), so a failed load says the media is no longer
  * available on Instagram instead of showing a broken element.
  */
-function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnType<typeof useTranslations> }) {
+function InstagramMediaBubble({ message, t, tc, onOpen }: {
+  message: Message; t: ReturnType<typeof useTranslations>; tc: ReturnType<typeof useTranslations>;
+  /** Opens the photo viewer on this message, as for WhatsApp photos. */
+  onOpen?: () => void;
+}) {
   const [broken, setBroken] = useState(false);
   const url = message.media_url!;
   if (broken) {
@@ -223,17 +238,24 @@ function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnTyp
     );
   }
   switch (message.content_type) {
-    case 'image':
-      return (
+    case 'image': {
+      const image = (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
-          alt=""
+          alt={t('imageAlt')}
           referrerPolicy="no-referrer"
           className="max-h-64 max-w-60 rounded-lg object-contain"
           onError={() => setBroken(true)}
         />
       );
+      return onOpen ? (
+        <button type="button" onClick={onOpen} aria-label={t('viewImage')}
+          className="block w-fit cursor-zoom-in rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          {image}
+        </button>
+      ) : image;
+    }
     case 'video':
       return (
         <video src={url} controls preload="metadata" className="max-h-64 max-w-60 rounded-lg" onError={() => setBroken(true)} />
@@ -258,6 +280,16 @@ function InstagramMediaBubble({ message, tc }: { message: Message; tc: ReturnTyp
 
 /** The message's content; a deleted message the workspace keeps (left-c) shows it under a small label. */
 function MessageContent(props: Parameters<typeof MessageBody>[0]) {
+  // v3.0-h: the customer used "Message business" on a catalogue product; the card sits above their text.
+  const inquiry = props.message.sender_type === 'customer' && !!props.message.referred_product_retailer_id && !isDeletedMessage(props.message);
+  if (inquiry) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <ProductInquiryCard messageId={props.message.id} />
+        <MessageBody {...props} />
+      </div>
+    );
+  }
   if (!hasKeptContent(props.message)) return <MessageBody {...props} />;
   return (
     <div data-message-deleted-kept className="flex flex-col gap-0.5">
@@ -310,8 +342,8 @@ function MessageBody({
     ['image', 'video', 'audio', 'document'].includes(message.content_type)
   ) {
     return message.content_type === 'audio'
-      ? <><InstagramMediaBubble message={message} tc={tc} /><VoiceTranscript messageId={message.id} /></>
-      : <InstagramMediaBubble message={message} tc={tc} />;
+      ? <><InstagramMediaBubble message={message} t={t} tc={tc} /><VoiceTranscript messageId={message.id} /></>
+      : <InstagramMediaBubble message={message} t={t} tc={tc} onOpen={openMedia} />;
   }
 
   switch (message.content_type) {
@@ -330,7 +362,7 @@ function MessageBody({
             )}
           </span>
           {message.content_text && (
-            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={message.content_text} /></p>
           )}
         </div>
       );
@@ -351,7 +383,7 @@ function MessageBody({
             )}
           </span>
           {message.content_text && (
-            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={message.content_text} /></p>
           )}
         </div>
       );
@@ -362,7 +394,7 @@ function MessageBody({
         <div className="flex flex-col gap-1">
           <p className="text-muted-foreground text-xs italic">{tc('unsupported')}</p>
           {message.content_text && (
-            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={message.content_text} /></p>
           )}
         </div>
       );
@@ -370,7 +402,7 @@ function MessageBody({
     case 'text':
       return (
         <p className="customer-text text-sm break-words whitespace-pre-wrap">
-          {message.content_text}
+          <FormattedText text={message.content_text} />
         </p>
       );
 
@@ -384,7 +416,7 @@ function MessageBody({
           )}
           {message.content_text && (
             <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
-              {message.content_text}
+              <FormattedText text={message.content_text} />
             </p>
           )}
         </div>
@@ -400,7 +432,7 @@ function MessageBody({
           )}
           {message.content_text && (
             <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
-              {message.content_text}
+              <FormattedText text={message.content_text} />
             </p>
           )}
         </div>
@@ -481,7 +513,7 @@ function MessageBody({
             ))}
           {message.content_text ? (
             <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
-              {message.content_text}
+              <FormattedText text={message.content_text} />
             </p>
           ) : (
             message.template_name && (
@@ -553,14 +585,14 @@ function MessageBody({
               {t('buttonReply')}
             </span>
             <p className="customer-text text-sm break-words whitespace-pre-wrap">
-              {message.content_text || t('interactiveReply')}
+              {message.content_text ? <FormattedText text={message.content_text} /> : t('interactiveReply')}
             </p>
           </div>
         );
       }
       return (
         <p className="customer-text text-sm break-words whitespace-pre-wrap">
-          {message.content_text || t('interactiveReply')}
+          {message.content_text ? <FormattedText text={message.content_text} /> : t('interactiveReply')}
         </p>
       );
     }
@@ -568,7 +600,7 @@ function MessageBody({
     default:
       return (
         <p className="customer-text text-sm break-words whitespace-pre-wrap">
-          {message.content_text || t('unsupported')}
+          {message.content_text ? <FormattedText text={message.content_text} /> : t('unsupported')}
         </p>
       );
   }
@@ -589,6 +621,7 @@ export function MessageBubble({
   onSendTemplate,
   onRetry,
   resent,
+  starred,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
@@ -597,7 +630,7 @@ export function MessageBubble({
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const { formatWith } = useWorkspaceTime();
-  const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const time = formatWith(message.created_at, { hour: 'numeric', minute: '2-digit' });
   const failure = isAgent ? messageFailureReason(message, channel ?? 'whatsapp') : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date
@@ -694,7 +727,7 @@ export function MessageBubble({
             ))}
           </ul>
         )}
-        {(message.ai_generated || state) && (
+        {(message.ai_generated || state || starred) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
               <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
@@ -703,6 +736,7 @@ export function MessageBubble({
                 {t('aiBadge')}
               </span>
             )}
+            {starred && <StarMark />}
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
@@ -759,6 +793,7 @@ export function MessageBubble({
         <span className="sr-only">{time}</span>
       </div>
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+        {starred && <StarMark />}
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
           <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />

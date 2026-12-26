@@ -61,6 +61,8 @@ import { countKnowledgeSources, requireKnowledgeRoom, requireKnowledgeSourceRoom
 import { loadEmbeddingRuntime, type EmbeddingRuntime } from './embedding-runtime'
 import { checkCrawlUrl, contentHash, defaultFetcher, initCrawl, parseCrawlState, runCrawlSlice, shortHash,
   type CrawlDeps, type CrawlFetcher, type CrawlState, type PageOutcome } from './crawler'
+import { aiExactAnswersEnabled } from './exact-answers-flag'
+import { EXACT_ANSWER_MAX_ALTS, wordingKey } from './exact-match'
 import { ingestDocument } from './knowledge'
 
 export const AI_CRAWL_JOB = 'ai.crawl_source'
@@ -102,6 +104,10 @@ export interface KnowledgeSource extends SourceAccess {
   kind: SourceKind
   /** A 'text' source written as one question and its answer. */
   qa: boolean
+  /** ie-h: a Q&A source whose answer is sent word for word when a customer's message matches. */
+  exact_answer: boolean
+  /** Other wordings of an exact answer's question. */
+  alt_questions: string[]
   url: string | null
   title: string
   status: SourceStatus
@@ -150,6 +156,11 @@ export class KnowledgeSourceError extends Error {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const title = z.string().trim().min(1).max(SOURCE_TITLE_MAX)
 const minRole = z.enum(['agent', 'admin'])
+/** The optional exact answer keys of a Q&A pair (ie-h). */
+const exactKeys = {
+  exact: z.boolean().optional(),
+  alt_questions: z.array(z.string().trim().min(1).max(QA_QUESTION_MAX)).max(EXACT_ANSWER_MAX_ALTS).optional(),
+}
 export const sourceInputSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.enum(['website', 'sitemap']),
@@ -170,11 +181,30 @@ export const sourceInputSchema = z.discriminatedUnion('kind', [
     kind: z.literal('qa'),
     question: z.string().trim().min(1).max(QA_QUESTION_MAX),
     answer: z.string().trim().min(1).max(QA_ANSWER_MAX),
+    ...exactKeys,
     min_role: minRole.optional(),
     customer_facing: z.boolean().optional(),
   }).strict(),
 ])
 export type SourceInput = z.infer<typeof sourceInputSchema>
+
+/** `alts` null: the wordings were left out, so the stored ones stay. */
+export interface ExactFields { exact: boolean; alts: string[] | null }
+
+/**
+ * What a save stores for the exact answer keys: null (nothing is changed) while the switch is off or the input leaves
+ * `exact` out. Wordings that say the same as the question or as each other are dropped; with `exact` false none are kept.
+ */
+export function exactFieldsOf(input: { question: string; exact?: boolean; alt_questions?: string[] }): ExactFields | null {
+  if (!aiExactAnswersEnabled() || input.exact === undefined) return null
+  if (input.exact && !input.alt_questions) return { exact: true, alts: null }
+  const seen = new Set(['', wordingKey(input.question)])
+  const alts = (input.exact ? input.alt_questions ?? [] : []).filter((alt) => {
+    const key = wordingKey(alt)
+    return seen.has(key) ? false : !!seen.add(key)
+  })
+  return { exact: input.exact, alts }
+}
 
 /** The pairing rule: an admin-only source can never ground customer-facing text. */
 export const validAccess = (a: SourceAccess): boolean => !a.customer_facing || a.min_role === 'agent'
@@ -221,12 +251,13 @@ function assertRole(ctx: TenantContext, min: AccountRole): void {
   if (!ctx.role || !hasMinRole(ctx.role, min)) throw new KnowledgeSourceError('forbidden')
 }
 
-const SOURCE_COLUMNS = 'id::text, kind, qa, url, title, status, page_limit, pages_indexed, last_crawled_at, error, min_role, customer_facing, created_by::text, current_run_id::text, created_at, updated_at'
+const SOURCE_COLUMNS = 'id::text, kind, qa, url, title, status, page_limit, pages_indexed, last_crawled_at, error, min_role, customer_facing, exact_answer, alt_questions, created_by::text, current_run_id::text, created_at, updated_at'
 type SourceRow = Omit<KnowledgeSource, 'last_crawled_at' | 'created_at' | 'updated_at'> &
   { last_crawled_at: Date | null; created_at: Date; updated_at: Date; created_by: string | null; current_run_id: string | null }
 const toSource = (r: SourceRow): KnowledgeSource => ({
   id: r.id, kind: r.kind, qa: r.qa === true, url: r.url, title: r.title, status: r.status, page_limit: r.page_limit,
   pages_indexed: r.pages_indexed, error: r.error,
+  exact_answer: r.exact_answer === true, alt_questions: Array.isArray(r.alt_questions) ? r.alt_questions : [],
   // Rows read before the Phase 13 columns existed (or a mocked row) keep the defaults.
   min_role: r.min_role === 'admin' ? 'admin' : 'agent', customer_facing: r.customer_facing !== false,
   last_crawled_at: r.last_crawled_at ? r.last_crawled_at.toISOString() : null,
@@ -319,7 +350,7 @@ export async function createSource(ctx: TenantContext, input: SourceInput): Prom
     if (input.kind === 'text') {
       row = await insertSourceWithDocument(tx, ctx, 'text', input.title, input.content, runId, textBytes(input.content), access)
     } else if (input.kind === 'qa') {
-      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, text as string, runId, textBytes(text as string), access, true)
+      row = await insertSourceWithDocument(tx, ctx, 'text', input.question, text as string, runId, textBytes(text as string), access, true, exactFieldsOf(input))
     } else {
       const name = input.title ?? new URL(input.url).hostname
       row = (await tx.$queryRawUnsafe<SourceRow[]>(
@@ -354,11 +385,13 @@ export async function createFileSource(ctx: TenantContext, input: { title: strin
 }
 
 async function insertSourceWithDocument(tx: TenantTransaction, ctx: TenantContext, kind: 'text' | 'file', name: string, content: string,
-  runId: string, byteSize: number, access: SourceAccess = resolveAccess({}), qa = false): Promise<SourceRow> {
+  runId: string, byteSize: number, access: SourceAccess = resolveAccess({}), qa = false,
+  exact: ExactFields | null = null): Promise<SourceRow> {
   const row = (await tx.$queryRawUnsafe<SourceRow[]>(
-    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa, byte_size)
-     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8, $9) RETURNING ${SOURCE_COLUMNS}`,
+    `INSERT INTO ai_knowledge_sources(account_id, kind, title, status, created_by, current_run_id, min_role, customer_facing, qa, byte_size, exact_answer, alt_questions)
+     VALUES ($1::uuid, $2, $3, 'queued', $4::uuid, $5::uuid, $6, $7, $8, $9, $10, $11::text[]) RETURNING ${SOURCE_COLUMNS}`,
     ctx.accountId, kind, name.slice(0, SOURCE_TITLE_MAX), ctx.userId ?? null, runId, access.min_role, access.customer_facing, qa, byteSize,
+    exact?.exact ?? false, exact?.alts ?? [],
   ))[0]
   // content_hash is set only once the document is indexed.
   await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
@@ -399,12 +432,12 @@ export async function updateSourceAccess(ctx: TenantContext, id: string, patch: 
 }
 
 const contentSchema = z.union([
-  z.object({ question: z.string().trim().min(1).max(QA_QUESTION_MAX), answer: z.string().trim().min(1).max(QA_ANSWER_MAX) }).strict(),
+  z.object({ question: z.string().trim().min(1).max(QA_QUESTION_MAX), answer: z.string().trim().min(1).max(QA_ANSWER_MAX), ...exactKeys }).strict(),
   z.object({ title, content: z.string().trim().min(1).max(TEXT_SOURCE_MAX_CHARS) }).strict(),
 ])
 export type SourceContentInput = z.infer<typeof contentSchema>
 
-/** A content edit body: { question, answer } for a Q&A source, { title, content } for a text source. Throws invalid_input. */
+/** A content edit body: { question, answer, exact?, alt_questions? } for a Q&A source, { title, content } for a text source. Throws invalid_input. */
 export function parseContentInput(body: unknown): SourceContentInput {
   const parsed = contentSchema.safeParse(body)
   if (!parsed.success) throw new KnowledgeSourceError('invalid_input')
@@ -414,6 +447,7 @@ export function parseContentInput(body: unknown): SourceContentInput {
 /**
  * Replaces the text of a text or Q&A source and queues its re-indexing in the
  * same transaction (admin). A run in progress is superseded by the new one.
+ * A Q&A source's exact answer settings change only when exactFieldsOf returns them.
  * Websites, sitemaps, files and learned answers are not edited here (invalid_input).
  */
 export async function updateSourceContent(ctx: TenantContext, id: string, input: SourceContentInput): Promise<KnowledgeSource> {
@@ -432,13 +466,16 @@ export async function updateSourceContent(ctx: TenantContext, id: string, input:
     const [old] = await tx.$queryRaw<{ bytes: bigint }[]>`SELECT byte_size AS bytes FROM ai_knowledge_sources
       WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
     await requireKnowledgeRoom(tx, ctx.accountId, bytes - Number(old?.bytes ?? 0))
-    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name}, byte_size=${bytes} WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
+    const exact = isQa ? exactFieldsOf(input) : null
+    await tx.$executeRaw`UPDATE ai_knowledge_sources SET title=${name}, byte_size=${bytes},
+        exact_answer=COALESCE(${exact?.exact ?? null}::boolean, exact_answer), alt_questions=COALESCE(${exact?.alts ?? null}::text[], alt_questions)
+      WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
     // One document per text source: replace it (chunks cascade), then re-index from it.
     await tx.$executeRaw`DELETE FROM ai_knowledge_documents WHERE account_id=${ctx.accountId}::uuid AND source_id=${id}::uuid`
     await tx.$executeRaw`INSERT INTO ai_knowledge_documents(account_id, created_by, title, content, source_id, fetched_at)
       VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, ${name}, ${text}, ${id}::uuid, now())`
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
-      VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.knowledge_content_updated', ${id}, ${JSON.stringify({ qa: isQa })}::jsonb)`
+      VALUES (${ctx.accountId}::uuid, ${ctx.userId ?? null}::uuid, 'ai.knowledge_content_updated', ${id}, ${JSON.stringify({ qa: isQa, ...(exact ? { exact: exact.exact } : {}) })}::jsonb)`
     return toSource(await startRun(tx, ctx.accountId, id))
   })
 }

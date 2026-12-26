@@ -1,4 +1,5 @@
 'use client';
+import { forgetDraftCopies } from '@/lib/commerce/store-draft-copy';
 import type { AccountRole } from './roles';
 
 export interface User {
@@ -13,6 +14,8 @@ export interface Session {
   accountId: string;
   role: AccountRole;
   mfaRequired?: boolean;
+  /** v3.2-a: the member has a custom role (GET /api/account/my-access has its levels). */
+  customRole?: boolean;
 }
 export interface DeviceLink {
   action: 'approve' | 'block';
@@ -258,8 +261,10 @@ const auth = {
     const result = await authRequest(
       options?.scope === 'global' ? 'logout-all' : 'logout'
     );
-    if (!result.error || result.error.code === 'unauthorized')
+    if (!result.error || result.error.code === 'unauthorized') {
+      forgetDraftCopies();
       notify('SIGNED_OUT', null);
+    }
     return {
       error: result.error?.code === 'unauthorized' ? null : result.error,
     };

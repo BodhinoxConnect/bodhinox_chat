@@ -21,7 +21,7 @@ describe('AdsSetupChecklist', () => {
     expect(html).toContain('data-testid="ads-setup-connect" data-status="todo"');
     expect(html).toContain('data-testid="ads-setup-whatsapp" data-status="done"');
     expect(html).toContain('data-testid="ads-setup-adAccount" data-status="blocked"');
-    expect(html).toContain('href="/settings?tab=ads"');
+    expect(html).toContain('href="/ads?tab=setup"');
     expect(html).toContain('Ads.setup.steps.connect.action');
     expect(html).not.toContain('Ads.setup.steps.adAccount.action');
   });

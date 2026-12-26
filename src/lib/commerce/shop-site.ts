@@ -14,7 +14,7 @@ import { shopBrandingSettingTx, type ShopBrandingSetting } from './shop-branding
 import { shopCustomDomainEnabled } from './shop-domain-config';
 import { forgetShopDomain } from './shop-domain-lookup';
 import {
-  isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
+  checkThemeSize, isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 import { isUuid, onlinePaymentReady, StoreError } from './store-settings';
@@ -107,7 +107,7 @@ export async function checklistOf(tx: TenantTransaction, accountId: string, site
   const online = await onlinePaymentReady(tx, accountId);
   const ordering = !!site.whatsappConfigId && (!!site.otpTemplateId || !!site.whatsappPhone);
   return [
-    { key: 'settings', done: !!row?.settings, href: '/commerce/settings' },
+    { key: 'settings', done: !!row?.settings, href: '/commerce/settings?section=general' },
     { key: 'product', done: !!row?.product, href: '/commerce/catalogue' },
     { key: 'template', done: site.saved, href: '/commerce/store/editor' },
     { key: 'payments', done: online || !!row?.cod, href: '/commerce/payments' },
@@ -165,6 +165,7 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
   let theme: ShopThemeSettings | undefined;
   try {
     theme = b.theme === undefined ? undefined : parseThemeSettings(b.theme);
+    if (theme) checkThemeSize(theme);
   } catch (error) {
     if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: `theme.${error.field}` });
     throw error;

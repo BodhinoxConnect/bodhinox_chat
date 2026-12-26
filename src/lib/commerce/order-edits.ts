@@ -10,8 +10,12 @@
  *   member, client_request_id): a replay returns the edit it already made and
  *   never moves stock, refunds or links twice.
  * - Only a priced order that is confirmed, paid or partially shipped, with no
- *   open payment link and no refund in flight. A line never goes below what a
- *   live shipment already carries.
+ *   open payment link and no refund in flight. While a payment link of the order
+ *   is paid and not booked yet (payment_link_paid), an order not paid yet refuses
+ *   an edit that changes the total, and a paid order refuses every edit (a balance
+ *   link is credited only against the latest edit); for at most 24 hours, or until
+ *   the link is listed as an open payment exception. A line never goes below what
+ *   a live shipment already carries.
  * - The server reprices with the same pipeline as checkout (priceCart: automatic
  *   discounts, the order's coupon, zone and weight shipping, tax). Lines already
  *   on the order keep the unit price and tax rate the customer agreed to; added
@@ -39,6 +43,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { orderLinesShipped } from '@/lib/fulfilment/shipments';
+import { openPrepaidOfferTx, paidUnbookedLinkTx } from '@/lib/payments/cod-prepaid-rules';
 import { orderEventTx, stableUuid } from '@/lib/payments/ledger';
 import { createPaymentLinkRecord, LIVE_LINK_STATUSES, PaymentLinkError, selectLink } from '@/lib/payments/links';
 import { applyRefundStateTx, requestEditRefundTx } from '@/lib/payments/refunds';
@@ -61,7 +66,7 @@ export const EDIT_REASON_MAX = 500;
 
 export type OrderEditErrorCode =
   | 'invalid' | 'not_found' | 'conflict' | 'not_editable' | 'no_change' | 'cart_empty' | 'below_shipped' | 'out_of_stock'
-  | 'payment_link_open' | 'refund_in_flight' | 'invoice_issued' | 'offline_payment' | 'amount_exceeds' | 'cod_shipment_live'
+  | 'payment_link_open' | 'payment_link_paid' | 'refund_in_flight' | 'invoice_issued' | 'offline_payment' | 'amount_exceeds' | 'cod_shipment_live'
   | 'store_not_configured' | 'store_changed' | PricingRefusal;
 
 const STATUS: Partial<Record<OrderEditErrorCode, number>> = { invalid: 400, not_found: 404 };
@@ -262,6 +267,12 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   const [order] = await tx.$queryRawUnsafe<OrderRow[]>(
     `SELECT ${ORDER_COLUMNS} FROM orders WHERE account_id=$1::uuid AND id=$2::uuid FOR UPDATE`, ctx.accountId, orderId);
   if (!order) throw new OrderEditError('not_found');
+  // fix-m: a payment settled while this edit waited for the order lock is missing from `settled`. Every settlement writes under that
+  // lock, so this read is final. Not FOR UPDATE: payments are locked before the order, never after it.
+  const [settledSince] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_payments
+    WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND status='captured' AND settlement='settled'
+      AND NOT (id = ANY(${settled.map((p) => p.id)}::uuid[])) LIMIT 1`;
+  if (settledSince) throw new OrderEditError('conflict');
   if (order.edit_version !== input.expectedVersion) throw new OrderEditError('conflict');
   if (!order.priced_at || !EDITABLE_STATUSES.includes(order.status)
     || order.refund_state === 'full') throw new OrderEditError('not_editable');
@@ -275,6 +286,13 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   const [link] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM payment_links
     WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[]) LIMIT 1`;
   if (link) throw new OrderEditError('payment_link_open');
+  // ie-f: the buyer paid the pay-now offer and it is not recorded yet. An edit now would turn that payment into an exception, and the
+  // courier would collect the cash as well.
+  if (await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid') throw new OrderEditError('payment_link_paid');
+  // ie-f: paid online with a pay-now discount. The total still holds the full price, so a balance measured from it would be wrong.
+  const [prepaid] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM cod_prepaid_offers
+    WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid AND settled_at IS NOT NULL LIMIT 1`;
+  if (prepaid) throw new OrderEditError('not_editable');
 
   const items = (await orderLinesShipped(tx, ctx.accountId, orderId)) as ItemRow[];
   const diff = diffOrderLines(items.map((i) => ({ id: i.id, variantId: i.variant_id, quantity: i.quantity, shipped: i.shipped })), input.lines);
@@ -324,6 +342,11 @@ async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: str
   });
   if (!priced.ok) throw new OrderEditError(priced.code, priced.variantId);
   const quote = priced.quote;
+  // fix-m: paid at the provider and not booked yet. Changing the amount now would turn that payment into an exception. On a paid order
+  // so would any edit: the balance link of an earlier edit is credited only while that edit is the latest one (creditEditBalanceTx).
+  const amountChanges = quote.totalMinor !== (minorFromDb(order.total_minor) ?? 0);
+  if ((amountChanges || order.paid_at !== null) && await paidUnbookedLinkTx(tx, ctx.accountId, orderId))
+    throw new OrderEditError('payment_link_paid');
 
   const paidNet = settled.reduce((n, p) => n + Math.max(0, minorFromDb(p.refundable) ?? 0), 0);
   const { action, differenceMinor } = paymentDifference({ paidNetMinor: paidNet, totalAfterMinor: quote.totalMinor });
@@ -543,7 +566,7 @@ export async function ensureBalanceLink(ctx: StaffContext, orderId: string, edit
 export interface OrderEditState {
   version: number;
   /** Null when the order can be edited; otherwise why not (a code the UI translates). */
-  blocked: 'not_editable' | 'payment_link_open' | 'refund_in_flight' | null;
+  blocked: 'not_editable' | 'payment_link_open' | 'payment_link_paid' | 'refund_in_flight' | null;
   currency: string;
   lines: Array<{ id: string; variant_id: string | null; name: string | null; sku: string | null; quantity: number; shipped: number; unit_price_minor: number }>;
   /** What the customer still owes after an edit raised a paid order's total (0 when nothing). */
@@ -578,7 +601,9 @@ export async function getOrderEditState(ctx: TenantContext, orderId: string): Pr
     const asLines = (v: unknown): EditLineSnapshot[] => (Array.isArray(v) ? v as EditLineSnapshot[] : []);
     return {
       version: order.edit_version,
-      blocked: !editable ? 'not_editable' : flags?.link ? 'payment_link_open' : flags?.refund ? 'refund_in_flight' : null,
+      blocked: !editable ? 'not_editable' : flags?.link ? 'payment_link_open'
+        : await openPrepaidOfferTx(tx, ctx.accountId, orderId) === 'paid'
+          || (order.paid_at !== null && await paidUnbookedLinkTx(tx, ctx.accountId, orderId)) ? 'payment_link_paid' : flags?.refund ? 'refund_in_flight' : null,
       currency: order.currency,
       lines: items.map((i) => ({ id: i.id, variant_id: i.variant_id, name: i.name, sku: i.sku, quantity: i.quantity, shipped: i.shipped,
         unit_price_minor: minorFromDb(i.unit_price_minor) ?? 0 })),

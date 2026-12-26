@@ -54,10 +54,10 @@ describe('pages reached without the proxy', () => {
     expect(h.resolve).not.toHaveBeenCalled();
     await loadShopGate('ayur');
     expect(h.resolve).toHaveBeenCalledTimes(1);
-    await expect(notFoundOrRedirect('other', '/x.png')).rejects.toThrow('404');
+    await expect(notFoundOrRedirect('other', '/x.png', {})).rejects.toThrow('404');
     expect(h.redirect).not.toHaveBeenCalled();
     on(APP);
-    await expect(notFoundOrRedirect('other', '/x.png')).rejects.toThrow('308 /s/other/new');
+    await expect(notFoundOrRedirect('other', '/x.png', {})).rejects.toThrow('308 /s/other/new');
   });
 
   it('keeps the dashboard, and a link to it, off a shop’s address', async () => {

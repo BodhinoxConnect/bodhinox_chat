@@ -17,7 +17,7 @@ export class PublicApiError extends Error {
 /** Codes with their own customer-facing message (BookingPublic.errors.*). */
 export const PUBLIC_ERROR_CODES = [
   'slot_unavailable', 'day_not_allowed', 'customer_conflict', 'too_many', 'hold_expired', 'conflict', 'invalid',
-  'not_yet_supported', 'forbidden', 'error',
+  'not_yet_supported', 'forbidden', 'error', 'external_read_only',
 ] as const;
 export type PublicErrorCode = (typeof PUBLIC_ERROR_CODES)[number];
 

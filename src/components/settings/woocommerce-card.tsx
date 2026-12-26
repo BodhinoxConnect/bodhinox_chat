@@ -14,7 +14,7 @@ import { useTranslations } from 'next-intl';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
@@ -23,10 +23,9 @@ import { storeOrderTriggersOn } from '@/lib/commerce/store-order';
 import type { CommerceEventName } from '@/lib/commerce/event-rules';
 import { CommerceFollowupsEditor } from './commerce-followups-editor';
 import { CommerceRulesEditor } from './commerce-rules-editor';
-import { SettingsPanelHead } from './settings-panel-head';
 import { codOf, WooCodConfirm, type CodTemplate } from './woocommerce-cod-confirm';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSheetFooter } from './settings-row';
 
 interface WooStore {
   id: string;
@@ -150,13 +149,12 @@ function WooCommerceCardInner() {
 
   return (
     <section>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       {loading ? (
         <SettingsGroup><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
       ) : (
         <div className="space-y-6">
           {stores.length > 0 && (
-            <SettingsGroup>
+            <SettingsGroup footer={t('description')}>
               {stores.map((store) => (
                 <div key={store.id} className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')}>
                   <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
@@ -198,11 +196,13 @@ function WooCommerceCardInner() {
             </SettingsGroup>
           )}
 
+          {/* With no store yet this is the WooCommerce card; Connect sits under the fields it submits. */}
           <SettingsGroup
-            title={t('connectTitle')}
-            footer={stores.length === 0 ? t('empty') : undefined}
+            title={stores.length === 0 ? undefined : t('connectTitle')}
+            footer={stores.length === 0 ? `${t('description')} ${t('empty')}` : undefined}
+            actionAt="row"
             action={
-              <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
+              <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('connect')}
               </Button>
@@ -278,7 +278,7 @@ function WooCommerceCardInner() {
           </SheetHeader>
           {created && (
             <div className="space-y-4 text-sm">
-              <ol className="text-muted-foreground list-decimal space-y-1 ps-5 text-xs">
+              <ol className="list-decimal space-y-1.5 ps-5">
                 <li>{t('steps.open')}</li>
                 <li>{t('steps.add')}</li>
                 <li>{t('steps.topic')}</li>
@@ -307,9 +307,9 @@ function WooCommerceCardInner() {
               </div>
             </div>
           )}
-          <SheetFooter className="flex-row flex-wrap justify-end p-0">
+          <SettingsSheetFooter>
             <Button onClick={() => setCreated(null)}>{t('done')}</Button>
-          </SheetFooter>
+          </SettingsSheetFooter>
         </SheetContent>
       </Sheet>
     </section>

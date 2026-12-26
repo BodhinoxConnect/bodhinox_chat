@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ enabled: true, signedIn: true, connectionReads: 0 }));
 
@@ -25,6 +25,7 @@ import { GET } from './route';
 const get = () => GET(new Request('http://x/api/meta-ads/status'));
 
 beforeEach(() => Object.assign(h, { enabled: true, signedIn: true, connectionReads: 0 }));
+afterEach(() => vi.unstubAllEnvs());
 
 it('says not enabled, with no connection read, while the flag is off', async () => {
   h.enabled = false;
@@ -48,4 +49,10 @@ it('gives any member the public config, the connection and the missing permissio
 it('needs a session', async () => {
   h.signedIn = false;
   expect((await get()).status).toBe(401);
+});
+
+it('names the lead auto-reply only while its switch is on', async () => {
+  expect(await (await get()).json()).not.toHaveProperty('leadFollowup');
+  vi.stubEnv('AD_LEAD_FOLLOWUP_ENABLED', 'true');
+  expect(await (await get()).json()).toMatchObject({ leadFollowup: true });
 });

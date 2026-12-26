@@ -16,6 +16,30 @@ const render = (props: { search: string; notice?: string }) => renderToStaticMar
     <NewMessageSearchField searching={false} onChange={() => {}} {...props} />
   </NextIntlClientProvider>);
 
+describe('New message to a typed number (ie-c)', () => {
+  const source = readFileSync('src/components/inbox/new-message-dialog.tsx', 'utf8');
+  it('offers the new row only when the server allows it, on WhatsApp, for the search that answered', () => {
+    expect(source).toContain('const newAvailable = newAllowed && channels.includes("whatsapp") && listedFor === search;');
+    expect(source).toContain('[newAllowed, setNewAllowed] = useState(false)');
+  });
+  it('has no way to send but a template, through sendFirstTemplate', () => {
+    expect(source.match(/sendFirstTemplate\(/g)).toHaveLength(1);
+    expect(source).not.toContain('/api/whatsapp/send"');
+    expect(source).not.toMatch(/message_type/);
+  });
+});
+
+describe('New message after a first template that failed (ie-c)', () => {
+  const source = readFileSync('src/components/inbox/new-message-dialog.tsx', 'utf8');
+  it('keeps the try and asks afterFailedTry before the picker', () => {
+    expect(source).toContain('if (sent.attempt) setFailedTry(sent.attempt);');
+    expect(source.indexOf('await afterFailedTry(attempt')).toBeLessThan(source.indexOf('if (pickedNew) {'));
+  });
+  it('a failed chat lookup is an error, never "no chat yet"', () => {
+    expect(source).toContain('if (failure) throw new Error(');
+  });
+});
+
 describe('New message opened from an /inbox/open link (v2.1-k)', () => {
   it('shows the number in the search and the notice above it', () => {
     const html = render({ search: '919876543210', notice: messages.Inbox.newMessage.noChatYet });

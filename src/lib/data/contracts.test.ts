@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
@@ -29,6 +31,38 @@ describe('fixed CRM resource authorization', () => {
     expect(sql.text).toContain("sender_type = 'customer'");
     expect(sql.text).toContain('session_message.account_id = t.account_id');
     expect(() => validateWrite('conversations', { last_customer_message_at: '2026-10-19T12:00:00Z' }, tenant, true, 'update')).toThrow(/cannot be changed/);
+  });
+  it('knows every column the presence hook asks for (v3.0-d: manual_busy)', () => {
+    const hook = readFileSync(join(process.cwd(), 'src/hooks/use-presence.ts'), 'utf8');
+    const projection = /from\("member_presence"\)\s*\.select\("([^"]+)"\)/.exec(hook)?.[1];
+    expect(projection).toContain('manual_busy');
+    const spec = validateQuery('member_presence', { projection }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('manual_busy');
+    expect(() => validateWrite('member_presence', { manual_busy: true }, tenant, true, 'update')).toThrow();
+  });
+  it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
+    const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
+    expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
+    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
+      expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+  });
+  it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+      expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
+    for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
+      expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);
+      expect(() => validateWrite('broadcast_recipients', values, tenant, false, 'update', true)).not.toThrow();
+    }
+    expect(() => validateQuery('broadcast_recipients', { projection: 'id,header_media_url,header_media_checked_at' }, tenant)).not.toThrow();
+    expect(() => validateQuery('broadcasts', { projection: 'id,missing_value_mode,person_media_kind' }, tenant)).not.toThrow();
+  });
+  it('reads and filters archived_at of a campaign, and lets no browser write it', () => {
+    for (const filter of [{ field: 'archived_at', op: 'is', value: null }, { field: 'archived_at', op: 'gt', value: '1970-01-01T00:00:00.000Z' }] as const) {
+      const spec = validateQuery('broadcasts', { projection: 'id,archived_at', filters: [filter] }, tenant, true);
+      expect(compileSelect(spec, tenant, true).text).toContain('archived_at');
+    }
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('broadcasts', { archived_at: '2027-03-22T00:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
   });
   it('requires validated routes for every browser automation and step mutation', () => {
     for (const resource of ['automations', 'automation_steps', 'flows', 'flow_nodes']) {
@@ -400,6 +434,11 @@ describe('fixed CRM resource authorization', () => {
       expect(() => getResource(table, true)).toThrow();
       expect(() => getResource(table)).toThrow();
     }
+    // ie-a: read and saved through /api/account/send-guard only; the counted sends are the worker's.
+    for (const table of ['send_guard_settings', 'send_guard_ledger']) {
+      expect(() => getResource(table, true)).toThrow();
+      expect(() => getResource(table)).toThrow();
+    }
     // v1.4-c: only the worker and the settings route touch the store reminder rows.
     expect(() => getResource('commerce_event_followups', true)).toThrow();
     expect(() => getResource('commerce_event_followups')).toThrow();
@@ -470,6 +509,9 @@ describe('fixed CRM resource authorization', () => {
       'workspace_inbox_settings',
       'away_message_sends',
       'quick_reply_favourites',
+      // A01: each member's stars, mutes and unread marks.
+      'message_stars',
+      'conversation_member_state',
       // Settings redesign: own quiet hours and language, browser push devices and queue.
       'member_preferences',
       'push_subscriptions',
@@ -482,6 +524,10 @@ describe('fixed CRM resource authorization', () => {
         validateQuery(table, { operation: 'insert', values: { id: '33333333-3333-4333-8333-333333333333' } }, tenant, true)
       ).toThrow();
     }
+  });
+  it('lets a browser leave archived tags out but never archive one itself', () => {
+    expect(() => validateQuery('tags', { projection: 'id,name,archived_at', filters: [{ field: 'archived_at', op: 'is', value: null }] }, tenant, true)).not.toThrow();
+    expect(() => validateWrite('tags', { archived_at: '2026-12-24T00:00:00Z' }, { ...tenant, role: 'owner' }, true, 'update')).toThrow(/server-managed/);
   });
   it('rejects arbitrary resources and injected filter identifiers', () => {
     expect(() =>
@@ -665,4 +711,11 @@ describe('fixed CRM resource authorization', () => {
 it('keeps tasks off the generic API: their chat visibility and reminders are checked only by /api/tasks (v1.3-h)', () => {
   expect(() => getResource('tasks', true)).toThrow();
   expect(() => resourceBySlug('tasks')).toThrow();
+});
+
+it('keeps customer tickets off the generic API: their chat visibility and history are kept only by /api/tickets (v2.2-d)', () => {
+  for (const table of ['tickets', 'ticket_events', 'ticket_counters']) {
+    expect(() => getResource(table, true)).toThrow();
+    expect(() => resourceBySlug(table)).toThrow();
+  }
 });

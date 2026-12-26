@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { PageLoading } from '@/components/ui/page-loading';
+import { FormRow, FormRows } from '@/components/ui/form-rows';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -25,7 +26,8 @@ import {
 import {
   APPOINTMENT_TEMPLATE_SLOTS, type AppointmentSettingsRow, type AppointmentTemplateSlot,
 } from '@/lib/appointments/types';
-import { apiRequest, useFailureText, type ApiFailure } from './shared';
+import { ExternalBookingsCard } from './external-bookings-card';
+import { apiRequest, useFailureText, type ApiFailure, type AppointmentConfig } from './shared';
 
 export type TemplateOption = AppointmentCheckedTemplate & { id: string; name: string; language: string };
 
@@ -75,8 +77,9 @@ const SWITCHES: { key: 'reminder_24h' | 'reminder_2h' | 'staff_notify'; label: s
   { key: 'staff_notify', label: 'staffNotify' },
 ];
 
-export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
+export function SettingsPanel({ canEdit, config }: { canEdit: boolean; config: AppointmentConfig }) {
   const t = useTranslations('AppointmentSettings');
+  const tA = useTranslations('Appointments');
   const failureText = useFailureText();
   /** The settings as last loaded or saved: the form only ever sends what differs from it. */
   const [baseline, setBaseline] = useState<AppointmentSettingsRow | null>(null);
@@ -143,56 +146,60 @@ export function SettingsPanel({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div data-support-area="appointments.settings.messages" className="max-w-2xl space-y-6 text-sm">
-      <h2 className="text-base font-semibold tracking-tight">{t('title')}</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <FormRows>
         {NUMBERS.map((n) => (
-          <div key={n.key} className="space-y-1">
-            <Label htmlFor={`set-${n.key}`}>{t(n.label as 'holdMinutes')}</Label>
-            <Input id={`set-${n.key}`} type="number" min={n.min} max={n.max} disabled={disabled}
+          <FormRow key={n.key} label={t(n.label as 'holdMinutes')} htmlFor={`set-${n.key}`} help={<>
+            {n.help && t(n.help as 'holdMinutesHelp')}
+            {fieldError?.field === n.key && <span className="block text-destructive">{fieldError.message}</span>}
+          </>}>
+            <Input id={`set-${n.key}`} type="number" min={n.min} max={n.max} disabled={disabled} className="w-28 text-right tabular-nums"
               value={String(settings[n.key] ?? '')} onChange={(e) => set({ [n.key]: Number(e.target.value) } as Partial<AppointmentSettingsRow>)} />
-            {n.help && <p className="text-[11px] text-muted-foreground">{t(n.help as 'holdMinutesHelp')}</p>}
-            {fieldError?.field === n.key && <p className="text-xs text-destructive">{fieldError.message}</p>}
-          </div>
+          </FormRow>
         ))}
+      </FormRows>
+      <div className="space-y-2">
+        <h2 className="text-base font-semibold tracking-tight">{tA('screen.settingsMessages')}</h2>
+        <FormRows>
+          {SWITCHES.map((s) => (
+            <FormRow key={s.key} label={t(s.label as 'reminder24h')}>
+              <Switch checked={settings[s.key]} disabled={disabled} onCheckedChange={(v) => set({ [s.key]: v })} aria-label={t(s.label as 'reminder24h')} />
+            </FormRow>
+          ))}
+        </FormRows>
+        <p className="px-3 text-xs text-muted-foreground">{t('remindersHelp')}</p>
       </div>
       <div className="space-y-2">
-        {SWITCHES.map((s) => (
-          <label key={s.key} className="flex items-center gap-2">
-            <Switch checked={settings[s.key]} disabled={disabled} onCheckedChange={(v) => set({ [s.key]: v })} aria-label={t(s.label as 'reminder24h')} />
-            {t(s.label as 'reminder24h')}
-          </label>
-        ))}
-        <p className="text-[11px] text-muted-foreground">{t('remindersHelp')}</p>
-      </div>
-      <div className="space-y-3">
         <div>
           <h3 className="font-semibold">{t('templates')}</h3>
-          <p className="text-[11px] text-muted-foreground">{t('templatesHelp')}</p>
-          {origin && <p className="text-[11px] text-muted-foreground">{t('manageButtonHelp', { url: manageButtonUrl(origin) })}</p>}
+          <p className="text-xs text-muted-foreground">{t('templatesHelp')}</p>
+          {origin && <p className="text-xs text-muted-foreground">{t('manageButtonHelp', { url: manageButtonUrl(origin) })}</p>}
         </div>
+        <FormRows>
         {APPOINTMENT_TEMPLATE_SLOTS.map((slot) => {
           const value = templateKey(settings[`${slot}_template_name`], settings[`${slot}_template_language`]);
           const current = choices.find((c) => c.key === value);
           return (
-            <div key={slot} className="space-y-1">
-              <Label htmlFor={`tpl-${slot}`}>{t(`templateSlots.${slot}`)}</Label>
-              <OptionSelect id={`tpl-${slot}`} value={value} disabled={disabled} onValueChange={(v) => setTemplate(slot, v)}
+            <FormRow key={slot} label={t(`templateSlots.${slot}`)} htmlFor={`tpl-${slot}`} help={<>
+              {current?.refusal && <span className="block text-destructive">{t(`templateErrors.${current.refusal}`)}</span>}
+              {fieldError?.field === `${slot}_template_name` && <span className="block text-destructive">{fieldError.message}</span>}
+            </>}>
+              <OptionSelect fit id={`tpl-${slot}`} value={value} disabled={disabled} onValueChange={(v) => setTemplate(slot, v)}
                 options={[
                   { value: '', label: t('noTemplate') },
                   ...(value && !current ? [{ value, label: `${value.replaceAll('|', ' (')})` }] : []),
                   ...choices.map((c) => ({
                     value: c.key,
-                    label: `${c.label}${c.refusal ? ` — ${t(`templateErrors.${c.refusal}`)}` : ''}`,
+                    label: `${c.label}${c.refusal ? `: ${t(`templateErrors.${c.refusal}`)}` : ''}`,
                     disabled: !!c.refusal && c.key !== value,
                   })),
                 ]} />
-              {current?.refusal && <p className="text-xs text-destructive">{t(`templateErrors.${current.refusal}`)}</p>}
-              {fieldError?.field === `${slot}_template_name` && <p className="text-xs text-destructive">{fieldError.message}</p>}
-            </div>
+            </FormRow>
           );
         })}
+        </FormRows>
       </div>
       {canEdit && <Button type="button" disabled={busy} onClick={() => void save()}>{t('save')}</Button>}
+      {canEdit && <ExternalBookingsCard config={config} />}
     </div>
   );
 }

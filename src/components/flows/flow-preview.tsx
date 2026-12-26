@@ -15,13 +15,17 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslations } from 'next-intl';
-import { CheckCheck, ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
+import { CalendarDays, CheckCheck, ClipboardList, ExternalLink, FileText, Image as ImageIcon, List, MapPin, MessageCircle, Music, RotateCcw, SendHorizontal, Video, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
+import { addDays, dateBounds, offersDateTaps, readDateAnswer, todayIn } from '@/lib/flows/date-answer';
 import { choose, PREVIEW_STEP_LIMIT, startPreview, type PreviewMessage, type PreviewState } from '@/lib/flows/preview';
 import { useFlowEditor } from './flow-editor-state';
 import { PHONE_SKIN, PhoneAvatar, PhoneFrame, phoneSubtitleKey, type PhoneChannel } from './phone-frame';
+
+/** 2026-12-24 as a customer types it, 24/12/2026 (the date check reads both). */
+const typedDay = (day: string) => day.split('-').reverse().join('/');
 
 const VAR_PLACEHOLDER = /\{\{\s*vars\.([a-z0-9_]+)\s*(?:\|([^}]*))?\}\}/gi;
 
@@ -63,6 +67,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
 
   const [answer, setAnswer] = useState('');
   const [openList, setOpenList] = useState<number | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const asideRef = useRef<HTMLElement>(null);
   const fitScale = useFitScale(asideRef, true);
@@ -72,6 +77,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
 
   const pick = (id: string, text?: string) => {
     setOpenList(null);
+    setCalendarOpen(false);
     setAnswer('');
     setRun((current) => choose(current, id, text));
   };
@@ -80,6 +86,14 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
   // node the preview is waiting on. Only its buttons / list are live.
   const activeId = run.waiting ? [...run.messages].reverse().find((m) => m.nodeKey === run.at)?.id : undefined;
   const waiting = run.waiting;
+  // A Date question with taps: Today / Tomorrow / Pick a date, as the live chat will send them.
+  const atNode = run.at ? run.nodes.find((n) => n.node_key === run.at) : undefined;
+  const dateAnswer = waiting?.kind === 'text' && atNode?.node_type === 'collect_input' && atNode.config.validation === 'date'
+    ? readDateAnswer(atNode.config as Record<string, unknown>) : null;
+  const dateTaps = dateAnswer && offersDateTaps(dateAnswer) ? dateAnswer : null;
+  const today = todayIn(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const bounds = dateTaps ? dateBounds(dateTaps, today) : {};
+
   const phone: PhoneChannel = instagram ? 'instagram' : 'whatsapp';
   const skin = PHONE_SKIN[phone];
   // Choices the customer makes outside a bubble: a branch, a simulated share or timeout, a typed answer.
@@ -104,6 +118,32 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
                 : t(o.id === 'submit' ? 'simulate.submitForm' : o.id === 'timeout' ? 'simulate.timeout' : 'simulate.exhausted')}
             </button>
           ))}
+        </div>
+      )}
+      {dateTaps && (
+        <div className="flex flex-col gap-1.5" data-date-taps="">
+          <div className="flex flex-wrap gap-1.5">
+            {dateTaps.quick.map((q) => (
+              <button key={q} type="button" onClick={() => pick('text', typedDay(addDays(today, q === 'today' ? 0 : 1)))} className={phoneChip(phone)}>
+                {t(q)}
+              </button>
+            ))}
+            {/* Instagram has no calendar: they type any other day. */}
+            {dateTaps.calendar && !instagram && (
+              <button type="button" aria-expanded={calendarOpen} onClick={() => setCalendarOpen((v) => !v)} className={cn(phoneChip(phone), 'inline-flex items-center gap-1')}>
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden />{t('pickDate')}
+              </button>
+            )}
+          </div>
+          {calendarOpen && (
+            // WhatsApp's calendar screen, in short: one day picker inside the same bounds the live chat will use.
+            <label className={cn('flex flex-col gap-1 rounded-xl p-2.5 text-xs', skin.field)}>
+              <span className={skin.muted}>{t('calendarLabel')}</span>
+              <input type="date" min={bounds.min} max={bounds.max} autoFocus
+                className="h-9 rounded-lg bg-transparent px-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                onChange={(e) => { if (e.target.value) pick('text', typedDay(e.target.value)); }} />
+            </label>
+          )}
         </div>
       )}
       {waiting?.kind === 'text' && (
@@ -193,7 +233,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
 
 /** The handset's size (phone-frame.tsx); on the canvas it scales down as a whole to fit a short window. */
 export const PHONE_W = 304;
-export const PHONE_H = 632;
+export const PHONE_H = 636;
 /** Close and Restart beside the phone on the canvas. */
 const SIDE_TOOL = 'inline-flex size-10 items-center justify-center rounded-full border border-border/70 bg-card/95 text-muted-foreground shadow-sm backdrop-blur transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary';
 

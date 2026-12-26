@@ -461,6 +461,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Answering WhatsApp calls on
       }
     });
 
+    it('never renews an assignee outside their shift: the others keep ringing (v3.0-d)', async () => {
+      // A minute-long shift twelve hours away: off shift now, at any time of day (the workspace zone is the default one).
+      await owner.query(`INSERT INTO agent_shifts(account_id,user_id,weekday,start_minute,end_minute)
+        SELECT $1,$2,lower(to_char(t,'Dy')),m,m+1 FROM (SELECT t,least(extract(hour FROM t)*60+extract(minute FROM t),1438)::int AS m FROM (
+          SELECT (now() AT TIME ZONE coalesce((SELECT timezone FROM workspace_inbox_settings WHERE account_id=$1),'UTC')) + interval '12 hours' AS t) later) shift`, [A, agentA]);
+      vi.stubEnv('WORKING_HOURS_V2_ENABLED', 'true');
+      vi.stubEnv('AGENT_STATUS_V2_ENABLED', 'true');
+      try {
+        const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
+        await presence(agentA, 40);
+        const before = await seen();
+        await lists(asAgent);
+        expect(await seen()).toEqual(before);
+        expect((await lists(other)).rings).toEqual([id]);
+        vi.stubEnv('AGENT_STATUS_V2_ENABLED', '');
+        await lists(asAgent);
+        expect((await seen())[me].at).toBeGreaterThan(before[me].at);
+        expect((await lists(other)).rings).toEqual([]);
+      } finally {
+        vi.unstubAllEnvs();
+        await owner.query('DELETE FROM agent_shifts WHERE account_id=$1', [A]);
+      }
+    });
+
     it('renews only the target, only in their workspace, and nobody while calling is off', async () => {
       const id = await ringing({ conversation: conversationA, ageSeconds: 20 });
       for (const userId of [ownerA, agentA, other.userId]) await presence(userId, 40);

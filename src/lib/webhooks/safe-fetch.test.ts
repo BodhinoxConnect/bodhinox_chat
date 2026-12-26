@@ -26,6 +26,8 @@ beforeAll(async () => {
     if (req.url === "/bytes") return res.writeHead(200, { "content-type": "image/png" }).end(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0x00]));
     if (req.url === "/big") return res.writeHead(200).end("x".repeat(2048));
     if (req.url === "/slowbody") { res.writeHead(200, { "content-length": "999999" }); res.write("x".repeat(4096)); return void setTimeout(() => res.end(), 500); }
+    if (req.url === "/length") return res.writeHead(200, { "content-length": "4" }).end("four");
+    if (req.url === "/chunked") { res.writeHead(200); res.write("a"); return res.end("b"); }
     if (req.url === "/slow") return setTimeout(() => res.end("late"), 500);
     if (req.url === "/echo") { let body = ""; req.on("data", (c) => (body += c)); req.on("end", () => res.end(JSON.stringify({ body, auth: req.headers.authorization }))); return; }
     res.writeHead(404).end();
@@ -64,7 +66,13 @@ describe("safeFetch", () => {
     expect(await safeFetch(`${base}/big`, { method: "POST", headers: {} }, { maxBytes: 1024, discardBody: true }))
       .toEqual({ ok: true, status: 200, contentType: "", body: "" });
     expect(await safeFetch(`${base}/slowbody`, { method: "POST", headers: {} }, { maxBytes: 1024, timeoutMs: 200, discardBody: true }))
-      .toEqual({ ok: true, status: 200, contentType: "", body: "" });
+      .toEqual({ ok: true, status: 200, contentType: "", body: "", contentLength: 999_999 });
+  });
+
+  it("passes on a declared length, with or without the body, and nothing when there is none", async () => {
+    expect(await safeFetch(`${base}/slowbody`, { method: "GET", headers: {} }, { discardBody: true })).toMatchObject({ ok: true, contentLength: 999_999 });
+    expect(await safeFetch(`${base}/length`, { method: "GET", headers: {} })).toMatchObject({ ok: true, body: "four", contentLength: 4 });
+    expect(await safeFetch(`${base}/chunked`, { method: "GET", headers: {} }, { discardBody: true })).not.toHaveProperty("contentLength");
   });
 
   it("refuses non-http schemes, credentials in the URL, header injection and blocked hosts", async () => {

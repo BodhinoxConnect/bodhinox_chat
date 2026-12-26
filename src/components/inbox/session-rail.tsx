@@ -144,6 +144,8 @@ export function WindowStrip({
     const fits = Math.floor((avail - (paging ? 2 * (ARROW + 6) : 0) + GAP) / stride);
     return Math.min(STRIP_PAGE_SIZE, Math.max(1, fits));
   }, [room, compact, count, stride]);
+  // The header bar is too narrow for one avatar with its arrows and button: no strip, rather than a squashed one.
+  const noRoom = compact && room !== null && room < slot + 3 * (ARROW + 6);
   const pages = Math.max(1, Math.ceil(count / perPage));
   const shown = Math.min(count, perPage);
   // The page in view; a new mode or page size starts again at the first page.
@@ -233,7 +235,7 @@ export function WindowStrip({
           </>
         )}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64">
+      <DropdownMenuContent align={compact ? 'end' : 'start'} className="w-64">
         <DropdownMenuGroup>
           <DropdownMenuLabel>{t('windowStripMode')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={mode} onValueChange={(value) => isStripMode(value) && value !== mode && onModeChange(value)}>
@@ -297,10 +299,12 @@ export function WindowStrip({
       role="group"
       aria-label={t('windowStrip', { mode: modeLabel })}
       data-compact={compact ? '' : undefined}
-      className={cn('flex max-w-full min-w-0', compact ? 'items-center gap-1.5' : 'flex-col gap-1.5')}
+      className={cn('flex max-w-full min-w-0', compact ? 'items-center gap-1.5' : 'flex-col gap-1.5', noRoom && 'hidden')}
     >
-      {modeMenu}
+      {/* In the header the button follows the avatars; on a phone the label is their title, above. */}
+      {!compact && modeMenu}
       {strip}
+      {compact && modeMenu}
       <span aria-live="polite" className="sr-only">
         {pages > 1 ? t('windowStripPage', { page: current + 1, count: pages }) : ''}
       </span>

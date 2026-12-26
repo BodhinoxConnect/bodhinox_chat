@@ -236,7 +236,7 @@ export function BookingFlow({ slug, query = {} }: { slug: string; query?: Bookin
           </GroupedList>
           {location.staff.length > 1 && (
             <section className="space-y-2">
-              <h2 className="text-muted-foreground px-1 text-xs font-medium uppercase tracking-wide">{t('chooseStaff')}</h2>
+              <h2 className="text-muted-foreground px-1 text-sm font-medium">{t('chooseStaff')}</h2>
               <div className="flex flex-wrap gap-2" role="group" aria-label={t('chooseStaff')}>
                 {[{ id: '', displayName: t('anyStaff') }, ...location.staff].map((s) => (
                   <Button key={s.id || 'any'} type="button" className={TAP} variant={staffId === s.id ? 'default' : 'outline'}

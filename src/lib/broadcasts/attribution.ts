@@ -10,6 +10,7 @@
  *   are never added together. A fully refunded order still counts as an order, with no revenue.
  *
  * One bounded query for any number of campaigns (the list page asks for its visible page at once).
+ * attributedOrderIds names the orders behind one campaign's number, by the same rule.
  * It reads only rows of the caller's account: run it inside withTenant.
  */
 import { Prisma } from '@prisma/client';
@@ -19,6 +20,8 @@ export const ATTRIBUTION_WINDOW_DAYS = 7;
 export const ATTRIBUTED_ORDER_STATUSES = ['paid', 'partially_shipped', 'dispatched', 'fulfilled'] as const;
 /** The most campaigns one request may ask about (the list page shows 20). */
 export const MAX_SALES_CAMPAIGNS = 50;
+/** The most orders attributedOrderIds names (the newest ones). */
+export const MAX_ATTRIBUTED_ORDER_IDS = 1000;
 
 export interface CampaignSales {
   orders: number;
@@ -28,7 +31,7 @@ export interface CampaignSales {
 
 /**
  * `WITH … attributed` : one row per order of these campaigns (broadcast_id, variant_id of the recipient row that won
- * the last touch, currency, net). The one place the rule above is written.
+ * the last touch, currency, net, order_id, created_at). The one place the rule above is written.
  */
 function attributedOrders(accountId: string, ids: readonly string[]): Prisma.Sql {
   const statuses = [...ATTRIBUTED_ORDER_STATUSES];
@@ -45,7 +48,7 @@ function attributedOrders(accountId: string, ids: readonly string[]): Prisma.Sql
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id = ANY(${ids}::uuid[]) AND r.contact_id IS NOT NULL
         AND o.status = ANY(${statuses}::text[])
     ), attributed AS (
-      SELECT w.broadcast_id, w.variant_id, c.currency, c.net
+      SELECT w.broadcast_id, w.variant_id, c.currency, c.net, c.id AS order_id, c.created_at
       FROM candidates c
       CROSS JOIN LATERAL (
         SELECT r.broadcast_id, r.variant_id FROM broadcast_recipients r
@@ -91,4 +94,15 @@ export async function campaignSales(tx: TenantTransaction, accountId: string, br
     sales.revenue.push({ currency: row.currency, minor: Number(row.minor) });
   }
   return out;
+}
+
+/** The orders campaignSales counts for one campaign, newest first, and the revenue of each (`net`, by id); `capped` when there are more than `max`. */
+export async function attributedOrderIds(
+  tx: TenantTransaction, accountId: string, broadcastId: string, max = MAX_ATTRIBUTED_ORDER_IDS,
+): Promise<{ ids: string[]; net: Record<string, number>; capped: boolean }> {
+  const rows = await tx.$queryRaw<{ id: string; net: bigint }[]>`
+    ${attributedOrders(accountId, [broadcastId])}
+    SELECT order_id::text AS id, net::bigint AS net FROM attributed ORDER BY created_at DESC, order_id DESC LIMIT ${max + 1}`;
+  const kept = rows.slice(0, max);
+  return { ids: kept.map((row) => row.id), net: Object.fromEntries(kept.map((row) => [row.id, Number(row.net)])), capped: rows.length > max };
 }

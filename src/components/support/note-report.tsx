@@ -75,7 +75,7 @@ export function NoteReportFields({ value, onChange }: { value: ReportDraft; onCh
               className={cn("bg-muted placeholder:text-muted-foreground block h-8 w-full rounded-lg px-3 text-[12px]", FOCUS,
                 blocked && "ring-destructive/60 ring-1")}
             />
-            {blocked && <p className="text-destructive mt-0.5 px-1 text-[11px]">{t("report.noPersonal")}</p>}
+            {blocked && <p className="text-destructive mt-0.5 px-1 text-[12px]">{t("report.noPersonal")}</p>}
           </div>
         );
       })}

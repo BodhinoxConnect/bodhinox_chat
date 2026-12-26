@@ -13,7 +13,7 @@
  */
 import { getT } from '@/lib/i18n/translate';
 import { appOrigin } from '@/lib/broadcasts/tracking';
-import type { LibraryTemplate } from './template-library';
+import { libraryWordingT, type LibraryTemplate, type LibraryWording } from './template-library';
 
 export const BOOK_NOW_SLUG = 'appointment_book_now';
 
@@ -24,15 +24,16 @@ export function trackedBookingUrl(origin?: string): string {
 }
 
 /** The booking presets, in gallery order. */
-export function bookingLibraryTemplates(origin?: string): LibraryTemplate[] {
-  const t = getT(`TemplateLibrary.${BOOK_NOW_SLUG}`);
+export function bookingLibraryTemplates(origin?: string, wording: LibraryWording = 'default'): LibraryTemplate[] {
+  const screen = getT(`TemplateLibrary.${BOOK_NOW_SLUG}`);
+  const t = libraryWordingT(BOOK_NOW_SLUG, wording);
   return [{
     slug: BOOK_NOW_SLUG,
     industry: 'services',
     category: 'Marketing',
     use_case: 'appointments',
-    title: t('title'),
-    description: t('description'),
+    title: screen('title'),
+    description: screen('description'),
     name: BOOK_NOW_SLUG,
     header: { type: 'text', text: t('header') },
     body_text: t('body', { v1: '{{1}}', v2: '{{2}}' }),

@@ -10,9 +10,9 @@ describe('pickSuggestions', () => {
   it('drops ids that are not shown (draft, unpriced) and sold-out products', () => {
     expect(pickSuggestions(['x', 'a', 'b'], [p('a', false), p('b')]).map((x) => x.id)).toEqual(['b']);
   });
-  it('caps at four', () => {
-    const all = ['1', '2', '3', '4', '5', '6'];
-    expect(pickSuggestions(all, all.map((id) => p(id)))).toHaveLength(4);
+  it('caps at eight', () => {
+    const all = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    expect(pickSuggestions(all, all.map((id) => p(id)))).toHaveLength(8);
   });
   it('does not repeat a product', () => {
     expect(pickSuggestions(['a', 'a'], [p('a')])).toHaveLength(1);

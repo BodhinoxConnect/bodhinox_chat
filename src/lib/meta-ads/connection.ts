@@ -5,7 +5,8 @@
 // pending row; listChoices offers the
 // ad accounts and Pages that token can see; finishConnection activates the
 // chosen pair (after the cross-workspace Page check) and subscribes the Page to
-// leadgen; disconnect unsubscribes the Page and clears both tokens. Every write
+// leadgen; disconnect gives up leadgen (the Page keeps what Instagram uses, see
+// src/lib/meta/page-subscription.ts) and clears both tokens. Every write
 // goes through the worker inside withTenant after the caller's admin check
 // (the app role cannot read or write the token columns). Meta is never called
 // inside an open transaction. Tokens never leave this module except to
@@ -22,9 +23,10 @@ import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { metaAdsConfig, missingScopes, type MetaAdsConfig } from './config';
 import {
   exchangeLoginToken, getGrantedScopes, getOrCreateDataset, isMetaThrottle, isMetaTokenInvalid, listAdAccounts, listPages,
-  metaErrorCode, subscribePageLeadgen, unsubscribePage,
+  metaErrorCode,
 } from './graph';
 import { setPrimaryAdAccountTx } from './accounts';
+import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 
 export interface MetaAdsActor {
   accountId: string;
@@ -179,13 +181,13 @@ export interface ConnectionChoices {
 export type MetaAdsErrorCode =
   | 'meta_ads_not_enabled' | 'forbidden' | 'invalid_request' | 'not_connected' | 'already_connected' | 'page_in_use'
   | 'token_invalid' | 'invalid_choice' | 'invalid_number' | 'missing_scope' | 'revoke_failed' | 'meta_error' | 'rate_limited'
-  | 'manage_not_enabled' | 'change_pending' | 'over_budget_cap' | 'not_found' | 'name_taken' | 'limit_reached';
+  | 'manage_not_enabled' | 'change_pending' | 'over_budget_cap' | 'currency_not_supported' | 'not_found' | 'name_taken' | 'limit_reached';
 
 const STATUS: Record<MetaAdsErrorCode, number> = {
   meta_ads_not_enabled: 503, forbidden: 403, invalid_request: 400, not_connected: 404, already_connected: 409,
   page_in_use: 409, token_invalid: 409, invalid_choice: 400, invalid_number: 400, missing_scope: 409,
   revoke_failed: 502, meta_error: 502, rate_limited: 429,
-  manage_not_enabled: 503, change_pending: 409, over_budget_cap: 422, not_found: 404, name_taken: 409, limit_reached: 409,
+  manage_not_enabled: 503, change_pending: 409, over_budget_cap: 422, currency_not_supported: 422, not_found: 404, name_taken: 409, limit_reached: 409,
 };
 
 /** An expected failure with a fixed code (never Meta's message). */
@@ -326,19 +328,28 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
   let row: MetaAdConnectionRow | null;
   try {
     row = await asWorker(actor, async (tx) => {
-      const rows = await tx.$queryRaw<MetaAdConnectionRow[]>`UPDATE meta_ad_connections SET
+      // The workspace's daily budget cap stays when the same ad account is connected again. It is an amount in that
+      // account's currency, so another ad account starts without one.
+      const rows = await tx.$queryRaw<(MetaAdConnectionRow & { max_daily_budget_minor: bigint | null })[]>`UPDATE meta_ad_connections SET
           status='active', business_id=${account.businessId}, ad_account_id=${account.id}, ad_account_name=${account.name},
           ad_account_currency=${account.currency}, page_id=${page.id}, page_name=${page.name},
-          page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now()
+          page_token_enc=${encrypt(page.accessToken)}, connected_at=now(), last_error_code=NULL, updated_at=now(),
+          max_daily_budget_minor=COALESCE(max_daily_budget_minor, (SELECT old.max_daily_budget_minor FROM meta_ad_connections old
+            WHERE old.account_id=${actor.accountId}::uuid AND old.status='disconnected' AND old.ad_account_id=${account.id}
+              AND old.ad_account_currency IS NOT DISTINCT FROM ${account.currency}::text
+            ORDER BY old.disconnected_at DESC NULLS LAST LIMIT 1))
         WHERE account_id=${actor.accountId}::uuid AND id=${pending.id}::uuid AND status='pending'
-        RETURNING ${PUBLIC_SELECT}`;
+        RETURNING ${PUBLIC_SELECT}, max_daily_budget_minor`;
       if (!rows[0]) return null;
       // The chosen ad account is the primary one; more can be added from Settings > Ads.
       await setPrimaryAdAccountTx(tx, actor.accountId, {
         connectionId: rows[0].id, adAccountId: account.id, name: account.name, currency: account.currency,
         businessId: account.businessId, userId: actor.userId,
       });
-      await audit(tx, actor, 'meta_ads.connect', rows[0].id, { adAccountId: account.id, pageId: page.id });
+      await audit(tx, actor, 'meta_ads.connect', rows[0].id, {
+        adAccountId: account.id, pageId: page.id,
+        ...(rows[0].max_daily_budget_minor == null ? {} : { maxDailyBudget: Number(rows[0].max_daily_budget_minor) }),
+      });
       return rows[0];
     });
   } catch (error) {
@@ -355,7 +366,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
     let subscribed = false;
     let errorCode: string | null = null;
     try {
-      await subscribePageLeadgen(page.id, page.accessToken);
+      await subscribePageFor(actor.accountId, { pageId: page.id, pageToken: page.accessToken }, 'leads');
       subscribed = true;
     } catch (error) {
       errorCode = metaErrorCode(error);
@@ -373,7 +384,7 @@ export async function finishConnection(actor: MetaAdsActor, input: { adAccountId
 }
 
 /**
- * Unsubscribes the Page, clears the tokens and marks the connection
+ * Gives up the Page's lead webhook, clears the tokens and marks the connection
  * disconnected. If Meta cannot be reached the connection is kept and the admin
  * retries (502 revoke_failed). A pending or token_invalid connection is
  * disconnected without a Meta call (that token cannot revoke anything).
@@ -395,7 +406,7 @@ export async function disconnect(actor: MetaAdsActor): Promise<MetaAdConnectionD
       unsubscribeSkipped = true;
     } else {
       try {
-        await unsubscribePage(current.page_id, decrypt(current.page_token_enc));
+        await releasePageFor(actor.accountId, { pageId: current.page_id, pageToken: decrypt(current.page_token_enc) }, 'leads');
       } catch (error) {
         console.error('[meta-ads] Page unsubscribe failed', metaErrorCode(error) ?? 'unknown');
         if (!isMetaTokenInvalid(error)) throw new MetaAdsError('revoke_failed');

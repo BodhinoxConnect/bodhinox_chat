@@ -20,6 +20,8 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { isOpen } from '@/lib/inbox/hours';
+import { agentStatusV2Enabled } from '@/lib/presence-away';
 import { isDryRun } from '@/lib/runtime/dry-run-guard';
 import { TRANSIENT_REFUSAL_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -63,9 +65,8 @@ const terminal = (status: CallStatus) => CALL_STATUS_RANK[status] >= 2;
 
 /** SQL boolean: the member's role may take calls (calls.use for agent and up, unless restricted for the role). */
 export function mayCallSql(member: Member): Prisma.Sql {
-  return Prisma.sql`(${member.role} IN ('owner', 'admin', 'agent') AND (${member.role} = 'owner'
-    OR NOT EXISTS (SELECT 1 FROM role_permission_restrictions r
-      WHERE r.account_id = ${member.accountId}::uuid AND r.role = ${member.role} AND r.permission = 'calls.use')))`;
+  return Prisma.sql`(${member.role} IN ('owner', 'admin', 'agent')
+    AND NOT member_feature_blocked(${member.accountId}::uuid, ${member.userId}::uuid, ${member.role}, 'calls.use'))`;
 }
 
 /** The inbound call ('any': also one we placed, v2.0-c), when the member may take calls on its number; otherwise not_found. */
@@ -432,16 +433,20 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
 
 /**
  * fix-j: this member's browser has a call that rings for them, so it keeps ringing for them alone (ring-targets.ts).
- * Only renews the presence of a member who is online: never creates it, never ends an away. Best effort: the poll
- * answers either way.
+ * Only renews the presence of a member who is online: never creates it, never ends an away. Nor, with
+ * AGENT_STATUS_V2_ENABLED (v3.0-d), of one outside their shift, as with their heartbeat (rpc.ts): they stay offline and
+ * the call goes on to the others. Best effort: the poll answers either way.
  */
 async function acknowledgeRing(member: Member): Promise<void> {
   if (isDryRun()) return;
   try {
-    await asWorker(member, (tx) => tx.$executeRaw`
+    await asWorker(member, async (tx) => {
+      if (agentStatusV2Enabled() && !(await isOpen(tx, member.accountId, { kind: 'member', userId: member.userId }))) return;
+      await tx.$executeRaw`
       UPDATE member_presence SET last_seen_at = now()
       WHERE account_id = ${member.accountId}::uuid AND user_id = ${member.userId}::uuid AND status = 'online'
-        AND last_seen_at < now() - make_interval(secs => ${RING_ACK_TOUCH_SECONDS}::int)`);
+        AND last_seen_at < now() - make_interval(secs => ${RING_ACK_TOUCH_SECONDS}::int)`;
+    });
   } catch {
     console.warn('[calls] ring ack', { outcome: 'failed' });
   }

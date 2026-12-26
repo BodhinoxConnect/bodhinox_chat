@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Loader2, Mic, Wand2 } from "lucide-react";
+import { AiSparkles } from '@/components/ui/ai-sparkles';
+import { Loader2, Mic } from "lucide-react";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { BUILT_IN_ACTIONS, REWRITE_MAX_CHARS, type RewriteAction } from "@/lib/ai/assist/rewrite-rules";
@@ -123,7 +124,7 @@ export function RewriteMenuItems({ state, draft }: { state: RewriteState; draft:
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={state.busy}>
         {state.busy ? <span className="flex size-6 items-center justify-center"><Loader2 className="size-3.5 animate-spin" /></span>
-          : <PanelIcon icon={Wand2} tone="violet" className="size-6 rounded-md" />}
+          : <PanelIcon icon={AiSparkles} tone="ai" className="size-6 rounded-md" />}
         {t("button")}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="max-w-72 border-border bg-popover">

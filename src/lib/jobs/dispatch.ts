@@ -28,6 +28,9 @@ export function refusedBeforeProvider(error: unknown): boolean {
     || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));
 }
 
+/** `last_error` of a failed intent whose send never reached the provider (refusedBeforeProvider). */
+export const REFUSED_BEFORE_SENDING = 'Refused before sending';
+
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */
 export async function dispatchOnce<T>(accountId: string, key: string, send: () => Promise<T>,
   options: { retryRejected?: boolean } = {}): Promise<T> {
@@ -51,11 +54,12 @@ export async function dispatchOnce<T>(accountId: string, key: string, send: () =
   }
   try {
     const result = await send();
-    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status='accepted',result=${JSON.stringify(result)}::jsonb,updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
+    // An open intent already has a result only when its contact was erased during the send (contact-erasure.ts): that stays empty.
+    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status='accepted',result=COALESCE(result,${JSON.stringify(result)}::jsonb),updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
     return result;
   } catch (error) {
     const rejected = (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) || refusedBeforeProvider(error);
-    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (refusedBeforeProvider(error) ? 'Refused before sending' : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
+    await withTenant(context, tx => tx.$executeRaw`UPDATE outbound_intents SET status=${rejected ? 'failed' : 'unknown'},last_error=${rejected ? (refusedBeforeProvider(error) ? REFUSED_BEFORE_SENDING : 'Provider rejected the request') : 'Provider outcome uncertain'},updated_at=NOW() WHERE id=${claim[0].id}::uuid`, getWorkerPrisma());
     if (!rejected) throw new UncertainDispatchError();
     throw error;
   }

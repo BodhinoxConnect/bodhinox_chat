@@ -23,6 +23,7 @@ import {
   ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, ConsoleTable, NoticeMessage, StatusMessage, StatusPill, TableSkeleton,
   Td, Th, Tr, type Notice, type Tone,
 } from '../../_components/console-ui';
+import { DatePicker } from '@/components/ui/date-picker';
 
 const ERRORS = ['invalid', 'invalid_incident', 'unknown_incident', 'incident_not_draft', 'incident_not_open', 'stale_version'] as const;
 const API = '/api/platform/status/incidents';
@@ -233,7 +234,7 @@ function StatusContent() {
             <ImpactPicker value={draft.impact} onChange={(v) => set('impact', v)} />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="incident-started">{t('fields.startedAt')}</Label>
-              <Input id="incident-started" type="datetime-local" required value={draft.startedAt} onChange={(e) => set('startedAt', e.target.value)} />
+              <DatePicker id="incident-started" time label={t('fields.startedAt')} value={draft.startedAt} onChange={(v) => set('startedAt', v)} variant="field" />
               <p className="text-footnote text-muted-foreground">{t('startedHelp')}</p>
             </div>
             <div className="flex flex-col gap-1.5">

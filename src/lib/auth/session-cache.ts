@@ -63,3 +63,15 @@ export function forgetCachedSessions(match: { userId?: string; accountId?: strin
 export function clearSessionCacheForTests(): void {
   entries.clear();
 }
+
+// Members with a custom role (v3.2-a) whose phone numbers are masked. Such a member can be an admin in one area, and an
+// admin's numbers are shown without a query: this says otherwise. Written with each read of the member's role, always
+// before the check, so it needs no expiry.
+const maskedCustomMembers = new Set<string>();
+
+export function noteMaskedCustomMember(accountId: string, userId: string, masked: boolean): void {
+  if (masked) maskedCustomMembers.add(`${accountId}:${userId}`);
+  else maskedCustomMembers.delete(`${accountId}:${userId}`);
+}
+
+export const isMaskedCustomMember = (accountId: string, userId: string): boolean => maskedCustomMembers.has(`${accountId}:${userId}`);

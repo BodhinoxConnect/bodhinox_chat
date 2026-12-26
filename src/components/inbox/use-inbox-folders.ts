@@ -105,7 +105,7 @@ export function useInboxFolders(scope: InboxScope, resyncToken: number, loadFail
   }, [resyncToken]);
 
   // The member's pending reminders and snoozes (personal). The inbox hides a
-  // snoozed conversation until it wakes; the Reminders folder lists them all.
+  // snoozed conversation until it wakes; Reminders and Archived list them all.
   useEffect(() => {
     let cancelled = false;
     const load = async () => {

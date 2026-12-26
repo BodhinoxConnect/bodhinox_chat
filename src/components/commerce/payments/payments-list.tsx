@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The Payments page: links, customer payments and refunds (agents and above),
- * and the exception queue and reconciliation report (admins).
+ * The Payments page: one switch between payment links and received payments (customer payments and
+ * refunds, agents and above); the exception queue and reconciliation report (admins) open from the "..." menu.
  *
  * Payment links, newest first. 'Check status' settles a link with Razorpay:
  * an unknown create is looked up by its reference before anything is created
@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  Ban, Banknote, Bell, Copy, CreditCard, Loader2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Search, Send, ShoppingBag, User,
+  AlertTriangle, Ban, Banknote, Bell, Copy, CreditCard, Loader2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Scale, Search, Send, ShoppingBag, User,
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -28,13 +28,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { getOrder } from "@/components/commerce/orders/order-api";
 import { OfflinePaymentDialog } from "./offline-payment-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
+import { FilterChips, FilterField, FiltersPanel } from "@/components/commerce/filter-panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { minorToDecimalString } from "@/lib/commerce/money";
+import { amountDue } from "@/lib/commerce/order-state";
 import { formatMoney } from "@/lib/format/money";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreatePaymentLinkDialog } from "./create-payment-link-dialog";
 import { CustomerPaymentsTable } from "./customer-payments-table";
 import { ExceptionsQueue } from "./exceptions-queue";
@@ -51,29 +52,44 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 
 
+const SWITCH = ["links", "payments"] as const; // the main switch; "in-chat" joins it when WhatsApp Pay is on
+type View = (typeof SWITCH)[number] | "in-chat" | "exceptions" | "reconciliation";
+
 export function PaymentsList() {
   const t = useTranslations("Payments.list");
   const tTabs = useTranslations("Payments.tabs");
   const isAdmin = useCan("edit-settings");
-  const [tab, setTab] = useState("links");
+  const canAct = useCan("send-messages");
+  const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<View>("links");
   const payInChat = whatsappPayUiEnabled();
+  const extra = view === "exceptions" || view === "reconciliation";
   return (
-    <div data-support-area="commerce.payments">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="mt-5">
-        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] *:flex-none">
-          <TabsTrigger value="links">{tTabs("links")}</TabsTrigger>
-          {payInChat && <TabsTrigger value="in-chat">{tTabs("payInChat")}</TabsTrigger>}
-          <TabsTrigger value="payments">{tTabs("payments")}</TabsTrigger>
-          {isAdmin && <TabsTrigger value="exceptions">{tTabs("exceptions")}</TabsTrigger>}
-          {isAdmin && <TabsTrigger value="reconciliation">{tTabs("reconciliation")}</TabsTrigger>}
-        </TabsList>
-        <TabsContent value="links" className="mt-4"><PaymentLinksList /></TabsContent>
-        {payInChat && <TabsContent value="in-chat" className="mt-4">{tab === "in-chat" && <PayRequestsTable />}</TabsContent>}
-        <TabsContent value="payments" className="mt-4">{tab === "payments" && <CustomerPaymentsTable />}</TabsContent>
-        {isAdmin && <TabsContent value="exceptions" className="mt-4">{tab === "exceptions" && <ExceptionsQueue />}</TabsContent>}
-        {isAdmin && <TabsContent value="reconciliation" className="mt-4">{tab === "reconciliation" && <ReconciliationReport />}</TabsContent>}
-      </Tabs>
+    <div data-support-area="commerce.payments" className="space-y-5">
+      <PageHeader className="mb-0" titleInBar title={t("title")}
+        primaryAction={canAct && view === "links" ? (
+          <Button className="min-h-11 sm:min-h-9" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> {t("new")}</Button>
+        ) : undefined}
+        moreActions={isAdmin ? [
+          { label: tTabs("exceptions"), icon: AlertTriangle, onSelect: () => setView("exceptions") },
+          { label: tTabs("reconciliation"), icon: Scale, onSelect: () => setView("reconciliation") },
+        ] : undefined}>
+        {/* One switch; Exceptions and Reconciliation (from "...") leave it unselected and show their own heading. */}
+        <SegmentedControl aria-label={tTabs("view")} value={view} onValueChange={setView}
+          options={[
+            { value: "links" as View, label: tTabs("links") },
+            ...(payInChat ? [{ value: "in-chat" as View, label: tTabs("payInChat") }] : []),
+            { value: "payments" as View, label: tTabs("payments") },
+          ]} />
+      </PageHeader>
+      <div className="space-y-4">
+        {extra && <h2 className="text-lg font-semibold tracking-tight text-foreground">{tTabs(view)}</h2>}
+        {view === "links" && <PaymentLinksList createOpen={creating} onCreateOpenChange={setCreating} />}
+        {payInChat && view === "in-chat" && <PayRequestsTable />}
+        {view === "payments" && <CustomerPaymentsTable />}
+        {isAdmin && view === "exceptions" && <ExceptionsQueue />}
+        {isAdmin && view === "reconciliation" && <ReconciliationReport />}
+      </div>
     </div>
   );
 }
@@ -89,32 +105,32 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
     return formatMoney(minor, row.currency, { locale });
   };
   const closed = row.paid.count + row.expired.count;
-  const card = "flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2.5 sm:px-4 sm:py-3.5";
-  const value = "truncate text-[17px] font-bold tracking-tight tabular-nums text-foreground sm:text-[22px]";
   const others = stats.filter((s) => s.currency !== row.currency).map((s) => s.currency);
   return (
     <div className="space-y-1.5">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("collected")}</span>
-          <p className={value}>{money(row.paid.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("paidCount", { count: row.paid.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("waiting")}</span>
-          <p className={value}>{money(row.pending.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("pendingCount", { count: row.pending.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("expired")}</span>
-          <p className={value}>{money(row.expired.amount_minor)}</p><span className="text-xs text-muted-foreground">{t("expiredCount", { count: row.expired.count })}</span></div>
-        <div className={card}><span className="text-xs font-medium text-muted-foreground">{t("paidRate")}</span>
-          <p className={value}>{closed ? `${Math.round((row.paid.count / closed) * 100)}%` : "–"}</p><span className="text-xs text-muted-foreground">{t("ofClosed")}</span></div>
-      </div>
+      {/* One strip, read left to right: what came in, what is still open, what was missed. */}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 rounded-2xl bg-muted/60 px-4 py-3 lg:grid-cols-4">
+        {([
+          [t("collected"), money(row.paid.amount_minor), t("paidCount", { count: row.paid.count })],
+          [t("waiting"), money(row.pending.amount_minor), t("pendingCount", { count: row.pending.count })],
+          [t("expired"), money(row.expired.amount_minor), t("expiredCount", { count: row.expired.count })],
+          [t("paidRate"), closed ? `${Math.round((row.paid.count / closed) * 100)}%` : "–", t("ofClosed")],
+        ] as const).map(([name, figure, detail]) => (
+          <div key={name} className="min-w-0">
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="truncate text-[17px] font-semibold tabular-nums text-foreground">{figure}</dd>
+            <dd className="truncate text-xs text-muted-foreground">{detail}</dd>
+          </div>
+        ))}
+      </dl>
       {others.length > 0 && <p className="text-xs text-muted-foreground">{t("otherCurrencies", { list: others.join(", ") })}</p>}
     </div>
   );
 }
 
-const SEGMENTS = ["", "paid", "created", "expired"] as const;
-const ALL = "__all__";
-const MORE_STATUSES = PAYMENT_LINK_STATUSES.filter((s) => !(SEGMENTS as readonly string[]).includes(s));
 
 /** Payment links, newest first (agents and above). */
-export function PaymentLinksList() {
+export function PaymentLinksList({ createOpen, onCreateOpenChange }: { createOpen: boolean; onCreateOpenChange: (open: boolean) => void }) {
   const t = useTranslations("Payments.list");
   const ts = useTranslations("Sales.payments");
   const tStatus = useTranslations("Payments.statuses");
@@ -131,7 +147,6 @@ export function PaymentLinksList() {
   const [more, setMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [working, setWorking] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
   const [stats, setStats] = useState<{ stats: LinkStatsRow[]; by_status: Partial<Record<PaymentLinkStatus, number>> } | null>(null);
   const [paying, setPaying] = useState<{ orderId: string; currency: string; due: number } | null>(null);
 
@@ -238,7 +253,7 @@ export function PaymentLinksList() {
     if (!r) { toast.error(t("actionFailed")); return; }
     if (!r.ok) { toast.error(t("actionFailed")); return; }
     const o = r.value;
-    setPaying({ orderId: o.id, currency: o.currency, due: (o.total_minor ?? o.subtotal_minor) - o.amount_paid_minor });
+    setPaying({ orderId: o.id, currency: o.currency, due: amountDue(o) });
   };
 
   const copy = async (url: string) => {
@@ -253,39 +268,75 @@ export function PaymentLinksList() {
   const count = (s: string) => (s === "" ? Object.values(stats?.by_status ?? {}).reduce((a, b) => a + (b ?? 0), 0) : stats?.by_status[s as PaymentLinkStatus] ?? 0);
   const segLabel = (s: string) => (s === "" ? ts("all") : s === "created" ? ts("pending") : tStatus(s));
 
+  // A link's copy button and "..." menu, the same on a phone row and in the table.
+  const rowActions = (link: (typeof links)[number]) => {
+    const live = LIVE_LINK.has(link.status);
+    const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";
+    return (
+      <div className="flex justify-end gap-1">
+        {link.short_url && !closedUnpaid && (
+          <Button variant="ghost" size="icon-sm" className="max-sm:size-11" onClick={() => void copy(link.short_url!)} title={t("copy")} aria-label={t("copy")}>
+            <Copy className="h-4 w-4" />
+          </Button>
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={ts("linkActions")} disabled={working === link.id}
+            className="inline-flex size-11 items-center sm:size-7 justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
+            {working === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            {link.short_url && live && <DropdownMenuItem onClick={() => void copy(link.short_url!)}><Copy className="h-4 w-4" /> {t("copy")}</DropdownMenuItem>}
+            {canAct && live && link.conversation_id && (
+              <DropdownMenuItem onClick={() => void remind(link)}><Bell className="h-4 w-4" /> {ts("sendReminder")}</DropdownMenuItem>
+            )}
+            {canAdmin && live && link.order_id && (
+              <DropdownMenuItem onClick={() => void recordPayment(link)}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
+            )}
+            {canAct && RECONCILABLE.has(link.status) && (
+              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {link.provider === "payu" ? t("reconcilePayu") : t("reconcile")}</DropdownMenuItem>
+            )}
+            {canAct && closedUnpaid && (
+              <DropdownMenuItem onClick={() => void sendAgain(link)}><Send className="h-4 w-4" /> {ts("sendAgain")}</DropdownMenuItem>
+            )}
+            {link.order_id && (
+              <DropdownMenuItem render={<Link href={`/commerce/orders/${link.order_id}`} />}><ShoppingBag className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
+            )}
+            {link.conversation_id && (
+              <DropdownMenuItem render={<Link href={`/inbox?c=${link.conversation_id}`} />}><MessageSquare className="h-4 w-4" /> {ts("openChat")}</DropdownMenuItem>
+            )}
+            {link.contact_id && (
+              <DropdownMenuItem render={<Link href={`/contacts?contact=${link.contact_id}`} />}><User className="h-4 w-4" /> {ts("openContact")}</DropdownMenuItem>
+            )}
+            {canAct && live && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => void act(link, "cancel")}><Ban className="h-4 w-4" /> {ts("expireNow")}</DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4">
       {stats && <LinkStatsCards stats={stats.stats} />}
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          aria-label={t("statusFilter")}
-          value={(SEGMENTS as readonly string[]).includes(status) ? status || ALL : "__more__"}
-          onValueChange={(v) => setStatus(v === ALL ? "" : v)}
-          options={SEGMENTS.map((s) => ({ value: s || ALL, label: segLabel(s), count: stats ? count(s) : undefined }))}
-        />
-        <Select
-          items={MORE_STATUSES.map((s) => ({ value: s, label: tStatus(s) }))}
-          value={(MORE_STATUSES as readonly string[]).includes(status) ? status : null}
-          onValueChange={(v) => setStatus(v ? String(v) : "")}
-        >
-          <SelectTrigger className="w-44 max-w-full" aria-label={ts("moreStatuses")}><SelectValue placeholder={ts("moreStatuses")} /></SelectTrigger>
-          <SelectContent>
-            {MORE_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}{stats ? ` (${count(s)})` : ""}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <span className="hidden flex-1 sm:block" />
-        <div className="relative w-full min-w-0 sm:w-60">
+        <div className="relative min-w-0 flex-1 basis-36 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={ts("search")} aria-label={ts("search")}
-            maxLength={100} className="pl-8" />
+            maxLength={100} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
-        {canAct && (
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t("new")}
-          </Button>
-        )}
+        <FiltersPanel count={status ? 1 : 0} onClear={() => setStatus("")}>
+          <FilterField label={t("statusFilter")}>
+            <OptionSelect aria-label={t("statusFilter")} value={status} onValueChange={setStatus}
+              options={["", ...PAYMENT_LINK_STATUSES].map((s) => ({ value: s, label: stats ? `${segLabel(s)} (${count(s)})` : segLabel(s) }))} />
+          </FilterField>
+        </FiltersPanel>
+        <span className="hidden flex-1 sm:block" />
       </div>
+      <FilterChips chips={status ? [{ key: "status", label: segLabel(status), clear: () => setStatus("") }] : []} onClearAll={() => setStatus("")} />
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         {loading ? (
@@ -298,91 +349,71 @@ export function PaymentLinksList() {
             action={status || q ? <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => { setStatus(""); setDraft(""); }}>{ts("clearFilters")}</Button> : undefined}
           />
         ) : (
+          <>
+          {/* Phones: one row per link, the amount and what it is for, then its state and date. */}
+          <ul className="divide-y divide-border sm:hidden" data-support-redact="">
+            {links.map((link) => (
+              <li key={link.id} className="flex items-center gap-2 py-2.5 pl-3.5 pr-1.5">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <p className="truncate text-sm">
+                    <span className="font-semibold tabular-nums text-foreground">{formatMoney(link.amount_minor, link.currency, { locale })}</span>
+                    {link.description && <span className="text-muted-foreground"> · {link.description}</span>}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <PaymentStatusBadge status={link.status} />
+                    <span>{format.dateTime(new Date(link.created_at), { dateStyle: "medium" })}</span>
+                  </div>
+                </div>
+                {rowActions(link)}
+              </li>
+            ))}
+          </ul>
+          <div className="hidden sm:block">
           <Table className="[&_td]:px-3.5 [&_td]:py-2.5">
             <TableHeader className="bg-muted [&_th]:h-9 [&_th]:px-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:text-muted-foreground">
               <TableRow>
-                <TableHead>{t("colCreated")}</TableHead>
-                <TableHead>{t("colAmount")}</TableHead>
                 <TableHead>{t("colDescription")}</TableHead>
                 <TableHead>{t("colStatus")}</TableHead>
-                <TableHead>{t("colSource")}</TableHead>
-                <TableHead className="text-right">{t("colActions")}</TableHead>
+                <TableHead>{t("colCreated")}</TableHead>
+                <TableHead className="text-right">{t("colAmount")}</TableHead>
+                <TableHead><span className="sr-only">{t("colActions")}</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody data-support-redact="">
               {links.map((link) => {
                 const live = LIVE_LINK.has(link.status);
-                const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";
                 return (
                   <TableRow key={link.id}>
-                    <TableCell className="whitespace-nowrap text-xs text-muted-foreground">
-                      {format.dateTime(new Date(link.created_at), { dateStyle: "medium", timeStyle: "short" })}
-                      {live && link.expires_at && (
-                        <span className="block">{ts("expires", { date: format.dateTime(new Date(link.expires_at), { dateStyle: "medium" }) })}</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap font-medium tabular-nums">{formatMoney(link.amount_minor, link.currency, { locale })}</TableCell>
-                    <TableCell className="max-w-[240px] truncate text-sm">{link.description || "—"}</TableCell>
-                    <TableCell><PaymentStatusBadge status={link.status} /></TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="max-w-[18rem]">
+                      <div className="truncate font-medium text-foreground">{link.description || t("noDescription")}</div>
+                      <div className="text-xs text-muted-foreground">
                       {link.conversation_id ? (
-                        <Link href={`/inbox?c=${link.conversation_id}`} className="text-primary hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
+                        <Link href={`/inbox?c=${link.conversation_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{link.flow_run_id ? t("sourceFlow") : t("sourceConversation")}</Link>
                       ) : link.order_id ? (
-                        <Link href={`/commerce/orders/${link.order_id}`} className="text-primary hover:underline">{t("sourceOrder")}</Link>
+                        <Link href={`/commerce/orders/${link.order_id}`} className="-my-1 inline-flex min-h-6 items-center hover:text-foreground hover:underline">{t("sourceOrder")}</Link>
                       ) : (
                         <span className="text-muted-foreground">{t("sourceManual")}</span>
                       )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
-                        {link.short_url && !closedUnpaid && (
-                          <Button variant="ghost" size="icon-sm" onClick={() => void copy(link.short_url!)} title={t("copy")} aria-label={t("copy")}>
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        )}
-                        <DropdownMenu>
-                          <DropdownMenuTrigger aria-label={ts("linkActions")} disabled={working === link.id}
-                            className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50">
-                            {working === link.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <MoreHorizontal className="h-4 w-4" />}
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end" className="w-52">
-                            {link.short_url && live && <DropdownMenuItem onClick={() => void copy(link.short_url!)}><Copy className="h-4 w-4" /> {t("copy")}</DropdownMenuItem>}
-                            {canAct && live && link.conversation_id && (
-                              <DropdownMenuItem onClick={() => void remind(link)}><Bell className="h-4 w-4" /> {ts("sendReminder")}</DropdownMenuItem>
-                            )}
-                            {canAdmin && live && link.order_id && (
-                              <DropdownMenuItem onClick={() => void recordPayment(link)}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
-                            )}
-                            {canAct && RECONCILABLE.has(link.status) && (
-                              <DropdownMenuItem onClick={() => void act(link, "reconcile")}><RefreshCw className="h-4 w-4" /> {link.provider === "payu" ? t("reconcilePayu") : t("reconcile")}</DropdownMenuItem>
-                            )}
-                            {canAct && closedUnpaid && (
-                              <DropdownMenuItem onClick={() => void sendAgain(link)}><Send className="h-4 w-4" /> {ts("sendAgain")}</DropdownMenuItem>
-                            )}
-                            {link.order_id && (
-                              <DropdownMenuItem render={<Link href={`/commerce/orders/${link.order_id}`} />}><ShoppingBag className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
-                            )}
-                            {link.conversation_id && (
-                              <DropdownMenuItem render={<Link href={`/inbox?c=${link.conversation_id}`} />}><MessageSquare className="h-4 w-4" /> {ts("openChat")}</DropdownMenuItem>
-                            )}
-                            {link.contact_id && (
-                              <DropdownMenuItem render={<Link href={`/contacts?contact=${link.contact_id}`} />}><User className="h-4 w-4" /> {ts("openContact")}</DropdownMenuItem>
-                            )}
-                            {canAct && live && (
-                              <>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem variant="destructive" onClick={() => void act(link, "cancel")}><Ban className="h-4 w-4" /> {ts("expireNow")}</DropdownMenuItem>
-                              </>
-                            )}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
                       </div>
+                    </TableCell>
+                    <TableCell><PaymentStatusBadge status={link.status} /></TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {format.dateTime(new Date(link.created_at), { dateStyle: "medium" })}
+                      {live && link.expires_at && (
+                        <span className="block text-xs">{ts("expires", { date: format.dateTime(new Date(link.expires_at), { dateStyle: "medium" }) })}</span>
+                      )}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{formatMoney(link.amount_minor, link.currency, { locale })}</TableCell>
+                    <TableCell className="w-px">
+                      {rowActions(link)}
                     </TableCell>
                   </TableRow>
                 );
               })}
             </TableBody>
           </Table>
+          </div>
+          </>
         )}
       </div>
       {more && !loading && (
@@ -396,7 +427,7 @@ export function PaymentLinksList() {
 
       <CreatePaymentLinkDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={onCreateOpenChange}
         onCreated={(link) => { setLinks((prev) => [link, ...prev.filter((l) => l.id !== link.id)]); void loadStats(); }}
       />
       {paying && (

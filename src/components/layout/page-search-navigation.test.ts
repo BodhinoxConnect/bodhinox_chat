@@ -7,13 +7,13 @@ const BOTH = ['whatsapp', 'instagram'] as const;
 const hrefs = (enabled: Parameters<typeof navigationPages>[0]) => navigationPages(enabled).map((page) => page.href);
 
 const CONTACTS = ['/contacts', '/contacts/segments', '/contacts/lists', '/contacts/tags', '/contacts/fields'];
-const CAMPAIGNS = ['/broadcasts', '/templates', '/ads', '/forms'];
+const CAMPAIGNS = ['/broadcasts', '/templates', '/forms', '/ads'];
 const SELLING = [
   '/agents',
-  '/pipelines', '/appointments', '/commerce/orders', '/commerce/payments',
+  '/pipelines', '/appointments', '/commerce/orders', '/commerce/orders/customers', '/commerce/orders/abandoned', '/commerce/payments',
   '/commerce/catalogue', '/commerce/products',
-  '/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights',
-  '/analytics', '/analytics/conversations', '/analytics/team', '/analytics/campaigns', '/reports',
+  '/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings',
+  '/analytics', '/analytics/custom', '/analytics/conversations', '/commerce/insights', '/analytics/campaigns', '/analytics/team', '/reports',
   '/settings',
 ];
 const AUTOMATION = ['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules'];
@@ -59,7 +59,7 @@ describe('navigation per channel set', () => {
     expect(page('/broadcasts')).toMatchObject({ group: 'whatsapp', sectionKey: 'campaigns' });
     expect(page('/automation/keywords')).toMatchObject({ group: 'workspace', labelKey: 'keywords', sectionKey: 'automation' });
     expect(page('/instagram/home')).toMatchObject({ group: 'instagram', labelKey: 'home' });
-    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'store' });
+    expect(page('/commerce/reviews')).toMatchObject({ group: 'workspace', labelKey: 'reviews', sectionKey: 'onlineStore' });
     expect(page('/dashboard')).toMatchObject({ group: 'workspace', labelKey: 'home' });
   });
 
@@ -114,7 +114,7 @@ describe('page search', () => {
 
   it('finds the tabs of a section by its name', () => {
     expect(filterPages('store', (key) => key, BOTH).map((page) => page.href)).toEqual(
-      ['/commerce/store', '/commerce/reviews', '/commerce/settings', '/commerce/insights']);
+      ['/commerce/store', '/commerce/store/discounts', '/commerce/store/posts', '/commerce/reviews', '/commerce/store/files', '/commerce/settings', '/commerce/insights']);
   });
 
   it('searches translated labels, channel names and routes without case or whitespace sensitivity', () => {

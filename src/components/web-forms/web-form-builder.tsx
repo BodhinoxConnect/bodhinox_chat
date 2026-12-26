@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { ArrowDown, ArrowLeft, ArrowUp, Copy, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ChevronLeft, ArrowUp, Copy, Loader2, Plus, Save, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -20,15 +20,17 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { readableCode } from "@/lib/readable-code";
 import { cn } from "@/lib/utils";
 import { useCustomFields } from "@/components/flows/forms/use-pickers";
-import { FieldEditor, FieldErrors } from "@/components/forms/field-editor";
+import { FieldErrors } from "@/components/forms/field-editor";
 import { FormPreview } from "@/components/forms/form-preview";
+import { QuestionList } from "@/components/forms/question-list";
 import {
   canAddScreen, dropIndexedErrors, errorsByPath, formatAnswer, moveItem, newField, newScreen, optionTitles, unplacedErrors,
 } from "@/components/forms/form-editing";
 import { FORM_LIMITS, isInputField, validateFormDefinition } from "@/lib/whatsapp/forms/definition";
-import { FORM_FIELD_TYPES, type FormDefinition, type FormField, type FormFieldType, type FormScreen } from "@/lib/whatsapp/forms/types";
+import type { FormDefinition, FormFieldType, FormScreen } from "@/lib/whatsapp/forms/types";
 import {
   listWebFormResponses, updateWebForm, type ApiError, type WebForm, type WebFormDraftRow, type WebFormStatus,
 } from "./web-form-api";
@@ -77,7 +79,7 @@ export const fieldsOfType = (definition: FormDefinition, type: "email" | "opt_in
 const keepField = (definition: FormDefinition, id: string | null | undefined, type: "email" | "opt_in") =>
   id && fieldsOfType(definition, type).some((f) => f.id === id) ? id : null;
 
-export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: WebForm; url: string; canManage: boolean }) {
+export function WebFormBuilder({ initialForm, url, canManage, initialTab = "build" }: { initialForm: WebForm; url: string; canManage: boolean; initialTab?: "build" | "responses" }) {
   const t = useTranslations("WebForms.builder");
   const ts = useTranslations("WebForms.settings");
   const tst = useTranslations("WebForms.status");
@@ -90,7 +92,7 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
   const [screenIndex, setScreenIndex] = useState(0);
   const [errors, setErrors] = useState<ApiError[]>([]);
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<"build" | "settings" | "responses">("build");
+  const [tab, setTab] = useState<"build" | "settings" | "responses">(initialTab);
 
   const readOnly = !canManage;
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(draftOf(form)), [draft, form]);
@@ -112,10 +114,8 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
   const updateScreen = (index: number, patch: Partial<FormScreen>) =>
     setDefinition((def) => ({ ...def, screens: def.screens.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
 
-  function addField(type: FormFieldType) {
-    const field = newField(draft.definition, type, { label: tType(type), option: (n) => tf("optionN", { n }) });
-    updateScreen(current, { fields: [...screen.fields, field] });
-  }
+  const createField = (type: FormFieldType) =>
+    newField(draft.definition, type, { label: tType(type), option: (n) => tf("optionN", { n }) });
   function addScreen() {
     const next = newScreen(draft.definition, { title: tf("newScreenTitle"), button: tf("newScreenButton") });
     setDefinition((def) => ({ ...def, screens: [...def.screens, next] }));
@@ -187,7 +187,7 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Link href="/forms/web" className={buttonVariants({ variant: "ghost", size: "icon-sm" })} aria-label={t("back")}>
-            <ArrowLeft />
+            <ChevronLeft />
           </Link>
           <h1 className="truncate text-lg font-semibold text-foreground">{form.name}</h1>
           <WebFormStatusBadge status={form.status} />
@@ -264,32 +264,12 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
                 <FieldErrors id="wf-screen-errors" messages={[...screenErr("id"), ...screenErr("fields")]} />
               </section>
 
-              <section className="space-y-3">
-                {screen.fields.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{tf("noFields")}</p>
-                )}
-                {screen.fields.map((field: FormField, i: number) => (
-                  <FieldEditor key={`${current}-${i}`} field={field} path={`${screenPath}.fields.${i}`} errors={errorMap} readOnly={readOnly}
-                    customFields={customFields} isFirst={i === 0} isLast={i === screen.fields.length - 1}
-                    onChange={(next) => updateScreen(current, { fields: screen.fields.map((f, j) => (j === i ? next : f)) })}
-                    onRemove={() => { updateScreen(current, { fields: screen.fields.filter((_, j) => j !== i) }); setErrors(dropIndexedErrors); }}
-                    onMove={(delta) => { updateScreen(current, { fields: moveItem(screen.fields, i, i + delta) }); setErrors(dropIndexedErrors); }} />
-                ))}
+              <section aria-label={tf("fields")}>
+                <QuestionList key={screen.id} fields={screen.fields} path={screenPath} errors={errorMap} readOnly={readOnly}
+                  customFields={customFields} createField={createField}
+                  onChange={(fields) => updateScreen(current, { fields })}
+                  onRestructure={(fields) => { updateScreen(current, { fields }); setErrors(dropIndexedErrors); }} />
               </section>
-
-              {!readOnly && (
-                <section className="space-y-2">
-                  <h3 className="text-sm font-semibold text-foreground">{tf("addField")}</h3>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                    {FORM_FIELD_TYPES.map((type) => (
-                      <Button key={type} variant="outline" size="sm" className="justify-start"
-                        disabled={screen.fields.length >= FORM_LIMITS.maxFieldsPerScreen} onClick={() => addField(type)}>
-                        {tType(type)}
-                      </Button>
-                    ))}
-                  </div>
-                </section>
-              )}
 
               <section className="space-y-1.5 rounded-xl border border-border bg-card p-4">
                 <Label htmlFor="wf-success">{tf("successMessage")}</Label>
@@ -305,7 +285,7 @@ export function WebFormBuilder({ initialForm, url, canManage }: { initialForm: W
               </section>
             </div>
 
-            <aside aria-label={tf("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+            <aside aria-label={tf("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">
               <h2 className="text-sm font-semibold text-foreground">{tf("previewTitle")}</h2>
               <FormPreview definition={draft.definition} screenIndex={current} onScreenChange={setScreenIndex} formName={draft.name} />
             </aside>
@@ -414,8 +394,8 @@ function WebFormResponses({ formId, definition }: { formId: string; definition: 
 
   const reminder = (row: WebFormDraftRow) => {
     if (!row.reminder_status) return "";
-    const status = tRs.has(row.reminder_status) ? tRs(row.reminder_status) : row.reminder_status;
-    const reason = row.reminder_reason ? (tRr.has(row.reminder_reason) ? tRr(row.reminder_reason) : row.reminder_reason) : "";
+    const status = tRs.has(row.reminder_status) ? tRs(row.reminder_status) : readableCode(row.reminder_status);
+    const reason = row.reminder_reason ? (tRr.has(row.reminder_reason) ? tRr(row.reminder_reason) : tRr("other")) : "";
     return reason ? `${status} (${reason})` : status;
   };
 

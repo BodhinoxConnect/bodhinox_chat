@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
+import { ChevronLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
@@ -34,7 +34,9 @@ import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { InfoHint } from '@/components/ui/info-hint';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
-import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
+import { CampaignCostEstimate, formatMinor } from '@/components/broadcasts/campaign-cost';
+import { RupeeInput, rupeesToMinor } from '@/components/broadcasts/cost-cap-dialog';
+import { COST_CAP_CURRENCY, costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
@@ -44,6 +46,8 @@ import { createClient } from '@/lib/data/client';
 import { Checkbox } from '@/components/ui/checkbox';
 import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useSendGuard } from '@/hooks/use-send-guard';
+import { DatePicker, TimePicker } from '@/components/ui/date-picker';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -86,6 +90,11 @@ interface Step4Props {
   /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
   failedTag?: FailedTagChoice | null;
   onFailedTagChange?: (choice: FailedTagChoice | null) => void;
+  /** The workspace's campaign cost figures (ie-e); absent while cost caps are off, and then no cap is offered. */
+  costCapInfo?: WorkspaceCost | null;
+  /** The campaign's cost cap in paise; null = off, 0 = on with no valid amount yet. */
+  costCap?: { capMinor: number } | null;
+  onCostCapChange?: (cap: { capMinor: number } | null) => void;
   onBack: () => void;
   isProcessing: boolean;
 }
@@ -114,12 +123,17 @@ export function Step4ScheduleSend({
   onSendWindowChange,
   failedTag = null,
   onFailedTagChange,
+  costCapInfo = null,
+  costCap = null,
+  onCostCapChange,
   onBack,
   isProcessing,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
+  const guard = useSendGuard()?.settings;
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
@@ -133,6 +147,10 @@ export function Step4ScheduleSend({
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
+  // The cost cap (ie-e). Without a price for this template's category nothing could be counted, so none is offered.
+  const capAvailable = !!costCapInfo?.rate_available[costRateCategory(template.category)];
+  const [capText, setCapText] = useState(costCap?.capMinor ? String(Math.floor(costCap.capMinor / 100)) : '');
+  const capInvalid = costCap !== null && capAvailable && costCap.capMinor === 0;
   // The tag for contacts whose message fails (v1.3-p), hidden until its build switch is on.
   const showFailedTag = campaignFailureTagPublicEnabled() && !!onFailedTagChange;
   const [tags, setTags] = useState<{ id: string; name: string; archived_at?: string | null }[]>([]);
@@ -290,7 +308,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Summary Card */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div>
@@ -347,6 +365,31 @@ export function Step4ScheduleSend({
           <p className="text-xs text-muted-foreground">{tAb('smallAudience', { count: 2 * AB_MIN_RECIPIENTS })}</p>
         )}
         <CampaignCostEstimate templateId={template.id} audience={audience} />
+        {costCapInfo && onCostCapChange && (
+          <div className="space-y-2 border-t border-border pt-3" data-testid="campaign-cost-cap">
+            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+              <span className="flex items-center gap-1">
+                {tc('costCap')}
+                <InfoHint text={tc('costCapHint')} />
+              </span>
+              <Switch checked={costCap !== null && capAvailable} disabled={!capAvailable}
+                onCheckedChange={(on) => onCostCapChange(on ? { capMinor: rupeesToMinor(capText) ?? 0 } : null)} />
+            </label>
+            {!capAvailable && <p className="text-xs text-muted-foreground">{tc('costCapUnavailable')}</p>}
+            {costCap && capAvailable && (
+              <RupeeInput label={tc('costCapAmount')} value={capText}
+                onChange={(text) => { setCapText(text); onCostCapChange({ capMinor: rupeesToMinor(text) ?? 0 }); }} />
+            )}
+            {costCapInfo.monthly_cap_minor !== null && (
+              <p className="text-xs text-muted-foreground">
+                {tc('costCapMonth', {
+                  spent: formatMinor(costCapInfo.month_spent_minor, COST_CAP_CURRENCY, locale),
+                  cap: formatMinor(costCapInfo.monthly_cap_minor, COST_CAP_CURRENCY, locale),
+                })}
+              </p>
+            )}
+          </div>
+        )}
         {overDailyLimit && dailyLimit && (
           <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
             {t('scheduleSend.dailyLimitWarning', {
@@ -363,7 +406,7 @@ export function Step4ScheduleSend({
       )}
 
       {/* Test send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-2">
+      <div className="rounded-xl border border-border p-4 space-y-2">
         <div className="flex items-center gap-1">
           <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
           <InfoHint text={t('scheduleSend.testHint')} />
@@ -385,7 +428,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* When to send */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.whenLabel')}</p>
         <div className="flex flex-wrap items-center gap-2">
           <SegmentedControl
@@ -402,14 +445,7 @@ export function Step4ScheduleSend({
         {later && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Input
-                type="datetime-local"
-                aria-label={t('scheduleSend.scheduleAt')}
-                aria-describedby="broadcast-schedule-zone"
-                value={scheduleAt}
-                onChange={(e) => setScheduleAt(e.target.value)}
-                className="w-60 border-border bg-muted text-foreground"
-              />
+              <DatePicker time label={t('scheduleSend.scheduleAt')} value={scheduleAt} onChange={(v) => setScheduleAt(v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
                 {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
@@ -424,7 +460,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Quiet hours: sends outside the window wait until it opens. */}
-      <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+      <div className="rounded-xl border border-border p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
           <span className="flex items-center gap-1">
             {tc('quietHours')}
@@ -437,29 +473,20 @@ export function Step4ScheduleSend({
         </label>
         {sendWindow && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-            <Input
-              type="time"
-              aria-label={tc('windowFrom')}
-              value={formatClock(sendWindow.start)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowFrom')} value={formatClock(sendWindow.start)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
-            <Input
-              type="time"
-              aria-label={tc('windowUntil')}
-              value={formatClock(sendWindow.end)}
-              onChange={(e) => { const v = parseClock(e.target.value); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }}
-              className="h-11 w-32 border-border bg-muted text-foreground"
-            />
+            <TimePicker label={tc('windowUntil')} value={formatClock(sendWindow.end)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, end: v }); }} className="w-32" />
             <p className="w-full text-xs text-muted-foreground">
               {sendWindow.start === sendWindow.end ? tc('windowSame') : tc('windowZone', { zone: timeZone ?? 'UTC' })}
             </p>
           </div>
         )}
+        {guard?.quiet_hours_enabled && template.category?.toUpperCase() === 'MARKETING' && (
+          <p className="text-xs text-muted-foreground">{tc('quietHoursNote', { from: guard.quiet_start, until: guard.quiet_end })}</p>
+        )}
       </div>
       {showFailedTag && onFailedTagChange && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+        <div className="rounded-xl border border-border p-4 space-y-3">
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
             <span className="flex items-center gap-1">
               {tc('failedTag')}
@@ -497,6 +524,7 @@ export function Step4ScheduleSend({
         </p>
       )}
 
+      {capInvalid && <p id="campaign-cost-cap-missing" role="status" className="text-sm text-destructive">{tc('costCapMissing')}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button
           variant="outline"
@@ -504,7 +532,7 @@ export function Step4ScheduleSend({
           disabled={isProcessing}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
 
@@ -525,7 +553,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName)}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid}
+                aria-describedby={capInvalid ? 'campaign-cost-cap-missing' : undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }

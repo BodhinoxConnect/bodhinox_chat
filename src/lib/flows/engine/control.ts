@@ -317,7 +317,7 @@ export async function scheduleDelay(
   run: FlowRunRow,
   node: FlowNodeRow,
   seconds: number,
-  /** Waiting for a comment DM slot (LIMIT_WAIT_VAR), not an ordinary delay. */
+  /** Waiting for a comment DM slot or for quiet hours to end (LIMIT_WAIT_VAR), not an ordinary delay. */
   limitWait = false,
 ): Promise<"scheduled" | "lost" | "failed"> {
   const seq = (run.transition_seq ?? 0) + 1;

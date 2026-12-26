@@ -86,6 +86,33 @@ describe('runGoalTurn', () => {
     expect(mocks.dispatchOnce).toHaveBeenCalledWith(ACCOUNT, `ai-goal-extract:${run().id}:wamid.1`, expect.any(Function));
   });
 
+  it('stores only which fields were found, and a repeated turn reads them from the contact without asking the model', async () => {
+    let stored: unknown;
+    mocks.dispatchOnce.mockImplementationOnce(async (_a, _k, work) => { stored = await work(); return stored; });
+    model({ values: { name: 'Asha Rao' }, confidence: { name: 0.95 } });
+    const step = node({ goals: [{ type: 'capture_lead', fields: ['name'], on_refusal: 'continue' }] });
+    expect(await runGoalTurn(run(), step, text('I am Asha Rao'))).toMatchObject({ outcome: 'finished', vars: { ai_lead_name: 'Asha Rao' } });
+    expect(stored).toEqual({ fields: ['name'], refused: false });
+
+    mocks.dispatchOnce.mockImplementationOnce(async () => stored);
+    mocks.queryRaw.mockResolvedValue([{ name: 'Asha Rao', email: null, phone: null, company: null }]);
+    expect(await runGoalTurn(run(), step, text('I am Asha Rao'))).toMatchObject({ outcome: 'finished', vars: { ai_lead_name: 'Asha Rao' } });
+    // A row written before this change still holds the values.
+    mocks.dispatchOnce.mockImplementationOnce(async () => ({ values: { name: 'Asha Old' }, refused: false }));
+    expect(await runGoalTurn(run(), step, text('I am Asha Rao'))).toMatchObject({ vars: { ai_lead_name: 'Asha Old' } });
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1);
+    mocks.queryRaw.mockResolvedValue([]);
+  });
+
+  it('asks again when the stored result was emptied by an erasure', async () => {
+    mocks.dispatchOnce.mockImplementationOnce(async () => ({}));
+    mocks.runFlowAiReply.mockResolvedValueOnce({ kind: 'answered', text: 'May I have your name?', whatsappMessageId: 'm', score: 1, citations: [] });
+    expect(await runGoalTurn(run(), node({ goals: [{ type: 'capture_lead', fields: ['name'], on_refusal: 'handoff' }] }), text('I am Asha')))
+      .toMatchObject({ outcome: 'continue' });
+    expect(mocks.writeContactField).not.toHaveBeenCalled();
+    expect(mocks.generateReply).not.toHaveBeenCalled();
+  });
+
   it('hands off on a refusal when the goal says so, writing nothing', async () => {
     model({ refused: true });
     const result = await runGoalTurn(run(), node({ goals: [{ type: 'capture_lead', fields: ['name'], on_refusal: 'handoff' }] }), text('no thanks'));

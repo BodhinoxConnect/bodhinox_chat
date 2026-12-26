@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   requireRole: vi.fn(),
+  queryRaw: vi.fn(),
   checkRateLimit: vi.fn(),
   loadAiConfig: vi.fn(),
   generateReply: vi.fn(),
@@ -9,11 +10,17 @@ const mocks = vi.hoisted(() => ({
   beforeAttempt: vi.fn(),
   afterAttempt: vi.fn(),
   finish: vi.fn(),
+  listed: vi.fn(),
 }))
+
+vi.mock('@/lib/whatsapp/template-team-gate', () => ({ listedApprovedTemplateIds: mocks.listed }))
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
   toErrorResponse: (error: Error & { status?: number }) => new Response(JSON.stringify({ error: error.message }), { status: error.status ?? 500 }),
+}))
+vi.mock('@/lib/db/tenant', () => ({
+  withTenant: (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: mocks.queryRaw }),
 }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: mocks.checkRateLimit,
@@ -40,6 +47,7 @@ function fakeDb(templates: unknown[] = [template]) {
   const result = (data: unknown) => {
     const chain: Record<string, unknown> = {}
     for (const m of ['eq', 'is', 'order', 'select']) chain[m] = () => chain
+    chain.in = (_column: string, ids: string[]) => result((data as { id: string }[]).filter((row) => ids.includes(row.id)))
     chain.limit = async () => ({ data, error: null })
     chain.maybeSingle = async () => ({ data: (data as unknown[])[0] ?? null, error: null })
     return chain
@@ -59,6 +67,7 @@ let db: ReturnType<typeof fakeDb>
 
 beforeEach(() => {
   db = fakeDb()
+  mocks.queryRaw.mockResolvedValue([{ id: TAG, name: 'Diwali buyers' }])
   mocks.requireRole.mockResolvedValue({ db: db.db, accountId: 'acc-1', userId: 'user-1', role: 'agent' })
   mocks.checkRateLimit.mockReturnValue({ success: true })
   mocks.loadAiConfig.mockResolvedValue({ provider: 'openai', model: 'gpt', apiKey: 'sk-secret', baseUrl: null })
@@ -73,6 +82,7 @@ beforeEach(() => {
     handoff: false,
     usage: null,
   })
+  mocks.listed.mockResolvedValue(null)
   mocks.beforeAttempt.mockResolvedValue(undefined)
   mocks.finish.mockResolvedValue(undefined)
 })
@@ -98,6 +108,7 @@ describe('POST /api/ai/campaign-assistant', () => {
     expect(mocks.finish).toHaveBeenCalledTimes(1)
     const system = mocks.generateReply.mock.calls[0][0].systemPrompt as string
     expect(system).toContain('Asia/Kolkata')
+    expect(system).toContain('Diwali buyers')
     expect(JSON.stringify(body)).not.toContain('sk-secret')
   })
 
@@ -108,6 +119,20 @@ describe('POST /api/ai/campaign-assistant', () => {
     expect(res.status).toBe(400)
     expect((await res.json()).code).toBe('no_approved_templates')
     expect(mocks.beforeAttempt).not.toHaveBeenCalled()
+  })
+
+  it('suggests only templates the member\'s own lists show', async () => {
+    db = fakeDb([{ ...template, id: 'tpl-hidden', name: 'vip_only', body_text: 'Secret offer' }, template])
+    mocks.requireRole.mockResolvedValue({ db: db.db, accountId: 'acc-1', userId: 'user-1', role: 'agent' })
+    mocks.listed.mockResolvedValue(['tpl-1'])
+    expect((await POST(req({ goal: 'g' }))).status).toBe(200)
+    expect(mocks.listed).toHaveBeenCalledWith({ accountId: 'acc-1', userId: 'user-1', role: 'agent' }, 50)
+    const prompt = JSON.stringify(mocks.generateReply.mock.calls[0][0])
+    expect(prompt).toContain('sale')
+    expect(prompt).not.toMatch(/vip_only|Secret offer/)
+    mocks.listed.mockResolvedValue([])
+    expect((await POST(req({ goal: 'g' }))).status).toBe(400)
+    expect(mocks.generateReply).toHaveBeenCalledTimes(1)
   })
 
   it('validates input and rate limits', async () => {

@@ -15,6 +15,7 @@ const meta = vi.hoisted(() => ({
   catalogs: vi.fn(async () => [{ id: '0', name: 'x' }]),
   settings: vi.fn(async () => {}),
   product: vi.fn(async () => ({ messageId: 'wamid.product' })),
+  carousel: vi.fn(async () => ({ messageId: 'wamid.carousel' })),
   list: vi.fn(async () => ({ messageId: 'wamid.list' })),
   catalog: vi.fn(async () => ({ messageId: 'wamid.catalog' })),
 }));
@@ -24,6 +25,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   setCommerceSettings: meta.settings,
   sendProductMessage: meta.product,
   sendProductListMessage: meta.list,
+  sendProductCarouselMessage: meta.carousel,
   sendCatalogMessage: meta.catalog,
 }));
 
@@ -85,7 +87,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
   });
   beforeEach(() => {
     meta.catalogs.mockResolvedValue([{ id: catalogMetaId, name: 'Main shop' }]);
-    for (const fn of [meta.settings, meta.product, meta.list, meta.catalog]) fn.mockClear();
+    for (const fn of [meta.settings, meta.product, meta.list, meta.catalog, meta.carousel]) fn.mockClear();
   });
   afterAll(async () => {
     if (owner) {
@@ -193,6 +195,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp catalogues on Post
     // The sending member is stamped for agent analytics.
     expect(messages).toEqual([{ content_type: 'interactive', sender_type: 'agent', sender_id: agentA, content_text: 'New in\nPick one\n[Item A, Red shoe]' }]);
     expect((await owner.query("SELECT status FROM outbound_intents WHERE idempotency_key=$1", [`${accountA}:${args.intentKey}`])).rows[0].status).toBe('accepted');
+  });
+
+  it('sends a product carousel once, and refuses products it may not show (v3.0-h)', async () => {
+    const products = (await withTenant(asAgentA, (tx) => listProducts(tx, accountA))).products.map((p) => ({ id: p.id }));
+    expect(products).toHaveLength(2);
+    const base = { accountId: accountA, userId: agentA, role: 'agent' as const, sender: 'agent' as const, conversationId: conversationA };
+    const message = { kind: 'product_carousel' as const, body: 'Swipe', products };
+    const key = `commerce:inbox:${conversationA}:${randomUUID()}`;
+    await owner.query('UPDATE conversations SET bot_paused=false WHERE id=$1', [conversationA]);
+    expect((await sendCommerceMessage({ ...base, message, intentKey: key })).whatsappMessageId).toBe('wamid.carousel');
+    expect(meta.carousel).toHaveBeenCalledWith(expect.objectContaining({ phoneNumberId: `81${seed}`, catalogId: catalogMetaId,
+      bodyText: 'Swipe', productRetailerIds: ['A', 'SHOE-50%'] }));
+    expect((await sendCommerceMessage({ ...base, message, intentKey: key })).whatsappMessageId).toBe('wamid.carousel');
+    expect(meta.carousel).toHaveBeenCalledTimes(1);
+    expect((await owner.query("SELECT content_type,content_text,sender_type FROM messages WHERE conversation_id=$1 AND message_id='wamid.carousel'", [conversationA])).rows)
+      .toEqual([{ content_type: 'interactive', sender_type: 'agent', content_text: 'Swipe\n[Item A, Red shoe]' }]);
+    expect((await owner.query('SELECT bot_paused FROM conversations WHERE id=$1', [conversationA])).rows[0].bot_paused).toBe(true);
+    expect((await owner.query('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows).toEqual([{ status: 'accepted' }]);
+
+    // Hidden, from the workspace's other catalogue, or another workspace's: refused before Meta is called.
+    meta.carousel.mockClear();
+    const other = async (account: string, sku: string) => {
+      const catalog = (await owner.query("INSERT INTO whatsapp_catalogs(account_id,catalog_id,name) VALUES($1,$2,'Other') RETURNING id", [account, `7${seed}`])).rows[0].id;
+      const id = (await owner.query('INSERT INTO products(account_id,catalog_row_id,retailer_id,name) VALUES($1,$2,$3,$3) RETURNING id', [account, catalog, sku])).rows[0].id as string;
+      return { catalog, id };
+    };
+    const hidden = (await owner.query("SELECT id FROM products WHERE account_id=$1 AND retailer_id='C'", [accountA])).rows[0].id as string;
+    const mine = await other(accountA, 'OTHER-CATALOGUE'), theirs = await other(accountB, 'OTHER-WORKSPACE');
+    for (const id of [hidden, mine.id, theirs.id]) {
+      await expect(sendCommerceMessage({ ...base, intentKey: randomUUID(), message: { ...message, products: [products[0], { id }] } }))
+        .rejects.toMatchObject({ code: 'product_not_found' });
+    }
+    await owner.query('DELETE FROM whatsapp_catalogs WHERE id=ANY($1::uuid[])', [[mine.catalog, theirs.catalog]]);
+    expect(meta.carousel).not.toHaveBeenCalled();
+
+    // A timeout is unknown and never sent again.
+    meta.carousel.mockRejectedValueOnce(Object.assign(new Error('The operation timed out'), { name: 'TimeoutError' }));
+    const unclear = { ...base, message, intentKey: `commerce:inbox:${conversationA}:${randomUUID()}` };
+    await expect(sendCommerceMessage(unclear)).rejects.toBeInstanceOf(UncertainDispatchError);
+    await expect(sendCommerceMessage(unclear)).rejects.toBeInstanceOf(UncertainDispatchError);
+    expect(meta.carousel).toHaveBeenCalledTimes(1);
   });
 
   it('refuses before sending: closed window, number without catalogue, hidden product, unknown outcome', async () => {

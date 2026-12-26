@@ -15,14 +15,14 @@ import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { OptionSelect } from '@/components/ui/option-select';
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import type { CommerceFollowupStep } from '@/lib/commerce/event-followups';
 import type { CommerceSource } from '@/lib/commerce/event-rules';
 import { createClient } from '@/lib/data/client';
-import { templateVariableCount } from './commerce-rules-editor';
-import { SettingsGroup } from './settings-row';
+import { templateVariables } from './commerce-rules-editor';
+import { SettingsGroup, SettingsSheetFooter } from './settings-row';
 
 const URL = '/api/integrations/commerce-rules/followups';
 const MAX_STEPS = 2;
@@ -103,7 +103,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
 
   if (!view?.enabled) return null;
   const steps = view.steps;
-  const count = templateVariableCount(templates.find((x) => keyOf(x.name, x.language) === draft.template)?.body_text);
+  const count = templateVariables(templates.find((x) => keyOf(x.name, x.language) === draft.template), draft.map, !!draft.template);
   const edit = (index: number) => {
     setDraft(toFollowupDraft(steps[index]));
     setOpen(index);
@@ -172,7 +172,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
                 )}
               </div>
               {canEditSettings && (
-                <SheetFooter className="flex-row justify-end">
+                <SettingsSheetFooter cancel flush>
                   {/* Only the last one: removing reminder 2 would silently turn reminder 3 into it. */}
                   {open === steps.length - 1 && (
                     <Button type="button" variant="outline" disabled={busy} onClick={() => void save(steps.slice(0, -1))}>{t('remove')}</Button>
@@ -181,7 +181,7 @@ export function CommerceFollowupsEditor({ source, fields, fieldLabel }: {
                     {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('save')}
                   </Button>
-                </SheetFooter>
+                </SettingsSheetFooter>
               )}
             </>
           )}

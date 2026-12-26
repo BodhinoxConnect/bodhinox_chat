@@ -14,13 +14,16 @@ import { DeletedMessagesCard, deletedMessagesBody } from './deleted-messages-car
 describe('DeletedMessagesCard', () => {
   it('sends the stored settings without any inbox behaviour setting but its own', () => {
     const stored = {
-      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true,
+      ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true, away_reply_mode: 'note' as const, auto_contact_owner: false,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
       handoff_reminder_minutes: 30, send_read_receipts: false, keep_customer_deleted_messages: false,
+      auto_assign_method: 'fewest_open' as const,
+      resolve_handback_enabled: false, resolve_summary_enabled: true,
     };
     const body = deletedMessagesBody(stored, true);
     expect(INBOX_BEHAVIOUR_KEYS.filter((key) => key in body)).toEqual(['keep_customer_deleted_messages']);
     expect(body).toMatchObject({ timezone: stored.timezone, instagram_away_message_enabled: true, keep_customer_deleted_messages: true });
+    expect(body).not.toHaveProperty('away_reply_mode');
     expect(stored.keep_customer_deleted_messages).toBe(false);
   });
 

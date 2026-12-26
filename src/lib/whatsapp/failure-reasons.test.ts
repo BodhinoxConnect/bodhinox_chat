@@ -102,6 +102,11 @@ describe('failure-reason catalogue', () => {
       expect(FAILURE_CODE_REASON[code], `code ${code}`).toBeDefined();
   });
 
+  it("names Bodhinox's own campaign skips (v3.1-a)", () => {
+    expect(failureReasonFor(-4701)).toEqual({ id: 'campaign_missing_value', group: 'our_side', retry: 'never' });
+    expect(failureReasonFor(-4702)).toEqual({ id: 'campaign_media_link', group: 'media', retry: 'never' });
+  });
+
   it('links only to fixed https pages', () => {
     expect(Object.keys(FAILURE_ACTION_URLS).sort()).toEqual(['check_meta_status', 'open_meta_billing', 'open_whatsapp_manager']);
     for (const url of Object.values(FAILURE_ACTION_URLS)) expect(url).toMatch(/^https:\/\/[a-z.]+\/[\w\-/]*$/);

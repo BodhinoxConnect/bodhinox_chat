@@ -24,6 +24,8 @@ vi.mock('@/lib/billing/entitlements', async () => {
 vi.mock('./agent-rules-store', () => ({
   loadAgentRulesTx: async () => { h.ruleLoads += 1; return [{ pattern: '/pricing*', agent_id: null, greeting: 'Hi', starters: [] }]; },
 }));
+const popups = vi.hoisted(() => ({ has: vi.fn(async () => true) }));
+vi.mock('./popup-codes', () => ({ widgetHasPopups: popups.has }));
 vi.mock('@/lib/billing/suspension', () => ({ requireSendingAllowed: async () => undefined }));
 vi.mock('@/lib/inbox/inbox-settings', () => ({
   readInboxSettings: async () => ({ timezone: 'UTC', working_hours: h.hours ?? {} }),
@@ -51,6 +53,24 @@ beforeEach(() => {
 });
 
 describe('website chat public config', () => {
+  it('[v2.2-f] says popups only with the switch on and a pop-up to show; else the body has no such key', async () => {
+    const before = await publicConfig(KEY, plain, null);
+    expect(before).not.toHaveProperty('popups');
+    expect(await publicConfig(KEY, { ...plain, hasPopups: false }, null)).toEqual(before);
+    expect(await publicConfig(KEY, { ...plain, hasPopups: true }, null)).toEqual({ ...before, popups: true });
+  });
+
+  it('[v2.2-f] the gate reads the pop-ups only while the switch is on', async () => {
+    popups.has.mockClear();
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await widgetGate(KEY))?.hasPopups ?? false).toBe(false);
+    expect(popups.has).not.toHaveBeenCalled();
+    clearWidgetGateCache();
+    vi.stubEnv('WEBCHAT_POPUPS_ENABLED', 'true');
+    expect((await widgetGate(KEY))?.hasPopups).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
   it('returns the fixed fields plus uploads (v1.2-w3), away, the launcher labels (v1.2-w4) and its look (v1.2-w6)', async () => {
     expect(await publicConfig(KEY, plain, null)).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
       uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] },
@@ -88,7 +108,7 @@ describe('website chat public config', () => {
     expect(gate).toEqual({ accountId: '11111111-1111-4111-8111-111111111111', widgetId: '22222222-2222-4222-8222-222222222222',
       allowedDomains: ['shop.example.com'], visitorUploads: false, away: false, prechat: publicPrechat(offForm()),
       appearance: DEFAULT_APPEARANCE, unbranded: false, displayRules: DEFAULT_DISPLAY_RULES,
-      aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
+      aiReplies: false, aiName: null, aiAvatar: null, agentRules: [], hasPopups: false });
     expect(h.entitlementReads).toBe(1);
     await widgetGate(KEY, now + 14_999);
     expect(h.resolveCalls).toBe(1);
@@ -165,7 +185,7 @@ it('[v1.5-j] loads the AI name, avatar and page rules only while WEBCHAT_AI_ENAB
   h.ruleLoads = 0;
   vi.stubEnv('WEBCHAT_ENABLED', 'true');
   vi.stubEnv('WEBCHAT_AI_ENABLED', '');
-  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [], hasPopups: false });
   expect(h.ruleLoads).toBe(0);
   clearWidgetGateCache();
   vi.stubEnv('WEBCHAT_AI_ENABLED', 'true');
@@ -178,7 +198,7 @@ it('[v1.5-j] loads the AI name, avatar and page rules only while WEBCHAT_AI_ENAB
   clearWidgetGateCache();
   h.ai = { ai_replies: false, ai_display_name: 'Maya', ai_avatar: avatar };
   h.ruleLoads = 0;
-  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [] });
+  expect(await widgetGate(KEY)).toMatchObject({ aiReplies: false, aiName: null, aiAvatar: null, agentRules: [], hasPopups: false });
   expect(h.ruleLoads).toBe(0);
   h.ai = { ai_replies: null, ai_display_name: null, ai_avatar: null };
   vi.unstubAllEnvs();

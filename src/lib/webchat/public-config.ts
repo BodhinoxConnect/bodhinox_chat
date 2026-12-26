@@ -10,15 +10,15 @@ import { assertFeature, getEntitlements, PlanLimitError } from '@/lib/billing/en
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { readInboxSettings } from '@/lib/inbox/inbox-settings';
-import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
+import { isOpen } from '@/lib/inbox/hours';
 import { parseAppearance, pickLocale, publicAppearance, type WidgetAppearance } from './appearance';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { aiDisplayName, type AgentRule } from './agent-rules';
 import { loadAgentRulesTx } from './agent-rules-store';
-import { WEBCHAT_MAX_TEXT, webchatAiEnabled } from './config';
+import { WEBCHAT_MAX_TEXT, webchatAiEnabled, webchatPopupsEnabled } from './config';
 import { parseDisplayRules, publicDisplay, type DisplayRules } from './display-rules';
 import { hostAllowed } from './page-url';
+import { widgetHasPopups } from './popup-codes';
 import { parsePrechatForm, publicPrechat, type PublicPrechat } from './prechat';
 import { widgetStrings, widgetTranslator } from './widget-strings';
 
@@ -52,6 +52,8 @@ export interface WidgetGate {
   aiAvatar: string | null;
   /** v1.5-j: the page rules in order (server only: never sent to the browser as they are). */
   agentRules: AgentRule[];
+  /** v2.2-f: WEBCHAT_POPUPS_ENABLED is on and the widget has a pop-up a page may get (the loader then fetches the pop-up script). */
+  hasPopups: boolean;
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -94,14 +96,15 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
           settings->>'ai_avatar' AS ai_avatar FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
       if (!row) return null;
-      const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
+      const away = !(await isOpen(tx, widget.accountId, { kind: 'workspace' }));
       const aiReplies = webchatAiEnabled() && row.ai_replies === true;
       const avatar = aiReplies && typeof row.ai_avatar === 'string' && UUID.test(row.ai_avatar) ? row.ai_avatar.toLowerCase() : null;
       const ai = { aiReplies, aiName: aiReplies ? aiDisplayName(row.ai_display_name) : null, aiAvatar: avatar,
         agentRules: aiReplies ? await loadAgentRulesTx(tx, widget.accountId, widget.widgetId) : [] };
       return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away,
         prechat: publicPrechat(parsePrechatForm(row.prechat_form)), appearance: parseAppearance(row.appearance),
-        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules), ...ai };
+        unbranded: entitlements.features.web_chat_unbranded === true, displayRules: parseDisplayRules(row.display_rules), ...ai,
+        hasPopups: webchatPopupsEnabled() && await widgetHasPopups(tx, widget.accountId, widget.widgetId) };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).
@@ -130,9 +133,10 @@ export async function widgetGate(key: string, now: number = Date.now()): Promise
  * (from the gate) and the launcher labels; `unread` keeps a literal {count} for the loader to fill in.
  * v1.2-w6: the labels are in the widget's language (fixed, or the visitor's Accept-Language), the owner's
  * header text replaces the title, and `launcher` carries its colours, icon and picture path. v1.2-w7:
- * `display` is the display rules as the loader applies them (working hours already reduced to `off_hours`).
+ * `display` is the display rules as the loader applies them (working hours already reduced to `off_hours`). v2.2-f:
+ * `popups: true` only when the widget has a pop-up; the key is absent otherwise.
  */
-export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads' | 'appearance' | 'unbranded' | 'displayRules'>,
+export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads' | 'appearance' | 'unbranded' | 'displayRules'> & { hasPopups?: boolean },
   acceptLanguage: string | null) {
   const locale = pickLocale(acceptLanguage, gate.appearance.language);
   const look = publicAppearance(gate.appearance, { key, unbranded: gate.unbranded, locale });
@@ -148,6 +152,7 @@ export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 
     },
     launcher: { color: look.color, on_color: look.onColor, icon: look.launcher.icon, image: look.launcher.image },
     display: publicDisplay(gate.displayRules, { away: gate.away, teaserText: t('teaser') }),
+    ...(gate.hasPopups ? { popups: true } : {}),
   };
 }
 

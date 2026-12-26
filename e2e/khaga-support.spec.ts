@@ -88,7 +88,7 @@ test('a member pins a bug note, sends it as a ticket in two taps, and follows th
   expect([Math.round(back.x), Math.round(back.y)]).toEqual([Math.round(cornered.x), Math.round(cornered.y)]);
 
   // Pin a note on the contacts table body (a redacted region).
-  const body = page.locator('tbody[data-support-redact]').first();
+  const body = page.locator('[data-support-area="contacts.table"][data-support-redact]').first();
   await expect(body).toBeVisible();
   const box = (await body.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));
@@ -208,7 +208,7 @@ test('a question note goes to Khaga first; a plain chat offers the four topics a
   await settled(page);
   const panel = page.getByTestId('khaga-panel');
   const bar = page.getByTestId('khaga-annotate-bar');
-  const body = page.locator('tbody[data-support-redact]').first();
+  const body = page.locator('[data-support-area="contacts.table"][data-support-redact]').first();
   const card = page.getByTestId('khaga-note-card');
   const pin = async (kind: 'Bug' | 'Question', label: string, text: string) => {
     await expect(body).toBeVisible();
@@ -284,7 +284,7 @@ test('a tester adds a checked test case id to a bug note; wrong ids block Send',
   const bar = page.getByTestId('khaga-annotate-bar');
   await expect(bar).toBeVisible();
 
-  const body = page.locator('tbody[data-support-redact]').first();
+  const body = page.locator('[data-support-area="contacts.table"][data-support-redact]').first();
   await expect(body).toBeVisible();
   const box = (await body.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + Math.min(20, box.height / 2));

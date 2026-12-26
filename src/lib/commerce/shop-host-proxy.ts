@@ -15,6 +15,7 @@ import { isStaging } from '@/lib/runtime/app-env';
 import { hostOf, isAppHost, isShopHostname, SHOP_DOMAIN_HEADER, shopDomainOrigin, shortShopPath } from './shop-domain-config';
 import { domainShop, handleDomain, type DomainShop } from './shop-domain-lookup';
 import { SHOP_HANDLE } from './shop-templates';
+import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { webFormsEnabled } from '@/lib/web-forms/config';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
@@ -28,21 +29,23 @@ export const APP_FOLDERS: ReadonlySet<string> = new Set([
   'ads', 'agents', 'analytics', 'api', 'appointments', 'auth', 'automation', 'automations', 'book', 'broadcasts', 'c', 'commerce',
   'contact', 'contacts', 'dashboard', 'data-deletion', 'device-approval', 'f', 'flows', 'fonts', 'forgot-password', 'forms', 'help',
   'inbox', 'instagram', 'join', 'login', 'manifest.webmanifest', 'mfa', 'my-booking', 'notifications', 'pipelines', 'platform',
-  'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates',
+  'pricing', 'privacy', 'r', 'reports', 'reset-password', 's', 'settings', 'shop', 'signup', 'status', 'support', 'tasks', 'templates', 'tickets',
   'terms', 'unsubscribe', 'verify-email', 'w', 'whatsapp', 'widget', 'workspaces',
 ]);
 
 /**
  * 'f' (v2.4-f web forms) is the app's only while WEB_FORMS_ENABLED is on, and then only a form address (/f/<12-char key>), so
- * a seller's own redirects under /f keep working on the shop's address.
+ * a seller's own redirects under /f keep working on the shop's address. 'tickets' (v2.2-e) is the app's only while
+ * CUSTOMER_TICKETS_ENABLED is on, for the same reason.
  */
 const WEB_FORM_PAGE = /^\/f\/[a-z0-9]{12}\/?$/;
 const isAppPath = (pathname: string) => {
   const folder = pathname.split('/')[1];
+  if (folder === 'tickets') return customerTicketsEnabled();
   return folder === 'f' ? webFormsEnabled() && WEB_FORM_PAGE.test(pathname) : APP_FOLDERS.has(folder);
 };
 
-const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|links|sitemap\.xml)?|(?:c|p|collections|pages|checkout|account|track)\/.+)$/;
+const SHOP_PAGE = /^\/(?:(?:all|search|cart|account|wishlist|links|blog|collections|sitemap\.xml)?|(?:c|p|blog|collections|pages|checkout|account|track|preview)\/.+)$/;
 const ACCOUNT_API = /^\/account\/api(?:\/|$)/;
 /** Browser crash reports of the shop's pages: anonymous, without cookies, checked and limited by the route itself. */
 const CRASH_API = '/api/ops/client-error';
@@ -60,13 +63,16 @@ const text = (body: string | null, status: number, headers: Record<string, strin
 const missing = () => text('Not found', 404);
 
 /** The request's headers with the marker set by us (a client-sent one never survives). */
-function forwarded(request: NextRequest, host: string | null): Headers {
+function forwarded(request: NextRequest, host: string | null, handle?: string): Headers {
   const headers = new Headers(request.headers);
   headers.delete(SHOP_DOMAIN_HEADER);
   if (host) headers.set(SHOP_DOMAIN_HEADER, host);
+  // The shop of the page: its not-found page and its language are read by it (src/proxy.ts does the same without own addresses).
+  headers.delete('x-shop-handle');
+  if (handle) headers.set('x-shop-handle', handle.slice(0, 64));
   return headers;
 }
-const pass = (request: NextRequest, host: string | null) => finish(NextResponse.next({ request: { headers: forwarded(request, host) } }));
+const pass = (request: NextRequest, host: string | null, handle?: string) => finish(NextResponse.next({ request: { headers: forwarded(request, host, handle) } }));
 
 function overLimit(request: NextRequest): NextResponse | null {
   if (checkLocalRateLimit(`store:page:${requestIpKey(request)}`, STORE_PAGE_BURST).success) return null;
@@ -101,7 +107,7 @@ async function onAppHost(request: NextRequest): Promise<NextResponse | null> {
     const hostname = await handleDomain(handle).catch(() => null);
     if (hostname) return moved(new URL(`${shopDomainOrigin(hostname)}${shortShopPath(pathname, handle)}${search}`));
   }
-  return pass(request, null);
+  return pass(request, null, handle);
 }
 
 function onShopHost(request: NextRequest, host: string, { handle }: DomainShop): NextResponse {
@@ -127,7 +133,7 @@ function onShopHost(request: NextRequest, host: string, { handle }: DomainShop):
   if (limited) return limited;
   const target = request.nextUrl.clone();
   target.pathname = `/s/${handle}${pathname === '/' ? '' : pathname}`;
-  return finish(NextResponse.rewrite(target, { request: { headers: forwarded(request, host) } }));
+  return finish(NextResponse.rewrite(target, { request: { headers: forwarded(request, host, handle) } }));
 }
 
 /** The answer for this request, or null when the proxy goes on as it always did. */

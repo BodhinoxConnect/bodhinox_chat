@@ -17,9 +17,11 @@ import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersion
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { sentMappings, type AbHoldoutChoice, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
+import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
+import { createInstagramCampaign, deleteCampaignDraft, fetchCampaignListTools, fetchCampaignPersonalise, fetchWorkspaceCost, loadCampaignDraft, saveCampaignDraft, type CampaignListTools, type CampaignPersonalise } from '@/lib/broadcasts/campaign-client';
+import { costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
@@ -27,10 +29,12 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
+import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
+import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
 import { presetSegmentAudience } from '@/components/broadcasts/preset-segment';
-import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-display';
+import { InstagramPhonePreview } from '@/components/broadcasts/instagram-phone-preview';
 import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
 import { previewTemplate } from '@/components/broadcasts/wizard-preview';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
@@ -39,7 +43,6 @@ import { TemplatePhonePreview } from '@/components/templates/template-phone-prev
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
-import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 // With its switch on, a template still in review can be used too: the campaign sends once Meta approves it.
@@ -52,6 +55,9 @@ type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'templateB'
 // their 24-hour window. The name is asked once, on the last step, already filled in.
 const INSTAGRAM_STEPS: StepKey[] = ['audience', 'message', 'review'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Only a standard template with a picture, video or document header can carry a file per person. */
+const ownMediaHeader = (template: MessageTemplate | null) => template?.status === 'APPROVED' && templateKindOf(template) === 'standard' && isMediaHeaderKind(template.header_type);
 
 // `useSearchParams` requires a Suspense boundary or the production build
 // bails out of prerendering this page.
@@ -75,7 +81,6 @@ function NewBroadcastWizard() {
   const editingDraft = params.get('draft') === '1';
   const t = useTranslations('Broadcasts.new');
   const tc = useTranslations('Campaigns');
-  const { account } = useAuth();
   const locale = useLocale();
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const { data: channelState } = useWorkspaceChannels();
@@ -94,6 +99,16 @@ function NewBroadcastWizard() {
   const [variables, setVariables] = useState<Record<string, VariableMapping>>({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [trackedUrl, setTrackedUrl] = useState('');
+  // Check numbers, paste numbers and link tags (ie-b); null while the server has them switched off.
+  const [listTools, setListTools] = useState<CampaignListTools | null>(null);
+  useEffect(() => { void fetchCampaignListTools().then(setListTools); }, []);
+  const [utm, setUtm] = useState<LinkTags>({});
+  // Fallback texts and a picture or file per person (v3.1-a); null while the server has both switched off.
+  const [personalise, setPersonalise] = useState<CampaignPersonalise | null>(null);
+  useEffect(() => { void fetchCampaignPersonalise().then(setPersonalise); }, []);
+  const fallbackEnabled = personalise?.fallbackValues === true;
+  const [missingValues, setMissingValues] = useState<MissingValueMode>('skip');
+  const [headerMediaColumn, setHeaderMediaColumn] = useState('');
   const [sendExtras, setSendExtras] = useState<CampaignSendExtras>({});
   const [name, setName] = useState('');
   // Until the member types a name, it follows the template (or channel) and today's date.
@@ -108,6 +123,14 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
+  // The cost cap (ie-e); the workspace's figures are null while the server has it switched off.
+  const [workspaceCost, setWorkspaceCost] = useState<WorkspaceCost | null>(null);
+  useEffect(() => { void fetchWorkspaceCost().then(setWorkspaceCost); }, []);
+  const [costCap, setCostCap] = useState<{ capMinor: number } | null>(null);
+  // A reopened draft carries a cap only while the switch is on, so its cap is kept even when the figures could not be
+  // read: dropping it would send without the cap the member set.
+  const chosenCap = channel === 'whatsapp' && costCap && costCap.capMinor > 0
+    && (!workspaceCost || workspaceCost.rate_available[costRateCategory(template?.category)]) ? costCap : null;
   // Version B of an A/B test (v1.4-l); version A is the campaign's own template. The tracked link is shared.
   const [abOn, setAbOn] = useState(false);
   const [templateB, setTemplateB] = useState<MessageTemplate | null>(null);
@@ -122,6 +145,9 @@ function NewBroadcastWizard() {
   const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp';
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
+  const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
+  // The chosen column counts only while the audience is a CSV that has it, the template has a media header and no test runs.
+  const personMedia = channel === 'whatsapp' && !abTest && csvColumns.includes(headerMediaColumn) && ownMediaHeader(template) ? headerMediaColumn : '';
   const pickTemplateB = (picked: MessageTemplate | null) => {
     setTemplateB(picked);
     if (picked && picked.id === templateB?.id) return;
@@ -157,6 +183,8 @@ function NewBroadcastWizard() {
   const step = stepKey && steps.includes(stepKey) ? stepKey : steps[0];
   const currentStep = steps.indexOf(step);
   const go = (key: StepKey) => setStepKey(key);
+  // Next sits at the end of a long step: the new one starts at its top.
+  useEffect(() => { document.querySelector('.studio-main')?.scrollTo({ top: 0 }); }, [step]);
   /** Back from the first content step: the channel choice when there is one, else the list. */
   const backToStart = () => (showDetails ? go('details') : router.push('/broadcasts'));
 
@@ -212,12 +240,16 @@ function NewBroadcastWizard() {
       setVariables((draft.variables ?? {}) as Record<string, VariableMapping>);
       setHeaderMediaUrl(draft.headerMediaUrl ?? '');
       setTrackedUrl(draft.trackedUrl ?? '');
+      setUtm(draft.utm ?? {});
       setSendExtras((draft.sendExtras ?? {}) as CampaignSendExtras);
       setLater(!!draft.scheduledAt);
       setScheduleAt(draft.scheduledAt ?? '');
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
       setFailedTag(draft.failedTag ?? null);
+      setCostCap(draft.costCap ?? null);
+      setMissingValues(draft.missingValues ?? 'skip');
+      setHeaderMediaColumn(draft.headerMediaColumn ?? '');
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
@@ -321,6 +353,7 @@ function NewBroadcastWizard() {
     if (!template || (abTest && !templateB)) return;
     // Only the CSV columns a variable uses travel to the server, so unused columns cannot block the campaign.
     const used = new Set([...Object.values(variables), ...(abTest ? Object.values(variablesB) : [])].flatMap((v) => (v.type === 'csv_column' ? [v.value] : [])));
+    if (personMedia) used.add(personMedia);
     const csvContacts = audience.csvContacts?.map(({ values, ...row }): CsvAudienceRow => {
       const kept = Object.fromEntries(Object.entries(values ?? {}).filter(([column]) => used.has(column)));
       return Object.keys(kept).length ? { ...row, values: kept } : row;
@@ -330,6 +363,7 @@ function NewBroadcastWizard() {
       return;
     }
 
+    const tags = Object.fromEntries(Object.entries(utm).map(([key, value]) => [key, value?.trim()]).filter(([, value]) => value)) as LinkTags;
     try {
       const broadcastId = await createAndSendBroadcast({
         name,
@@ -347,17 +381,23 @@ function NewBroadcastWizard() {
           // The CSV consent tick (Step 2 requires it; the server refuses a CSV audience without it).
           ...(audience.type === 'csv' ? { consentConfirmed: audience.consentConfirmed === true } : {}),
         },
-        variables,
-        headerMediaUrl,
+        variables: sentMappings(variables, fallbackEnabled),
+        // One per person: no shared link travels, so nobody can get it instead of theirs.
+        ...(personMedia ? { headerMediaColumn: personMedia } : { headerMediaUrl }),
+        // "Send empty" from a reopened draft travels even when the switch could not be read; it is what happens while it is off.
+        ...(!abTest && (fallbackEnabled || missingValues === 'send_empty') ? { missingValues } : {}),
         scheduledAt,
         trackedUrl: trackedUrl.trim() || undefined,
+        // Not gated on listTools: a failed read of it must not drop a draft's tags. The server refuses them while switched off.
+        ...(trackedUrl.trim() && Object.keys(tags).length ? { utm: tags } : {}),
         sendExtras,
         whatsappConfigId: options?.whatsappConfigId ?? null,
         clientRequestId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest && templateB ? { abTest: {
-          templateId: templateB.id, variables: variablesB, headerMediaUrl: headerMediaUrlB,
+          templateId: templateB.id, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
           ...(holdout ? { holdout } : {}),
         } } : {}),
@@ -401,16 +441,20 @@ function NewBroadcastWizard() {
         channel,
         ...(channel === 'instagram' ? { text: text.slice(0, 1000) } : {}),
         templateId: channel === 'whatsapp' ? template?.id ?? null : null,
-        variables,
+        variables: sentMappings(variables, true),
         headerMediaUrl,
+        ...(personMedia ? { headerMediaColumn: personMedia } : {}),
+        ...(fallbackEnabled || missingValues === 'send_empty' ? { missingValues } : {}),
         trackedUrl,
+        ...(Object.values(utm).some(Boolean) ? { utm } : {}),
         sendExtras: sendExtras as Record<string, unknown>,
         scheduledAt: later && scheduleAt ? scheduleAt : undefined,
         whatsappConfigId: fromNumberId,
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
+        ...(chosenCap ? { costCap: chosenCap } : {}),
         ...(abTest ? { abTest: {
-          templateId: templateB?.id ?? null, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
+          templateId: templateB?.id ?? null, variables: sentMappings(variablesB, true), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
           ...(holdoutChoice ? { holdout: holdoutChoice } : {}),
         } } : {}),
@@ -429,12 +473,24 @@ function NewBroadcastWizard() {
     : t(`steps.${key}`));
 
   return (
-    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl space-y-6">
-      {/* Header */}
-      <PageHeader className="mb-0" title={t('title')} subtitle={t('subtitle')} />
-
-      {/* Step Indicator: underlined steps, numbered dots; finished steps can be revisited. */}
-      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
+    <div data-support-area="campaigns.new-broadcast" className="mx-auto max-w-6xl">
+      {/* Steps down the left on a wide screen (like AiSensy), the step in the middle, the phone preview on the right;
+          on smaller screens the steps are an underlined row above. Finished steps can be revisited.
+          The phone starts beside the title, so the whole of it shows on a laptop screen. */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_auto_1fr] min-[75rem]:grid-cols-[172px_minmax(0,1fr)_300px] min-[75rem]:grid-rows-[auto_1fr]">
+      <PageHeader
+        className="mb-0 min-[75rem]:col-span-2"
+        title={t('title')}
+        subtitle={t('subtitle')}
+        primaryAction={audienceCount !== null && (
+          <p className="flex items-baseline gap-2" aria-live="polite">
+            <Users className="size-4 self-center text-primary" aria-hidden />
+            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
+            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
+          </p>
+        )}
+      />
+      <ol data-support-area="campaigns.new-broadcast.steps" className="flex gap-1 overflow-x-auto [scrollbar-width:none] min-[75rem]:sticky min-[75rem]:top-4 min-[75rem]:flex-col min-[75rem]:gap-0.5 min-[75rem]:self-start min-[75rem]:overflow-visible">
         {steps.map((key, index) => {
           const isActive = index === currentStep;
           const isCompleted = index < currentStep;
@@ -443,15 +499,15 @@ function NewBroadcastWizard() {
             <li
               key={key}
               aria-current={isActive ? 'step' : undefined}
-              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 ${
-                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-1 border-primary text-muted-foreground' : 'flex-none border-border text-muted-foreground sm:flex-1'
+              className={`flex min-w-0 border-b-2 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 min-[75rem]:flex-none min-[75rem]:border-b-0 ${
+                isActive ? 'flex-1 border-primary text-foreground' : isCompleted ? 'flex-none border-primary text-muted-foreground sm:flex-1' : 'flex-none border-border text-muted-foreground sm:flex-1'
               }`}
             >
               <button
                 type="button"
                 disabled={!isCompleted || isProcessing || igSending}
-                onClick={() => setStepKey(key)}
-                className="flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default"
+                onClick={() => go(key)}
+                className={`flex min-w-0 items-center gap-2 rounded-sm px-1 pt-1.5 pb-2.5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring enabled:hover:text-foreground disabled:cursor-default min-[75rem]:w-full min-[75rem]:rounded-[10px] min-[75rem]:px-2.5 min-[75rem]:py-2 ${isActive ? 'min-[75rem]:bg-card min-[75rem]:shadow-[var(--depth)]' : 'min-[75rem]:enabled:hover:bg-foreground/[0.04]'}`}
               >
                 <span
                   className={`inline-flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold ${
@@ -464,7 +520,7 @@ function NewBroadcastWizard() {
                 >
                   {isCompleted ? <Check className="size-3" /> : index + 1}
                 </span>
-                <span className={isActive ? 'truncate' : 'hidden truncate sm:inline'}>
+                <span className={isActive ? 'truncate' : 'truncate max-sm:sr-only'}>
                   {stepLabel(key)}
                 </span>
               </button>
@@ -473,11 +529,9 @@ function NewBroadcastWizard() {
         })}
       </ol>
 
-      {/* Step content on the left; the phone preview stays in view on the right. */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
+      <div data-support-area="campaigns.new-broadcast.step" className="relative min-h-[400px] min-w-0 rounded-2xl bg-card p-4 shadow-[var(--depth)] sm:p-6">
         <div
-          className="transition-all duration-300 ease-in-out"
+          className="transition-opacity duration-300"
           style={{
             opacity: isProcessing ? 0.6 : 1,
             pointerEvents: isProcessing ? 'none' : 'auto',
@@ -509,7 +563,7 @@ function NewBroadcastWizard() {
             />
           )}
           {step === 'template' && abOffered && (
-            <div className="mb-6 rounded-xl border border-border bg-card p-4">
+            <div className="mb-6 rounded-xl border border-border p-4">
               <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
                 <span className="flex items-center gap-1">
                   {tc('abTest.title')}
@@ -538,6 +592,7 @@ function NewBroadcastWizard() {
               audience={audience}
               onUpdate={setAudience}
               onCountChange={setAudienceCount}
+              listTools={listTools}
               onNext={() => go(channel === 'instagram' ? 'message' : 'personalize')}
               onBack={() => (channel === 'instagram' ? backToStart() : go('template'))}
             />
@@ -549,11 +604,22 @@ function NewBroadcastWizard() {
               onUpdate={setVariables}
               headerMediaUrl={headerMediaUrl}
               onHeaderMediaUrlChange={setHeaderMediaUrl}
-              csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
+              csvColumns={csvColumns}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              utmEnabled={listTools !== null}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
+              fallbackEnabled={fallbackEnabled}
+              missingValues={missingValues}
+              onMissingValuesChange={setMissingValues}
+              hideMissingChoice={abTest}
+              // A reopened draft names a column only while the switch is on, so it is shown even when the read failed.
+              mediaPerPersonEnabled={!abTest && (personalise?.mediaPerPerson === true || !!personMedia)}
+              headerMediaColumn={personMedia}
+              onHeaderMediaColumnChange={setHeaderMediaColumn}
               onNext={() => go(abTest ? 'templateB' : 'send')}
               onBack={() => go('audience')}
             />
@@ -578,11 +644,17 @@ function NewBroadcastWizard() {
               onUpdate={setVariablesB}
               headerMediaUrl={headerMediaUrlB}
               onHeaderMediaUrlChange={setHeaderMediaUrlB}
-              csvColumns={audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : []}
+              csvColumns={csvColumns}
               trackedUrl={trackedUrl}
               onTrackedUrlChange={setTrackedUrl}
+              // Shared tags are typed with version A; here only when version A has no tracked link.
+              utmEnabled={listTools !== null && !tracksClicks(template)}
+              utm={utm}
+              onUtmChange={setUtm}
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
+              fallbackEnabled={fallbackEnabled}
+              hideMissingChoice
               onNext={() => go('send')}
               onBack={() => go('templateB')}
             />
@@ -594,10 +666,11 @@ function NewBroadcastWizard() {
               template={template}
               audience={audience}
               onSend={handleSend}
-              variables={variables}
-              headerMediaUrl={headerMediaUrl}
+              variables={sentMappings(variables, fallbackEnabled)}
+              // For the test send: with one file per person, the first person's.
+              headerMediaUrl={personMedia ? audience.csvContacts?.find((row) => row.values?.[personMedia]?.trim())?.values?.[personMedia] : headerMediaUrl}
               sendExtras={sendExtras}
-              versionB={abTest && templateB ? { template: templateB, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
+              versionB={abTest && templateB ? { template: templateB, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
               holdout={holdout}
               onHoldoutChange={setHoldout}
               clicksTracked={clicksTracked}
@@ -612,6 +685,9 @@ function NewBroadcastWizard() {
               onSendWindowChange={setSendWindow}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
+              costCapInfo={workspaceCost}
+              costCap={costCap}
+              onCostCapChange={setCostCap}
               onBack={() => go(abTest ? 'personalizeB' : 'personalize')}
               isProcessing={isProcessing}
             />
@@ -633,18 +709,9 @@ function NewBroadcastWizard() {
         </div>
       </div>
 
-      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="space-y-3 lg:sticky lg:top-4 lg:self-start">
-        {audienceCount !== null && (
-          <p className="flex items-baseline justify-center gap-2 rounded-xl border border-border bg-card px-4 py-3" aria-live="polite">
-            <Users className="size-4 self-center text-primary" aria-hidden />
-            <strong className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{audienceCount.toLocaleString()}</strong>
-            <span className="text-sm text-muted-foreground">{t('recipients', { count: audienceCount })}</span>
-          </p>
-        )}
+      <aside data-support-area="campaigns.new-broadcast.preview" aria-label={tc('wizard.preview')} className="lg:sticky lg:-top-5 lg:-mt-5 lg:self-start lg:col-start-2 lg:row-start-1 lg:row-end-4 min-[75rem]:col-start-3 min-[75rem]:row-end-3">
         {channel === 'instagram' ? (
-          <PhoneFrame who={account?.name || tc('message.yourBusiness')}>
-            <TextBubble text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
-          </PhoneFrame>
+          <InstagramPhonePreview text={text} sampleName={sample.contact?.name || tc('wizard.sampleName')} emptyLabel={tc('wizard.previewEmpty')} />
         ) : (
           <TemplatePhonePreview
             template={preview}

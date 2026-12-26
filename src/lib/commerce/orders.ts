@@ -15,6 +15,7 @@ import { isCodConfirmation, type CodConfirmation } from './cart-followups';
 import { isVariableMap } from './event-rules';
 import { parseDiscountDetails, type StoredDiscountDetail } from './auto-discounts';
 import { minorFromDb } from './money';
+import { openPrepaidOfferTx, type PrepaidOfferHold } from '@/lib/payments/cod-prepaid-rules';
 import { classifyMaskedPhoneSearch, loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { transitionOrder } from './order-lifecycle';
 import { loadOrderRisks, type OrderRisk } from './order-risk';
@@ -37,7 +38,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export type OrderErrorCode = 'invalid' | 'not_found' | 'bad_transition' | 'conflict' | 'shipment_live' | 'order_refunded'
   | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued'
   /** An order of a connected Shopify or WooCommerce store: only its internal note and tags change here. */
-  | 'external_readonly';
+  | 'external_readonly'
+  /** A pay-now offer of a cash-on-delivery order can still be paid online (ie-f). */
+  | 'prepaid_offer_open'
+  /** The offer was paid online and that payment is not recorded here yet: the order waits for it. */
+  | 'prepaid_offer_paid';
 export class OrderError extends Error {
   constructor(readonly status: number, readonly code: OrderErrorCode, message: string) {
     super(message);
@@ -176,6 +181,9 @@ export interface OrderDetail extends OrderListItem {
   reservation_expires_at: string | null;
   paid_at: string | null;
   amount_paid_minor: number;
+  /** The offer to pay online instead of cash on delivery (ie-f), or null; and its discount once the order was paid that way. */
+  prepaid_offer: PrepaidOfferView | null;
+  prepaid_discount_minor: number;
   /** Store credit and loyalty points the order was placed with (Phase 8). They are payments, counted in amount_paid_minor while they hold. */
   store_credit_minor: number;
   points_redeemed: number;
@@ -195,6 +203,13 @@ export interface OrderDetail extends OrderListItem {
     /** A free gift line added by a gift rule. */
     is_gift: boolean;
   }>;
+}
+
+/** `link_status` null: its payment link was not made. */
+export interface PrepaidOfferView {
+  status: string; discount_minor: number; amount_minor: number; expires_at: string; settled: boolean; link_id: string | null; link_status: string | null;
+  /** Why the goods must wait for this offer, or null when it holds nothing (cod-prepaid-rules.ts decides). */
+  holds: PrepaidOfferHold | null;
 }
 
 export interface OrderFilters {
@@ -217,6 +232,8 @@ export interface OrderFilters {
   limit?: number;
   /** Opaque cursor from a previous page's next_cursor. */
   cursor?: string;
+  /** Only these orders. Server-side only, never parsed from the URL (a campaign's orders, v3.1-c). */
+  ids?: readonly string[];
 }
 
 export const PAYMENT_FILTERS = ['paid', 'waiting', 'refunded', 'partly_refunded', 'cod'] as const;
@@ -381,6 +398,7 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
     if (filters.tag) and.push({ tags: { has: filters.tag } });
     if (filters.payment) and.push(paymentWhere(filters.payment));
     if (filters.cashDue) and.push(CASH_DUE);
+    if (filters.ids) and.push({ id: { in: [...filters.ids] } });
     if (filters.q) {
       // A member whose numbers are masked may search a number only by its last digits.
       const phoneSearch = /\d/.test(filters.q) && (await loadPhoneMask(tx, ctx)) ? classifyMaskedPhoneSearch(filters.q) : null;
@@ -439,6 +457,15 @@ async function storeAdminUrl(tx: TenantTransaction, accountId: string, row: { so
   return storeOrderAdminUrl({ source: row.source, externalId: row.external_id, shopDomain: storeId, storeUrl: store?.store_url ?? null });
 }
 
+async function readPrepaidOffer(tx: TenantTransaction, accountId: string, orderId: string): Promise<PrepaidOfferView | null> {
+  const [row] = await tx.$queryRaw<{ status: string; discount_minor: bigint; amount_minor: bigint; expires_at: Date; settled: boolean; link_id: string | null; link_status: string | null }[]>`
+    SELECT f.status, f.discount_minor, f.amount_minor, f.expires_at, (f.settled_at IS NOT NULL) AS settled, l.id::text AS link_id, l.status AS link_status
+    FROM cod_prepaid_offers f LEFT JOIN payment_links l ON l.account_id=f.account_id AND l.reference_id=f.reference_id
+    WHERE f.account_id=${accountId}::uuid AND f.order_id=${orderId}::uuid`;
+  return row ? { ...row, discount_minor: minorFromDb(row.discount_minor)!, amount_minor: minorFromDb(row.amount_minor)!, expires_at: row.expires_at.toISOString(),
+    holds: await openPrepaidOfferTx(tx, accountId, orderId) } : null;
+}
+
 async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {
   if (!UUID.test(id)) throw new OrderError(404, 'not_found', 'Order not found');
   const row = await tx.orders.findFirst({
@@ -465,8 +492,9 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   const address = row.shipping_address;
   const storeOrder = isStoreOrderSource(row.source);
+  const prepaidOffer = row.payment_method === 'cod' && !storeOrder ? await readPrepaidOffer(tx, accountId, id) : null;
   return {
-    ...base, read_only: storeOrder, external_status: row.external_status,
+    ...base, prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
     store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,
     cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0, auto_discount_minor: minorFromDb(row.auto_discount_minor) ?? 0,

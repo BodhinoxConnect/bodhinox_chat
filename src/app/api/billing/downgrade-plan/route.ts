@@ -1,4 +1,4 @@
-// /api/billing/downgrade-plan — workspace admins only.
+// /api/billing/downgrade-plan — workspace admins with the 'settings.billing' permission only.
 //   GET                          the target plan (scheduled change, else current), what
 //                                exceeds its limits, the stored choice and what is archived
 //   POST { plan, keep }          keep: { segments?, lists?, flows?, automations?: id[] }
@@ -24,8 +24,8 @@ async function requireAdmin(request: Request, mutation: boolean) {
   const session = await requireSession(request);
   if (mutation) await assertMutation(request, session);
   if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError('Billing requires an admin role');
-  // Saving a choice also needs the 'settings.billing' permission (a workspace may take it from admins).
-  if (mutation) await requirePermission({ accountId: session.accountId, userId: session.userId, role: session.role }, 'settings.billing');
+  // A workspace may take billing from its admins: then they neither see nor change it.
+  await requirePermission({ accountId: session.accountId, userId: session.userId, role: session.role }, 'settings.billing');
   return session;
 }
 

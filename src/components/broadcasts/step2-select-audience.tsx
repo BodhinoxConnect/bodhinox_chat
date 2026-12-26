@@ -2,25 +2,29 @@
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { createClient } from '@/lib/data/client';
-import { estimateInstagramAudience } from '@/lib/broadcasts/campaign-client';
-import { audienceReach, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
-import { csvValueColumns, parseBroadcastCsv } from '@/lib/broadcast-csv';
+import { createPastedList, estimateInstagramAudience, type CampaignListTools } from '@/lib/broadcasts/campaign-client';
+import { audienceReach, fetchLists, fetchSegments, pickableLists, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
+import { checkPastedNumbers, csvValueColumns, parseBroadcastCsv, PASTE_LIMITS, readCampaignCsv, recheckedCsv, withCsvCountryCode } from '@/lib/broadcast-csv';
 import { CustomField, Tag } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import { InlineError } from '@/components/ui/inline-error';
 import { toast } from 'sonner';
 import {
   Users,
   Tags,
   Filter,
   Upload,
+  ClipboardPaste,
   FileText,
   Loader2,
   ArrowRight,
-  ArrowLeft,
+  ChevronLeft,
   ListFilter,
   List,
   X,
@@ -47,6 +51,8 @@ interface AudienceConfig {
   allowDuplicates?: boolean;
   /** Wizard only, never sent: the picked file, so toggling duplicates can re-read it after Back. */
   csvText?: string;
+  /** Wizard only, never sent: the country code the CSV was checked with; undefined = read without the check. */
+  csvCountryCode?: string;
   skipRecentDays?: number;
   consentConfirmed?: boolean;
   csvFileName?: string;
@@ -62,8 +68,32 @@ interface Step2Props {
   onUpdate: (audience: AudienceConfig) => void;
   /** The matching count once known (null while counting or when it failed), for the wizard's summary. */
   onCountChange?: (count: number | null) => void;
+  /** Check numbers and paste numbers (ie-b); null or omitted while they are switched off. */
+  listTools?: CampaignListTools | null;
   onNext: () => void;
   onBack: () => void;
+}
+
+/** "Country code for numbers without +". */
+function CountryCodeInput({ id, label, value, disabled, onChange }: { id: string; label: string; value: string; disabled?: boolean; onChange: (code: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <label htmlFor={id} className="text-xs text-muted-foreground">{label}</label>
+      <span className="flex items-center gap-1">
+        <span className="text-sm text-muted-foreground">+</span>
+        <Input
+          id={id}
+          inputMode="numeric"
+          maxLength={3}
+          placeholder="91"
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 3))}
+          className="h-8 w-20"
+        />
+      </span>
+    </div>
+  );
 }
 
 export function Step2SelectAudience({
@@ -71,11 +101,13 @@ export function Step2SelectAudience({
   audience,
   onUpdate,
   onCountChange,
+  listTools = null,
   onNext,
   onBack,
 }: Step2Props) {
   const t = useTranslations('Broadcasts.wizard');
   const tc = useTranslations('Campaigns');
+  const hasListTools = listTools !== null;
   const skipRecentLabel = (days: number) => (days === 0 ? tc('sendControls.skipRecentOff') : tc('sendControls.skipRecentDays', { count: days }));
 
   const OPERATOR_OPTIONS = useMemo<{ value: CustomFieldOperator; label: string }[]>(() => [
@@ -84,7 +116,8 @@ export function Step2SelectAudience({
     { value: 'contains', label: t('selectAudience.operatorContains') },
   ], [t]);
 
-  type AudienceOption = { type: AudienceType; label: string; description: string; icon: typeof Users };
+  // 'paste' is a way to make a list, not an audience type: the campaign then uses that list.
+  type AudienceOption = { type: AudienceType | 'paste'; label: string; description: string; icon: typeof Users };
   const audienceOptions = useMemo<AudienceOption[]>(() => ([
     {
       type: 'all',
@@ -122,15 +155,29 @@ export function Step2SelectAudience({
       description: t('selectAudience.listDesc'),
       icon: List,
     },
-  ] satisfies AudienceOption[]).filter((option) => channel !== 'instagram' || option.type !== 'csv'), [t, channel]);
+    {
+      type: 'paste',
+      label: t('selectAudience.paste.title'),
+      description: t('selectAudience.paste.desc'),
+      icon: ClipboardPaste,
+    },
+  ] satisfies AudienceOption[]).filter((option) => (channel !== 'instagram' || option.type !== 'csv')
+    && (option.type !== 'paste' || (hasListTools && channel === 'whatsapp'))), [t, channel, hasListTools]);
   const [segments, setSegments] = useState<SegmentSummary[] | null>(null);
-  const [lists, setLists] = useState<ListSummary[] | null>(null);
+  const [allLists, setLists] = useState<ListSummary[] | null>(null);
+  const lists = allLists && pickableLists(allLists, [audience.listId]);
+
+  // The lists that could not be read, each on its own, so none of them looks like an empty one. Retry asks again.
+  const [failed, setFailed] = useState<Partial<Record<AudienceType, boolean>>>({});
+  const markFailed = useCallback((type: AudienceType, value: boolean) => setFailed((prev) => (!!prev[type] === value ? prev : { ...prev, [type]: value })), []);
+  const [attempt, setAttempt] = useState(0);
+  const loadError = (type: AudienceType) => <InlineError className="py-3" onRetry={() => { markFailed(type, false); setAttempt((n) => n + 1); }} />;
 
   // Lazy-load saved segments and lists only when that audience type is active.
   useEffect(() => {
-    if (audience.type === 'segment' && !segments) fetchSegments().then(setSegments).catch(() => setSegments([]));
-    if (audience.type === 'list' && !lists) fetchLists().then(setLists).catch(() => setLists([]));
-  }, [audience.type, segments, lists]);
+    if (audience.type === 'segment' && !segments) fetchSegments().then((rows) => { setSegments(rows); markFailed('segment', false); }).catch(() => markFailed('segment', true));
+    if (audience.type === 'list' && !allLists) fetchLists().then((rows) => { setLists(rows); markFailed('list', false); }).catch(() => markFailed('list', true));
+  }, [audience.type, segments, allLists, attempt, markFailed]);
   const [tags, setTags] = useState<Tag[]>([]);
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingTags, setLoadingTags] = useState(false);
@@ -140,6 +187,39 @@ export function Step2SelectAudience({
   // The picked file's name lives on the audience (csvFileName) with the parsed
   // rows, so both survive stepping back and forth and a saved draft.
   const csvInputRef = useRef<HTMLInputElement>(null);
+
+  // Paste numbers: held here only, until they are saved as a list.
+  const [pasteMode, setPasteMode] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [pasteCode, setPasteCode] = useState<string | null>(null);
+  const [pasteConsent, setPasteConsent] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  // Exclude tags and skip-recent stay usable while a paste is saved: the save must keep what they are then.
+  const audienceRef = useRef(audience);
+  useEffect(() => { audienceRef.current = audience; }, [audience]);
+  const [pasted, setPasted] = useState<{ listId: string; members: number; optedOut: number } | null>(null);
+  const pasteCountryCode = pasteCode ?? listTools?.defaultCountryCode ?? '';
+  const pasteCheck = useMemo(() => (pasteText.trim() ? checkPastedNumbers(pasteText, pasteCountryCode || null) : null), [pasteText, pasteCountryCode]);
+
+  // Check numbers: the CSV read with the member's country code. The counts come from the same read as the rows.
+  const csvCountryCode = audience.csvCountryCode ?? listTools?.defaultCountryCode ?? '';
+  // A reopened draft holds the rows but not the file, so another code cannot be applied until it is uploaded again.
+  const csvFileMissing = !!audience.csvContacts?.length && !audience.csvText;
+  useEffect(() => {
+    const rechecked = listTools && recheckedCsv(audience, listTools.defaultCountryCode);
+    if (rechecked) onUpdate(rechecked);
+  }, [listTools, audience, onUpdate]);
+  const csvCheck = useMemo(() => (audience.type === 'csv' && audience.csvText && audience.csvCountryCode !== undefined
+    ? parseBroadcastCsv(audience.csvText, { keepDuplicates: audience.allowDuplicates, check: { defaultCountryCode: audience.csvCountryCode || null } })
+    : null), [audience.type, audience.csvText, audience.csvCountryCode, audience.allowDuplicates]);
+
+  /** The four counts of a check; a part that is 0 is left out. */
+  const countsLine = (counts: { ready: number; completed: number; duplicates: number; invalid: number }, code: string) => [
+    counts.ready > 0 && t('selectAudience.checkNumbers.ready', { count: counts.ready }),
+    counts.completed > 0 && t('selectAudience.checkNumbers.completed', { count: counts.completed, code }),
+    counts.duplicates > 0 && t('selectAudience.checkNumbers.duplicates', { count: counts.duplicates }),
+    counts.invalid > 0 && t('selectAudience.checkNumbers.invalid', { count: counts.invalid }),
+  ].filter(Boolean).join(' · ');
 
   const csvCount = audience.csvContacts?.length ?? 0;
   // Only meaningful while the rows it produced are still in play —
@@ -153,14 +233,15 @@ export function Step2SelectAudience({
       setLoadingTags(true);
       try {
         const db = createClient();
-        const { data } = await db.from('tags').select('*').order('name');
-        setTags(data ?? []);
+        const { data, error } = await db.from('tags').select('*').order('name');
+        markFailed('tags', !!error);
+        if (!error) setTags(data ?? []);
       } finally {
         setLoadingTags(false);
       }
     }
     fetchTags();
-  }, []);
+  }, [attempt, markFailed]);
 
   // Lazy-load custom fields only when that audience type is active.
   useEffect(() => {
@@ -169,17 +250,18 @@ export function Step2SelectAudience({
       setLoadingFields(true);
       try {
         const db = createClient();
-        const { data } = await db
+        const { data, error } = await db
           .from('custom_fields')
           .select('*')
           .order('field_name');
-        setCustomFields(data ?? []);
+        markFailed('custom_field', !!error);
+        if (!error) setCustomFields(data ?? []);
       } finally {
         setLoadingFields(false);
       }
     }
     fetchFields();
-  }, [audience.type]);
+  }, [audience.type, attempt, markFailed]);
 
   const fetchEstimatedCount = useCallback(async () => {
     setLoadingCount(true);
@@ -241,7 +323,8 @@ export function Step2SelectAudience({
     if (!selected) return;
 
     const text = await selected.text();
-    const result = parseBroadcastCsv(text, { withValues: true, keepDuplicates: audience.allowDuplicates });
+    const code = hasListTools ? csvCountryCode : undefined;
+    const result = readCampaignCsv(text, audience.allowDuplicates, code);
 
     if (!result.ok) {
       toast.error(
@@ -252,25 +335,47 @@ export function Step2SelectAudience({
       // Clear the input so re-picking the same corrected file still
       // fires `change` (the browser suppresses it for an identical value).
       e.target.value = '';
-      onUpdate({ ...audience, csvContacts: undefined, csvFileName: undefined });
+      // With the check on, keep the file: the right country code may make its numbers valid.
+      const keep = code !== undefined && result.error === 'no_valid_rows';
+      onUpdate({ ...audience, csvContacts: undefined, csvFileName: keep ? selected.name.slice(0, 255) : undefined,
+        ...(code === undefined ? {} : { csvText: keep ? text : undefined, csvCountryCode: code, consentConfirmed: false }) });
       return;
     }
 
     // Rows without a leading `+` and country code were refused (issue
     // #586). Say so, or a spreadsheet export that stripped the `+` looks
     // like a mysteriously smaller audience.
-    if (result.invalid > 0) {
+    // With the check on, the counts under the file say it.
+    if (result.invalid > 0 && code === undefined) {
       toast.warning(
         t('selectAudience.csvInvalidPhones', { count: result.invalid }),
       );
     }
 
     // A new file needs its consent confirmed again.
-    onUpdate({ ...audience, csvContacts: result.contacts, csvText: text, csvFileName: selected.name.slice(0, 255), consentConfirmed: false });
+    onUpdate({ ...audience, csvContacts: result.contacts, csvText: text, csvFileName: selected.name.slice(0, 255), consentConfirmed: false, csvCountryCode: code });
+  }
+
+  async function savePasted() {
+    setPasting(true);
+    try {
+      const { list, counts } = await createPastedList({ text: pasteText, defaultCountryCode: pasteCountryCode || null, consentConfirmed: pasteConsent });
+      setLists(null);
+      setPasted({ listId: list.id, members: list.member_count, optedOut: counts.opted_out });
+      setPasteMode(false);
+      setPasteText('');
+      setPasteConsent(false);
+      onUpdate({ ...audienceRef.current, type: 'list', listId: list.id });
+      toast.success(t('selectAudience.paste.saved', { name: list.name }));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t('selectAudience.paste.failed'));
+    } finally {
+      setPasting(false);
+    }
   }
 
   function toggleDuplicates(allow: boolean) {
-    const result = audience.csvText ? parseBroadcastCsv(audience.csvText, { withValues: true, keepDuplicates: allow }) : null;
+    const result = audience.csvText ? readCampaignCsv(audience.csvText, allow, audience.csvCountryCode) : null;
     onUpdate({ ...audience, allowDuplicates: allow, ...(result?.ok ? { csvContacts: result.contacts } : {}) });
   }
 
@@ -317,16 +422,18 @@ export function Step2SelectAudience({
       <h2 className="text-base font-semibold text-foreground">{t('selectAudience.title')}</h2>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {audienceOptions.map((option: { type: AudienceType; label: string; description: string; icon: typeof Users }) => {
-          const isSelected = audience.type === option.type;
+        {audienceOptions.map((option: AudienceOption) => {
+          const isSelected = option.type === 'paste' ? pasteMode : !pasteMode && audience.type === option.type;
           const Icon = option.icon;
           return (
             <button
               key={option.type}
-              onClick={() =>
+              disabled={pasting}
+              onClick={() => {
+                setPasteMode(option.type === 'paste');
                 onUpdate({
                   ...audience,
-                  type: option.type,
+                  type: option.type === 'paste' ? 'list' : option.type,
                   // Wipe shape fields from other types to avoid stale
                   // config leaking across selections.
                   tagIds: option.type === 'tags' ? audience.tagIds : undefined,
@@ -342,13 +449,14 @@ export function Step2SelectAudience({
                   allowDuplicates: option.type === 'csv' ? audience.allowDuplicates : undefined,
                   csvText: option.type === 'csv' ? audience.csvText : undefined,
                   csvFileName: option.type === 'csv' ? audience.csvFileName : undefined,
+                  csvCountryCode: option.type === 'csv' ? audience.csvCountryCode : undefined,
                   consentConfirmed: option.type === 'csv' ? audience.consentConfirmed : undefined,
-                })
-              }
+                });
+              }}
               className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-colors duration-150 ${
                 isSelected
                   ? 'border-primary bg-primary/10'
-                  : 'border-border bg-card hover:bg-muted/60'
+                  : 'border-border hover:bg-muted/60'
               }`}
             >
               <div
@@ -372,11 +480,11 @@ export function Step2SelectAudience({
       </div>
 
       {audience.type === 'segment' && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <label htmlFor="audience-segment" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectSegment')}
           </label>
-          {segments === null ? (
+          {failed.segment ? loadError('segment') : segments === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : segments.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noSegments')}</p>
@@ -396,12 +504,45 @@ export function Step2SelectAudience({
         </div>
       )}
 
-      {audience.type === 'list' && (
-        <div className="rounded-xl border border-border bg-card p-4">
+      {pasteMode && (
+        <div className="space-y-3 rounded-xl border border-border p-4">
+          <label htmlFor="paste-numbers" className="block text-sm font-medium text-foreground">{t('selectAudience.paste.title')}</label>
+          <Textarea
+            id="paste-numbers"
+            rows={6}
+            value={pasteText}
+            disabled={pasting}
+            onChange={(e) => setPasteText(e.target.value)}
+            placeholder={t('selectAudience.paste.placeholder', { count: listTools?.pasteLimit ?? PASTE_LIMITS.numbers })}
+          />
+          <CountryCodeInput id="paste-country-code" label={t('selectAudience.checkNumbers.countryCode')} value={pasteCountryCode} onChange={setPasteCode} />
+          {pasteCheck && (
+            <p aria-live="polite" className="text-xs text-muted-foreground">
+              {pasteCheck.tooMany
+                ? t('selectAudience.paste.tooMany', { count: PASTE_LIMITS.numbers })
+                : countsLine({ ready: pasteCheck.numbers.length, ...pasteCheck }, pasteCountryCode)}
+            </p>
+          )}
+          <label className="flex min-h-11 items-start gap-2 rounded-lg bg-muted/50 p-3 text-sm text-foreground">
+            <Checkbox className="mt-0.5" checked={pasteConsent} disabled={pasting} onCheckedChange={(checked) => setPasteConsent(checked === true)} />
+            <span>
+              {tc('sendControls.csvConsent')}
+              <span className="block text-xs text-muted-foreground">{t('selectAudience.paste.consentHint')}</span>
+            </span>
+          </label>
+          <Button onClick={savePasted} disabled={pasting || !pasteConsent || !pasteCheck?.numbers.length}>
+            {pasting && <Loader2 className="h-4 w-4 animate-spin" />}
+            {t('selectAudience.paste.save')}
+          </Button>
+        </div>
+      )}
+
+      {audience.type === 'list' && !pasteMode && (
+        <div className="rounded-xl border border-border p-4">
           <label htmlFor="audience-list" className="mb-2 block text-sm font-medium text-foreground">
             {t('selectAudience.selectList')}
           </label>
-          {lists === null ? (
+          {failed.list ? loadError('list') : lists === null ? (
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
           ) : lists.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('selectAudience.noLists')}</p>
@@ -417,16 +558,22 @@ export function Step2SelectAudience({
               ]}
             />
           )}
+          {pasted && pasted.listId === audience.listId && (
+            <p className="mt-2 text-xs text-foreground">
+              {[t('selectAudience.paste.members', { count: pasted.members }),
+                pasted.optedOut > 0 && t('selectAudience.paste.optedOut', { count: pasted.optedOut })].filter(Boolean).join(' · ')}
+            </p>
+          )}
           <p className="mt-2 text-xs text-muted-foreground">{t('selectAudience.segmentConsentNote')}</p>
         </div>
       )}
 
       {audience.type === 'tags' && (
-        <div className="rounded-xl border border-border bg-card p-4">
+        <div className="rounded-xl border border-border p-4">
           <p className="mb-3 text-sm font-medium text-foreground">{t('selectAudience.selectTags')}</p>
           {loadingTags ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : tags.length === 0 ? (
+          ) : failed.tags ? loadError('tags') : tags.length === 0 ? (
             <p className="text-xs text-muted-foreground">
               {t('selectAudience.noTagsFound')}
             </p>
@@ -436,9 +583,11 @@ export function Step2SelectAudience({
                 const isSelected = audience.tagIds?.includes(tag.id);
                 return (
                   <button
+                    type="button"
+                    aria-pressed={isSelected}
                     key={tag.id}
                     onClick={() => toggleTag(tag.id)}
-                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                    className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       isSelected
                         ? 'border-primary/30 bg-primary/10 text-primary'
                         : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -458,13 +607,13 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'custom_field' && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <p className="text-sm font-medium text-foreground">{t('selectAudience.method.customField')}</p>
           {loadingFields ? (
             <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          ) : customFields.length === 0 ? (
+          ) : failed.custom_field ? loadError('custom_field') : customFields.length === 0 ? (
             <p className="text-xs text-muted-foreground">
-              {t('selectAudience.errorLoadFields')}
+              {t('selectAudience.noFields')}
             </p>
           ) : (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
@@ -498,7 +647,7 @@ export function Step2SelectAudience({
       )}
 
       {audience.type === 'csv' && (
-        <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="space-y-3 rounded-xl border border-border p-4">
           <div>
             <p className="text-sm font-medium text-foreground">
               {t('selectAudience.uploadCsv')}
@@ -507,6 +656,15 @@ export function Step2SelectAudience({
               {t('selectAudience.csvFormatDesc')}
             </p>
           </div>
+
+          {listTools && (
+            <div className="space-y-1.5 rounded-lg bg-muted/50 p-3">
+              <p className="text-sm font-medium text-foreground">{t('selectAudience.checkNumbers.title')}</p>
+              <p className="text-xs text-muted-foreground">{t(csvFileMissing ? 'selectAudience.checkNumbers.uploadAgain' : 'selectAudience.checkNumbers.hint')}</p>
+              <CountryCodeInput id="csv-country-code" label={t('selectAudience.checkNumbers.countryCode')} value={csvFileMissing ? '' : csvCountryCode}
+                disabled={csvFileMissing} onChange={(code) => onUpdate(withCsvCountryCode(audience, code))} />
+            </div>
+          )}
 
           <button
             type="button"
@@ -529,6 +687,14 @@ export function Step2SelectAudience({
               </p>
             )}
           </button>
+
+          {csvCheck && (
+            <p aria-live="polite" className="text-xs text-muted-foreground">
+              {csvCheck.ok
+                ? countsLine({ ready: csvCheck.contacts.length, completed: csvCheck.completed ?? 0, duplicates: csvCheck.duplicates, invalid: csvCheck.invalid }, csvCountryCode)
+                : t('selectAudience.checkNumbers.none')}
+            </p>
+          )}
 
           <input
             ref={csvInputRef}
@@ -570,14 +736,14 @@ export function Step2SelectAudience({
       )}
 
       {/* Exclude list — applies regardless of audience type */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         <div className="mb-3 flex items-center gap-2">
           <X className="h-4 w-4 text-red-600 dark:text-red-400" />
           <p className="text-sm font-medium text-foreground">
             {t('selectAudience.excludeTags')}
           </p>
         </div>
-        {tags.length === 0 ? (
+        {failed.tags ? loadError('tags') : tags.length === 0 ? (
           <p className="text-xs text-muted-foreground">{t('selectAudience.noTagsFound')}</p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -585,9 +751,11 @@ export function Step2SelectAudience({
               const isExcluded = audience.excludeTagIds?.includes(tag.id);
               return (
                 <button
+                  type="button"
+                  aria-pressed={isExcluded}
                   key={tag.id}
                   onClick={() => toggleExcludeTag(tag.id)}
-                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-all ${
+                  className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                     isExcluded
                       ? 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
                       : 'border-border bg-muted text-muted-foreground hover:border-border'
@@ -606,7 +774,7 @@ export function Step2SelectAudience({
       </div>
 
       {/* Frequency cap: applies to every audience type, in the count below and when sending. */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         <p id="skip-recent-label" className="text-sm font-medium text-foreground">{tc('sendControls.skipRecent')}</p>
         <p className="mt-0.5 text-xs text-muted-foreground">{tc('sendControls.skipRecentHint')}</p>
         <Select
@@ -625,7 +793,7 @@ export function Step2SelectAudience({
       </div>
 
       {/* Audience Summary */}
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="rounded-xl border border-border p-4">
         {loadingCount ? (
           <div className="flex items-center gap-2">
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -641,6 +809,8 @@ export function Step2SelectAudience({
               {channel === 'instagram' ? tc('wizard.instagramReach') : t('selectAudience.estimatedRecipients')}
             </span>
           </div>
+        ) : isValid ? (
+          <InlineError message={t('scheduleSend.reachFailed')} onRetry={() => void fetchEstimatedCount()} />
         ) : (
           <p className="text-xs text-muted-foreground">
             {t('selectAudience.selectTypeForEstimate')}
@@ -652,9 +822,10 @@ export function Step2SelectAudience({
         <Button
           variant="outline"
           onClick={onBack}
+          disabled={pasting}
           className="text-muted-foreground"
         >
-          <ArrowLeft className="h-4 w-4" />
+          <ChevronLeft className="h-4 w-4" />
           {t('back')}
         </Button>
         <Button

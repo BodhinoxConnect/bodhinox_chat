@@ -25,6 +25,7 @@ import {
   toErrorResponse,
 } from '@/lib/auth/account';
 import { apiLogsEnabled } from '@/lib/api/logs-config';
+import { apiKeyExpiryEnabled } from '@/lib/api-keys/flag';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
 import { CALL_SCOPES, normalizeScopes } from '@/lib/api-keys/scopes';
@@ -53,10 +54,11 @@ export async function GET() {
     // Any member can view the roster (RLS allows it); we just need a
     // resolved account context.
     const ctx = await getCurrentAccount();
+    const expiryOn = apiKeyExpiryEnabled();
 
     const { data, error } = await ctx.db
       .from('api_keys')
-      .select(SAFE_COLUMNS)
+      .select(expiryOn ? `${SAFE_COLUMNS}, previous_key_expires_at` : SAFE_COLUMNS)
       .eq('account_id', ctx.accountId)
       .order('created_at', { ascending: false });
 
@@ -68,8 +70,12 @@ export async function GET() {
       );
     }
 
-    // v1.3-o: Settings shows the request log only when the server says it is on.
-    return NextResponse.json({ keys: data ?? [], ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}) });
+    // v1.3-o, v3.2-c: Settings shows the request log, and expiry and renewal, only when the server says they are on.
+    return NextResponse.json({
+      keys: data ?? [],
+      ...(apiLogsEnabled() ? { api_logs_enabled: true } : {}),
+      ...(expiryOn ? { api_key_expiry_enabled: true } : {}),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

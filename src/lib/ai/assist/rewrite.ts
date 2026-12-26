@@ -111,6 +111,16 @@ const TAPPABLE = new RegExp([
 ].join('|'), 'giu');
 const tappable = (text: string) => (text.match(TAPPABLE) ?? []).map((s) => s.replace(/[.,;:!?)\]*_~]+$/, '').toLowerCase());
 
+/** Whether a link, address or @name of `original` is missing from `rewritten` (each counted as often as it stands there). */
+export function dropsTappable(original: string, rewritten: string): boolean {
+  const left = tappable(rewritten);
+  return tappable(original).some((item) => {
+    const at = left.indexOf(item);
+    if (at >= 0) left.splice(at, 1);
+    return at < 0;
+  });
+}
+
 /** Why this rewrite is refused ([] when it is safe). `output` still has its markers. */
 export function rewriteGuard(masked: string, kept: readonly string[], output: string, guardFlags: readonly string[]): string[] {
   const problems: string[] = [];

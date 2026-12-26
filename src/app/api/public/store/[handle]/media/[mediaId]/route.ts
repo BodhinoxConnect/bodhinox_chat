@@ -1,12 +1,16 @@
 // GET /api/public/store/<handle>/media/<mediaId>[?w=320|640|1080]  an image of the shop from
 // the media library: logo, banner, a section's image or the About page image.
 // Only an id the published theme or published content names is served (never
-// the draft's), so no other library file becomes public.
+// the draft's), so no other library file becomes public. A visitor with a
+// preview link also gets what the draft of that link names.
 
 import { isUuid } from '@/lib/commerce/store-settings';
-import { isShopHandleFormat, withPublicShop } from '@/lib/commerce/public-shop';
+import { isShopHandleFormat, withShownShop } from '@/lib/commerce/public-shop';
 import { readThemeSettings } from '@/lib/commerce/shop-templates';
-import { contentMediaIds, readShopContent } from '@/lib/commerce/shop-sections';
+import { catalogueMediaIds } from '@/lib/commerce/catalogue/listing-art';
+import { postMediaIds } from '@/lib/commerce/public-posts';
+import { previewIn } from '@/lib/commerce/shop-preview-visit';
+import { contentMediaIds, contentOf, readShopContent } from '@/lib/commerce/shop-sections';
 import { readImageWidth } from '@/lib/commerce/shop-images';
 import { streamShopMedia } from '../../../_lib/media';
 import { burstAllowed, notFound, publicError, tooMany } from '../../../../shop/_lib/public';
@@ -21,15 +25,19 @@ export async function GET(request: Request, { params }: Params) {
   try {
     const { handle, mediaId } = await params;
     if (!isShopHandleFormat(handle) || !isUuid(mediaId)) return notFound();
-    const accountId = await withPublicShop(handle, async (tx, account) => {
+    let found = await withShownShop(handle, async (tx, account, preview) => {
       const [row] = await tx.$queryRaw<{ theme: unknown; document: unknown }[]>`SELECT theme, document FROM shop_storefronts
         WHERE account_id=${account}::uuid`;
-      const ids = contentMediaIds(readThemeSettings(row?.theme), readShopContent(row?.document));
-      return ids.includes(mediaId.toLowerCase()) ? account : null;
+      const id = mediaId.toLowerCase(), draft = previewIn(tx);
+      if (contentMediaIds(readThemeSettings(row?.theme), readShopContent(row?.document)).includes(id)) return { account, preview };
+      return draft && contentMediaIds(draft.theme, contentOf(draft)).includes(id) ? { account, preview } : null;
       // The logo and banner also show on the lock screen of a password or coming-soon shop.
     }, 'none');
-    if (!accountId) return notFound();
-    return streamShopMedia(accountId, null, mediaId.toLowerCase(), readImageWidth(new URL(request.url).searchParams.get('w')));
+    // The picture of an article, a category or a collection is only for a visitor the shop lets in.
+    found ??= await withShownShop(handle, async (tx, account, preview) =>
+      ((await postMediaIds(tx, account, mediaId)).length || (await catalogueMediaIds(tx, account, mediaId)).length ? { account, preview } : null));
+    if (!found) return notFound();
+    return streamShopMedia(found.account, null, mediaId.toLowerCase(), readImageWidth(new URL(request.url).searchParams.get('w')), !found.preview);
   } catch (error) {
     return publicError(error, 'store:media');
   }

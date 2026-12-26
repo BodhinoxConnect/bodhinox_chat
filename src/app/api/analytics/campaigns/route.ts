@@ -3,7 +3,7 @@
 // (viewer and above). Counts only; no recipient numbers. For a range, also the
 // previous period's totals and campaign count (the Campaigns tab's deltas).
 
-import { analyticsReport, previousRange } from '@/lib/analytics/http';
+import { analyticsReport, previousRange, rangeSummary } from '@/lib/analytics/http';
 import { campaignFunnel } from '@/lib/analytics/queries';
 
 export async function GET(request: Request) {
@@ -11,7 +11,8 @@ export async function GET(request: Request) {
     const broadcastId = params.get('broadcast');
     if (broadcastId) return { funnel: await campaignFunnel(tx, accountId, { broadcastId }) };
     const funnel = await campaignFunnel(tx, accountId, { range });
-    const before = await campaignFunnel(tx, accountId, { range: previousRange(range) });
-    return { funnel, previous: { totals: before.totals, count: before.broadcasts.length } };
+    const earlier = previousRange(range);
+    const before = await campaignFunnel(tx, accountId, { range: earlier });
+    return { previousRange: rangeSummary(earlier), funnel, previous: { totals: before.totals, count: before.broadcasts.length } };
   }, 'advanced_reports');
 }

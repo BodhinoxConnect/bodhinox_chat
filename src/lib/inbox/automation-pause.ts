@@ -16,6 +16,8 @@
 // bot_paused=true that does not come from this module into "until resumed",
 // and clears the time and author on resume. The writers here mark their
 // transaction with app.pause_explicit so the trigger keeps what they set.
+//
+// v3.0-a: handBackOnResolve does the inbox Resume for chats a member just resolved.
 import { Prisma } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -107,6 +109,30 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
     WHERE ${targetSql(accountId, input)} AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
       AND CASE conversations.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
         WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`);
+}
+
+/**
+ * v3.0-a: gives chats a member just resolved back to the bot, as resumeFromInbox does for one: automated replies are
+ * unpaused, and where the AI answers the chat's channel the assignee is released and the reply count starts again.
+ * Without AI on the channel the assignee stays. It sends and queues nothing itself: the bot answers from the next inbound
+ * message on. As after Resume, what the pause was holding goes on: a sequence sends its next step, and a flow run that was
+ * still waiting (a team reply on WhatsApp or Instagram already ended it) continues. Pass the ids the resolve changed (their visibility is already checked). Returns the chats it changed.
+ */
+export async function handBackOnResolve(tx: TenantTransaction, accountId: string, ids: readonly string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const ai = Prisma.sql`EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
+    AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
+      WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`;
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE conversations c SET bot_paused=false, ai_autoreply_disabled=false,
+      bot_paused_until=NULL, bot_paused_by=NULL,
+      assigned_agent_id=CASE WHEN ${ai} THEN NULL ELSE c.assigned_agent_id END,
+      ai_reply_count=CASE WHEN ${ai} THEN 0 ELSE c.ai_reply_count END,
+      ai_handoff_summary=CASE WHEN ${ai} THEN NULL ELSE c.ai_handoff_summary END, updated_at=now()
+    WHERE c.account_id=${accountId}::uuid AND c.id = ANY(${[...ids]}::uuid[]) AND c.status='closed'
+      AND (c.bot_paused OR c.ai_autoreply_disabled
+        OR (${ai} AND (c.assigned_agent_id IS NOT NULL OR c.ai_reply_count <> 0 OR c.ai_handoff_summary IS NOT NULL)))
+    RETURNING c.id::text AS id`);
+  return rows.map((row) => row.id);
 }
 
 /**

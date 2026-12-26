@@ -5,38 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowLeft,
-  ArrowUp,
-  Calendar,
-  CheckSquare,
-  ChevronDown,
-  CircleDot,
-  Copy,
-  ExternalLink,
-  Hash,
-  Heading,
-  Loader2,
-  Lock,
-  Mail,
-  Pilcrow,
-  Phone,
-  Plus,
-  Save,
-  Send,
-  SquareCheck,
-  TextCursorInput,
-  Trash2,
-  type LucideIcon,
-  AlignLeft,
-} from "lucide-react";
+import { AlertTriangle, ArrowDown, ChevronLeft, ArrowUp, Copy, ExternalLink, Loader2, Lock, Plus, Save, Send, Trash2 } from "lucide-react";
 
 import { Button, buttonVariants } from "@/components/ui/button";
 import { GatedButton } from "@/components/ui/gated-button";
+import { GroupedList, GroupedListField, groupedInput, groupedSelect } from "@/components/ui/grouped-list";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,10 +22,8 @@ import { numberOptionLabel, pickableNumbers } from "@/components/settings/number
 import { FORM_LIMITS, validateFormDefinition } from "@/lib/whatsapp/forms/definition";
 import {
   FORM_CATEGORIES,
-  FORM_FIELD_TYPES,
   type FormCategory,
   type FormDefinition,
-  type FormField,
   type FormFieldType,
   type FormScreen,
   type WhatsAppForm,
@@ -70,26 +42,11 @@ import {
   unplacedErrors,
   withoutMetaErrors,
 } from "./form-editing";
-import { FieldEditor, FieldErrors } from "./field-editor";
+import { FieldErrors } from "./field-editor";
 import { FormPreview } from "./form-preview";
 import { FormResponses } from "./form-responses";
 import { FormStatusBadge } from "./form-status-badge";
-
-const FIELD_ICONS: Record<FormFieldType, LucideIcon> = {
-  heading: Heading,
-  paragraph: Pilcrow,
-  short_text: TextCursorInput,
-  long_text: AlignLeft,
-  email: Mail,
-  phone: Phone,
-  number: Hash,
-  date: Calendar,
-  dropdown: ChevronDown,
-  radio: CircleDot,
-  checkboxes: CheckSquare,
-  opt_in: SquareCheck,
-};
-
+import { QuestionList } from "./question-list";
 
 interface Draft {
   name: string;
@@ -112,10 +69,12 @@ export function FormBuilder({
   initialForm,
   canManage,
   encryptionConfigured,
+  initialTab = "build",
 }: {
   initialForm: WhatsAppForm;
   canManage: boolean;
   encryptionConfigured: boolean;
+  initialTab?: "build" | "responses";
 }) {
   const router = useRouter();
   const t = useTranslations("Forms.builder");
@@ -131,7 +90,7 @@ export function FormBuilder({
   const [screenIndex, setScreenIndex] = useState(0);
   const [errors, setErrors] = useState<FormApiError[]>([]);
   const [busy, setBusy] = useState<"save" | "publish" | "duplicate" | null>(null);
-  const [tab, setTab] = useState<"build" | "responses">("build");
+  const [tab, setTab] = useState<"build" | "responses">(initialTab);
 
   const locked = isLockedStatus(form.status);
   const readOnly = locked || !canManage;
@@ -167,22 +126,15 @@ export function FormBuilder({
     setDefinition((def) => ({ ...def, screens: def.screens.map((s, i) => (i === index ? { ...s, ...patch } : s)) }));
   }
 
-  function updateField(fieldIndex: number, field: FormField) {
-    updateScreen(current, { fields: screen.fields.map((f, i) => (i === fieldIndex ? field : f)) });
-  }
-
-  function addField(type: FormFieldType) {
-    const field = newField(draft.definition, type, {
-      label: tType(type),
-      option: (n) => t("optionN", { n }),
-    });
-    updateScreen(current, { fields: [...screen.fields, field] });
-  }
+  const createField = (type: FormFieldType) =>
+    newField(draft.definition, type, { label: tType(type), option: (n) => t("optionN", { n }) });
 
   function addScreen() {
     const next = newScreen(draft.definition, { title: t("newScreenTitle"), button: t("newScreenButton") });
     setDefinition((def) => ({ ...def, screens: [...def.screens, next] }));
     setScreenIndex(screens.length);
+    // The button that was pressed may be gone: go on in the new screen.
+    requestAnimationFrame(() => document.getElementById("screen-title")?.focus());
   }
 
   function removeScreen(index: number) {
@@ -282,13 +234,18 @@ export function FormBuilder({
   if (!screen) return null;
   const screenPath = `screens.${current}`;
   const screenErr = (key: string) => errorMap.get(`${screenPath}.${key}`) ?? [];
+  const addScreenButton = readOnly ? null : (
+    <Button variant="ghost" size="sm" onClick={addScreen} disabled={!canAddScreen(draft.definition)}>
+      <Plus /> {t("addScreen")}
+    </Button>
+  );
 
   return (
     <div data-support-area="forms.builder" className="space-y-4">
       <header data-support-area="forms.builder.header" className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
-          <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
-            <ArrowLeft />
+        <div className="flex min-w-0 flex-1 items-start gap-2 max-sm:basis-full">
+          <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm", className: "max-lg:hidden" })}>
+            <ChevronLeft />
           </Link>
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -305,38 +262,6 @@ export function FormBuilder({
               {dirty && <span className="text-xs text-muted-foreground">{t("unsaved")}</span>}
             </div>
             <FieldErrors id="form-name-error" messages={errorMap.get("name") ?? []} />
-            <div className="flex flex-wrap items-center gap-2">
-              <Label htmlFor="form-category" className="text-xs text-muted-foreground">{t("category")}</Label>
-              <OptionSelect
-                id="form-category"
-                className="h-9 w-auto"
-                value={draft.category}
-                disabled={readOnly}
-                onValueChange={(category) => setDraft((d) => ({ ...d, category: category as FormCategory }))}
-                options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))}
-              />
-              {pickable.length >= 2 && (
-                <>
-                  <Label htmlFor="form-number" className="text-xs text-muted-foreground">{t("number")}</Label>
-                  <span title={form.meta_flow_id ? t("numberSameWaba") : undefined}>
-                    <OptionSelect
-                      id="form-number"
-                      className="h-9 w-auto"
-                      value={draft.whatsapp_config_id}
-                      disabled={readOnly || numberChoices.length < 2}
-                      onValueChange={(id) => setDraft((d) => ({ ...d, whatsapp_config_id: id }))}
-                      options={[
-                        ...(!draft.whatsapp_config_id ? [{ value: "", label: t("numberDefault") }] : []),
-                        ...(draft.whatsapp_config_id && !numberChoices.some((n) => n.id === draft.whatsapp_config_id)
-                          ? [{ value: draft.whatsapp_config_id, label: t("numberUnavailable") }]
-                          : []),
-                        ...numberChoices.map((n) => ({ value: n.id, label: numberOptionLabel(n, tn) })),
-                      ]}
-                    />
-                  </span>
-                </>
-              )}
-            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -415,61 +340,60 @@ export function FormBuilder({
 
         <TabsContent value="build" className="mt-4">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-            <div className="space-y-4">
-              <section data-support-area="forms.builder.screens" aria-label={t("screens")} className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-foreground">{t("screensCount", { count: screens.length, max: FORM_LIMITS.maxScreens })}</h2>
-                  {!readOnly && (
-                    <Button variant="outline" size="sm" onClick={addScreen} disabled={!canAddScreen(draft.definition)}>
-                      <Plus /> {t("addScreen")}
-                    </Button>
-                  )}
-                </div>
-                <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t("screens")}>
-                  {screens.map((s, i) => {
-                    const hasErrors = errorsUnder(errorMap, `screens.${i}`).length > 0;
-                    return (
-                      <button
-                        key={`${s.id}-${i}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={i === current}
-                        onClick={() => setScreenIndex(i)}
-                        className={cn(
-                          "flex shrink-0 items-center gap-1.5 rounded-md border px-3 py-1.5 text-left text-xs",
-                          i === current ? "border-primary bg-primary/10 text-foreground" : "border-border bg-card text-muted-foreground hover:bg-muted",
-                          hasErrors && "border-destructive/60",
-                        )}
-                      >
-                        <span className="font-mono text-[10px] opacity-70">{i + 1}</span>
-                        <span className="max-w-[10rem] truncate">{s.title || t("untitledScreen")}</span>
-                        {hasErrors && <AlertTriangle className="h-3 w-3 text-destructive" aria-label={t("hasErrors")} />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+            <div className="min-w-0 space-y-6">
+              {/* One screen needs no strip; "Add screen" waits under the questions. */}
+              {screens.length > 1 && (
+                <section data-support-area="forms.builder.screens" aria-label={t("screens")} className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-foreground">{t("screensCount", { count: screens.length, max: FORM_LIMITS.maxScreens })}</h2>
+                    {addScreenButton}
+                  </div>
+                  <div className="flex gap-2 overflow-x-auto p-1 [scrollbar-width:none]" role="tablist" aria-label={t("screens")}>
+                    {screens.map((s, i) => {
+                      const hasErrors = errorsUnder(errorMap, `screens.${i}`).length > 0;
+                      return (
+                        <button
+                          key={`${s.id}-${i}`}
+                          type="button"
+                          role="tab"
+                          aria-selected={i === current}
+                          onClick={() => setScreenIndex(i)}
+                          className={cn(
+                            "flex min-h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-start text-[13px] font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50 pointer-coarse:min-h-11",
+                            i === current ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <span className="tabular-nums">{i + 1}</span>
+                          <span className="max-w-[10rem] truncate">{s.title || t("untitledScreen")}</span>
+                          {hasErrors && <AlertTriangle className={cn("size-3.5", i !== current && "text-destructive")} aria-label={t("hasErrors")} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
 
-              <section data-support-area="forms.builder.screen-settings" aria-label={t("screenSettings")} className="space-y-3 rounded-xl border border-border bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">{t("screenN", { n: current + 1 })}</h3>
-                  {!readOnly && (
-                    <div className="flex gap-0.5">
-                      <Button variant="ghost" size="icon-xs" aria-label={t("moveScreenUp")} disabled={current === 0} onClick={() => moveScreen(current, -1)}>
-                        <ArrowUp />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label={t("moveScreenDown")} disabled={current === screens.length - 1} onClick={() => moveScreen(current, 1)}>
-                        <ArrowDown />
-                      </Button>
-                      <Button variant="ghost" size="icon-xs" aria-label={t("removeScreen")} disabled={screens.length <= 1} onClick={() => removeScreen(current)} className="text-destructive">
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  )}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="screen-title">{t("screenTitle")}</Label>
+              <section data-support-area="forms.builder.screen-settings" aria-label={t("screenSettings")} className="space-y-1.5">
+                {screens.length > 1 && (
+                  <div className="flex items-center justify-between gap-2 ps-4">
+                    <h3 className="text-footnote font-medium text-muted-foreground">{t("screenN", { n: current + 1 })}</h3>
+                    {!readOnly && (
+                      <div className="flex gap-0.5">
+                        <Button variant="ghost" size="icon-xs" aria-label={t("moveScreenUp")} disabled={current === 0} onClick={() => moveScreen(current, -1)}>
+                          <ArrowUp />
+                        </Button>
+                        <Button variant="ghost" size="icon-xs" aria-label={t("moveScreenDown")} disabled={current === screens.length - 1} onClick={() => moveScreen(current, 1)}>
+                          <ArrowDown />
+                        </Button>
+                        <Button variant="ghost" size="icon-xs" aria-label={t("removeScreen")} onClick={() => removeScreen(current)} className="text-destructive">
+                          <Trash2 />
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                <GroupedList>
+                  <GroupedListField label={t("screenTitle")} htmlFor="screen-title" error={screenErr("title").join(" ")}>
                     <Input
                       id="screen-title"
                       value={screen.title}
@@ -478,12 +402,14 @@ export function FormBuilder({
                       aria-invalid={screenErr("title").length > 0}
                       aria-describedby={screenErr("title").length ? "screen-title-error" : undefined}
                       onChange={(e) => updateScreen(current, { title: e.target.value })}
-                      className="bg-muted"
+                      className={groupedInput}
                     />
-                    <FieldErrors id="screen-title-error" messages={screenErr("title")} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="screen-button">{current === screens.length - 1 ? t("submitLabel") : t("nextLabel")}</Label>
+                  </GroupedListField>
+                  <GroupedListField
+                    label={current === screens.length - 1 ? t("submitLabel") : t("nextLabel")}
+                    htmlFor="screen-button"
+                    error={screenErr("button_label").join(" ")}
+                  >
                     <Input
                       id="screen-button"
                       value={screen.button_label}
@@ -492,105 +418,106 @@ export function FormBuilder({
                       aria-invalid={screenErr("button_label").length > 0}
                       aria-describedby={screenErr("button_label").length ? "screen-button-error" : undefined}
                       onChange={(e) => updateScreen(current, { button_label: e.target.value })}
-                      className="bg-muted"
+                      className={groupedInput}
                     />
-                    <FieldErrors id="screen-button-error" messages={screenErr("button_label")} />
-                  </div>
-                </div>
+                  </GroupedListField>
+                </GroupedList>
                 <FieldErrors id="screen-errors" messages={[...screenErr("id"), ...screenErr("fields")]} />
               </section>
 
-              <section data-support-area="forms.builder.fields" aria-label={t("fields")} className="space-y-3">
-                {screen.fields.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{t("noFields")}</p>
-                )}
-                {screen.fields.map((field, i) => (
-                  <FieldEditor
-                    key={`${current}-${i}`}
-                    field={field}
-                    path={`${screenPath}.fields.${i}`}
-                    errors={errorMap}
-                    readOnly={readOnly}
-                    customFields={customFields}
-                    isFirst={i === 0}
-                    isLast={i === screen.fields.length - 1}
-                    onChange={(next) => updateField(i, next)}
-                    onRemove={() => {
-                      updateScreen(current, { fields: screen.fields.filter((_, j) => j !== i) });
-                      setErrors(dropIndexedErrors);
-                    }}
-                    onMove={(delta) => {
-                      updateScreen(current, { fields: moveItem(screen.fields, i, i + delta) });
-                      setErrors(dropIndexedErrors);
-                    }}
-                  />
-                ))}
+              <section data-support-area="forms.builder.fields" aria-labelledby="form-questions" className="space-y-1.5">
+                <h3 id="form-questions" className="px-4 text-footnote font-medium text-muted-foreground">{t("fields")}</h3>
+                <QuestionList
+                  key={screen.id}
+                  fields={screen.fields}
+                  path={screenPath}
+                  errors={errorMap}
+                  readOnly={readOnly}
+                  customFields={customFields}
+                  createField={createField}
+                  onChange={(fields) => updateScreen(current, { fields })}
+                  onRestructure={(fields) => {
+                    updateScreen(current, { fields });
+                    setErrors(dropIndexedErrors);
+                  }}
+                />
+                {screens.length === 1 && addScreenButton}
               </section>
 
-              {!readOnly && (
-                <section data-support-area="forms.builder.palette" aria-label={t("palette")} className="space-y-2">
-                  <h3 className="text-sm font-semibold text-foreground">{t("addField")}</h3>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-                    {FORM_FIELD_TYPES.map((type) => {
-                      const Icon = FIELD_ICONS[type];
-                      return (
-                        <Button
-                          key={type}
-                          variant="outline"
-                          size="sm"
-                          className="justify-start"
-                          disabled={screen.fields.length >= FORM_LIMITS.maxFieldsPerScreen}
-                          onClick={() => addField(type)}
-                        >
-                          <Icon /> {tType(type)}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-
-              <section data-support-area="forms.builder.settings" aria-label={t("settings")} className="space-y-4 rounded-xl border border-border bg-card p-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="form-success">{t("successMessage")}</Label>
-                  <Textarea
-                    id="form-success"
-                    value={draft.definition.success_message ?? ""}
-                    readOnly={readOnly}
-                    maxLength={FORM_LIMITS.successMessageMax}
-                    placeholder={t("successPlaceholder")}
-                    aria-describedby="form-success-hint"
-                    onChange={(e) => setDefinition((def) => {
-                      const next = { ...def };
-                      if (e.target.value) next.success_message = e.target.value;
-                      else delete next.success_message;
-                      return next;
-                    })}
-                    className="min-h-20 bg-muted"
-                  />
-                  <p id="form-success-hint" className="text-xs text-muted-foreground">{t("successHint")}</p>
-                  <FieldErrors id="form-success-error" messages={errorMap.get("success_message") ?? []} />
-                </div>
-                <div className="flex items-start gap-3">
-                  <Switch
-                    id="form-endpoint"
-                    checked={draft.uses_endpoint}
-                    disabled={readOnly || (!encryptionConfigured && !draft.uses_endpoint)}
-                    aria-describedby="form-endpoint-hint"
-                    onCheckedChange={(checked) => setDraft((d) => ({ ...d, uses_endpoint: checked }))}
-                    className="mt-0.5"
-                  />
-                  <div className="space-y-0.5">
-                    <Label htmlFor="form-endpoint">{t("usesEndpoint")}</Label>
-                    <p id="form-endpoint-hint" className="text-xs text-muted-foreground">
-                      {encryptionConfigured ? t("usesEndpointHint") : t("usesEndpointNoKey")}
-                    </p>
-                  </div>
-                </div>
+              <section data-support-area="forms.builder.settings" aria-label={t("settings")}>
+                <GroupedList header={t("settings")}>
+                  <GroupedListField label={t("category")} htmlFor="form-category" error={(errorMap.get("category") ?? []).join(" ")}>
+                    <OptionSelect
+                      id="form-category"
+                      fit
+                      className={groupedSelect}
+                      value={draft.category}
+                      disabled={readOnly}
+                      onValueChange={(category) => setDraft((d) => ({ ...d, category: category as FormCategory }))}
+                      options={FORM_CATEGORIES.map((c) => ({ value: c, label: tCat(c) }))}
+                    />
+                  </GroupedListField>
+                  {pickable.length >= 2 && (
+                    <GroupedListField label={t("number")} htmlFor="form-number" hint={form.meta_flow_id ? t("numberSameWaba") : undefined}>
+                      <OptionSelect
+                        id="form-number"
+                        fit
+                        className={groupedSelect}
+                        value={draft.whatsapp_config_id}
+                        disabled={readOnly || numberChoices.length < 2}
+                        onValueChange={(id) => setDraft((d) => ({ ...d, whatsapp_config_id: id }))}
+                        options={[
+                          ...(!draft.whatsapp_config_id ? [{ value: "", label: t("numberDefault") }] : []),
+                          ...(draft.whatsapp_config_id && !numberChoices.some((n) => n.id === draft.whatsapp_config_id)
+                            ? [{ value: draft.whatsapp_config_id, label: t("numberUnavailable") }]
+                            : []),
+                          ...numberChoices.map((n) => ({ value: n.id, label: numberOptionLabel(n, tn) })),
+                        ]}
+                      />
+                    </GroupedListField>
+                  )}
+                  <GroupedListField
+                    stacked
+                    label={t("successMessage")}
+                    hint={t("successHint")}
+                    htmlFor="form-success"
+                    error={(errorMap.get("success_message") ?? []).join(" ")}
+                  >
+                    <Textarea
+                      id="form-success"
+                      aria-describedby="form-success-hint form-success-error"
+                      value={draft.definition.success_message ?? ""}
+                      readOnly={readOnly}
+                      maxLength={FORM_LIMITS.successMessageMax}
+                      placeholder={t("successPlaceholder")}
+                      onChange={(e) => setDefinition((def) => {
+                        const next = { ...def };
+                        if (e.target.value) next.success_message = e.target.value;
+                        else delete next.success_message;
+                        return next;
+                      })}
+                      className="min-h-20 bg-muted"
+                    />
+                  </GroupedListField>
+                  <GroupedListField
+                    label={t("usesEndpoint")}
+                    labelId="form-endpoint-label"
+                    hint={<span id="form-endpoint-hint">{encryptionConfigured ? t("usesEndpointHint") : t("usesEndpointNoKey")}</span>}
+                  >
+                    <Switch
+                      id="form-endpoint"
+                      checked={draft.uses_endpoint}
+                      disabled={readOnly || (!encryptionConfigured && !draft.uses_endpoint)}
+                      aria-labelledby="form-endpoint-label"
+                      aria-describedby="form-endpoint-hint"
+                      onCheckedChange={(checked) => setDraft((d) => ({ ...d, uses_endpoint: checked }))}
+                    />
+                  </GroupedListField>
+                </GroupedList>
               </section>
             </div>
 
-            <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+            <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:-top-16 lg:self-start">
               <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
               <FormPreview
                 definition={draft.definition}

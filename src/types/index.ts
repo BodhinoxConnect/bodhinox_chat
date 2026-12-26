@@ -74,7 +74,8 @@ export interface AccountMember {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  /** Null when the profile has no stored date. */
+  joined_at: string | null;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /**
@@ -82,6 +83,8 @@ export interface AccountMember {
    * or null for every channel. Empty lists mean no channels.
    */
   channels?: { whatsapp: string[]; instagram: string[] } | null;
+  /** v3.2-a: the member's custom role, null for a plain one. With one, `role` is the standing role (agent or viewer). */
+  custom_role?: { id: string; name: string; base_role: 'admin' | 'agent' | 'viewer' } | null;
 }
 
 export interface Contact {
@@ -269,6 +272,10 @@ export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 export const AUTO_ASSIGN_MODES = ['off', 'basic', 'rules'] as const;
 export type AutoAssignMode = (typeof AUTO_ASSIGN_MODES)[number];
 
+/** ie-c, workspace_inbox_settings.auto_assign_method: who gets the next chat when several members share them. */
+export const AUTO_ASSIGN_METHODS = ['round_robin', 'fewest_open'] as const;
+export type AutoAssignMethod = (typeof AUTO_ASSIGN_METHODS)[number];
+
 /** workspace_inbox_settings.agent_visibility: `all` is the behaviour before Stage 5. */
 export const AGENT_VISIBILITY_MODES = ['all', 'assigned_or_team'] as const;
 export type AgentVisibility = (typeof AGENT_VISIBILITY_MODES)[number];
@@ -294,6 +301,14 @@ export interface InboxBehaviourSettings {
   send_read_receipts: boolean;
   /** left-c: a WhatsApp message the customer deleted keeps its content, with a label (acts only while WHATSAPP_MESSAGE_DELETE_ENABLED is on). */
   keep_customer_deleted_messages: boolean;
+  /** ie-c: in turn, or the member with the fewest open chats (acts only while ROUTING_WORKLOAD_ENABLED is on). */
+  auto_assign_method: AutoAssignMethod;
+  /** v3.0-a: a member's resolve gives the chat back to the bot (acts only while RESOLVE_HANDBACK_ENABLED is on). */
+  resolve_handback_enabled: boolean;
+  /** v3.0-a: a member's resolve writes an AI summary note (acts only while RESOLVE_SUMMARY_ENABLED is on). */
+  resolve_summary_enabled: boolean;
+  /** v3.0-d: the assignee becomes the owner of a contact without one (acts only while CONTACT_OWNER_AUTO_ENABLED is on). */
+  auto_contact_owner: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -303,13 +318,28 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   handoff_reminder_minutes: 15,
   send_read_receipts: false,
   keep_customer_deleted_messages: false,
+  auto_assign_method: 'round_robin',
+  resolve_handback_enabled: true,
+  resolve_summary_enabled: false,
+  auto_contact_owner: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
   'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
   'keep_customer_deleted_messages',
+  'auto_assign_method',
+  'resolve_handback_enabled',
+  'resolve_summary_enabled',
+  'auto_contact_owner',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
+
+/**
+ * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
+ * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
+ * 'note' and customers would get away messages again.
+ */
+export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode'] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
 export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
@@ -377,6 +407,8 @@ export interface Conversation {
   phone_app_paused_until?: string | null;
   /** spam-a: set while the chat is in Spam (server-managed; read only while the switch is on). */
   spam_at?: string | null;
+  /** v3.0-a: when it was archived (server-managed; read only while the switch is on; see isArchived in inbox-filters.ts). */
+  archived_at?: string | null;
   /** spam-a: why it is in Spam: a fixed code, never the text. */
   spam_reason?: 'manual' | 'link' | 'blocked_word' | 'repeated' | 'ai' | null;
   /** spam-a: a person chose "Not spam"; the rules never move the chat again. */
@@ -398,7 +430,15 @@ export interface Conversation {
   last_customer_message_at?: string | null;
   /** Latest successful non-template business reply, maintained by PostgreSQL. */
   last_reply_at?: string | null;
+  /** ie-d: the newest ad referral and the first answer to it; only in the inbox From ads view, while AD_LEAD_FOLLOWUP_ENABLED is on. */
+  ad_referral_at?: string | null;
+  ad_first_reply_at?: string | null;
   unread_count: number;
+  /** A01: the member's own mute and unread mark; only in inbox list rows, while INBOX_CHAT_TOOLS_ENABLED is on. */
+  muted?: boolean;
+  unread_for_me?: boolean;
+  /** A01: the row's place in the 'waiting' or 'open' sort (waiting or open since); null when it comes after those. */
+  sort_at?: string | null;
   created_at: string;
   updated_at: string;
   contact?: Contact;
@@ -570,6 +610,8 @@ export interface Message {
   /** v2.4-j: hidden from the team; only owners and admins ever receive such a row. */
   hidden_at?: string | null;
   hidden_by?: string | null;
+  /** v3.0-h: the catalogue product the customer asked about (Meta's product_retailer_id); the card is loaded from /api/inbox/messages/[id]/product. */
+  referred_product_retailer_id?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';
@@ -665,8 +707,19 @@ export interface AuthTemplateOptions {
   /** 1-90 minutes; shown as a footer by Meta when set. */
   code_expiration_minutes?: number;
   add_security_recommendation?: boolean;
-  otp_type: 'COPY_CODE';
+  /** ONE_TAP: Android fills the code in the business's own app; other phones show the copy-code button (v3.1-d). */
+  otp_type: 'COPY_CODE' | 'ONE_TAP';
   button_text?: string;
+  /** ONE_TAP: the autofill button's text, at most 25 characters. */
+  autofill_text?: string;
+  /** ONE_TAP: one to five Android apps that may read the code. */
+  supported_apps?: AuthSupportedApp[];
+}
+
+/** An Android app a one-tap code may be filled into: its package name and 11-character signing hash. */
+export interface AuthSupportedApp {
+  package_name: string;
+  signature_hash: string;
 }
 
 export interface LimitedTimeOffer {
@@ -704,6 +757,12 @@ export interface MessageTemplate {
   submission_error?: string;
   last_submitted_at?: string;
   created_at: string;
+  /** v3.1-d: hidden from members' lists; what already uses the template keeps sending. */
+  archived_at?: string | null;
+  /** v3.1-d: waiting for the delete job. */
+  delete_requested_at?: string | null;
+  /** v3.1-d: why the last requested delete stopped (template-delete-job.ts TemplateDeleteError). */
+  delete_error?: string | null;
 }
 
 export interface Pipeline {
@@ -775,6 +834,10 @@ export interface Broadcast {
   kind?: 'standard' | 'api';
   /** Destination of a click-tracked link button. */
   tracked_url?: string | null;
+  /** Link tags added to tracked_url when someone clicks (ie-b). */
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
   /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
@@ -785,9 +848,19 @@ export interface Broadcast {
   paused_at?: string | null;
   /**
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
-   * during it (lib/broadcasts/awaiting-template); null for a member's pause.
+   * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
+  /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
+  cost_cap_minor?: number | string | null;
+  /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */
+  missing_value_mode?: 'skip' | 'send_empty' | null;
+  /** v3.1-a: each person gets their own header file of this kind. */
+  person_media_kind?: 'image' | 'video' | 'document' | null;
+  /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
+  cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
+  /** ie-e: an admin chose to send people without a price, uncounted. */
+  cost_unpriced_allowed?: boolean;
   /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
   failed_tag_id?: string | null;
   failed_tag_invalid_only?: boolean;
@@ -797,6 +870,8 @@ export interface Broadcast {
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */
   finished_at?: string | null;
+  /** When a member archived it (v3.1-c); null = in the normal list. */
+  archived_at?: string | null;
   status: BroadcastStatus;
   total_recipients: number;
   sent_count: number;
@@ -828,8 +903,10 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
-  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip. */
   error_code?: number | null;
+  /** v3.1-a: this person's own header picture or file. */
+  header_media_url?: string | null;
   /** The A/B version this person gets (v1.4-l); null without a test, and while this person is held back (v1.4-m). */
   variant_id?: string | null;
   /**

@@ -1,51 +1,39 @@
 'use client';
 
 /**
- * Settings › Channels as one section (the prototype's layout): Overview, where
- * each channel is turned on or off, then one tab per channel the workspace
- * uses with its full connection page (WhatsApp numbers, embedded signup,
- * green-tick checklist and business profile; the Instagram account). Each tab
- * keeps its old URL (?tab=whatsapp, ?tab=instagram). A channel's page ends
- * with its STOP/START keywords, then shortcuts to its automations, templates
- * and contact fields.
+ * Settings › Channels, ManyChat's way: one rail entry per channel with its full page (WhatsApp
+ * numbers, embedded signup, green-tick checklist and business profile; the Instagram account).
+ * Each page starts with its own "Use WhatsApp" / "Use Instagram" switch (ChannelEnableRow), so a
+ * switched-off channel is switched back on from its page. Each keeps its URL (?tab=whatsapp,
+ * ?tab=instagram; the old ?tab=channels opens WhatsApp). While the channel is on, the page ends
+ * with its STOP/START keywords, then shortcuts to its automations, templates and contact fields.
  */
-import { useTranslations } from 'next-intl';
-
 import { useAuth } from '@/hooks/use-auth';
 import { ChannelShortcuts } from './channel-shortcuts';
-import { ChannelsCard } from './channels-card';
+import { useChannelEnabled } from './channel-enable-row';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import { InstagramCard } from './instagram-card';
-import { SectionTabsBar } from './section-tabs-bar';
 import { WhatsAppConfig } from './whatsapp-config';
 import { WebchatSection } from './webchat/webchat-section';
-import type { SettingsSection } from './settings-sections';
 
-type ChannelTab = 'channels' | 'whatsapp' | 'instagram' | 'webchat';
+type ChannelTab = 'whatsapp' | 'instagram' | 'webchat';
 
-export function ChannelsSection({ active, hidden, onSelect }: {
-  active: ChannelTab;
-  hidden: ReadonlySet<SettingsSection>;
-  onSelect: (section: ChannelTab) => void;
-}) {
-  const t = useTranslations('SettingsRedesign.channels');
+export function ChannelsSection({ active }: { active: ChannelTab }) {
   const { accountId } = useAuth();
-  const tabs = ([
-    { id: 'channels', label: t('overview') },
-    { id: 'whatsapp', label: t('whatsapp') },
-    { id: 'instagram', label: t('instagram') },
-    // V1.2 website chat: hidden unless WEBCHAT_ENABLED and the channel state carries it.
-    { id: 'webchat', label: t('webchat') },
-  ] as { id: ChannelTab; label: string }[]).filter((tab) => tab.id === 'channels' || !hidden.has(tab.id));
+  // V1.2 website chat (WEBCHAT_ENABLED): its own page, without the WhatsApp/Instagram switch, keywords or shortcuts.
+  if (active === 'webchat') return <div data-support-area="settings.channels"><WebchatSection key={accountId} /></div>;
+  return <MessagingChannel active={active} accountId={accountId} />;
+}
+
+function MessagingChannel({ active, accountId }: { active: 'whatsapp' | 'instagram'; accountId: string | null | undefined }) {
+  // A switched-off channel's page is only its switch: no keywords or shortcuts for a channel not in use.
+  const enabled = useChannelEnabled(active) === true;
   return (
     <div data-support-area="settings.channels">
-      {tabs.length > 1 && <SectionTabsBar label={t('tabs')} tabs={tabs} active={active} onSelect={onSelect} idPrefix="channels-tab" />}
-      <div role="tabpanel" aria-labelledby={`channels-tab-${active}`}>
-        {active === 'whatsapp' ? <WhatsAppConfig /> : active === 'instagram' ? <InstagramCard key={accountId} />
-          : active === 'webchat' ? <WebchatSection key={accountId} /> : <ChannelsCard key={accountId} />}
-        {(active === 'whatsapp' || active === 'instagram') && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
-        {(active === 'whatsapp' || active === 'instagram') && <ChannelShortcuts channel={active} />}
-      </div>
+      {active === 'whatsapp' ? <WhatsAppConfig /> : <InstagramCard key={accountId} />}
+      {/* WhatsApp shows its keywords among its own settings rows. */}
+      {enabled && active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}
+      {enabled && <ChannelShortcuts channel={active} />}
     </div>
   );
 }

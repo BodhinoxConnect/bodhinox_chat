@@ -45,6 +45,46 @@ export function GroupedList({ header, footer, children, className, inset = true 
   )
 }
 
+/** Strips a field of its own box, for a control that sits in a GroupedListField. */
+export const groupedControl = "border-transparent! bg-transparent! shadow-none!"
+/** A text field at the end of its GroupedListField row, the typed text against the row's end. */
+export const groupedInput = cn(groupedControl, "min-w-0 flex-1 px-2 text-end md:text-[15px]")
+/** A menu at the end of its GroupedListField row, as wide as its choice. */
+export const groupedSelect = cn(groupedControl, "min-h-9 w-auto min-w-0 gap-1.5 pe-1 text-[15px] text-muted-foreground *:data-[slot=select-value]:block! *:data-[slot=select-value]:text-ellipsis")
+
+/**
+ * A form row of a grouped list: the label (and a hint) at the start, its control at the end. `stacked`
+ * puts the control below at full width. Give `htmlFor` for a field, or `labelId` for a control that is
+ * labelled with aria-labelledby (a switch). With `htmlFor` the hint and error get the ids `<htmlFor>-hint`
+ * and `<htmlFor>-error`, for the control's aria-describedby.
+ */
+export function GroupedListField({ label, hint, error, htmlFor, labelId, stacked = false, children }: {
+  label: React.ReactNode
+  hint?: React.ReactNode
+  error?: React.ReactNode
+  htmlFor?: string
+  labelId?: string
+  stacked?: boolean
+  children?: React.ReactNode
+}) {
+  const LabelTag = htmlFor ? "label" : "span"
+  return (
+    <div
+      data-slot="grouped-field"
+      className="relative px-4 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator"
+    >
+      <div className={cn("flex min-h-8", stacked ? "flex-col gap-2" : "items-center justify-between gap-4")}>
+        <span className={cn("min-w-0", !stacked && "max-w-[70%] shrink-0")}>
+          <LabelTag htmlFor={htmlFor} id={labelId} className="block text-body">{label}</LabelTag>
+          {hint ? <span id={htmlFor && `${htmlFor}-hint`} className="mt-0.5 block text-footnote text-muted-foreground">{hint}</span> : null}
+        </span>
+        {children}
+      </div>
+      {error ? <p id={htmlFor && `${htmlFor}-error`} role="alert" className="mt-1 text-footnote font-medium text-destructive">{error}</p> : null}
+    </div>
+  )
+}
+
 export type GroupedListRowProps = {
   title: React.ReactNode
   subtitle?: React.ReactNode
@@ -56,6 +96,8 @@ export type GroupedListRowProps = {
   chevron?: boolean
   destructive?: boolean
   selected?: boolean
+  /** Buttons at the row's end. They sit beside the row's own button, never inside it. */
+  actions?: React.ReactNode
   className?: string
 }
 
@@ -69,6 +111,7 @@ export function GroupedListRow({
   chevron = !!href,
   destructive = false,
   selected = false,
+  actions,
   className,
 }: GroupedListRowProps) {
   const interactive = !!href || !!onClick
@@ -77,7 +120,7 @@ export function GroupedListRow({
     "relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start text-body",
     "not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator",
     leading && "not-first:before:start-14",
-    interactive && "transition-colors duration-(--motion-fast) outline-none hover:bg-muted/60 focus-visible:bg-muted active:bg-muted",
+    interactive && "transition-colors duration-(--motion-fast) outline-none hover:bg-muted/60 focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-ring/50 active:bg-muted",
     destructive ? "text-destructive" : "text-foreground",
     className
   )
@@ -107,10 +150,20 @@ export function GroupedListRow({
     )
   }
   if (onClick) {
-    return (
+    const button = (
       <button type="button" onClick={onClick} aria-pressed={selected || undefined} {...shared}>
         {content}
       </button>
+    )
+    if (!actions) return button
+    return (
+      <div className={cn(
+        "relative flex items-center not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator",
+        leading && "not-first:before:start-14"
+      )}>
+        <div className="min-w-0 flex-1">{button}</div>
+        <div className="flex shrink-0 items-center gap-1.5 pe-3">{actions}</div>
+      </div>
     )
   }
   return <div {...shared}>{content}</div>

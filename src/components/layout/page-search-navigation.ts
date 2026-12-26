@@ -52,7 +52,7 @@ function channelPages(channel: Channel): NavPage[] {
  * then each channel's pages not already listed, each channel's inbox when both are on (the sidebar
  * has one Inbox), then the pages outside every section.
  */
-export function navigationPages(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): NavPage[] {
+export function navigationPages(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean }): NavPage[] {
   const channels = navChannels(enabled);
   const own = channels.flatMap(channelPages);
   // A tab that is a channel's page (Broadcasts, Instagram tools) keeps the channel's name in search.
@@ -83,7 +83,7 @@ export function filterPages(
   label: (key: string) => string,
   enabled: readonly Channel[] | null | undefined,
   groupLabel: (group: NavGroupId) => string = () => '',
-  opts?: { webchat?: boolean; tasks?: boolean },
+  opts?: { webchat?: boolean; tasks?: boolean; tickets?: boolean },
 ): NavPage[] {
   const search = query.trim().toLocaleLowerCase();
   return navigationPages(enabled, opts).filter((page) =>

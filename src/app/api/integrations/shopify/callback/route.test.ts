@@ -96,6 +96,11 @@ describe('Shopify OAuth callback store replacement', () => {
     expect(h.calls).toEqual([]);
   });
 
+  it('returns to Integrations, which shows the result', async () => {
+    const res = await GET(new Request('https://app.example.test/api/integrations/shopify/callback?shop=new-shop.myshopify.com'));
+    expect(res.headers.get('location')).toBe('https://app.example.test/settings?tab=integrations&shopify=connected');
+  });
+
   it('does not revoke anything on a successful reconnect of the same shop', async () => {
     h.previous = { shop: 'new-shop.myshopify.com', accessToken: 'shpat_current' };
     expect(await run()).toBe('connected');

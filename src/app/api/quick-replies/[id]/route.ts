@@ -53,7 +53,7 @@ export async function PATCH(
       const result = validateInteractivePayload(body.interactive_payload);
       if (!result.ok)
         return NextResponse.json({ error: result.error }, { status: 400 });
-      try { await assertInteractiveTargets(ctx.db, ctx.accountId, body.interactive_payload); }
+      try { await assertInteractiveTargets(ctx.db, ctx.accountId, body.interactive_payload, { refuseWebchat: true }); }
       catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : 'Quick reply configuration is unavailable.' }, { status: 400 }); }
       update.interactive_payload = body.interactive_payload;
       update.content_text = null;
@@ -78,7 +78,7 @@ export async function PATCH(
         if (!result.ok) {
           return NextResponse.json({ error: result.error }, { status: 400 });
         }
-        try { await assertInteractiveTargets(ctx.db, ctx.accountId, body.interactive_payload); }
+        try { await assertInteractiveTargets(ctx.db, ctx.accountId, body.interactive_payload, { refuseWebchat: true }); }
         catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : 'Quick reply configuration is unavailable.' }, { status: 400 }); }
       }
       update.interactive_payload = body.interactive_payload ?? null;

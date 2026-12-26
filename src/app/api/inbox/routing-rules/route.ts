@@ -1,5 +1,6 @@
 // GET /api/inbox/routing-rules (admins and owners) — rules in evaluation order:
-//   200 { rules: RoutingRule[] }.
+//   200 { rules: RoutingRule[], routing_v2_available } (v3.0-d: ROUTING_V2_ENABLED, whether
+//   conditions.contact_fields is accepted; while it is off a write with it is 400 invalid_conditions).
 // POST /api/inbox/routing-rules (admins and owners) — { name, enabled?, conditions,
 //   assign_to, reassign_after_minutes? }; added last. 201 { rule }; 400 { error, code };
 //   409 { code: 'limit' } at MAX_ROUTING_RULES.
@@ -8,14 +9,14 @@ import { NextResponse } from 'next/server';
 
 import { requireRole } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
-import { createRoutingRule, listRoutingRules, parseRoutingRuleInput } from '@/lib/inbox/routing';
+import { createRoutingRule, listRoutingRules, parseRoutingRuleInput, routingV2Enabled } from '@/lib/inbox/routing';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { noStore, routingError } from '@/lib/inbox/routing-http';
 
 export async function GET() {
   try {
     const ctx = await requireRole('admin');
-    return NextResponse.json({ rules: await listRoutingRules(tenantOf(ctx)) }, { headers: noStore });
+    return NextResponse.json({ rules: await listRoutingRules(tenantOf(ctx)), routing_v2_available: routingV2Enabled() }, { headers: noStore });
   } catch (error) {
     return routingError(error);
   }

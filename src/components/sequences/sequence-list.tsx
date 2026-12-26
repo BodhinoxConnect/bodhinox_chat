@@ -1,10 +1,10 @@
 'use client';
 
 // Instagram › Sequences (Stage 5, 5H): the workspace's sequences with
-// Subscribers, Messages, Open rate and CTR, and "New sequence". A row opens the
+// Subscribers, Messages, Open rate and CTR, and "Add sequence". A row opens the
 // timeline editor. Members read; agents and above create. Only Instagram
 // sequences list here; WhatsApp ones list in the Automation list.
-// Apple's way (b7): one large title with "New sequence" top right (it opens a
+// Apple's way (b7): one large title with "Add sequence" top right (it opens a
 // sheet), a grouped list, the shared loading, empty and failed states.
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -85,15 +85,15 @@ export function SequenceList() {
   return (
     <div data-support-area="automation.sequences">
       <PageHeader
+        titleInBar
         title={t('title')}
-        subtitle={(
-          <>
-            {t('description')}
-            <span className="mt-1 block text-xs">{t('windowWarning')}</span>
-          </>
-        )}
         primaryAction={newButton}
-      />
+      >
+        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+          {t('description')}
+          <span className="mt-1 block text-xs">{t('windowWarning')}</span>
+        </p>
+      </PageHeader>
 
       {failed && <InlineError message={t('loadFailed')} onRetry={() => void load()} />}
       {!rows && !failed && <PageLoading rows={4} />}

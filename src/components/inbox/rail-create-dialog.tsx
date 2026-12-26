@@ -1,9 +1,9 @@
 'use client';
 
-// "New label" / "New tag" from the inbox rail: a name and a colour, nothing else.
+// "New label" / "New tag" from the inbox rail: a name and a colour, nothing else. A saved view takes a name only.
 // The caller does the write (the labels route, or the tags resource) and says whether it worked.
 import { useState } from 'react';
-import { Check, Loader2 } from 'lucide-react';
+import { Bookmark, Check, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -22,11 +22,12 @@ export function RailCreateDialog({
   onOpenChange,
   title,
   nameLabel,
+  note,
   colourLabel,
   submitLabel,
   cancelLabel,
-  colours,
-  defaultColour,
+  colours = [],
+  defaultColour = '',
   maxLength = 40,
   onCreate,
 }: {
@@ -34,11 +35,13 @@ export function RailCreateDialog({
   onOpenChange: (open: boolean) => void;
   title: string;
   nameLabel: string;
-  colourLabel: string;
+  /** Shown in place of the colours when there are none. */
+  note?: string;
+  colourLabel?: string;
   submitLabel: string;
   cancelLabel: string;
-  colours: RailColour[];
-  defaultColour: string;
+  colours?: RailColour[];
+  defaultColour?: string;
   maxLength?: number;
   /** Resolves true once created; false keeps the window open (the caller has said why). */
   onCreate: (name: string, colour: string) => Promise<boolean>;
@@ -74,11 +77,15 @@ export function RailCreateDialog({
           }}
         >
           <div className="border-border flex items-center gap-3 border-b px-4 py-3.5">
-            <span
-              aria-hidden
-              className={cn('size-3.5 shrink-0 rounded-full', colours.find((c) => c.value === colour)?.className)}
-              style={{ backgroundColor: swatch(colours.find((c) => c.value === colour) ?? colours[0]) }}
-            />
+            {colours.length > 0 ? (
+              <span
+                aria-hidden
+                className={cn('size-3.5 shrink-0 rounded-full', colours.find((c) => c.value === colour)?.className)}
+                style={{ backgroundColor: swatch(colours.find((c) => c.value === colour) ?? colours[0]) }}
+              />
+            ) : (
+              <Bookmark aria-hidden className="text-primary size-4 shrink-0" />
+            )}
             <input
               autoFocus
               value={name}
@@ -90,8 +97,9 @@ export function RailCreateDialog({
               className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-[15px] outline-none!"
             />
           </div>
-          <div className="px-4 py-3">
-            <p className="text-muted-foreground mb-2 text-[11px] font-semibold tracking-wide uppercase">{colourLabel}</p>
+          {note && <p className="text-muted-foreground px-4 py-3 text-xs leading-4">{note}</p>}
+          {colours.length > 0 && <div className="px-4 py-3">
+            <p className="text-muted-foreground mb-2 text-xs font-semibold">{colourLabel}</p>
             <div role="radiogroup" aria-label={colourLabel} className="flex flex-wrap gap-2">
               {colours.map((c) => (
                 <button
@@ -113,7 +121,7 @@ export function RailCreateDialog({
                 </button>
               ))}
             </div>
-          </div>
+          </div>}
           <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">
             <Button type="button" variant="ghost" size="sm" onClick={() => close(false)}>
               {cancelLabel}

@@ -61,12 +61,31 @@ export const productPath = (handle: string, product: Sluggable): string => `/s/$
 /** /s/<handle>/c/<slug> (or /c/<id> for a row that has no slug yet). */
 export const categoryPath = (handle: string, category: Sluggable): string => `/s/${handle}/c/${category.slug || category.id}`;
 
+/** What Next gives a page of the address's "?" part. */
+export type AddressQuery = Record<string, string | string[] | undefined>;
+/** A path of the shop with the campaign words (utm_...) of the address that led here, so a redirect does not lose them; nothing else of it goes along. Those the path has itself stay. */
+export function withCampaign(path: string, query: AddressQuery): string {
+  const [rest, hash] = path.split('#', 2), [base, own] = rest.split('?', 2), params = new URLSearchParams(own);
+  for (const [key, given] of Object.entries(query).filter(([name]) => /^utm_[a-z_]{1,20}$/.test(name)).slice(0, 10)) {
+    const value = Array.isArray(given) ? given[0] : given;
+    if (value && value.length <= 200 && !params.has(key)) params.set(key, value);
+  }
+  const words = params.toString();
+  return `${base}${words && `?${words}`}${hash ? `#${hash}` : ''}`;
+}
+
 /** How a /p/<key> or /c/<key> segment is read: an old id link, a slug, or neither (the 404 path). */
 export function readShopKey(key: unknown): { id: string } | { slug: string } | null {
   if (typeof key !== 'string') return null;
   if (isUuidShaped(key)) return { id: key.toLowerCase() };
   return isSlug(key) ? { slug: key } : null;
 }
+
+/** The shapes inside a path of the shop. */
+export const UUID_PART = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
+export const SLUG_PART = '[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?';
+/** Paths inside the shop a link may point at ("" is the home page). A page's path only has to have the right shape: the page can come later. "#name" is a section on the home page or on a page of the shop's own. */
+export const SHOP_PATH = new RegExp(`^/(?:all|cart|wishlist|blog(?:/${SLUG_PART})?|c/${UUID_PART}|p/${UUID_PART}|collections(?:/${SLUG_PART})?|pages/${SLUG_PART}(?:#${SLUG_PART})?|#${SLUG_PART})?$`);
 
 // ---------------------------------------------------------------------------------------------------------------- JSON-LD
 
