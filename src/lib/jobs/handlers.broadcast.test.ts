@@ -66,6 +66,8 @@ vi.mock('@/lib/broadcasts/person-media', () => ({
 vi.mock('@/lib/broadcasts/send-window', () => ({
   requeueForSendWindow: async (...args: unknown[]) => { h.windowWaits.push(args); return h.outsideWindow; },
 }));
+// A campaign without a time per person (backlog 92; local-time.integration.test.ts has the others).
+vi.mock('@/lib/broadcasts/local-time', () => ({ timedCampaign: async () => null }));
 vi.mock('@/lib/broadcasts/instagram', () => ({
   broadcastChannel: async () => h.channel,
   deliverInstagramBroadcast: async (...args: unknown[]) => { h.igCalls.push(args); return h.igPass; },

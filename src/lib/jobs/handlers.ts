@@ -510,6 +510,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
             console.error('[worker] broadcast paused after repeated throttling', { broadcastId });
             // Stays 'sending' while recipients are pending (shown as stalled); otherwise settles.
             await finalizeBroadcastStatus(db, broadcastId);
+            // Not where people still wait for their own time: nobody would look at a stalled campaign for each of them.
+            if (timed) await queueNextTime(accountId, broadcastId, job.payload, job.id, 3_600_000);
             return;
           }
           // This request's retry generation is already applied: the follow-up pass must not
