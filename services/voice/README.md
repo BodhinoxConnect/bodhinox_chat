@@ -29,6 +29,23 @@ prompt, tools and requests are those of a call without actions. This service has
 (`capture_goals`), both fenced as information, and the workspace's date (`today`). A missing or unreadable
 one means none, and the call goes on. The read-back forms in `prompt.py` are those of `docs/voice-internal/read-back.json`: the app believes no other.
 
+## How it hears and speaks
+
+`language_pack.py` tells the model how to write amounts, times, dates and codes, only for the languages of the
+call; the voice reads them by itself. `session` may send names of the business (`words`). They help the hearing
+(as many as the provider takes) and never enter the prompt.
+
+`spoken.py` changes only what the voice gets: a listed name as `say` spells it, and a code of 5 or more digits or
+a phone number digit by digit. Amounts, dates, times and decimals stay. The two notices are never changed, and the
+stored turn keeps the original text. An error there speaks the original text (`spoken_failed` in the log).
+
+`tests/spoken_table.json` holds 200 sentences per language for a native listener. This makes the sound files. It
+costs money, so only the owner runs it, with `SARVAM_API_KEY` set and `voice_service`'s packages installed:
+
+```sh
+python tests/speak_table.py <folder outside the repository> [hi-IN]
+```
+
 ## Tests
 
 From the repository root (the tests also read `docs/voice-internal/`). Git Bash on Windows needs
@@ -53,6 +70,7 @@ problems. No test reaches LiveKit, Sarvam, Plivo or the app.
 | `voice_service/main.py`, `call.py` | The LiveKit job; the order of one call and every way it ends |
 | `voice_service/engine/` | The adapter and the Sarvam engine |
 | `voice_service/app_client.py`, `signing.py`, `queue.py` | Signed requests to the app; turns, events, batches |
+| `voice_service/prompt.py`, `language_pack.py`, `spoken.py` | What the model is told; what the voice gets |
 | `voice_service/recorder.py`, `upload.py` | Two-channel Ogg Opus made in memory; upload |
 | `voice_service/quiet_logs.py` | Logs hold no spoken text, number, room name or token |
 
