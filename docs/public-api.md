@@ -369,7 +369,9 @@ contact's most recent conversation on a channel the flow covers. The
 start is queued before the `202`; the flow's own steps then apply every
 channel rule (on Instagram the 24-hour window is checked before each
 send, and a contact who unsubscribed from Instagram automation gets
-nothing there).
+nothing there). A flow that limits how often one person may enter it does
+not start again for a contact before that time is over; the answer is still
+`202`.
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
 repeated request with the same key queues once. A key is used up for
