@@ -574,6 +574,7 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
 
 /** Dynamic routes outside tenant-session id semantics, with the reason. */
 export const EXEMPT: Record<string, string> = {
+  'internal/voice/actions/[name]': 'the name is one of a fixed list and the voice service signs; the call token decides the tenant (src/lib/voice/actions/actions.integration.test.ts)',
   'auth/[action]': 'pre-session auth endpoints',
   'chat-exports/[id]/download': 'needs a finished export, which needs object storage; another member\'s and another workspace\'s export is not_found: src/lib/inbox/chat-export.integration.test.ts',
   'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',

@@ -22,7 +22,7 @@ import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, FIXTURE_ORIGIN, signedRequest, type FixtureRole } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
-import { answered, claimedCall, finish, grantCall, postVoice, privateIn, q, resetVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import { answered, claimedCall, finish, grantCall, postVoice, privateIn, q, resetVoice, sendVoice, setUpVoice, turn, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { sweepVoiceData } from '../retention';
 import { VOICE_ACTION_NAMES } from './registry';
 import { MAX_WRITES_PER_CALL } from './run';
@@ -161,6 +161,9 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       await q("UPDATE voice_calls SET status = 'completed', ended_at = now() WHERE id = $1", [closed.callId]);
       expect(await act(closed, 'create_task', task)).toMatchObject({ status: 409, body: { error: 'call_closed' } });
       expect((await act({ ...ended, token: `bvt_${'A'.repeat(43)}` }, 'create_task', task)).status).toBe(401);
+      // An owner's own session opens nothing here.
+      const staff = await signedRequest(a.users.owner, 'POST', `${FIXTURE_ORIGIN}/api/internal/voice/actions/create_task`, { step: 's', input: task });
+      expect((await sendVoice('actions/create_task', staff)).body).toEqual({ error: 'bad_signature' });
 
       // A phone call the phone company did not confirm: it reads nothing and does nothing.
       const phone = await grantCall(a);
