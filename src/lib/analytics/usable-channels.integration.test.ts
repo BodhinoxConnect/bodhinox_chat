@@ -10,8 +10,10 @@ import {
   cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest,
   type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { callRoute } from '@/test/tenancy/request-scope';
 import { assertChannelUsable, reportNumbers } from './usable-channels';
 
+vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true }) }));
 vi.mock('@/lib/instagram/config', async (original) => ({ ...(await original<typeof import('@/lib/instagram/config')>()), instagramConfig: () => ({}), instagramStatus: () => ({ enabled: true }) }));
 
@@ -63,7 +65,7 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
   };
   const get = async (user: FixtureUser, report: { load: () => Promise<{ GET: Handler }>; path: string }, filter = '') => {
     const { GET } = await report.load();
-    const response = await GET(await signedRequest(user, 'GET', `${report.path.replace('MEMBER', agent.userId)}${filter && `&${filter}`}`));
+    const response = await callRoute(GET, await signedRequest(user, 'GET', `${report.path.replace('MEMBER', agent.userId)}${filter && `&${filter}`}`));
     // The Instagram home says when it was read.
     return { status: response.status, body: (await response.text()).replace(/"since":"[^"]+",/, '') };
   };
@@ -169,14 +171,142 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
       await role('admin');
       expect(await listed(viewer)).toEqual(everyNumber());
       expect(await answers('other')).toEqual([200]);
-      await limitTo(viewer, null);
-      await role('none');
-      expect(await listed(viewer)).toEqual([]);
-      expect(await answers('other')).toEqual([403]);
-      expect((await get(viewer, NUMBER_REPORTS.overview)).status).toBe(200);
     } finally {
       await setCustomRole(viewer, null);
     }
+  });
+
+  it('keeps the filters of the counts for a role with Reports and without Chats, and the lists of chats empty', async () => {
+    const { 'chats without an answer': unanswered, 'message log': log, point, ...counts } = NUMBER_REPORTS;
+    const read = async (report: { load: () => Promise<{ GET: Handler }>; path: string }, filter = '') => JSON.parse((await get(viewer, report, filter)).body);
+    const call = await id(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at)
+      VALUES($1,$2,$3,'inbound','missed',now(),now())`, [A, main, `wacid.${randomUUID()}`]);
+    const contact = await id("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Point','15550001122')", [A, owner.userId]);
+    const chat = await id('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id) VALUES($1,$2,$3,$4)', [A, owner.userId, contact, main]);
+    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'agent','text','hi','delivered')", [A, chat]);
+    const chats = async (user: FixtureUser) => JSON.parse((await get(user, point, `number=${main}`)).body).rows.map((r: { id: string }) => r.id);
+    try {
+      await setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', channels: 'admin', chats: 'none' } });
+      for (const report of [NUMBER_REPORTS.overview, NUMBER_REPORTS.calls]) expect(await listed(viewer, report)).toEqual(everyNumber());
+      for (const report of Object.values(counts)) for (const number of [main, second]) expect((await get(viewer, report, `number=${number}`)).status).toBe(200);
+      for (const report of Object.values(ACCOUNT_REPORTS)) expect((await get(viewer, report, `account=${studio}`)).status).toBe(200);
+      for (const report of Object.values(WIDGET_REPORTS)) expect((await get(viewer, report, `widget=${widget}`)).status).toBe(200);
+      expect((await read(NUMBER_REPORTS.calls, `number=${main}`)).calls.numbers).toMatchObject([{ id: main, missed: 1 }]);
+      expect((await read(WIDGET_REPORTS['website chat'])).widgets).toMatchObject([{ id: widget }]);
+      expect((await read(ACCOUNT_REPORTS['Instagram account'])).account).toMatchObject({ username: 'shop' });
+      // One chat after another stays with Chats.
+      expect(await chats(owner)).toContain(chat);
+      expect(await chats(viewer)).toEqual([]);
+      expect((await get(viewer, unanswered)).status).toBe(403);
+      expect(JSON.parse((await get(owner, log)).body).messages).toMatchObject([{ conversation_id: chat }]);
+      expect((await read(log)).messages).toEqual([]);
+      // Their own list of channels still counts.
+      await limitTo(viewer, { numbers: [second], accounts: [studio] });
+      expect(await listed(viewer)).toEqual([{ ...everyNumber()[1], oneOfSeveral: true }]);
+      for (const report of Object.values(counts)) {
+        expect((await get(viewer, report, `number=${second}`)).status).toBe(200);
+        expect((await get(viewer, report, `number=${main}`)).status).toBe(403);
+      }
+      for (const report of Object.values(ACCOUNT_REPORTS)) expect((await get(viewer, report, `account=${shop}`)).status).toBe(403);
+      expect((await read(NUMBER_REPORTS.calls)).calls.numbers).toEqual([]);
+      expect((await read(WIDGET_REPORTS['website chat'])).widgets).toEqual([]);
+      expect((await read(ACCOUNT_REPORTS['Instagram account'])).account).toMatchObject({ username: 'studio' });
+    } finally {
+      await setCustomRole(viewer, null);
+      await q('DELETE FROM whatsapp_calls WHERE id=$1', [call]);
+      await q('DELETE FROM contacts WHERE id=$1', [contact]);
+    }
+  });
+
+  it('answers for a campaign on another channel as for an unknown one', async () => {
+    const campaign = (number: string | null, channel = 'whatsapp') => id(`INSERT INTO broadcasts(account_id,user_id,name,template_name,message_text,channel,status,whatsapp_config_id)
+      VALUES($1,$2,'Campaign','promo',$3,$4,'sent',$5)`, [A, owner.userId, channel === 'instagram' ? 'hi' : null, channel, number]);
+    const [onMain, onSecond, open, onShop] = [await campaign(main), await campaign(second), await campaign(null), await campaign(null, 'instagram')];
+    const contact = await id("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Follower','15550001123')", [A, owner.userId]);
+    const chat = await id(`INSERT INTO conversations(account_id,user_id,contact_id,channel,instagram_account_id) VALUES($1,$2,$3,'instagram',$4)`, [A, owner.userId, contact, shop]);
+    await q("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,conversation_id) VALUES($1,$2,$3,'sent',$4)", [A, onShop, contact, chat]);
+    const one = at(() => import('@/app/api/analytics/campaigns/route'), `${api}/campaigns?preset=30d`);
+    const several = at(() => import('@/app/api/analytics/compare/campaigns/route'), `${api}/compare/campaigns?`);
+    const compared = async (user: FixtureUser, ids: string[]) => (JSON.parse((await get(user, several, `ids=${ids.join(',')}`)).body).campaigns as { id: string }[]).map((c) => c.id).sort();
+    try {
+      const all = [onMain, onSecond, open, onShop];
+      expect(await compared(agent, all)).toEqual([...all].sort());
+      await limitTo(agent, { numbers: [second], accounts: [studio] });
+      const unknown = await get(agent, one, `broadcast=${randomUUID()}`);
+      for (const hidden of [onMain, onShop]) expect(await get(agent, one, `broadcast=${hidden}`)).toEqual(unknown);
+      // One from before numbers were kept is for everybody.
+      for (const seen of [onSecond, open]) expect(JSON.parse((await get(agent, one, `broadcast=${seen}`)).body).funnel.broadcasts).toMatchObject([{ id: seen }]);
+      expect(await compared(agent, all)).toEqual([onSecond, open].sort());
+      await limitTo(agent, { accounts: [shop] });
+      expect(await compared(agent, all)).toEqual([open, onShop].sort());
+      expect(await compared(owner, all)).toEqual([...all].sort());
+    } finally {
+      await q('DELETE FROM broadcasts WHERE account_id=$1', [A]);
+      await q('DELETE FROM contacts WHERE id=$1', [contact]);
+    }
+  });
+
+  it('gives the calls file to a custom role with Manage in Chats, like the message log', async () => {
+    const { requestReport, openReportDownload } = await import('./reports');
+    const { createSchedule, updateSchedule, runReportSchedules } = await import('./report-schedules');
+    const { createShare, openShare, peekShare } = await import('./report-shares');
+    const { POST } = await import('@/app/api/analytics/reports/route');
+    const { POST: schedule } = await import('@/app/api/analytics/reports/schedules/route');
+    const plan = { kind: 'call_summary', format: 'csv', cadence: 'daily', recipients: [owner.userId] };
+    const role = (chats: 'none' | 'agent' | 'admin') => setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', chats } });
+    const member = (chats: 'none' | 'agent' | 'admin') => ({ accountId: A, userId: viewer.userId, role: 'admin' as const,
+      customRole: { id: A, name: 'Reports', baseRole: 'admin' as const, access: { reports: 'admin' as const, chats } } }) as Parameters<typeof openReportDownload>[0];
+    const ask = async (kind: string) => (await POST(await signedRequest(viewer, 'POST', `${api}/reports`, { kind, preset: '7d' }))).status;
+    const repeat = async (kind: string) => (await schedule(await signedRequest(viewer, 'POST', `${api}/reports/schedules`, { ...plan, hour_local: 8, kind }))).status;
+    const run = randomUUID();
+    await q(`INSERT INTO report_runs(id,account_id,kind,format,requested_by,status,object_key,params) VALUES($1::uuid,$2::uuid,'call_summary','csv',$3,'ready',
+      $2::text || '/reports/' || $1::text || '.csv','{"from":"2026-10-01","to":"2026-10-07","timezone":"UTC"}')`, [run, A, owner.userId]);
+    try {
+      const shared = await createShare({ accountId: A, userId: owner.userId, role: 'owner' }, run, { minRole: 'admin', expiresInHours: 1 });
+      for (const chats of ['none', 'agent'] as const) {
+        await role(chats);
+        expect([await ask('call_summary'), await repeat('call_summary')]).toEqual([403, 403]);
+        // Counts of the whole workspace only.
+        expect(await ask('campaign_daily')).toBe(202);
+        await expect(openReportDownload(member(chats), run)).rejects.toMatchObject({ status: 403 });
+        await expect(createShare(member(chats), run, { minRole: 'admin', expiresInHours: 1 })).rejects.toMatchObject({ status: 403 });
+        for (const open of [openShare, peekShare]) await expect(open(member(chats), shared.id)).rejects.toMatchObject({ code: 'not_found', status: 404 });
+      }
+      await role('admin');
+      expect([await ask('call_summary'), await repeat('call_summary')]).toEqual([202, 201]);
+      expect(await openReportDownload(member('admin'), run)).toMatchObject({ format: 'csv' });
+      expect(await peekShare(member('admin'), shared.id)).toMatchObject({ kind: 'call_summary' });
+      expect(await requestReport({ accountId: A, userId: admin.userId, role: 'admin' }, { kind: 'call_summary', range: { preset: '7d' } })).toMatchObject({ status: 'queued' });
+
+      // A schedule from before: paused at its next turn, without a file, and not resumed until the role is back.
+      const mine = (await q('SELECT id::text AS id FROM report_schedules WHERE account_id=$1 AND created_by=$2', [A, viewer.userId]))[0].id as string;
+      const theirs = await createSchedule({ accountId: A, userId: admin.userId, role: 'admin' }, plan);
+      await role('agent');
+      await q("UPDATE report_schedules SET next_run_at=now() - interval '1 minute' WHERE account_id=$1", [A]);
+      expect((await runReportSchedules(A)).sort((a) => (a.id === mine ? -1 : 1))).toEqual([{ id: mine, outcome: 'paused' }, { id: theirs.id, outcome: 'queued' }]);
+      expect(await q('SELECT pause_reason, last_run_id FROM report_schedules WHERE id=$1', [mine])).toEqual([{ pause_reason: 'creator_lost_access', last_run_id: null }]);
+      expect(await q('SELECT id FROM report_runs WHERE schedule_id=$1', [mine])).toEqual([]);
+      const resume = (actor: Parameters<typeof updateSchedule>[0]) => updateSchedule(actor, mine, { paused: false });
+      await expect(resume(member('agent'))).rejects.toMatchObject({ status: 403 });
+      await expect(resume({ accountId: A, userId: owner.userId, role: 'owner' })).rejects.toMatchObject({ code: 'creator_lost_access' });
+      // Stopping one needs Reports only.
+      expect(await updateSchedule(member('agent'), theirs.id, { paused: true })).toMatchObject({ id: theirs.id });
+      await role('admin');
+      expect(await resume({ accountId: A, userId: owner.userId, role: 'owner' })).toMatchObject({ id: mine });
+    } finally {
+      await setCustomRole(viewer, null);
+      for (const table of ['report_schedules', 'report_runs']) await q(`DELETE FROM ${table} WHERE account_id=$1`, [A]);
+    }
+  });
+
+  it('gives the health of a number to those who may use it', async () => {
+    const health = at(() => import('@/app/api/whatsapp/health/route'), '/api/whatsapp/health?');
+    const unknown = await get(agent, health, `number=${randomUUID()}`);
+    expect(unknown.status).toBe(404);
+    expect((await get(agent, health, `number=${second}`)).status).toBe(200);
+    await limitTo(agent, { accounts: [shop] });
+    expect(await get(agent, health, `number=${second}`)).toEqual(unknown);
+    expect((await get(admin, health, `number=${second}`)).status).toBe(200);
   });
 
   it.each([['overview', NUMBER_REPORTS.overview], ['calls', NUMBER_REPORTS.calls]])('%s lists the numbers for the filter', async (_name, report) => {
@@ -203,7 +333,10 @@ describe.skipIf(!fixtureDatabaseUrls())('reports use one shared check for the ch
     expect(await first(agent)).toBe('studio');
     await limitTo(agent, { webchat: true });
     expect(await widgets(agent)).toEqual([widget]);
+    const status = async (user: FixtureUser) => JSON.parse((await get(user, ACCOUNT_REPORTS['Instagram account'])).body).status;
     expect(await first(agent)).toBeNull();
+    expect(await status(agent)).toBe('no_access');
+    expect(await status(pair.b.users.agent)).toBe('none');
   });
 
   it('marks the Instagram accounts the member may use', async () => {

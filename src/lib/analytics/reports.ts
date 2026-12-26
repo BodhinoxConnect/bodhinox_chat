@@ -40,9 +40,9 @@
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
 import { ForbiddenError } from '@/lib/auth/errors';
-import { requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { areaRole, requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { can } from '@/lib/auth/permissions';
-import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { hasMinRole } from '@/lib/auth/roles';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell } from '@/lib/audience/export';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -67,7 +67,7 @@ import { PDF_MAX_ROWS, toPdf } from './report-pdf';
 import { ticketSummaryRows, type TicketSummaryRow } from './tickets';
 import { deleteReportFile, putReportFile, reportObjectKey } from './report-storage';
 
-import { formatAvailable, isReportFormat, isReportKind, isRunKind, kindAvailable, MESSAGE_LOG_KIND, SAVED_REPORT_KIND, storedFormat, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { everyChannelKind, formatAvailable, isReportFormat, isReportKind, isRunKind, kindAvailable, MESSAGE_LOG_KIND, SAVED_REPORT_KIND, storedFormat, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
 import { replyOpenTimesEnabled } from './reply-time-config';
 import { reportXlsxEnabled, runKindAvailable } from './report-switches';
 import { fileStem, parseSnapshot, type SavedReportSnapshot } from './saved-report-shape';
@@ -578,10 +578,18 @@ export async function buildReport(tx: TenantTransaction, accountId: string, kind
 
 // ------------------------------------------------------------------ requests (app role)
 
-export interface ReportActor {
+export interface ReportActor extends RoleHolder {
   accountId: string;
   userId: string;
-  role: AccountRole;
+}
+
+/** May this member have a file of this kind, beside Manage in Reports? A call summary names every number: Manage in Chats too. */
+export const kindRoleAllows = (member: RoleHolder, kind: string): boolean =>
+  !everyChannelKind(kind) || hasMinRole(areaRole(member, 'chats') ?? 'viewer', 'admin');
+
+/** The same as a 403. */
+export function requireKindRole(member: RoleHolder, kind: string): void {
+  if (everyChannelKind(kind)) requireAreaRole(member, 'chats', 'admin');
 }
 
 type RunRow = {
@@ -625,6 +633,7 @@ export async function requestReport(actor: ReportActor,
   assertAdmin(actor);
   // call_summary exists only while WHATSAPP_CALLING_ENABLED is on, ticket_summary while CUSTOMER_TICKETS_ENABLED is; off, it is refused like an unknown kind.
   if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled(), customerTicketsEnabled())) throw new ReportError('invalid_kind', 400);
+  requireKindRole(actor, input.kind);
   const format: unknown = input.format ?? 'csv';
   if (input.format === null || !isReportFormat(format) || !formatAvailable(format, reportXlsxEnabled())) throw new ReportError('invalid_format', 400);
   const kind = input.kind;
@@ -670,7 +679,7 @@ export function reportFilename(kind: RunKind, params: ReportParams, format: Repo
  * expired reports are refused. A message log export holds customers' numbers, so
  * it also needs contacts.export and the contact_export plan feature, as asking for one does.
  */
-export async function openReportDownload(actor: ReportActor & Pick<RoleHolder, 'customRole'>, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
+export async function openReportDownload(actor: ReportActor, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
   assertAdmin(actor);
   if (!UUID.test(reportId)) throw new ReportError('not_found', 404);
   return withTenant(actor, async (tx) => {
@@ -680,8 +689,8 @@ export async function openReportDownload(actor: ReportActor & Pick<RoleHolder, '
     const row = rows[0];
     // A call summary or message log built while its switch was on is not served once the switch is off.
     if (!row || !runKindAvailable(row.kind)) throw new ReportError('not_found', 404);
+    requireKindRole(actor, row.kind);
     if (row.kind === MESSAGE_LOG_KIND) {
-      requireAreaRole(actor, 'chats', 'admin');
       if (!(await can(tx, actor, 'contacts.export'))) throw new ForbiddenError('This feature is turned off for your role');
       await requireFeature(tx, actor.accountId, 'contact_export');
     }

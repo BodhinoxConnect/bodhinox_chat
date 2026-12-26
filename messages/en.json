@@ -27980,6 +27980,7 @@
           "title": "Shown from 100 followers",
           "body": "Meta shows audience and follower figures only for accounts with 100 or more followers."
         },
+        "noAccess": "You have no access to an Instagram account. Ask an admin.",
         "noPermission": {
           "title": "Reconnect and allow insights",
           "body": "This account was connected without the insights permission. Reconnect it in Instagram settings and allow insights."

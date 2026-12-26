@@ -1,6 +1,7 @@
 // GET /api/analytics/campaigns?preset=&from=&to=[&broadcast=<id>]
 // Campaign funnel for campaigns in the range, or for one campaign
-// (viewer and above). Counts only; no recipient numbers. For a range, also the
+// (viewer and above; one on a channel the member may not use answers like an unknown
+// id). Counts only; no recipient numbers. For a range, also the
 // previous period's totals and campaign count (the Campaigns tab's deltas).
 
 import { analyticsReport, previousRange, rangeSummary } from '@/lib/analytics/http';

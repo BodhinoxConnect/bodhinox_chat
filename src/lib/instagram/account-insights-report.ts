@@ -19,7 +19,8 @@ export interface AudienceEntry { key: string; value: number; share: number }
 
 export interface AccountInsightsReport {
   account: { id: string; username: string | null } | null;
-  status: 'ok' | 'no_permission' | 'none';
+  /** 'no_access': the workspace has connected accounts, none of them for this member. */
+  status: 'ok' | 'no_permission' | 'none' | 'no_access';
   followersNow: number | null;
   followersChange: number | null;
   series: AccountInsightsPoint[];
@@ -56,7 +57,12 @@ export async function accountInsightsReport(tx: TenantTransaction, accountId: st
         WHERE account_id=${accountId}::uuid AND status<>'disconnected'
           AND ${channelUsableSql(accountId, 'instagram', Prisma.sql`instagram_accounts.id`)} ORDER BY created_at, id LIMIT 1`;
   const account = accounts[0];
-  if (!account) return empty;
+  if (!account) {
+    if (instagramAccountId) return empty;
+    const [others] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS (SELECT 1 FROM instagram_accounts
+      WHERE account_id=${accountId}::uuid AND status<>'disconnected') AS found`;
+    return others?.found ? { ...empty, status: 'no_access' } : empty;
+  }
   const rows = await tx.$queryRaw<DailyRow[]>`
     SELECT to_char(day, 'YYYY-MM-DD') AS day, status, followers_total, new_followers, reach FROM instagram_insights_daily
     WHERE account_id=${accountId}::uuid AND instagram_account_id=${account.id}::uuid

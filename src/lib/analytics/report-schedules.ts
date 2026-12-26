@@ -22,16 +22,16 @@
 // membership and role again at send time.
 
 import { Prisma } from '@prisma/client';
-import { memberAreaRole } from '@/lib/auth/custom-roles';
-import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { memberAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { hasMinRole } from '@/lib/auth/roles';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { addDays, localDay, localMidnight, previousCompletePeriod, workspaceTimezone, type ReportCadence } from './range';
-import { isReportFormat, isReportKind, isRunKind, REPORT_JOB, type ReportFormat, type ReportParams, type RunKind } from './reports';
+import { isReportFormat, isReportKind, isRunKind, REPORT_JOB, requireKindRole, type ReportFormat, type ReportParams, type RunKind } from './reports';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
-import { formatAvailable, kindAvailable, SAVED_REPORT_KIND } from './report-kinds';
+import { everyChannelKind, formatAvailable, kindAvailable, SAVED_REPORT_KIND } from './report-kinds';
 import { reportXlsxEnabled } from './report-switches';
 import { parseSnapshot } from './saved-report-shape';
 
@@ -56,10 +56,9 @@ export class ScheduleError extends Error {
   }
 }
 
-export interface ScheduleActor {
+export interface ScheduleActor extends RoleHolder {
   accountId: string;
   userId: string;
-  role: AccountRole;
 }
 
 export interface ReportSchedule {
@@ -187,6 +186,15 @@ export async function toSchedules(tx: TenantTransaction, rows: ScheduleRow[]): P
   }));
 }
 
+/** The creator, whose run it is, still manages the reports, and the chats for a file with every number. */
+async function creatorMay(tx: TenantTransaction, accountId: string, userId: string, kind: string): Promise<boolean> {
+  for (const area of ['reports', ...(everyChannelKind(kind) ? ['chats' as const] : [])] as const) {
+    const role = await memberAreaRole(tx, accountId, userId, area);
+    if (!role || !hasMinRole(role, 'admin')) return false;
+  }
+  return true;
+}
+
 async function loadOne(tx: TenantTransaction, accountId: string, id: string): Promise<ReportSchedule> {
   const rows = await tx.$queryRaw<ScheduleRow[]>(Prisma.sql`SELECT ${SCHEDULE_COLUMNS} FROM report_schedules s
     WHERE s.account_id=${accountId}::uuid AND s.id=${id}::uuid`);
@@ -207,6 +215,7 @@ export async function createSchedule(actor: ScheduleActor, input: ScheduleInput)
   // call_summary only while WHATSAPP_CALLING_ENABLED is on, ticket_summary while CUSTOMER_TICKETS_ENABLED is (refused like an unknown kind otherwise).
   if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled(), customerTicketsEnabled()) || !isCadence(input.cadence) || (input.format !== undefined && !isFormat(input.format))
     || (input.hourLocal !== undefined && !isHour(input.hourLocal))) throw new ScheduleError('invalid', 400);
+  requireKindRole(actor, input.kind);
   const kind = input.kind, cadence = input.cadence;
   const format: ReportFormat = isFormat(input.format) ? input.format : 'csv';
   const hour = isHour(input.hourLocal) ? input.hourLocal : 8;
@@ -245,6 +254,8 @@ export async function updateSchedule(actor: ScheduleActor, id: string, input: Sc
       WHERE s.account_id=${actor.accountId}::uuid AND s.id=${id}::uuid FOR UPDATE`);
     const current = rows[0];
     if (!current) throw new ScheduleError('not_found', 404);
+    // Pausing one is open to every admin of the reports.
+    if (input.paused !== true) requireKindRole(actor, current.kind);
     // A saved report's schedule sends the report's own file type; it changes only with the report.
     if (current.kind === SAVED_REPORT_KIND && input.format !== undefined && input.format !== current.format)
       throw new ScheduleError('format_locked', 409);
@@ -254,8 +265,7 @@ export async function updateSchedule(actor: ScheduleActor, id: string, input: Sc
     const resuming = input.paused === false && current.paused_at !== null;
     if (resuming && current.pause_reason === 'creator_lost_access') {
       // The worker would pause it again at once: the run belongs to its creator, who is no longer an admin.
-      const creator = await memberAreaRole(tx, actor.accountId, current.created_by, 'reports');
-      if (!creator || !hasMinRole(creator, 'admin')) throw new ScheduleError('creator_lost_access', 409);
+      if (!(await creatorMay(tx, actor.accountId, current.created_by, current.kind))) throw new ScheduleError('creator_lost_access', 409);
     }
     const timing = resuming || cadence !== current.cadence || hour !== current.hour_local;
     const next = timing ? nextRunAt(cadence, hour, await workspaceTimezone(tx, actor.accountId), new Date(), current.minute_local ?? 0)
@@ -330,8 +340,7 @@ async function runOneDueSchedule(accountId: string, now: Date): Promise<{ id: st
         VALUES(${accountId}::uuid,NULL,'analytics.report_schedule_paused',${s.id},${JSON.stringify({ reason: 'plan' })}::jsonb)`;
       return { id: s.id, outcome: 'paused' as const };
     }
-    const creator = await memberAreaRole(tx, accountId, s.created_by, 'reports');
-    if (!creator || !hasMinRole(creator, 'admin')) {
+    if (!(await creatorMay(tx, accountId, s.created_by, s.kind))) {
       await tx.$executeRaw`UPDATE report_schedules SET paused_at=now(), pause_reason='creator_lost_access', updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${s.id}::uuid`;
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

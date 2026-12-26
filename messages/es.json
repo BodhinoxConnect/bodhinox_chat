@@ -27980,6 +27980,7 @@
           "title": "Disponible desde 100 seguidores",
           "body": "Meta solo muestra la audiencia y las cifras de seguidores en cuentas con 100 seguidores o más."
         },
+        "noAccess": "No tienes acceso a ninguna cuenta de Instagram. Pide a un administrador.",
         "noPermission": {
           "title": "Vuelve a conectar y permite las estadísticas",
           "body": "Esta cuenta se conectó sin el permiso de estadísticas. Vuelve a conectarla en la configuración de Instagram y permite las estadísticas."

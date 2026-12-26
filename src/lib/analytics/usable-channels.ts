@@ -1,13 +1,14 @@
 // The channels a report may be asked about: one check for every report that takes a WhatsApp number (?number=), an Instagram
-// account (?account=) or a website widget (?widget=), and the list of numbers for the filter. A channel is asked about like a
-// chat on it (channelAccessSql). Only the member's own access is read, never whether the id exists: a limited member gets the
+// account (?account=) or a website widget (?widget=), and the list of numbers for the filter. The member's role and channel list
+// decide (memberChannelListedSql); reports hold counts, so a role with Reports and without Chats keeps its filters. Only the
+// member's own access is read, never whether the id exists: a limited member gets the
 // same 403 for every id that is not theirs, everyone else the empty report of an id that matches nothing. Without a member (the
 // worker) nothing is limited. Runs in the caller's tenant transaction.
 import { Prisma } from '@prisma/client';
 
 import { ForbiddenError } from '@/lib/auth/errors';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { channelAccessSql } from '@/lib/inbox/inbox-scope';
+import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
 import { parseInstagramAccountFilter } from '@/lib/instagram/account-filter';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -18,7 +19,20 @@ export function channelUsableSql(accountId: string, channel: ReportChannel, id: 
   const only = (of: ReportChannel) => (channel === of ? id : Prisma.sql`NULL`);
   return Prisma.sql`EXISTS (SELECT 1 FROM (SELECT ${accountId}::uuid AS account_id, ${channel}::text AS channel,
       ${only('whatsapp')}::uuid AS whatsapp_config_id, ${only('instagram')}::uuid AS instagram_account_id) uc
-    WHERE ${Prisma.raw(channelAccessSql('uc'))})`;
+    WHERE ${Prisma.raw(memberChannelListedSql('uc'))})`;
+}
+
+/**
+ * SQL boolean: the member may see the figures of the row of `broadcasts` named by its id. A campaign without a number (from
+ * before numbers were kept) is for everybody. An Instagram campaign has no account of its own: its recipients' chats decide,
+ * and one without any is for everybody too.
+ */
+export function campaignUsableSql(accountId: string): Prisma.Sql {
+  const chat = Prisma.sql`SELECT 1 FROM broadcast_recipients cr JOIN conversations cc ON cc.account_id=cr.account_id AND cc.id=cr.conversation_id
+    WHERE cr.account_id=${accountId}::uuid AND cr.broadcast_id=broadcasts.id`;
+  return Prisma.sql`(CASE WHEN broadcasts.channel='instagram'
+    THEN EXISTS (${chat} AND ${Prisma.raw(memberChannelListedSql('cc'))}) OR NOT EXISTS (${chat})
+    ELSE broadcasts.whatsapp_config_id IS NULL OR ${channelUsableSql(accountId, 'whatsapp', Prisma.sql`broadcasts.whatsapp_config_id`)} END)`;
 }
 
 /** Refuses (403) a channel the member may not use. `id` is a checked UUID; null asks about every channel. */
