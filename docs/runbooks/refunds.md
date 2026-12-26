@@ -4,6 +4,8 @@ Requirement ids: PAY-03, COM-05. Env var names only; no secrets, tenant ids or c
 
 Moved from `docs/deployment/railway.md` (Commerce section) in Phase 15.
 
+This page is about payments that a workspace takes from its own customers. For money that a workspace paid to Bodhinox for AI phone calls (refund, chargeback, second payment) see [voice-wallet.md](voice-wallet.md).
+
 ## Exception queue and refund rules
 
 - **Exception queue**: check Payments → Exceptions daily during the pilot; a `refund_unknown` must be checked with Razorpay ("Check with Razorpay") before any manual action; it is never re-sent automatically.
@@ -17,7 +19,7 @@ Moved from `docs/deployment/railway.md` (Commerce section) in Phase 15.
 
 - **Partial refunds:** supported. Each refund is counted once when it reaches `processed`. The order's `refund_state` is `partial` until the refunded total reaches the amount paid, then `full`. A partial refund does not restock; use a return for that.
 - **Dashboard refunds:** a refund made in the Razorpay dashboard is recorded as `external` when `refund.processed` arrives. It is also recorded when the payment settles later (B1 fix) or when Razorpay's refund list is synced.
-- **Chargebacks and disputes:** the code has no dispute handling. Razorpay `payment.dispute.*` events are not subscribed and nothing records them. Handle chargebacks in the Razorpay dashboard and record any money returned as an offline or external note on the order. This is a known gap for the full release.
+- **Chargebacks and disputes:** for a workspace's own payments the code has no dispute handling. Razorpay `payment.dispute.*` events are not subscribed and nothing records them. Handle chargebacks in the Razorpay dashboard and record any money returned as an offline or external note on the order. This is a known gap for the full release.
 - **Verification:**
   - the order shows the refunded amount and state;
   - the credit note job ran (`commerce.issue_credit_note`) for a payment that had a receipt;

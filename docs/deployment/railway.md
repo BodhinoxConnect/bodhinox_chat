@@ -905,6 +905,35 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **The alert is a help, not a promise:** it comes after the call and the word lists are not complete. It uses the notification "handoff_unassigned", so a person who switched that off gets none.
 - **Rollback:** turn off `VOICE_AGENT_ENABLED`, or go back to the older release. Stored events stay in `domain_events` until they are 400 days old or their call or contact is erased.
 
+### AI calling: prepaid calling balance (ca3-a), off by default
+
+- **What ships:** a prepaid balance per workspace that pays for AI phone calls; adding money through Razorpay; limits per day and month; three notices; in the platform console the price, the usage report and each workspace's balance. Staff steps: [voice-wallet](../runbooks/voice-wallet.md).
+- **Migrations (additive):** `20270420100000_voice_wallet` adds five tables and eight kinds of billing item; it briefly locks `accounts` and `billing_reconciliation_items` against writes (`lock_timeout = '5s'`: if it fails, run the job again after `prisma migrate resolve --rolled-back 20270420100000_voice_wallet`). `20270420100100_voice_wallet_functions` adds the functions and checks the existing items.
+- **Jobs:** `voice.wallet` (after a call, and every 5 minutes for a workspace with money held) and `voice.topup` (a payment event, and a look at each order after 1 hour, 1 day and 4 days). No new secret.
+- **Order:** migrations, then Bodhinox-Worker, then Bodhinox-Web. An older worker does not know the two jobs.
+- **Webhook (Razorpay dashboard, the existing webhook of `APP_URL/api/billing/webhook`):** add `payment.captured`, `refund.processed` and `payment.dispute.created` beside the events of "Turning on automatic billing". Leave automatic capture on: a payment that is only authorised is not credited. Subscription payments also send `payment.captured`; it is ignored for them.
+
+**State before switch-on (owner):**
+
+1. AI calling works for phone calls: the line is active and calls are confirmed (`docs/runbooks/voice-line.md`).
+2. The platform's own live Razorpay keys on web **and** worker, and `BILLING_SELLER_STATE_CODE` (see "Turning on automatic billing"). Without them no money can be added.
+3. The three webhook events above.
+4. The tax and legal texts checked by the owner's advisers: prepaid money, its refund and its invoice.
+5. The price set in the console. Until the switch is on, it charges nothing.
+6. Free credit for Bodhinox's own workspace, and money or credit in every other workspace that has a line. **A workspace without money gets no calls answered from the moment of the switch.** Free credit can be given while the switch is off.
+
+**Switch on:** `VOICE_WALLET_ENABLED=true` on Bodhinox-Worker, then on Bodhinox-Web.
+
+**Check:** Platform > Voice health shows the price and no longer says that the balance is switched off; Settings > Plan & usage shows the calling balance. Then one small real top-up (money, invoice, no open item), the same webhook sent again from Razorpay (no second credit), one real call (a "Call" entry in the history) and one real refund. **None of this has been checked with real Razorpay or a real call yet.** Compare the usage report with the bills for 7 days.
+
+**Switch off:** unset it on web, then on the worker. New calls are free from then on.
+
+- **Open holds:** no hold is lost. The worker settles each one as before: a call that began with a hold is charged or its money is freed.
+- **Paid money** still arrives, balances stay, and a workspace with money left still sees them.
+- To stop costs, pause the line or turn off `VOICE_AGENT_ENABLED`.
+
+**Rollback to an older release:** switch off first and wait until no workspace has money held. An older web ignores the three events, so a payment made just before is not credited: after going forward again use "Check with Razorpay". Leave the tables: they hold money records.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.
@@ -1005,7 +1034,7 @@ Today no billing keys are set, so nothing is charged automatically and plans are
 
 1. **Variables (web and worker):** `BILLING_RAZORPAY_KEY_ID`, `BILLING_RAZORPAY_KEY_SECRET`, `BILLING_RAZORPAY_WEBHOOK_SECRET` (the platform's own Razorpay account, never a workspace's) and `BILLING_SELLER_STATE_CODE` (GST state code of the seller, e.g. `29`). Optional: `BILLING_SELLER_NAME`, `BILLING_SELLER_GSTIN`, `BILLING_SELLER_ADDRESS`, `BILLING_TRIAL_DAYS` (0 to 30; never applied to a workspace that already had the no-card trial), `BILLING_ADDON_PRICES`, `BILLING_PLAN_PRICES`.
 2. **Prices:** create one Razorpay plan per plan and interval (`month`; `quarter` = period "monthly", interval 3; `year`; amount in paise, GST included), then load them: set `BILLING_PLAN_PRICES` to `[{plan, interval, amount_minor, provider_plan_id}]` and have a platform admin call `PUT /api/billing/admin/prices` with `{"source":"env"}`, or add them one at a time in Plans & prices.
-3. **Webhook (Razorpay dashboard → Settings → Webhooks):** URL `APP_URL/api/billing/webhook`, secret `BILLING_RAZORPAY_WEBHOOK_SECRET`, events `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.paused`, `subscription.resumed`, `subscription.updated`, `invoice.paid` and `payment.failed`.
+3. **Webhook (Razorpay dashboard → Settings → Webhooks):** URL `APP_URL/api/billing/webhook`, secret `BILLING_RAZORPAY_WEBHOOK_SECRET`, events `subscription.authenticated`, `subscription.activated`, `subscription.charged`, `subscription.pending`, `subscription.halted`, `subscription.cancelled`, `subscription.completed`, `subscription.paused`, `subscription.resumed`, `subscription.updated`, `invoice.paid` and `payment.failed`. The prepaid calling balance (ca3-a) also needs `payment.captured`, `refund.processed` and `payment.dispute.created`.
 4. **Check after deploy:** an unsigned `curl -X POST APP_URL/api/billing/webhook -d '{}'` answers 401 (404 means the keys are not set on the web service); Settings → Plan & usage lists the plans with prices; a test checkout with Razorpay test keys shows the workspace as Paid in the console overview, with `SELECT status, plan_id, plan_version_id IS NOT NULL FROM account_subscriptions WHERE account_id='<id>'` returning `active`, the plan and `t`; Platform → Billing reconciliation shows no new items.
 
 Workspaces changed by hand keep their manual plan until they check out themselves (a paid checkout replaces a row without a provider subscription). For a provider-billed workspace a manual change lasts only until Razorpay's next event or the sweep's next fetch of that subscription re-applies Razorpay's state; until then the daily reconcile opens a `state_mismatch` item for it.

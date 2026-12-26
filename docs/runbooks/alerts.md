@@ -38,6 +38,8 @@ Requirement ids: OPS-01. Env var names only; no secrets, tenant ids or customer 
 - **An open `degraded` hides a new cause.** The hook posts only when the status changes. While `voice_provider_check` is open, no other `degraded` cause is announced, a queue problem included; `down` still is. So when `voice_provider_check` is open, look at the full deep health check, not only at the message.
 - `voice_unconfirmed` counts from the end of the call. After a long Plivo outage, older calls are judged late and raise no alert: look at Voice health once `readToAgeS` is small again.
 
+**Calling balance (ca3-a).** It has no health check of its own. A `voice.wallet` or `voice.topup` job that ran out of tries counts in `checks.queue.failed1h`. Everything else waits as an item in the console, Billing reconciliation, and raises no alert: look there every day. What to do: [voice-wallet.md](voice-wallet.md).
+
 Error tracking (v1.1-b, off by default: `ERROR_TRACKING_ENABLED` with `ERROR_TRACKING_DSN`, see docs/deployment/railway.md). Later option (not built): OpenTelemetry traces.
 
 Known limit (rate limiting): `src/lib/rate-limit.ts` buckets (send, broadcast, public API, AI, deep health) are an in-memory `Map` per process: they reset on every deploy/restart and each replica has its own. The login/sign-up/booking/shop limits are durable (`auth_rate_limits`, proven by `src/lib/rate-limit.auth.integration.test.ts`). Smaller option named, not built: move the public API limit onto the `auth_rate_limits` pattern when a second web replica is planned.

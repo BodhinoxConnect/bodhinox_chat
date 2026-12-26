@@ -150,7 +150,9 @@ Asks whether to answer a phone call. **No grant, no answer.** Before the grant, 
 - Reply: the fields of `claim`, and `reissued` (true only when a new agent took over after a crash), `answered_at_ms` (null while the phone still rings), `next_seq` (the first turn number to use).
 - Try up to 3 times, 2.5 s each, 8 s in total. Use only the reply to the newest try. The app drops a request it has held for more than 5 s: 503 `unavailable`.
 - A caller id is never a reason to refuse: the app stores a strange one as withheld.
-- 409, all meaning "do not answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`. `no_agent` also means that the agent, or its voice, is switched off.
+- 409, all meaning "do not answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`, `no_balance`, `spend_cap`. `no_agent` also means that the agent, or its voice, is switched off.
+- `no_balance` and `spend_cap` (ca3-a, `inbound` only): the workspace's calling balance is used up, or its spending limit for the day or month is reached. Treat them like every other 409: do not answer, end the room, do not try again. Tell the caller nothing about money.
+- **`max_call_seconds` can be shorter than the agent's own limit** (ca3-a): the balance or a limit covers only a part of the call. Never less than 120 s, or the agent's own limit when that is lower. `limits.max_call_seconds` of `session` has the same number. End the call at that time as at any longest call: the money is held for that long and no longer. A retry or a new agent after a crash gets the same number.
 - After `stale_attempt` only leave the room, never delete it. After every other code end it.
 - **Never send, log or store a room name.** It can contain the caller's number.
 

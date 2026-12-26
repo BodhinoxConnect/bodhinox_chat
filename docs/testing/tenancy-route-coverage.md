@@ -75,6 +75,8 @@ The AI page's routes `ai/agents/[id]` (GET, PATCH, DELETE), `ai/agents/[id]/dupl
 
 `conversations/[id]/resolve` and `conversations/[id]/archive` (POST, v3.0-a) are mapped in `CASES` with their switches on.
 
+The calling balance (ca3-a) adds no dynamic route for a workspace. `voice/wallet` (GET, PUT), `voice/wallet/entries` (GET) and `voice/wallet/topups` (POST) take no id: the workspace comes from the session. `src/lib/voice/wallet/view.integration.test.ts` proves that another workspace sees only its own balance, history and limits, whatever `before` it sends, and that only owners, admins and roles with billing get in. `src/lib/billing/voice-topups.integration.test.ts` proves that a payment never credits another workspace's top-up. The dynamic console route `platform/tenants/[id]/voice-wallet` (GET, POST) is exempt as `platform/*`; it, `platform/voice/price` and `platform/voice/usage` are covered by `platform-routes.test.ts` and `src/lib/platform/voice-wallet.integration.test.ts`. The RLS sweep pins the policies and column grants of `voice_wallets`, `voice_wallet_ledger`, `voice_wallet_holds`, `voice_topups` and `voice_rate_cards` (the last one has no tenant data).
+
 The following dynamic routes have no cross-tenant case yet. The coverage test pins this list (`KNOWN_UNMAPPED`), so it can only shrink, and a new dynamic route fails CI until it is mapped or exempted.
 
 ```
