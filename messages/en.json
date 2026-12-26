@@ -14042,6 +14042,7 @@
           "name_required": "A new SKU needs a product name.",
           "not_tracked": "This variant does not track stock.",
           "below_reserved": "Below the units reserved for open orders.",
+          "not_allowed": "Stock not changed: the person importing may not adjust stock.",
           "needs_priced_variant": "A published product needs a priced variant.",
           "sku_taken": "This SKU is already used.",
           "conflict": "Changed by someone else.",

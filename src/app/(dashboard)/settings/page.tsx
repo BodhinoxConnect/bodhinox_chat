@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { useFeature } from '@/hooks/use-feature';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { NoAccess } from '@/components/auth/no-access';
@@ -102,7 +103,8 @@ function SettingsPageInner() {
   const { isOpen, roleFor } = useAreaAccess();
   const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing') };
   const canReview = access ? adminOf.chats : canManageMembers;
-  const canEditAi = access ? adminOf.ai : canEditSettings;
+  const mayAiSettings = useFeature('ai.settings');
+  const canEditAi = access ? adminOf.ai && mayAiSettings : canEditSettings;
   const canBill = access ? adminOf.billing : canManageMembers;
   const canUseSms = Object.values(useSmsRights()).some(Boolean);
   // v3.2-b: Roles, for owners and full admins while the server offers custom roles. Its own address (and the

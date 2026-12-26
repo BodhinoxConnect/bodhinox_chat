@@ -3743,6 +3743,7 @@
       "schedulePlaceholder": "Expressão cron ou HH:mm",
       "active": "Ativa",
       "activeAria": "Ativa",
+      "liveLocked": "Sua função não pode salvar alterações enquanto esta automação está ativada. Você pode desativá-la para salvar, mas não poderá ativá-la de novo. Ou peça ao proprietário do espaço de trabalho.",
       "save": "Salvar",
       "saveDraft": "Salvar rascunho",
       "untitled": "Automação sem título",
@@ -6320,7 +6321,11 @@
       "setAway": "Definir como ausente",
       "statusSaved": "Status de {name} alterado",
       "statusFailed": "Não foi possível alterar o status",
-      "busyCount": "{count} ocupado(s)"
+      "busyCount": "{count} ocupado(s)",
+      "customRoles": "Funções personalizadas",
+      "customRolesFailed": "Não foi possível carregar as funções personalizadas. Recarregue a página para tentar novamente.",
+      "keysKeepWorking": "{name} criou {count, plural, one {# chave de API. Ela continua funcionando} other {# chaves de API. Elas continuam funcionando}} com a nova função. Exclua o que não for mais necessário.",
+      "openApiKeys": "Chaves de API"
     },
     "invite": {
       "inviteCreated": "Convite criado",
@@ -6902,7 +6907,8 @@
       "shop-store": "Loja",
       "shop-selling": "Vendas",
       "shop-customers": "Clientes",
-      "shop-other": "Outros"
+      "shop-other": "Outros",
+      "roles": "Funções"
     },
     "groups": {
       "account": "Conta",
@@ -7984,6 +7990,10 @@
       "addTitle": "Adicionar equipe",
       "editTitle": "Editar equipe",
       "dialogDescription": "Dê um nome à equipe e escolha os membros.",
+      "lead": "Líder",
+      "leadOf": "{name} lidera esta equipe",
+      "leadName": "{name} (líder)",
+      "leadHint": "O líder também vê os chats da equipe quando os agentes veem só os próprios chats. Só um agente pode ser líder.",
       "name": "Nome",
       "members": "Membros",
       "cancel": "Cancelar",
@@ -8749,7 +8759,105 @@
     "paymentsDescription": "Conecte um provedor para receber pagamentos nos chats e na sua loja.",
     "paneForward": "Avançar",
     "advanced": "Avançado",
-    "searchSettings": "Pesquisar configurações"
+    "searchSettings": "Pesquisar configurações",
+    "customRoles": {
+      "description": "Uma função define o que um membro pode ver e fazer. Uma função personalizada é uma função padrão com menos acesso.",
+      "loadFailed": "Não foi possível carregar as funções.",
+      "builtIn": "Funções padrão",
+      "custom": "Funções personalizadas",
+      "empty": "Ainda não há funções personalizadas.",
+      "new": "Nova função",
+      "billingAdmin": "Administrador de faturamento",
+      "members": "{count, plural, =0 {Sem membros} one {# membro} other {# membros}}",
+      "basedOn": "Baseada em {role}",
+      "ownerOnly": "Só o proprietário pode alterar",
+      "actions": "Mais ações para {name}",
+      "edit": "Editar",
+      "copy": "Copiar",
+      "copyName": "{name} (cópia)",
+      "delete": "Excluir",
+      "deleteInUse": "Excluir: {count, plural, one {# membro ainda tem esta função} other {# membros ainda têm esta função}}",
+      "deleteTitle": "Excluir a função “{name}”?",
+      "deleteBody": "Não é possível desfazer.",
+      "deleted": "{name} excluída",
+      "tableTitle": "Todas as funções e recursos",
+      "compare": "Função personalizada na tabela",
+      "yes": "Sim",
+      "no": "Não",
+      "newTitle": "Nova função",
+      "editTitle": "Editar função",
+      "editorDescription": "Escolha o que os membros com esta função podem ver e fazer.",
+      "name": "Nome",
+      "base": "Função base",
+      "baseFixed": "A função base não pode ser alterada depois.",
+      "baseHint": "A função nunca pode fazer mais do que a função base. Você não poderá alterar a função base depois.",
+      "levelOf": "Acesso a {area}",
+      "levels": {
+        "none": "Sem acesso",
+        "viewer": "Ver",
+        "agent": "Usar",
+        "admin": "Gerenciar"
+      },
+      "areas": {
+        "chats": "Chats",
+        "contacts": "Contatos",
+        "shop": "Loja",
+        "automation": "Automação",
+        "campaigns": "Campanhas",
+        "templates": "Modelos",
+        "calls": "Chamadas",
+        "appointments": "Agendamentos",
+        "deals": "Negócios",
+        "tasks": "Tarefas",
+        "ads": "Anúncios",
+        "reports": "Relatórios",
+        "ai": "Khaga AI",
+        "channels": "Canais",
+        "settings": "Configurações do espaço de trabalho",
+        "billing": "Plano e cobrança"
+      },
+      "featureNeeds": "Requer {level}",
+      "featureClosed": "Desativado para todos com a função {role} neste espaço de trabalho",
+      "summary": {
+        "title": "O que esta função pode fazer",
+        "admin": "Pode gerenciar: {areas}.",
+        "agent": "Pode usar: {areas}.",
+        "viewer": "Pode ver: {areas}.",
+        "none": "Sem acesso: {areas}.",
+        "off": "Desativado: {features}."
+      },
+      "noPage": "Esta função não abre nenhuma página. Mesmo assim, você pode salvá-la.",
+      "cancel": "Cancelar",
+      "save": "Salvar",
+      "saved": "{name} salva",
+      "discardTitle": "Você tem alterações não salvas. Fechar sem salvar?",
+      "confirm": {
+        "title": "Alterar a função “{name}”?",
+        "lost": "{count, plural, one {# membro perde} other {# membros perdem}} o acesso a {areas} imediatamente.",
+        "lowered": "{count, plural, one {# membro poderá} other {# membros poderão}} fazer menos em {areas} imediatamente.",
+        "featuresLost": "{count, plural, one {# membro perde} other {# membros perdem}} estes recursos imediatamente: {features}.",
+        "raised": "{count, plural, one {# membro poderá} other {# membros poderão}} fazer mais em {areas} imediatamente.",
+        "featuresGained": "{count, plural, one {# membro recebe} other {# membros recebem}} estes recursos imediatamente: {features}.",
+        "forgets": "Um recurso que você desativou manualmente volta se você aumentar o acesso da área dele novamente.",
+        "sameAccess": "{count, plural, one {# membro tem} other {# membros têm}} esta função. O que podem fazer continua igual."
+      },
+      "errors": {
+        "name_empty": "Digite um nome.",
+        "name_taken": "Outra função já tem este nome. Escolha outro.",
+        "role_limit": "Um espaço de trabalho pode ter {limit} funções personalizadas. Exclua uma para adicionar outra.",
+        "owner_only": "Só o proprietário pode gerenciar uma função baseada em Administrador.",
+        "forbidden": "Você não pode mais gerenciar funções. Fale com o proprietário do espaço de trabalho.",
+        "role_not_found": "Alguém excluiu esta função. Salve de novo para criá-la como uma nova função.",
+        "not_found": "As funções personalizadas não estão disponíveis agora.",
+        "role_in_use": "Ainda há membros com esta função. Primeiro dê outra função a eles.",
+        "role_changed": "Esta função foi alterada depois que você a abriu. Feche, abra de novo e faça sua alteração.",
+        "level_above_base": "Uma área tem mais acesso do que a função base permite.",
+        "chats_need_contacts": "Uma função com chats precisa de pelo menos Ver em Contatos.",
+        "invalid_input": "Confira o nome e as escolhas e tente novamente.",
+        "too_fast": "Muitas alterações de uma vez. Aguarde um minuto e tente novamente.",
+        "failed": "Não foi possível salvar a alteração. Tente novamente."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "As senhas não coincidem",
@@ -10920,6 +11028,7 @@
     "teams": {
       "invalid_name": "Dê à equipe um nome com até 80 caracteres.",
       "invalid_members": "Verifique a lista de membros da equipe.",
+      "invalid_leads": "Só um agente que está na equipe pode liderá-la.",
       "unknown_member": "As equipes só podem incluir membros deste espaço de trabalho.",
       "duplicate_name": "Já existe uma equipe com esse nome.",
       "limit": "Um espaço de trabalho pode ter no máximo 50 equipes.",
@@ -11606,6 +11715,8 @@
       "description": "Administradores e proprietários sempre veem todas as conversas.",
       "all": "Todas as conversas",
       "assignedOrTeam": "Só as próprias, as da equipe e as não atribuídas",
+      "assigned": "Só as próprias conversas e as não atribuídas",
+      "assignedHint": "Os líderes de equipe também veem as conversas da própria equipe.",
       "save": "Salvar",
       "saved": "Visibilidade salva.",
       "saveFailed": "Não foi possível salvar. Tente novamente.",
@@ -13919,6 +14030,7 @@
           "name_required": "Um SKU novo precisa de nome de produto.",
           "not_tracked": "Esta variante não controla estoque.",
           "below_reserved": "Abaixo das unidades reservadas para pedidos em aberto.",
+          "not_allowed": "Estoque não alterado: quem importou não tem permissão para ajustar o estoque.",
           "needs_priced_variant": "Um produto publicado precisa de uma variante com preço.",
           "sku_taken": "Este SKU já está em uso.",
           "conflict": "Alterado por outra pessoa.",
@@ -30601,7 +30713,8 @@
       "shop-store": "Loja",
       "shop-selling": "Vendas",
       "shop-customers": "Clientes",
-      "shop-other": "Outros"
+      "shop-other": "Outros",
+      "roles": "Funções"
     }
   },
   "Workspaces": {
@@ -33631,6 +33744,7 @@
   },
   "NoAccess": {
     "message": "Você não tem acesso a esta página. Fale com o proprietário do espaço de trabalho.",
+    "part": "Sua função não tem acesso a esta parte. Fale com o proprietário do espaço de trabalho.",
     "profile": "Abrir seu perfil"
   },
   "DatePicker": {
