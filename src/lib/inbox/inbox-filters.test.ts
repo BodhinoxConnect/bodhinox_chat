@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LIST_V2_PARAMS, hasV2ListParams, isArchived, listQueryParams, listSession, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
+import { LIST_V2_PARAMS, hasV2ListParams, isArchived, listOrder, listQueryParams, listSession, matchesInboxFilter, parseInboxFilter, parseListQuery, withoutSnoozed } from './inbox-filters';
 const now = Date.parse('2026-10-24T12:00:00Z');
 const conversation = {
   status: 'open' as const,
@@ -260,5 +260,19 @@ describe('All chats leaves out the older ones only while nothing narrows the lis
   it('looks through every chat in a saved view, and keeps a session that was picked', () => {
     expect(listSession({ ...all, channel: 'whatsapp' }, true)).toBe('all');
     for (const session of ['active', 'expired'] as const) expect(listSession({ ...all, session, tagIds: [id] }, true)).toBe(session);
+  });
+});
+
+describe('A01 list sort', () => {
+  it('is read only while the chat tools are on, and newest is the default', () => {
+    const parse = (value: string, chatTools = true) => parseListQuery(new URLSearchParams(value), { chatTools });
+    for (const sort of ['oldest', 'waiting', 'open'] as const) {
+      expect(parse(`sort=${sort}`).sort).toBe(sort);
+      expect(listOrder(parse(`sort=${sort}&session=active`))).toBe(sort);
+      expect(listQueryParams(parse(`sort=${sort}`)).toString()).toBe(`sort=${sort}`);
+      expect(parse(`sort=${sort}`, false)).not.toHaveProperty('sort');
+    }
+    for (const value of ['', 'sort=newest', 'sort=random']) expect(parse(value)).not.toHaveProperty('sort');
+    expect([listOrder(parse('')), listOrder(parse('session=active'))]).toEqual(['recent', 'window']);
   });
 });
