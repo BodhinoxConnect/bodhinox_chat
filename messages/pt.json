@@ -14560,7 +14560,13 @@
       "reviewRequests": {
         "title": "Avaliações de produtos",
         "enabled": "Pedir uma avaliação após a entrega",
-        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado."
+        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado.",
+        "helpDays": "O cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela você precisa de um modelo de marketing aprovado (abaixo). As avaliações aguardam sua aprovação em Comércio, Avaliações. Clientes que cancelaram o recebimento nunca são consultados.",
+        "days": "Dias após a entrega",
+        "daysHelp": "De 1 a 60. Um número novo vale para pedidos entregues depois de salvar.",
+        "storeOrders": "Perguntar também aos compradores dos meus pedidos da Shopify ou WooCommerce",
+        "storeOrdersHelp": "Só para pedidos enviados depois de ativar isto, e só para compradores que aceitaram mensagens de marketing. O produto é encontrado pelo SKU; sem correspondência, nenhuma mensagem é enviada. A Shopify informa \"enviado\", não \"entregue\", por isso lá os dias contam a partir do envio.",
+        "externalOrdersOff": "Os pedidos das lojas conectadas não são salvos neste espaço de trabalho, por isso seus compradores não são consultados."
       },
       "delivery": {
         "title": "Retirada e entrega local",
@@ -17927,7 +17933,37 @@
       "saveReply": "Guardar resposta",
       "replySaved": "Resposta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Nenhuma avaliação corresponde."
+      "noMatch": "Nenhuma avaliação corresponde.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar avaliações",
+        "description": "Avaliações de outro aplicativo, em um arquivo CSV. Elas aguardam sua aprovação antes que alguém as veja.",
+        "rules": "Colunas: sku ou handle (o produto), stars (1 a 5) e date (como 2026-03-31) são obrigatórias; text e name são opcionais. Só a primeira letra do nome é guardada. Colunas de e-mail e telefone nunca são salvas. Até 1 MB e 1.000 linhas.",
+        "result": "{added} adicionadas, {duplicates} já existiam, {skipped} ignoradas.",
+        "errorsTitle": "Linhas ignoradas",
+        "importedOn": "Importado em {date}",
+        "publish": "Publicar {count}",
+        "published": "Avaliações publicadas: {count}",
+        "fields": {
+          "date": "Data",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Faltando.",
+          "unknown_product": "Nenhum produto com este SKU ou handle.",
+          "stars": "Use um número inteiro de 1 a 5.",
+          "date": "Escreva a data como 2026-03-31. Ela não pode ser futura.",
+          "too_long": "Mais de 1.000 caracteres.",
+          "encoding": "Algumas letras não podem ser lidas. Salve o arquivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "O arquivo tem mais de 1 MB.",
+          "tooManyRows": "O arquivo tem mais de 1.000 linhas. Divida-o em arquivos menores.",
+          "empty": "O arquivo não tem avaliações.",
+          "columns": "A primeira linha precisa das colunas stars e date, e sku ou handle.",
+          "failed": "Não foi possível importar o arquivo. Tente de novo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Local principal",
@@ -30049,7 +30085,8 @@
       "count": "{count, plural, one {# avaliação} other {# avaliações}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrelas",
-      "reply": "Resposta da loja"
+      "reply": "Resposta da loja",
+      "imported": "Avaliação importada"
     },
     "boughtTogether": "Frequentemente comprados juntos",
     "addOne": "Adicionar",

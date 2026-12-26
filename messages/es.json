@@ -14560,7 +14560,13 @@
       "reviewRequests": {
         "title": "Reseñas de productos",
         "enabled": "Pedir una reseña tras la entrega",
-        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción."
+        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción.",
+        "helpDays": "El cliente recibe un mensaje de WhatsApp para que valore el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a los clientes que se dieron de baja.",
+        "days": "Días después de la entrega",
+        "daysHelp": "De 1 a 60. Un número nuevo vale para los pedidos entregados después de guardarlo.",
+        "storeOrders": "Preguntar también a los compradores de mis pedidos de Shopify o WooCommerce",
+        "storeOrdersHelp": "Solo para pedidos enviados después de activarlo, y solo a compradores que aceptaron mensajes de marketing. El producto se busca por su SKU; si no coincide, no se envía nada. Shopify informa \"enviado\", no \"entregado\", así que ahí los días cuentan desde el envío.",
+        "externalOrdersOff": "Los pedidos de las tiendas conectadas no se guardan en este espacio de trabajo, así que no se pregunta a sus compradores."
       },
       "delivery": {
         "title": "Recogida y entrega local",
@@ -17927,7 +17933,37 @@
       "saveReply": "Guardar respuesta",
       "replySaved": "Respuesta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Ninguna reseña coincide."
+      "noMatch": "Ninguna reseña coincide.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar reseñas",
+        "description": "Reseñas de otra aplicación, en un archivo CSV. Esperan tu aprobación antes de que alguien las vea.",
+        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas.",
+        "result": "{added} añadidas, {duplicates} ya estaban, {skipped} omitidas.",
+        "errorsTitle": "Filas omitidas",
+        "importedOn": "Importado el {date}",
+        "publish": "Publicar {count}",
+        "published": "Reseñas publicadas: {count}",
+        "fields": {
+          "date": "Fecha",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Falta.",
+          "unknown_product": "No hay ningún producto con este SKU o handle.",
+          "stars": "Usa un número entero del 1 al 5.",
+          "date": "Escribe la fecha como 2026-03-31. No puede ser futura.",
+          "too_long": "Más de 1.000 caracteres.",
+          "encoding": "Hay letras que no se pueden leer. Guarda el archivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "El archivo pesa más de 1 MB.",
+          "tooManyRows": "El archivo tiene más de 1.000 filas. Divídelo en archivos más pequeños.",
+          "empty": "El archivo no tiene reseñas.",
+          "columns": "La primera fila necesita las columnas stars y date, y sku o handle.",
+          "failed": "No se pudo importar el archivo. Inténtalo de nuevo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -30049,7 +30085,8 @@
       "count": "{count, plural, one {# reseña} other {# reseñas}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrellas",
-      "reply": "Respuesta de la tienda"
+      "reply": "Respuesta de la tienda",
+      "imported": "Reseña importada"
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",
