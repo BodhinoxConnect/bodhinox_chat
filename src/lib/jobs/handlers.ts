@@ -769,6 +769,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
+    else if (job.type === 'inbox.assignment_alert')
+      // A03 (236): email and push for an assignment, 30 s after it (ids only); the queue entries' dedupe key makes a retry a no-op.
+      await (await import('@/lib/notifications/assignment-alert')).runAssignmentAlert(accountId, job.payload);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
