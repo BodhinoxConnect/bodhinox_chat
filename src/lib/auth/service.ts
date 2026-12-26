@@ -116,6 +116,13 @@ export async function takeAuthRateLimits(limits: AuthRateLimit[]): Promise<AuthR
     throw error;
   }
 }
+/** Undoes takeAuthRateLimits for a try that surely sent nothing: one less on each counter whose window still runs. In the same order, as it locks them too. */
+export async function giveBackAuthRateLimits(limits: AuthRateLimit[]): Promise<void> {
+  await getAuthPrisma().$transaction(async (tx) => {
+    for (const [action, identity] of limits)
+      await tx.$executeRaw`UPDATE auth_rate_limits SET attempts=attempts-1 WHERE key=${hashToken(`${action}:${identity.trim().toLowerCase()}`)} AND attempts>0 AND reset_at>NOW()`;
+  });
+}
 async function sendVerification(
   email: string,
   token: string,

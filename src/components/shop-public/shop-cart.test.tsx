@@ -71,6 +71,8 @@ describe('codes by SMS (v2.3-c)', () => {
       expect(shopErrorKey(code)).toBe(`errors.${code}`);
     }
     expect(shopErrorKey('too_many', true)).toBe('errors.too_many');
+    // The day's limit: never "wait a few minutes".
+    expect([shopErrorKey('otp_day_limit', true), t.errors.otp_day_limit]).toEqual(['errors.otp_day_limit', expect.stringContaining('24 hours')]);
     expect(shopErrorKey('odd', true)).toBe('errors.generic');
   });
 });

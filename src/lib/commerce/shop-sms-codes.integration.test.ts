@@ -16,6 +16,7 @@ import { POST as otpVerify } from '@/app/api/public/store/[handle]/otp/verify/ro
 import { POST as signInStart } from '@/app/s/[handle]/account/api/sign-in/route';
 import { POST as signInVerify } from '@/app/s/[handle]/account/api/sign-in/verify/route';
 import { hashToken } from '@/lib/auth/csrf';
+import { takeAuthRateLimits } from '@/lib/auth/service';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
@@ -212,9 +213,55 @@ describe.skipIf(!fixtureDatabaseUrls())('buyers\' codes by SMS (v2.3-c, real dat
     expect(went).toBe(10);
     expect([h.safeFetch.mock.calls.length, h.whatsapp.mock.calls.length]).toEqual([6, 4]);
     await quarter();
-    expect((await signIn(phone)).status).toBe(429);
+    const last = await signIn(phone);
+    expect([last.status, await last.json()]).toEqual([429, { code: 'otp_day_limit' }]);
     expect(await q('SELECT 1 FROM auth_rate_limits WHERE key=$1', [hashToken(`shop_otp_start_phone:${a.accountId}:+${phone}`)])).toEqual([]);
   });
+
+  it('a try that the shop\'s own budget refuses gives the number its tries back; one that reached the provider does not', async () => {
+    const used = async (phone: string) => (await Promise.all(['shop_otp_start_phone', 'shop_otp_start_phone_day'].map((action) =>
+      q<{ attempts: number }>('SELECT attempts FROM auth_rate_limits WHERE key=$1', [hashToken(`${action}:${a.accountId}:+${phone}`)])))).map(([row]) => row?.attempts);
+    vi.stubEnv('SHOP_SMS_CODE_DAILY_LIMIT', '1');
+    const first = newPhone(), phone = newPhone();
+    expect((await signIn(first)).status).toBe(200);
+    for (let i = 0; i < 12; i += 1) expect((await (await signIn(phone)).json()).code).toBe('otp_unavailable');
+    expect([await used(first), await used(phone)]).toEqual([[1, 1], [0, 0]]);
+    await q('DELETE FROM sms_messages WHERE account_id=$1', [a.accountId]); // the next day
+    expect((await signIn(phone)).status).toBe(200);
+    expect(await used(phone)).toEqual([1, 1]);
+    vi.stubEnv('SHOP_SMS_CODE_DAILY_LIMIT', '');
+    // Refused by the provider, or unclear: counted.
+    h.safeFetch.mockImplementation(refusedBySms);
+    expect((await (await signIn(phone)).json()).code).toBe('send_failed');
+    h.safeFetch.mockRejectedValue(new Error('socket hang up'));
+    expect((await (await signIn(phone)).json()).code).toBe('send_uncertain');
+    expect(await used(phone)).toEqual([3, 3]);
+  });
+
+  it('the sweep of old counters never waits for a try that holds several', async () => {
+    const id = randomUUID(), [first, held, last] = ['a', 'm', 'b'].map((action) => hashToken(`${action}:${id}`));
+    for (const key of [last, first]) await q("INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,4,now()-interval '1 minute')", [key]);
+    await q("INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES($1,1,now()+interval '1 hour')", [held]);
+    const blocker = await fixtureOwnerPool().connect();
+    let take: Promise<unknown> = Promise.resolve(), swept = false;
+    try {
+      await blocker.query('BEGIN');
+      await blocker.query('SELECT 1 FROM auth_rate_limits WHERE key=$1 FOR UPDATE', [held]);
+      take = takeAuthRateLimits([['a', id, 5, 900], ['m', id, 50, 900], ['b', id, 5, 900]]).catch((error: Error) => error.message);
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const sweep = runDataRetentionSweep().then(() => { swept = true; });
+      await Promise.race([sweep, new Promise((resolve) => setTimeout(resolve, 20_000))]);
+      expect(swept).toBe(true);
+      await blocker.query('COMMIT');
+      expect(await take).toBeNull();
+      await sweep;
+    } finally {
+      await blocker.query('ROLLBACK');
+      blocker.release();
+      await take;
+      await q('DELETE FROM auth_rate_limits WHERE key=ANY($1)', [[first, held, last]]);
+    }
+  }, 60_000);
 
   it('a code that surely did not go by SMS goes on WhatsApp under the same send key, and says so', async () => {
     await whatsApp();

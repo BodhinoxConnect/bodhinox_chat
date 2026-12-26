@@ -30308,6 +30308,7 @@
       "otp_invalid": "That code is not right. Check it and try again.",
       "otp_expired": "That code has expired. Ask for a new one.",
       "otp_locked": "Too many wrong tries. Ask for a new code.",
+      "otp_day_limit": "The limit of codes for this number is reached. Try again in 24 hours.",
       "too_many": "Too many tries. Please wait a few minutes.",
       "send_failed": "WhatsApp could not deliver the code to this number. Check the number.",
       "send_failed_sms": "The SMS could not be sent to this number. Check the number.",

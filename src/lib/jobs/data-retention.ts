@@ -362,9 +362,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
-  // Login and request limit rows past their window (a new request starts a fresh window anyway).
+  // Login and request limit rows past their window (a new request starts a fresh window anyway). One in use is skipped: a try holds several at once
+  // (takeAuthRateLimits), so waiting for it here could stop both.
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
-    SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
+    SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize} FOR UPDATE SKIP LOCKED)`));
   // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
   const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
     SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));
