@@ -24,6 +24,6 @@ describe('codes by SMS: switch and settings (v2.3-c)', () => {
   it('allows 200 an hour unless set, and a tenth on top for new numbers', () => {
     for (const [value, limit] of [[undefined, 200], ['', 200], ['0', 200], ['-5', 200], ['1e3', 200], ['50', 50]] as const)
       expect(smsOtpHourlyLimit({ SYSTEM_SMS_OTP_HOURLY_LIMIT: value }), String(value)).toBe(limit);
-    expect([smsOtpNewNumberHourlyLimit({}), smsOtpNewNumberHourlyLimit({ SYSTEM_SMS_OTP_HOURLY_LIMIT: '5' })]).toEqual([20, 1]);
+    expect([smsOtpNewNumberHourlyLimit({}), smsOtpNewNumberHourlyLimit({ SYSTEM_SMS_OTP_HOURLY_LIMIT: '5' }), smsOtpNewNumberHourlyLimit({ SYSTEM_SMS_OTP_HOURLY_LIMIT: '900' })]).toEqual([50, 50, 90]);
   });
 });

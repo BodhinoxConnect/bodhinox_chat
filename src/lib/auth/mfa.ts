@@ -23,7 +23,7 @@ import {
 import { otpHourlyLimit, otpNewNumberHourlyLimit, whatsappCodesAvailable, whatsappCodesEnabled, whatsappSendConfigured } from './mfa-whatsapp-config';
 import { mfaPolicyFor, verifiedMethod, type MfaMethod } from './mfa-policy';
 import { smsCodesAvailable, smsCodesEnabled, smsOtpHourlyLimit, smsOtpNewNumberHourlyLimit, smsSendConfigured } from './mfa-sms-config';
-import { enforceAuthRateLimit, type AuthTransaction } from './service';
+import { enforceAuthRateLimit, takeAuthRateLimits, type AuthRateLimit, type AuthTransaction } from './service';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
 import { verifyPassword } from './password';
@@ -259,7 +259,7 @@ const PHONE_CHANNELS: Record<PhoneChannel, {
   send: (phone: string, code: string) => Promise<'sent' | 'refused' | 'unclear'>;
   hourlyLimit: () => number;
   newNumberHourlyLimit: () => number;
-  /** Told once an hour that an hourly limit is reached. */
+  /** Told each time an hourly limit over all workspaces refuses a code. Never throws. */
   onHourlyLimit?: (maximum: number, newNumbers: boolean) => Promise<void>;
 }> = {
   whatsapp: { configured: whatsappSendConfigured, reaches: () => true, send: sendWhatsAppCode, hourlyLimit: otpHourlyLimit, newNumberHourlyLimit: otpNewNumberHourlyLimit },
@@ -287,37 +287,31 @@ async function deliveryOfFreshCode(channel: PhoneChannel, userId: string, target
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
 }
-/** The hourly limit over all workspaces. */
-async function limitHour(channel: PhoneChannel, newNumbers: boolean): Promise<void> {
-  const { hourlyLimit, newNumberHourlyLimit, onHourlyLimit } = PHONE_CHANNELS[channel];
-  const action = `mfa-${channel}-${newNumbers ? 'new-global' : 'global'}`, maximum = newNumbers ? newNumberHourlyLimit() : hourlyLimit();
-  try {
-    await enforceAuthRateLimit(action, 'application', maximum, 3600);
-  } catch (error) {
-    // Not awaited: the person who is signing in does not wait for the owner's email.
-    if (onHourlyLimit && isLimit(error))
-      void enforceAuthRateLimit(`${action}-alert`, 'application', 1, 3600).then(() => onHourlyLimit(maximum, newNumbers)).catch(() => undefined);
-    throw error;
-  }
-}
+/** Codes a day to one confirmed number, over all the people who confirmed it: several may share a phone, but one phone never takes an hour's codes. */
+const NUMBER_DAILY_LIMIT = 20;
 /**
- * The send limits. A number nobody confirmed yet has its own, tighter ones (per person, workspace, number and hour):
- * anyone can list a stranger's number in their own workspace, and must not use up the limits that sign-ins need.
- * Once confirmed, the number's limit is this person's own.
+ * The send limits, all or none: a code that one of them refuses uses up nothing. A number nobody confirmed yet has its own, tighter ones (per
+ * person, workspace, number and hour): anyone can list a stranger's number in their own workspace, and must not use up the limits that
+ * sign-ins need. Once confirmed: per person, person and number, number, workspace (a quarter of the hour's codes) and hour over all workspaces.
  */
 async function limitPhoneSend(channel: PhoneChannel, userId: string, phone: string, accountId: string | null | undefined): Promise<void> {
   const [own] = await getAuthPrisma().$queryRaw<{ id: string }[]>`SELECT id FROM auth_mfa_factors
     WHERE user_id=${userId}::uuid AND kind=${channel} AND verified_at IS NOT NULL AND whatsapp_phone=${phone}`;
-  await enforceAuthRateLimit(`mfa-${channel}-send`, userId, 5, 900);
-  if (own) {
-    await enforceAuthRateLimit(`mfa-${channel}-phone`, `${userId}:${phone}`, 10, 86_400);
-    await limitHour(channel, false);
-    return;
-  }
-  await enforceAuthRateLimit(`mfa-${channel}-new-user`, userId, 5, 86_400);
-  await enforceAuthRateLimit(`mfa-${channel}-new-account`, accountId ?? userId, 20, 86_400);
-  await enforceAuthRateLimit(`mfa-${channel}-new-phone`, phone, 3, 86_400);
-  await limitHour(channel, true);
+  const { hourlyLimit, newNumberHourlyLimit, onHourlyLimit } = PHONE_CHANNELS[channel];
+  const everyone: AuthRateLimit = own ? [`mfa-${channel}-global`, 'application', hourlyLimit(), 3600]
+    : [`mfa-${channel}-new-global`, 'application', newNumberHourlyLimit(), 3600];
+  const refused = await takeAuthRateLimits([[`mfa-${channel}-send`, userId, 5, 900], ...(own ? [
+    [`mfa-${channel}-phone`, `${userId}:${phone}`, 10, 86_400],
+    [`mfa-${channel}-number`, phone, NUMBER_DAILY_LIMIT, 86_400],
+    [`mfa-${channel}-account`, accountId ?? userId, Math.ceil(hourlyLimit() / 4), 3600],
+  ] : [
+    [`mfa-${channel}-new-user`, userId, 5, 86_400],
+    [`mfa-${channel}-new-account`, accountId ?? userId, 20, 86_400],
+    [`mfa-${channel}-new-phone`, phone, 3, 86_400],
+  ]) as AuthRateLimit[], everyone]);
+  // Not awaited: the person who is signing in does not wait for the owner's email.
+  if (refused === everyone) void onHourlyLimit?.(everyone[2], !own);
+  if (refused) throw new AuthError('Too many attempts. Try again later.', 429, 'rate_limited');
 }
 /**
  * Sends a new code to the person's number, with the same rules as startEmailChallenge: outside any transaction, only
