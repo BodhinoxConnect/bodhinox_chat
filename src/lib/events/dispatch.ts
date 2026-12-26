@@ -136,6 +136,7 @@ const SEEN_TOO_LATE = ['cancelled', 'partially_shipped', 'dispatched'];
  *   - order.created is late when the order was already shipped or cancelled then, or placed more than a day before;
  *   - order.paid is late when it was paid more than a day before, or when the order was first seen already shipped (the same
  *     transaction recorded both; cash collected after shipping comes later and still counts);
+ *   - a WooCommerce order first seen completed ('fulfilled') is not late by that, see SEEN_TOO_LATE;
  *   - order.paid waits while order.created of the same order is not done, so "received" always comes first.
  */
 async function storeOrderStart(
