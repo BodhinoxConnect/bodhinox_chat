@@ -63,7 +63,7 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
       EXISTS (SELECT 1 FROM audit_logs l WHERE l.account_id=${accountId}::uuid AND l.created_at >= ${person.created_at}
         AND ((l.action='campaigns.recipients_reconciled' AND l.resource_id=${row.source_id} AND l.metadata @> ${JSON.stringify({ resolution: 'not_sent', recipient_ids: [row.source_key.split(':')[2]] })}::jsonb)
           OR (l.action='needs_review.send_again' AND l.resource_id IN (SELECT i.id::text FROM outbound_intents i
-            WHERE i.account_id=${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:${row.source_key}:%`})))) AS unclear`;
+            WHERE i.account_id=${accountId}::uuid AND starts_with(i.idempotency_key, ${`${accountId}:${row.source_key}:`}))))) AS unclear`;
     if (earlier.reached) return stop('delivered_after_all');
     if (earlier.unclear) return stop('earlier_unclear');
     if (person.campaign === 'paused') return result({ holdUntil: new Date(Date.now() + PAUSED_MS) });
