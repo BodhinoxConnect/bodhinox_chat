@@ -107,6 +107,24 @@ describe('failure-reason catalogue', () => {
     expect(failureReasonFor(-4702)).toEqual({ id: 'campaign_media_link', group: 'media', retry: 'never' });
   });
 
+  it("names Meta's answers about a maximum price, in every language (backlog 95)", () => {
+    const ids = [-131061, -131062, -131065, -131066].map((code) => failureReasonFor(code));
+    expect(ids.map((reason) => [reason.id, reason.retry])).toEqual([['campaign_price_route', 'later'], ['campaign_price_no_phone', 'never'],
+      ['campaign_price_country', 'never'], ['campaign_price_not_delivered', 'never']]);
+    // Rows from before the switch, and chat messages, keep their text.
+    expect([131061, 131062, 131065, 131066].map((code) => failureReasonFor(code).id)).toEqual(['unlisted_code', 'unlisted_code', 'unlisted_code', 'marketing_not_delivered']);
+    const files = fs.readdirSync(path.join(process.cwd(), 'messages')).filter((file) => file.endsWith('.json'));
+    expect(files).toHaveLength(17);
+    const read = (file: string) => JSON.parse(fs.readFileSync(path.join(process.cwd(), 'messages', file), 'utf8'));
+    const english = read('en.json');
+    for (const file of files) {
+      const m = read(file);
+      const texts = [m.Broadcasts.detail.pauseReason.max_price, ...ids.flatMap(({ id }) => [m.FailureReasons.reasons[id].title, m.FailureReasons.reasons[id].advice])];
+      for (const text of texts) expect(text, file).toMatch(/\S/);
+      if (file !== 'en.json') expect(texts[0], file).not.toBe(english.Broadcasts.detail.pauseReason.max_price);
+    }
+  });
+
   it('links only to fixed https pages', () => {
     expect(Object.keys(FAILURE_ACTION_URLS).sort()).toEqual(['check_meta_status', 'open_meta_billing', 'open_whatsapp_manager']);
     for (const url of Object.values(FAILURE_ACTION_URLS)) expect(url).toMatch(/^https:\/\/[a-z.]+\/[\w\-/]*$/);

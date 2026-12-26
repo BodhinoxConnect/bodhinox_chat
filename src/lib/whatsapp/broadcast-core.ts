@@ -547,7 +547,7 @@ export async function deliverBroadcast(
   let routeMarked = false;
   // Backlog 95: the versions whose last phone number was refused with 131061 although it took the marketing route.
   const priceRefusals = !!options && campaignPriceRefusalsEnabled();
-  const priceRefused = new Set<string | undefined>();
+  const priceRefused = new Set<string | null | undefined>();
   const sendTemplate = (args: SendTemplateMessageArgs, category: string | null | undefined): Promise<MetaSendResult> => options
     ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache })
     : sendTemplateMessage(args);

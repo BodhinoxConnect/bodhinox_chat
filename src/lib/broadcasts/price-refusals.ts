@@ -13,8 +13,8 @@
  *   131062, 131065, 131066  about this person (no phone number, country, price or quality): failed for good.
  *
  * Only a definite refusal gets here: an unclear send (a 5xx or a timeout, whatever code it carries) goes to "Needs review".
- * Codes checked in Meta's documentation on 26 December 2026. It does not say whether 131061, 131062 and 131065 come at
- * once or later as a status, so both ways are handled (broadcast-core, ingest).
+ * Codes checked in Meta's documentation on 26 December 2026. It shows 131062 and 131066 as answers to the request, and does
+ * not say it for 131061 and 131065, nor whether any also comes later as a status, so both ways are handled (broadcast-core, ingest).
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { shouldUseMarketingRoute, marketingApiEnabled } from '@/lib/whatsapp/marketing-route';
