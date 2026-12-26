@@ -2649,3 +2649,14 @@ Store builder release (V1 redesign, part 8):
 - **Worker:** the job `shop.theme_plan` publishes planned designs. Deploy web and worker together. With the worker down a plan waits; one whose end has passed by then is marked failed and never goes live. One without an end is marked failed when it is more than 24 hours late, or when a later plan has gone live already; a way back still runs late. A step whose job used up its attempts is put back in the queue once an hour, until 14 days after its time.
 - **Check:** open a shop, an article, a collection with a filter and a preview link; place a test order; schedule a design a few minutes ahead and see it go live and come back.
 - **Rollback:** redeploy the previous image. Old code ignores the new tables and columns; planned designs stop until the new code is back. Cancel open plans first if the rollback is to last. No migration rollback. **While the old version runs, do not open and save the store editor:** the old code cannot read a draft with new section types and opens the published design in its place, without what it does not know, and a save writes that over the draft. A live shop also leaves out sections the old code does not know until the new version is back.
+
+New flow steps and limits (A05, pull request 1), off by default:
+
+- **Migrations (additive, two):** `20270406100000_flow_nodes_location_contact` replaces the step type check of `flow_nodes` by the same list plus `send_location` and `send_contact` (NOT VALID); `20270406100100_flow_nodes_location_contact_validate` validates it. Each waits at most 5 seconds for its lock. If one gives up, run `prisma migrate resolve --rolled-back <name>` and deploy again. The app refuses `send_contact` until that step is built.
+- **Two new switches:** `FLOW_EXTRA_STEPS_ENABLED` and `FLOW_ENTRY_LIMIT_ENABLED` (off; exactly `true`), on Bodhinox-Worker first, then on Bodhinox-Web. Read at run time: a restart is enough.
+- **Check:** in an internal workspace make a WhatsApp flow with a **Send location** step, publish it and write its keyword from a team phone: one map pin arrives, opens in the phone's map app, and shows in the inbox. An unclear send is under Settings > Needs review and is not repeated.
+- **Turning it off:** unset the variable. No new map pin can be added or published; live flows keep theirs.
+- **Going back to older code:** the older worker cannot run a map pin and ends such a run as failed, and the older builder cannot open such a flow. Before that, pause the flows this finds, and end or wait for their open runs:
+  - `SELECT f.account_id, f.id FROM flows f JOIN flow_versions v ON v.id = f.published_version_id WHERE f.status = 'active' AND v.nodes @> '[{"node_type":"send_location"}]';`
+  - `SELECT r.account_id, r.flow_id, r.id FROM flow_runs r JOIN flow_versions v ON v.id = r.flow_version_id WHERE r.status = 'active' AND v.nodes @> '[{"node_type":"send_location"}]';`
+  - Leave the migrations in place.
