@@ -297,6 +297,11 @@ export interface StorageReservation {
   bytes: number;
 }
 
+/** One writer per stored object, until this transaction ends. */
+export async function lockMediaKey(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:media:${bucket}:${objectKey}`}))`;
+}
+
 /**
  * Checks the plan's storage (when `enforce`) and records the object's bytes in
  * the same locked transaction, BEFORE the object-store put. A concurrent upload
@@ -310,7 +315,7 @@ export async function reserveStorage(tx: TenantTransaction, input: {
 }): Promise<StorageReservation> {
   const { accountId, bucket, objectKey, bytes } = input;
   // One writer per key: a concurrent upload of the same key waits and then sees this row.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${accountId}:media:${bucket}:${objectKey}`}))`;
+  await lockMediaKey(tx, accountId, bucket, objectKey);
   const [row] = await tx.$queryRaw<{ id: string; byte_size: bigint; deleted: boolean }[]>`
     SELECT id::text, byte_size, deleted_at IS NOT NULL AS deleted FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey}`;

@@ -27,6 +27,12 @@ export type ApiErrorCode =
   | 'plan_limit' // the workspace's plan does not include the public API
   | 'bad_request' // malformed input
   | 'not_found'
+  | 'too_large' // a file over its limit
+  | 'unsupported_type' // a file type that is not accepted
+  | 'type_mismatch' // a file whose bytes are not the type it claims
+  | 'too_many_transfers' // files moving at once for one key
+  | 'media_expired' // Meta no longer has the file
+  | 'unavailable' // storage or Meta could not be reached; try again
   | 'internal';
 
 /**

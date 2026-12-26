@@ -222,6 +222,8 @@ export const RATE_LIMITS = {
   publicApi: { limit: 120, windowMs: 60_000 },
   /** v3.2-e: POST /api/v1/contacts/bulk, per API key, beside publicApi: each call can change 500 contacts. */
   publicApiBulk: { limit: 10, windowMs: 60_000 },
+  /** v3.2-e: POST /api/v1/media and GET /api/v1/messages/{id}/media, each per API key, beside publicApi: a file of up to 16 MB is held in memory. */
+  publicApiMedia: { limit: 30, windowMs: 60_000 },
   /** AI draft-reply generation, per user. 20/min is generous for an
    *  agent clicking "Draft with AI" while working a thread, and bounds
    *  spend on the account's own LLM key against an accidental
