@@ -17,6 +17,7 @@ const ENDS_WHEN_EMPTY: Record<string, Case[]> = {
   send_message: [{ config: { text: "Hi" }, field: "next_node_key" }],
   send_media: [{ config: { media_type: "image", media_url: "https://example.test/a.png" }, field: "next_node_key" }],
   send_location: [{ config: { latitude: 1, longitude: 2 }, field: "next_node_key" }],
+  send_sms: [{ config: { sms_template_id: "t", values: {} }, field: "next_node_key" }],
   send_buttons: [{ config: { text: "Pick", buttons: [{ reply_id: "a", title: "A" }] }, field: "buttons.0.next_node_key" }],
   send_list: [{ config: { text: "Pick", button_label: "View", sections: [{ title: "S", rows: [{ reply_id: "a", title: "A" }] }] }, field: "sections.0.rows.0.next_node_key" }],
   collect_input: [{ config: { prompt_text: "Name?", var_key: "name" }, field: "next_node_key" }],

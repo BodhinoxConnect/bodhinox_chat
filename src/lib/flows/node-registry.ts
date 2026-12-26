@@ -30,6 +30,8 @@ export const NODE_REGISTRY = {
   send_media: { category: 'messaging' },
   // A map pin (A05): new ones only while FLOW_EXTRA_STEPS_ENABLED is on (extra-steps-flag.ts).
   send_location: { category: 'messaging' },
+  // One SMS (v2.3-b): new ones only while SMS_CAMPAIGNS_ENABLED is on (extra-steps-flag.ts).
+  send_sms: { category: 'messaging' },
   collect_input: { category: 'logic' },
   ask_media: { category: 'logic' },
   ask_location: { category: 'logic' },

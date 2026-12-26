@@ -51,6 +51,7 @@ import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTrigg
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { locationFromStep } from "./location-step";
 import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
+import { smsStepProblems, type SmsTemplateLookup } from "./sms-step";
 import { returningRuleFields } from "./conditions";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
@@ -144,6 +145,10 @@ export interface FlowValidationContext {
   adComments?: boolean;
   /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step, "skip if known" and "returning customer". */
   extraSteps?: boolean;
+  /** v2.3-b: SMS_CAMPAIGNS_ENABLED, given by the server where a flow goes live. False refuses a Send SMS step. */
+  smsSteps?: boolean;
+  /** v2.3-b: given by the server where a flow goes live: the workspace's own SMS templates. A step that names any other is an error. */
+  smsTemplates?: SmsTemplateLookup;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -240,6 +245,11 @@ export function validateFlowForActivation(
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_location" && context.extraSteps === false)
       issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
+    if (n.node_type === "send_sms") {
+      if (context.smsSteps === false) issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
+      for (const p of smsStepProblems(n.config, context.smsTemplates))
+        issues.push({ severity: p.severity, scope: "node", node_key: n.node_key, field: p.field, message: t(p.key, p.values) });
+    }
     if (context.extraSteps === false) {
       for (const field of [...returningRuleFields(n), ...(n.node_type === "collect_input" && n.config.skip_if_known === true ? ["skip_if_known"] : [])])
         issues.push({ severity: "error", scope: "node", node_key: n.node_key, field, message: t("settingNotEnabled") });
@@ -401,7 +411,7 @@ function isAutoNode(n: NodeInput): boolean {
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
   // A failed send moves on through its Failed path (v1.3-f), on a waiting step too.
   return timesOut || sendFailureNext(n) !== null || autoTemplate || autoAiReply || autoIg ||
-    ["start", "send_message", "send_media", "send_location", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
+    ["start", "send_message", "send_media", "send_location", "send_sms", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
       // Stage 5 logic steps move on by themselves (a smart delay too: a loop of waits would message forever).
       "actions", "randomizer", "smart_delay", "google_sheets"].includes(n.node_type) ||
     isCommerceNodeType(n.node_type);
@@ -1482,6 +1492,11 @@ function validateNode(
       issues.push(...portIssues(node, knownKeys, "next_node_key", "nodeNeedsNext", "nodeMissingNext"));
       break;
 
+    case "send_sms":
+      // Its template and values: smsStepProblems, which also knows the workspace's templates.
+      issues.push(...portIssues(node, knownKeys, "next_node_key", "nodeNeedsNext", "nodeMissingNext"));
+      break;
+
     case "payment_link":
       issues.push(...paymentLinkIssues(node, knownKeys));
       break;
@@ -1620,7 +1635,7 @@ export function eventFlowIssues(flow: Pick<FlowInput, "trigger_type" | "channel_
   }
   // A message_received run starts on a message just received: the window is open, no template needed.
   if (flow.trigger_type !== "message_received" && scopeChannels(flow.channel_scope).includes("whatsapp")
-    && !nodes.some((n) => n.node_type === "send_template")) {
+    && !nodes.some((n) => n.node_type === "send_template" || n.node_type === "send_sms")) {
     // Business-initiated on a date or a schedule: nearly always outside the window, so a template is required.
     issues.push(flow.trigger_type === "contact_date"
       ? { severity: "error", scope: "flow", message: t("eventFlowNeedsTemplate") }
@@ -1675,7 +1690,7 @@ function waitsForReply(node: NodeInput): boolean {
   return WAITING_TYPES.includes(node.node_type);
 }
 /** Config keys that hold routing or patterns rather than customer-visible text. */
-const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "true_next", "false_next", "after_timeout", "exhausted_next", "skip_next", "key", "target", "paid_next", "expired_next", "failed_next", "success_next", "unavailable_next", "cancelled_next", "service_ids", "location_id", "currency", "handoff_next", "instructions", "finish_next", "failure_next", "flow_id", "tag_id", "sequence_id", "event_type_id", "spreadsheet_id", "date"];
+const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "true_next", "false_next", "after_timeout", "exhausted_next", "skip_next", "key", "target", "paid_next", "expired_next", "failed_next", "success_next", "unavailable_next", "cancelled_next", "service_ids", "location_id", "currency", "handoff_next", "instructions", "finish_next", "failure_next", "flow_id", "tag_id", "sequence_id", "event_type_id", "spreadsheet_id", "date", "template"];
 
 /** Variables a node stores for the nodes after it. */
 function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
@@ -1816,6 +1831,7 @@ export function outgoingEdges(node: NodeInput): string[] {
     case "send_message":
     case "send_media":
     case "send_location":
+    case "send_sms":
     case "set_tag":
     case "set_attribute":
     case "assign_agent":

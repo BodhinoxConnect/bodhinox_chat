@@ -74,10 +74,10 @@ describe('Stage 5A migration inventory', () => {
 
   it('widens the step type check to exactly the registered steps (plus the legacy http_fetch)', () => {
     const values = inList(sql('20261118001100_stage5_type_checks'), 'node_type');
-    // A05 and v2.3-b widened it again: the newest list holds every older value, the registry, and a contact card and an SMS step not built yet.
+    // A05 and v2.3-b widened it again: the newest list holds every older value, the registry, and a contact card step not built yet.
     const latest = inList(sql(migrations.filter((name) => /ADD CONSTRAINT flow_nodes_node_type_check\b/.test(sql(name))).at(-1)!), 'node_type');
     expect(latest).toEqual(expect.arrayContaining(values));
-    expect(latest.sort()).toEqual([...Object.keys(NODE_REGISTRY), 'http_fetch', 'send_contact', 'send_sms'].sort());
+    expect(latest.sort()).toEqual([...Object.keys(NODE_REGISTRY), 'http_fetch', 'send_contact'].sort());
   });
 
   it('forces RLS with a tenant read policy on every new table and grants only the app and worker roles', () => {

@@ -4233,6 +4233,9 @@
       "emptyHint": "A run appears here each time someone starts this flow."
     },
     "builder": {
+      "smsForm": {
+        "sampleProblem": "With the sample person this value does not fit: {reason} People with a value like this get no SMS."
+      },
       "basic": {
         "stepsNav": "Steps",
         "startingStep": "Starting step",
@@ -4617,6 +4620,10 @@
           "label": "Send location",
           "blurb": "Sends a place on the map"
         },
+        "send_sms": {
+          "label": "Send SMS",
+          "blurb": "Sends an approved SMS template to their phone number"
+        },
         "collect_input": {
           "label": "Ask question",
           "blurb": "Asks a question, checks and saves the answer"
@@ -4792,6 +4799,7 @@
         "branchFalse": "Condition is false",
         "branchFallback": "Any other result",
         "template": "Template: {name}",
+        "sms": "By SMS",
         "templateUnset": "Template (none chosen)",
         "emptyMessage": "(empty message)",
         "listFallback": "Options",
@@ -7839,7 +7847,11 @@
         "shopify_unreachable": "Shopify could not be reached. Try again.",
         "template_not_found": "Choose an approved template.",
         "template_not_on_number": "This template does not belong to the chosen WhatsApp number.",
-        "number_not_found": "That WhatsApp number was not found."
+        "number_not_found": "That WhatsApp number was not found.",
+        "sms_off": "SMS is switched off.",
+        "sms_template_invalid": "Choose a tested SMS template.",
+        "sms_variables_invalid": "Choose a value for each variable.",
+        "sms_stop_link_host": "The stop link goes to another address than this template allows. Use a template that allows links to this app."
       },
       "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
       "ordersLink": "View orders",
@@ -10391,6 +10403,16 @@
       "captionTooLong": "Caption exceeds {max} chars (WhatsApp limit).",
       "sendMediaNeedsNext": "Choose what happens after this step.",
       "sendMediaMissingNext": "This step leads to a step that no longer exists.",
+      "smsNeedsTemplate": "Choose an SMS template.",
+      "smsTemplateMissing": "This SMS template is not in this workspace. Choose another one.",
+      "smsTemplateArchived": "This SMS template is archived. Choose another one.",
+      "smsTemplateCode": "A template for one-time codes cannot be used here. Choose another one.",
+      "smsTemplateUntested": "Send one test SMS with this template in the SMS settings first.",
+      "smsNeedsValue": "Enter a value for \"{name}\".",
+      "smsStopLinkPlace": "The stop link does not fit \"{name}\". Enter a value.",
+      "smsStopLinkHost": "The stop link in \"{name}\" goes to another address than this template allows. Use a template that allows links to this app.",
+      "smsValueDoesNotFit": "The value for \"{name}\" does not fit this template.",
+      "smsNoStopLink": "A promotional SMS must say how to stop. Use the stop link, or make sure the approved text says it.",
       "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
       "stepNotEnabled": "This step is not turned on for this workspace yet.",
       "settingNotEnabled": "This setting is not turned on for this workspace yet.",
@@ -12968,6 +12990,8 @@
         "failed": "Failed"
       },
       "reasons": {
+        "sms_no_phone": "The customer has no valid Indian mobile number.",
+        "sms_refused": "The SMS was not sent. See the reason in the SMS settings, under Recent SMS.",
         "no_rule": "No message is set up for this event.",
         "rule_disabled": "The message for this event is turned off.",
         "no_phone": "The customer has no valid WhatsApp number.",
@@ -19604,6 +19628,13 @@
       }
     },
     "commerceRules": {
+      "sms": {
+        "channel": "Send by",
+        "sms": "SMS",
+        "chooseField": "Choose a value",
+        "emptyField": "If the store has no value for one of these, the SMS is not sent.",
+        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS."
+      },
       "loadFailed": "Could not load the order messages",
       "saveFailed": "Could not save the message",
       "saved": "Message saved",
@@ -19649,7 +19680,11 @@
         "number_invalid": "Choose one of your WhatsApp numbers.",
         "delay_invalid": "The delay must be between 0 and 10080 minutes (7 days).",
         "variables_invalid": "Map each variable to an order field.",
-        "delay_too_short": "Wait at least 15 minutes, so shoppers still checking out are not messaged."
+        "delay_too_short": "Wait at least 15 minutes, so shoppers still checking out are not messaged.",
+        "sms_off": "SMS is switched off.",
+        "sms_template_invalid": "Choose a tested SMS template.",
+        "sms_variables_invalid": "Choose a value for each variable.",
+        "sms_stop_link_host": "The stop link goes to another address than this template allows. Use a template that allows links to this app."
       },
       "on": "On",
       "off": "Off",
