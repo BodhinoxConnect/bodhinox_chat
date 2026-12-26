@@ -49,6 +49,7 @@ export function OptionSelect({
   size,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
 }: {
   value: string;
   onValueChange: (value: string) => void;
@@ -65,6 +66,7 @@ export function OptionSelect({
   size?: "sm" | "default";
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  "aria-describedby"?: string;
 }) {
   const items = React.useMemo(() => options.map((o) => ({ value: toInner(o.value), label: o.label })), [options]);
   const known = options.some((o) => o.value === value);
@@ -82,6 +84,7 @@ export function OptionSelect({
         id={id}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-describedby={ariaDescribedBy}
         aria-invalid={invalid || undefined}
         size={size}
         className={cn(fit ? "max-w-full" : "w-full", className)}

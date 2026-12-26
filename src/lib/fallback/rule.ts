@@ -7,6 +7,9 @@
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { hasPlaceholder, smsStepProblems, type SmsStepValue } from '@/lib/flows/sms-step';
+import { CAMPAIGN_FIELDS } from './flag';
+
+export { CAMPAIGN_FIELDS, countsAsMarketing, FALLBACK_MAX, FALLBACK_MAX_DEFAULT } from './flag';
 
 const value = z.discriminatedUnion('type', [
   z.object({ type: z.literal('static'), value: z.string().max(1024) }).strict(),
@@ -24,20 +27,10 @@ export type FallbackValue = z.infer<typeof value>;
 export type FallbackRule = z.infer<typeof input> & { marketing: boolean };
 export type FallbackKind = 'campaign' | 'flow' | 'store_rule' | 'order_message';
 
-/** Whether a WhatsApp template counts as marketing here: anything but utility, one of no known category included. */
-export const countsAsMarketing = (category: string | null | undefined): boolean => (category ?? '').toUpperCase() !== 'UTILITY';
-
-/** The most backup SMS of a campaign that names no number of its own, and the largest number it may name. */
-export const FALLBACK_MAX_DEFAULT = 1000;
-export const FALLBACK_MAX = 100_000;
-
 export class FallbackRuleError extends Error {
   /** `field`: the part of the rule, `template_id` or `values.<variable>`. */
   constructor(readonly code: string, readonly field: string | null = null) { super(code); this.name = 'FallbackRuleError'; }
 }
-
-/** The contact fields a campaign's backup can use, as in its own variables. A CSV column cannot: its values are not kept. */
-export const CAMPAIGN_FIELDS = ['name', 'phone', 'email', 'company'] as const;
 
 /** A rule from a browser body. Throws FallbackRuleError. Not enough to save it: checkFallbackRule must pass too. */
 export function parseFallbackRule(raw: unknown, kind: FallbackKind, marketing: boolean): FallbackRule {

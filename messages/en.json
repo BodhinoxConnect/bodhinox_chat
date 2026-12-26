@@ -34059,6 +34059,34 @@
     "anyDate": "Any date"
   },
   "Sms": {
+    "backup": {
+      "title": "If WhatsApp cannot deliver, send an SMS",
+      "hint": "The SMS goes out about 2 minutes after WhatsApp reports that it could not deliver. In rare cases a person gets both messages.",
+      "marketingLimit": "Also when Meta's marketing limit stopped the message",
+      "marketingLimitHint": "Meta limits how many marketing messages a person gets from all businesses. With this on, people over that limit get the SMS instead.",
+      "max": "Most SMS to send",
+      "maxHint": "After this number no more backup SMS go out. Your SMS provider charges you for them, and they do not count in the cost limit of this campaign.",
+      "maxError": "Enter a whole number from 1 to {max, number}.",
+      "noPromoTitle": "No promotional SMS template is ready",
+      "noAccess": "A backup SMS needs an SMS template, and your role has no access to templates. Ask an admin to allow it.",
+      "templateGone": "This SMS template can no longer be used. Choose another one.",
+      "valueGone": "This value cannot be used here. Choose another one.",
+      "emptyValue": "A person without this value gets no SMS.",
+      "stopAskAdmin": "If the approved text already says how to stop, an admin has to confirm that and save this.",
+      "switchedOff": "Backup SMS is not available now. Switch it off here to go on.",
+      "incomplete": "The backup SMS is not complete. Check it, or switch it off here.",
+      "people": "Up to {count, plural, one {# person} other {# people}} may get an SMS from your own SMS account.",
+      "line": "Backup SMS: {parts}",
+      "none": "none yet",
+      "counts": {
+        "waiting": "{count, number} waiting",
+        "sent": "{count, number} sent",
+        "delivered": "{count, number} delivered",
+        "failed": "{count, number} failed",
+        "needs_review": "{count, plural, one {# needs} other {# need}} review",
+        "not_sent": "{count, number} not sent"
+      }
+    },
     "title": "SMS",
     "description": "Send SMS from your own Exotel account with your approved DLT details. SMS only sends: a DLT sender name cannot receive replies.",
     "loadFailed": "The SMS settings could not be loaded.",
