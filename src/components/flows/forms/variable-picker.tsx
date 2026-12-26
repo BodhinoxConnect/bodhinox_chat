@@ -80,10 +80,14 @@ export function flowVariables(nodes: readonly BuilderNode[], excludeKey?: string
   return [...keys].sort();
 }
 
+type LinkVariable = { key: string; label: "linkKey" | "linkData" };
+const LINK_VARIABLES: readonly LinkVariable[] = [{ key: "ig_ref", label: "linkKey" }, { key: "ig_ref_data", label: "linkData" }];
+const NO_VARIABLES: readonly LinkVariable[] = [];
+
 /** A06: the variables of a flow that starts from a ref link, with their label keys; none for other flows. */
-export function refLinkVariables(flow: { trigger_type: string; extra_triggers?: ReadonlyArray<{ trigger_type: string }> }): Array<{ key: string; label: "linkKey" | "linkData" }> {
+export function refLinkVariables(flow: { trigger_type: string; extra_triggers?: ReadonlyArray<{ trigger_type: string }> }): readonly LinkVariable[] {
   const starts = flow.trigger_type === "ig_ref" || (flow.extra_triggers ?? []).some((t) => t.trigger_type === "ig_ref");
-  return starts ? [{ key: "ig_ref", label: "linkKey" }, { key: "ig_ref_data", label: "linkData" }] : [];
+  return starts ? LINK_VARIABLES : NO_VARIABLES;
 }
 
 interface WorkspaceAttribute { key: string; is_secret?: boolean }
@@ -150,7 +154,7 @@ export function VariablePicker({ onInsert, nodes, currentKey, id, triggerClassNa
   const customFields = useCustomFields();
   const workspaceFields = useWorkspaceFields();
   const editor = useOptionalFlowEditor();
-  const linkVariables = useMemo(() => (editor?.refExtras ? refLinkVariables(editor.state) : []), [editor?.refExtras, editor?.state]);
+  const linkVariables = editor?.refExtras ? refLinkVariables(editor.state) : NO_VARIABLES;
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [fallback, setFallback] = useState("");
