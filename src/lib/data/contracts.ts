@@ -171,6 +171,7 @@ const immutable = new Set([
   'pricing_category',
   'pricing_type',
   'pricing_billable',
+  'pricing_subtype',
   // Written only by lib/whatsapp/marketing-route and the health sync (v1.4-e); readable, never set through the data client.
   'send_route',
   'marketing_api_enabled',

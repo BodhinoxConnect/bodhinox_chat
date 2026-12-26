@@ -1334,6 +1334,14 @@
         "default": null,
         "reference": null,
         "definition": "referred_product_retailer_id text"
+      },
+      {
+        "name": "pricing_subtype",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "pricing_subtype text"
       }
     ],
     "whatsapp_config": [

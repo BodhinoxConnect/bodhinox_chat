@@ -864,5 +864,6 @@
   "20270411040000_whatsapp_number_costs": "40b42ef923f15680867ca3cbaeac079797b2de2a6acc0a416b000b619d9068e3",
   "20270411040100_whatsapp_number_costs_number_fkey": "d33425516e35030bddfb19bddfa59dff032f3d3ed0ca7a1322b8ad64381d5c6a",
   "20270411040200_whatsapp_spend_scope": "6d51daf07f3e938ae7ed8d0f80263ee84474f23e7ea4147f85669286e767d28c",
-  "20270411040300_whatsapp_number_costs_validate": "8deaabd3c071fc48e7d8cba157d2bcefd73626f1621a8df4691c6d0176a6e649"
+  "20270411040300_whatsapp_number_costs_validate": "8deaabd3c071fc48e7d8cba157d2bcefd73626f1621a8df4691c6d0176a6e649",
+  "20270411050000_messages_pricing_subtype": "e1b64aaaac660a85d04be825a5b657cb46bf2e93facb938c3d71169c5c9ee249"
 }
