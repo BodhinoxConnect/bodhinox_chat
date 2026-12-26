@@ -1,37 +1,41 @@
 /**
  * What an admin decides about AI phone calls (ca1-e, design 3.4 and 3.5): the workspace's settings, an agent's voice profile, and
- * a line's label and agent. Server only.
+ * a line's label and agent. Server only. ca3-b, behind voiceLinesEnabled(): what a caller hears when no agent can answer, and giving
+ * the number back.
  *
  * Runs as the app role inside withTenant, so the database checks the workspace and the admin role once more. The routes have
  * checked the switch, the live role and voice.settings. A missing settings or profile row reads as off. Audit rows hold values
- * and field names, never the greeting or a label.
+ * and field names, never the greeting, a label or a number.
  */
 import { can } from '@/lib/auth/permissions';
 import type { AccountRole } from '@/lib/auth/roles';
 import { getEntitlements, requireFeature } from '@/lib/billing/entitlements';
+import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import {
   DEFAULT_VOICE_LANGUAGE, DEFAULT_VOICE_SPEED, isListedSpeed, isListedVoice, isVoiceLanguage, VOICE_LANGUAGES, VOICE_SETTINGS_DEFAULTS,
   voiceConsentNeeded, type VoiceFormality, type VoiceLanguage, type VoiceSettings,
 } from '@/lib/voice/config';
+import { voiceLinesEnabled, voiceWalletEnabled } from '@/lib/voice/flag';
 import { voiceNotice } from '@/lib/voice/session';
 
-export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed';
+export type VoiceSettingsErrorCode = 'not_found' | 'consent_required' | 'invalid_voice' | 'invalid_speed'
+  | 'invalid_forward_number' | 'forward_number_required' | 'last4_mismatch' | 'request_open' | 'request_closed';
 
 /** A refusal the route may show: a code only. */
 export class VoiceSettingsError extends Error {
-  readonly status: 400 | 404;
+  readonly status: 400 | 404 | 409;
   constructor(readonly code: VoiceSettingsErrorCode) {
     super(code);
     this.name = 'VoiceSettingsError';
-    this.status = code === 'not_found' ? 404 : 400;
+    this.status = code === 'not_found' ? 404 : code === 'request_open' || code === 'request_closed' ? 409 : 400;
   }
 }
 
 /** The signed-in member, from the live session. */
 export interface SettingsMember { accountId: string; userId: string; role: AccountRole }
 
-const audit = (tx: TenantTransaction, ctx: SettingsMember, action: string, resourceId: string | null, metadata: object) =>
+export const audit = (tx: TenantTransaction, ctx: SettingsMember, action: string, resourceId: string | null, metadata: object) =>
   tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
     VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${action}, ${resourceId}, ${JSON.stringify(metadata)}::jsonb)`;
 
@@ -210,7 +214,36 @@ export async function saveVoiceProfile(ctx: SettingsMember, agentId: string, inp
 
 // ---- lines ----------------------------------------------------------------------------------------------------------
 
-export interface VoiceLineView {
+/** Where a number is, in one word for the customer: a request until its line is there, then the line. */
+export type VoiceLineStage = 'requested' | 'needs_customer' | 'checking' | 'connecting' | 'rejected' | 'live' | 'paused' | 'unpaid' | 'giving_back' | 'given_back';
+
+const STAGE = {
+  submitted: 'requested', checking: 'checking', needs_customer: 'needs_customer', approved: 'connecting', rejected: 'rejected',
+  pending: 'connecting', active: 'live', paused: 'paused',
+} as const satisfies Record<string, VoiceLineStage>;
+
+/** `status` is that of a request or of a line. The wish to give a number back counts before everything else. */
+export function lineStage(of: { status: keyof typeof STAGE; given_back?: boolean; giving_back?: boolean; unpaid?: boolean | null }): VoiceLineStage {
+  if (of.given_back) return 'given_back';
+  if (of.giving_back) return 'giving_back';
+  return of.unpaid ? 'unpaid' : STAGE[of.status];
+}
+
+/** ca3-b. Not in any answer while VOICE_LINES_ENABLED is off. */
+export interface VoiceLineOnboarding {
+  stage: VoiceLineStage;
+  /** What a caller hears when no agent can answer: a message, or the staff phone rings. */
+  fallback: 'message' | 'forward';
+  /** For admins with voice.settings only. The database lets every member read it, so each route that shows a line must ask for both. */
+  forward_number: string | null;
+  /** We have tested this very number. Until then callers hear the message. */
+  forward_tested: boolean;
+  release_requested_at: string | null;
+  /** The first day not paid, YYYY-MM-DD. Null: this line pays no rent. */
+  rent_paid_to: string | null;
+}
+
+export interface VoiceLineView extends Partial<VoiceLineOnboarding> {
   id: string;
   label: string;
   /** The business's own number, digits with the country code. */
@@ -225,32 +258,78 @@ export interface VoiceLinesPage {
   lines: VoiceLineView[];
   /** Every agent of the workspace, to choose from. */
   agents: { id: string; name: string }[];
+  /** ca3-b: removed lines whose number the owner asked to give back. */
+  former_lines?: { id: string; label: string; phone_number: string; stage: VoiceLineStage }[];
+  /** ca3-b: paise for one number and month now, or null while none is charged. */
+  rent_paise?: number | null;
 }
 
-type LineRow = Omit<VoiceLineView, 'agent'> & { agent_id: string | null; agent_name: string | null };
+type LineRow = Omit<VoiceLineView, 'agent' | keyof VoiceLineOnboarding> & Omit<VoiceLineOnboarding, 'stage' | 'release_requested_at'>
+  & { agent_id: string | null; agent_name: string | null; release_requested_at: Date | null; unpaid: boolean | null };
 
 async function readLines(tx: TenantTransaction, accountId: string, lineId: string | null): Promise<VoiceLineView[]> {
-  // Columns by name: the app role may not read sip_trunk_id.
+  // Columns by name: the app role may not read sip_trunk_id. Unpaid: rent is taken in India time, on the day itself.
   const rows = await tx.$queryRaw<LineRow[]>`SELECT l.id::text AS id, l.label, l.phone_number, l.status, a.id::text AS agent_id, a.name AS agent_name,
-      COALESCE(a.enabled AND p.enabled, false) AS agent_answers
+      COALESCE(a.enabled AND p.enabled, false) AS agent_answers,
+      l.fallback, l.forward_number, COALESCE(l.forward_number = l.forward_allowed_number, false) AS forward_tested, l.release_requested_at,
+      l.rent_paid_to::text AS rent_paid_to, ${voiceWalletEnabled()}::boolean AND l.rent_paid_to < (now() AT TIME ZONE 'Asia/Kolkata')::date
+        AND crm_voice_number_price(now()) IS NOT NULL AS unpaid
     FROM voice_lines l
     LEFT JOIN ai_agents a ON a.account_id = l.account_id AND a.id = l.agent_id
     LEFT JOIN voice_agent_profiles p ON p.account_id = l.account_id AND p.agent_id = l.agent_id
     WHERE l.account_id = ${accountId}::uuid AND l.deleted_at IS NULL AND (${lineId}::uuid IS NULL OR l.id = ${lineId}::uuid)
     ORDER BY l.created_at, l.id`;
-  return rows.map(({ agent_id, agent_name, ...line }) => ({ ...line, agent: agent_id === null ? null : { id: agent_id, name: agent_name ?? '' } }));
+  return rows.map(({ agent_id, agent_name, fallback, forward_number, forward_tested, release_requested_at, rent_paid_to, unpaid, ...line }) => ({
+    ...line, agent: agent_id === null ? null : { id: agent_id, name: agent_name ?? '' },
+    ...(voiceLinesEnabled() && {
+      stage: lineStage({ status: line.status, giving_back: release_requested_at !== null, unpaid }),
+      fallback, forward_number, forward_tested, release_requested_at: release_requested_at?.toISOString() ?? null, rent_paid_to,
+    }),
+  }));
+}
+
+async function onboardingPage(tx: TenantTransaction, accountId: string): Promise<Pick<VoiceLinesPage, 'former_lines' | 'rent_paise'>> {
+  const removed = await tx.$queryRaw<{ id: string; label: string; phone_number: string; status: VoiceLineView['status']; given_back: boolean }[]>`
+    SELECT id::text AS id, label, phone_number, status, provider_released_at IS NOT NULL AS given_back FROM voice_lines
+    WHERE account_id = ${accountId}::uuid AND deleted_at IS NOT NULL AND release_requested_at IS NOT NULL ORDER BY deleted_at DESC, id LIMIT 20`;
+  const [price] = await tx.$queryRaw<{ paise: bigint | null }[]>`SELECT crm_voice_number_price(now()) AS paise`;
+  return {
+    former_lines: removed.map(({ status, given_back, ...line }) => ({ ...line, stage: lineStage({ status, given_back, giving_back: true }) })),
+    rent_paise: !voiceWalletEnabled() || price?.paise == null ? null : Number(price.paise),
+  };
 }
 
 export const listVoiceLines = (ctx: SettingsMember): Promise<VoiceLinesPage> => withTenant(ctx, async (tx) => ({
+  ...(voiceLinesEnabled() && await onboardingPage(tx, ctx.accountId)),
   lines: await readLines(tx, ctx.accountId, null),
   agents: await tx.$queryRaw<{ id: string; name: string }[]>`SELECT id::text AS id, name FROM ai_agents
     WHERE account_id = ${ctx.accountId}::uuid ORDER BY position, created_at, id`,
 }));
 
-/** Changes the label, the agent or both; the number, the trunk and the status are ours alone. An absent field stays as it is. */
+/** An Indian mobile number as people write it, as digits with 91; null for anything else. */
+const indianMobile = (text: string): string | null => {
+  const [, digits] = /^(?:\+?91|0091|0)?([6-9]\d{9})$/.exec(text.replace(/[\s().-]/g, '')) ?? [];
+  return digits ? `91${digits}` : null;
+};
+
+/** A call forwarded to one of our own lines would come back to us. Only the worker role may ask, as the answer covers every workspace. */
+async function forwardTarget(accountId: string, text: string): Promise<string> {
+  const number = indianMobile(text);
+  // One refusal for both, so nobody learns which numbers are ours.
+  if (!number) throw new VoiceSettingsError('invalid_forward_number');
+  const [ours] = await withTenant({ accountId }, (tx) => tx.$queryRaw<{ yes: boolean }[]>`SELECT crm_voice_number_is_line(${number}) AS yes`, getWorkerPrisma());
+  if (ours.yes) throw new VoiceSettingsError('invalid_forward_number');
+  return number;
+}
+
+/**
+ * Changes the label, the agent and (ca3-b) what callers hear when no agent can answer; the number, the trunk and the status are ours alone.
+ * An absent field stays as it is. A new forward_number is untested again, because forward_allowed_number stays.
+ */
 export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
-  change: { label?: string; agent_id?: string | null }): Promise<VoiceLineView> {
+  change: { label?: string; agent_id?: string | null; fallback?: VoiceLineOnboarding['fallback']; forward_number?: string | null }): Promise<VoiceLineView> {
   const { accountId } = ctx;
+  const target = typeof change.forward_number === 'string' ? await forwardTarget(accountId, change.forward_number) : change.forward_number;
   return withTenant(ctx, async (tx) => {
     // The agent before the line, as deleting an agent locks them.
     if (change.agent_id) {
@@ -258,14 +337,46 @@ export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
         WHERE account_id = ${accountId}::uuid AND id = ${change.agent_id}::uuid FOR KEY SHARE`;
       if (!agent) throw new VoiceSettingsError('not_found');
     }
-    const [stored] = await tx.$queryRaw<{ label: string; agent_id: string | null }[]>`SELECT label, agent_id::text AS agent_id FROM voice_lines
+    const [stored] = await tx.$queryRaw<{ label: string; agent_id: string | null; fallback: VoiceLineOnboarding['fallback']; forward_number: string | null }[]>`
+      SELECT label, agent_id::text AS agent_id, fallback, forward_number FROM voice_lines
       WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;
     if (!stored) throw new VoiceSettingsError('not_found');
-    const next = { label: change.label ?? stored.label, agent_id: change.agent_id === undefined ? stored.agent_id : change.agent_id };
-    await tx.$executeRaw`UPDATE voice_lines SET label = ${next.label}, agent_id = ${next.agent_id}::uuid
+    const next = {
+      label: change.label ?? stored.label, agent_id: change.agent_id === undefined ? stored.agent_id : change.agent_id,
+      fallback: change.fallback ?? stored.fallback, forward_number: target === undefined ? stored.forward_number : target,
+    };
+    const fallbackAsked = change.fallback !== undefined || target !== undefined;
+    if (fallbackAsked && next.fallback === 'forward' && next.forward_number === null) throw new VoiceSettingsError('forward_number_required');
+    await tx.$executeRaw`UPDATE voice_lines SET label = ${next.label}, agent_id = ${next.agent_id}::uuid, fallback = ${next.fallback},
+        forward_number = ${next.forward_number}
       WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid`;
-    await audit(tx, ctx, 'voice.line.updated', lineId,
+    if (change.label !== undefined || change.agent_id !== undefined) await audit(tx, ctx, 'voice.line.updated', lineId,
       { fields: (['label', 'agent_id'] as const).filter((key) => stored[key] !== next[key]), agent_id: next.agent_id });
+    if (fallbackAsked) await audit(tx, ctx, 'voice.line.fallback_updated', lineId,
+      { fields: (['fallback', 'forward_number'] as const).filter((key) => stored[key] !== next[key]), fallback: next.fallback });
+    const [line] = await readLines(tx, accountId, lineId);
+    return line;
+  });
+}
+
+/**
+ * ca3-b: asks us to give the number back, with its last 4 digits as the proof that this line is meant, or takes that back (null). The line
+ * works on until we act. Owner only: the route asks for the role, and a trigger refuses anyone else. Asking twice changes nothing.
+ */
+export async function setVoiceLineRelease(ctx: SettingsMember, lineId: string, last4: string | null): Promise<VoiceLineView> {
+  const { accountId, userId } = ctx, wanted = last4 !== null;
+  return withTenant(ctx, async (tx) => {
+    const [stored] = await tx.$queryRaw<{ last4: string; wanted: boolean }[]>`SELECT right(phone_number, 4) AS last4,
+        release_requested_at IS NOT NULL AS wanted FROM voice_lines
+      WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;
+    if (!stored) throw new VoiceSettingsError('not_found');
+    if (wanted && last4 !== stored.last4) throw new VoiceSettingsError('last4_mismatch');
+    if (wanted !== stored.wanted) {
+      await tx.$executeRaw`UPDATE voice_lines SET release_requested_at = CASE WHEN ${wanted}::boolean THEN now() END,
+          release_requested_by = CASE WHEN ${wanted}::boolean THEN ${userId}::uuid END
+        WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid`;
+      await audit(tx, ctx, wanted ? 'voice.line.release_requested' : 'voice.line.release_cancelled', lineId, {});
+    }
     const [line] = await readLines(tx, accountId, lineId);
     return line;
   });

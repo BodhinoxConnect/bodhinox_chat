@@ -9,7 +9,8 @@ const LINE = '44444444-4444-4444-8444-444444444444';
 
 const h = vi.hoisted(() => ({
   role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] as string[],
-  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn() },
+  lib: { getVoiceSettings: vi.fn(), saveVoiceSettings: vi.fn(), getVoiceProfile: vi.fn(), saveVoiceProfile: vi.fn(), listVoiceLines: vi.fn(), updateVoiceLine: vi.fn(), getVoiceWords: vi.fn(), saveVoiceWords: vi.fn(), listWaitingCaptures: vi.fn(), countWaitingCaptures: vi.fn(),
+    setVoiceLineRelease: vi.fn(), currentLineRequest: vi.fn(), requestVoiceLine: vi.fn(), cancelLineRequest: vi.fn() },
 }));
 vi.mock('@/lib/auth/account', async () => {
   const { AuthError, ForbiddenError } = await import('@/lib/auth/errors');
@@ -40,13 +41,18 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => Response.json({ error: 'slow down' }, { status: 429 }),
 }));
 vi.mock('@/lib/voice/settings', () => h.lib);
+vi.mock('@/lib/voice/line-requests', () => ({ LINE_DOCUMENTS: ['gst', 'udyam', 'cin'], LINE_AREAS: ['022', '080'], currentLineRequest: h.lib.currentLineRequest,
+  requestVoiceLine: h.lib.requestVoiceLine, cancelLineRequest: h.lib.cancelLineRequest }));
 vi.mock('@/lib/voice/words', async (original) => ({ ...await original<typeof import('@/lib/voice/words')>(), getVoiceWords: h.lib.getVoiceWords, saveVoiceWords: h.lib.saveVoiceWords }));
 vi.mock('@/lib/voice/captures', () => ({ listWaitingCaptures: h.lib.listWaitingCaptures, countWaitingCaptures: h.lib.countWaitingCaptures }));
 
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { GET as profileGET, PUT as profilePUT } from './agents/[id]/profile/route';
 import { GET as capturesGET } from './captures/route';
+import { POST as releasePOST } from './lines/[id]/release/route';
 import { PATCH as linePATCH } from './lines/[id]/route';
+import { DELETE as requestDELETE } from './lines/requests/[id]/route';
+import { POST as requestPOST } from './lines/requests/route';
 import { GET as linesGET } from './lines/route';
 import { GET as settingsGET, PUT as settingsPUT } from './settings/route';
 import { GET as wordsGET, PUT as wordsPUT } from './words/route';
@@ -74,10 +80,20 @@ const routes: Case[] = [
   { name: 'words GET', run: () => wordsGET(request('GET')), role: 'admin', changes: false, permission: 'voice.settings', lib: 'getVoiceWords' },
   { name: 'words PUT', run: () => saveWords(), role: 'admin', changes: true, permission: 'voice.settings', lib: 'saveVoiceWords' },
 ];
+// ca3-b: the switch of its own, and 'owner' for giving a number back.
+const REQUEST = { label: 'Front desk', legal_name: 'Asha Traders', document_type: 'gst', area: '022', emergency_ack: true };
+const askLine = (body: unknown = REQUEST) => requestPOST(request('POST', body));
+const release = (body: unknown = { last4: '4321' }, id = LINE) => releasePOST(request('POST', body), params(id));
+const lineRoutes = [
+  { name: 'request POST', run: () => askLine(), role: 'admin', below: 'agent', status: 201, lib: 'requestVoiceLine' },
+  { name: 'request DELETE', run: () => requestDELETE(request('DELETE'), params(LINE)), role: 'admin', below: 'agent', status: 200, lib: 'cancelLineRequest' },
+  { name: 'release POST', run: () => release(), role: 'owner', below: 'admin', status: 200, lib: 'setVoiceLineRelease' },
+] as const;
 const untouched = () => { for (const fn of Object.values(h.lib)) expect(fn).not.toHaveBeenCalled(); };
 
 beforeEach(() => {
   vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+  vi.stubEnv('VOICE_LINES_ENABLED', '');
   Object.assign(h, { role: 'admin', restricted: false, mutationOk: true, rateOk: true, steps: [] });
   for (const fn of Object.values(h.lib)) fn.mockReset().mockResolvedValue({ ok: 1 });
 });
@@ -109,6 +125,33 @@ describe.each(routes)('$name', ({ run, role, changes, permission, lib }) => {
     h.rateOk = true; h.mutationOk = false;
     expect((await run()).status).toBe(changes ? 403 : 200);
     if (changes) untouched();
+  });
+});
+
+describe.each(lineRoutes)('$name (ca3-b)', ({ run, role, below, status, lib }) => {
+  beforeEach(() => { vi.stubEnv('VOICE_LINES_ENABLED', 'true'); h.role = role; });
+
+  it('answers 404 before the session is read unless both switches are on', async () => {
+    for (const [agent, lines] of [['true', ''], ['', 'true'], ['', '']]) {
+      vi.stubEnv('VOICE_AGENT_ENABLED', agent);
+      vi.stubEnv('VOICE_LINES_ENABLED', lines);
+      expect((await run()).status).toBe(404);
+    }
+    expect(h.steps).toEqual([]);
+    untouched();
+  });
+
+  it('checks role, origin, permission and rate limit in this order, and each refusal comes before any change', async () => {
+    const response = await run();
+    expect([response.status, response.headers.get('cache-control')]).toEqual([status, 'private, no-store']);
+    expect(h.steps).toEqual([`role:${role}`, 'mutation', 'voice.settings', expect.stringMatching(new RegExp(`^voice:line-.+:${USER}$`))]);
+    expect(h.lib[lib].mock.calls[0][0]).toEqual({ accountId: ACCOUNT, userId: USER, role });
+    h.lib[lib].mockClear();
+    for (const [change, code] of [[{ role: below }, 403], [{ mutationOk: false }, 403], [{ restricted: true }, 403], [{ rateOk: false }, 429]] as const) {
+      Object.assign(h, { role, restricted: false, mutationOk: true, rateOk: true }, change);
+      expect((await run()).status, JSON.stringify(change)).toBe(code);
+    }
+    untouched();
   });
 });
 
@@ -186,6 +229,52 @@ describe('bodies', () => {
     const response = await saveLine(body);
     expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
     untouched();
+  });
+
+  it.each([['a fallback', { fallback: 'message' }], ['a number', { label: 'x', forward_number: '9876543210' }]])('a line takes %s only while numbers for other workspaces are on (ca3-b)', async (_name, body) => {
+    const off = await saveLine(body);
+    expect([off.status, (await off.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    expect((await saveLine(body)).status).toBe(200);
+    expect(h.lib.updateVoiceLine.mock.calls[0][2]).toEqual(body);
+  });
+
+  it.each([
+    ['nothing', {}], ['a tested number', { forward_allowed_number: '919876543210' }], ['another fallback', { fallback: 'voicemail' }], ['a rent date', { rent_paid_to: '2030-01-01' }],
+    ['a wish to give it back', { release_requested_at: null }], ['a number that is no text', { forward_number: 9876543210 }],
+  ])('a line refuses %s with the switch on too', async (_name, body) => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const response = await saveLine(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it.each([
+    ['no word on emergency calls', { ...REQUEST, emergency_ack: undefined }], ['a no to it', { ...REQUEST, emergency_ack: false }], ['another document', { ...REQUEST, document_type: 'passport' }],
+    ['another area', { ...REQUEST, area: '011' }], ['no name', { ...REQUEST, legal_name: ' ' }], ['a long name', { ...REQUEST, legal_name: 'x'.repeat(201) }],
+    ['a long label', { ...REQUEST, label: 'x'.repeat(81) }], ['a line break', { ...REQUEST, legal_name: 'Asha\nTraders' }], ['a status', { ...REQUEST, status: 'approved' }], ['no JSON', '{'],
+  ])('a request refuses %s', async (_name, body) => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const response = await askLine(body);
+    expect([response.status, (await response.json()).code]).toEqual([400, 'invalid']);
+    untouched();
+  });
+
+  it('a request is stored tidy, without an area when none is wished', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    await askLine({ ...REQUEST, label: ' Desk ', area: undefined });
+    expect(h.lib.requestVoiceLine.mock.calls[0][1]).toEqual({ label: 'Desk', legal_name: 'Asha Traders', document_type: 'gst', area: null });
+  });
+
+  it('giving back takes 4 digits or a cancel, never both', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    h.role = 'owner';
+    for (const body of [{}, { last4: '321' }, { last4: 4321 }, { last4: '4321', cancel: true }, { cancel: false }, '{']) expect((await release(body)).status, JSON.stringify(body)).toBe(400);
+    expect((await release(undefined, 'nope')).status).toBe(404);
+    untouched();
+    for (const body of [{ last4: '0321' }, { cancel: true }]) expect((await release(body)).status).toBe(200);
+    expect(h.lib.setVoiceLineRelease.mock.calls.map((call) => call.slice(1))).toEqual([[LINE, '0321'], [LINE, null]]);
   });
 
   it('a line takes a label, an agent, or no agent', async () => {
