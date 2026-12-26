@@ -10,10 +10,11 @@ import { randomUUID } from 'node:crypto';
 import { appointmentKeys } from '@/lib/appointments/keys';
 import { EXTERNAL_BOOKING_SOURCES } from '@/lib/appointments/types';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { backfillMeetingSyncTx, MEETING_BACKFILL_BATCH } from '@/lib/meetings/jobs';
 import { MeetingError, type MeetingActor } from '@/lib/meetings/types';
 import { auditTx } from '@/lib/payments/ledger';
 import { eventsPath, type CalendarRequest } from './api';
-import { meetLinksEnabled } from './config';
+import { meetLinksEnabled, usesMeet } from './config';
 import { calendarWorker } from './connection';
 
 export const MEET_STATES = ['pending', 'ready', 'failed'] as const;
@@ -79,7 +80,7 @@ export interface AppointmentMeetView {
   /** `none`: no link was asked for yet, for example a booking made before Meet was chosen. */
   state: MeetState | 'none';
   error_code: string | null;
-  /** The service has a link of its own that this booking does not use now. */
+  /** The service has a link of its own that can take the place of a missing link, a Meet link or a failed try. */
   own_link: boolean;
 }
 
@@ -89,7 +90,8 @@ export async function getAppointmentMeet(tx: TenantTransaction, accountId: strin
   const [row] = await tx.$queryRaw<AppointmentMeetView[]>`SELECT
       CASE WHEN e.meet_state='pending' AND e.updated_at < now() - ${STUCK}::interval THEN 'failed' ELSE coalesce(e.meet_state, 'none') END AS state,
       e.meet_error_code AS error_code,
-      coalesce(s.meeting_url IS NOT NULL AND s.meeting_url IS DISTINCT FROM a.meeting_url, false) AS own_link
+      coalesce(s.meeting_url IS NOT NULL AND s.meeting_url IS DISTINCT FROM a.meeting_url
+        AND (e.meet_state IS NOT NULL OR a.meeting_url IS NOT DISTINCT FROM a.meet_url), false) AS own_link
     FROM appointments a
     JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id AND s.mode='online' AND s.meeting_link_kind='google_meet'
     LEFT JOIN appointment_calendar_events e ON e.account_id=a.account_id AND e.appointment_id=a.id
@@ -142,4 +144,57 @@ export async function meetStaffAction(ctx: MeetingActor, appointmentId: string, 
       { previousState: view.state });
     return true;
   });
+}
+
+// ---------------------------------------------------------------------------
+// The service changed its kind of link: coming bookings that still have none
+
+/** Longer than a booking transaction that read the service before the change. */
+const CHANGE_DELAY = '10 seconds';
+
+/** Queued in the transaction that changed the service; the app role cannot write a booking's link itself. */
+export async function enqueueServiceLinks(tx: TenantTransaction, accountId: string, serviceId: string): Promise<void> {
+  const change = randomUUID();
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    VALUES('appointments.service_links',${accountId}::uuid,${JSON.stringify({ serviceId, change })}::jsonb,${appointmentKeys.serviceLinks(serviceId, change)},
+      now() + ${CHANGE_DELAY}::interval)`;
+}
+
+/**
+ * Coming confirmed bookings of the service without any link get one the way the service works now: with Google Meet through
+ * their calendar job (which also covers a practitioner without a calendar), else the service's own link, and Zoom as for a new
+ * booking. A booking with a link or a Zoom meeting is never touched. A repeat finds only what is still missing.
+ */
+export async function handleServiceLinksJob(accountId: string, payload: { serviceId: string; change: string }): Promise<void> {
+  for (let after: string | null = null; ;) {
+    const last: string | null = await calendarWorker(accountId, async (tx) => {
+      const [service] = await tx.$queryRaw<{ mode: string; meeting_link_kind: string }[]>`SELECT mode, meeting_link_kind FROM appointment_services
+        WHERE account_id=${accountId}::uuid AND id=${payload.serviceId}::uuid`;
+      if (service?.mode !== 'online') return null;
+      const rows = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT a.id::text AS id, a.version FROM appointments a
+        WHERE a.account_id=${accountId}::uuid AND a.service_id=${payload.serviceId}::uuid AND a.status='confirmed' AND a.start_at > now()
+          AND a.meeting_url IS NULL AND NOT (a.source = ANY(${[...EXTERNAL_BOOKING_SOURCES]}::text[])) AND (${after}::uuid IS NULL OR a.id > ${after}::uuid)
+          AND NOT EXISTS(SELECT 1 FROM appointment_meetings m WHERE m.account_id=a.account_id AND m.appointment_id=a.id AND m.sync_state <> 'deleted')
+        ORDER BY a.id LIMIT ${MEETING_BACKFILL_BATCH} FOR UPDATE OF a`;
+      if (!rows.length) return null;
+      const ids = rows.map((r) => r.id);
+      if (usesMeet(service)) {
+        const jobs = rows.map((r) => ({ payload: { appointmentId: r.id, version: r.version }, key: appointmentKeys.calendarSyncMeet(r.id, payload.change) }));
+        await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+          SELECT 'appointments.calendar_sync', ${accountId}::uuid, j->'payload', j->>'key' FROM jsonb_array_elements(${JSON.stringify(jobs)}::jsonb) j
+          ON CONFLICT(dedupe_key) DO NOTHING`;
+      } else {
+        // Nothing is asked of Google any more: a wish left here would replace the own link if the service came back to Meet.
+        await tx.$executeRaw`UPDATE appointment_calendar_events SET meet_state=NULL, meet_error_code=NULL
+          WHERE account_id=${accountId}::uuid AND appointment_id = ANY(${ids}::uuid[]) AND meet_state IS NOT NULL`;
+        await tx.$executeRaw`UPDATE appointments a SET meeting_url=s.meeting_url, updated_at=now() FROM appointment_services s
+          WHERE a.account_id=${accountId}::uuid AND a.id = ANY(${ids}::uuid[]) AND s.account_id=a.account_id AND s.id=a.service_id
+            AND a.meeting_url IS NULL AND s.meeting_url IS NOT NULL`;
+        await backfillMeetingSyncTx(tx, accountId, ids);
+      }
+      return rows.length < MEETING_BACKFILL_BATCH ? null : ids[ids.length - 1];
+    });
+    if (last === null) return;
+    after = last;
+  }
 }

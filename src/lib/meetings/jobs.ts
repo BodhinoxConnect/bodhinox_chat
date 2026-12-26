@@ -34,15 +34,16 @@ export async function insertMeetingSyncJob(tx: TenantTransaction, accountId: str
  * meeting row while the workspace's connection is active (bounded). Booking
  * queues nothing while the connection is token_invalid, so without this those
  * appointments would never get a meeting after a reconnect. Not for bookings
- * with a Google Meet link, made or to be made (backlog 330 c). Runs in the
- * caller's transaction; never calls Zoom.
+ * with a Google Meet link, made or to be made (backlog 330 c). `only`: just
+ * these appointments. Runs in the caller's transaction; never calls Zoom.
  */
-export async function backfillMeetingSyncTx(tx: TenantTransaction, accountId: string): Promise<number> {
+export async function backfillMeetingSyncTx(tx: TenantTransaction, accountId: string, only: string[] | null = null): Promise<number> {
   if (!zoomConfig()) return 0;
   const rows = await tx.$queryRaw<{ id: string; version: number }[]>`SELECT a.id::text AS id, a.version
     FROM appointments a
     JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id AND s.mode='online'
     WHERE a.account_id=${accountId}::uuid AND a.status='confirmed' AND a.start_at > now()
+      AND (${only}::uuid[] IS NULL OR a.id = ANY(${only}::uuid[]))
       AND a.meet_url IS NULL AND NOT (${meetLinksEnabled()}::boolean AND s.meeting_link_kind='google_meet')
       AND EXISTS (SELECT 1 FROM meeting_connections c WHERE c.account_id=a.account_id AND c.status='active')
       AND NOT EXISTS (SELECT 1 FROM appointment_meetings m WHERE m.account_id=a.account_id AND m.appointment_id=a.id)

@@ -11,6 +11,7 @@ import { setHours, setOfferings, updateService, updateStaff } from '@/lib/appoin
 import { getAppointmentDetail } from '@/lib/appointments/listing';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
 import { backfillMeetingSyncTx } from '@/lib/meetings/jobs';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture, type TenantPair,
@@ -104,7 +105,7 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
   const connect = async (user: FixtureUser, token: string) => (await q<{ id: string }>(`INSERT INTO calendar_connections(account_id,user_id,google_email,
     refresh_token_encrypted,status) VALUES($1,$2,'me@gmail.example',$3,'active') RETURNING id`, [a.accountId, user.userId, encrypt(token)]))[0].id;
   const disconnect = (user: FixtureUser) => q('DELETE FROM calendar_connections WHERE account_id=$1 AND user_id=$2', [a.accountId, user.userId]);
-  type Row = { id: string; version: number };
+  type Row = { id: string; version: number; start_at: Date };
   const book = async (startAt: Date, serviceId = ids.meet, staffId = ids.s1): Promise<Row> => {
     const [contact] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone,email) VALUES($1,$2,'Secret Customer',$3,'secret@customer.example') RETURNING id",
       [a.accountId, a.users.owner.userId, `1415${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`]);
@@ -159,7 +160,7 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const c of await q<{ id: string }>('SELECT id FROM calendar_connections')) forgetCalendarAccessToken(c.id);
     await q('DELETE FROM calendar_connections WHERE account_id = ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]);
-    await q("UPDATE appointment_services SET meeting_link_kind='google_meet' WHERE id=$1", [ids.meet]);
+    await q("UPDATE appointment_services SET meeting_link_kind='google_meet' WHERE id=ANY($1::uuid[])", [[ids.meet, ids.meetOwn]]);
     Object.assign(google, { calendars: new Map(), calls: [], bodies: [], rooms: [], withdrawn: new Set(), pendingReads: 0, hook: undefined });
   });
   afterEach(() => {
@@ -533,6 +534,210 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       await q('DELETE FROM appointment_meetings WHERE connection_id=$1', [zoom.id]);
       await q('DELETE FROM meeting_connections WHERE id=$1', [zoom.id]);
     }
+  });
+
+  /** Changes the service's kind of link and runs the job this queued, through the worker's own switchboard. */
+  const changeKind = async (service: string, kind: 'auto' | 'google_meet') => {
+    await q("DELETE FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId]);
+    await setService(service, { meeting_link_kind: kind });
+    const [job] = await q<{ id: string; payload: Record<string, unknown> }>("SELECT id, payload FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId]);
+    const work = () => handleJob({ id: job.id, type: 'appointments.service_links', tenant_id: a.accountId, payload: job.payload, attempts: 1, max_attempts: 5, lease_token: randomUUID() });
+    await work();
+    return work;
+  };
+
+  it('back to the own link: coming bookings without a link get it, every other booking stays as it is', async () => {
+    await connect(agent(), RT1);
+    const day = nextDay();
+    const ready = await book(day, ids.meetOwn);
+    await sync(ready.id);
+    google.pendingReads = 'failure';
+    const without: Row[] = [];
+    for (let i = 1; i <= 4; i++) without.push(await book(plus(day, i * HOUR), ids.meetOwn));
+    const [failed, typed, past, gone] = without;
+    await sync(failed.id);
+    await q("UPDATE appointments SET meeting_url='https://typed.example/x' WHERE id=$1", [typed.id]);
+    await q("UPDATE appointments SET start_at=start_at - interval '30 days', end_at=end_at - interval '30 days' WHERE id=$1", [past.id]);
+    await cancel(gone);
+    // More than one batch.
+    const many = await q<{ id: string }>(`INSERT INTO appointments(account_id,service_id,staff_id,location_id,start_at,end_at,timezone,status,source,confirmed_at,service_name)
+      SELECT account_id,service_id,$2,location_id,start_at + n * interval '30 minutes',end_at + n * interval '30 minutes',timezone,'confirmed','staff',now(),service_name
+      FROM appointments, generate_series(1,110) n WHERE id=$1 RETURNING id`, [ready.id, ids.s3]);
+    try {
+      const again = await changeKind(ids.meetOwn, 'auto');
+      expect(await state(failed.id)).toMatchObject({ meeting_url: OWN, meet_url: null, meet_state: null, meet_error_code: null });
+      const given = await q<{ n: number }>('SELECT count(*)::int AS n FROM appointments WHERE id=ANY($1::uuid[]) AND meeting_url=$2 AND meet_url IS NULL', [many.map((m) => m.id), OWN]);
+      expect(given[0].n).toBe(110);
+      const links = async () => [(await state(ready.id)).meeting_url, (await state(typed.id)).meeting_url, (await state(past.id)).meeting_url, (await state(gone.id)).meeting_url];
+      expect(await links()).toEqual([google.rooms[0], 'https://typed.example/x', null, null]);
+      const calls = google.calls.length;
+      await again();
+      expect(await links()).toEqual([google.rooms[0], 'https://typed.example/x', null, null]);
+      expect(google.calls).toHaveLength(calls);
+      // Back to Meet: the own link they have now is not replaced.
+      google.pendingReads = 0;
+      await changeKind(ids.meetOwn, 'google_meet');
+      await sync(failed.id);
+      expect((await state(failed.id)).meeting_url).toBe(OWN);
+    } finally {
+      await q('DELETE FROM appointments WHERE id=ANY($1::uuid[])', [many.map((m) => m.id)]);
+    }
+  });
+
+  it('Meet chosen: a coming booking still waiting for a link gets a Meet link, or the task without a calendar; once', async () => {
+    await connect(agent(), RT1);
+    await q("UPDATE appointment_services SET meeting_link_kind='auto' WHERE id=$1", [ids.meet]);
+    const day = nextDay();
+    const waiting = await book(day), nobody = await book(day, ids.meet, ids.s3);
+    await sync(waiting.id);
+    expect((await state(waiting.id)).meeting_url).toBeNull();
+    const again = await changeKind(ids.meet, 'google_meet');
+    const queued = (await jobsOf(waiting.id)).length;
+    await again();
+    expect(await jobsOf(waiting.id)).toHaveLength(queued);
+    await sync(waiting.id);
+    await sync(nobody.id);
+    expect(await state(waiting.id)).toMatchObject({ meeting_url: google.rooms[0], meet_url: google.rooms[0], meet_state: 'ready' });
+    expect(await state(nobody.id)).toMatchObject({ meeting_url: null, meet_state: 'failed', meet_error_code: 'no_calendar' });
+    expect(await tasks(nobody.id)).toHaveLength(1);
+  });
+
+  it('back from Meet with Zoom connected: a booking without a link gets its Zoom job; saving without a change queues nothing', async () => {
+    for (const [name, value] of Object.entries({ ZOOM_ENABLED: 'true', ZOOM_CLIENT_ID: 'z', ZOOM_CLIENT_SECRET: 'z', ZOOM_WEBHOOK_SECRET_TOKEN: 'z' })) vi.stubEnv(name, value);
+    const [zoom] = await q<{ id: string }>(`INSERT INTO meeting_connections(account_id,provider,status,zoom_account_id,access_token_enc,refresh_token_enc,
+      token_expires_at,refresh_rotated_at,scopes,connected_at) VALUES($1,'zoom','active',$2,'x','x',now()+interval '1 hour',now(),'{}',now()) RETURNING id`,
+      [a.accountId, `z${randomUUID().slice(0, 8)}`]);
+    const zoomJobs = async (id: string) => (await q("SELECT 1 FROM jobs WHERE type='appointments.meeting_sync' AND payload->>'appointmentId'=$1", [id])).length;
+    try {
+      const day = nextDay();
+      const waiting = await book(day), other = await book(plus(day, HOUR), ids.meetOwn);
+      await changeKind(ids.meet, 'auto');
+      expect([await zoomJobs(waiting.id), await zoomJobs(other.id)]).toEqual([1, 0]);
+      await q("DELETE FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId]);
+      await setService(ids.meet, { meeting_link_kind: 'auto', duration_minutes: 30 });
+      expect(await q("SELECT 1 FROM jobs WHERE type='appointments.service_links' AND tenant_id=$1", [a.accountId])).toEqual([]);
+    } finally {
+      await q('DELETE FROM meeting_connections WHERE id=$1', [zoom.id]);
+    }
+  });
+
+  it('connecting a calendar: the job of a cancelled booking ends, and removes an event of any generation', async () => {
+    await connect(admin(), RT2);
+    const row = await book(nextDay(), ids.meet, ids.s2);
+    await cancel(row);
+    const swept: CalendarSyncPayload = { appointmentId: row.id, version: row.version + 1, sweep: true };
+    google.calls = [];
+    await handleCalendarSyncJob(a.accountId, swept, { attempts: 1, maxAttempts: 5 });
+    expect(google.calls.map((c) => c.method)).toEqual(Array(5).fill('DELETE'));
+    // The event of a booking that came from a colleague: no first generation in this calendar.
+    calendar(RT2).set(eventId(row.id, 1), { id: eventId(row.id, 1), status: 'confirmed', start: 0 });
+    await handleCalendarSyncJob(a.accountId, swept, { attempts: 1, maxAttempts: 5 });
+    expect(calendar(RT2).get(eventId(row.id, 1))?.status).toBe('cancelled');
+  });
+
+  it('a booking that came from a colleague, whose new practitioner connects again: the same event and link, gone after a cancel', async () => {
+    await connect(agent(), RT1);
+    await connect(admin(), RT2);
+    const day = nextDay();
+    let row: Row = await book(day);
+    await sync(row.id);
+    row = await move(row, day, ids.s2);
+    await sync(row.id);
+    const link = google.rooms[1];
+    const live = () => [...calendar(RT2).values()].filter((e) => e.status !== 'cancelled').map((e) => e.id);
+    expect(live()).toEqual([eventId(row.id, 1)]);
+    await disconnect(admin());
+    await connect(admin(), RT2);
+    row = await move(row, plus(day, HOUR), ids.s2);
+    // Google goes away right after the event was found: the next try finds it too.
+    google.hook = (c) => (c.method === 'PATCH' ? json(503, {}) : undefined);
+    await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
+    google.hook = undefined;
+    expect((await state(row.id)).meeting_url).toBe(link);
+    await sync(row.id, 2);
+    expect(await state(row.id)).toMatchObject({ meeting_url: link, meet_url: link, sync_state: 'active', meet_state: 'ready' });
+    expect([live(), google.rooms.length]).toEqual([[eventId(row.id, 1)], 2]);
+    expect(calendar(RT2).get(eventId(row.id, 1))?.start).toBe(day.getTime() + HOUR);
+    await cancel(row);
+    await sync(row.id);
+    expect(live()).toEqual([]);
+  });
+
+  it('too many calls is no refusal: the next change makes the link', async () => {
+    await connect(agent(), RT1);
+    google.hook = (c) => (c.conference ? json(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } }) : undefined);
+    const day = nextDay();
+    let row: Row = await book(day);
+    await expect(sync(row.id)).rejects.toMatchObject({ reason: 'rate_limited' });
+    await sync(row.id, 5);
+    expect(await state(row.id)).toMatchObject({ meet_state: 'failed', meet_error_code: 'rate_limited' });
+    google.hook = undefined;
+    row = await move(row, plus(day, HOUR));
+    await sync(row.id);
+    expect(await state(row.id)).toMatchObject({ meeting_url: google.rooms[0], meet_state: 'ready' });
+  });
+
+  it('another Google account that may not make links: the old account\'s room goes, the own link or none takes its place', async () => {
+    const day = nextDay();
+    for (const [service, own] of [[ids.meetOwn, OWN], [ids.meet, null]] as const) {
+      const start = service === ids.meet ? plus(day, 4 * HOUR) : day;
+      await connect(agent(), RT1);
+      let row: Row = await book(start, service);
+      await sync(row.id);
+      const link = (await state(row.id)).meet_url;
+      expect(link).toMatch(/^https:\/\/meet\.google\.com/);
+      await disconnect(agent());
+      await connect(agent(), RT2);
+      row = await move(row, plus(start, HOUR));
+      // Unclear answers leave the customer the link they have.
+      google.hook = (c) => (c.conference ? json(503, {}) : undefined);
+      await expect(sync(row.id)).rejects.toBeInstanceOf(CalendarSyncRetry);
+      expect((await state(row.id)).meeting_url).toBe(link);
+      google.hook = (c) => (c.conference ? json(403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }) : undefined);
+      await sync(row.id, 2);
+      expect(await state(row.id)).toMatchObject({ meeting_url: own, meet_url: null, meet_state: 'failed', meet_error_code: 'meet_permission' });
+      expect(await tasks(row.id)).toHaveLength(1);
+      google.hook = undefined;
+      await disconnect(agent());
+    }
+  });
+
+  it('after a disconnect the own link can be used, and a cancelled booking keeps no link', async () => {
+    await connect(agent(), RT1);
+    google.pendingReads = 'failure';
+    const day = nextDay();
+    const failed = await book(day, ids.meetOwn);
+    await sync(failed.id);
+    google.pendingReads = 0;
+    const ready = await book(plus(day, HOUR));
+    await sync(ready.id);
+    await disconnect(agent());
+    expect(await sheet(failed.id)).toEqual({ state: 'none', error_code: null, own_link: true });
+    expect((await press(failed.id, 'use_link')).status).toBe(200);
+    expect((await state(failed.id)).meeting_url).toBe(OWN);
+    await cancel(ready);
+    await sync(ready.id);
+    expect(await state(ready.id)).toMatchObject({ meeting_url: null, meet_url: null });
+  });
+
+  it('a new event Google does not know yet (404) is looked at again, never made twice', async () => {
+    await connect(agent(), RT1);
+    const row = await book(nextDay());
+    google.hook = (c) => (c.method === 'GET' ? json(404, { error: { errors: [{ reason: 'notFound' }] } }) : undefined);
+    await expect(sync(row.id)).rejects.toMatchObject({ reason: 'event_missing' });
+    // The same when the event is to be moved at once.
+    google.hook = (c) => (c.method === 'PATCH' ? json(404, { error: { errors: [{ reason: 'notFound' }] } }) : undefined);
+    await move(row, plus(row.start_at, HOUR));
+    await expect(sync(row.id, 2)).rejects.toMatchObject({ reason: 'event_missing' });
+    google.hook = undefined;
+    await sync(row.id, 3);
+    expect([calendar(RT1).size, google.rooms.length]).toEqual([1, 1]);
+    // Still unknown after the first tries: it is gone, and made anew.
+    calendar(RT1).clear();
+    const [now] = await q<Row>('SELECT id, version, start_at FROM appointments WHERE id=$1', [row.id]);
+    await move(now, plus(now.start_at, HOUR));
+    await sync(row.id, 3);
+    expect(await state(row.id)).toMatchObject({ meeting_url: google.rooms[1], meet_state: 'ready' });
   });
 
   it('refuses Meet for a shared calendar and for group sessions, whichever comes first', async () => {

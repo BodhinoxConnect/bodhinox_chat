@@ -10,6 +10,7 @@ import { gateLimit, requireItemRoom } from '@/lib/billing/limits';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { meetLinksEnabled, usesMeet } from '@/lib/integrations/google-calendar/config';
 import { queueRelinkedPractitioner } from '@/lib/integrations/google-calendar/connection';
+import { enqueueServiceLinks } from '@/lib/integrations/google-calendar/meet';
 import { parseWorkingHours, type TimeRange, type WorkingHours } from '@/lib/inbox/working-hours';
 import { loadSettings } from './availability';
 import { dailyLimitEnabled } from './daily-limit';
@@ -369,6 +370,8 @@ export async function updateService(tx: TenantTransaction, accountId: string, us
       if (pool?.found) throw new AppointmentFieldError('meeting_link_kind', 'meet_not_possible');
     }
     row = await writeService(tx, accountId, fields, id);
+    // Coming bookings that still wait for a link would otherwise wait for one the service no longer makes.
+    if (meetLinksEnabled() && fields.mode === 'online' && fields.meeting_link_kind !== current.meeting_link_kind) await enqueueServiceLinks(tx, accountId, id);
   }
   if (has(b, 'archived')) {
     const archive = bool(b, 'archived');

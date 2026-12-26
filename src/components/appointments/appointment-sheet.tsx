@@ -80,8 +80,13 @@ export function MeetActions({ meet, canAct, busy, onAction }: {
   meet?: AppointmentMeetView; canAct: boolean; busy: boolean; onAction: (action: 'recreate' | 'use_link') => void;
 }) {
   const t = useTranslations('Appointments.meet');
-  if (meet?.state === 'none') return canAct
-    ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('recreate')}>{t('make')}</Button> : null;
+  const useOwn = meet?.own_link && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('use_link')}>{t('useOwnLink')}</Button>;
+  if (meet?.state === 'none') return canAct ? (
+    <div className="flex flex-wrap gap-2">
+      <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('recreate')}>{t('make')}</Button>
+      {useOwn}
+    </div>
+  ) : null;
   if (meet?.state !== 'failed') return null;
   return (
     <div className="space-y-2 rounded-lg border border-amber-500/40 p-3" data-testid="meet-attention">
@@ -89,7 +94,7 @@ export function MeetActions({ meet, canAct, busy, onAction }: {
       {canAct && (
         <div className="flex flex-wrap gap-2">
           <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('recreate')}>{t('tryAgain')}</Button>
-          {meet.own_link && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('use_link')}>{t('useOwnLink')}</Button>}
+          {useOwn}
         </div>
       )}
     </div>

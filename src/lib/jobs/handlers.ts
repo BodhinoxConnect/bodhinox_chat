@@ -940,6 +940,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           sweep: job.payload.sweep === true, late: Number(job.payload.late) || 0,
           ...(job.payload.reassigned === true && { reassigned: true }) },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'appointments.service_links')
+      // A service changed between Google Meet and its own link: coming bookings without a link get one; a repeat finds only what is missing.
+      await (await import('@/lib/integrations/google-calendar/meet')).handleServiceLinksJob(accountId,
+        { serviceId: uuid(job.payload.serviceId), change: uuid(job.payload.change) });
     else if (job.type === 'meetings.zoom_event')
       // One verified, minimised Zoom event: attendance evidence only, never an appointment status.
       await (await import('@/lib/meetings/attendance')).handleZoomEventJob(accountId, job.payload);

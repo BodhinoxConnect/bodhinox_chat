@@ -32,6 +32,8 @@ export const appointmentKeys = {
   calendarSyncLate: (id: string, claim: string) => `appt-gcal:${id}:late:${claim}`,
   /** The same job, queued when staff ask for a Google Meet link again (backlog 330 c). */
   calendarSyncMeet: (id: string, press: string) => `appt-gcal:${id}:meet:${press}`,
+  /** appointments.service_links job: a service changed its kind of link; `change` is that one change. */
+  serviceLinks: (serviceId: string, change: string) => `appt-svc-links:${serviceId}:${change}`,
 } as const;
 
 /** Prefix shared by every reminder key of one appointment (retirement queries). */

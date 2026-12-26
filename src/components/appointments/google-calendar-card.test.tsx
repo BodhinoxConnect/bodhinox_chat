@@ -116,6 +116,8 @@ describe('Google Meet link on the appointment sheet', () => {
     for (const state of ['pending', 'ready'] as const) expect(view(state)).toBe('');
     expect(view('none')).toContain(m.make);
     expect(view('none', null, false, false)).toBe('');
+    expect(view('none')).not.toContain(m.useOwnLink);
+    expect(view('none', null, true)).toContain(m.useOwnLink);
     const failed = view('failed', 'meet_pending', true);
     for (const text of [m.failed, m.tryAgain, m.useOwnLink]) expect(failed).toContain(text);
     expect(view('failed', 'meet_pending')).not.toContain(m.useOwnLink);

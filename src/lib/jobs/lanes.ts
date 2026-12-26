@@ -72,6 +72,8 @@ export const BULK_JOB_TYPES = [
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
   'appointments.calendar_sync',
+  // Backlog 330 c: the coming bookings of one service, 50 at a time, after its kind of meeting link changed.
+  'appointments.service_links',
   // v3.0-a: the AI summary note after a resolve: one provider call nobody waits on.
   'inbox.resolve_summary',
   // A01 225: the messages and files of a cleared or deleted chat, passes of about 20 s.
