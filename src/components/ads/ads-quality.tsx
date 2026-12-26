@@ -78,7 +78,7 @@ export function AdsQuality({ range, adAccountId }: { range: AdsRange; adAccountI
         )}
         {shown.length > 0 && (
           // Wider with the extra column, so the keyboard can scroll it too.
-          <div className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:hidden"
+          <div className={cn('overflow-x-auto max-sm:hidden', withQualified && 'outline-none focus-visible:ring-2 focus-visible:ring-ring')}
             {...(withQualified && { tabIndex: 0, role: 'group', 'aria-labelledby': 'ads-quality-title' })}>
             <table className={cn('w-full text-sm', withQualified ? 'min-w-[900px]' : 'min-w-[720px]')}>
               <thead className="text-start text-xs text-muted-foreground">
