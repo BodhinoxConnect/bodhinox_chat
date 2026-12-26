@@ -20,6 +20,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getT } from '@/lib/i18n/translate';
 import { AppointmentFieldError } from '@/lib/appointments/config';
 import { dailyLimitEnabled } from '@/lib/appointments/daily-limit';
+import { meetLinksEnabled } from '@/lib/integrations/google-calendar/config';
 import { AppointmentError, isAppointmentError } from '@/lib/appointments/types';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -107,10 +108,11 @@ export function publicRow<T extends { hold_code?: unknown; outcome_note?: unknow
   return out;
 }
 
-/** BigInt-safe row mapping for services (price_minor is bigint in the database); no daily limit while that is off. */
-export function serviceJson<T extends { price_minor?: unknown; daily_limit?: unknown }>(row: T) {
+/** BigInt-safe row mapping for services (price_minor is bigint in the database); no daily limit or link kind while that is off. */
+export function serviceJson<T extends { price_minor?: unknown; daily_limit?: unknown; meeting_link_kind?: unknown }>(row: T) {
   const out = { ...row, price_minor: typeof row.price_minor === 'bigint' ? Number(row.price_minor) : row.price_minor };
   if (!dailyLimitEnabled()) delete out.daily_limit;
+  if (!meetLinksEnabled()) delete out.meeting_link_kind;
   return out;
 }
 

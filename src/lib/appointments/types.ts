@@ -184,6 +184,9 @@ export interface LocationRow {
   archived_at: Date | null;
 }
 
+export const MEETING_LINK_KINDS = ['auto', 'google_meet'] as const;
+export type MeetingLinkKind = (typeof MEETING_LINK_KINDS)[number];
+
 export interface ServiceRow {
   id: string;
   name: string;
@@ -201,6 +204,8 @@ export interface ServiceRow {
   rebook_after_days: number | null;
   /** Backlog 330 a: most bookings per day of a location; null = no limit. */
   daily_limit: number | null;
+  /** Backlog 330 c: 'auto' = own link or Zoom; read it through usesMeet(). */
+  meeting_link_kind: MeetingLinkKind;
   archived_at: Date | null;
 }
 

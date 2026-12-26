@@ -8,6 +8,9 @@
 // Each pass: decide and claim the link row in one short transaction, call Google OUTSIDE any transaction, write the result only
 // WHERE claim_id is ours, then look once more, so a cancel that came while a create was in flight deletes the new event.
 //
+// Backlog 330 c: when the service uses Google Meet, one more pass after the event asks for its link (meet.ts). The event never
+// depends on the link: a link that cannot be made leaves the event as it is and gives the team a task.
+//
 // These jobs are separate from every customer message: whatever Google answers, no notice or reminder is held back or repeated.
 import { randomUUID } from 'node:crypto';
 import { appOrigin } from '@/lib/auth/csrf';
@@ -19,16 +22,19 @@ import { getT } from '@/lib/i18n/translate';
 import { leaseFetch } from '@/lib/jobs/lease';
 import { buildEventBody, calendarCall, CalendarHttpError, eventId, eventsPath, type Block, type CalendarRequest } from './api';
 import { releaseOwnBusy } from './busy';
-import { googleCalendarConfig, WRITE_TIMEOUT_MS } from './config';
+import { googleCalendarConfig, meetLinksEnabled, usesMeet, WRITE_TIMEOUT_MS } from './config';
 import { calendarAccessToken, calendarWorker, forgetCalendarAccessToken } from './connection';
+import { meetRequest, meetRequestId, readMeet, type MeetAnswer, type MeetState } from './meet';
 
 export const CALENDAR_SYNC_JOB = 'appointments.calendar_sync';
 /**
  * `unchecked`: Google could not be read when this version was booked, so the practitioner is told. `sweep`: the calendar was
  * just connected, so the event of a cancelled appointment may still be in it from before, with no record of it here. `late`:
- * how many times the job was queued again after Google failed every attempt.
+ * how many times the job was queued again after Google failed every attempt. `reassigned`: another practitioner (or another
+ * member behind them) has the booking now, so a Google Meet link made for the former one is no longer right.
  */
-export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean; sweep?: boolean; late?: number }
+export interface CalendarSyncPayload { appointmentId: string; version: number; unchecked?: boolean; sweep?: boolean; late?: number;
+  reassigned?: boolean }
 /**
  * Hours to wait before trying again when Google failed every attempt of a job. A cancelled appointment gets no further change,
  * so nothing else would ever remove its event.
@@ -47,19 +53,23 @@ export class CalendarSyncRetry extends Error {
 
 /**
  * Queues the job in the caller's booking transaction when the practitioner has a calendar connected, or the appointment
- * already has an event that must follow the change. One SELECT and one INSERT; no query at all while the switch is off.
+ * already has an event that must follow the change, or its Google Meet link must be made or taken back. One SELECT and one INSERT; no query at all while the switch is off.
  */
 export async function enqueueCalendarSync(tx: TenantTransaction, accountId: string, row: { id: string; staff_id: string | null; status: AppointmentStatus },
-  version: number, unchecked = false): Promise<boolean> {
+  version: number, unchecked = false, reassigned = false): Promise<boolean> {
   // An unconfirmed hold has no event yet; it only has to remember that Google could not be read.
   if (!googleCalendarConfig() || (row.status === 'held' && !unchecked)) return false;
-  const [r] = await tx.$queryRaw<{ wanted: boolean }[]>`SELECT EXISTS(SELECT 1 FROM appointment_staff s
+  const [r] = await tx.$queryRaw<{ linked: boolean; wanted: boolean }[]>`SELECT EXISTS(SELECT 1 FROM appointments a
+      WHERE a.account_id=${accountId}::uuid AND a.id=${row.id}::uuid AND a.meet_url IS NOT NULL) AS linked, EXISTS(SELECT 1 FROM appointment_staff s
       JOIN calendar_connections c ON c.account_id=s.account_id AND c.user_id=s.user_id
       WHERE s.account_id=${accountId}::uuid AND s.id=${row.staff_id}::uuid)
     OR EXISTS(SELECT 1 FROM appointment_calendar_events e
-      WHERE e.account_id=${accountId}::uuid AND e.appointment_id=${row.id}::uuid AND e.sync_state <> 'deleted') AS wanted`;
-  if (!r?.wanted) return false;
-  const payload: CalendarSyncPayload = { appointmentId: row.id, version, ...(unchecked ? { unchecked: true } : {}) };
+      WHERE e.account_id=${accountId}::uuid AND e.appointment_id=${row.id}::uuid AND e.sync_state <> 'deleted')
+    OR EXISTS(SELECT 1 FROM appointments a JOIN appointment_services v ON v.account_id=a.account_id AND v.id=a.service_id
+      WHERE a.account_id=${accountId}::uuid AND a.id=${row.id}::uuid AND ${meetLinksEnabled()}::boolean AND a.status='confirmed'
+        AND v.mode='online' AND v.meeting_link_kind='google_meet') AS wanted`;
+  if (!r?.wanted && !r?.linked) return false;
+  const payload: CalendarSyncPayload = { appointmentId: row.id, version, ...(unchecked ? { unchecked: true } : {}), ...(reassigned && r.linked ? { reassigned: true } : {}) };
   const inserted = await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
     VALUES(${CALENDAR_SYNC_JOB},${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${appointmentKeys.calendarSync(row.id, version)})
     ON CONFLICT(dedupe_key) DO NOTHING`;
@@ -88,21 +98,27 @@ interface Snapshot {
   link_connection_id: string | null; link_usable: boolean; event_id: string | null; generation: number | null;
   sync_state: 'pending' | 'active' | 'deleted' | 'error' | null; synced_start_at: Date | null; synced_end_at: Date | null;
   busy_unchecked_at: Date | null; warned_version: number | null;
+  /** Google Meet (backlog 330 c). `meet`: the service uses it, and no Zoom meeting holds the booking. */
+  meet: boolean; meeting_url: string | null; meet_url: string | null;
+  meet_state: MeetState | null; meet_attempt: number | null; meet_error_code: string | null;
 }
 
 async function loadSnapshot(tx: TenantTransaction, accountId: string, appointmentId: string): Promise<Snapshot | null> {
-  const [row] = await tx.$queryRaw<Snapshot[]>`SELECT a.id::text AS id, a.status, a.version, a.start_at, a.end_at, a.timezone,
+  const [row] = await tx.$queryRaw<(Omit<Snapshot, 'meet'> & { mode: string; meeting_link_kind: string; zoom: boolean })[]>`SELECT a.id::text AS id, a.status, a.version, a.start_at, a.end_at, a.timezone,
       a.staff_id::text AS staff_id, a.service_name, a.source, a.contact_id::text AS contact_id,
       c.id::text AS connection_id, c.status AS connection_status,
       e.connection_id::text AS link_connection_id, coalesce(lc.status='active', false) AS link_usable, e.event_id, e.generation,
-      e.sync_state, e.synced_start_at, e.synced_end_at, e.busy_unchecked_at, e.warned_version
+      e.sync_state, e.synced_start_at, e.synced_end_at, e.busy_unchecked_at, e.warned_version,
+      a.meeting_url, a.meet_url, e.meet_state, e.meet_attempt, e.meet_error_code, v.mode, v.meeting_link_kind,
+      EXISTS(SELECT 1 FROM appointment_meetings m WHERE m.account_id=a.account_id AND m.appointment_id=a.id AND m.sync_state <> 'deleted') AS zoom
     FROM appointments a
+    JOIN appointment_services v ON v.account_id=a.account_id AND v.id=a.service_id
     LEFT JOIN appointment_staff s ON s.account_id=a.account_id AND s.id=a.staff_id
     LEFT JOIN calendar_connections c ON c.account_id=s.account_id AND c.user_id=s.user_id
     LEFT JOIN appointment_calendar_events e ON e.account_id=a.account_id AND e.appointment_id=a.id
     LEFT JOIN calendar_connections lc ON lc.account_id=e.account_id AND lc.id=e.connection_id
     WHERE a.account_id=${accountId}::uuid AND a.id=${appointmentId}::uuid`;
-  return row ?? null;
+  return row ? { ...row, meet: usesMeet(row) && !row.zoom } : null;
 }
 
 type Plan =
@@ -114,7 +130,27 @@ type Plan =
   | { kind: 'sweep'; connectionId: string; generation: number }
   | { kind: 'patch'; connectionId: string; generation: number }
   /** `verify`: an earlier try may have made this very event, so look before creating. */
-  | { kind: 'create'; connectionId: string; generation: number; verify: boolean };
+  | { kind: 'create'; connectionId: string; generation: number; verify: boolean }
+  /** The event is right and still needs its Google Meet link. */
+  | { kind: 'meet'; connectionId: string; eventId: string; generation: number; attempt: number };
+
+/**
+ * Whether the booking is to have a Google Meet link of ours. A link that is not ours (typed for the service, or from before
+ * Meet was chosen) stays, unless staff asked for a Meet link: only that leaves `pending` beside another link.
+ */
+const meetWanted = (s: Snapshot): boolean => s.meet && s.status === 'confirmed' && !isExternalBookingSource(s.source) && s.end_at.getTime() > Date.now()
+  && (s.meeting_url === null || s.meeting_url === s.meet_url || s.meet_state === 'pending');
+/** The customer has no link, or staff asked for a new one. */
+const meetMissing = (s: Snapshot): boolean => meetWanted(s) && (s.meeting_url === null || s.meet_state === 'pending');
+
+/** Google said no, and will again: only "Try again" on the booking, or connecting the calendar again, starts a new try. */
+const MEET_REFUSED = /^(meet_permission|meet_refused|other_meeting|http_4(?!29)\d\d)$/;
+
+function meetPlan(s: Snapshot): Plan {
+  if (!meetWanted(s) || (s.meet_state === 'ready' && s.meet_url !== null)
+    || (s.meet_state === 'failed' && MEET_REFUSED.test(s.meet_error_code ?? ''))) return { kind: 'none' };
+  return { kind: 'meet', connectionId: s.connection_id as string, eventId: s.event_id as string, generation: s.generation ?? 0, attempt: s.meet_attempt ?? 0 };
+}
 
 export function decide(s: Snapshot, sweep = false): Plan {
   // Attendance was recorded: the event stays as it was.
@@ -137,10 +173,10 @@ export function decide(s: Snapshot, sweep = false): Plan {
   // No answer was ever saved for this event id: the first create failed or its answer was lost.
   if (!s.synced_start_at) return { kind: 'create', connectionId, generation, verify: true };
   const moved = s.synced_start_at.getTime() !== s.start_at.getTime() || s.synced_end_at?.getTime() !== s.end_at.getTime();
-  return moved || s.sync_state !== 'active' ? { kind: 'patch', connectionId, generation } : { kind: 'none' };
+  return moved || s.sync_state !== 'active' ? { kind: 'patch', connectionId, generation } : meetPlan(s);
 }
 
-type CallPlan = Extract<Plan, { kind: 'delete' | 'sweep' | 'patch' | 'create' }>;
+type CallPlan = Extract<Plan, { kind: 'delete' | 'sweep' | 'patch' | 'create' | 'meet' }>;
 interface Work { accountId: string; appt: Snapshot; plan: CallPlan; claim: string; fetcher: typeof fetch }
 
 /** Longer than every call of one pass together, so a slow run is never overtaken by another. */
@@ -155,12 +191,51 @@ async function toldToday(tx: TenantTransaction, accountId: string, s: Snapshot):
   return row?.told ?? false;
 }
 
+/** Taken before the event row whenever the booking's link may change too, in the order the staff buttons use (meet.ts). */
+const lockAppointment = (tx: TenantTransaction, accountId: string, appointmentId: string) => tx.$queryRaw`SELECT 1 AS locked FROM appointments
+  WHERE account_id=${accountId}::uuid AND id=${appointmentId}::uuid FOR UPDATE`;
+
+/**
+ * Takes back the Google Meet link we made: its event leaves that calendar, so nobody there would let the customer in. Until a
+ * new one is ready there is none; a service that does not use Meet now gets its own link back. Also while the switch is off.
+ */
+const dropMeetLink = (tx: TenantTransaction, accountId: string, appointmentId: string) => tx.$executeRaw`UPDATE appointments a SET
+    meeting_url=CASE WHEN a.meeting_url IS DISTINCT FROM a.meet_url THEN a.meeting_url
+      WHEN ${meetLinksEnabled()}::boolean AND s.meeting_link_kind='google_meet' THEN NULL ELSE s.meeting_url END,
+    meet_url=NULL, updated_at=now()
+  FROM appointment_services s
+  WHERE a.account_id=${accountId}::uuid AND a.id=${appointmentId}::uuid AND s.account_id=a.account_id AND s.id=a.service_id AND a.meet_url IS NOT NULL`;
+
+/**
+ * The practitioner has no calendar we can write to, so there is nowhere to make a Meet link: the service's own link is used
+ * when the booking has none, and the team gets the task, once. The caller holds the booking's lock (prepare).
+ */
+async function meetWithoutCalendar(tx: TenantTransaction, accountId: string, appointmentId: string): Promise<null | 'busy'> {
+  const missing = (s: Snapshot | null) => !!s && meetMissing(s) && s.connection_status !== 'active'
+    && !(s.meet_state === 'failed' && s.meet_error_code === 'no_calendar');
+  if (!meetLinksEnabled() || !missing(await loadSnapshot(tx, accountId, appointmentId))) return null;
+  const written = await tx.$executeRaw`INSERT INTO appointment_calendar_events AS e(account_id, appointment_id, meet_state, meet_error_code)
+    VALUES(${accountId}::uuid, ${appointmentId}::uuid, 'failed', 'no_calendar')
+    ON CONFLICT (account_id, appointment_id) DO UPDATE SET meet_state='failed', meet_error_code='no_calendar'
+      WHERE e.claimed_until IS NULL OR e.claimed_until < now()`;
+  if (!written) return 'busy';
+  await tx.$executeRaw`UPDATE appointments a SET meeting_url=s.meeting_url, updated_at=now() FROM appointment_services s
+    WHERE a.account_id=${accountId}::uuid AND a.id=${appointmentId}::uuid AND s.account_id=a.account_id AND s.id=a.service_id AND a.meeting_url IS NULL`;
+  await openSystemTask(tx, accountId, { kind: 'meeting_sync', appointmentId });
+  return null;
+}
+
 /** One short transaction: the warning about an unread calendar, the decision and the claim. Null when there is nothing to call. */
 async function prepare(accountId: string, payload: CalendarSyncPayload, first: boolean, fetcher: typeof fetch): Promise<Work | null> {
   return calendarWorker(accountId, async (tx) => {
     const { appointmentId, sweep } = payload;
     let appt = await loadSnapshot(tx, accountId, appointmentId);
     if (!appt) return null;
+    if (appt.meet || appt.meet_url !== null) {
+      await lockAppointment(tx, accountId, appointmentId);
+      appt = await loadSnapshot(tx, accountId, appointmentId);
+      if (!appt) return null;
+    }
     // Once for each version, however often the job runs: staff may have closed the task meanwhile.
     const unwarned = !!payload.unchecked && (appt.warned_version ?? 0) < payload.version;
     if (first && (unwarned || appt.busy_unchecked_at)) {
@@ -172,7 +247,13 @@ async function prepare(accountId: string, payload: CalendarSyncPayload, first: b
         ON CONFLICT (account_id, appointment_id) DO UPDATE SET busy_unchecked_at=EXCLUDED.busy_unchecked_at,
           warned_version=coalesce(EXCLUDED.warned_version, e.warned_version)`;
     }
-    if (decide(appt, sweep).kind === 'none') return null;
+    // The event row went with the former member's connection, or never was: nothing below would notice the old link.
+    if (payload.reassigned && appt.meet_url !== null && appt.meet_state !== 'ready') {
+      await dropMeetLink(tx, accountId, appointmentId);
+      appt = await loadSnapshot(tx, accountId, appointmentId);
+      if (!appt) return null;
+    }
+    if (decide(appt, sweep).kind === 'none') return meetWithoutCalendar(tx, accountId, appointmentId);
     await tx.$executeRaw`INSERT INTO appointment_calendar_events(account_id, appointment_id) VALUES(${accountId}::uuid, ${appointmentId}::uuid)
       ON CONFLICT DO NOTHING`;
     const claim = randomUUID();
@@ -187,6 +268,7 @@ async function prepare(accountId: string, payload: CalendarSyncPayload, first: b
       await tx.$executeRaw`UPDATE appointment_calendar_events SET sync_state=${plan.state},
           last_error_code=${plan.state === 'error' ? 'not_connected' : null}::text
         WHERE account_id=${accountId}::uuid AND claim_id=${claim}::uuid AND appointment_id=${appointmentId}::uuid`;
+      if (plan.state === 'deleted' && appt?.meet_url) await dropMeetLink(tx, accountId, appointmentId);
       // The new practitioner may have a calendar of their own.
       appt = plan.state === 'deleted' ? await loadSnapshot(tx, accountId, appointmentId) : null;
       plan = appt ? decide(appt, sweep) : { kind: 'none' };
@@ -194,11 +276,16 @@ async function prepare(accountId: string, payload: CalendarSyncPayload, first: b
     if (!appt || plan.kind === 'none' || plan.kind === 'drop') {
       await tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL
         WHERE account_id=${accountId}::uuid AND claim_id=${claim}::uuid AND appointment_id=${appointmentId}::uuid`;
-      return null;
+      return meetWithoutCalendar(tx, accountId, appointmentId);
     }
+    // Before Google is asked: a customer must not wait in the room of someone who no longer has the booking.
+    if (plan.kind === 'delete' && appt.meet_url !== null) await dropMeetLink(tx, accountId, appointmentId);
+    if (plan.kind === 'meet') await tx.$executeRaw`UPDATE appointment_calendar_events SET meet_state='pending', meet_error_code=NULL
+      WHERE account_id=${accountId}::uuid AND claim_id=${claim}::uuid AND appointment_id=${appointmentId}::uuid`;
+    // A new event has no link yet; what staff asked for stays asked for.
     if (plan.kind === 'create') await tx.$executeRaw`UPDATE appointment_calendar_events SET connection_id=${plan.connectionId}::uuid,
         event_id=${eventId(appointmentId, plan.generation)}, generation=${plan.generation}, sync_state='pending',
-        synced_version=NULL, synced_start_at=NULL, synced_end_at=NULL
+        synced_version=NULL, synced_start_at=NULL, synced_end_at=NULL, meet_state=nullif(nullif(meet_state, 'ready'), 'failed'), meet_error_code=NULL
       WHERE account_id=${accountId}::uuid AND claim_id=${claim}::uuid AND appointment_id=${appointmentId}::uuid`;
     return { accountId, appt, plan, claim, fetcher };
   }).then((result) => {
@@ -242,10 +329,16 @@ const MAX_GENERATIONS = 4;
 /** Saves the next event id before Google hears of it. */
 async function nextGeneration(w: Work, generation: number): Promise<number> {
   const next = generation + 1;
-  const saved = await calendarWorker(w.accountId, (tx) => tx.$executeRaw`UPDATE appointment_calendar_events
-    SET event_id=${eventId(w.appt.id, next)}, generation=${next}, sync_state='pending', synced_version=NULL, synced_start_at=NULL, synced_end_at=NULL
-    WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`);
-  if (!saved) throw new CalendarSyncRetry('claim_lost');
+  await calendarWorker(w.accountId, async (tx) => {
+    // The Meet link was the deleted event's: it goes with it.
+    if (w.appt.meet_url !== null) await lockAppointment(tx, w.accountId, w.appt.id);
+    const saved = await tx.$executeRaw`UPDATE appointment_calendar_events
+      SET event_id=${eventId(w.appt.id, next)}, generation=${next}, sync_state='pending', synced_version=NULL, synced_start_at=NULL, synced_end_at=NULL,
+        meet_state=nullif(nullif(meet_state, 'ready'), 'failed'), meet_error_code=NULL
+      WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
+    if (!saved) throw new CalendarSyncRetry('claim_lost');
+    if (w.appt.meet_url !== null) await dropMeetLink(tx, w.accountId, w.appt.id);
+  });
   return next;
 }
 
@@ -321,6 +414,70 @@ async function sweepEvents(w: Work, generation: number): Promise<void> {
   }
 }
 
+/** Google's words for "this access does not include that". */
+const NO_PERMISSION = new Set(['insufficientPermissions', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'PERMISSION_DENIED']);
+
+/**
+ * The event's Google Meet link. The event is read first and a link that is there is used, so a try whose answer was lost, a
+ * crash and "Try again" all end with the one link of the event. Null when the person deleted the event: it is made anew.
+ */
+async function ensureMeetLink(w: Work, plan: Extract<CallPlan, { kind: 'meet' }>): Promise<string | null> {
+  try {
+    let event = await call(w, { method: 'GET', path: eventsPath(plan.eventId) });
+    if (event.status === 'cancelled') return null;
+    let answer: MeetAnswer = readMeet(event);
+    // Nothing asked yet, or only by an earlier try that staff gave up on.
+    if (answer.kind === 'none' || ('requestId' in answer && answer.requestId !== meetRequestId(plan.eventId, plan.attempt))) {
+      event = await call(w, meetRequest(plan.eventId, plan.attempt));
+      if (event.status === 'cancelled') return null;
+      answer = readMeet(event);
+    }
+    if (answer.kind === 'link') return answer.link;
+    if (answer.kind === 'refused') throw new CalendarRefused('meet_refused');
+    if (answer.kind === 'other') throw new CalendarRefused('other_meeting');
+    throw new CalendarSyncRetry('meet_pending');
+  } catch (error) {
+    if (isGone(error)) return null;
+    if (error instanceof CalendarHttpError && error.status === 403 && NO_PERMISSION.has(error.reason ?? '')) throw new CalendarRefused('meet_permission');
+    throw error;
+  }
+}
+
+/**
+ * Saves the link on the event row and the booking together, only while the claim is ours and the booking still wants it from
+ * this practitioner. Returns whether to look again.
+ */
+async function writeMeetLink(w: Work, link: string): Promise<boolean> {
+  return calendarWorker(w.accountId, async (tx) => {
+    await lockAppointment(tx, w.accountId, w.appt.id);
+    const now = await loadSnapshot(tx, w.accountId, w.appt.id);
+    // Cancelled, moved to a colleague, or given a Zoom meeting meanwhile: the next look puts it right.
+    const wanted = !!now && meetWanted(now) && now.staff_id === w.appt.staff_id;
+    const written = await tx.$executeRaw`UPDATE appointment_calendar_events SET meet_state=CASE WHEN ${wanted}::boolean THEN 'ready' ELSE meet_state END,
+        meet_error_code=NULL, claim_id=NULL, claimed_until=NULL
+      WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
+    if (!written) return false;
+    if (wanted) await tx.$executeRaw`UPDATE appointments SET meeting_url=${link}, meet_url=${link}, updated_at=now()
+      WHERE account_id=${w.accountId}::uuid AND id=${w.appt.id}::uuid`;
+    return !wanted || now?.version !== w.appt.version;
+  });
+}
+
+const releaseClaim = (w: Work) => calendarWorker(w.accountId, (tx) => tx.$executeRaw`UPDATE appointment_calendar_events
+  SET claim_id=NULL, claimed_until=NULL WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`);
+
+/** The link could not be made. The event is right and stays so; `final` tells the team, unless nobody needs the link any more. */
+async function writeMeetFailure(w: Work, code: string, final: boolean): Promise<void> {
+  await calendarWorker(w.accountId, async (tx) => {
+    await lockAppointment(tx, w.accountId, w.appt.id);
+    const now = final ? await loadSnapshot(tx, w.accountId, w.appt.id) : null;
+    const written = await tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL, meet_error_code=${code},
+        meet_state=CASE WHEN ${final}::boolean THEN 'failed' ELSE meet_state END
+      WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
+    if (written && now && meetWanted(now)) await openSystemTask(tx, w.accountId, { kind: 'meeting_sync', appointmentId: w.appt.id });
+  });
+}
+
 async function writeDone(w: Work): Promise<void> {
   const deleted = w.plan.kind === 'delete' || w.plan.kind === 'sweep';
   await calendarWorker(w.accountId, async (tx) => {
@@ -338,9 +495,17 @@ async function writeDone(w: Work): Promise<void> {
 /** Releases the claim after a failure; `final` also marks the event as a problem staff can see, and `again` queues a late try. */
 async function writeFailure(w: Work, code: string, final: boolean, again: CalendarSyncPayload | null): Promise<void> {
   await calendarWorker(w.accountId, async (tx) => {
+    if (final && w.appt.meet) await lockAppointment(tx, w.accountId, w.appt.id);
     const written = await tx.$executeRaw`UPDATE appointment_calendar_events SET claim_id=NULL, claimed_until=NULL, last_error_code=${code},
         sync_state=CASE WHEN ${final}::boolean THEN 'error' ELSE sync_state END
       WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid AND claim_id=${w.claim}::uuid`;
+    // Without its event the booking has no Google Meet link either. A late try that works makes it after all.
+    const now = written && final && w.appt.meet ? await loadSnapshot(tx, w.accountId, w.appt.id) : null;
+    if (now && meetMissing(now) && now.meet_state !== 'failed') {
+      await tx.$executeRaw`UPDATE appointment_calendar_events SET meet_state='failed', meet_error_code='calendar_error'
+        WHERE account_id=${w.accountId}::uuid AND appointment_id=${w.appt.id}::uuid`;
+      await openSystemTask(tx, w.accountId, { kind: 'meeting_sync', appointmentId: w.appt.id });
+    }
     const late = again?.late ?? 0;
     if (!written || !again || late >= LATE_HOURS.length) return;
     const payload: CalendarSyncPayload = { appointmentId: again.appointmentId, version: again.version, ...(again.sweep ? { sweep: true } : {}), late: late + 1 };
@@ -368,6 +533,24 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
   const lastAttempt = meta.attempts >= meta.maxAttempts;
   const w = await prepare(accountId, payload, first, fetcher);
   if (!w) return false;
+  if (w.plan.kind === 'meet') {
+    let link: string | null;
+    try {
+      link = await ensureMeetLink(w, w.plan);
+      if (link === null) {
+        await nextGeneration(w, w.plan.generation);
+        await releaseClaim(w);
+        return true;
+      }
+    } catch (error) {
+      const { code, retry } = classify(error);
+      console.warn('[google calendar] Meet link not made', { code });
+      await writeMeetFailure(w, code, !retry || lastAttempt);
+      if (retry && !lastAttempt) throw new CalendarSyncRetry(code);
+      return false;
+    }
+    return writeMeetLink(w, link);
+  }
   try {
     if (w.plan.kind === 'delete') {
       const result = await deleteEvent(w, w.plan.eventId);
@@ -385,11 +568,16 @@ async function runPass(accountId: string, payload: CalendarSyncPayload, first: b
   await writeDone(w);
   const [now] = await calendarWorker(accountId, (tx) => tx.$queryRaw<{ version: number }[]>`SELECT version FROM appointments
     WHERE account_id=${accountId}::uuid AND id=${payload.appointmentId}::uuid`);
-  return !!now && (now.version !== w.appt.version || (w.plan.kind === 'delete' && (w.appt.status === 'confirmed' || !!payload.sweep)));
+  return !!now && (now.version !== w.appt.version || (w.plan.kind === 'delete' && (w.appt.status === 'confirmed' || !!payload.sweep))
+    // The event is there: now its Google Meet link.
+    || w.appt.meet);
 }
 
 export async function handleCalendarSyncJob(accountId: string, payload: CalendarSyncPayload, meta: { attempts: number; maxAttempts: number },
   fetcher: typeof fetch = leaseFetch): Promise<void> {
   if (!googleCalendarConfig()) return;
-  if (await runPass(accountId, payload, true, meta, fetcher)) await runPass(accountId, payload, false, meta, fetcher);
+  // With Google Meet: the old event deleted, the new one made, its link, and once more when the person deletes it meanwhile.
+  const passes = meetLinksEnabled() ? 5 : 2;
+  for (let pass = 0; pass < passes; pass++) if (!(await runPass(accountId, payload, pass === 0, meta, fetcher))) return;
+  if (meetLinksEnabled()) throw new CalendarSyncRetry('still_changing');
 }

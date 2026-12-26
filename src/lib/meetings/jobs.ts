@@ -3,6 +3,7 @@
 // without importing sync.ts (which imports connection.ts).
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { meetLinksEnabled } from '@/lib/integrations/google-calendar/config';
 import { zoomConfig } from './config';
 import { MEETING_SYNC_JOB, type MeetingSyncPayload } from './types';
 
@@ -32,7 +33,8 @@ export async function insertMeetingSyncJob(tx: TenantTransaction, accountId: str
  * Queues a sync job for each confirmed, future, online appointment that has no
  * meeting row while the workspace's connection is active (bounded). Booking
  * queues nothing while the connection is token_invalid, so without this those
- * appointments would never get a meeting after a reconnect. Runs in the
+ * appointments would never get a meeting after a reconnect. Not for bookings
+ * with a Google Meet link, made or to be made (backlog 330 c). Runs in the
  * caller's transaction; never calls Zoom.
  */
 export async function backfillMeetingSyncTx(tx: TenantTransaction, accountId: string): Promise<number> {
@@ -41,6 +43,7 @@ export async function backfillMeetingSyncTx(tx: TenantTransaction, accountId: st
     FROM appointments a
     JOIN appointment_services s ON s.account_id=a.account_id AND s.id=a.service_id AND s.mode='online'
     WHERE a.account_id=${accountId}::uuid AND a.status='confirmed' AND a.start_at > now()
+      AND a.meet_url IS NULL AND NOT (${meetLinksEnabled()}::boolean AND s.meeting_link_kind='google_meet')
       AND EXISTS (SELECT 1 FROM meeting_connections c WHERE c.account_id=a.account_id AND c.status='active')
       AND NOT EXISTS (SELECT 1 FROM appointment_meetings m WHERE m.account_id=a.account_id AND m.appointment_id=a.id)
     ORDER BY a.start_at LIMIT ${MEETING_BACKFILL_BATCH}`;
