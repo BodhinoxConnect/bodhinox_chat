@@ -2745,9 +2745,10 @@ Own daily limit for campaigns (backlog 79, `b/feat/b04-daily-limit`): two additi
 
 - **Behaviour change:** none while the variable is unset and no number has a limit. Each campaign pass makes one more small read.
 - **Turning it on:** only after web and worker both run this release. `CAMPAIGN_DAILY_LIMIT_ENABLED=true` (exactly) on Bodhinox-Worker first, then on web, then set a limit. Read at run time: a restart is enough.
-- **Check:** set a limit of 2 on a test number and send a campaign to 3 own test contacts: two arrive, the campaign stays "sending", admins get one notice, and the third person gets it the next day.
+- **Where:** Campaigns page, **Set a daily campaign limit** (admins). Nothing on any screen changes while the variable is unset and no number has a limit.
+- **Check:** set a limit of 2 on a test number and send a campaign to 3 own test contacts: the wizard says "3 people, about 2 days", two arrive, the campaign stays "sending" and shows "Goes on tomorrow at 9:00", admins get one notice, and the third person gets it the next day. **Go on now** says that no messages are left; after raising the limit it sends.
 - **An older worker does not know the limit:** it sends to everyone, also from a campaign that waits. Never run one while a number has a limit.
-- **Turning it off:** first remove the limits (the setting stays visible until then), then unset it on web and worker. Unsetting alone keeps every limit in force on purpose.
+- **Turning it off:** first remove the limits on the Campaigns page (**Edit**, **No limit**; a limit stays visible until it is removed), then unset it on web and worker. Unsetting alone keeps every limit in force on purpose.
 - **Rollback:** before the previous image goes live, pause or cancel waiting campaigns: `SELECT id, waiting_until FROM broadcasts WHERE status = 'sending' AND waiting_until IS NOT NULL;`. Otherwise the old worker sends to all their people at the waiting time. The tables and columns can stay.
 
 ### Shopify access that expires (B02), off by default
