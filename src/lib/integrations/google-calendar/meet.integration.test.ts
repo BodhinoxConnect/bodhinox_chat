@@ -676,6 +676,62 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
     expect(live()).toEqual([]);
   });
 
+  it('a booking from a colleague whose link was refused: connecting again finds its event, no second one', async () => {
+    await connect(agent(), RT1);
+    await connect(admin(), RT2);
+    const day = nextDay();
+    let row: Row = await book(day);
+    await sync(row.id);
+    row = await move(row, day, ids.s2);
+    google.hook = (c) => (c.conference && c.token === RT2 ? json(403, { error: { errors: [{ reason: 'insufficientPermissions' }] } }) : undefined);
+    await sync(row.id);
+    expect(await state(row.id)).toMatchObject({ meet_url: null, meet_state: 'failed', meet_error_code: 'meet_permission' });
+    google.hook = undefined;
+    await disconnect(admin());
+    await connect(admin(), RT2);
+    await handleCalendarSyncJob(a.accountId, { appointmentId: row.id, version: row.version, sweep: true }, { attempts: 1, maxAttempts: 5 });
+    const live = () => [...calendar(RT2).values()].filter((e) => e.status !== 'cancelled').map((e) => e.id);
+    expect(live()).toEqual([eventId(row.id, 1)]);
+    expect(await state(row.id)).toMatchObject({ meeting_url: google.rooms[1], meet_state: 'ready' });
+    await cancel(row);
+    await sync(row.id);
+    expect(live()).toEqual([]);
+  });
+
+  it('a refusal that does not name the Meet link leaves the customer the link; the team gets the task', async () => {
+    await connect(agent(), RT1);
+    const day = nextDay();
+    let row: Row = await book(day);
+    await sync(row.id);
+    const link = google.rooms[0];
+    await disconnect(agent());
+    await connect(agent(), RT1);
+    row = await move(row, plus(day, HOUR));
+    // The event is found and written; only the read that looks for the link afterwards is refused.
+    let written = false;
+    google.hook = (c) => {
+      if (c.method === 'PATCH') written = true;
+      return written && c.method === 'GET' ? json(403, { error: { errors: [{ reason: 'dailyLimitExceeded' }] } }) : undefined;
+    };
+    await sync(row.id);
+    expect(await state(row.id)).toMatchObject({ meeting_url: link, meet_url: link, meet_state: 'failed', meet_error_code: 'http_403' });
+    expect(await tasks(row.id)).toHaveLength(1);
+  });
+
+  it('an own link added after the change: Meet and back again gives it to bookings without a link', async () => {
+    const row = await book(nextDay());
+    await changeKind(ids.meet, 'auto');
+    await setService(ids.meet, { meeting_url: OWN });
+    expect((await state(row.id)).meeting_url).toBeNull();
+    try {
+      await setService(ids.meet, { meeting_link_kind: 'google_meet' });
+      await changeKind(ids.meet, 'auto');
+      expect(await state(row.id)).toMatchObject({ meeting_url: OWN, meet_url: null });
+    } finally {
+      await setService(ids.meet, { meeting_url: null });
+    }
+  });
+
   it('too many calls is no refusal: the next change makes the link', async () => {
     await connect(agent(), RT1);
     google.hook = (c) => (c.conference ? json(403, { error: { errors: [{ reason: 'userRateLimitExceeded' }] } }) : undefined);
