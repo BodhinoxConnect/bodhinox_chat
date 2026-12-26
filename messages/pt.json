@@ -23818,7 +23818,7 @@
       "costPerWon": "Custo por lead ganho",
       "costPerQualified": "Custo por lead qualificado",
       "people": "{count, plural, one {# pessoa} other {# pessoas}}",
-      "qualifiedNote": "O custo por lead qualificado é todo o gasto do anúncio dividido pelas pessoas que vieram dele para uma conversa e para as quais um lead foi aberto depois, a qualquer momento. Cada pessoa conta uma vez. O evento \"QualifiedLead\" da Meta pode mostrar outro número: com o envio ligado, ele conta cada lead aberto em até 7 dias após o clique, e os fluxos também podem enviá-lo. Os formulários de leads não estão incluídos.",
+      "qualifiedNote": "O custo por lead qualificado é todo o gasto do anúncio dividido pelas pessoas que vieram dele para uma conversa e para as quais um lead foi aberto depois, a qualquer momento. Cada pessoa conta uma vez. O evento \"QualifiedLead\" da Meta pode mostrar outro número: com o envio ligado, ele conta cada lead aberto em até 7 dias após o clique, e os fluxos também podem enviá-lo. Os formulários de leads não estão incluídos. Só contam as conversas do WhatsApp. Um lead conta em qualquer etapa, mesmo que tenha sido perdido depois.",
       "empty": "Ainda não há conversas de anúncios neste período.",
       "help": {
         "chats": "Conversas iniciadas por este anúncio no Bodhinox.",

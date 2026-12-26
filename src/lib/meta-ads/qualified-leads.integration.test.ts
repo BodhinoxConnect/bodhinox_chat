@@ -14,8 +14,10 @@ import type { ChatQualityRow } from './reports';
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
 const seed = String(Date.now()).slice(-9);
-const AD = { rupees: `61${seed}`, unpaid: `62${seed}`, dollars: `63${seed}`, account: `64${seed}` };
+const AD = { rupees: `61${seed}`, unpaid: `62${seed}`, dollars: `63${seed}`, midnight: `65${seed}`, account: `64${seed}` };
 const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+/** Ten minutes past midnight in Kolkata on day(ago), as days before now; in UTC it is still the day before. */
+const pastMidnight = (ago: number) => (Date.now() - Date.parse(`${day(ago)}T00:10:00+05:30`)) / 86_400_000;
 
 describe.skipIf(!fixtureDatabaseUrls())('qualified leads per ad on PostgreSQL', { timeout: 120_000 }, () => {
   let pair: TenantPair;
@@ -53,12 +55,14 @@ describe.skipIf(!fixtureDatabaseUrls())('qualified leads per ad on PostgreSQL', 
 
   beforeAll(async () => {
     pair = await createTenantPair({ label: 'qualified-leads' });
+    await q("INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,'Asia/Kolkata') ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone", [pair.a.accountId]);
     await spend(pair.a, AD.rupees, 100, 'INR');
     await spend(pair.a, AD.dollars, 30, 'USD');
     await person(pair.a, [[AD.rupees, 36], [AD.rupees, 34], [AD.unpaid, 34]], [[33], [32, 'won']]); // two ads, two clicks, two deals
-    await person(pair.a, [[AD.rupees, 36]], [[1]]); // the deal came long after the period
+    await person(pair.a, [[AD.rupees, 36]], [[1, 'lost']]); // the deal came long after the period and was lost
     await person(pair.a, [[AD.rupees, 36], [AD.dollars, 36]], [[37]]); // the deal was there before the click
     await person(pair.a, [[AD.rupees, 45]], [[35]]); // clicked before the period
+    for (const ago of [40, 40, 29]) await person(pair.a, [[AD.midnight, pastMidnight(ago)]], [[20]]); // the first minutes of the period, twice, and of the day after it
     await person(pair.b, [[AD.rupees, 36]], [[35]]); // another workspace, the same ad id
   }, 120_000);
   beforeEach(() => {
@@ -79,24 +83,36 @@ describe.skipIf(!fixtureDatabaseUrls())('qualified leads per ad on PostgreSQL', 
     expect(rows[AD.dollars]).toMatchObject({ spend: 60, currency: 'USD', deals: 0, qualified: 0 });
   });
 
+  it('takes the days of the period in the workspace time zone', async () => {
+    expect((await quality(pair.a.users.owner))[AD.midnight]).toMatchObject({ chats: 2, deals: 2, qualified: 2 });
+  });
+
   it('never counts people of another workspace', async () => {
     const rows = await quality(pair.b.users.owner);
     expect(Object.keys(rows)).toEqual([AD.rupees]);
     expect(rows[AD.rupees]).toMatchObject({ spend: 0, chats: 1, deals: 1, qualified: 1 });
   });
 
-  it('never counts more people than the deals beside it, for each role', async () => {
-    const all = await quality(pair.a.users.owner);
-    expect(await quality(pair.a.users.agent)).toEqual(all);
-    expect(await quality(pair.a.users.viewer)).toEqual(all);
+  it('gives deal figures only with the area Deals, with the switch on and off', async () => {
     const { accountId, users } = pair.a;
-    const [role] = await getAuthPrisma().$queryRaw<{ id: string }[]>`INSERT INTO account_roles(account_id,name,base_role,access)
-      VALUES(${accountId}::uuid,'Ads only','viewer','{"deals":"none"}'::jsonb) RETURNING id::text AS id`;
-    await getAuthPrisma().$executeRaw`UPDATE account_memberships SET role='viewer',custom_role_id=${role.id}::uuid WHERE account_id=${accountId}::uuid AND user_id=${users.viewer.userId}::uuid`;
-    clearSessionCacheForTests();
-    for (const row of Object.values(await quality(users.viewer))) {
-      expect(row.qualified).toBeLessThanOrEqual(row.deals);
-      if (!row.deals) expect(row.qualified).toBe(0);
+    const all = await quality(users.owner);
+    expect(await quality(users.agent)).toEqual(all);
+    expect(await quality(users.viewer)).toEqual(all);
+    async function give(access: object) {
+      const [role] = await getAuthPrisma().$queryRaw<{ id: string }[]>`INSERT INTO account_roles(account_id,name,base_role,access)
+        VALUES(${accountId}::uuid,${`Role ${randomUUID().slice(0, 8)}`},'viewer',${JSON.stringify(access)}::jsonb) RETURNING id::text AS id`;
+      await getAuthPrisma().$executeRaw`UPDATE account_memberships SET role='viewer',custom_role_id=${role.id}::uuid WHERE account_id=${accountId}::uuid AND user_id=${users.viewer.userId}::uuid`;
+      clearSessionCacheForTests();
+    }
+    await give({ deals: 'viewer' });
+    expect(await quality(users.viewer)).toEqual(all);
+    await give({ deals: 'none' });
+    for (const value of ['true', '']) {
+      vi.stubEnv('ADS_QUALIFIED_LEADS_ENABLED', value);
+      const rows = await quality(users.viewer);
+      expect(Object.keys(rows).sort()).toEqual(Object.keys(all).sort());
+      for (const { adId, name, currency, spend: spent, chats, replied } of Object.values(all))
+        expect(rows[adId]).toStrictEqual({ adId, name, currency, spend: spent, chats, replied });
     }
   });
 

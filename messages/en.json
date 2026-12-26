@@ -23818,7 +23818,7 @@
       "costPerWon": "Cost per won lead",
       "costPerQualified": "Cost per qualified lead",
       "people": "{count, plural, one {# person} other {# people}}",
-      "qualifiedNote": "Cost per qualified lead is the ad's whole spend divided by the people who came from it into a chat and for whom a lead was opened at any time afterwards. One person counts once. Meta's \"QualifiedLead\" event can show another number: when sending is on, it counts every lead opened within 7 days of the click, and flows can send it too. Lead forms are not included.",
+      "qualifiedNote": "Cost per qualified lead is the ad's whole spend divided by the people who came from it into a chat and for whom a lead was opened at any time afterwards. One person counts once. Meta's \"QualifiedLead\" event can show another number: when sending is on, it counts every lead opened within 7 days of the click, and flows can send it too. Lead forms are not included. Only WhatsApp chats count. A lead counts at any stage, also if it was lost later.",
       "empty": "No chats from ads in this range yet.",
       "help": {
         "chats": "Chats that started from this ad in Bodhinox.",

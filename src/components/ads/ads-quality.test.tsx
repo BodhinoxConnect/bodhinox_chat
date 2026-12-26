@@ -40,6 +40,14 @@ it('shows a dash without spend and without a lead', () => {
   expect(page.body[page.head.length + column]).toBe('- 0 people');
 });
 
+it('leaves out every deal column and line when the rows carry no deal figures', () => {
+  const page = render(row({ deals: undefined, won: undefined }));
+  expect(page.head).toEqual(['Ad', 'Spend', 'Chats', 'Answered', 'Cost per chat']);
+  expect(page.body).toEqual(['Ad', '₹200.00', '4', '3 75%', '₹50.00']);
+  expect(page.list).toContain('Chats 4 · Answered 3Cost per chat ₹50.00');
+  expect(page.all).not.toMatch(/Leads \d|Won|qualified/);
+});
+
 it('is the table as before when the rows do not carry it', () => {
   const page = render(row({}));
   expect(page.head).toEqual(['Ad', 'Spend', 'Chats', 'Answered', 'Leads', 'Won', 'Cost per chat', 'Cost per won lead']);

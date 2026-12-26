@@ -2965,7 +2965,7 @@ Versions of a flow side by side (backlog 316, `b/feat/b07-bot-reports`): one new
 Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.
 - **Turning it on:** `ADS_QUALIFIED_LEADS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
 - **Check:** open **Ads > Results**: "From ad to customer" has the column **Cost per qualified lead** with the number of people, never more than the leads beside it, and a note below the table. The other figures are the same as before.
-- **Known limits:** a person who came from two ads counts for both. A deal opened long after the period still counts, so the figure of an old period can improve. It is not Meta's QualifiedLead count. People from lead forms are not in it.
+- **Known limits:** a person who came from two ads counts for both. A deal opened long after the period still counts, so the figure of an old period can improve. It is not Meta's QualifiedLead count. People from lead forms are not in it, and only WhatsApp chats are counted. Spend comes in Meta's reporting days (the time zone of the ad account), chats in days of the workspace's time zone: when the two differ, the first and last hours of a period can fall on different sides. Deleting a contact also takes its clicks away and lowers the counts of past periods.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
 WhatsApp spend report (backlog 321, `b/feat/b06-whatsapp-spend`): four additive migrations, one new variable, no new job type, build variable, dependency or Meta permission.

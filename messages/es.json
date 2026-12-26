@@ -23818,7 +23818,7 @@
       "costPerWon": "Costo por lead ganado",
       "costPerQualified": "Costo por lead calificado",
       "people": "{count, plural, one {# persona} other {# personas}}",
-      "qualifiedNote": "El costo por lead calificado es todo el gasto del anuncio dividido entre las personas que llegaron desde él a un chat y para las que después, en cualquier momento, se abrió un lead. Cada persona cuenta una vez. El evento \"QualifiedLead\" de Meta puede mostrar otro número: cuando el envío está activado, cuenta cada lead abierto en los 7 días posteriores al clic, y los flujos también pueden enviarlo. Los formularios de leads no se incluyen.",
+      "qualifiedNote": "El costo por lead calificado es todo el gasto del anuncio dividido entre las personas que llegaron desde él a un chat y para las que después, en cualquier momento, se abrió un lead. Cada persona cuenta una vez. El evento \"QualifiedLead\" de Meta puede mostrar otro número: cuando el envío está activado, cuenta cada lead abierto en los 7 días posteriores al clic, y los flujos también pueden enviarlo. Los formularios de leads no se incluyen. Solo cuentan los chats de WhatsApp. Un lead cuenta en cualquier etapa, aunque después se haya perdido.",
       "empty": "Aún no hay chats de anuncios en estas fechas.",
       "help": {
         "chats": "Chats que empezaron desde este anuncio en Bodhinox.",

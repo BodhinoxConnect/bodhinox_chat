@@ -2,9 +2,11 @@
 // per ad from Bodhinox's own records: chats started from the ad, chats
 // answered, deals opened after the ad click and deals won, beside the ad's
 // stored spend. Reads the caller's workspace only, in their own tenant scope.
+// The deal figures come only with the area Deals (areaRole).
 // 200 { rows }. 503 meta_ads_not_enabled, 400 invalid_request.
 
 import { NextResponse } from 'next/server';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import { chatQuality, parseQualityQuery } from '@/lib/meta-ads/reports';
@@ -18,7 +20,7 @@ export async function GET(request: Request) {
     const session = await requireSession(request);
     const query = parseQualityQuery(new URL(request.url).searchParams);
     if (!query) return metaAdsErrorResponse('invalid_request');
-    return NextResponse.json({ rows: await chatQuality(actorOf(session), query) }, { headers: NO_STORE });
+    return NextResponse.json({ rows: await chatQuality(actorOf(session), query, areaRole(session, 'deals') !== null) }, { headers: NO_STORE });
   } catch (error) {
     return metaAdsRouteError(error);
   }
