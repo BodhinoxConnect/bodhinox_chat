@@ -345,8 +345,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
       const counted = async () => (await listShopCustomers(admin, parseCustomerQuery(new URLSearchParams()), false)).customers.find((c) => c.contact.id === A.contact)?.orders;
       const before = await counted();
       expect(before).toBeGreaterThan(0);
-      const saved = await storeOrder(1001, ref(orderId));
-      expect(await counted()).toBe(before); // the cart and its order are one
+      const saved = await storeOrder(1001, ref(orderId), { financial_status: 'paid' });
+      expect(await counted()).toBe(before); // the cart and its paid order are one
       expect(await row(orderId)).toMatchObject({ finished_order_id: saved, status: 'new', paid_at: null });
       const shown = await getOrder(admin, orderId);
       expect(shown).toMatchObject({ finished_order: { id: saved, ref: '#1001' }, status: 'new', paid_at: null });
