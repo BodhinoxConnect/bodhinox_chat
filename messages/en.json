@@ -1400,7 +1400,19 @@
         "forbidden": "Your role cannot schedule replies.",
         "demo_workspace": "This is a demo workspace, so this is not sent."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Repeated message stopped",
+        "conversation_closed": "The chat was closed, so your repeated message will not go out any more.",
+        "contact_blocked": "The contact was blocked, so your repeated message will not go out any more.",
+        "opted_out": "The contact no longer wants messages, so your repeated message will not go out any more.",
+        "spam": "The chat is in Spam, so your repeated message will not go out any more.",
+        "creator_left": "You can no longer work in the chat, so your repeated message will not go out any more.",
+        "skips": "3 messages in a row could not go out, so your repeated message has stopped.",
+        "send_failed": "The last message could not be sent, so your repeated message has stopped.",
+        "unclear": "We could not confirm whether the last message was sent, so your repeated message has stopped. Check the chat before you send it again.",
+        "merged": "Two contacts were merged and the chat already had a repeated message, so yours will not go out any more."
+      }
     },
     "pause": {
       "running": "Flows and AI replies are on",

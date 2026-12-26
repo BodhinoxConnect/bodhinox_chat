@@ -1400,7 +1400,19 @@
         "forbidden": "Sua função não pode agendar respostas.",
         "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado."
       },
-      "message": "Mensagem"
+      "message": "Mensagem",
+      "repeatStopped": {
+        "title": "Mensagem repetida interrompida",
+        "conversation_closed": "A conversa foi encerrada, por isso sua mensagem repetida não será mais enviada.",
+        "contact_blocked": "O contato foi bloqueado, por isso sua mensagem repetida não será mais enviada.",
+        "opted_out": "O contato não quer mais receber mensagens, por isso sua mensagem repetida não será mais enviada.",
+        "spam": "A conversa está no Spam, por isso sua mensagem repetida não será mais enviada.",
+        "creator_left": "Você não pode mais trabalhar nesta conversa, por isso sua mensagem repetida não será mais enviada.",
+        "skips": "3 mensagens seguidas não puderam ser enviadas, por isso sua mensagem repetida foi interrompida.",
+        "send_failed": "A última mensagem não pôde ser enviada, por isso sua mensagem repetida foi interrompida.",
+        "unclear": "Não foi possível confirmar se a última mensagem foi enviada, por isso sua mensagem repetida foi interrompida. Verifique a conversa antes de enviar de novo.",
+        "merged": "Dois contatos foram mesclados e a conversa já tinha uma mensagem repetida, por isso a sua não será mais enviada."
+      }
     },
     "pause": {
       "running": "Fluxos e respostas de IA ativos",

@@ -1400,7 +1400,19 @@
         "forbidden": "Ihre Rolle darf keine Antworten planen.",
         "demo_workspace": "Dies ist ein Demo-Workspace, deshalb wird nichts gesendet."
       },
-      "message": "Nachricht"
+      "message": "Nachricht",
+      "repeatStopped": {
+        "title": "Wiederholte Nachricht beendet",
+        "conversation_closed": "Der Chat wurde geschlossen. Deine wiederholte Nachricht wird nicht mehr gesendet.",
+        "contact_blocked": "Der Kontakt wurde blockiert. Deine wiederholte Nachricht wird nicht mehr gesendet.",
+        "opted_out": "Der Kontakt möchte keine Nachrichten mehr. Deine wiederholte Nachricht wird nicht mehr gesendet.",
+        "spam": "Der Chat ist im Spam. Deine wiederholte Nachricht wird nicht mehr gesendet.",
+        "creator_left": "Du kannst in diesem Chat nicht mehr arbeiten. Deine wiederholte Nachricht wird nicht mehr gesendet.",
+        "skips": "3 Nachrichten hintereinander konnten nicht gesendet werden. Die Wiederholung wurde beendet.",
+        "send_failed": "Die letzte Nachricht konnte nicht gesendet werden. Die Wiederholung wurde beendet.",
+        "unclear": "Wir konnten nicht bestätigen, ob die letzte Nachricht gesendet wurde. Die Wiederholung wurde beendet. Prüfe den Chat, bevor du sie noch einmal sendest.",
+        "merged": "Zwei Kontakte wurden zusammengeführt und der Chat hatte schon eine wiederholte Nachricht. Deine wird nicht mehr gesendet."
+      }
     },
     "pause": {
       "running": "Flows und KI-Antworten sind an",

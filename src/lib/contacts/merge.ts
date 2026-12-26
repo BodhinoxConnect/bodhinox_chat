@@ -11,6 +11,7 @@ import { Prisma } from '@prisma/client';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { withTenant } from '@/lib/db/tenant';
 import { chatDeletePending, lockChatsForMove } from '@/lib/inbox/chat-delete-guard';
+import { repeatsEndedByMerge, tellMaker } from '@/lib/inbox/repeat-stops';
 
 export type MergeErrorCode =
   | 'forbidden' | 'not_found' | 'invalid_request' | 'phone_conflict' | 'identity_conflict' | 'contact_busy';
@@ -100,6 +101,8 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
         WHERE a.account_id=${actor.accountId}::uuid AND a.channel='webchat'
           AND a.contact_id=${keepId}::uuid AND b.contact_id=${mergedId}::uuid) AS clash`);
     if (clash?.clash) throw new MergeError('identity_conflict');
+    // A04 (218): where the merge folds two chats that each have a live repeat into one, the kept chat's goes on and the other ends.
+    const endedRepeats = apply ? await repeatsEndedByMerge(tx, actor.accountId, keepId, mergedId) : [];
     // v1.1-i: crm_merge_contacts predates the SMS and privacy consent columns, so they are carried over here in the
     // same transaction, with its rule: an opt-out on either contact wins, a missing value is filled.
     const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
@@ -124,6 +127,7 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
           privacy_policy_version=CASE WHEN privacy_consent_at IS NULL THEN ${carry.privacy_policy_version}::text ELSE privacy_policy_version END,
           privacy_consent_at=COALESCE(privacy_consent_at, ${carry.privacy_consent_at}::timestamptz)
         WHERE account_id=${actor.accountId}::uuid AND id=${keepId}::uuid`);
+    if (!row.result.error) for (const ended of endedRepeats) await tellMaker(tx, actor.accountId, ended, 'merged');
     return row.result;
   }, undefined, { timeoutMs: 120_000 });
   if (result.error) {

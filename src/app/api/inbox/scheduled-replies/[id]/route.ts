@@ -3,6 +3,12 @@
 //   { content?, send_at? }           change the text or time while pending (the creator or an admin)
 //   { reconcile: 'sent' | 'failed' } say what happened to a reply whose outcome was ambiguous ('unknown');
 //                                    never re-sends
+//   A04, while INBOX_SCHEDULE_TOOLS_ENABLED is on (the creator or an admin; off: 400 invalid_request, as before):
+//   { status: 'paused' }             a waiting reply; it never goes out while paused (409 notPending)
+//   { status: 'pending', send_at? }  go on (409 notPaused). At its own time while that lies ahead; else a single reply needs a new one
+//                                    (409 newTimeNeeded) and a repeat takes its next (409 repeatEnded after its last day)
+//   { repeat: { rule?, until? } }    change a repeat, also with content and send_at; from this message on
+//   Cancelling the message that waits ends its repeat. A paused reply can also be changed and cancelled.
 //   200 { scheduled_reply }; 400 invalid_request | the schedule refusals of POST; 404 notFound;
 //   409 notPending (already claimed, sent or cancelled; or not 'unknown' for reconcile).
 

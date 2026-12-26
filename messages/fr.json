@@ -1400,7 +1400,19 @@
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
         "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé."
       },
-      "message": "Message"
+      "message": "Message",
+      "repeatStopped": {
+        "title": "Message répété arrêté",
+        "conversation_closed": "La discussion a été fermée, votre message répété ne sera donc plus envoyé.",
+        "contact_blocked": "Le contact a été bloqué, votre message répété ne sera donc plus envoyé.",
+        "opted_out": "Le contact ne souhaite plus recevoir de messages, votre message répété ne sera donc plus envoyé.",
+        "spam": "La discussion est dans les spams, votre message répété ne sera donc plus envoyé.",
+        "creator_left": "Vous ne pouvez plus travailler dans cette discussion, votre message répété ne sera donc plus envoyé.",
+        "skips": "3 messages de suite n’ont pas pu partir, votre message répété s’est donc arrêté.",
+        "send_failed": "Le dernier message n’a pas pu être envoyé, votre message répété s’est donc arrêté.",
+        "unclear": "Nous n’avons pas pu confirmer l’envoi du dernier message, votre message répété s’est donc arrêté. Vérifiez la discussion avant de le renvoyer.",
+        "merged": "Deux contacts ont été fusionnés et la discussion avait déjà un message répété, le vôtre ne sera donc plus envoyé."
+      }
     },
     "pause": {
       "running": "Les flux et les réponses de l’IA sont activés",

@@ -16,7 +16,7 @@ import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
 import { spamProtectionEnabled } from './spam/config';
-import { closeToolsEnabled } from './resolve-flags';
+import { closeToolsEnabled, scheduleToolsEnabled } from './resolve-flags';
 import { isWithinWorkingHours } from './working-hours';
 
 /**
@@ -296,8 +296,9 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   if (!minutes) return 0;
   const cutoff = new Date(now.getTime() - minutes * 60_000);
   const tools = closeToolsEnabled();
+  // Closing would end a repeat and stop a waiting reply, and a paused one (A04 218) with it.
   const noReplyWaits = tools
-    ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND s.status IN ('pending','sending'))`
+    ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND s.status=ANY(${scheduleToolsEnabled() ? ['pending', 'sending', 'paused'] : ['pending', 'sending']}::text[]))`
     : Prisma.empty;
   const notReopened = (alias: 'c' | 'o') => tools ? Prisma.sql`AND (${Prisma.raw(alias)}.reopened_at IS NULL OR ${Prisma.raw(alias)}.reopened_at < ${cutoff})` : Prisma.empty;
   // A customer waiting on a reply is never resolved, nor is a running flow. While a

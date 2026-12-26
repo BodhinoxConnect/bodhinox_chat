@@ -5,6 +5,7 @@ import { REASSIGN_JOB, runReassign } from './routing';
 import { runSlaCheck, SLA_CHECK_JOB } from './sla';
 import { REMINDERS_JOB, SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { HANDOFF_REMINDER_JOB } from './handoff-reminder';
+import { scheduleToolsEnabled } from './resolve-flags';
 import { WAIT_REPLY_JOB } from './wait-reply-queue';
 
 /**
@@ -12,7 +13,7 @@ import { WAIT_REPLY_JOB } from './wait-reply-queue';
  *  - inbox.sla_check (every minute) and inbox.auto_resolve (every five
  *    minutes), one per workspace that has inbox automation configured
  *    (crm_accounts_for_inbox_sweep), deduplicated per time slot.
- *  - inbox.reminders_due and inbox.scheduled_replies_due (Stage 4): one per workspace with a due reminder or scheduled reply, offered by scheduleFollowUpSweeps (follow-up-jobs.ts).
+ *  - inbox.reminders_due and inbox.scheduled_replies_due (Stage 4): one per workspace with a due reminder or scheduled reply, offered by scheduleFollowUpSweeps (follow-up-jobs.ts). The second also runs the repeats (A04 218).
  *  - inbox.reassign, queued per conversation by routing with a delay (see
  *    src/lib/inbox/routing.ts); not scheduled here.
  *  - inbox.handoff_reminder (v1.1-d), queued per AI handoff nobody took with a
@@ -56,7 +57,11 @@ export async function handleInboxJob(accountId: string, type: string, payload: R
   else if (type === REASSIGN_JOB) await runReassign(accountId, payload);
   // Loaded on demand: the sender and Graph clients stay out of the scheduler's module graph.
   else if (type === REMINDERS_JOB) await (await import('./reminders')).runDueReminders(accountId);
-  else if (type === SCHEDULED_REPLIES_JOB) await (await import('./scheduled-replies')).runScheduledReplies(accountId);
+  else if (type === SCHEDULED_REPLIES_JOB) {
+    await (await import('./scheduled-replies')).runScheduledReplies(accountId);
+    // A04: the repeated ones; nothing while INBOX_SCHEDULE_TOOLS_ENABLED is off.
+    if (scheduleToolsEnabled()) await (await import('./scheduled-repeats')).runScheduledRepeats(accountId);
+  }
   else if (type === HANDOFF_REMINDER_JOB) await (await import('./handoff-reminder')).runHandoffReminder(accountId, payload);
   else if (type === WAIT_REPLY_JOB) await (await import('./wait-reply')).runWaitReply(accountId, payload);
   else throw new Error('Unsupported inbox job type');

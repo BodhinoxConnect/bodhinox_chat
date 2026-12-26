@@ -1400,7 +1400,19 @@
         "forbidden": "Tu rol no puede programar respuestas.",
         "demo_workspace": "Este es un espacio de trabajo de demostración, así que esto no se envía."
       },
-      "message": "Mensaje"
+      "message": "Mensaje",
+      "repeatStopped": {
+        "title": "Mensaje repetido detenido",
+        "conversation_closed": "El chat se cerró, así que tu mensaje repetido ya no se enviará.",
+        "contact_blocked": "El contacto fue bloqueado, así que tu mensaje repetido ya no se enviará.",
+        "opted_out": "El contacto ya no quiere recibir mensajes, así que tu mensaje repetido ya no se enviará.",
+        "spam": "El chat está en Spam, así que tu mensaje repetido ya no se enviará.",
+        "creator_left": "Ya no puedes trabajar en el chat, así que tu mensaje repetido ya no se enviará.",
+        "skips": "No se pudieron enviar 3 mensajes seguidos, así que tu mensaje repetido se detuvo.",
+        "send_failed": "No se pudo enviar el último mensaje, así que tu mensaje repetido se detuvo.",
+        "unclear": "No pudimos confirmar si el último mensaje se envió, así que tu mensaje repetido se detuvo. Revisa el chat antes de volver a enviarlo.",
+        "merged": "Se combinaron dos contactos y el chat ya tenía un mensaje repetido, así que el tuyo ya no se enviará."
+      }
     },
     "pause": {
       "running": "Flujos y respuestas de IA activos",

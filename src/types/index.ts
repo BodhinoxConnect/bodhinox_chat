@@ -1,4 +1,5 @@
 import type { AccountRole } from '@/lib/auth/roles';
+import type { RepeatRule } from '@/lib/inbox/schedule-tools-contract';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
 export type {
@@ -241,15 +242,19 @@ export interface ConversationReminder {
   fired_at: string | null;
   created_at: string;
   updated_at: string;
+  /** A04 (197), present while INBOX_SCHEDULE_TOOLS_ENABLED is on: the message it is about (null also once that is deleted), and also by email. */
+  message_id?: string | null;
+  also_email?: boolean;
 }
 
 /**
  * scheduled_replies.status: pending -> sending (the worker's claim) | cancelled
  * | skipped (window closed, conversation closed, channel off). sending -> sent
  * | failed | unknown (ambiguous outcome: reconcile, never re-send). unknown ->
- * sent | failed once staff reconcile it.
+ * sent | failed once staff reconcile it. A04: pending <-> paused (INBOX_SCHEDULE_TOOLS_ENABLED);
+ * a paused reply never goes out.
  */
-export const SCHEDULED_REPLY_STATUSES = ['pending', 'sending', 'sent', 'failed', 'unknown', 'cancelled', 'skipped'] as const;
+export const SCHEDULED_REPLY_STATUSES = ['pending', 'paused', 'sending', 'sent', 'failed', 'unknown', 'cancelled', 'skipped'] as const;
 export type ScheduledReplyStatus = (typeof SCHEDULED_REPLY_STATUSES)[number];
 
 /**
@@ -261,7 +266,9 @@ export type ScheduledReplyStatus = (typeof SCHEDULED_REPLY_STATUSES)[number];
 export const SCHEDULED_REPLY_LIMITS = { contentChars: 4096, maxDaysAhead: { whatsapp: 30, instagram: 7 } } as const;
 
 /** Machine reasons a scheduled reply ends as skipped or failed (scheduled_replies.reason_code). */
-export const SCHEDULED_REPLY_REASONS = ['window_closed', 'conversation_closed', 'channel_off', 'human_agent_off', 'send_failed'] as const;
+export const SCHEDULED_REPLY_REASONS = ['window_closed', 'conversation_closed', 'channel_off', 'human_agent_off', 'send_failed',
+  // A04, only on a message of a repeat: 'missed' was not sent in time (the server was busy or down), the others ended the repeat.
+  'missed', 'creator_left', 'contact_blocked', 'opted_out', 'spam'] as const;
 export type ScheduledReplyReason = (typeof SCHEDULED_REPLY_REASONS)[number];
 
 // ------------------------------------------------------------ Stage 5 (ManyChat parity)
@@ -402,6 +409,11 @@ export interface ScheduledReply {
   reason_code: string | null;
   created_at: string;
   updated_at: string;
+  /**
+   * A04 (218), present while INBOX_SCHEDULE_TOOLS_ENABLED is on; null for a single message. `until` (YYYY-MM-DD) is the last day it may
+   * go out, in the workspace's time zone. Each message of a repeat is a row of its own; `series_id` is the same for all of them.
+   */
+  repeat?: { rule: RepeatRule; until: string; series_id: string; skipped_in_row: number } | null;
 }
 
 export interface Conversation {
