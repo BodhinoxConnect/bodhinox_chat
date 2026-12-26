@@ -2757,6 +2757,20 @@ Payment reminders in Instagram chats (backlog 352, `b/feat/b01-instagram-reminde
 - **Turning it off:** unset it on both and restart. No read starts and a waiting one ends without changes; the settings and WooCommerce keys stay, so it goes on when the switch is back. To delete all stored keys: `UPDATE shop_product_sync SET status='off', credentials_enc=NULL, key_agreed_at=NULL, key_agreed_by=NULL, pause_code=NULL, paused_at=NULL;`
 - **Rolling the code back:** no data is at risk. The release before does not know automatic reads, but it ends one that is still open as "The store is no longer connected" and writes nothing: the address of a Shopify read starts with `sync:`, and a WooCommerce read has no key of its own. Still better: unset the switch first and wait until `SELECT count(*) FROM shop_platform_imports WHERE trigger='automatic' AND status IN ('queued','running');` is 0, because the release before does not end a read whose job is dead, and that one would hold up imports by hand in its workspace. The tables and columns may stay.
 
+### WhatsApp carts finished in Shopify (backlog 340), off by default
+
+- **Migrations (additive, five):** `20270410220000_whatsapp_cart_checkout` (a column on `commerce_settings`), `20270410220100_orders_finished_in_store` (three columns on `orders`), `20270410220200_orders_finished_order_key` (an index, built `CONCURRENTLY`), `20270410220300` and `20270410220400` (validate them). The others have `lock_timeout = '5s'`; if a table is busy that file applies nothing: `npx prisma migrate resolve --rolled-back <name>` and deploy again. If the index build is interrupted: `DROP INDEX CONCURRENTLY orders_finished_order_key;`, mark that migration rolled back, deploy again.
+- **One new switch:** `SHOPIFY_CART_LINK_ENABLED` (off; exactly `true`). No new job type, permission or webhook. It works only for a store whose products are in sync (`PRODUCT_SYNC_ENABLED`, `read_products`).
+- **Check with a test store before turning it on for merchants.** Shopify's pages do not confirm these:
+  1. A cart sent from the WhatsApp catalogue gives a link that opens the store's checkout with the right products and quantities, also when it is tapped in WhatsApp.
+  2. The order it becomes has `bodhinox_order` under its notes in Shopify, and the chat cart then shows "Finished in Shopify". If it does not, the links work but carts stay open here.
+  3. What the customer sees when a product sells out after the link was sent.
+- **Turning it on:** web and every worker run this release; `true` on Bodhinox-Worker, then on Bodhinox-Web; restart both. For carts to close, `EXTERNAL_ORDERS_ENABLED` is on in both too. Then an admin chooses Shopify under Commerce > Settings > Checkout and payments.
+- **Watch:** `SELECT reason, count(*) FROM order_messages WHERE kind='checkout_link' AND reason LIKE 'shopify%' GROUP BY 1;`. `shopify_unreachable` means the store did not answer five times in about 25 minutes.
+- **Limits:** the cart closes only when the buyer uses the same phone number in Shopify as on WhatsApp. A store without an online store, or with a password page, cannot use these links. Products sold only by subscription get no link. The price is the store's own; the message says so, a merchant's own template has to say it itself.
+- **Turning it off:** unset it on both and restart. New carts go to the Bodhinox checkout; one already meant for Shopify that was not sent yet gets no link. Links already sent keep working, because they are the store's.
+- **Rolling the code back:** no data is at risk. The release before ignores the new columns: finished carts look open again, and a waiting job sends the Bodhinox link if that checkout is on. Unset the switch first and wait until `SELECT count(*) FROM jobs WHERE type='commerce.prepare_whatsapp_order' AND status IN ('pending','running');` is 0.
+
 ### Before Shopify goes live (owner)
 
 Shopify is not in use yet. Do these steps before the key is set for merchants. Shopify's and Railway's pages were read on 26 December 2026. Nothing here is set by the code or a deploy.
