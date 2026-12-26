@@ -11,6 +11,8 @@ import { requireSendingAllowed, suspensionReason } from '@/lib/billing/suspensio
 import { UUID_RE } from '@/lib/contacts/profile';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { maskPhonesInText } from '@/lib/inbox/masking';
+import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
@@ -260,17 +262,18 @@ export interface SmsMessageDto {
   created_at: string; accepted_at: string | null; delivered_at: string | null;
 }
 
-/** The newest 50 SMS, or the one with `id`; read with the admin's own rights. Never the number or the text. */
+/** The newest 50 SMS, or the one with `id`; read with the admin's own rights. Never the number or the text. A contact's name can be its
+ * number, so a member with masked numbers (a custom role based on admin) gets it masked. */
 export async function listSmsMessages(actor: SmsActor, id: string | null = null): Promise<SmsMessageDto[]> {
   type Row = Omit<SmsMessageDto, 'template' | 'contact' | 'created_at' | 'accepted_at' | 'delivered_at'>
     & { template_id: string; template_name: string; contact_id: string | null; contact_name: string | null; created_at: Date; accepted_at: Date | null; delivered_at: Date | null };
-  const rows = await withTenant(smsTenant(actor), (tx) => tx.$queryRaw<Row[]>`
+  const { mask, rows } = await withTenant(smsTenant(actor), async (tx) => ({ mask: await loadPhoneMask(tx, actor), rows: await tx.$queryRaw<Row[]>`
     SELECT m.id::text AS id, m.source, m.status, m.reason_code, m.provider_code, m.parts::int AS parts, t.id::text AS template_id, t.name AS template_name,
       c.id::text AS contact_id, c.name AS contact_name, m.created_at, m.accepted_at, m.delivered_at
     FROM sms_messages m JOIN sms_templates t ON t.account_id=m.account_id AND t.id=m.template_id
       LEFT JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
-    WHERE m.account_id=${actor.accountId}::uuid AND (${id}::uuid IS NULL OR m.id=${id}::uuid) ORDER BY m.created_at DESC, m.id DESC LIMIT 50`);
+    WHERE m.account_id=${actor.accountId}::uuid AND (${id}::uuid IS NULL OR m.id=${id}::uuid) ORDER BY m.created_at DESC, m.id DESC LIMIT 50` }));
   return rows.map(({ template_id, template_name, contact_id, contact_name, ...row }) => ({ ...row,
-    template: { id: template_id, name: template_name }, contact: contact_id ? { id: contact_id, name: contact_name } : null,
+    template: { id: template_id, name: template_name }, contact: contact_id ? { id: contact_id, name: mask && contact_name ? maskPhonesInText(contact_name) : contact_name } : null,
     created_at: row.created_at.toISOString(), accepted_at: row.accepted_at?.toISOString() ?? null, delivered_at: row.delivered_at?.toISOString() ?? null }));
 }

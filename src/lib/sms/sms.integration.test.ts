@@ -14,7 +14,10 @@ import * as TEMPLATE from '@/app/api/sms/templates/[id]/route';
 import * as TEMPLATES from '@/app/api/sms/templates/route';
 import * as TEST from '@/app/api/sms/test/route';
 import { POST as REPORT } from '@/app/api/integrations/sms/webhook/[connectionId]/route';
-import { disconnectDatabases } from '@/lib/db/prisma';
+import { standingRole, type CustomRole } from '@/lib/auth/custom-roles';
+import { AREAS } from '@/lib/auth/route-areas';
+import { clearSessionCacheForTests } from '@/lib/auth/session-cache';
+import { disconnectDatabases, getAuthPrisma } from '@/lib/db/prisma';
 import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
@@ -124,6 +127,74 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     const headers = new Headers(bare.headers);
     headers.delete('x-csrf-token');
     expect((await CONNECTION.DELETE(new Request(bare.url, { method: 'DELETE', headers }))).status).toBe(403);
+  });
+
+  it('custom roles: each route follows its area; no channels, no connection; no chats, no SMS sent or read; masked names', async () => {
+    const id = await ready(a);
+    const member = a.users.agent;
+    /** Based on admin, Manage everywhere except what is named. */
+    const give = async (but: CustomRole['access'], masked = false) => {
+      const access = { ...Object.fromEntries(AREAS.map((area) => [area, 'admin'])), ...but } as CustomRole['access'];
+      const [role] = await getAuthPrisma().$queryRaw<{ id: string }[]>`INSERT INTO account_roles(account_id,name,base_role,access)
+        VALUES(${a.accountId}::uuid,${`SMS ${randomUUID().slice(0, 8)}`},'admin',${JSON.stringify(access)}::jsonb) RETURNING id::text AS id`;
+      await getAuthPrisma().$executeRaw`UPDATE account_memberships SET role=${standingRole({ baseRole: 'admin', access })},custom_role_id=${role.id}::uuid,mask_phone_numbers=${masked}
+        WHERE account_id=${a.accountId}::uuid AND user_id=${member.userId}::uuid`;
+      clearSessionCacheForTests();
+    };
+    const statuses = async () => {
+      const calls = {
+        readConnection: async () => CONNECTION.GET(await req(a, 'agent', 'GET', 'connection')),
+        changeConnection: async () => CONNECTION.POST(await req(a, 'agent', 'POST', 'connection', { dlt_entity_id: '7777777777777' })),
+        senders: async () => SENDERS.GET(await req(a, 'agent', 'GET', 'senders')),
+        addSender: async () => SENDERS.POST(await req(a, 'agent', 'POST', 'senders', { header: '!', use: 'service' })),
+        templates: async () => TEMPLATES.GET(await req(a, 'agent', 'GET', 'templates')),
+        addTemplate: async () => TEMPLATES.POST(await req(a, 'agent', 'POST', 'templates', {})),
+        test: async () => TEST.POST(await req(a, 'agent', 'POST', 'test', { template_id: id, to: '9876543210', values: { no: '42' } })),
+        messages: async () => MESSAGES.GET(await req(a, 'agent', 'GET', 'messages')),
+      };
+      const got: Record<string, number> = {};
+      for (const [name, run] of Object.entries(calls)) got[name] = (await run()).status;
+      return got;
+    };
+    const sentRows = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM sms_messages WHERE account_id=$1', [a.accountId]))[0].n;
+    const entity = async () => (await q<{ e: string }>('SELECT dlt_entity_id AS e FROM sms_connections WHERE account_id=$1', [a.accountId]))[0]?.e;
+    const all = { readConnection: 200, changeConnection: 200, senders: 200, addSender: 400, templates: 200, addTemplate: 400, test: 202, messages: 200 };
+    const noChannels = { ...all, readConnection: 403, changeConnection: 403, senders: 403, addSender: 403 };
+    const noChats = { ...all, test: 403, messages: 403 };
+    try {
+      for (const level of ['none', 'viewer', 'agent'] as const) {
+        await give({ channels: level });
+        expect(await statuses(), `channels ${level}`).toEqual(noChannels);
+        expect((await CONNECTION.DELETE(await req(a, 'agent', 'DELETE', 'connection'))).status).toBe(403);
+      }
+      expect(await entity()).toBe('1234567890123');
+      const before = await sentRows();
+      for (const level of ['none', 'viewer', 'agent'] as const) {
+        await give({ chats: level });
+        expect(await statuses(), `chats ${level}`).toEqual(noChats);
+      }
+      expect(await sentRows()).toBe(before);
+      await give({ templates: 'none' });
+      expect(await statuses()).toEqual({ ...all, templates: 403, addTemplate: 403 });
+      await give({ templates: 'agent' });
+      expect(await statuses()).toEqual({ ...all, addTemplate: 403 });
+
+      // A contact saved under its number: masked for a masked member, also at Manage.
+      await q('UPDATE contacts SET name=$2 WHERE id=$1', [a.contactId, '+919876512345']);
+      await q("INSERT INTO sms_messages(account_id,template_id,contact_id,source,intent_key,status) VALUES($1,$2,$3,'campaign',$4,'accepted')", [a.accountId, id, a.contactId, `sms:${randomUUID()}`]);
+      const list = async () => (await MESSAGES.GET(await req(a, 'agent', 'GET', 'messages'))).text();
+      await give({});
+      expect(await list()).toContain('+919876512345');
+      await give({}, true);
+      const masked = await list();
+      expect(masked).not.toContain('9876512345');
+      expect(masked).toContain('345');
+      expect(await (await MESSAGES.GET(await req(a, 'admin', 'GET', 'messages'))).text()).toContain('+919876512345');
+    } finally {
+      await q("UPDATE account_memberships SET custom_role_id=NULL,role='agent',mask_phone_numbers=false WHERE account_id=$1 AND user_id=$2", [a.accountId, member.userId]);
+      await q('DELETE FROM account_roles WHERE account_id=$1', [a.accountId]);
+      clearSessionCacheForTests();
+    }
   });
 
   it('checks a template against its text and sender, and keeps B\'s rows out of A', async () => {

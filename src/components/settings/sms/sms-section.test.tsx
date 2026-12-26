@@ -20,7 +20,7 @@ import { SMS_ERROR_CODES, SMS_REASON_CODES, SMS_RENDER_CODES } from '@/lib/sms/t
 import { smsHidden, visibleSection } from '../settings-sections';
 import { dailyLimitOk, entityIdOk } from './connection-card';
 import { RecentCard } from './recent-card';
-import { callSms, FOLLOW_TURNS, followSms, loadSms, useSmsErrorText, type SmsData } from './sms-client';
+import { callSms, FOLLOW_TURNS, followSms, loadSms, useSmsErrorText, type SmsData, type SmsRights } from './sms-client';
 import { keepsPage, SmsPanel } from './sms-section';
 import { draftBody, draftProblems, toDraft, withBody, type TemplateDraft } from './template-draft';
 import { TemplateForm } from './template-form';
@@ -45,7 +45,9 @@ const template = (over: Partial<SmsTemplateDto> = {}): SmsTemplateDto => ({ id: 
 const message = (over: Partial<SmsMessageDto> = {}): SmsMessageDto => ({ id: '44444444-4444-4444-8444-444444444444', source: 'test', status: 'accepted', reason_code: null, provider_code: null, parts: 1,
   template: { id: 't', name: 'Order sent' }, contact: null, created_at: '2026-12-26T05:00:00.000Z', accepted_at: null, delivered_at: null, ...over });
 const data = (over: Partial<SmsData> = {}): SmsData => ({ connection: connection(), senders: [sender()], templates: [template()], messages: [message()], ...over });
-const panel = (value: Parameters<typeof SmsPanel>[0]['data'], { admin = true, locked = false } = {}) => render(<SmsPanel data={value} admin={admin} locked={locked} onReload={() => {}} />);
+const ADMIN: SmsRights = { channels: true, readTemplates: true, editTemplates: true, send: true };
+const AGENT: SmsRights = { channels: false, readTemplates: true, editTemplates: false, send: false };
+const panel = (value: Parameters<typeof SmsPanel>[0]['data'], { rights = ADMIN, locked = false } = {}) => render(<SmsPanel data={value} rights={rights} locked={locked} onReload={() => {}} />);
 
 beforeEach(() => { h.fetch.mockReset(); errors.length = 0; });
 afterEach(() => { vi.unstubAllEnvs(); expect(errors).toEqual([]); });
@@ -61,13 +63,31 @@ describe('who sees the SMS page', () => {
 
   it('asks only for the templates as an agent, and shows them without a way to change them', async () => {
     h.fetch.mockResolvedValue(json(200, { templates: [template()] }));
-    expect(await loadSms(false)).toEqual({ connection: null, senders: [], templates: [template()], messages: [] });
+    expect(await loadSms(AGENT)).toEqual({ connection: null, senders: [], templates: [template()], messages: [] });
     expect(h.fetch.mock.calls.map(([path]) => path)).toEqual(['/api/sms/templates']);
-    const html = panel(data({ connection: null, senders: [], messages: [] }), { admin: false });
+    const html = panel(data({ connection: null, senders: [], messages: [] }), { rights: AGENT });
     expect(html).toContain('Order {#numeric#} is sent.');
     expect(html).toContain(en.Sms.templates.readOnly);
     expect(html).not.toContain('<button');
     expect(html).not.toContain(en.Sms.connection.title);
+  });
+
+  it('asks for and shows a custom role only the parts whose areas it may use', async () => {
+    h.fetch.mockResolvedValue(json(200, {}));
+    const paths = async (rights: SmsRights) => { h.fetch.mockClear(); await loadSms(rights); return h.fetch.mock.calls.map(([path]) => String(path).replace('/api/sms/', '')); };
+    const noChats = { ...ADMIN, send: false };
+    expect(await paths(noChats)).toEqual(['connection', 'senders', 'templates']);
+    expect(panel(data(), { rights: noChats })).toContain(en.Sms.connection.title);
+    expect(panel(data(), { rights: noChats })).not.toContain(en.Sms.recent.title);
+    expect(tag(panel(data(), { rights: noChats }), 'aria-label="Send a test: Order sent"')).toBe('');
+    const onlyChats = { ...AGENT, send: true };
+    expect(await paths(onlyChats)).toEqual(['templates', 'messages']);
+    const html = panel(data({ connection: null, senders: [] }), { rights: onlyChats });
+    expect(html).not.toContain(en.Sms.connection.title);
+    expect(html).not.toContain(en.Sms.senders.title);
+    expect(html).toContain(en.Sms.recent.title);
+    expect(disabled(tag(html, 'aria-label="Send a test: Order sent"'))).toBe(false);
+    expect(await paths({ ...ADMIN, readTemplates: false, editTemplates: false })).toEqual(['connection', 'senders', 'messages']);
   });
 });
 
@@ -79,19 +99,19 @@ describe('the states of the page', () => {
     expect(failed).toContain(en.Sms.loadFailed);
     expect(failed).toContain(en.UiPrimitives.retry);
     h.fetch.mockResolvedValue(json(404, { code: 'not_found' }));
-    expect(await loadSms(true)).toBe('off');
+    expect(await loadSms(ADMIN)).toBe('off');
     h.fetch.mockRejectedValue(new Error('offline'));
-    expect(await loadSms(true)).toBe('failed');
+    expect(await loadSms(ADMIN)).toBe('failed');
   });
 
   it('switched off: an admin can still disconnect, an agent cannot', () => {
     expect(panel('off')).toContain(`aria-label="${en.Sms.connection.more}"`);
-    expect(panel('off', { admin: false })).toContain(en.Sms.switchedOff);
-    expect(panel('off', { admin: false })).not.toContain('<button');
+    expect(panel('off', { rights: AGENT })).toContain(en.Sms.switchedOff);
+    expect(panel('off', { rights: AGENT })).not.toContain('<button');
   });
 
   it('a failed reload keeps the page; the full error is for the first load, also after a change of role', () => {
-    expect([keepsPage('failed', true, true), keepsPage('failed', null, true), keepsPage('failed', false, true), keepsPage(data(), true, true), keepsPage('off', true, true)])
+    expect([keepsPage('failed', ADMIN, ADMIN), keepsPage('failed', null, ADMIN), keepsPage('failed', AGENT, ADMIN), keepsPage(data(), ADMIN, ADMIN), keepsPage('off', ADMIN, ADMIN)])
       .toEqual([true, false, false, false, false]);
   });
 

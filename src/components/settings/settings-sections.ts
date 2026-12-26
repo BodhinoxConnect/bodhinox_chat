@@ -342,9 +342,9 @@ export function webchatHidden(state: object | null | undefined): boolean {
   return !(state && (state as { webchat?: unknown }).webchat);
 }
 
-/** v2.3-a SMS: shown only with NEXT_PUBLIC_SMS_ENABLED, to members who may send (an agent reads the templates; a viewer gets none of it). */
-export function smsHidden(canSend: boolean): boolean {
-  return !smsUiEnabled() || !canSend;
+/** v2.3-a SMS: shown only with NEXT_PUBLIC_SMS_ENABLED, to members who may do something there (useSmsRights: an agent reads the templates; a viewer gets none of it). */
+export function smsHidden(allowed: boolean): boolean {
+  return !smsUiEnabled() || !allowed;
 }
 
 /**

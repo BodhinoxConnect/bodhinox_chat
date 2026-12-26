@@ -1,16 +1,38 @@
 'use client';
 
 // v2.3-a: what the SMS settings screens share: the calls to /api/sms, the plain text of every refusal code, and following one test SMS.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { useCan } from '@/hooks/use-can';
 import { authFetch } from '@/lib/auth/client';
 import type { SmsConnectionDto } from '@/lib/sms/connection';
 import type { SmsMessageDto } from '@/lib/sms/send';
 import type { SmsSenderDto, SmsTemplateDto } from '@/lib/sms/templates';
 
 export interface SmsData { connection: SmsConnectionDto | null; senders: SmsSenderDto[]; templates: SmsTemplateDto[]; messages: SmsMessageDto[] }
+
+/**
+ * What the member may do here. With a custom role each part follows the area of its route (route-areas.ts); without one all of it follows the
+ * member's own role: an admin has everything, an agent `readTemplates` only, a viewer nothing.
+ */
+export interface SmsRights {
+  /** The connection and the senders. */
+  channels: boolean;
+  readTemplates: boolean;
+  /** A template is made for one of the senders, so its form needs `channels` too. */
+  editTemplates: boolean;
+  /** Sending a test and reading what was sent. */
+  send: boolean;
+}
+export function useSmsRights(): SmsRights {
+  const channels = useCan('edit-settings', 'channels');
+  const readTemplates = useCan('send-messages', 'templates');
+  const editTemplates = useCan('edit-settings', 'templates') && channels;
+  const send = useCan('edit-settings', 'chats');
+  return useMemo(() => ({ channels, readTemplates, editTemplates, send }), [channels, readTemplates, editTemplates, send]);
+}
 
 export type SmsAnswer<T> = { ok: true; data: T } | { ok: false; status: number; code: string; variable: string | null };
 
@@ -31,13 +53,13 @@ export async function callSms<T>(path: string, method = 'GET', body?: unknown): 
   }
 }
 
-/** Everything the page shows; an agent may read the templates only. 'off': SMS_ENABLED is not on. */
-export async function loadSms(admin: boolean): Promise<SmsData | 'off' | 'failed'> {
+/** Everything the page shows, asking only for what the member may read. 'off': SMS_ENABLED is not on. */
+export async function loadSms({ channels, readTemplates, send }: SmsRights): Promise<SmsData | 'off' | 'failed'> {
   const [connection, senders, templates, messages] = await Promise.all([
-    admin ? callSms<Pick<SmsData, 'connection'>>('connection') : null,
-    admin ? callSms<Pick<SmsData, 'senders'>>('senders') : null,
-    callSms<Pick<SmsData, 'templates'>>('templates'),
-    admin ? callSms<Pick<SmsData, 'messages'>>('messages') : null,
+    channels ? callSms<Pick<SmsData, 'connection'>>('connection') : null,
+    channels ? callSms<Pick<SmsData, 'senders'>>('senders') : null,
+    readTemplates ? callSms<Pick<SmsData, 'templates'>>('templates') : null,
+    send ? callSms<Pick<SmsData, 'messages'>>('messages') : null,
   ]);
   const data: SmsData = { connection: null, senders: [], templates: [], messages: [] };
   for (const answer of [connection, senders, templates, messages]) {

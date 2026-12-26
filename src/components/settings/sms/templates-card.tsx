@@ -23,8 +23,8 @@ export interface Editing { key: number; template: SmsTemplateDto | null }
 /** Closes only the form that was saved, not one opened since. */
 export const closeEditing = (saved: Editing) => (now: Editing | null) => (now?.key === saved.key ? null : now);
 
-export function TemplatesCard({ templates, senders, connected, admin, locked, onChanged }: {
-  templates: SmsTemplateDto[]; senders: SmsSenderDto[]; connected: boolean; admin: boolean; locked: boolean; onChanged: () => void;
+export function TemplatesCard({ templates, senders, connected, admin, canTest, locked, onChanged }: {
+  templates: SmsTemplateDto[]; senders: SmsSenderDto[]; connected: boolean; admin: boolean; canTest: boolean; locked: boolean; onChanged: () => void;
 }) {
   const t = useTranslations('Sms.templates');
   const confirm = useConfirm();
@@ -66,21 +66,21 @@ export function TemplatesCard({ templates, senders, connected, admin, locked, on
             <p className={cn('whitespace-pre-wrap break-words text-xs text-foreground', admin && 'line-clamp-2')}>{template.body}</p>
             {template.unused_warning && <p className="text-xs text-amber-800 dark:text-amber-300">{t('unused', { days: SMS_UNUSED_WARNING_DAYS })}</p>}
           </div>
-          {admin && !template.archived_at && (
+          {(admin || canTest) && !template.archived_at && (
             <div className="ms-auto flex shrink-0 items-center gap-1">
-              <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={!connected || locked} aria-label={t('testFor', { name: template.name })}
+              {canTest && <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={!connected || locked} aria-label={t('testFor', { name: template.name })}
                 onClick={() => setTesting(template)}>
                 <Send className="size-3.5" aria-hidden />{t('test')}
-              </Button>
-              <SettingsMoreMenu label={t('moreFor', { name: template.name })} actions={[
+              </Button>}
+              {admin && <SettingsMoreMenu label={t('moreFor', { name: template.name })} actions={[
                 { label: t('edit'), icon: Pencil, disabled: locked, onSelect: () => edit(template) },
                 { label: t('archive'), icon: Archive, destructive: true, disabled: busy, onSelect: () => void archive(template) },
-              ]} />
+              ]} />}
             </div>
           )}
         </div>
       ))}
-      {admin && (
+      {(admin || canTest) && (
         <>
           <Sheet open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>
             <SheetContent size="lg" className="overflow-y-auto">

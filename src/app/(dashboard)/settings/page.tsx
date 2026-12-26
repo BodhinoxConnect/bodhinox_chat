@@ -29,6 +29,7 @@ import { TeamSection } from '@/components/settings/team-section';
 import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
+import { useSmsRights } from '@/components/settings/sms/sms-client';
 import { SmsSection } from '@/components/settings/sms/sms-section';
 import { IntegrationsSection } from '@/components/settings/integrations-section';
 import { APP_PARAMS, appFromParams } from '@/components/settings/app-list';
@@ -93,13 +94,14 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { accountId, profileLoading, access, canEditSettings, canManageMembers, canSendMessages } = useAuth();
+  const { accountId, profileLoading, access, canEditSettings, canManageMembers } = useAuth();
   // v3.2-a: with a custom role each section follows its own area; without one these three are the two above.
   const { isOpen, roleFor } = useAreaAccess();
   const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing') };
   const canReview = access ? adminOf.chats : canManageMembers;
   const canEditAi = access ? adminOf.ai : canEditSettings;
   const canBill = access ? adminOf.billing : canManageMembers;
+  const canUseSms = Object.values(useSmsRights()).some(Boolean);
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
   const ready = Boolean(accountId) || !profileLoading;
@@ -153,9 +155,9 @@ function SettingsPageInner() {
     // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
     // hidden while the switch is off and while the state is unknown (fail closed).
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
-    if (smsHidden(canSendMessages)) set.add('sms');
+    if (smsHidden(canUseSms)) set.add('sms');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, canSendMessages]);
+  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, canUseSms]);
   // Settings opens on General; a custom role without the workspace settings starts on its own profile.
   const section = !rawTab && !isOpen('/settings?tab=workspace') ? 'profile' : visibleSection(resolveSection(rawTab), hidden);
   // v3.2-a: a section without access leaves the list and the search; its own address says why (below).
