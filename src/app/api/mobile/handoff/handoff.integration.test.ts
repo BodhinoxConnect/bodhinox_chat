@@ -155,7 +155,8 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     const code = await newCode(pair.a.users.owner);
     const off = async (response: Response) => { expect(response.status).toBe(404); expect(await response.json()).toMatchObject({ error: 'handoff_disabled' }); };
     vi.stubEnv('SHOPIFY_API_KEY', '');
-    await off(await app(pair.a.users.owner, { purpose: 'integration', provider: 'shopify' }));
+    // One provider alone is 503, so the app keeps Connect for the others.
+    expect((await app(pair.a.users.owner, { purpose: 'integration', provider: 'shopify' })).status).toBe(503);
     vi.stubEnv('NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID', '');
     await off(await app(pair.a.users.owner, { purpose: 'whatsapp_signup' }));
     expect((await app(pair.a.users.owner)).status).toBe(200);
