@@ -1,4 +1,5 @@
 import type { AccountRole } from '@/lib/auth/roles';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
 export type {
@@ -861,6 +862,10 @@ export interface Broadcast {
   missing_value_mode?: 'skip' | 'send_empty' | null;
   /** v3.1-a: each person gets their own header file of this kind. */
   person_media_kind?: 'image' | 'video' | 'document' | null;
+  /** Backlog 71: who gets the chats of people who reply (null = as usual), and whether the message leaves chats where they are in the list. */
+  reply_assign_to?: ReplyRouting['assignTo'] | null;
+  reply_mode?: ReplyRouting['mode'] | null;
+  quiet_until_reply?: boolean;
   /** ie-e: why the last cost pause happened; read only while pause_reason is 'cost_cap'. */
   cost_cap_hit?: 'campaign' | 'month' | 'unpriced' | null;
   /** ie-e: an admin chose to send people without a price, uncounted. */

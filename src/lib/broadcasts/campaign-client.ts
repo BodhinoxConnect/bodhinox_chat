@@ -8,6 +8,7 @@ import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { MissingValueMode } from './personalise-flag';
+import type { ReplyRouting } from './reply-routing-flag';
 import type { CampaignProductChoice } from './campaign-products';
 
 export interface InstagramAudienceCount {
@@ -141,6 +142,8 @@ export interface CampaignPersonalise {
   oneTimeCodes: boolean;
   /** Campaigns with product templates (backlog 75). */
   productTemplates: boolean;
+  /** Who gets the replies to a campaign (backlog 71). */
+  replyRouting: boolean;
 }
 
 /** null when all are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -151,9 +154,9 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean; product_templates?: boolean; reply_routing?: boolean };
     return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true,
-      productTemplates: body.product_templates === true };
+      productTemplates: body.product_templates === true, replyRouting: body.reply_routing === true };
   } catch {
     return null;
   }
@@ -221,6 +224,9 @@ export interface CampaignDraftPayload {
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** Version B of an A/B test (v1.4-l), as far as it is filled in. */
   abTest?: {
     templateId: string | null; variables: Record<string, { type: string; value: string; fallback?: string }>;

@@ -28531,6 +28531,26 @@
       "costCapMonth": "Limite do espaço de trabalho neste mês: {spent} de {cap} (estimativa)",
       "cancelRemainingBack": "Voltar"
     },
+    "replies": {
+      "title": "Respostas a esta campanha",
+      "hint": "Quem recebe a conversa quando alguém responde em até 72 horas. Só a primeira resposta conta.",
+      "mode": {
+        "usual": "Como sempre",
+        "bots_first": "Primeiro os bots, depois este membro ou equipe",
+        "direct": "Direto para este membro ou equipe"
+      },
+      "who": "Membro ou equipe",
+      "pick": "Escolha um membro ou equipe",
+      "members": "Colegas",
+      "teams": "Equipes",
+      "gone": "Pessoa ou equipe não encontrada",
+      "directHint": "Nenhum fluxo, regra ou IA atende a primeira resposta. STOP, um fluxo em andamento, um botão com ação própria, pedidos, formulários e agendamentos continuam vindo primeiro.",
+      "assignHint": "Uma conversa que já é de alguém continua com essa pessoa. Se ninguém estiver disponível, os bots e as suas regras de roteamento decidem, como sempre.",
+      "missing": "Para enviar, escolha quem recebe as respostas ou escolha \"Como sempre\".",
+      "quiet": "Não subir as conversas até que respondam",
+      "quietHint": "A mensagem fica salva na conversa, mas a conversa não sobe na lista.",
+      "confirm": "As respostas vão para {name}."
+    },
     "combined": {
       "button": "Relatório combinado",
       "title": "Relatório combinado",

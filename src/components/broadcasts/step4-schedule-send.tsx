@@ -29,6 +29,8 @@ import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
+import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
+import { loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
 import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -91,6 +93,8 @@ interface Step4Props {
   /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
   failedTag?: FailedTagChoice | null;
   onFailedTagChange?: (choice: FailedTagChoice | null) => void;
+  /** Who gets the replies (backlog 71); absent while the server has it switched off. */
+  replies?: { value: RepliesChoice | null; onChange: (value: RepliesChoice | null) => void; quiet: boolean; onQuietChange: (quiet: boolean) => void };
   /** The workspace's campaign cost figures (ie-e); absent while cost caps are off, and then no cap is offered. */
   costCapInfo?: WorkspaceCost | null;
   /** The campaign's cost cap in paise; null = off, 0 = on with no valid amount yet. */
@@ -124,6 +128,7 @@ export function Step4ScheduleSend({
   onSendWindowChange,
   failedTag = null,
   onFailedTagChange,
+  replies,
   costCapInfo = null,
   costCap = null,
   onCostCapChange,
@@ -133,6 +138,7 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  const tr = useTranslations('Campaigns.replies');
   // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
   const guard = useSendGuard()?.settings;
   const tAb = useTranslations('Campaigns.abTest');
@@ -163,6 +169,17 @@ export function Step4ScheduleSend({
   }, [showFailedTag]);
   const failedTagOptions = tags.filter((tag) => !tag.archived_at);
   const failedTagName = showFailedTag && failedTag ? failedTagOptions.find((tag) => tag.id === failedTag.tagId)?.name : undefined;
+  // The members and teams the replies can go to (backlog 71); null while they load.
+  const showReplies = !!replies;
+  const [people, setPeople] = useState<AssignOption[] | null>(null);
+  useEffect(() => {
+    if (!showReplies) return;
+    let live = true;
+    loadAssignOptions().then((options) => { if (live) setPeople(options); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [showReplies]);
+  const repliesMissing = !!replies?.value && !repliesBody(replies.value);
+  const repliesName = replies?.value ? people?.find((p) => p.value === replies.value?.assign)?.name : undefined;
   // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
   const awaiting = template.status === 'PENDING';
   // Its products belong to the number chosen with them (step 3), and only a campaign can send it, so there is no test (backlog 75).
@@ -521,6 +538,7 @@ export function Step4ScheduleSend({
           )}
         </div>
       )}
+      {replies && <CampaignRepliesField value={replies.value} onChange={replies.onChange} quiet={replies.quiet} onQuietChange={replies.onQuietChange} people={people} />}
       {/* Creating the campaign: the server answers once it is queued; sent counts show on the campaign page. */}
       {isProcessing && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -530,6 +548,7 @@ export function Step4ScheduleSend({
       )}
 
       {capInvalid && <p id="campaign-cost-cap-missing" role="status" className="text-sm text-destructive">{tc('costCapMissing')}</p>}
+      {repliesMissing && <p id="campaign-replies-missing" role="status" className="text-sm text-destructive">{tr('missing')}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button
           variant="outline"
@@ -558,8 +577,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid}
-                aria-describedby={capInvalid ? 'campaign-cost-cap-missing' : undefined}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing}
+                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing'].filter(Boolean).join(' ') || undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -594,6 +613,9 @@ export function Step4ScheduleSend({
                 )}
                 {failedTagName && (
                   <span className="mt-2 block">{tc('confirmFailedTag', { name: failedTagName })}</span>
+                )}
+                {repliesName && (
+                  <span className="mt-2 block">{tr('confirm', { name: repliesName })}</span>
                 )}
                 {scheduledDate && (
                   <span className="mt-2 block">

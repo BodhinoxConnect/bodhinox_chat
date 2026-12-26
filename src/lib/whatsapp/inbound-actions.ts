@@ -2,6 +2,7 @@ import { createAdminClient } from "@/lib/data/admin";
 import { withJobScope } from "@/lib/jobs/scope";
 import { resumeAwaitingReply, runAutomationsForTrigger } from "@/lib/automations/engine";
 import { dispatchInboundToFlows, startFlowById } from "@/lib/flows/engine";
+import { buttonStartsFlow } from "@/lib/flows/engine/entry";
 import { flowSend } from "@/lib/flows/channel-send";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
@@ -36,6 +37,8 @@ import { handleStockAlertCode } from "@/lib/commerce/stock-alert-jobs";
 import { parseReviewReplyId } from "@/lib/commerce/reviews";
 import { handleReviewRating, handleReviewText } from "@/lib/commerce/review-jobs";
 import { recipientTemplateName } from "@/lib/broadcasts/ab-variants";
+import { giveDirectly, savedCampaignReply, saveCampaignReply } from "@/lib/broadcasts/reply-routing";
+import { campaignReplyRoutingEnabled } from "@/lib/broadcasts/reply-routing-flag";
 import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
@@ -141,7 +144,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       conversation_id:input.conversationId,contact_id:input.contactId,
     },...webhookSourceOptions(source)));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
-    await markBroadcastReply(db,input);
+    const campaignReply=await markBroadcastReply(db,input);
     // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
     // such a code, also one that is not this workspace's, so STOP needs no lookup; the inbox and webhooks keep it.
     const tracked=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId;
@@ -238,7 +241,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         ? await handleReminderAction({accountId:input.accountId,contactId:input.contactId,conversationId:input.conversationId,
           messageId:input.messageId,replyId:input.interactiveReplyId},send=>stage("appointment_reminder_reply",send)) : {handled:false};
       const aiDeferred=!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!popup.handled&&!codConfirm.handled&&!review
-        ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order)) : false;
+        ? await respondAutomatically(db,input,text,stage,Boolean(form)||Boolean(order),campaignReply) : false;
       // After the flow and automations, so an unresolved confirmation never holds them back.
       if(order) await stage("order_confirmation",()=>sendOrderConfirmation({accountId:input.accountId,userId:input.userId,
         conversationId:input.conversationId,contactId:input.contactId,order}));
@@ -569,8 +572,13 @@ async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
  * Marks the contact's latest open campaign send as replied, but only one sent
  * from the number this message came in on, within the reply window. Campaigns
  * from before numbers were recorded (NULL) count as the default number's.
+ * True when it is the first reply to a campaign that may give the chat to someone (backlog 71); always false with that switch off.
  */
-async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
+async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
+  const routing=campaignReplyRoutingEnabled();
+  // A repeated job must not count the same message for an older campaign too.
+  const saved=routing ? await savedCampaignReply(input) : null;
+  if(saved) return saved.mayAssign;
   const {data:conversation,error:conversationError}=await db.from("conversations").select("whatsapp_config_id")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(conversationError) throw new Error("Broadcast reply lookup failed");
@@ -583,23 +591,31 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
   const ids=[numberId??defaultId].filter((id):id is string=>Boolean(id));
   const legacy=numberId===null||numberId===defaultId;
   const since=new Date(Date.now()-BROADCAST_REPLY_WINDOW_MS).toISOString();
-  const latest=async(match:(q:ReturnType<Db["from"]>)=>ReturnType<Db["from"]>)=>{
+  const latest=async(match:(q:ReturnType<Db["from"]>)=>ReturnType<Db["from"]>,statuses:string[])=>{
     const {data,error}=await match(db.from("broadcast_recipients")
       .select("id,sent_at,broadcasts!inner(account_id)").eq("contact_id",input.contactId)
-      .eq("broadcasts.account_id",input.accountId).in("status",OPEN_RECIPIENT).gte("sent_at",since))
+      .eq("broadcasts.account_id",input.accountId).in("status",statuses).gte("sent_at",since))
       .order("sent_at",{ascending:false}).limit(1);
     if(error) throw new Error("Broadcast reply lookup failed");
     return (data as Array<{id:string;sent_at:string|null}>|null)?.[0]??null;
   };
-  const candidates=[
-    ids.length ? await latest(q=>q.in("broadcasts.whatsapp_config_id",ids)) : null,
-    legacy ? await latest(q=>q.is("broadcasts.whatsapp_config_id",null)) : null,
+  // The one place that says which number sent a campaign (backlog 71 only reads the reply saved below).
+  const newest=async(statuses:string[])=>[
+    ids.length ? await latest(q=>q.in("broadcasts.whatsapp_config_id",ids),statuses) : null,
+    legacy ? await latest(q=>q.is("broadcasts.whatsapp_config_id",null),statuses) : null,
   ].filter((row):row is {id:string;sent_at:string|null}=>row!==null)
-    .sort((a,b)=>Date.parse(b.sent_at??"")-Date.parse(a.sent_at??""));
-  if(!candidates[0]) return;
+    .sort((a,b)=>Date.parse(b.sent_at??"")-Date.parse(a.sent_at??""))[0];
+  const recipient=await newest(OPEN_RECIPIENT);
+  if(!recipient) return false;
+  if(routing) {
+    // After the reply to a newer campaign, the next message still counts for an older one, as before, but gives nobody the chat.
+    const mayAssign=(await newest([...OPEN_RECIPIENT,"replied"]))?.id===recipient.id;
+    return await saveCampaignReply({accountId:input.accountId,recipientId:recipient.id,messageId:input.messageId,mayAssign})&&mayAssign;
+  }
   const reply=await db.from("broadcast_recipients").update({status:"replied",replied_at:new Date().toISOString()})
-    .eq("id",candidates[0].id).in("status",OPEN_RECIPIENT);
+    .eq("id",recipient.id).in("status",OPEN_RECIPIENT);
   if(reply.error) throw new Error("Broadcast reply update failed");
+  return false;
 }
 
 /** Cancels the contact's active flow runs after a STOP. Idempotent on a retried job. */
@@ -720,7 +736,7 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
 
 /** Quick-reply actions, flows, automations and the AI fallback, in that order. */
 /** 'deferred' when the AI answers later in its burst job; 'transcribing' when a voice note's follow-up job decides (v1.5-b). */
-async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<false|"deferred"|"transcribing"> {
+async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false,campaignReply=false): Promise<false|"deferred"|"transcribing"> {
     const explicit=await stage("quick_reply_action",()=>dispatchQuickReplyAction(db,input));
     // v1.5-d: a tap on a message the AI sent goes back to the AI as typed text, unless something below takes it first.
     const aiTap=!explicit.handled&&await isAiTap(db,input);
@@ -729,6 +745,10 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
     // The AI's own buttons are text for the flows too; a button of an allowed message still starts the flow made for it.
     const message=explicit.handled ? null : aiTap&&isOwnAiReplyId(input.interactiveReplyId)
       ? {kind:"text" as const,text,meta_message_id:input.metaMessageId} : await flowMessage(db,input,text);
+    // Backlog 71: a campaign set to "directly" gives the chat to a person, and nothing below answers this message. A button with its
+    // own action or flow, a form and an order come first; the lifecycle then gives the chat. Local and transactional: no checkpoint.
+    if(campaignReply&&message&&!isForm&&!await buttonStartsFlow(db,input,message)&&await giveDirectly({accountId:input.accountId,
+      contactId:input.contactId,conversationId:input.conversationId,messageId:input.messageId,replyId:input.interactiveReplyId})) return false;
     const flow=!message ? {consumed:true,outcome:undefined} : await stage("flow",()=>dispatchInboundToFlows({
       accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
       message,

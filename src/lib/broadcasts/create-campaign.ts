@@ -33,6 +33,8 @@ import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { inrPriceExists } from './cost-cap';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
+import { assertReplyTarget } from './reply-routing';
+import { campaignReplyRoutingEnabled, REPLY_MODES } from './reply-routing-flag';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { MEDIA_LINK_SKIP_CODE, MISSING_VALUE_SKIP_CODE, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
@@ -48,6 +50,14 @@ export const MAX_SKIP_RECENT_DAYS=365;
 export const costCapSchema=z.object({capMinor:z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor)}).strict();
 /** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
 export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
+/** Who gets the chats of people who reply (lib/broadcasts/reply-routing); refused while its switch is off. */
+export const repliesSchema=z.object({
+  mode:z.enum(REPLY_MODES),
+  assignTo:z.union([
+    z.object({mode:z.literal('member'),user_id:z.string().uuid()}).strict(),
+    z.object({mode:z.literal('team'),team_id:z.string().uuid()}).strict(),
+  ]),
+}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 /** Used when a person has no value of their own (CAMPAIGN_FALLBACK_VALUES_ENABLED); refused while it is off. */
@@ -117,6 +127,9 @@ const inputSchema=z.object({
   failedTag:failedTagSchema.nullish(),
   /** Pause the campaign before its estimated cost passes this (CAMPAIGN_COST_CAP_ENABLED). */
   costCap:costCapSchema.nullish(),
+  /** Who gets the replies, and whether chats stay down in the list until then (CAMPAIGN_REPLY_ROUTING_ENABLED). */
+  replies:repliesSchema.nullish(),
+  quietUntilReply:z.boolean().optional(),
   /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
   whenApproved:z.boolean().optional(),
   /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
@@ -443,6 +456,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
   // Refused, never ignored: ignoring it would send without the cap the member set.
   if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
+  // Refused, never ignored: the replies would go to the bots or somebody else.
+  if((input.replies||input.quietUntilReply)&&!campaignReplyRoutingEnabled())invalid('Choosing who gets the replies is not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   // Refused, never ignored: ignoring them would send people an empty value or everyone the same file.
   const fallbackOn=campaignFallbackValuesEnabled();
@@ -584,17 +599,19 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
       if(!tags[0])invalid('Choose a tag from this workspace');
     }
+    if(input.replies&&!(await assertReplyTarget(tx,scope.accountId,input.replies.assignTo)))invalid('Choose a teammate or team of this workspace for the replies');
     // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,reply_assign_to,reply_mode,quiet_until_reply)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind},
+        ${input.replies?JSON.stringify(input.replies.assignTo):null}::jsonb,${input.replies?.mode??null},${input.quietUntilReply===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);

@@ -28531,6 +28531,26 @@
       "costCapMonth": "Límite del espacio de trabajo este mes: {spent} de {cap} (estimación)",
       "cancelRemainingBack": "Volver"
     },
+    "replies": {
+      "title": "Respuestas a esta campaña",
+      "hint": "Quién recibe el chat cuando alguien responde en un plazo de 72 horas. Solo cuenta la primera respuesta.",
+      "mode": {
+        "usual": "Como siempre",
+        "bots_first": "Primero los bots, después este miembro o equipo",
+        "direct": "Directamente a este miembro o equipo"
+      },
+      "who": "Miembro o equipo",
+      "pick": "Elige un miembro o equipo",
+      "members": "Compañeros",
+      "teams": "Equipos",
+      "gone": "No se encontró la persona o el equipo",
+      "directHint": "Ningún flujo, regla ni IA contesta la primera respuesta. STOP, un flujo en curso, un botón con su propia acción, los pedidos, los formularios y las reservas siguen teniendo prioridad.",
+      "assignHint": "Un chat que ya es de alguien se queda con esa persona. Si no hay nadie disponible, deciden los bots y tus reglas de asignación, como siempre.",
+      "missing": "Para enviar, elige quién recibe las respuestas o elige \"Como siempre\".",
+      "quiet": "No subir los chats hasta que respondan",
+      "quietHint": "El mensaje se guarda en el chat, pero el chat no sube en la lista.",
+      "confirm": "Las respuestas van a {name}."
+    },
     "combined": {
       "button": "Informe combinado",
       "title": "Informe combinado",

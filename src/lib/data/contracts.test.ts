@@ -47,7 +47,8 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
   });
   it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
-    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' },
+      { reply_mode: 'direct' }, { reply_assign_to: { mode: 'member', user_id: 'x' } }, { quiet_until_reply: true }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
     for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
       expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);

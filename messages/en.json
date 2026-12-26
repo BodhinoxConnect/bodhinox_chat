@@ -28531,6 +28531,26 @@
       "costCapMonth": "Workspace limit this month: {spent} of {cap} (estimate)",
       "cancelRemainingBack": "Go back"
     },
+    "replies": {
+      "title": "Replies to this campaign",
+      "hint": "Who gets the chat when someone replies within 72 hours. Only the first reply counts.",
+      "mode": {
+        "usual": "As usual",
+        "bots_first": "Bots first, then this member or team",
+        "direct": "Directly to this member or team"
+      },
+      "who": "Member or team",
+      "pick": "Choose a member or team",
+      "members": "Teammates",
+      "teams": "Teams",
+      "gone": "Person or team not found",
+      "directHint": "No flow, rule or AI answers the first reply. STOP, a running flow, a button with its own action, orders, forms and bookings still come first.",
+      "assignHint": "A chat that already belongs to someone stays with them. If nobody is available, the bots and your routing rules decide as usual.",
+      "missing": "Choose who gets the replies, or choose \"As usual\", to send.",
+      "quiet": "Keep chats down until they reply",
+      "quietHint": "The message is saved in the chat, but the chat does not move up in the list.",
+      "confirm": "Replies go to {name}."
+    },
     "combined": {
       "button": "Combined report",
       "title": "Combined report",
