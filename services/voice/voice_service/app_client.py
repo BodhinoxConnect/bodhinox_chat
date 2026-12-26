@@ -11,7 +11,8 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date
 from typing import Any, Protocol
 
 import aiohttp
@@ -33,6 +34,7 @@ _OWN_TOOLS = ("look_up", "end_call")
 # The sizes of the contract. What is longer is cut, so that a wrong reply cannot fill the prompt.
 _MAX_EARLIER, _MAX_SUMMARY = 2, 500
 _MAX_GOALS, _MAX_LABEL, _MAX_CHOICES, _MAX_CHOICE = 20, 60, 50, 100
+_MAX_GOAL_BYTES = 8192  # all goals together
 
 
 class AppError(Exception):
@@ -103,6 +105,7 @@ class SessionInfo:
     knowledge_pack: tuple[str, ...] = field(repr=False)
     knowledge_cut: bool
     actions: tuple[Action, ...] = ()
+    today: date | None = None
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)
 
@@ -494,6 +497,34 @@ def _earlier_calls(data: Mapping[str, Any]) -> tuple[EarlierCall, ...]:
     return tuple(found[:_MAX_EARLIER])
 
 
+def _today(data: Mapping[str, Any]) -> date | None:
+    """The optional `today`, only as YYYY-MM-DD."""
+    text = data.get("today")
+    if text is None:
+        return None
+    with contextlib.suppress(TypeError, ValueError):
+        if (day := date.fromisoformat(text)).isoformat() == text:
+            return day
+    log_event("today_unreadable", level=logging.WARNING)
+    return None
+
+
+def _fitting(goals: list[Goal]) -> tuple[Goal, ...]:
+    """Within the size: choices go first, from the last goal on, then the last goals."""
+
+    def too_big() -> bool:
+        texts = (text for goal in goals for text in (goal.kind, goal.label, *(goal.choices or ())))
+        return sum(len(text.encode(errors="replace")) for text in texts) > _MAX_GOAL_BYTES
+
+    for at in reversed(range(len(goals))):
+        if not too_big():
+            break
+        goals[at] = replace(goals[at], choices=None)
+    while too_big():
+        goals.pop()
+    return tuple(goals)
+
+
 def _goals(data: Mapping[str, Any]) -> tuple[Goal, ...]:
     """The optional `capture_goals`, read as `memory` is."""
     values = data.get("capture_goals")
@@ -510,7 +541,7 @@ def _goals(data: Mapping[str, Any]) -> tuple[Goal, ...]:
             )
     if values is not None and (not isinstance(values, list) or len(found) < len(values)):
         log_event("goals_unreadable", level=logging.WARNING)
-    return tuple(found[:_MAX_GOALS])
+    return _fitting(found[:_MAX_GOALS])
 
 
 def _session_info(data: Mapping[str, Any]) -> SessionInfo:
@@ -535,6 +566,7 @@ def _session_info(data: Mapping[str, Any]) -> SessionInfo:
         knowledge_pack=_texts(data, "knowledge_pack"),
         knowledge_cut=_get(data, "knowledge_cut", bool),
         actions=_actions(data),
+        today=_today(data),
         goals=_goals(data),
         earlier_calls=_earlier_calls(data),
     )

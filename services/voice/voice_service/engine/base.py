@@ -7,6 +7,7 @@ grant, opener rule, silence, time limit, queue, recording, finish.
 import asyncio
 from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any, Literal, Protocol
 
 Speaker = Literal["caller", "agent"]
@@ -133,6 +134,7 @@ class CallSettings:
     opener: tuple[FixedLine, ...]  # must be sound before the call is answered
     saved: tuple[FixedLine, ...]  # turned into sound early, so the agent can end politely without speech
     actions: tuple[Action, ...] = ()  # often none: then the model has no such tool
+    today: date | None = None  # the workspace's own date, when the app sent it
     goals: tuple[Goal, ...] = ()
     earlier_calls: tuple[EarlierCall, ...] = field(default=(), repr=False)  # none unless the caller is proven
 

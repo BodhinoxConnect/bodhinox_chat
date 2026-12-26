@@ -1,12 +1,13 @@
 import asyncio
 import traceback
+from datetime import date
 
 import pytest
 from fakes import T0, fast, now
 from fakes_app import CLAIM, GOALS, MEMORY, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, Say, refuse
 
 from voice_service import signing
-from voice_service.app_client import AppClient, NoReply, Refused, encode
+from voice_service.app_client import AppClient, NoReply, Refused, _session_info, encode
 from voice_service.engine.base import EarlierCall, Goal
 from voice_service.queue import Totals
 
@@ -242,6 +243,7 @@ async def test_memory_and_goals_are_read_and_never_shown_by_repr(app):
         Goal("name", "Name"),
         Goal("number", "Class"),
         Goal("choice", "Course", ("Maths", "Music")),
+        Goal("date", "Joining date"),
     )
     assert "Marked" not in repr(info) and "Marked" not in repr(info.earlier_calls)
 
@@ -275,14 +277,39 @@ def test_unreadable_memory_or_goals_never_cost_the_call_and_are_not_logged(app, 
 @fast
 async def test_one_bad_entry_costs_only_itself_and_what_is_too_long_is_cut(app):
     call = {"date": "2026-01-01", "outcome": "other", "summary": "x" * 501}
-    goal = {"kind": "choice", "label": "y" * 61, "choices": ["z" * 101] * 51}
+    goal = {"kind": "choice", "label": "y" * 61, "choices": ["z" * 101]}
     app.session_reply |= {
         "memory": {"earlier_calls": [{**call, "summary": 1}, call, call, call]},
         "capture_goals": [{**goal, "choices": [1]}, {**goal, "choices": "Marked"}, *[goal] * 21],
     }
     info = await (await granted(app)).session()
     assert [len(one.summary) for one in info.earlier_calls] == [500, 500]
-    assert len(info.goals) == 20 and info.goals[0] == Goal("choice", "y" * 60, ("z" * 100,) * 50)
+    assert len(info.goals) == 20 and info.goals[0] == Goal("choice", "y" * 60, ("z" * 100,))
+
+
+@pytest.mark.parametrize("sent, read", [("2026-01-02", date(2026, 1, 2)), (None, None)])
+def test_today_is_read(app, caplog, sent, read):
+    assert _session_info({**app.session_reply, "today": sent}).today == read
+    assert _session_info(app.session_reply).today is None and caplog.text == ""
+
+
+@pytest.mark.parametrize("wrong", ["", "20260102", "2026-02-30", "2026-W01-5", "Marked", 1, ["2026-01-02"]])
+def test_an_unreadable_today_is_none(app, caplog, wrong):
+    assert _session_info({**app.session_reply, "today": wrong}).today is None
+    assert "code=today_unreadable" in caplog.text and "Marked" not in caplog.text
+
+
+def test_goals_that_are_too_big_together_lose_choices_first_and_then_the_last_goals(app):
+    def read(goals):
+        return _session_info({**app.session_reply, "capture_goals": goals}).goals
+
+    choices = ["అ" * 100] * 51  # 300 bytes each
+    small = {"kind": "choice", "label": "Course", "choices": choices[:20]}
+    assert [len(goal.choices or ()) for goal in read([small, small])] == [20, 0]
+    assert len(read([{**small, "choices": ["z"] * 51}])[0].choices) == 50
+    assert read([{**small, "choices": choices}])[0].choices is None
+    big = {"kind": "k" * 5000, "label": "One", "choices": None}
+    assert [goal.label for goal in read([big, {**big, "label": "Two"}])] == ["One"]
 
 
 @fast

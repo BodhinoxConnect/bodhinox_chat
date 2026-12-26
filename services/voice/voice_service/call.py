@@ -181,6 +181,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         knowledge_pack=info.knowledge_pack,
         knowledge_cut=info.knowledge_cut,
         actions=info.actions,
+        today=info.today,
         goals=info.goals,
         earlier_calls=info.earlier_calls,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),

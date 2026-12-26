@@ -26,8 +26,8 @@ prompt, tools and requests are those of a call without actions. This service has
 ## What the agent knows and asks
 
 `session` may send short summaries of earlier calls (`memory`) and what the business would like to know
-(`capture_goals`). Both are fenced as information. A missing or unreadable one means none, and the call goes
-on. The read-back forms in `prompt.py` are those of `docs/voice-internal/read-back.json`: the app believes no other.
+(`capture_goals`), both fenced as information, and the workspace's date (`today`). A missing or unreadable
+one means none, and the call goes on. The read-back forms in `prompt.py` are those of `docs/voice-internal/read-back.json`: the app believes no other.
 
 ## Tests
 
