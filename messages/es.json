@@ -11067,7 +11067,8 @@
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
       "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
-      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -22652,6 +22653,62 @@
       "currency": "Moneda",
       "downloadFailed": "No se pudo crear el archivo. Inténtalo de nuevo.",
       "tooLong": "Este período tiene demasiadas líneas para un archivo. Elige uno más corto."
+    },
+    "inboxReports": {
+      "hoursTitle": "Fuera de horario",
+      "hoursSub": "{count, plural, one {# mensaje recibido} other {# mensajes recibidos}}",
+      "open": "Con horario abierto",
+      "closed": "Con horario cerrado",
+      "noHours": "Sin horario definido",
+      "hoursNote": "Calculado con el horario de hoy, también para mensajes anteriores.",
+      "noneReceived": "No se recibieron mensajes en este periodo",
+      "noneSent": "No se enviaron mensajes en este periodo",
+      "kindsTitle": "Mensajes por tipo",
+      "kindsSub": "{count, plural, one {# mensaje enviado} other {# mensajes enviados}}",
+      "notices": "Avisos y otros",
+      "awayNote": "Las respuestas de ausencia y los mensajes de secuencia en Instagram están en Automatización.",
+      "apiNote": "Los mensajes por la API solo se marcan mientras el registro de mensajes está activado. Los anteriores están en otro tipo.",
+      "windowTitle": "Ventana de 24 horas",
+      "whatsappSub": "{count, plural, one {# mensaje de WhatsApp enviado} other {# mensajes de WhatsApp enviados}}",
+      "inWindow": "Dentro de 24 horas",
+      "outside": "Fuera de la ventana",
+      "windowNote": "Si el cliente había escrito en las 24 horas anteriores al mensaje.",
+      "priceTitle": "Cobrados o gratuitos",
+      "notReported": "Sin informar",
+      "reasonsTitle": "Por qué fueron gratuitos",
+      "reasons": {
+        "service": "Respuesta a un cliente",
+        "freeTier": "Nivel gratuito de Meta",
+        "exempt": "Exento de cobro",
+        "entryPoint": "Tras un clic en un anuncio o botón de página",
+        "other": "Otro motivo"
+      },
+      "priceNote": "Lo que Meta informó en la entrega. Los mensajes anteriores solo muestran el motivo general.",
+      "numbersTitle": "Por número",
+      "numbersSub": "Las líneas suman las cifras de arriba",
+      "otherNumbers": "Otros números",
+      "otherChannels": "Otros canales",
+      "unnamedNumber": "Número sin nombre",
+      "numbersEmpty": "No hay mensajes ni chats cerrados en este periodo",
+      "cols": {
+        "received": "Mensajes recibidos",
+        "closed": "Recibidos con horario cerrado",
+        "unanswered": "Cerrados sin respuesta"
+      },
+      "unansweredTitle": "Cerrados sin respuesta",
+      "unansweredSub": "{count} de {resolved} chats resueltos",
+      "person": "Persona",
+      "closedAt": "Cerrado el",
+      "needsChats": "Necesitas acceso a Chats para ver estos chats.",
+      "noneVisible": "Ninguno de estos chats es visible para ti",
+      "unansweredEmpty": "Todos los chats cerrados tuvieron respuesta",
+      "newest": "Se muestran los {count} más recientes.",
+      "hidden": "Algunos chats no son visibles para ti.",
+      "unansweredNote": "El cliente escribió y no recibió ninguna respuesta de una persona ni de la IA desde que el chat se abrió por última vez. La respuesta de un flujo o una plantilla no cuenta.",
+      "tooLong": "Estos informes abarcan hasta {days} días. Elige un periodo más corto.",
+      "spamNote": "Los chats en Spam no se incluyen.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento.",
+      "numberRefused": "Sin acceso a este número"
     }
   },
   "Ads": {
