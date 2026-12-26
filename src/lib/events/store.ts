@@ -1,7 +1,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import {
-  isCallEventType, isDomainEventType,
-  type CALL_SUBJECT_KINDS, type CallEventType, type DomainEventData, type DomainEventType, type DomainSubjectKind,
+  isCallEventType, isDomainEventType, isVoiceEventType,
+  type CALL_SUBJECT_KINDS, type CallEventType, type DomainEventData, type DomainEventType, type DomainSubjectKind, type VoiceEventType,
 } from './types';
 
 /** Reads of the event feed. The only module that selects from domain_events. */
@@ -23,17 +23,29 @@ export interface CallEventRow extends Omit<DomainEventRow, 'type' | 'subject_kin
   subject_kind: (typeof CALL_SUBJECT_KINDS)[number];
 }
 
+/** An AI phone call event (types.ts, VOICE_EVENT_TYPES): the same. */
+export interface VoiceEventRow extends Omit<DomainEventRow, 'type' | 'subject_kind'> {
+  type: VoiceEventType;
+  subject_kind: 'voice_call';
+}
+
+type FeedEventRow = DomainEventRow | CallEventRow | VoiceEventRow;
+
 /** The event, ordinary or of a call; null when it is gone or its type is not known here. */
-export async function getFeedEvent(tx: TenantTransaction, accountId: string, id: string): Promise<DomainEventRow | CallEventRow | null> {
-  const [row] = await tx.$queryRaw<(DomainEventRow | CallEventRow)[]>`
+export async function getFeedEvent(tx: TenantTransaction, accountId: string, id: string): Promise<FeedEventRow | null> {
+  const [row] = await tx.$queryRaw<FeedEventRow[]>`
     SELECT id::text AS id, account_id::text AS account_id, type, subject_kind, subject_id::text AS subject_id,
       contact_id::text AS contact_id, data, occurred_at
     FROM domain_events WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-  return row && (isDomainEventType(row.type) || isCallEventType(row.type)) ? row : null;
+  return row && (isDomainEventType(row.type) || isCallEventType(row.type) || isVoiceEventType(row.type)) ? row : null;
 }
 
-export function isCallEvent(event: DomainEventRow | CallEventRow): event is CallEventRow {
+export function isCallEvent(event: FeedEventRow): event is CallEventRow {
   return isCallEventType(event.type);
+}
+
+export function isVoiceEvent(event: FeedEventRow): event is VoiceEventRow {
+  return isVoiceEventType(event.type);
 }
 
 export const TIMELINE_PAGE_SIZE = 30;

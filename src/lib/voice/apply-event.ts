@@ -9,6 +9,7 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { nextVoiceState, type VoiceEvent, type VoiceTransition } from '@/lib/voice/state';
+import { callEndedTx } from './call-ended';
 import type { LockedCall } from './call-tokens';
 import { queuePostcallTx } from './postcall-queue';
 
@@ -50,7 +51,10 @@ export async function applyVoiceEvent(tx: TenantTransaction, call: LockedCall, e
       ended_at = ${patch.ended_at}::timestamptz, last_event_at = ${patch.last_event_at}::timestamptz, duration_seconds = ${patch.duration_seconds}::int,
       ended_by = ${patch.ended_by}, end_reason = ${patch.end_reason}
     WHERE account_id = ${call.account_id}::uuid AND id = ${call.id}::uuid`;
-  // ca2-a: an ended call that needs no proof, or has it, is read for its summary and fields.
-  if (patch.ended_at) await queuePostcallTx(tx, call.account_id, call.id);
+  // An ended call that needs no proof, or has it, is read for its summary and fields (ca2-a), and told to webhooks and the CRM (ca2-e).
+  if (patch.ended_at) {
+    await queuePostcallTx(tx, call.account_id, call.id);
+    await callEndedTx(tx, call.account_id, call.id);
+  }
   return { stored: true, transition, call: { ...call, ...patch } };
 }

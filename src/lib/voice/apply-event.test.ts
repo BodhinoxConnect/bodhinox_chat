@@ -1,5 +1,5 @@
 // One event, stored once, with its change to the call. The SQL itself runs in internal-api.integration.test.ts.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { VoiceEvent } from '@/lib/voice/state';
 import { applyVoiceEvent } from './apply-event';
@@ -11,14 +11,18 @@ const call: LockedCall = {
   created_at: start, direction: 'inbound', max_call_seconds: 300, status: 'ringing', started_at: start, answered_at: null, ended_at: null,
   last_event_at: start, duration_seconds: null, ended_by: null, end_reason: null,
 };
-let writes: { sql: string; values: unknown[] }[], isNew: boolean;
-const tx = { $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
+let writes: { sql: string; values: unknown[] }[], isNew: boolean, told: number;
+const tx = { $queryRaw: async (sql: TemplateStringsArray) => {
+  if (sql.join('').includes('emit_domain_event(')) told += 1;
+  return [];
+}, $executeRaw: async (sql: TemplateStringsArray, ...values: unknown[]) => {
   writes.push({ sql: sql.join('?'), values });
   return isNew ? 1 : 0;
 } } as unknown as TenantTransaction;
 const apply = (event: VoiceEvent, options: object = {}, from = call) => applyVoiceEvent(tx, from, event, { key: 'app:x', source: 'app', now, ...options });
 
-beforeEach(() => { writes = []; isNew = true; });
+beforeEach(() => { writes = []; isNew = true; told = 0; });
+afterEach(() => vi.unstubAllEnvs());
 
 describe('applyVoiceEvent', () => {
   it('stores the event, writes the new state and returns the call as it is now', async () => {
@@ -34,6 +38,17 @@ describe('applyVoiceEvent', () => {
     const columns = [...set.matchAll(/(\w+) = \?/g)].map((m) => m[1]);
     expect(Object.fromEntries(columns.map((name, i) => [name, writes[1].values[i]]))).toEqual(transition!.patch);
     expect(columns).toHaveLength(8);
+  });
+  it('tells webhooks and the CRM of an end only, and nothing while AI calling is off (ca2-e)', async () => {
+    const end = { type: 'ended', at: now, by: 'caller', reason: 'silence', answeredAt: start, durationSeconds: 40 } as const;
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    await apply(end);
+    expect(told).toBe(0);
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    await apply({ type: 'answered', at: now });
+    expect(told).toBe(0);
+    await apply(end);
+    expect(told).toBe(1);
   });
   it('changes nothing for a key the call already has, whatever the repeat says', async () => {
     isNew = false;

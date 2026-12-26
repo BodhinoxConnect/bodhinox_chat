@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   lines: [] as Record<string, unknown>[],
   events: [] as Record<string, unknown>[],
   jobs: [] as Record<string, unknown>[],
+  told: [] as { status: unknown; proven: boolean }[],
   tokensEnded: [] as string[],
   tokensRevoked: 0,
   untenanted: [] as string[],
@@ -39,6 +40,8 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
   if (sql.includes('SELECT DISTINCT call_id::text FROM voice_webhook_receipts'))
     return [...new Set([...h.receipts.values()].filter((r) => r.call_uuid === v[0] && r.id !== v[1] && r.call_id).map((r) => r.call_id))].map((call_id) => ({ call_id }));
   if (sql.includes('provider_call_id = ?')) return [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0] && c.provider_call_id === v[1] && c.channel === 'pstn').map((c) => ({ id: c.id }));
+  // callEndedTx (ca2-e): the call as it is when webhooks and the CRM are told. The statement's own rule runs in call-ended.integration.test.ts.
+  if (sql.includes('emit_domain_event(')) { const c = visible(v[2]); h.told.push({ status: c?.status, proven: !!c?.provider_confirmed_at }); return []; }
   if (sql.includes('FROM voice_calls c')) {
     const filter = v[1] as { sql: string; values: unknown[] };
     const mine = [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0]);
@@ -172,7 +175,7 @@ async function runAllLooks(receiptId: string): Promise<number> {
 }
 
 beforeEach(() => {
-  Object.assign(h, { tenant: null, tenants: [], lines: [{ number: NUMBER, account_id: A, line_id: LINE_A, line_status: 'active' }], events: [], jobs: [], tokensEnded: [], tokensRevoked: 0, untenanted: [] });
+  Object.assign(h, { tenant: null, tenants: [], lines: [{ number: NUMBER, account_id: A, line_id: LINE_A, line_status: 'active' }], events: [], jobs: [], told: [], tokensEnded: [], tokensRevoked: 0, untenanted: [] });
   h.receipts.clear();
   h.calls.clear();
   vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
@@ -255,6 +258,8 @@ describe('a matched call', () => {
     expect(h.tokensRevoked).toBe(0);
     expect(h.tenants).toEqual([A]);
     expect(h.jobs).toEqual([]);
+    // ca2-e: the call had ended long before, and is told once its proof is stored.
+    expect(h.told).toEqual([{ status: 'completed', proven: true }]);
   });
 
   it('rule c: confirms by line, caller and time, and never writes provider_call_id', async () => {

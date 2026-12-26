@@ -1,9 +1,9 @@
 // The events.dispatch job with its targets mocked: a WhatsApp call event (v2.0-g) only queues a webhook, and only while
-// calling is on; any other event still reaches rules, flows and webhooks.
+// calling is on; an AI phone call event (ca2-e) does the same with its own switch, and its end asks for the alert; any other event still reaches rules, flows and webhooks.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  row: null as unknown, order: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), once: [] as string[],
+  row: null as unknown, order: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), alert: vi.fn(async () => undefined), once: [] as string[],
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
@@ -22,6 +22,8 @@ vi.mock('@/lib/flows/event-start', () => ({ startFlowsForEvent: h.flows }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/sequences/subscriptions', () => ({ exitSequencesFor: h.exit }));
 
+vi.mock('@/lib/voice/emergency-alert', () => ({ alertEmergency: h.alert }));
+
 import { handleEventDispatchJob } from './dispatch';
 
 const A = '11111111-1111-4111-8111-111111111111', E = '22222222-2222-4222-8222-222222222222', C = '33333333-3333-4333-8333-333333333333';
@@ -31,7 +33,7 @@ const row = (type: string, data: Record<string, unknown>) =>
 beforeEach(() => {
   vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
   h.once = [];
-  for (const fn of [h.webhook, h.rules, h.flows, h.exit]) fn.mockClear();
+  for (const fn of [h.webhook, h.rules, h.flows, h.exit, h.alert]) fn.mockClear();
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -54,6 +56,42 @@ describe('handleEventDispatchJob', () => {
     h.row = row('call.ended', { call_id: C });
     await handleEventDispatchJob(A, { eventId: E });
     expect([h.once, h.webhook.mock.calls, h.rules.mock.calls]).toEqual([[], [], []]);
+  });
+
+  describe('an AI phone call event (ca2-e)', () => {
+    const V = '44444444-4444-4444-8444-444444444444';
+    const voice = (type: string, data: Record<string, unknown> = {}) => ({ ...row(type, { call_id: V, ...data }), subject_kind: 'voice_call', subject_id: V });
+    beforeEach(() => { vi.stubEnv('VOICE_AGENT_ENABLED', 'true'); vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true'); });
+
+    it('queues one webhook with its own fields only, starts no rule or flow, and asks for the alert after an answered call', async () => {
+      for (const type of ['voice_call.completed', 'voice_call.missed', 'voice_field.proposed'] as const) {
+        h.row = voice(type, { status: 'completed', phone: '919000000001', summary: 'private' });
+        await handleEventDispatchJob(A, { eventId: E });
+        expect(h.webhook).toHaveBeenLastCalledWith({}, A, type, expect.objectContaining({ call_id: V, contact_id: C, occurred_at: '2026-12-16T10:00:00.000Z' }));
+      }
+      expect(h.webhook).toHaveBeenCalledTimes(3);
+      expect(JSON.stringify(h.webhook.mock.calls)).not.toMatch(/919000000001|private/);
+      expect(h.once).toEqual(Array(3).fill(`domain-event:${E}:webhook`));
+      expect(h.alert).toHaveBeenCalledExactlyOnceWith(A, V);
+      for (const fn of [h.rules, h.flows, h.exit]) expect(fn).not.toHaveBeenCalled();
+    });
+
+    it('drops an event that waited while its switch went off, as a WhatsApp call event', async () => {
+      vi.stubEnv('VOICE_CAPTURE_ENABLED', '');
+      h.row = voice('voice_field.proposed');
+      await handleEventDispatchJob(A, { eventId: E });
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      h.row = voice('voice_call.completed');
+      await handleEventDispatchJob(A, { eventId: E });
+      expect([h.once, h.webhook.mock.calls, h.alert.mock.calls]).toEqual([[], [], []]);
+    });
+
+    it('a failing alert does not hold the webhook back, and the job runs again for it', async () => {
+      h.alert.mockRejectedValueOnce(new Error('voice_call_check_failed'));
+      h.row = voice('voice_call.completed');
+      await expect(handleEventDispatchJob(A, { eventId: E })).rejects.toThrow('voice_call_check_failed');
+      expect(h.webhook).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('runs no rule and no flow for a connected store\'s order, but still sends its webhook and ends sequences', async () => {

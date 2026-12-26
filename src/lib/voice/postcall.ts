@@ -11,7 +11,7 @@
  * proposal for staff (captures.ts). The phone number is not a field here.
  *
  * MEMORY: a later call may be told the summary only when the model said plainly that nobody spoke of danger (`remember`); why not is
- * neither stored nor logged.
+ * neither stored nor logged. When it said plainly that somebody did, owners and admins get the alert of emergency-alert.ts.
  *
  * Logs and errors carry codes and ids only: never a word, name, number or quote of the call.
  */
@@ -31,9 +31,11 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { lockContactField, sameFieldValue, writeContactFieldTx } from '@/lib/contacts/field-write';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { fieldProposedTx } from './call-ended';
 import { oneLine, wantedFields, type Wanted } from './capture-fields';
 import { callbackAt, heardSchema, holdsMask, postcallSchema, provenTurns, quoteSupports, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
 import { voiceConfirmation } from './confirmation';
+import { alertEmergency } from './emergency-alert';
 import { voiceCaptureEnabled } from './flag';
 import { maskSpokenNumbers } from './safety/spoken-numbers';
 
@@ -86,6 +88,10 @@ function prompt(call: CallRow, wanted: Map<string, Wanted>, untrustedNote: strin
 export async function runVoicePostcall(accountId: string, callId: string, assertLease: () => void = () => {}): Promise<PostcallResult> {
   if (!voiceCaptureEnabled() || !aiDeploymentEnabled()) return 'off';
   const log = (reason: string, error?: unknown) => logAiEvent({ feature: 'voice_postcall', reason, accountId, ...(error === undefined ? {} : { error }) });
+  // The alert must not stop the reading of the call: a failure is only logged.
+  const alert = (danger: boolean) => alertEmergency(accountId, callId, danger).catch((error) => log('check_failed', error));
+  // Again, for turns that came after the call's end.
+  await alert(false);
   const read = await worker(accountId, async (tx) => {
     const call = await readCall(tx, accountId, callId);
     if (!call || !readable(call)) return 'skipped' as const;
@@ -134,6 +140,8 @@ export async function runVoicePostcall(accountId: string, callId: string, assert
     throw new Error('voice_postcall_provider_error');
   }
   const answer = postcallSchema.safeParse(parseJsonObject(text));
+  // Only a plain yes: a missing or unclear answer is no reason to call a person.
+  if (answer.success && answer.data.danger === true) await alert(true);
   const summary = answer.success
     ? stripUnlistedUrls(checkOutputClaims(answer.data.summary).sanitized, { urls: [] }).text.replaceAll('\0', '').trim().slice(0, MAX_SUMMARY) : '';
   if (!answer.success || !summary) {
@@ -255,4 +263,6 @@ async function storeField(tx: TenantTransaction, accountId: string, callId: stri
     RETURNING id::text AS id`;
   if (written) await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
     VALUES(${accountId}::uuid, NULL, 'voice.field.written', ${row.id}, ${JSON.stringify({ call_id: callId, contact_id: call.contact_id, field })}::jsonb)`;
+  // Without a contact nobody can approve it.
+  else if (reason && call.contact_id) await fieldProposedTx(tx, accountId, call.contact_id, { call_id: callId, field_id: row.id, field, reason });
 }
