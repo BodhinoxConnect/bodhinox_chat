@@ -3684,7 +3684,7 @@
       "schedulePlaceholder": "Cron expression or HH:mm",
       "active": "Active",
       "activeAria": "Active",
-      "liveLocked": "Your role cannot save changes while this automation is on. Turn it off to save, or ask the workspace owner.",
+      "liveLocked": "Your role cannot save changes while this automation is on. You can turn it off to save, but you cannot turn it on again yourself. Or ask the workspace owner.",
       "save": "Save",
       "saveDraft": "Save draft",
       "untitled": "Untitled automation",
@@ -10942,6 +10942,7 @@
     "teams": {
       "invalid_name": "Give the team a name of up to 80 characters.",
       "invalid_members": "Check the team’s member list.",
+      "invalid_leads": "Only an agent who is in the team can lead it.",
       "unknown_member": "Teams can only include members of this workspace.",
       "duplicate_name": "A team with that name already exists.",
       "limit": "A workspace can have at most 50 teams.",

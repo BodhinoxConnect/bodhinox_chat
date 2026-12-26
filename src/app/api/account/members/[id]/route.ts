@@ -71,10 +71,11 @@ function rpcErrorToResponse(err: DataError): NextResponse {
 }
 
 /** The member's standing role and how many active API keys they made. */
+/** Read after the change is saved: undefined when it fails, so a saved change never answers with an error. */
 const roleAndKeys = async (ctx: TenantContext, userId: string) => (await withTenant(ctx, (tx) => tx.$queryRaw<{ role: string; keys: number }[]>`
   SELECT m.role::text AS role, (SELECT count(*)::int FROM api_keys k WHERE k.account_id=m.account_id AND k.created_by=m.user_id
     AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>now())) AS keys
-  FROM account_memberships m WHERE m.account_id=${ctx.accountId}::uuid AND m.user_id=${userId}::uuid`))[0];
+  FROM account_memberships m WHERE m.account_id=${ctx.accountId}::uuid AND m.user_id=${userId}::uuid`).catch(() => []))[0];
 
 export async function PATCH(
   request: Request,

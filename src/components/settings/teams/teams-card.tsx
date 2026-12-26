@@ -177,6 +177,8 @@ function TeamDialog({ team, members, leadsOn, onClose, onSaved }: {
   const [leads, setLeads] = useState<string[]>(team?.lead_ids ?? []);
   const [saving, setSaving] = useState(false);
   const toggle = (list: string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
+  // Only what this person changed goes along: a rename must not undo a lead someone else named meanwhile.
+  const leadsChanged = [...leads].sort().join() !== [...(team?.lead_ids ?? [])].sort().join();
   /** Only an agent who is in the team can lead it; the server refuses anyone else. */
   const canLead = (member: Member) => leadsOn && member.role === "agent" && selected.includes(member.user_id);
 
@@ -186,7 +188,7 @@ function TeamDialog({ team, members, leadsOn, onClose, onSaved }: {
       const { team: saved } = await call<{ team: TeamView }>(team ? `${ENDPOINT}/${team.id}` : ENDPOINT, {
         method: team ? "PUT" : "POST", headers: json, body: JSON.stringify({
           name: name.trim(), member_ids: selected,
-          ...(leadsOn && { lead_ids: members.filter((m) => canLead(m) && leads.includes(m.user_id)).map((m) => m.user_id) }),
+          ...(leadsOn && leadsChanged && { lead_ids: members.filter((m) => canLead(m) && leads.includes(m.user_id)).map((m) => m.user_id) }),
         }),
       }, t("saveFailed"));
       toast.success(t("saved"));

@@ -46,7 +46,7 @@ describe('team leads', () => {
     /** The box that puts a member in the team: the first one of the row. */
     const member = (name: string) => find(elements(now().find((e) => e.name === 'label' && text(e.props.children) === name)!.props.children), 'Checkbox')!;
     const lead = (name: string) => find(now(), 'Checkbox', labelled(`${name} leads this team`));
-    return { drawn, now, change, save, member, lead };
+    return { drawn, now, change, save, member, lead, settle: () => sheet.settle() };
   };
 
   it('names the leads, offers the mark to agents in the team only, and saves the change', async () => {
@@ -58,6 +58,16 @@ describe('team leads', () => {
     await page.change(page.lead('Asha')!, false);
     await page.change(page.lead('Ravi')!, true);
     expect(await page.save()).toEqual({ url: '/api/teams/t1', body: { name: 'Support', member_ids: TEAM.member_ids, lead_ids: ['ravi'] } });
+  });
+
+  it('leaves the leads out when only the name changed, so a mark someone else set meanwhile stays', async () => {
+    const page = await open(true);
+    (find(page.now(), 'Input')!.props.onChange as (e: unknown) => void)({ target: { value: 'Care' } });
+    await page.settle();
+    expect((await page.save()).body).toEqual({ name: 'Care', member_ids: TEAM.member_ids });
+    await page.change(page.lead('Ravi')!, true);
+    await page.change(page.lead('Ravi')!, false);
+    expect((await page.save()).body).not.toHaveProperty('lead_ids');
   });
 
   it('takes the mark away with the membership, also when the member comes back', async () => {

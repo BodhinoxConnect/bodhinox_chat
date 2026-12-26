@@ -149,6 +149,11 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
       await lead();
       await assign(owner, agent, desk.id);
       expect(await marked()).toEqual([agent.userId]);
+      // A change that is refused leaves the mark alone.
+      const based = await made(owner, { name: 'Admin desk', base_role: 'admin', access: { chats: 'viewer' } });
+      expect(await assign(admin, agent, based.id)).toMatchObject({ status: 403, code: 'owner_only' });
+      expect(await edit(owner, desk.id, { name: 'Lead desk', access: { chats: 'viewer' }, expected_updated_at: '2020-01-01T00:00:00.000Z' })).toMatchObject({ status: 409, code: 'role_changed' });
+      expect(await marked()).toEqual([agent.userId]);
       expect((await edit(owner, desk.id, { name: 'Lead desk', access: { chats: 'viewer' } })).status).toBe(200);
       expect(await marked()).toEqual([]);
       await lead();
