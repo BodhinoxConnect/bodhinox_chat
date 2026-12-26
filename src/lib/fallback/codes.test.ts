@@ -49,9 +49,9 @@ describe('the rule (v2.3-d)', () => {
     for (const bad of [null, 'x', [], {}, { ...raw(), steps: 'x' }]) expect(readFallbackRule(bad)).toBeNull();
   });
 
-  it('fills typed texts itself; everything looked up counts as chosen by the customer', () => {
-    const rule = parseFallbackRule(raw({ a: { type: 'static', value: ' Shop ' }, b: { type: 'static', value: 'Hi {{contact.name}}' }, c: { type: 'field', value: 'order_number' }, d: { type: 'stop_link' } }), 'flow', false);
+  it('fills typed texts itself; what is looked up counts as chosen by the customer, but not what a store or an order says itself', () => {
+    const rule = parseFallbackRule(raw({ a: { type: 'static', value: ' Shop ' }, b: { type: 'static', value: 'Hi {{contact.name}}' }, c: { type: 'field', value: 'order_number' }, d: { type: 'stop_link' }, e: { type: 'field', value: 'customer_name' } }), 'flow', false);
     expect(resolveFallbackValues(rule, (v) => (v.type === 'static' ? v.value.replace('{{contact.name}}', 'Asha') : '1042')))
-      .toEqual({ values: { a: 'Shop', b: 'Hi Asha', c: '1042' }, stop_links: ['d'], customer_values: ['b', 'c'] });
+      .toEqual({ values: { a: 'Shop', b: 'Hi Asha', c: '1042', e: '1042' }, stop_links: ['d'], customer_values: ['b', 'e'] });
   });
 });
