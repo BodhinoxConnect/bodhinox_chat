@@ -33,7 +33,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { ATTRIBUTED_ORDER_STATUSES, lastTouch } from './attribution';
 
 const anyOf = (values: readonly string[]) => Prisma.sql`ANY(${[...values]}::text[])`;
-const unpaidOrder = (o: Prisma.Sql) => Prisma.sql`${o}.payment_method<>'cod' AND ${o}.paid_at IS NULL AND ${o}.refund_state='none'
+const unpaidOrder = (o: Prisma.Sql) => Prisma.sql`${o}.payment_method<>'cod' AND ${o}.paid_at IS NULL AND ${o}.finished_at IS NULL AND ${o}.refund_state='none'
   AND ${o}.status IN ('new','confirmed','awaiting_payment','expired')`;
 /** The earliest time the contact's message of these campaigns went out. */
 const sentSince = (accountId: string, contact: Prisma.Sql, campaigns: readonly string[]) => Prisma.sql`(SELECT min(LEAST(m.sent_at, m.delivered_at, m.read_at))

@@ -1,4 +1,5 @@
-// GET /api/broadcasts/personalise — which parts of safer personalised campaigns (v3.1-a) and one-time codes (backlog 341) the wizard may show. 404 while every
+// GET /api/broadcasts/personalise — which parts of safer personalised campaigns (v3.1-a), one-time codes (backlog 341) and
+// product templates (backlog 75) the wizard may show. 404 while every
 // switch is off, which is how the wizard knows to show nothing new. Reads no workspace data.
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
@@ -8,6 +9,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from '@/lib/broadcasts/personalise-flag';
 import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
+import { productTemplatesEnabled } from '@/lib/whatsapp/product-templates';
 
 export const runtime = 'nodejs';
 
@@ -17,14 +19,16 @@ export async function GET(request: Request) {
   const fallbackValues = campaignFallbackValuesEnabled();
   const mediaPerPerson = campaignMediaPerPersonEnabled();
   const oneTimeCodes = oneTimeCodesEnabled();
-  if (!fallbackValues && !mediaPerPerson && !oneTimeCodes) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
+  const productTemplates = productTemplatesEnabled();
+  if (!fallbackValues && !mediaPerPerson && !oneTimeCodes && !productTemplates) return NextResponse.json({ error: 'Not found' }, { status: 404, headers });
   try {
     const session = await requireSession(request);
     if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('Campaigns require an agent role');
     const shopRole = areaRole(session, 'shop');
     return NextResponse.json({ fallback_values: fallbackValues, media_per_person: mediaPerPerson,
       // Only admins (with a custom role: of the shop) create coupons, so only they are offered one-time codes.
-      ...(oneTimeCodes && shopRole && hasMinRole(shopRole, 'admin') ? { one_time_codes: true } : {}) }, { headers });
+      ...(oneTimeCodes && shopRole && hasMinRole(shopRole, 'admin') ? { one_time_codes: true } : {}),
+      ...(productTemplates ? { product_templates: true } : {}) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }

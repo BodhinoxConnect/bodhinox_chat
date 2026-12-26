@@ -435,6 +435,9 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     carousel: t('kinds.carousel'),
     authentication: t('kinds.authentication'),
     limited_time_offer: t('kinds.limited_time_offer'),
+    product: t('kinds.product'),
+    product_list: t('kinds.product_list'),
+    catalog: t('kinds.catalog'),
   };
 
   /** What a row, its menu and the phone's panel all need to know about one template. */
@@ -758,6 +761,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
           oneTapEnabled={organise.oneTap}
+          productsEnabled={organise.products}
           onRefresh={fetchTemplates}
         />
       )}

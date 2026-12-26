@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { COMMERCE_EVENTS, isVariableMap, type CommerceEventName } from '@/lib/commerce/event-rules';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 import { SHOPIFY_TEMPLATE_FIELDS } from './webhooks';
 
 /**
@@ -82,7 +83,7 @@ export async function saveShopifyRule(tx: TenantTransaction, accountId: string, 
   const configId = input.whatsapp_config_id || null;
   const templates = await tx.$queryRaw<{ waba_id: string | null }[]>`
     SELECT waba_id FROM message_templates
-    WHERE account_id=${accountId}::uuid AND name=${input.template_name} AND upper(status)='APPROVED'
+    WHERE account_id=${accountId}::uuid AND name=${input.template_name} AND upper(status)='APPROVED' AND ${NOT_PRODUCT_TEMPLATE}
       AND (${language}::text IS NULL OR lower(language)=lower(${language}::text))`;
   if (!templates.length) throw new ShopifyRuleError('template_not_found');
   if (configId) {

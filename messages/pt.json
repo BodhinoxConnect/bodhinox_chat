@@ -3193,6 +3193,8 @@
       "pauseReason": {
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
+        "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
+        "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -3243,7 +3245,8 @@
         "waitingTitle": "Aguardando aprovação",
         "checkStatus": "Verificar status",
         "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher.",
-        "pendingSendsOnApproval": "Em análise. Você pode preparar a campanha agora; ela é enviada quando a Meta aprovar o modelo."
+        "pendingSendsOnApproval": "Em análise. Você pode preparar a campanha agora; ela é enviada quando a Meta aprovar o modelo.",
+        "productsUnavailable": "Modelos de produto não podem ser usados aqui."
       },
       "selectAudience": {
         "title": "Selecionar público",
@@ -3398,7 +3401,16 @@
         "mediaSame": "Igual para todos",
         "mediaPerPerson": "Um por pessoa, de uma coluna do CSV",
         "mediaColumnLabel": "Coluna com os links",
-        "mediaColumnHint": "Cada célula contém um link https público direto para o arquivo: {formats}, até {max} MB. Pessoas sem um link que funcione são puladas."
+        "mediaColumnHint": "Cada célula contém um link https público direto para o arquivo: {formats}, até {max} MB. Pessoas sem um link que funcione são puladas.",
+        "products": {
+          "product": "Produto",
+          "product_list": "Produtos",
+          "catalog": "Produto cuja imagem é exibida",
+          "hint": "Todos recebem os mesmos produtos, do catálogo do número que envia. Se um deles for ocultado antes do envio, a campanha é pausada.",
+          "numberHint": "Cada número tem seu próprio catálogo. Escolher outro número limpa os produtos escolhidos.",
+          "required": "Escolha um produto para continuar.",
+          "listRequired": "Dê a cada seção um título e pelo menos um produto."
+        }
       },
       "scheduleSend": {
         "title": "Revisar e enviar",
@@ -6514,13 +6526,19 @@
         "standard": "Padrão",
         "carousel": "Carrossel",
         "authentication": "Autenticação",
-        "limited_time_offer": "Oferta por tempo limitado"
+        "limited_time_offer": "Oferta por tempo limitado",
+        "product": "Um produto",
+        "product_list": "Vários produtos",
+        "catalog": "Catálogo completo"
       },
       "kindHints": {
         "standard": "Texto com cabeçalho, rodapé e botões opcionais.",
         "carousel": "Uma mensagem curta seguida de 2 a 10 cartões deslizáveis, cada um com mídia e botões.",
         "authentication": "Um código de uso único com botão de copiar. O WhatsApp escreve o texto da mensagem.",
-        "limited_time_offer": "Uma promoção com um banner de oferta e uma contagem regressiva opcional até o fim."
+        "limited_time_offer": "Uma promoção com um banner de oferta e uma contagem regressiva opcional até o fim.",
+        "product": "Um produto do seu catálogo com imagem e preço. Você o escolhe ao criar a campanha.",
+        "product_list": "Até 30 produtos em até 10 seções. Você os escolhe ao criar a campanha.",
+        "catalog": "Um botão que abre todo o seu catálogo. Ao criar a campanha, você escolhe de qual produto a imagem é exibida."
       },
       "dialogDraftTitle": "Editar rascunho",
       "preview": "Pré-visualização",
@@ -7799,7 +7817,8 @@
         "exchange_failed": "O Shopify não concedeu acesso. Tente novamente.",
         "missing_scopes": "O Shopify não concedeu todas as permissões de que o app precisa.",
         "connected_elsewhere": "Esta loja já está conectada a outro espaço de trabalho.",
-        "save_failed": "Não foi possível salvar a loja. Tente novamente."
+        "save_failed": "Não foi possível salvar a loja. Tente novamente.",
+        "cancel_not_allowed": "A loja está conectada, mas a Shopify não permitiu cancelar pedidos."
       },
       "errors": {
         "generic": "Algo deu errado. Tente novamente.",
@@ -7816,7 +7835,11 @@
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
       "ordersLink": "Ver pedidos",
       "sendThisMessage": "Enviar esta mensagem",
-      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas."
+      "flowAlsoOn": "Um fluxo ativo também envia mensagem para este evento. Os clientes receberiam as duas. Desative uma delas.",
+      "cancelTitle": "Cancelar pedidos duplicados",
+      "cancelHelp": "Administradores podem cancelar na Shopify um pedido duplicado não pago pela página do pedido. A Shopify pede que você permita isso. Todo o resto funciona sem isso.",
+      "cancelAllow": "Permitir",
+      "cancelAllowed": "Permitido"
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -10633,7 +10656,13 @@
       "authOneTapApps": "O preenchimento com um toque precisa de 1 a {max} apps Android.",
       "authOneTapPackage": "App {n}: informe um nome de pacote Android válido, como com.example.app (no máximo {max} caracteres).",
       "authOneTapHash": "App {n}: o hash da assinatura deve ter exatamente {length} caracteres: letras, números, +, / ou =.",
-      "authOneTapDuplicate": "O app {n} está repetido."
+      "authOneTapDuplicate": "O app {n} está repetido.",
+      "productsRequired": "Escolha os produtos deste modelo: ele só pode ser enviado por uma campanha.",
+      "productCategory": "Modelos de produto devem usar a categoria Marketing.",
+      "productNoButtons": "Modelos de produto têm um botão fixo do WhatsApp; remova os outros botões.",
+      "productNoHeader": "Este modelo de produto não pode ter cabeçalho: o WhatsApp mostra a imagem do produto.",
+      "productListHeader": "Um modelo com vários produtos precisa de um cabeçalho de texto.",
+      "productHeaderVariable": "O cabeçalho de um modelo de produto não pode conter uma variável."
     },
     "interactive": {
       "buttonCount": "A mensagem interativa com botões exige de 1 a {max} botões (tem {got}).",
@@ -10674,7 +10703,9 @@
       "authCodeInvalid": "Digite o código de uso único.",
       "authCodeTooLong": "O código de uso único pode ter no máximo {max} caracteres.",
       "flowOfferMinutes": "Informe quantos minutos a oferta dura, de 1 a {max}.",
-      "cardValueEmpty": "Cartão {card}: o valor {n} está vazio."
+      "cardValueEmpty": "Cartão {card}: o valor {n} está vazio.",
+      "productsOnlyCampaign": "Modelos de produto só podem ser enviados por uma campanha, onde os produtos são escolhidos.",
+      "productsInvalid": "Escolha até 30 produtos em até 10 seções, cada produto uma única vez e com títulos de seção de no máximo 24 caracteres."
     },
     "forms": {
       "notObject": "A definição do formulário é inválida.",
@@ -10849,6 +10880,8 @@
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
       "wp_flow_default_body": "Revise e pague aqui no chat.",
       "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "shopify_cart": "Este carrinho é pago na loja Shopify, por isso não é possível pedir o pagamento aqui.",
+      "wp_shopify_cart": "Este carrinho é pago na loja Shopify, por isso não é possível pedir o pagamento aqui.",
       "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
       "payuInvalidSettings": "Informe a chave do comerciante, o salt, o ID e o segredo do cliente, o ID do comerciante e o modo.",
       "payuKeyRejected": "O PayU não aceitou este ID e segredo do cliente.",
@@ -11327,7 +11360,8 @@
         "variables_changed": "A IA mudou suas variáveis, então seu texto foi mantido. Tente de novo.",
         "facts_changed": "A IA mudou um link, um número ou a ordem das variáveis, então seu texto foi mantido. Tente de novo.",
         "too_long": "O texto da IA ficou longo demais para um modelo, então o seu foi mantido. Tente Mais curto."
-      }
+      },
+      "productTemplatesOff": "Os modelos de produto não estão disponíveis."
     },
     "formsEndpoint": {
       "required": "{label} é obrigatório.",
@@ -12074,7 +12108,8 @@
           "image": "Imagem",
           "video": "Vídeo",
           "document": "Documento",
-          "location": "Localização"
+          "location": "Localização",
+          "product": "Produto"
         },
         "authBody": "{code} é o seu código de verificação.",
         "authSecurity": "Para sua segurança, não compartilhe este código.",
@@ -13108,7 +13143,14 @@
           "refund_failed": "O reembolso falhou",
           "refund_restocked": "Itens reembolsados de volta ao estoque",
           "refund_external": "Reembolso feito fora do Bodhinox",
-          "refund_to_store_credit": "Reembolsado como crédito da loja"
+          "refund_to_store_credit": "Reembolsado como crédito da loja",
+          "shopify_cancel_requested": "Cancelamento solicitado na Shopify",
+          "shopify_cancel_refused": "Não cancelado na Shopify",
+          "shopify_cancel_done": "A Shopify cancelou o pedido",
+          "shopify_cancel_not_done": "A Shopify não cancelou o pedido",
+          "shopify_cancel_unclear": "Não se sabe se a Shopify cancelou o pedido. Verifique na Shopify",
+          "finished_in_store": "Carrinho finalizado no Shopify",
+          "shopify_link_failed": "Não foi possível criar o link do Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13195,7 +13237,34 @@
           "no_product": "Não há produto para avaliar",
           "already_reviewed": "Já foi avaliado",
           "store_disconnected": "A loja está desconectada",
+          "shopify_item_missing": "Um produto não está na loja Shopify conectada",
+          "shopify_item_unavailable": "Um produto não está à venda no Shopify agora, ou não nesta quantidade",
+          "shopify_sync_off": "A sincronização de produtos com a Shopify está pausada ou desativada",
+          "shopify_not_connected": "A loja Shopify não está conectada",
+          "shopify_unreachable": "O Shopify não respondeu",
+          "shopify_cart_too_long": "O carrinho tem produtos demais para um link",
+          "payment_open": "O cliente já pode pagar este carrinho aqui",
+          "no_cart_link": "Carrinhos do WhatsApp não recebem link (configurações da loja)",
+          "shopify_link_off": "Os links para o Shopify estão desativados",
           "other": "Não foi possível enviar"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "a Shopify envia um e-mail ao cliente",
+          "cancel_pending": "já foi solicitado à Shopify",
+          "not_duplicate": "o outro pedido não está mais aberto, então este não é mais um duplicado",
+          "not_connected": "a loja não está conectada",
+          "no_permission": "a Shopify ainda não permite. Um administrador pode permitir nas configurações da Shopify",
+          "already_cancelled": "já está cancelado na Shopify",
+          "already_shipped": "está enviado ou em preparação",
+          "already_paid": "está pago, pago em parte ou tem um pagamento retido",
+          "order_not_found": "a Shopify não encontrou o pedido",
+          "store_refused": "a Shopify recusou. Abra o pedido na Shopify para ver o motivo",
+          "shopify_unreachable": "não foi possível contatar a Shopify. Tente novamente",
+          "kept": "outro pedido já foi cancelado porque este permanece",
+          "other_cancel_pending": "outro cancelamento entre estes pedidos ainda não terminou na Shopify. Tente de novo quando terminar",
+          "edited": "um dos dois pedidos foi editado na Shopify, então eles podem ser diferentes",
+          "payment_pending": "pode haver um pagamento online em andamento em um dos dois pedidos. Aqui só é possível cancelar pedidos com pagamento na entrega ou outro pagamento manual",
+          "no_sku": "um item sem SKU pode ter outro tamanho ou cor"
         }
       },
       "cod": {
@@ -13540,6 +13609,25 @@
         "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
         "open": "Abrir em {source}",
         "status": "Status em {source}"
+      },
+      "duplicate": {
+        "badge": "Possível duplicado",
+        "text": "Mesmo cliente, itens e total do pedido {ref}, feito até 24 horas antes. Compare os dois pedidos primeiro.",
+        "open": "Abrir pedido {ref}",
+        "textNames": "Mesmo cliente, total e nomes de produto do pedido {ref}, feito até 24 horas antes. Itens sem SKU podem ter outro tamanho ou cor. Compare os dois pedidos primeiro."
+      },
+      "shopifyCancel": {
+        "button": "Cancelar na Shopify",
+        "title": "Cancelar o pedido {ref} na Shopify?",
+        "body": "Isso não pode ser desfeito. A Shopify devolve os itens ao estoque. Se você envia uma mensagem de WhatsApp para pedidos cancelados, o cliente a recebe.",
+        "email": "A Shopify também envia um e-mail ao cliente",
+        "requested": "Foi pedido à Shopify que cancele este pedido. Ele muda aqui quando a Shopify confirmar.",
+        "unclear": "A Shopify não deu uma resposta clara. Verificamos se o pedido foi cancelado e mostramos no histórico.",
+        "failed": "O pedido não foi cancelado: {reason}."
+      },
+      "finished": {
+        "withOrder": "Finalizado no Shopify, pedido {reference}",
+        "noOrder": "Finalizado no Shopify"
       }
     },
     "attention": {
@@ -14025,8 +14113,43 @@
           "import_failed": "A importação parou após várias tentativas. Os produtos já importados ficam; inicie de novo para concluir.",
           "queue_failed": "Não foi possível colocar a importação na fila. Tente de novo.",
           "plan_limit": "Parou no limite de produtos do seu plano. Os produtos já importados ficam; faça upgrade ou arquive produtos e depois importe o resto.",
-          "product_limit": "Parou em 5.000 produtos, o máximo que uma importação lê."
+          "product_limit": "Parou em 5.000 produtos, o máximo que uma importação lê.",
+          "currency_mismatch": "Esta loja vende em uma moeda diferente da sua loja aqui, por isso os preços dela não podem ser usados. As duas precisam da mesma moeda.",
+          "currency_unreadable": "A loja não informou qual moeda usa, por isso nada foi alterado. No WooCommerce, use uma chave de um administrador ou gerente da loja."
         }
+      },
+      "sync": {
+        "title": "Manter os produtos sincronizados",
+        "help": "Lê as alterações a cada hora e tudo uma vez por noite, até 5.000 produtos. Os produtos novos chegam como rascunhos.",
+        "on": "Ativada",
+        "paused": "Em pausa",
+        "off": "Desativada",
+        "mode": "O que atualizar",
+        "modePrices": "Preços e estoque",
+        "modeEverything": "Tudo",
+        "pricesHelp": "Nomes, textos e fotos ficam como você escreveu aqui.",
+        "everythingHelp": "Também substitui nomes, textos e fotos que você alterou aqui.",
+        "stock": "Atualizar estoque",
+        "stockHelp": "Em um só sentido, da loja para cá. As vendas daqui não são enviadas de volta.",
+        "stockWarning": "O seu checkout aqui está ativado. A loja não sabe das vendas feitas aqui, então usar o estoque dela pode vender a mesma unidade duas vezes.",
+        "keyHelp": "Cole uma chave de API REST somente leitura do WooCommerce (Configurações, Avançado, API REST).",
+        "keyStored": "Há uma chave guardada. Preencha estes campos só para substituí-la.",
+        "keepKey": "Manter esta chave, criptografada, até a sincronização ser desativada ou a loja ser desconectada.",
+        "turnOn": "Ativar",
+        "turnOff": "Desativar",
+        "save": "Salvar",
+        "saved": "Configurações de sincronização salvas.",
+        "reconnect": "Reconectar Shopify",
+        "lastRun": "Última leitura {when}: {created} adicionados, {updated} atualizados, {problems} problemas.",
+        "never": "A primeira leitura começa em alguns minutos.",
+        "gone": "Não está mais à venda na loja:",
+        "options": "Opções diferentes da loja:",
+        "error_currency_mismatch": "Esta loja vende em uma moeda diferente da sua loja aqui, por isso os preços dela não podem ser usados. As duas precisam da mesma moeda.",
+        "error_currency_unreadable": "A loja não informou qual moeda usa, por isso nada foi alterado. No WooCommerce, use uma chave de um administrador ou gerente da loja.",
+        "error_too_many_changes": "Mais de 50.000 produtos mudaram na loja desde a última leitura. Desativar e ativar de novo a sincronização lê a loja desde o início.",
+        "whatsapp": "Para mostrar um produto no WhatsApp, publique-o e ative a sincronização com o catálogo da Meta.",
+        "alertTitle": "Sincronização de produtos em pausa",
+        "alertBody": "Os produtos de {store} não são mais atualizados. Abra o catálogo para ver o motivo e ativar a sincronização de novo."
       },
       "form": {
         "addTitle": "Adicionar produto",
@@ -14575,6 +14698,17 @@
       "perContactLimit": "Usos por cliente",
       "startsAt": "Começa",
       "endsAt": "Termina",
+      "cartCheckout": {
+        "label": "Finalizar carrinhos do WhatsApp em",
+        "help": "O cliente que envia um carrinho do seu catálogo do WhatsApp recebe uma mensagem com um link para finalizá-lo lá.",
+        "options": {
+          "bodhinox": "Checkout do Bodhinox",
+          "shopify": "Shopify",
+          "none": "Nada"
+        },
+        "shopifyHelp": "Todos os produtos do carrinho precisam vir da sua loja Shopify conectada e estar à venda nela. Se algum não estiver, nenhum link é enviado e sua equipe é avisada.",
+        "shopifyMissing": "Nenhuma loja Shopify está conectada, então não é possível criar o link. Conecte uma e mantenha os produtos sincronizados primeiro."
+      },
       "cod": {
         "title": "Pagamento na entrega",
         "enabled": "Oferecer pagamento na entrega",
@@ -19069,6 +19203,11 @@
       "deleteTitle": "Excluir este arquivo?",
       "deleteBody": "Sai da sua biblioteca. Se mensagens ou outros recursos ainda usarem, o arquivo é mantido para eles.",
       "deleteUsedBody": "Sua loja usa este arquivo. Ele sai da biblioteca, e a loja continua mostrando até você substituir lá."
+    },
+    "shopifyLinkFailed": {
+      "title": "Não foi possível criar o link do Shopify",
+      "body": "Pedido {reference}: {reason}. Nenhum link foi enviado ao cliente.",
+      "bodyProduct": "Pedido {reference}, {product}: {reason}. Nenhum link foi enviado ao cliente."
     }
   },
   "Payments": {
@@ -24493,6 +24632,7 @@
     "payment": {
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Obrigado pelo pedido {reference}. Adicione seu endereço e pague com segurança aqui:",
+      "shopifyCheckoutMessage": "Obrigado pelo seu pedido {reference}. Finalize e pague na nossa loja online aqui. A loja mostra o preço final:",
       "payInChatMessage": "Obrigado pelo pedido {reference}. Revise e pague aqui no chat:",
       "payInChatReplaced": "Obrigado pelo pedido {reference}. Você também pode pagar com segurança por este link:",
       "aiConfirmIntro": "Confira seu pedido:",
@@ -30585,12 +30725,17 @@
       "scheduled_reply": "Resposta agendada",
       "instagram_comment": "Ação em comentário do Instagram",
       "crm": "Contato enviado ao seu CRM",
-      "other": "Mensagem"
+      "other": "Mensagem",
+      "shopify_cancel": "Cancelamento de pedido na Shopify"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
       "stuck_sending": "O envio não terminou"
-    }
+    },
+    "openOrder": "Abrir pedido",
+    "wasCancelled": "Foi cancelado",
+    "notCancelled": "Não foi cancelado",
+    "doneSaved": "Salvo"
   },
   "SettingsSearch": {
     "label": "Pesquisar configurações",

@@ -47,6 +47,7 @@ import {
 } from "@/lib/whatsapp/template-send-builder";
 import { useTranslations } from "next-intl";
 import { DatePicker } from "@/components/ui/date-picker";
+import { isProductTemplateKind } from "@/lib/whatsapp/product-templates";
 
 /** Everything the picker collected; sent as `template_message_params`. */
 export type TemplateSendValues = SendTimeParams & { body: string[] };
@@ -223,7 +224,8 @@ export function TemplatePicker({
         setFailed(true);
       } else {
         setFailed(false);
-        setLoaded((data as MessageTemplate[]) ?? []);
+        // A product template is sent from a campaign only, where its products are chosen.
+        setLoaded(((data as MessageTemplate[]) ?? []).filter((x) => !isProductTemplateKind(x.template_kind)));
       }
       setLoading(false);
     })();

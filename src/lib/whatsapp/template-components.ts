@@ -11,17 +11,23 @@
  */
 
 import { templateKindOf, type TemplatePayload } from './template-validators';
+import { isProductTemplateKind, PRODUCT_TEMPLATE_BUTTONS, type ProductTemplateKind } from './product-templates';
 import type { AuthSupportedApp, CarouselCard, TemplateButton } from '@/types';
 
 export interface MetaComponent {
   type:
+    // Meta writes the single-product template in lower case.
+    | 'header'
+    | 'body'
+    | 'footer'
+    | 'buttons'
     | 'HEADER'
     | 'BODY'
     | 'FOOTER'
     | 'BUTTONS'
     | 'CAROUSEL'
     | 'LIMITED_TIME_OFFER';
-  format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION';
+  format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION' | 'product';
   text?: string;
   buttons?: MetaButtonPayload[];
   example?: {
@@ -40,7 +46,7 @@ export interface MetaComponent {
 }
 
 interface MetaButtonPayload {
-  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW' | 'voice_call';
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE' | 'OTP' | 'FLOW' | 'voice_call' | 'spm' | 'MPM' | 'CATALOG';
   text?: string;
   flow_id?: string;
   navigate_screen?: string;
@@ -227,6 +233,22 @@ function buildLimitedTimeOfferComponents(payload: TemplatePayload): MetaComponen
   return components;
 }
 
+/** Backlog 75: a product header (one) or text header (several), the text, the footer and the kind's one fixed button. */
+function buildProductComponents(payload: TemplatePayload, kind: ProductTemplateKind): MetaComponent[] {
+  const footer = buildFooterComponent(payload);
+  const button = { ...PRODUCT_TEMPLATE_BUTTONS[kind] };
+  if (kind === 'product') {
+    return [
+      { type: 'header', format: 'product' },
+      { ...buildBodyComponent(payload), type: 'body' },
+      ...(footer ? [{ ...footer, type: 'footer' as const }] : []),
+      { type: 'buttons', buttons: [button] },
+    ];
+  }
+  const header = kind === 'product_list' ? buildHeaderComponent(payload) : null;
+  return [...(header ? [header] : []), buildBodyComponent(payload), ...(footer ? [footer] : []), { type: 'BUTTONS', buttons: [button] }];
+}
+
 function buildStandardComponents(payload: TemplatePayload): MetaComponent[] {
   const components: MetaComponent[] = [];
   const header = buildHeaderComponent(payload);
@@ -274,7 +296,9 @@ export function buildMetaTemplatePayload(
         ? buildAuthenticationComponents(payload)
         : kind === 'limited_time_offer'
           ? buildLimitedTimeOfferComponents(payload)
-          : buildStandardComponents(payload);
+          : isProductTemplateKind(kind)
+            ? buildProductComponents(payload, kind)
+            : buildStandardComponents(payload);
 
   return {
     name: payload.name,

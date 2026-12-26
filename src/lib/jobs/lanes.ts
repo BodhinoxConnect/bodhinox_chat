@@ -63,7 +63,7 @@ export const BULK_JOB_TYPES = [
   'status.notify',
   // fix-g: a refunded store order fetched from Shopify, and one store's webhook topics: calls of up to 15 s each to Shopify.
   // B02: one store's access renewed or exchanged.
-  'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep',
+  'shopify.refund_sync', 'shopify.resubscribe', 'shopify.token_upkeep', 'shopify.cancel_check',
   // v2.1-d: one contact to a CRM: a few calls of up to 10 s each to someone else's server, after every new contact.
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
