@@ -520,6 +520,7 @@ describe('fixed CRM resource authorization', () => {
     for (const table of [
       'conversation_notes',
       'routing_rules',
+      'inbox_rules',
       'media_objects',
       'saved_filters',
       'notification_preferences',

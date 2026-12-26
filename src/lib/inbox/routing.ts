@@ -376,30 +376,35 @@ async function selectRules(tx: TenantTransaction, accountId: string): Promise<Ru
     FROM routing_rules WHERE account_id=${accountId}::uuid ORDER BY position,created_at,id`;
 }
 
-/** Tags, numbers, widgets, custom fields and members a rule names must belong to this workspace. */
-async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput, fieldsKept = false): Promise<void> {
-  const tags = input.conditions.tags_any ?? [];
+/** Tags, numbers, widgets and custom fields a rule's conditions name must belong to this workspace (inbox rules use this too). */
+export async function assertConditionReferences(tx: TenantTransaction, accountId: string, conditions: RoutingConditions, fieldsKept = false): Promise<void> {
+  const tags = conditions.tags_any ?? [];
   if (tags.length) {
     const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM tags
       WHERE account_id=${accountId}::uuid AND id=ANY(${tags}::uuid[])`;
     if (found[0]?.n !== tags.length) throw new RoutingRuleError('unknown_tag');
   }
-  if (input.conditions.whatsapp_config_id) {
+  if (conditions.whatsapp_config_id) {
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM whatsapp_config
-      WHERE account_id=${accountId}::uuid AND id=${input.conditions.whatsapp_config_id}::uuid`;
+      WHERE account_id=${accountId}::uuid AND id=${conditions.whatsapp_config_id}::uuid`;
     if (!found.length) throw new RoutingRuleError('unknown_number');
   }
-  if (input.conditions.web_widget_id) {
+  if (conditions.web_widget_id) {
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM web_widgets
-      WHERE account_id=${accountId}::uuid AND id=${input.conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
+      WHERE account_id=${accountId}::uuid AND id=${conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
     if (!found.length) throw new RoutingRuleError('unknown_widget');
   }
-  const customFields = fieldsKept ? [] : customFieldIds(input.conditions);
+  const customFields = fieldsKept ? [] : customFieldIds(conditions);
   if (customFields.length) {
     const found = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM custom_fields
       WHERE account_id=${accountId}::uuid AND id=ANY(${customFields}::uuid[])`;
     if (found[0]?.n !== customFields.length) throw new RoutingRuleError('unknown_field');
   }
+}
+
+/** What the conditions name and the members a rule assigns to must belong to this workspace. */
+async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput, fieldsKept = false): Promise<void> {
+  await assertConditionReferences(tx, accountId, input.conditions, fieldsKept);
   if (input.assign_to.mode === 'team') {
     if (!(await teamExists(tx, accountId, input.assign_to.team_id))) throw new RoutingRuleError('unknown_team');
     return;
@@ -628,6 +633,12 @@ async function loadContactFacts(tx: TenantTransaction, accountId: string, contac
   return { fields, custom: new Map(custom.map((row) => [row.id.toLowerCase(), row.value])) };
 }
 
+/** The context with the contact's fields, read once and only when one of the rules asks about them. */
+export async function withContactFacts(tx: TenantTransaction, accountId: string, context: RoutingContext, rules: readonly RoutingConditions[]): Promise<RoutingContext> {
+  if (!isUuid(context.contactId) || !rules.some((conditions) => conditions.contact_fields?.length)) return context;
+  return { ...context, contact: await loadContactFacts(tx, accountId, context.contactId, [...new Set(rules.flatMap(customFieldIds))]) };
+}
+
 /**
  * Picks an assignee for an unassigned conversation from the enabled rules in
  * position order. `at` is the time of the pick (shifts). Runs in the worker's tenant transaction; the caller writes
@@ -653,10 +664,8 @@ export async function pickRoutingRule(
     SELECT id::text AS id,conditions,assign_to,reassign_after_minutes FROM routing_rules
     WHERE account_id=${accountId}::uuid AND enabled ORDER BY position,created_at,id LIMIT ${MAX_ROUTING_RULES}`;
   const rules = rows.map((rule) => ({ rule, parsed: readRule(rule) }));
-  // v3.0-d: the contact is read once, and only when an enabled rule asks about its fields.
-  if (routingV2Enabled() && isUuid(context.contactId) && rules.some(({ parsed }) => parsed?.conditions.contact_fields?.length))
-    context = { ...context, contact: await loadContactFacts(tx, accountId, context.contactId,
-      [...new Set(rules.flatMap(({ parsed }) => (parsed ? customFieldIds(parsed.conditions) : [])))]) };
+  // v3.0-d: rules on contact fields.
+  if (routingV2Enabled()) context = await withContactFacts(tx, accountId, context, rules.flatMap(({ parsed }) => (parsed ? [parsed.conditions] : [])));
   for (const { rule, parsed } of rules) {
     if (!parsed || !ruleMatches(parsed.conditions, context)) continue;
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules

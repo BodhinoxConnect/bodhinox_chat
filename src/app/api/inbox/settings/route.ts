@@ -27,13 +27,17 @@
 //   hours change clears it, so an older screen's hours count) and
 //   close_reason_mode (off | ask | compulsory; compulsory needs an active reason, /api/inbox/close-reasons). The answers
 //   then carry close_tools_available: true.
+//   A04, while INBOX_RULES_ENABLED is on (off: absent from both answers and ignored): instagram_quiet_messages, a list of
+//   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
+//   inbox_rules_available: true.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 //   200 { settings, the same *_available switches }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
 //   invalid_assignment | invalid_visibility | invalid_handoff_reminder |
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
 //   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
-//   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed.
+//   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed |
+//   invalid_quiet_messages.
 
 import { NextResponse } from 'next/server';
 
@@ -50,7 +54,7 @@ import {
   parseInboxSettingsInput,
   saveInboxSettings,
 } from '@/lib/inbox/inbox-settings';
-import { closeToolsEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
+import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -60,7 +64,7 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
   working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(),
-  ...(closeToolsEnabled() ? { close_tools_available: true } : {}) });
+  ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}) });
 
 export async function GET() {
   try {

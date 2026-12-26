@@ -13,7 +13,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
-import { pickRoutingRule, queueReassign } from './routing';
+import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
 import { spamProtectionEnabled } from './spam/config';
 import { closeToolsEnabled } from './resolve-flags';
 import { isWithinWorkingHours } from './working-hours';
@@ -125,6 +125,29 @@ async function supersededByCustomer(tx: TenantTransaction, { accountId, conversa
   });
 }
 
+/** What routing rules and inbox rules compare for a message: the contact's tags, the words, the number or account, and the hours at `at`. */
+export async function inboundRuleContext(tx: TenantTransaction, accountId: string,
+  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id'>,
+  message: { conversationId: string; contactId: string; text: string }, at: Date): Promise<RoutingContext> {
+  const settings = await readInboxSettings(tx, accountId);
+  const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
+    WHERE account_id=${accountId}::uuid AND contact_id=${message.contactId}::uuid`;
+  return {
+    tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
+    text: message.text,
+    whatsappConfigId: chat.whatsapp_config_id,
+    channel: chat.channel === 'instagram' ? 'instagram' : chat.channel === 'webchat' ? 'webchat' : 'whatsapp',
+    instagramAccountId: chat.instagram_account_id,
+    webWidgetId: chat.web_widget_id,
+    // v3.0-d: rules on contact fields read them from here.
+    contactId: message.contactId,
+    // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
+    withinWorkingHours: workingHoursV2Enabled()
+      ? await isOpen(tx, accountId, { kind: 'conversation', conversationId: message.conversationId }, at)
+      : isWithinWorkingHours(settings, at),
+  };
+}
+
 /**
  * Worker side, from the inbound.actions job. Local and transactional: a retry
  * after a failure repeats it safely (an assigned conversation is left alone,
@@ -208,24 +231,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // Nor for a late voice note while a newer message waits for its answer (a STOP or START gets none, so it does not count).
     if ((aiTurn === 'deferred' || (aiTurn === 'superseded' && await supersededByCustomer(tx, input))) && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 
-    const settings = await readInboxSettings(tx, accountId);
-    const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
-      WHERE account_id=${accountId}::uuid AND contact_id=${input.contactId}::uuid`;
-    const context = {
-      tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
-      text,
-      whatsappConfigId: row.whatsapp_config_id,
-      channel,
-      instagramAccountId: row.instagram_account_id,
-      webWidgetId: row.web_widget_id,
-      // v3.0-d: rules on contact fields read them from here.
-      contactId: input.contactId,
-      // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
-      // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
-      withinWorkingHours: workingHoursV2Enabled()
-        ? await isOpen(tx, accountId, { kind: 'conversation', conversationId }, handled[0]?.received_at ?? now)
-        : isWithinWorkingHours(settings, handled[0]?.received_at ?? now),
-    };
+    // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
+    const context = await inboundRuleContext(tx, accountId, row, { conversationId, contactId: input.contactId, text }, handled[0]?.received_at ?? now);
     // Per-channel team access: an admin can remove the chosen member's access between the
     // pick and the write, and the assignee trigger then refuses (42501). The pick and the
     // write share a savepoint, so a refusal undoes the round-robin step with them and the

@@ -55,6 +55,7 @@ export const EXPORT_DOMAINS = [
   { file: 'conversations', table: 'conversations', key: ['id'] },
   // Named by conversations.close_reason_id (A04); absent for a workspace that has none.
   { file: 'conversation_close_reasons', table: 'conversation_close_reasons', key: ['id'], skipWhenEmpty: true },
+  { file: 'inbox_rules', table: 'inbox_rules', key: ['id'], skipWhenEmpty: true },
   { file: 'messages', table: 'messages', key: ['id'] },
   { file: 'pipelines', table: 'pipelines', key: ['id'] },
   { file: 'pipeline_stages', table: 'pipeline_stages', key: ['id'] },
