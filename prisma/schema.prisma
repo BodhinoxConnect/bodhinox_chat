@@ -1876,6 +1876,8 @@ model workspace_inbox_settings {
   close_reason_mode String @default("off")
   /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
   instagram_quiet_messages String[] @default([])
+  /// A03 (20270413220000): new chats, and calls in a chat nobody has, go to the contact's owner first (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  route_to_contact_owner Boolean @default(false)
 }
 
 model routing_rules {

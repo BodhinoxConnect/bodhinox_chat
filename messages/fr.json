@@ -6035,7 +6035,8 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés."
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."

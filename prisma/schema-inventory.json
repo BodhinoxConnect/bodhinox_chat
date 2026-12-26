@@ -7692,6 +7692,14 @@
         "default": "'{}'",
         "reference": null,
         "definition": "instagram_quiet_messages text[] NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "route_to_contact_owner",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "route_to_contact_owner boolean NOT NULL DEFAULT false"
       }
     ],
     "routing_rules": [

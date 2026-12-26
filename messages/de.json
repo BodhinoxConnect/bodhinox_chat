@@ -6035,7 +6035,8 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels."
+      "invalid_quiet_messages": "Wählen Sie, welche Instagram-Nachrichten keinen Chat öffnen: Erwähnungen in Storys, ein Emoji auf eine Story oder geteilte Beiträge und Reels.",
+      "invalid_route_to_contact_owner": "Neue Chats an die für den Kontakt zuständige Person zu senden muss ein- oder ausgeschaltet sein."
     },
     "routingRules": {
       "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."

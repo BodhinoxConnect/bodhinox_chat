@@ -10977,7 +10977,8 @@
       "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
       "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
       "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
-      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados."
+      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados.",
+      "invalid_route_to_contact_owner": "O envio de novos chats ao dono do contato deve estar ativado ou desativado."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
