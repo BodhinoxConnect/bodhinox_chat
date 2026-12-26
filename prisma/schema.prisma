@@ -1340,6 +1340,8 @@ model media_objects {
   deleted_at DateTime? @db.Timestamptz(6)
   in_library Boolean  @default(false)
   retain_until DateTime? @db.Timestamptz(6)
+  /// 20270410120800: the customer who sent the file, once a clear or delete removed their message and the file stayed.
+  contact_id String? @db.Uuid
   @@unique([account_id, bucket, object_key])
   @@unique([account_id, id])
 }

@@ -1,4 +1,4 @@
-// POST /api/conversations/{id}/erase (admins and owners; A01 225)
+// POST /api/conversations/{id}/erase (admins and owners, never a custom role; A01 225)
 //   Body { action: 'clear' | 'delete' }. "Clear messages" removes every message of the chat so far, "Delete chat" also
 //   the chat, for good. The request is audited and queued (src/lib/inbox/chat-delete-job.ts) before answering; the
 //   worker does the work. 202 { queued: true }; 400 invalid_request; 401; 403 forbidden; 404 not_found (also while
@@ -20,7 +20,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   try {
     const session = await requireSession(request);
     await assertMutation(request, session);
-    if (!hasMinRole(session.role, 'admin')) return answer(403, { error: 'forbidden' });
+    // A custom role with Manage in chats works as an admin here (session.ts); it never gets this.
+    if (session.customRole || !hasMinRole(session.role, 'admin')) return answer(403, { error: 'forbidden' });
     const limit = await checkRateLimit(`chatDelete:${session.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
     const { id } = await params;

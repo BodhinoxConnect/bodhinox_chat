@@ -191,7 +191,7 @@ async function run(r: Request, jobId: string, assertLease: () => void, budgetMs:
       return 'continued';
     }
     const messages = await worker(accountId, (tx) => tx.$queryRaw<DoomedMessage[]>`
-      SELECT m.id::text AS id, m.message_id, m.media_url, m.created_at,
+      SELECT m.id::text AS id, m.message_id, m.media_url, m.created_at, m.sender_type,
         CASE WHEN strpos(m.interactive_payload::text,'/api/media/object?')>0 THEN m.interactive_payload::text END AS payload_with_media
       FROM messages m WHERE m.account_id=${accountId}::uuid AND ${doomed(r)} ORDER BY m.created_at, m.id LIMIT ${BATCH}`);
     if (!messages.length) break;
@@ -232,7 +232,7 @@ async function reportFailure(r: Request, jobId: string): Promise<void> {
   });
 }
 
-interface DoomedMessage { id: string; message_id: string | null; media_url: string | null; created_at: Date; payload_with_media: string | null }
+interface DoomedMessage { id: string; message_id: string | null; media_url: string | null; created_at: Date; sender_type: string; payload_with_media: string | null }
 
 /** Files named inside card and button messages that stay, read once per pass, and since when newer messages must be looked at. */
 interface CardFiles { names: Set<string>; since: Date }
@@ -262,7 +262,11 @@ async function removedByRequests(tx: TenantTransaction, r: Request): Promise<Pri
     WHERE q.chat=m.conversation_id AND m.arrival_sequence<=q.cutoff) AND NOT ${GOING_OUT})`;
 }
 
-/** Deletes the batch's stored files, except one that anything else still uses: asked for each file just before it goes. */
+/**
+ * Deletes the batch's stored files, except one that anything else still uses: asked for each file just before it goes. A
+ * customer's file that stays (a forwarded copy has it) keeps their contact's id, so erasing them (contact-erasure.ts) and
+ * the hourly sweep (message-revoke.ts) still find it.
+ */
 async function removeFiles(r: Request, messages: DoomedMessage[], cards: CardFiles | null, assertLease: () => void): Promise<CardFiles | null> {
   const { accountId } = r;
   const urls = messages.flatMap((m) => [...(m.media_url ? [m.media_url] : []), ...(m.payload_with_media?.match(/\/api\/media\/object\?[^"\\\s]+/g) ?? [])]);
@@ -291,10 +295,16 @@ async function removeFiles(r: Request, messages: DoomedMessage[], cards: CardFil
     // Templates, flows, automations, quick replies, products, forms, campaigns, sequences, website chat, AI agents.
     return (await findMediaReferences(tx, accountId, MEDIA_BUCKET, key, new Date(), false)).length > 0;
   }, 60_000);
+  const sent = new Set(messages.flatMap((m) => (m.sender_type === 'customer' && m.media_url ? [m.media_url] : [])));
   const stored = storageConfigured();
-  for (const key of own.keys()) {
+  for (const [key, links] of own) {
     assertLease();
-    if (await inUse(key)) continue;
+    if (await inUse(key)) {
+      if ([...links].some((url) => sent.has(url))) await worker(accountId, (tx) => tx.$executeRaw`UPDATE media_objects o SET contact_id=c.contact_id
+        FROM conversations c WHERE o.account_id=${accountId}::uuid AND o.bucket=${MEDIA_BUCKET} AND o.object_key=${key} AND o.contact_id IS NULL
+          AND c.account_id=o.account_id AND c.id=${r.conversationId}::uuid`);
+      continue;
+    }
     if (stored) await removeMedia({ accountId, role: 'owner' }, MEDIA_BUCKET, key, true);
     else await worker(accountId, (tx) => tx.$executeRaw`DELETE FROM media_objects
       WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_BUCKET} AND object_key=${key}`);
@@ -516,6 +526,9 @@ async function finish(tx: TenantTransaction, r: Request, jobId: string, failedPa
     // The one link without its own rule on delete.
     await tx.$executeRaw`UPDATE deals SET conversation_id=NULL WHERE ${chat}`;
     await tx.$executeRaw`DELETE FROM notification_push_queue WHERE ${chat}`;
+    // Files of messages the customer had deleted name them only by this chat (message-revoke.ts).
+    await tx.$executeRaw`UPDATE media_objects o SET contact_id=c.contact_id FROM conversations c WHERE o.account_id=${accountId}::uuid
+      AND o.conversation_id=${conversationId}::uuid AND o.contact_id IS NULL AND c.account_id=o.account_id AND c.id=o.conversation_id`;
     await tx.$executeRaw`DELETE FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
   } else {
     if (r.action === 'delete') {
@@ -524,6 +537,9 @@ async function finish(tx: TenantTransaction, r: Request, jobId: string, failedPa
       await tx.$executeRaw`DELETE FROM conversation_label_links WHERE ${before}`;
       await tx.$executeRaw`DELETE FROM conversation_favourites WHERE ${before}`;
       await tx.$executeRaw`DELETE FROM conversation_reminders WHERE ${before}`;
+      const since = (column: Prisma.Sql) => Prisma.sql`CASE WHEN ${column}>${r.requestedAt}::timestamptz THEN ${column} END`;
+      await tx.$executeRaw`UPDATE conversation_member_state SET muted_at=${since(Prisma.sql`muted_at`)},
+        unread_marked_at=${since(Prisma.sql`unread_marked_at`)} WHERE ${chat}`;
     }
     await resetPreview(tx, r, left);
   }

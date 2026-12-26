@@ -1,6 +1,7 @@
 // A01 225: a chat being cleared or deleted and a contact merge never overlap. The job removes messages by their arrival
 // number, so messages a merge moves into the chat (or out of it) would be lost or survive. A merge holds a lock per chat
 // it may move and refuses while a job names one of them; a request for such a chat is refused while the merge runs.
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
 export const CHAT_DELETE_JOB = 'inbox.chat_delete';
@@ -32,3 +33,8 @@ export async function chatDeletePending(tx: TenantTransaction, accountId: string
     AND status IN ('pending','running') AND payload->>'conversationId'=ANY(${conversationIds}::text[])) AS found`;
   return row?.found === true;
 }
+
+/** SQL: message `m` is one a waiting or running clear or delete of its chat removes. CASE: only this job's payload is read as a number. */
+export const messageBeingRemoved = () => Prisma.sql`EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id=m.account_id AND j.type=${CHAT_DELETE_JOB}
+  AND j.status IN ('pending','running') AND j.payload->>'conversationId'=m.conversation_id::text
+  AND m.arrival_sequence <= CASE WHEN j.type=${CHAT_DELETE_JOB} THEN (j.payload->>'cutoff')::bigint END)`;

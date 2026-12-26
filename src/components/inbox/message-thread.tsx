@@ -248,6 +248,8 @@ interface MessageThreadProps {
   onForward?: (messages: Message[], onEnd: () => void) => void;
   /** A01: grows when a message of this chat was hidden or deleted, so an open Starred or Files panel reads again. */
   goneRevision?: number;
+  /** A01 225: grows when this chat was cleared, so the search hits and the messages chosen for a forward end. */
+  clearedRevision?: number;
   /** The contact changed here (blocked or unblocked). */
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
@@ -403,6 +405,7 @@ export function MessageThread({
   onOwnAction,
   onForward,
   goneRevision = 0,
+  clearedRevision = 0,
   onContactUpdated,
   onConversationPatch,
   features,
@@ -440,7 +443,7 @@ export function MessageThread({
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
 
-  const { user, canSendMessages, accountRole } = useAuth();
+  const { user, canSendMessages, accountRole, access } = useAuth();
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
@@ -1278,6 +1281,12 @@ export function MessageThread({
     setTicketFor(null);
     setSearchOpen(false);
     setToolPanel(null);
+    setSelected(null);
+  }
+  const [clearedSeen, setClearedSeen] = useState(clearedRevision);
+  if (clearedSeen !== clearedRevision) {
+    setClearedSeen(clearedRevision);
+    setSearchOpen(false);
     setSelected(null);
   }
   const handleOpenTemplates = useCallback(() => {
@@ -2281,7 +2290,8 @@ export function MessageThread({
                   )}
                 </>
               )}
-              {workspaceChannels?.chatDelete && isAdmin && <ChatDeleteItems onAsk={setChatDeleteAsked} />}
+              {/* `access`: a member with a custom role, who never gets these. */}
+              {workspaceChannels?.chatDelete && isAdmin && !access && <ChatDeleteItems onAsk={setChatDeleteAsked} />}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>

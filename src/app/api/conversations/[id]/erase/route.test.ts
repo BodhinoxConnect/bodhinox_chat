@@ -6,12 +6,12 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const CHAT = '33333333-3333-4333-8333-333333333333';
 
-const h = vi.hoisted(() => ({ role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, calls: [] as unknown[][] }));
+const h = vi.hoisted(() => ({ role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, custom: false, calls: [] as unknown[][] }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => {
     if (!h.signedIn) throw new (await import('@/lib/auth/errors')).UnauthorizedError();
-    return { userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' };
+    return { userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's', ...(h.custom ? { customRole: { id: 'r' } } : {}) };
   },
   assertMutation: async () => {
     if (!h.mutationOk) throw new (await import('@/lib/auth/errors')).ForbiddenError('Invalid origin');
@@ -36,7 +36,7 @@ const call = (body: unknown = { action: 'clear' }, id = CHAT) => POST(new Reques
 
 beforeEach(() => {
   vi.stubEnv('INBOX_CHAT_DELETE_ENABLED', 'true');
-  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, calls: [] });
+  Object.assign(h, { role: 'admin', signedIn: true, mutationOk: true, allowed: true, found: true, busy: false, custom: false, calls: [] });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -65,7 +65,10 @@ describe('POST /api/conversations/[id]/erase', () => {
       h.role = role;
       expect((await call()).status).toBe(403);
     }
-    h.role = 'owner';
+    // A custom role with Manage in chats reaches the route as an admin.
+    Object.assign(h, { role: 'admin', custom: true });
+    expect((await call()).status).toBe(403);
+    Object.assign(h, { role: 'owner', custom: false });
     h.mutationOk = false;
     expect((await call()).status).toBe(403);
     h.mutationOk = true;

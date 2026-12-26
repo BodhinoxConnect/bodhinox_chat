@@ -281,6 +281,34 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
     }
   });
 
+  it('takes the stars of the removed messages; a clear keeps what members set on the chat, a delete does not', async () => {
+    const set = (id: string, user: string, muted: string | null, unread: string | null) => q(`INSERT INTO conversation_member_state(account_id,user_id,conversation_id,muted_at,unread_marked_at)
+      VALUES($1,$2,$3,now()+$4::interval,now()+$5::interval) ON CONFLICT (account_id,user_id,conversation_id) DO UPDATE SET muted_at=EXCLUDED.muted_at, unread_marked_at=EXCLUDED.unread_marked_at`, [A, user, id, muted, unread]);
+    const star = (user: string, id: string) => q('INSERT INTO message_stars(account_id,user_id,message_id) VALUES($1,$2,$3)', [A, user, id]);
+    const other = await chat(), elsewhere = await message(other.id);
+    await star(adminA, elsewhere.id);
+    await set(other.id, adminA, '0', '0');
+    for (const [action, late] of [['clear', false], ['delete', false], ['delete', true]] as const) {
+      const c = await chat();
+      const gone = await message(c.id);
+      for (const user of [adminA, agentA]) { await star(user, gone.id); await set(c.id, user, '-1 minute', '-1 minute'); }
+      await requestChatDelete(asAdmin, c.id, action);
+      const kept = late ? await arrive(c, 'Hello again') : null;
+      if (kept) {
+        await star(agentA, kept.messageId!);
+        // Marked again after the request: that is about the new chat.
+        await set(c.id, agentA, '-1 minute', '1 minute');
+      }
+      await work(c.id);
+      expect((await q('SELECT message_id FROM message_stars WHERE account_id=$1 AND message_id<>$2', [A, elsewhere.id])).rows).toEqual(kept ? [{ message_id: kept.messageId }] : []);
+      expect((await q('SELECT muted_at IS NOT NULL AS muted, unread_marked_at IS NOT NULL AS unread FROM conversation_member_state WHERE conversation_id=$1 ORDER BY user_id=$2 DESC', [c.id, adminA])).rows)
+        .toEqual(action === 'clear' ? [{ muted: true, unread: true }, { muted: true, unread: true }] : late ? [{ muted: false, unread: false }, { muted: false, unread: true }] : []);
+      if (kept) await q('DELETE FROM message_stars WHERE message_id=$1', [kept.messageId]);
+    }
+    expect(await count('message_stars WHERE message_id=$1', [elsewhere.id])).toBe(1);
+    expect(await count('conversation_member_state WHERE conversation_id=$1 AND muted_at IS NOT NULL AND unread_marked_at IS NOT NULL', [other.id])).toBe(1);
+  });
+
   it('after a delete the contact can have a new chat', async () => {
     const c = await chat();
     await message(c.id);
