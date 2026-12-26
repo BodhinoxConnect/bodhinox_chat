@@ -240,6 +240,18 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await expect(preview(page).locator('[data-preview-message]').last()).toContainText('Second');
     expect(sends).toHaveLength(3);
     expect(sends[2]).toEqual({ conversation_id: chat, message_type: 'text', content_text: 'Second' });
+    // On a phone, upright and sideways, the sheet never scrolls its own top away and Send stays inside it.
+    const wide = page.viewportSize()!;
+    for (const size of [{ width: 375, height: 760 }, { width: 740, height: 375 }]) {
+      await page.setViewportSize(size);
+      await text.focus();
+      expect(await preview(page).evaluate((sheet) => {
+        sheet.scrollTop = 50;
+        const button = sheet.querySelector('[data-preview-send]')!.getBoundingClientRect();
+        return { top: sheet.scrollTop, inside: button.bottom <= sheet.getBoundingClientRect().bottom };
+      })).toEqual({ top: 0, inside: true });
+    }
+    await page.setViewportSize(wide);
     await page.keyboard.press('Escape');
     await expect(preview(page)).toHaveCount(0);
     expect(told).toEqual([]);

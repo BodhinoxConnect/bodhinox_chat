@@ -5,7 +5,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Bdi } from '@/components/ui/bdi';
 import { createClient } from '@/lib/data/client';
 import { CONVERSATION_SELECT, normalizeConversation } from '@/lib/inbox/conversations';
 import { inScope, type InboxScope } from '@/lib/inbox/inbox-scope';
@@ -140,7 +139,7 @@ export function ChatTabStrip({ rows, activeId, showChannel = false, nameOf, onSe
               className="flex h-full min-w-0 flex-1 items-center gap-1.5 rounded-lg ps-2 text-start text-[13px] font-medium focus-visible:outline-2"
             >
               {showChannel && <ChannelGlyph channel={conversationChannel(row)} className="size-3.5 shrink-0" />}
-              <span className="truncate"><Bdi>{name}</Bdi></span>
+              <span dir="auto" className="truncate">{name}</span>
               {unread && <><span aria-hidden className="bg-primary size-2 shrink-0 rounded-full" /><span className="sr-only">{t('unread')}</span></>}
             </button>
             <button

@@ -6,7 +6,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, SendHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { Bdi } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { InlineError } from '@/components/ui/inline-error';
@@ -92,12 +91,12 @@ export function ChatPreview({ conversation, onClose, ...rest }: Omit<PreviewProp
         data-chat-preview
         // The row it was asked from; its menu is gone.
         finalFocus={() => (id ? document.querySelector<HTMLElement>(`button[data-conversation-id="${id}"]`) : null) ?? true}
-        className="flex max-h-[85dvh]! flex-col gap-3 overflow-hidden! sm:max-w-lg"
+        className="flex max-h-[85dvh]! flex-col gap-3 overflow-clip! sm:max-w-lg"
       >
         <DialogHeader>
           <DialogTitle className="flex min-w-0 items-center gap-2 pe-8">
             <ChannelGlyph channel={channel} title={tChannel(channel)} className="size-4" />
-            <span className="truncate"><Bdi>{rest.name}</Bdi></span>
+            <span dir="auto" className="truncate">{rest.name}</span>
           </DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
@@ -183,7 +182,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, onOpe
 
   return (
     <WhatsAppFormatting value={channel === 'whatsapp'}>
-      <div ref={scroller} role="log" aria-label={t('messages')} aria-busy={state === 'loading'} tabIndex={0} data-preview-messages className="studio-thread slim-scroll border-border min-h-32 flex-1 overflow-y-auto rounded-xl border p-3 focus-visible:outline-2">
+      <div ref={scroller} role="log" aria-label={t('messages')} aria-busy={state === 'loading'} tabIndex={0} data-preview-messages className="studio-thread slim-scroll border-border min-h-20 flex-1 overflow-y-auto rounded-xl border p-3 focus-visible:outline-2">
         {state === 'loading' && <p role="status" className="text-muted-foreground flex items-center justify-center gap-2 py-10 text-sm"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{tPrimitives('loading')}</p>}
         {state === 'failed' && <InlineError message={tThread('loadFailed')} onRetry={() => { setState('loading'); setAttempt((n) => n + 1); }} />}
         {state === 'ready' && messages.length === 0 && <p className="text-muted-foreground py-10 text-center text-sm">{tThread('noMessagesYet')}</p>}
