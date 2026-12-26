@@ -16,6 +16,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getResource } from '@/lib/data/contracts';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { handledBySql } from './handling-history';
+import { notHolding } from './holding-mark';
 import { labelOfFilter, listOrder, showsSnoozed, type InboxFilter, type InboxListQuery, type ListOrder } from './inbox-filters';
 import { conversationVisibleSql } from './inbox-scope';
 import { chatToolsEnabled } from './chat-tools-flag';
@@ -55,10 +56,10 @@ const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$/;
 /** Latest customer message (the 24-hour window), as the conversations resource computes it (repositories/query.ts). */
 const LAST_CUSTOMER = Prisma.raw(`(SELECT max(lcm.created_at) FROM messages lcm
   WHERE lcm.account_id = c.account_id AND lcm.conversation_id = c.id AND lcm.sender_type = 'customer')`);
-/** Latest successful business reply, as the conversations resource computes it. */
+/** Latest successful business reply, as the conversations resource computes it. A holding reply (A04) is not one. */
 const LAST_REPLY = Prisma.raw(`(SELECT max(lr.created_at) FROM messages lr
   WHERE lr.account_id = c.account_id AND lr.conversation_id = c.id AND lr.sender_type IN ('agent','bot')
-    AND lr.status IN ('sent','delivered','read') AND lr.content_type NOT IN ('template','system'))`);
+    AND lr.status IN ('sent','delivered','read') AND lr.content_type NOT IN ('template','system') AND ${notHolding('lr')})`);
 /**
  * The 24-hour window is open. last_message_at is never older than the latest
  * customer message, so the cheap indexed bound (with an hour of slack for

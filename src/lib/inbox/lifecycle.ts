@@ -11,6 +11,7 @@ import { ownerFromAssignment } from '@/lib/contacts/owner-auto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
+import { notHolding } from './holding-mark';
 import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
@@ -302,7 +303,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker. The outer conditions are
+  // answered only by a bot still counts as the last speaker. A holding reply (A04) never is an answer. The outer conditions are
   // checked again on the locked row, for a message or a reopening that came meanwhile.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
     WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff} ${notReopened('c')}
@@ -311,7 +312,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
           AND o.last_message_at < ${cutoff} ${notReopened('o')}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
-            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
+            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot') AND ${Prisma.raw(notHolding('m'))}
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'
           AND NOT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=o.account_id AND r.conversation_id=o.id AND r.status='active')
           ${noReplyWaits}

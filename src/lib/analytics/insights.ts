@@ -25,6 +25,7 @@
 
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { notHolding } from '@/lib/inbox/holding-mark';
 import { notSpamSql } from '@/lib/inbox/spam/config';
 import { agentOf, AnalyticsInputError, resolvedAgentOf } from './queries';
 import { firstRepliesSql } from './first-reply';
@@ -418,7 +419,8 @@ export async function attentionCounts(tx: TenantTransaction, accountId: string, 
   const capped = (sql: Prisma.Sql) => Prisma.sql`(SELECT count(*)::int FROM (${sql} LIMIT ${ATTENTION_CAP + 1}) x)`;
   const lastCustomer = Prisma.sql`(SELECT max(cm.created_at) FROM messages cm WHERE cm.account_id=c.account_id AND cm.conversation_id=c.id AND cm.sender_type='customer')`;
   const lastReply = Prisma.sql`(SELECT max(rm.created_at) FROM messages rm WHERE rm.account_id=c.account_id AND rm.conversation_id=c.id
-    AND rm.sender_type IN ('agent','bot') AND rm.status IN ('sent','delivered','read') AND rm.content_type NOT IN ('template','system'))`;
+    AND rm.sender_type IN ('agent','bot') AND rm.status IN ('sent','delivered','read') AND rm.content_type NOT IN ('template','system')
+    AND ${Prisma.raw(notHolding('rm'))})`;
   const waiting = (window: Prisma.Sql) => Prisma.sql`SELECT 1 FROM (
       SELECT ${lastCustomer} AS customer_at, ${lastReply} AS reply_at FROM conversations c
       WHERE ${scope} AND COALESCE(c.channel, 'whatsapp')='whatsapp' AND ${window}) w
