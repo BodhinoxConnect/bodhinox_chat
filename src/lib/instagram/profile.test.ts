@@ -176,8 +176,8 @@ describe('which photo jobs use up the customer\'s week', () => {
   });
 
   it.each<[string, MetaApiError]>([
-    ...[4, 17, 32, 613, 80002].map((code) => [`throttle code ${code}`, refusal(400, code)] as [string, MetaApiError]),
-    ['HTTP 429', refusal(429, 0)], ['an expired token (190)', refusal(400, 190, 463)], ['HTTP 401', refusal(401, 0)],
+    ...[4, 17, 32, 341, 368, 613, 80001, 80002, 80004, 80006].map((code) => [`throttle or block code ${code}`, refusal(400, code)] as [string, MetaApiError]),
+    ['HTTP 429', refusal(429, 0)], ['an expired token (190)', refusal(400, 190, 463)], ['an expired session (102)', refusal(400, 102)], ['HTTP 401', refusal(401, 0)],
   ])('%s does not, and stops the account\'s photo reads for a while, not another account\'s', async (_name, error) => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 26, 10) });
     h.getProfile.mockRejectedValueOnce(error).mockResolvedValue({ name: null, username: null });
@@ -211,9 +211,25 @@ describe('which photo jobs use up the customer\'s week', () => {
     expect(answered()).toHaveLength(0);
   });
 
-  it.each([1, 2])('Meta\'s passing fault %i sent as a 4xx does not', async (code) => {
+  it.each([1, 2, 3, 10, 100, 200, 299, 999])('code %i (a passing fault, a missing permission, a bad request or an unknown one) does not, and does not pause the account', async (code) => {
     h.getProfile.mockRejectedValue(refusal(400, code));
     await expect(run()).resolves.toBeUndefined();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(2);
+    expect(answered()).toHaveLength(0);
+  });
+
+  it('a profile read without the photo, because Meta refused the field, does not', async () => {
+    h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', photoRefused: true });
+    await run();
+    expect(answered()).toHaveLength(0);
+  });
+
+  it('a photo that could not be saved does not', async () => {
+    h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', photoUrl: PHOTO });
+    h.executeRaw.mockRejectedValueOnce(new Error('lock timeout'));
+    await expect(run()).resolves.toBeUndefined();
+    expect(photoUpdates()).toHaveLength(1);
     expect(answered()).toHaveLength(0);
   });
 

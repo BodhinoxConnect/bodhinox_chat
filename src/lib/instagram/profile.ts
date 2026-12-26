@@ -28,11 +28,16 @@ interface Target { igsid: string; contactId: string; igAccountId: string; tokenE
 /** profile_pic is asked for only while the photo switch is on. */
 const photoOption = () => (instagramProfilePhotosEnabled() ? { photo: true } : {});
 
-/** The account cannot read now, whoever the customer is: throttled (80002 is Instagram's own rate limit) or its token refused. */
+/** Meta's codes that are about the account, not the customer: application limit (341), temporarily blocked (368), the Page, Instagram
+ * and Messenger rate limits (80001, 80002, 80006) and an expired session (102). */
+const ACCOUNT_CODES = [102, 341, 368, 80001, 80002, 80006];
+/** The account cannot read now, whoever the customer is: throttled, blocked or its token refused. Permission codes (3, 10, 200-299) are
+ * left out: some are about one person, who must not stop everyone's photos. */
 const accountRefused = (error: unknown): boolean =>
-  isMetaThrottle(error) || isMetaTokenInvalid(error) || (error instanceof MetaApiError && error.code === 80002);
-/** Meta's passing faults (1 unknown error, 2 service unavailable, HTTP 408), which can come as a 4xx: no answer about the customer. */
-const passingFault = (error: MetaApiError): boolean => error.code === 1 || error.code === 2 || error.httpStatus === 408;
+  isMetaThrottle(error) || isMetaTokenInvalid(error) || (error instanceof MetaApiError && ACCOUNT_CODES.includes(error.code ?? -1));
+/** The refusals that are an answer about the customer: unknown user (100, subcode 33), no profile consent (230, needs live capture).
+ * Any other one costs the photo job its day only. */
+const customerRefused = (error: MetaApiError): boolean => (error.code === 100 && error.subcode === 33) || error.code === 230;
 
 /** The instagram.profile_fetch job: { identityId }, with facts: true (the facts re-check) or photo: true (the photo refresh). */
 export async function handleProfileFetchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -66,7 +71,7 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       // Meta's codes only (no ids or names), so a refused profile read can be explained later.
       console.warn('[instagram] profile read refused', { status: error.httpStatus, code: error.code, subcode: error.subcode, kind: target.kind });
-      if (photoJob && !accountRefused(error) && !passingFault(error)) await photoReadAnswered(accountId);
+      if (photoJob && !accountRefused(error) && customerRefused(error)) await photoReadAnswered(accountId);
       return;
     }
     throw error;
@@ -80,8 +85,8 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
     if (displayName) await tx.$executeRaw`UPDATE contacts SET name=${displayName}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${target.contactId}::uuid AND (name IS NULL OR btrim(name)='')`;
   });
-  await storeProfilePhoto(accountId, target.contactId, identityId, profile.photoUrl);
-  if (photoJob) await photoReadAnswered(accountId);
+  const saved = await storeProfilePhoto(accountId, target.contactId, identityId, profile.photoUrl);
+  if (photoJob && saved && !profile.photoRefused) await photoReadAnswered(accountId);
 }
 
 /** A conversation's Instagram profile facts (null: unknown). */

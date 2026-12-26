@@ -11,7 +11,7 @@
 // at most once a day. When Meta answered (a photo, none, no consent), photoReadAnswered moves the job to the week's key it
 // carries (answeredKey), which rests the customer for the week; a link about to expire (or expired under
 // PHOTO_DAILY_RETRY_DAYS ago) carries none and stays daily. Whatever ends a job without an answer (throttle, bad token,
-// network, the switch off, a crash) therefore costs that day only. Finished jobs are kept 30 days (data-retention.ts).
+// a missing permission, network, the switch off, a photo that could not be saved, a crash) therefore costs that day only. Finished jobs are kept 30 days (data-retention.ts).
 //
 //   pause     after a throttle or a refused token, that Instagram account's photo reads stop for PHOTO_PAUSE_MS: the
 //             sweep leaves the account out and jobs already queued end without a call. Kept per process: another worker,
@@ -63,11 +63,11 @@ const photoDue = (url: Prisma.Sql, now: Date) => Prisma.sql`(${url} IS NULL OR (
  * Saves an Instagram profile photo on the contact when one is due (photoDue). The URL is already checked to be an
  * https Instagram CDN link (instagramPhotoUrl). Nothing is saved when staff moved the identity to another contact during
  * the read (identity-link.ts). Never throws: a photo must not fail the job or the flow step that read the profile. The
- * error's name only is logged.
+ * error's name only is logged. False only when saving failed.
  */
 export async function storeProfilePhoto(accountId: string, contactId: string, identityId: string, photoUrl: string | undefined,
-  now: Date = new Date()): Promise<void> {
-  if (!photoUrl || !instagramProfilePhotosEnabled()) return;
+  now: Date = new Date()): Promise<boolean> {
+  if (!photoUrl || !instagramProfilePhotosEnabled()) return true;
   try {
     await asWorker(accountId, async (tx) => {
       // Waits for a move in progress (it locks the contact), so the next statement sees where the identity is now.
@@ -78,8 +78,10 @@ export async function storeProfilePhoto(accountId: string, contactId: string, id
             AND i.id=${identityId}::uuid AND i.contact_id=${contactId}::uuid)
           AND ${photoDue(Prisma.sql`avatar_url`, now)} AND avatar_url IS DISTINCT FROM ${photoUrl}`);
     });
+    return true;
   } catch (error) {
     console.warn('[instagram] profile photo not saved', { error: error instanceof Error ? error.name : 'unknown' });
+    return false;
   }
 }
 
