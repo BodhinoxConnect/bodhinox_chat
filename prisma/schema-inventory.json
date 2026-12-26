@@ -7692,6 +7692,54 @@
         "default": "'{}'",
         "reference": null,
         "definition": "instagram_quiet_messages text[] NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "wait_reply_whatsapp_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_whatsapp_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_instagram_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_instagram_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "wait_reply_text text CHECK (char_length(btrim(wait_reply_text)) >= 1 AND char_length(wait_reply_text) <= 300)"
+      },
+      {
+        "name": "wait_reply_minutes",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "wait_reply_minutes integer CHECK (wait_reply_minutes BETWEEN 5 AND 720)"
+      },
+      {
+        "name": "wait_reply_sooner_when_offline",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_sooner_when_offline boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "wait_reply_later_in_chat",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "wait_reply_later_in_chat boolean NOT NULL DEFAULT false"
       }
     ],
     "routing_rules": [

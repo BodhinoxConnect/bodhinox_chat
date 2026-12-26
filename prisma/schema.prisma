@@ -1876,6 +1876,17 @@ model workspace_inbox_settings {
   close_reason_mode String @default("off")
   /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
   instagram_quiet_messages String[] @default([])
+  /// A04 (20270413223000): the holding reply, all read only while INBOX_WAIT_REPLY_ENABLED is on. Each channel has its own switch over one text and wait.
+  wait_reply_whatsapp_enabled Boolean @default(false)
+  wait_reply_instagram_enabled Boolean @default(false)
+  /// 1 to 300 characters; needed while a channel is on, as are the minutes.
+  wait_reply_text String?
+  /// 5 to 720.
+  wait_reply_minutes Int?
+  /// After 2 minutes when nobody is online.
+  wait_reply_sooner_when_offline Boolean @default(false)
+  /// Also after a person answered in the chat.
+  wait_reply_later_in_chat Boolean @default(false)
 }
 
 model routing_rules {
