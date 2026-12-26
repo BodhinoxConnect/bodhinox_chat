@@ -176,6 +176,9 @@ describe.skipIf(!db)('Shopify order starters on PostgreSQL', { timeout: 120_000 
       VALUES($1,'shopify','order_fulfilled',true,'order_update',0,'{}'),($1,'shopify','order_paid',false,'order_update',0,'{}')`, [A]);
     const caps = () => withTenant({ accountId: A, role: 'owner' }, (tx) => readWorkspaceCapabilities(tx, A), getWorkerPrisma());
     expect((await caps()).shopifyMessages).toEqual(['order_fulfilled']);
+    // Another workspace reads neither, also when it names this one.
+    const stranger = await withTenant({ accountId: randomUUID(), role: 'owner' }, async (tx) => [(await readWorkspaceCapabilities(tx, A)).shopifyMessages, await listShopifyFlowEvents(tx, A)], getWorkerPrisma());
+    expect(stranger).toEqual([[], []]);
     vi.stubEnv('SHOPIFY_STARTER_FLOWS_ENABLED', '');
     expect(getFlowTemplate('shopify_order_created')).toBeNull();
     expect(await caps()).not.toHaveProperty('shopifyMessages');
