@@ -219,10 +219,13 @@ describe('which photo jobs use up the customer\'s week', () => {
     expect(answered()).toHaveLength(0);
   });
 
-  it('a profile read without the photo, because Meta refused the field, does not', async () => {
+  it('a profile read without the photo, because Meta refused the field, does not, and pauses the account with a log line', async () => {
     h.getProfile.mockResolvedValue({ name: 'Jane', username: 'jane', photoRefused: true });
     await run();
+    await run();
+    expect(h.getProfile).toHaveBeenCalledTimes(1);
     expect(answered()).toHaveLength(0);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([['[instagram] profile photo field refused', { kind: undefined }]]);
   });
 
   it('a photo that could not be saved does not', async () => {

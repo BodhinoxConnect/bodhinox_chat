@@ -76,6 +76,11 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
     }
     throw error;
   }
+  if (photoJob && profile.photoRefused) {
+    // The field is refused to the app or the account, not for one customer: asking for the next ones is no use now.
+    pausePhotoReads(target.igAccountId);
+    console.warn('[instagram] profile photo field refused', { kind: target.kind });
+  }
   const username = profile.username && /^[A-Za-z0-9._]{1,64}$/.test(profile.username) ? profile.username : null;
   const displayName = profile.name ? profile.name.slice(0, 500) : null;
   // A photo refresh leaves a name that was already read as it is.
