@@ -18,7 +18,7 @@ const view = (over: Partial<UsageAlertsView['settings']> = {}, currency: string 
   spend: { currency, month_to_date: 1234.5, synced_at: null },
 });
 const wrap = (node: React.ReactNode) => renderToStaticMarkup(
-  <NextIntlClientProvider locale="en" messages={{ UsageAlerts: en.UsageAlerts, UiKit: en.UiKit }} timeZone="UTC">{node}</NextIntlClientProvider>,
+  <NextIntlClientProvider locale="en" messages={{ UsageAlerts: en.UsageAlerts, UiKit: en.UiKit, Analytics: { spend: en.Analytics.spend } }} timeZone="UTC">{node}</NextIntlClientProvider>,
 );
 const form = (v: UsageAlertsView, draft: UsageAlertsDraft = usageAlertsDraft(v), error: React.ComponentProps<typeof UsageAlertsForm>['error'] = null) =>
   wrap(<UsageAlertsForm view={v} draft={draft} error={error} saving={false} onChange={() => {}} />);
@@ -76,6 +76,12 @@ describe('usage alerts card', () => {
     const none = form(view({}, null));
     expect(none).toContain(en.UsageAlerts.spendUnavailable);
     expect(input(none, 'usage-alerts-spend')).toContain('disabled=""');
+  });
+
+  it('names the days of the month that are not in the figure', () => {
+    const v = view();
+    expect(form(v)).not.toContain('no figures here');
+    expect(form({ ...v, spend: { ...v.spend, missing_days: 2 } })).toContain('2 days of this period have no figures here.');
   });
 
   it('sends exactly the three settings and maps each refusal to its message', async () => {

@@ -83,12 +83,15 @@ describe('spend page', () => {
 
   it('says what is missing, and only then', () => {
     const quiet = text(render());
-    for (const note of ['cut off', 'no figures here', 'not split by number', 'whole WhatsApp account', 'through a partner']) expect(quiet).not.toContain(note);
+    for (const note of ['not complete', 'no figures here', 'not split by number', 'whole WhatsApp account', 'through a partner']) expect(quiet).not.toContain(note);
     const days = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
     const words = text(render({ incompleteDays: days, numbersIncompleteDays: ['2026-12-01'], unreadDays: 3, numbersUnreadDays: 1, ownNumbersOnly: true, noAmounts: true }));
-    expect(words).toContain("Meta's answer was cut off for these days, so their figures are too low: Dec 1, 2026, Dec 2, 2026, Dec 3, 2026, Dec 4, 2026, Dec 5, 2026 …");
+    expect(words).toContain("Meta's figures for these days are not complete, so they may not be right: Dec 1, 2026, Dec 2, 2026, Dec 3, 2026, Dec 4, 2026, Dec 5, 2026 …");
     expect(words).toContain('3 days of this period have no figures here.');
     expect(words).toContain('1 day is not split by number yet.');
+    // A day is named once: its split is incomplete because the day is.
+    expect(words).not.toContain('The split by number is incomplete');
+    expect(text(render({ numbersIncompleteDays: ['2026-12-01'] }))).toContain('The split by number is incomplete for these days: Dec 1, 2026');
     expect(words).toContain('Only the numbers in this workspace are counted');
     expect(words).toContain('Meta gives no amounts for accounts billed through a partner.');
   });

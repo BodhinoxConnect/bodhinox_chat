@@ -22614,7 +22614,7 @@
       "unpriced": "{count, plural, one {# mensaje sin importe} many {# mensajes sin importe} other {# mensajes sin importe}}",
       "partner": "Meta no da importes para cuentas facturadas a través de un socio. Solo se cuentan los mensajes.",
       "unread": "{count, plural, one {# día de este período no tiene cifras aquí.} many {# días de este período no tienen cifras aquí.} other {# días de este período no tienen cifras aquí.}} Los días anteriores se añaden mes a mes, hasta un año atrás.",
-      "cutOff": "La respuesta de Meta quedó cortada en estos días, así que sus cifras son demasiado bajas: {days}",
+      "cutOff": "Las cifras de Meta para estos días no están completas, así que pueden no ser correctas: {days}",
       "numbersCutOff": "El reparto por número está incompleto en estos días: {days}",
       "numbersUnread": "{count, plural, one {# día aún no está repartido por número.} many {# días aún no están repartidos por número.} other {# días aún no están repartidos por número.}} Sus mensajes están en \"Sin número\".",
       "ownNumbers": "Solo se cuentan los números de este espacio de trabajo, no toda la cuenta de WhatsApp.",
