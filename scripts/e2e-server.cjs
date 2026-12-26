@@ -104,6 +104,8 @@ process.env.VOICE_CAPTURE_ENABLED = 'true';
 process.env.VOICE_ACTIONS_ENABLED = 'true';
 // ca3-a: without a price nothing is charged or shown; e2e/voice-wallet.spec.ts sets one.
 process.env.VOICE_WALLET_ENABLED = 'true';
+// ca3-b phone numbers for workspaces are off by default; e2e/voice-lines.spec.ts needs them on. Nothing here reaches a phone company.
+process.env.VOICE_LINES_ENABLED = 'true';
 delete process.env.NEXT_PUBLIC_VOICE_LIVEKIT_URL;
 delete process.env.LIVEKIT_API_KEY;
 delete process.env.LIVEKIT_API_SECRET;
