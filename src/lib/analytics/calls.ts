@@ -31,7 +31,7 @@ import { Prisma } from '@prisma/client';
 
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { SESSION_ROLE_SQL } from '@/lib/inbox/inbox-scope';
-import { AnalyticsInputError } from './queries';
+import { AnalyticsInputError, withoutJit } from './queries';
 import { bucketKeys, type AnalyticsRange } from './range';
 
 export const MISSED_RETURN_WINDOW_MINUTES = 60;
@@ -146,15 +146,6 @@ function assertFilters(filters: CallFilters): void {
 }
 
 const ANSWERED = `(c.accepted_at IS NOT NULL OR c.status IN ('accepted','completed'))`;
-
-/**
- * JIT off for the rest of this transaction only. The per-row access and returned-call subplans make the
- * planner's estimate large enough to trigger full JIT compilation, which took longer than the query
- * itself (about 380 ms of 480 ms for 30 days at 200,000 calls; calls.load.test.ts).
- */
-export async function withoutJit(tx: TenantTransaction): Promise<void> {
-  await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
-}
 
 /**
  * CTE `scope`: one row per call in the range the member may see, with the derived flags. Selects no

@@ -108,11 +108,13 @@ function scope(ctx: TenantContext, pipelineId: string, f: Pick<BoardFilters, 'ow
   return Prisma.join(parts, ' AND ');
 }
 
-const statusOf = Prisma.sql`COALESCE(d.status,'open')`;
+/** A deal's status and currency as the board reads them (alias `d`); the sales report uses the same two. */
+export const statusOf = Prisma.sql`COALESCE(d.status,'open')`;
+export const currencyOf = Prisma.sql`COALESCE(d.currency,'USD')`;
 
 const DEAL_COLUMNS = Prisma.sql`d.id::text AS id, d.user_id::text AS user_id, d.pipeline_id::text AS pipeline_id,
   d.stage_id::text AS stage_id, d.contact_id::text AS contact_id, d.conversation_id::text AS conversation_id,
-  d.assigned_to::text AS assigned_to, d.title, d.value::float8 AS value, COALESCE(d.currency,'USD') AS currency,
+  d.assigned_to::text AS assigned_to, d.title, d.value::float8 AS value, ${currencyOf} AS currency,
   d.notes, to_char(d.expected_close_date,'YYYY-MM-DD') AS expected_close_date, ${statusOf} AS status,
   d.created_at, d.updated_at, d.closed_at, d.lost_reason,
   c.id::text AS c_id, c.name AS c_name, c.phone AS c_phone,
@@ -178,7 +180,7 @@ export async function loadBoard(ctx: TenantContext, pipelineId: string, f: Board
     // One bounded aggregate (status x stage x currency) feeds both the stage headers of
     // this view and the overview cards; currencies are never added together.
     const rows = await tx.$queryRaw<OverviewRow[]>(Prisma.sql`
-      SELECT ${statusOf} AS status, d.stage_id::text AS stage_id, COALESCE(d.currency,'USD') AS currency,
+      SELECT ${statusOf} AS status, d.stage_id::text AS stage_id, ${currencyOf} AS currency,
         count(*)::int AS count, sum(d.value)::float8 AS total,
         (count(*) FILTER (WHERE d.closed_at >= date_trunc('month', now())))::int AS this_month
       FROM deals d LEFT JOIN contacts c ON c.account_id=d.account_id AND c.id=d.contact_id

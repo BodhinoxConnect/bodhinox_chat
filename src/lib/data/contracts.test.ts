@@ -43,11 +43,12 @@ describe('fixed CRM resource authorization', () => {
   it('reads the cost cap columns of a campaign, and lets nobody write them', () => {
     const spec = validateQuery('broadcasts', { projection: 'id,cost_cap_minor,cost_cap_hit,cost_unpriced_allowed' }, tenant, true);
     expect(compileSelect(spec, tenant, true).text).toContain('cost_cap_hit');
-    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }])
+    for (const values of [{ cost_cap_minor: 100 }, { cost_cap_hit: null }, { cost_unpriced_allowed: true }, { waiting_until: null }, { waiting_reason: null }, { plan_month: null }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
   });
   it('lets only the worker write the personalised-campaign columns (v3.1-a)', () => {
-    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' }])
+    for (const values of [{ missing_value_mode: 'skip' }, { person_media_kind: 'image' },
+      { reply_mode: 'direct' }, { reply_assign_to: { mode: 'member', user_id: 'x' } }, { quiet_until_reply: true }])
       expect(() => validateWrite('broadcasts', values, tenant, true, 'update')).toThrow(/server-managed/);
     for (const values of [{ header_media_url: 'https://cdn.example.org/a.png' }, { header_media_checked_at: null }]) {
       expect(() => validateWrite('broadcast_recipients', values, tenant, true, 'update')).toThrow(/Insufficient permission/);

@@ -14,7 +14,7 @@ import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { addDays, zonedWallToUtc } from '@/lib/appointments/time';
 import type { GoogleCalendarCardMode } from '@/lib/integrations/google-calendar/config';
 import type {
-  AppointmentErrorCode, AppointmentStatus, LocationRow, OfferingRow, ServiceRow, StaffRow,
+  AppointmentErrorCode, AppointmentStatus, LocationRow, MeetingLinkKind, OfferingRow, ServiceRow, StaffRow,
 } from '@/lib/appointments/types';
 import { APPOINTMENT_ERROR_CODES } from '@/lib/appointments/types';
 import { APPOINTMENT_TEMPLATE_REFUSALS } from '@/lib/appointments/template-check';
@@ -25,7 +25,9 @@ import { moneyInputText, parseMoneyInput } from '@/lib/format/money-input';
 
 /** Rows as the browser receives them (dates are ISO strings). */
 export type Wire<T> = { [K in keyof T]: T[K] extends Date ? string : T[K] extends Date | null ? string | null : T[K] };
-export type ServiceDto = Omit<Wire<ServiceRow>, 'price_minor'> & { price_minor: number | null };
+/** daily_limit is absent while the daily limit is off, meeting_link_kind while Google Meet links are. */
+export type ServiceDto = Omit<Wire<ServiceRow>, 'price_minor' | 'daily_limit' | 'meeting_link_kind'>
+  & { price_minor: number | null; daily_limit?: number | null; meeting_link_kind?: MeetingLinkKind };
 export type StaffDto = Wire<StaffRow>;
 export type LocationDto = Wire<LocationRow>;
 export type OfferingDto = OfferingRow;
@@ -64,7 +66,7 @@ export async function apiRequest<T>(url: string, init?: { method?: string; body?
 }
 
 const TEMPLATE_DETAILS = new Set<string>([...APPOINTMENT_TEMPLATE_REFUSALS, 'not_found', 'not_approved']);
-const FIELD_DETAILS = new Set(['invalid', 'taken', 'pooled_or_staffed', 'mode_in_use', 'price_required', 'payments_not_ready']);
+const FIELD_DETAILS = new Set(['invalid', 'taken', 'pooled_or_staffed', 'mode_in_use', 'price_required', 'payments_not_ready', 'meet_not_possible']);
 
 /** The message key (relative to the root namespace) for a failed call. Pure, so it is unit-tested. */
 export function failureKey(failure: ApiFailure): string {
@@ -123,6 +125,10 @@ export interface AppointmentConfig {
   offerings: OfferingDto[];
   /** Whether the member's own Google Calendar card has anything to show (v2.2-g). */
   googleCalendar?: GoogleCalendarCardMode;
+  /** Services can have a daily limit (backlog 330 a). */
+  dailyLimit?: boolean;
+  /** Online services can use Google Meet links (backlog 330 c). */
+  googleMeet?: boolean;
 }
 
 export type ConfigState =
@@ -136,7 +142,7 @@ export function useAppointmentConfig(): { config: ConfigState; reload: () => Pro
   const [config, setConfig] = useState<ConfigState>({ state: 'loading' });
   const reload = useCallback(async () => {
     const [services, staff, locations, offerings] = await Promise.all([
-      apiRequest<{ services: ServiceDto[] }>('/api/appointments/services'),
+      apiRequest<{ services: ServiceDto[]; daily_limit_enabled?: boolean; google_meet_enabled?: boolean }>('/api/appointments/services'),
       apiRequest<{ staff: StaffDto[]; google_calendar?: GoogleCalendarCardMode }>('/api/appointments/staff'),
       apiRequest<{ locations: LocationDto[] }>('/api/appointments/locations'),
       apiRequest<{ offerings: OfferingDto[] }>('/api/appointments/offerings'),
@@ -152,6 +158,8 @@ export function useAppointmentConfig(): { config: ConfigState; reload: () => Pro
         locations: locations.data.locations ?? [],
         offerings: offerings.data.offerings ?? [],
         googleCalendar: staff.data.google_calendar ?? 'off',
+        dailyLimit: services.data.daily_limit_enabled === true,
+        googleMeet: services.data.google_meet_enabled === true,
       },
     });
   }, []);

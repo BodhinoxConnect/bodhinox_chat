@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { requestBroadcastCreation, type BroadcastVersionB, type LinkTags, type VariableMapping } from '@/lib/broadcast-create';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { MissingValueMode } from '@/lib/broadcasts/personalise-flag';
+import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { MessageTemplate } from '@/types';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 export type { AudienceConfig, CustomFieldFilter, CustomFieldOperator } from '@/lib/broadcast-audience';
@@ -33,6 +34,9 @@ interface BroadcastPayload {
   failedTag?: { tagId: string; onlyNotOnWhatsapp?: boolean } | null;
   /** The cost cap in paise (ie-e). */
   costCap?: { capMinor: number } | null;
+  /** Who gets the replies, and whether chats stay down until then (backlog 71). */
+  replies?: ReplyRouting | null;
+  quietUntilReply?: boolean;
   /** Version B of an A/B test (v1.4-l). */
   abTest?: BroadcastVersionB;
   /** People with a missing value: skipped or sent empty (v3.1-a). */
@@ -61,6 +65,8 @@ export function useBroadcastSending() {
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
         ...(payload.failedTag ? { failedTag: payload.failedTag } : {}),
         ...(payload.costCap ? { costCap: payload.costCap } : {}),
+        ...(payload.replies ? { replies: payload.replies } : {}),
+        ...(payload.quietUntilReply ? { quietUntilReply: true } : {}),
         ...(payload.abTest ? { abTest: payload.abTest } : {}),
         ...(payload.missingValues ? { missingValues: payload.missingValues } : {}),
         ...(payload.headerMediaColumn ? { headerMediaColumn: payload.headerMediaColumn } : {}),

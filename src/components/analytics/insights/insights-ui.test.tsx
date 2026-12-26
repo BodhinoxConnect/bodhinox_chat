@@ -42,6 +42,8 @@ describe('analytics redesign helpers', () => {
   it('writes formula-safe CSV with a BOM', () => {
     expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
     expect(csvCell('@cmd')).toBe("'@cmd");
+    // A computed number stays a number, also below zero; the same characters as text do not.
+    expect([csvCell(-13), csvCell(-0.5), csvCell('-13'), csvCell('+1'), csvCell(-Infinity), csvCell(new Date(NaN))]).toEqual(['-13', '-0.5', "'-13", "'+1", "'-Infinity", 'Invalid Date']);
     expect(csvCell('a,"b"')).toBe('"a,""b"""');
     expect(csvCell(null)).toBe('');
     expect(toCsvText(['A', 'B'], [[1, '-2']])).toBe("﻿A,B\r\n1,'-2\r\n");
@@ -81,6 +83,8 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
     expect(tabOf('/analytics/webchat')).toBe('webchat');
+    expect(tabOf('/analytics/sales')).toBe('sales');
+    expect(tabOf('/analytics/spend')).toBe('spend');
   });
 
   it('hides the channel menu and the number filter on the Website chat tab (v1.2-w8)', () => {
@@ -89,6 +93,14 @@ describe('analytics redesign helpers', () => {
     expect(html).toContain('Analytics.insights.tabs.webchat.title');
     expect(html).not.toContain('aria-label="Analytics.channel.label"');
     expect(html).not.toContain('data-number-filter');
+  });
+
+  it.each(['sales', 'spend'])('leaves only the period on the %s tab (backlog 319, 321)', (tab) => {
+    nav.path = `/analytics/${tab}`;
+    const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    expect(html).toContain(`Analytics.insights.tabs.${tab}.title`);
+    expect(html).toContain('aria-label="Analytics.range.label"');
+    for (const gone of ['aria-label="Analytics.channel.label"', 'data-number-filter', 'Analytics.kit.compare']) expect(html).not.toContain(gone);
   });
 
   it('hides the channel menu and always shows the number filter on the Calls tab (v2.0-f)', () => {

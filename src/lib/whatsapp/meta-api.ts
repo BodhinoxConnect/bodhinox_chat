@@ -991,6 +991,32 @@ export async function editMessageTemplate(
   return { success: data?.success !== false }
 }
 
+type TemplateCallArgs = { metaTemplateId: string; accessToken: string }
+
+/** Ask Meta to end a template's pause. False when Meta answers that it did not; the caller reads the status afterwards. */
+export async function unpauseMessageTemplate({ metaTemplateId, accessToken }: TemplateCallArgs): Promise<boolean> {
+  const response = await fetch(`${META_API_BASE}/${metaTemplateId}/unpause`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = await response.json().catch(() => null)
+  return data?.success !== false
+}
+
+/** One template's status as Meta has it now. */
+export async function readTemplateStatus({ metaTemplateId, accessToken }: TemplateCallArgs): Promise<{ status: string; rejectedReason: unknown }> {
+  const response = await fetch(`${META_API_BASE}/${metaTemplateId}?fields=status,rejected_reason`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const data = await response.json()
+  if (typeof data?.status !== 'string') throw new Error('Meta gave no template status')
+  return { status: data.status, rejectedReason: data.rejected_reason }
+}
+
 export interface DeleteMessageTemplateArgs {
   wabaId: string
   accessToken: string

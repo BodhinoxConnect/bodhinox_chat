@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 
 import { dataError } from '@/lib/data/errors';
+import { campaignLetsBotsFirst, campaignMayAssign, claimCampaignReply, pickForCampaign } from '@/lib/broadcasts/reply-routing';
 import { assignFromChatLink, linkLetsBotsFirst, linkMayAssign } from '@/lib/chat-links/assign';
 import { voiceRepliesEnabled } from '@/lib/ai/voice-flag';
 import { usableTranscript } from '@/lib/ai/voice-note';
@@ -26,8 +27,9 @@ import { isWithinWorkingHours } from './working-hours';
  *    does; a one-off automation, an order confirmation or a run whose comment DM
  *    only waits for the owner's hourly limit does not count); any
  *    other unassigned one is 'requesting' and the routing rules may assign it,
- *    after the tracked chat link it came from (v1.3-k, lib/chat-links/assign).
- *    An AI reply waits a few seconds in its own job (aiTurn), so a chat from a link that
+ *    after the tracked chat link it came from (v1.3-k, lib/chat-links/assign) and the campaign it answers (backlog 71,
+ *    lib/broadcasts/reply-routing).
+ *    An AI reply waits a few seconds in its own job (aiTurn), so a chat from a link or campaign that
  *    lets the bots go first is routed only once that job ended without an answer.
  *    Re-opening a resolved conversation (reopened_count + 1) and stamping the
  *    SLA due time happen in the trigger when ingest re-opens it.
@@ -60,10 +62,10 @@ export interface InboundLifecycleInput {
    *   unanswered    no bot answered this voice note (v1.5-b). An AI message sent since then answered another message, so it
    *                 neither makes the chat the bot's nor counts as a reply. A running flow still does.
    *   superseded    a newer customer message has a turn of its own (v1.5-b, a voice note written out late): as without this, but a
-   *                 chat whose tracked link lets the bots go first is left to that turn.
-   * The other two only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
+   *                 chat whose tracked link or campaign lets the bots go first is left to that turn.
+   * The other two only for a chat whose tracked link (v1.3-k) or campaign (backlog 71) lets the bots go first; ignored for every other chat:
    *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
-   *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
+   *   ended     that job ended and the AI did not answer: the link or campaign, then the rules, decide now. Any other chat, and one
    *             with a newer customer message (its own run decides; STOP and START have none), is left as it is. `text`
    *             is read from the message, or from its transcript for a voice note.
    */
@@ -76,7 +78,7 @@ export interface InboundLifecycleResult {
   botOwned: boolean;
   /** Any automatic reply (flow, AI, automation, quick-reply action, order confirmation) went out after this message. */
   botReplied: boolean;
-  /** Set when a tracked chat link or a routing rule assigned the conversation just now. */
+  /** Set when a tracked chat link, a campaign or a routing rule assigned the conversation just now. */
   routedTo: string | null;
   ruleId: string | null;
 }
@@ -139,8 +141,11 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // A chat moved to Spam meanwhile, also while the bots ran, is given to nobody (spam-a).
     if (!row || row.status === 'closed' || row.spam_at) return result;
     let text = input.text;
+    const campaign = campaignMayAssign(row.channel) ? { accountId, contactId: input.contactId, conversationId } : null;
+    const botsFirst = async () => (linkMayAssign(row.channel) && await linkLetsBotsFirst(tx, input))
+      || (campaign !== null && await campaignLetsBotsFirst(tx, campaign));
     if (aiTurn === 'ended') {
-      if (row.assigned_agent_id || !linkMayAssign(row.channel) || !await linkLetsBotsFirst(tx, input)) return result;
+      if (row.assigned_agent_id || !await botsFirst()) return result;
       const spoken = voiceRepliesEnabled() ? Prisma.sql`,(SELECT tr.text FROM message_transcripts tr WHERE tr.account_id=messages.account_id
           AND tr.message_id=messages.id AND tr.status='ready' AND messages.content_type='audio') AS spoken` : Prisma.empty;
       const [message] = await tx.$queryRaw<{ text: string | null; spoken?: string | null }[]>`SELECT content_text AS text${spoken} FROM messages
@@ -184,7 +189,11 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
         if (!isAssigneeRefusal(error)) throw error;
       }
     }
-    if (row.assigned_agent_id) return { ...result, state: 'assigned' };
+    if (row.assigned_agent_id) {
+      // It stays with them, also when they give it back later: the campaign had its turn.
+      if (campaign) await claimCampaignReply(tx, campaign);
+      return { ...result, state: 'assigned' };
+    }
 
     if (result.botOwned && !row.bot_paused) {
       // No first-reply clock while a bot owns it; the trigger restarts it on hand-off.
@@ -201,7 +210,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     if (aiTurn === 'transcribing') return { ...result, state: 'requesting' };
     // Assigning now would silence the AI before it answered. Its job comes back with aiTurn 'ended' when it does not.
     // Nor for a late voice note while a newer message waits for its answer (a STOP or START gets none, so it does not count).
-    if ((aiTurn === 'deferred' || (aiTurn === 'superseded' && await supersededByCustomer(tx, input))) && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
+    if ((aiTurn === 'deferred' || (aiTurn === 'superseded' && await supersededByCustomer(tx, input))) && await botsFirst()) return { ...result, state: 'requesting' };
 
     const settings = await readInboxSettings(tx, accountId);
     const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
@@ -228,11 +237,15 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // refusal leaves the conversation unassigned. The inbound message is never failed.
     let route: Awaited<ReturnType<typeof pickRoutingRule>> = null;
     let assigned: { at: Date }[] = [];
+    // Outside the savepoint: a refused pick does not give the campaign a second turn.
+    const campaignId = campaign ? await claimCampaignReply(tx, campaign) : null;
     for (let attempt = 0; attempt < ROUTE_ATTEMPTS; attempt++) {
       await tx.$executeRaw`SAVEPOINT inbound_route`;
       try {
-        // The tracked link first; after a refusal only the rules, so the link's mark and team turn stay undone.
-        const member = attempt === 0 && fromLink ? await fromLink('routing') : null;
+        // The tracked link first, then the campaign; after a refusal only the rules, so the link's mark and the team's turn stay undone.
+        const member = attempt > 0 ? null : (fromLink && await fromLink('routing'))
+          ?? (campaignId && await pickForCampaign(tx, accountId, campaignId,
+            { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id }));
         route = member ? { ruleId: null, assignee: member, reassignAfterMinutes: null } : await pickRoutingRule(tx, accountId, context);
         // The assignment trigger moves it to 'assigned' and notifies the member.
         // Database clock, the same one that stamps messages.created_at, for the reassign check.
@@ -283,7 +296,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker.
+  // answered only by a bot still counts as the last speaker. A campaign message that kept the chat down (backlog 71) is no word at all.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
     WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff}
       AND c.id IN (
@@ -291,7 +304,7 @@ export async function autoResolveIdle(tx: TenantTransaction, accountId: string, 
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
           AND o.last_message_at < ${cutoff}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
-            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
+            AND (o.lifecycle_state='bot' OR m.sender_type<>'bot') AND m.interactive_payload->>'quiet' IS DISTINCT FROM 'true'
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'
           AND NOT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=o.account_id AND r.conversation_id=o.id AND r.status='active')
         ORDER BY o.last_message_at LIMIT ${AUTO_RESOLVE_BATCH})`;

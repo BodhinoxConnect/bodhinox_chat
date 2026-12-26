@@ -23,11 +23,14 @@ import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
 import { formatTtl } from '@/components/templates/template-ttl-note';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
+import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
+import { loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
 import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -38,6 +41,8 @@ import { CampaignCostEstimate, formatMinor } from '@/components/broadcasts/campa
 import { RupeeInput, rupeesToMinor } from '@/components/broadcasts/cost-cap-dialog';
 import { COST_CAP_CURRENCY, costRateCategory, type WorkspaceCost } from '@/lib/broadcasts/cost-cap-flag';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { dailyLimitPlan } from '@/components/broadcasts/daily-limit-ui';
+import { DAILY_LIMIT_REFUSED_ID, DailyLimitNote } from '@/components/broadcasts/daily-limit-note';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
 import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
@@ -90,6 +95,8 @@ interface Step4Props {
   /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
   failedTag?: FailedTagChoice | null;
   onFailedTagChange?: (choice: FailedTagChoice | null) => void;
+  /** Who gets the replies (backlog 71); absent while the server has it switched off. */
+  replies?: { value: RepliesChoice | null; onChange: (value: RepliesChoice | null) => void; quiet: boolean; onQuietChange: (quiet: boolean) => void };
   /** The workspace's campaign cost figures (ie-e); absent while cost caps are off, and then no cap is offered. */
   costCapInfo?: WorkspaceCost | null;
   /** The campaign's cost cap in paise; null = off, 0 = on with no valid amount yet. */
@@ -123,6 +130,7 @@ export function Step4ScheduleSend({
   onSendWindowChange,
   failedTag = null,
   onFailedTagChange,
+  replies,
   costCapInfo = null,
   costCap = null,
   onCostCapChange,
@@ -132,8 +140,10 @@ export function Step4ScheduleSend({
   const t = useTranslations('Broadcasts.wizard');
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
+  const tr = useTranslations('Campaigns.replies');
   // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
   const guard = useSendGuard()?.settings;
+  const tl = useTranslations('Campaigns.dailyLimit');
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
   const tt = useTranslations('Settings.templates');
@@ -162,8 +172,21 @@ export function Step4ScheduleSend({
   }, [showFailedTag]);
   const failedTagOptions = tags.filter((tag) => !tag.archived_at);
   const failedTagName = showFailedTag && failedTag ? failedTagOptions.find((tag) => tag.id === failedTag.tagId)?.name : undefined;
+  // The members and teams the replies can go to (backlog 71); null while they load.
+  const showReplies = !!replies;
+  const [people, setPeople] = useState<AssignOption[] | null>(null);
+  useEffect(() => {
+    if (!showReplies) return;
+    let live = true;
+    loadAssignOptions().then((options) => { if (live) setPeople(options); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [showReplies]);
+  const repliesMissing = !!replies?.value && !repliesBody(replies.value);
+  const repliesName = replies?.value ? people?.find((p) => p.value === replies.value?.assign)?.name : undefined;
   // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
   const awaiting = template.status === 'PENDING';
+  // Its products belong to the number chosen with them (step 3), and only a campaign can send it, so there is no test (backlog 75).
+  const productTemplate = isProductTemplateKind(template.template_kind);
   const later = chosenLater && !awaiting;
   const SendIcon = awaiting ? Clock : later ? CalendarClock : Send;
   const sendLabel = awaiting ? t('scheduleSend.sendWhenApproved') : later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow');
@@ -232,6 +255,8 @@ export function Step4ScheduleSend({
   const [reachAttempt, setReachAttempt] = useState(0);
   // The sending number's daily limit and what it used in the last 24 hours (null: unknown or unlimited).
   const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
+  // The number's own daily limit (backlog 79); null when it has none.
+  const [ownLimit, setOwnLimit] = useState<{ perDay: number; usedToday: number } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -240,6 +265,7 @@ export function Step4ScheduleSend({
         if (!live) return;
         setEstimatedReach(reach.count);
         setDailyLimit(reach.dailyLimit ?? null);
+        setOwnLimit(reach.ownLimit ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
@@ -247,7 +273,15 @@ export function Step4ScheduleSend({
   }, [audience, fromNumberId, reachAttempt]);
   // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
-  const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
+  // With an own limit no more than that goes out today, so Meta's limit is compared with that part.
+  const reachToday = ownLimit ? Math.min(estimatedReach, Math.max(0, ownLimit.perDay - ownLimit.usedToday)) : estimatedReach;
+  const overDailyLimit = reachState === 'ready' && roomToday !== null && reachToday > roomToday;
+  const spread = reachState === 'ready' && ownLimit ? dailyLimitPlan({
+    people: estimatedReach, own: ownLimit, start: scheduledDate ?? new Date(), windowStart: sendWindow?.start ?? null, timeZone: timeZone ?? appZone,
+    // The people held back by an A/B test get theirs that much later.
+    offerEnds: [sendExtras, versionB?.sendExtras].flatMap((extras) => extras?.offerExpirationTimeMs === undefined ? []
+      : [extras.offerExpirationTimeMs - (versionB && holdout ? holdout.waitHours * 3_600_000 : 0)]),
+  }) : null;
 
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
@@ -284,7 +318,7 @@ export function Step4ScheduleSend({
       </div>
 
       {/* Send from: only when the workspace has more than one number. */}
-      {allNumbers.length > 1 && (
+      {allNumbers.length > 1 && !productTemplate && (
         <div>
           <div className="mb-1.5 flex items-center gap-1">
             <label htmlFor="broadcast-send-from" className="text-sm font-medium text-foreground">
@@ -311,7 +345,7 @@ export function Step4ScheduleSend({
       <div className="rounded-xl border border-border p-4 space-y-3">
         <p className="text-sm font-medium text-foreground">{t('scheduleSend.summary')}</p>
         <div className="grid grid-cols-2 gap-3 text-sm">
-          <div>
+          <div className="min-w-0 [overflow-wrap:anywhere]">
             <p className="text-xs text-muted-foreground">{t('scheduleSend.template')}</p>
             <p className="text-foreground">{versionB ? `${tAb('versionLabel', { label: 'A' })}: ${template.name}` : template.name}</p>
             {versionB && <p className="text-foreground">{`${tAb('versionLabel', { label: 'B' })}: ${versionB.template.name}`}</p>}
@@ -393,12 +427,13 @@ export function Step4ScheduleSend({
         {overDailyLimit && dailyLimit && (
           <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
             {t('scheduleSend.dailyLimitWarning', {
-              reach: estimatedReach.toLocaleString(),
+              reach: reachToday.toLocaleString(),
               room: (roomToday ?? 0).toLocaleString(),
               limit: dailyLimit.perDay.toLocaleString(),
             })}
           </p>
         )}
+        {spread && ownLimit && <DailyLimitNote people={estimatedReach} perDay={ownLimit.perDay} metaPerDay={dailyLimit?.perDay ?? null} plan={spread} />}
       </div>
 
       {versionB && onHoldoutChange && (
@@ -406,26 +441,28 @@ export function Step4ScheduleSend({
       )}
 
       {/* Test send */}
-      <div className="rounded-xl border border-border p-4 space-y-2">
-        <div className="flex items-center gap-1">
-          <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
-          <InfoHint text={t('scheduleSend.testHint')} />
+      {!productTemplate && (
+        <div className="rounded-xl border border-border p-4 space-y-2">
+          <div className="flex items-center gap-1">
+            <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
+            <InfoHint text={t('scheduleSend.testHint')} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Input
+              aria-label={t('scheduleSend.testNumbers')}
+              value={testNumbers}
+              onChange={(e) => setTestNumbers(e.target.value)}
+              placeholder="+919876543210, +14155550123"
+              className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
+            />
+            <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
+              {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
+              {t('scheduleSend.sendTest')}
+            </Button>
+          </div>
+          {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Input
-            aria-label={t('scheduleSend.testNumbers')}
-            value={testNumbers}
-            onChange={(e) => setTestNumbers(e.target.value)}
-            placeholder="+919876543210, +14155550123"
-            className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
-          />
-          <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
-            {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
-            {t('scheduleSend.sendTest')}
-          </Button>
-        </div>
-        {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
-      </div>
+      )}
 
       {/* When to send */}
       <div className="rounded-xl border border-border p-4 space-y-3">
@@ -516,6 +553,7 @@ export function Step4ScheduleSend({
           )}
         </div>
       )}
+      {replies && <CampaignRepliesField value={replies.value} onChange={replies.onChange} quiet={replies.quiet} onQuietChange={replies.onQuietChange} people={people} />}
       {/* Creating the campaign: the server answers once it is queued; sent counts show on the campaign page. */}
       {isProcessing && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -525,6 +563,7 @@ export function Step4ScheduleSend({
       )}
 
       {capInvalid && <p id="campaign-cost-cap-missing" role="status" className="text-sm text-destructive">{tc('costCapMissing')}</p>}
+      {repliesMissing && <p id="campaign-replies-missing" role="status" className="text-sm text-destructive">{tr('missing')}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
         <Button
           variant="outline"
@@ -536,7 +575,7 @@ export function Step4ScheduleSend({
           {t('back')}
         </Button>
 
-        <div className="flex items-center gap-2">
+        <div className={`flex items-center gap-2${ownLimit ? ' flex-wrap' : ''}`}>
           {onSaveDraft && !awaiting && (
             <Button
               variant="outline"
@@ -553,8 +592,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid}
-                aria-describedby={capInvalid ? 'campaign-cost-cap-missing' : undefined}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal}
+                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID].filter(Boolean).join(' ') || undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -582,6 +621,7 @@ export function Step4ScheduleSend({
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}
+                {spread && spread.days > 1 && <span className="mt-2 block">{tl('days', { people: estimatedReach, days: spread.days })}</span>}
                 {sendWindow && (
                   <span className="mt-2 block">
                     {tc('confirmWindow', { from: formatClock(sendWindow.start), until: formatClock(sendWindow.end), zone: timeZone ?? 'UTC' })}
@@ -589,6 +629,9 @@ export function Step4ScheduleSend({
                 )}
                 {failedTagName && (
                   <span className="mt-2 block">{tc('confirmFailedTag', { name: failedTagName })}</span>
+                )}
+                {repliesName && (
+                  <span className="mt-2 block">{tr('confirm', { name: repliesName })}</span>
                 )}
                 {scheduledDate && (
                   <span className="mt-2 block">

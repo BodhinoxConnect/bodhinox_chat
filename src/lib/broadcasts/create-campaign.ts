@@ -8,12 +8,17 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendNeeds, templateSendRefusal, type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
+import { isProductTemplateKind, productsFitKind, productTemplatesEnabled, type SendProducts } from '@/lib/whatsapp/product-templates';
+import { resolveCampaignProducts } from './campaign-products';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { unpaidSources } from './payment-groups';
+import { checkoutOpenTx } from '@/lib/commerce/coupons';
+import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
@@ -25,9 +30,14 @@ import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
+import { ownDailyLimit } from './daily-limit';
+import { campaignDailyLimitEnabled, campaignDays, MAX_CAMPAIGN_DAYS } from './daily-limit-flag';
+import { nextDayStart, type SendWindow } from './send-window';
 import { inrPriceExists } from './cost-cap';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
+import { assertReplyTarget } from './reply-routing';
+import { campaignReplyRoutingEnabled, REPLY_MODES } from './reply-routing-flag';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { MEDIA_LINK_SKIP_CODE, MISSING_VALUE_SKIP_CODE, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
@@ -43,6 +53,14 @@ export const MAX_SKIP_RECENT_DAYS=365;
 export const costCapSchema=z.object({capMinor:z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor)}).strict();
 /** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
 export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
+/** Who gets the chats of people who reply (lib/broadcasts/reply-routing); refused while its switch is off. */
+export const repliesSchema=z.object({
+  mode:z.enum(REPLY_MODES),
+  assignTo:z.union([
+    z.object({mode:z.literal('member'),user_id:z.string().uuid()}).strict(),
+    z.object({mode:z.literal('team'),team_id:z.string().uuid()}).strict(),
+  ]),
+}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 /** Used when a person has no value of their own (CAMPAIGN_FALLBACK_VALUES_ENABLED); refused while it is off. */
@@ -112,6 +130,9 @@ const inputSchema=z.object({
   failedTag:failedTagSchema.nullish(),
   /** Pause the campaign before its estimated cost passes this (CAMPAIGN_COST_CAP_ENABLED). */
   costCap:costCapSchema.nullish(),
+  /** Who gets the replies, and whether chats stay down in the list until then (CAMPAIGN_REPLY_ROUTING_ENABLED). */
+  replies:repliesSchema.nullish(),
+  quietUntilReply:z.boolean().optional(),
   /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
   whenApproved:z.boolean().optional(),
   /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
@@ -161,13 +182,16 @@ export async function assertMedia(tx:TenantTransaction,accountId:string,value:st
  * The audience as `FROM … WHERE … ORDER BY` over `contacts c`. A CSV audience first upserts its
  * contacts, then joins its rows as `x` (one recipient per row, so a row can carry its own values).
  * Read-only callers must not pass a CSV audience (it writes contacts).
+ * `frozen` is what the campaign keeps in audience_filter beside the audience: with a segment of people who had not paid,
+ * which campaigns that was about, so each send checks again whether they paid (payment-groups).
  */
 export async function audienceSource(tx:TenantTransaction,scope:TenantContext,input:Pick<CampaignInput,'audience'>,channel:'whatsapp'|'instagram'='whatsapp',
   /** Adds each CSV row's own header link as x.media, or why it cannot be used as x.media_err. */
-  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql}>{
+  {mediaColumn}:{mediaColumn?:string}={}):Promise<{from:Prisma.Sql;where:Prisma.Sql;order:Prisma.Sql;frozen:{skipIfPaidSince?:string[]}}>{
   const {audience}=input;const accountId=scope.accountId;
   const conditions:Prisma.Sql[]=[Prisma.sql`c.account_id=${accountId}::uuid`];
   let from=Prisma.sql`contacts c`,order=Prisma.sql`c.id`;
+  const frozen:{skipIfPaidSince?:string[]}={};
   if(audience.type==='csv'){
     const {byPhone,sendRows}=csvSendRows(audience,mediaColumn);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
@@ -187,6 +211,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
       // Tags, lists or campaigns the segment names may have been deleted since it was saved.
       await assertFilterReferences(tx,accountId,filter);
       conditions.push(compileAudienceFilter(accountId,filter));
+      const unpaid=unpaidSources(filter);
+      if(unpaid)frozen.skipIfPaidSince=unpaid;
     }catch(error){if(error instanceof AudienceFilterError)invalid(error.message);throw error;}
   }else if(audience.type==='list'){
     const filter=listFilter(audience.listId!);
@@ -204,7 +230,7 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     conditions.push(Prisma.sql`EXISTS(SELECT 1 FROM contact_custom_values v WHERE v.account_id=${accountId}::uuid AND v.contact_id=c.id AND v.custom_field_id=${f.fieldId}::uuid AND ${match})`);
   }
   conditions.push(...sendableConditions(accountId,audience,channel));
-  return {from,where:Prisma.join(conditions,' AND '),order};
+  return {from,where:Prisma.join(conditions,' AND '),order,frozen};
 }
 
 /**
@@ -267,7 +293,7 @@ export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:stri
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;ownLimit?:OwnLimit}>{
   const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience}=parsed.data;
@@ -287,7 +313,9 @@ export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{co
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
       count=n;
     }
-    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
+    const configId=parsed.data.whatsappConfigId??null;
+    const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,configId),...(own?{ownLimit:own}:{})};
   },getWorkerPrisma());
 }
 
@@ -306,10 +334,35 @@ export async function numberDailyLimit(tx:TenantTransaction,accountId:string,con
     ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
+  // Meta counts all numbers of a WhatsApp account together (backlog 79, with its switch).
   const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
     FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
-    WHERE r.account_id=${accountId}::uuid AND b.whatsapp_config_id=${number.id}::uuid AND r.sent_at > now() - interval '24 hours'`;
+    WHERE r.account_id=${accountId}::uuid AND r.sent_at > now() - interval '24 hours' AND (b.whatsapp_config_id=${number.id}::uuid
+      OR (${campaignDailyLimitEnabled()} AND b.whatsapp_config_id IN (SELECT o.id FROM whatsapp_config o JOIN whatsapp_config w ON w.account_id=o.account_id AND w.waba_id=o.waba_id
+        WHERE o.account_id=${accountId}::uuid AND w.id=${number.id}::uuid)))`;
   return {perDay:limit.perDay,sentLast24h:n};
+}
+
+/** The own daily limit of the number a campaign goes out from, and what is used of it on the day of `at` (backlog 79). */
+export type OwnLimit={perDay:number;usedToday:number};
+async function sendingOwnLimit(tx:TenantTransaction,accountId:string,configId:string|null,at:Date):Promise<OwnLimit|null>{
+  const [number]=await tx.$queryRaw<{id:string}[]>`SELECT id::text AS id FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND (id=${configId}::uuid OR (${configId}::uuid IS NULL AND is_default))`;
+  return number?ownDailyLimit(tx,accountId,number.id,at):null;
+}
+
+/** Refuses a campaign that its number's own limit would spread over more than 30 days, or past the end of its offer. */
+async function assertFitsDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null,people:number,start:Date,
+  window:SendWindow|null,offerEnds:number[]):Promise<void>{
+  const own=await sendingOwnLimit(tx,accountId,configId,start);
+  if(!own)return;
+  const days=campaignDays(people,own.perDay,own.usedToday);
+  if(days>MAX_CAMPAIGN_DAYS)invalid(`This campaign would need about ${days} days with your daily limit of ${own.perDay} campaign messages for this number; the most is ${MAX_CAMPAIGN_DAYS}. Raise the limit or choose a smaller audience`);
+  if(days===1||!offerEnds.length)return;
+  const timeZone=await workspaceTimezone(tx,accountId);
+  let last=start;
+  for(let day=1;day<days;day++)last=nextDayStart(last,timeZone,window);
+  if(offerEnds.some(end=>end<=last.getTime()))invalid(`The offer ends before the last day of this campaign: with your daily limit it needs about ${days} days. Choose a later end, raise the limit or choose a smaller audience`);
 }
 
 type PersonMapping=Exclude<CampaignInput['variables'][string],{type:'static'}>;
@@ -342,6 +395,24 @@ function paramsSql(accountId:string,input:Pick<CampaignInput,'variables'>,keys:s
     if(fallbackOn&&v.fallback)return Prisma.sql`left(CASE WHEN ${isMissingSql(value)} THEN ${v.fallback}::text ELSE ${value} END,1025)`;
     return Prisma.sql`left(COALESCE(${value},''),1025)`;
   }))})`;
+}
+
+/**
+ * Backlog 341: whether a message (each version of an A/B test) carries one code per person. Refuses, never ignores: with the
+ * switch off, a code nothing in the message shows, or a place for the code without its percent and hours (people would get
+ * the placeholder itself).
+ */
+export function assertOneTimeCodes(versions:{template:ReturnType<typeof assertMessageTemplate>;variables:CampaignInput['variables'];extras:CampaignSendExtras}[]):boolean{
+  let used=false;
+  for(const {template,variables,extras} of versions){
+    const inText=Object.values(variables).some(v=>(v.type==='static'?v.value:v.fallback)?.includes(ONE_TIME_CODE_TOKEN));
+    if(!inText&&!extras.oneTimeCode)continue;
+    if(!oneTimeCodesEnabled())invalid('One-time codes are not available');
+    if(!extras.oneTimeCode)invalid('Set the percent and the hours of the one-time code');
+    if(!inText&&!templateSendNeeds(template).couponButtons.length)invalid('Nothing in this message shows the one-time code: use it in a variable or choose a template with a copy code button');
+    used=true;
+  }
+  return used;
 }
 
 /** The campaign this workspace already created for a client request id, if any. */
@@ -415,6 +486,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
   // Refused, never ignored: ignoring it would send without the cap the member set.
   if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
+  // Refused, never ignored: the replies would go to the bots or somebody else.
+  if((input.replies||input.quietUntilReply)&&!campaignReplyRoutingEnabled())invalid('Choosing who gets the replies is not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   // Refused, never ignored: ignoring them would send people an empty value or everyone the same file.
   const fallbackOn=campaignFallbackValuesEnabled();
@@ -458,7 +531,13 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     if(input.costCap&&!(await inrPriceExists(tx,template.category)))invalid('A cost cap cannot be set: no message price is available for this template category');
     // A campaign never carries a per-person one-time code.
-    const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
+    const productKind=isProductTemplateKind(template.template_kind)?template.template_kind:null;
+    if(productKind){
+      if(!productTemplatesEnabled())invalid('Product templates are not available');
+      if(abTest)invalid('A product template cannot be used in an A/B test');
+      if(awaiting)invalid('A product template must be approved before a campaign is made with it');
+    }
+    const refusal=templateSendRefusal(template,'campaign',{products:!!productKind});if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
     const numberId=await campaignNumberId(tx,scope.accountId,input.whatsappConfigId,template as {waba_id?:string|null});
     // Values are frozen in this order: body placeholders, then each carousel card's.
@@ -466,6 +545,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(Object.keys(input.variables).length!==keys.length||keys.some(key=>!Object.hasOwn(input.variables,key)))invalid('Variable mappings must match every template body placeholder');
     const extras=parseCampaignSendExtras(input.sendExtras,(scheduledAt??now).getTime());
     if(!extras.ok)invalid(extras.error);
+    // Checked again before each batch (jobs/handlers), in the catalogue of the campaign's own number.
+    let products:SendProducts|undefined;
+    if(productKind){
+      const chosen=extras.value.products;
+      if(!productsFitKind(productKind,chosen))invalid(productKind==='product_list'?'Choose the products and give every section a title':'Choose one product');
+      products=await resolveCampaignProducts(tx,scope.accountId,numberId,chosen)??undefined;
+      if(!products)invalid('A chosen product is hidden or not in the catalogue of the sending number; choose the products again');
+    }else if(extras.value.products)invalid('This template does not show products');
     const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
     await assertOwnedIds(tx,scope.accountId,'custom_fields',fieldIds);
@@ -491,7 +578,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     };
     if(trackedA)await requireTracking();
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{assertCampaignSample(template,extras.value,sampleMedia??headerMediaUrl);}
+    try{assertCampaignSample(template,{...extras.value,products},sampleMedia??headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);
@@ -499,6 +586,14 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
+    if(assertOneTimeCodes([{template,variables:input.variables,extras:extras.value},...(versionB?[versionB]:[])])){
+      // Each person's code is a coupon, and only admins create those (POST /api/commerce/coupons): with a custom role, admins of the shop.
+      const shopRole=await memberAreaRole(tx,scope.accountId,scope.userId!,'shop');
+      if(!shopRole||!hasMinRole(shopRole,'admin'))throw new ForbiddenError('Only an admin can send a campaign with one-time codes');
+      if(!(await checkoutOpenTx(tx,scope.accountId)))invalid('One-time codes need your shop checkout: turn it on in Commerce first');
+      // One code per row would give a person on several rows several codes.
+      if(input.audience.allowDuplicates)invalid('One-time codes do not work when the CSV sends once per row: turn off "Allow duplicate numbers"');
+    }
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){
       if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');
@@ -507,7 +602,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       if(!parseCampaignSendExtras(input.sendExtras,releaseAt).ok||!parseCampaignSendExtras(abTest!.sendExtras,releaseAt).ok)
         invalid('The offer ends before the held back people get their message; choose a later end or a shorter wait');
     }
-    const {from,where,order}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
+    const {from,where,order,frozen}=await audienceSource(tx,scope,input,'whatsapp',{mediaColumn});
     const [{matched}]=await tx.$queryRaw<{matched:number}[]>(Prisma.sql`SELECT count(*)::int AS matched FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
     if(!matched)invalid('No contacts match this audience');
     if(matched>CAMPAIGN_LIMITS.recipients)invalid(`Campaigns support at most ${CAMPAIGN_LIMITS.recipients.toLocaleString('en')} recipients`);
@@ -534,17 +629,21 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
       if(!tags[0])invalid('Choose a tag from this workspace');
     }
+    if(input.replies&&!(await assertReplyTarget(tx,scope.accountId,input.replies.assignTo)))invalid('Choose a teammate or team of this workspace for the replies');
     // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
+    await assertFitsDailyLimit(tx,scope.accountId,numberId??input.whatsappConfigId??null,matched,scheduledAt??now,window,
+      [extras.value,versionB?.extras].flatMap(e=>typeof e?.offerExpirationTimeMs==='number'?[e.offerExpirationTimeMs-(holdout?holdout.waitHours*3_600_000:0)]:[]));
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,reply_assign_to,reply_mode,quiet_until_reply)
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind},
+        ${input.replies?JSON.stringify(input.replies.assignTo):null}::jsonb,${input.replies?.mode??null},${input.quietUntilReply===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);

@@ -1,4 +1,4 @@
-// GET /api/public/booking/<slug>/slots?service=&location=&staff=&from=YYYY-MM-DD&days=1..7
+// GET /api/public/booking/<slug>/slots?service=&location=&staff=&from=YYYY-MM-DD&days=1..7 (1..9 with the visitor's own zone on)
 // Free times for one service the page lists, in the location's zone. Times
 // and remaining capacity only. Read-only: booking re-checks under locks.
 
@@ -7,7 +7,7 @@ import { PUBLIC_SLOT_DAYS_MAX } from '@/lib/appointments/types';
 import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { RATE_LIMITS } from '@/lib/rate-limit';
 import {
-  burstAllowed, inPublicTenant, isId, isLocalDate, json, notFound, publicError, publicSlots, resolvePage, tooMany,
+  burstAllowed, inPublicTenant, isId, isLocalDate, json, notFound, publicError, publicSlotDaysMax, publicSlots, resolvePage, tooMany,
 } from '../../_lib/public';
 import { pageOffers } from '../../_lib/views';
 
@@ -23,7 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const from = query.get('from') || undefined;
   const days = Number(query.get('days') ?? PUBLIC_SLOT_DAYS_MAX);
   if (!isId(serviceId) || !isId(locationId) || (staffId !== undefined && !isId(staffId)) || (from !== undefined && !isLocalDate(from))
-    || !Number.isInteger(days) || days < 1 || days > PUBLIC_SLOT_DAYS_MAX) return json({ code: 'invalid' }, 400);
+    || !Number.isInteger(days) || days < 1 || days > publicSlotDaysMax()) return json({ code: 'invalid' }, 400);
   try {
     const page = await resolvePage((await params).slug);
     if (!page) return notFound();

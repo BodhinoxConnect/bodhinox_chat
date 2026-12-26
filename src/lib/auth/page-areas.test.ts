@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildSections, openSections } from '@/components/layout/sections';
 import { SETTINGS_SECTIONS } from '@/components/settings/settings-sections';
 import { atLeast, parseAccess, roleIn, unknownAccess, type MemberAccess } from './member-access';
-import { areaOfPage, PAGE_AREAS, pageRuleIndex, settingsArea } from './page-areas';
+import { areaOfPage, areasOfPage, PAGE_AREAS, pageRuleIndex, settingsArea } from './page-areas';
 import { AREAS } from './route-areas';
 
 const pages = globSync('src/app/(dashboard)/**/page.tsx')
@@ -29,6 +29,12 @@ describe('page areas', () => {
     expect(areaOfPage('/settings?tab=billing')).toBe('billing');
     expect(areaOfPage('/settings?tab=whatsapp#x')).toBe('channels');
     expect(settingsArea('toString')).toBe('own');
+  });
+
+  it('needs both areas for a page with data of a second one', () => {
+    expect(areasOfPage('/analytics/sales?x=1')).toEqual(['reports', 'deals']);
+    expect(areasOfPage('/analytics/spend?x=1')).toEqual(['reports', 'billing']);
+    expect(areasOfPage('/analytics/team')).toEqual(['reports']);
   });
 
   it('keeps the profile and the workspace administration sections outside the areas', () => {

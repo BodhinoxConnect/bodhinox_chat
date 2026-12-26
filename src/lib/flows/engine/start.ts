@@ -429,11 +429,15 @@ export type EventRunStart = "started" | "duplicate" | "unavailable";
  * entry is carried on (every send in it is keyed, so nothing goes twice);
  * any other is left alone ("duplicate"). The flow must still be live, start on
  * an event-run trigger and run on the conversation's channel; a paused bot
- * (a person took over) gets no run. Ids only, never customer content.
+ * (a person took over) gets no run. `accepts` (backlog 73) may refuse the very
+ * version that would be started; a run this start already made is then left to
+ * the rules above, and only a start without one is "unavailable". Ids only, never
+ * customer content.
  */
 export async function startEventRun(input: {
   accountId: string; flowId: string; contactId: string; conversationId: string; startKey: string;
   vars?: Record<string, unknown>;
+  accepts?: (triggerConfig: Record<string, unknown>) => boolean;
 }): Promise<EventRunStart> {
   const db = databaseAdmin();
   const conversation = await db.from("conversations").select("id, channel").eq("account_id", input.accountId)
@@ -452,7 +456,8 @@ export async function startEventRun(input: {
   if (!graph || !graph.flow.entry_node_id || !graph.nodes.has(graph.flow.entry_node_id) || !isEventRunTrigger(graph.flow.trigger_type)) return "unavailable";
   const channel: Channel = (conversation.data as { channel?: string | null }).channel === "instagram" ? "instagram" : "whatsapp";
   if (!scopeIncludes(graph.flow.channel_scope, channel)) return "unavailable";
-  const result = await startNewRun(db, graph.flow, {
+  const accepted = !input.accepts || input.accepts((graph.flow.trigger_config ?? {}) as Record<string, unknown>);
+  const result = accepted && await startNewRun(db, graph.flow, {
     accountId: input.accountId, userId: graph.flow.user_id, contactId: input.contactId, conversationId: input.conversationId,
     // A synthetic start event: no customer text.
     message: { kind: "text", text: "", meta_message_id: input.startKey },
@@ -460,12 +465,13 @@ export async function startEventRun(input: {
     if (err instanceof FlowAdvanceInterrupted) return endInterruptedRun(db, err.run);
     throw err;
   });
-  if (result.outcome !== "duplicate_inbound_ignored") return "started";
+  if (result && result.outcome !== "duplicate_inbound_ignored") return "started";
   // The start key is taken: this start already ran (a retry) or another start in the same 30 s did.
   const existing = await db.from("flow_runs").select("*").eq("account_id", input.accountId).eq("flow_id", input.flowId)
     .eq("run_kind", "event").eq("start_key", input.startKey).maybeSingle();
   if (existing.error) throw new Error("Event flow run lookup failed");
   const run = existing.data as FlowRunRow | null;
+  if (!run && !accepted) return "unavailable";
   if (!run || run.status !== "active" || (run.transition_seq ?? 0) !== 0 || run.delay_until || !run.current_node_key) return "duplicate";
   const { flow, nodes } = await loadRunGraph(db, run);
   if (!flow || run.current_node_key !== flow.entry_node_id) return "duplicate";

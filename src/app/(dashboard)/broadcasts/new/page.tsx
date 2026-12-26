@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState } from 'react';
+import { useCallback, Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
@@ -12,6 +12,7 @@ import { AiCampaignAssistant } from '@/components/broadcasts/ai-campaign-assista
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
+import { repliesBody, repliesChoice, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
 import { InstagramMessageStep, InstagramReviewStep } from '@/components/broadcasts/instagram-steps';
 import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersionB } from '@/components/broadcasts/wizard-prefill';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
@@ -30,6 +31,7 @@ import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import { csvValueColumns } from '@/lib/broadcast-csv';
 import { fetchSegments } from '@/lib/audience/client';
@@ -58,6 +60,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Only a standard template with a picture, video or document header can carry a file per person. */
 const ownMediaHeader = (template: MessageTemplate | null) => template?.status === 'APPROVED' && templateKindOf(template) === 'standard' && isMediaHeaderKind(template.header_type);
+
+/** campaignSelectable, asking the server for the product template switch only when the template needs it (backlog 75). */
+async function usableTemplate(template: MessageTemplate): Promise<boolean> {
+  const products = isProductTemplateKind(template.template_kind) && (await fetchCampaignPersonalise())?.productTemplates === true;
+  return campaignSelectable(template, { allowPending, products });
+}
 
 // `useSearchParams` requires a Suspense boundary or the production build
 // bails out of prerendering this page.
@@ -115,6 +123,10 @@ function NewBroadcastWizard() {
   const [nameEdited, setNameEdited] = useState(false);
   const [text, setText] = useState('');
   const [igSending, setIgSending] = useState(false);
+  // Product templates (backlog 75): the names seen in the picker, for the choice and the preview.
+  const [productNames, setProductNames] = useState<Record<string, string>>({});
+  const addProductNames = useCallback((names: Record<string, string>) => setProductNames((known) => ({ ...known, ...names })), []);
+  const productTemplate = isProductTemplateKind(template?.template_kind);
   // Step 4's choices live here so a saved draft keeps them: send later and its time (datetime-local,
   // workspace time zone), the number to send from, and quiet hours.
   const [later, setLater] = useState(false);
@@ -123,6 +135,10 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
+  // Who gets the replies, and whether chats stay down until then (backlog 71). A reopened draft has them only while the switch is on.
+  const [replies, setReplies] = useState<RepliesChoice | null>(null);
+  const [quietUntilReply, setQuietUntilReply] = useState(false);
+  const chosenReplies = repliesBody(replies);
   // The cost cap (ie-e); the workspace's figures are null while the server has it switched off.
   const [workspaceCost, setWorkspaceCost] = useState<WorkspaceCost | null>(null);
   useEffect(() => { void fetchWorkspaceCost().then(setWorkspaceCost); }, []);
@@ -142,7 +158,7 @@ function NewBroadcastWizard() {
   const tracksClicks = (t: MessageTemplate | null) => !!t && typeof window !== 'undefined' && trackedButtonIndex(t, window.location.origin) >= 0;
   const clicksTracked = tracksClicks(template) && tracksClicks(templateB);
   const holdout = usableHoldout(holdoutChoice, clicksTracked);
-  const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp';
+  const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp' && !productTemplate;
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
   const csvColumns = audience.type === 'csv' ? csvValueColumns(audience.csvContacts ?? []) : [];
@@ -216,9 +232,11 @@ function NewBroadcastWizard() {
     if (!presetTemplateId || !UUID.test(presetTemplateId)) return;
     let cancelled = false;
     createClient().from('message_templates').select('*').eq('id', presetTemplateId).maybeSingle()
-      .then(({ data }: { data: MessageTemplate | null }) => {
-        if (cancelled || !data) return;
-        if (!campaignSelectable(data, { allowPending })) { toast.error(tc('wizard.templateNotApproved')); return; }
+      .then(async ({ data }: { data: MessageTemplate | null }) => {
+        if (!data) return;
+        const usable = await usableTemplate(data);
+        if (cancelled) return;
+        if (!usable) { toast.error(tc('wizard.templateNotApproved')); return; }
         setChannel('whatsapp');
         setTemplate(data);
       }, () => undefined);
@@ -248,12 +266,15 @@ function NewBroadcastWizard() {
       setSendWindow(draft.sendWindow ?? null);
       setFailedTag(draft.failedTag ?? null);
       setCostCap(draft.costCap ?? null);
+      setReplies(repliesChoice(draft.replies));
+      setQuietUntilReply(draft.quietUntilReply === true);
       setMissingValues(draft.missingValues ?? 'skip');
       setHeaderMediaColumn(draft.headerMediaColumn ?? '');
       if (draft.channel === 'whatsapp' && draft.templateId) {
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
+        const usable = !!data && await usableTemplate(data as MessageTemplate);
         if (cancelled) return;
-        if (data && campaignSelectable(data as MessageTemplate, { allowPending })) setTemplate(data as MessageTemplate);
+        if (usable) setTemplate(data as MessageTemplate);
         else toast.error(tc('wizard.templateGone'));
       }
       if (campaignAbTestPublicEnabled() && draft.abTest) {
@@ -291,9 +312,12 @@ function NewBroadcastWizard() {
       if (prefill.templateName) {
         const { data: rows } = await db.from('message_templates').select('*')
           .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').in('status', USABLE_STATUSES).limit(1);
-        if (cancelled) return;
         const found = (rows as MessageTemplate[] | null)?.[0];
-        if (found) setTemplate(found);
+        const usable = !!found && (!isProductTemplateKind(found.template_kind) || await usableTemplate(found));
+        if (cancelled) return;
+        // The products belong to the number that campaign was sent from.
+        if (usable && prefill.sendExtras.products) setFromNumberId((row as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null);
+        if (usable) setTemplate(found);
         else toast.error(tc('wizard.templateGone'));
       }
       if (!campaignAbTestPublicEnabled() || prefill.channel !== 'whatsapp') return;
@@ -339,9 +363,10 @@ function NewBroadcastWizard() {
   const onVersionB = step === 'templateB' || step === 'personalizeB';
   const previewedTemplate = onVersionB ? templateB : template;
   const previewedVariables = onVersionB ? variablesB : variables;
+  const firstProduct = onVersionB ? undefined : sendExtras.products?.sections.flatMap((s) => s.productRetailerIds)[0];
   const preview = useMemo(
-    () => (previewedTemplate ? previewTemplate(previewedTemplate, previewedVariables, { contact: sample.contact, customValues: sample.customValues, csv: csvSample }) : null),
-    [previewedTemplate, previewedVariables, sample.contact, sample.customValues, csvSample],
+    () => (previewedTemplate ? previewTemplate(previewedTemplate, previewedVariables, { contact: sample.contact, customValues: sample.customValues, csv: csvSample }, firstProduct && (productNames[firstProduct] ?? firstProduct)) : null),
+    [previewedTemplate, previewedVariables, sample.contact, sample.customValues, csvSample, firstProduct, productNames],
   );
 
   const audienceLabel = useMemo(() => {
@@ -396,6 +421,8 @@ function NewBroadcastWizard() {
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
+        ...(chosenReplies ? { replies: chosenReplies } : {}),
+        ...(quietUntilReply ? { quietUntilReply: true } : {}),
         ...(abTest && templateB ? { abTest: {
           templateId: templateB.id, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
@@ -453,6 +480,8 @@ function NewBroadcastWizard() {
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
+        ...(chosenReplies ? { replies: chosenReplies } : {}),
+        ...(quietUntilReply ? { quietUntilReply: true } : {}),
         ...(abTest ? { abTest: {
           templateId: templateB?.id ?? null, variables: sentMappings(variablesB, true), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
@@ -584,6 +613,7 @@ function NewBroadcastWizard() {
               }}
               onNext={() => go('audience')}
               onBack={backToStart}
+              products={personalise?.productTemplates === true}
             />
           )}
           {step === 'audience' && (
@@ -613,6 +643,8 @@ function NewBroadcastWizard() {
               sendExtras={sendExtras}
               onSendExtrasChange={setSendExtras}
               fallbackEnabled={fallbackEnabled}
+              oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
+              duplicatesAllowed={audience.type === 'csv' && audience.allowDuplicates === true}
               missingValues={missingValues}
               onMissingValuesChange={setMissingValues}
               hideMissingChoice={abTest}
@@ -620,6 +652,13 @@ function NewBroadcastWizard() {
               mediaPerPersonEnabled={!abTest && (personalise?.mediaPerPerson === true || !!personMedia)}
               headerMediaColumn={personMedia}
               onHeaderMediaColumnChange={setHeaderMediaColumn}
+              productChoice={{
+                names: productNames,
+                onNames: addProductNames,
+                fromNumberId,
+                // Another number has another catalogue, so its products are chosen again.
+                onFromNumberChange: (id) => { setFromNumberId(id); setSendExtras(({ products: _products, ...rest }) => { void _products; return rest; }); },
+              }}
               onNext={() => go(abTest ? 'templateB' : 'send')}
               onBack={() => go('audience')}
             />
@@ -634,6 +673,7 @@ function NewBroadcastWizard() {
               }}
               onNext={() => go('personalizeB')}
               onBack={() => go('personalize')}
+              productEditor={personalise?.productTemplates === true}
             />
           )}
           {step === 'personalizeB' && templateB && (
@@ -654,6 +694,8 @@ function NewBroadcastWizard() {
               sendExtras={sendExtrasB}
               onSendExtrasChange={setSendExtrasB}
               fallbackEnabled={fallbackEnabled}
+              oneTimeCodesEnabled={personalise?.oneTimeCodes === true}
+              duplicatesAllowed={audience.type === 'csv' && audience.allowDuplicates === true}
               hideMissingChoice
               onNext={() => go('send')}
               onBack={() => go('templateB')}
@@ -685,6 +727,8 @@ function NewBroadcastWizard() {
               onSendWindowChange={setSendWindow}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
+              replies={personalise?.replyRouting || replies || quietUntilReply
+                ? { value: replies, onChange: setReplies, quiet: quietUntilReply, onQuietChange: setQuietUntilReply } : undefined}
               costCapInfo={workspaceCost}
               costCap={costCap}
               onCostCapChange={setCostCap}
