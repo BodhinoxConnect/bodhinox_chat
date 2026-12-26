@@ -13,7 +13,7 @@ const h = vi.hoisted(() => ({
   deletedUsers: [] as { id: string }[],
 }));
 
-const KINDS: [string, string][] = [['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['shop_platform_imports', 'productSyncRuns'], ['email_tool_pushes', 'emailToolPushes'], ['instagram_insights_daily', 'instagramInsights'], ['shop_link_page_clicks', 'linkPageClicks'], ['instagram_comment_catchup_runs', 'catchupRuns'], ['web_form_drafts', 'webFormDrafts'], ['shop_product_views', 'productViews'], ['crm_sync_log', 'crmSyncLog'], ['contact_nudges', 'contactNudges'], ['send_guard_ledger', 'sendGuardLedger'], ['automation_health_runs', 'automationHealthRuns'], ['chat_link_clicks', 'chatLinkClicks'], ['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['web_popup_codes', 'popupCodes'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_known_devices', 'knownDevices'], ['auth_mfa_challenges', 'mfaChallenges'], ['status_subscribers', 'statusSubscribers'], ['status_deliveries', 'statusDeliveries'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -259,6 +259,15 @@ describe('[SEC-01] data retention sweep', () => {
       expect(sql).toMatch(/DELETE FROM email_tool_pushes[\s\S]*created_at < now\(\)/);
       expect(sql).not.toContain('working');
     }
+  });
+
+  it('removes finished runs of the product sync after 14 days and never an import by hand (backlog 333)', async () => {
+    h.accounts = [{ account_id: A }];
+    h.results.set('productSyncRuns', [2]);
+    expect((await runDataRetentionSweep()).productSyncRuns).toBe(2);
+    const [{ sql, values }] = h.statements.filter((s) => kind(s.sql) === 'productSyncRuns');
+    expect(values).toEqual([A, 14, DATA_RETENTION.batchSize]);
+    expect(sql).toContain("trigger='automatic' AND status IN ('done','failed','canceled')");
   });
 
   it('removes clicks on tracked chat links after 90 days, per workspace, with the switch off (v1.3-j)', async () => {
