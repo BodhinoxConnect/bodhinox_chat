@@ -6,7 +6,7 @@ import logging
 import pytest
 from call_kit import MARKED_NUMBER, Kit
 from fakes import fast, now
-from fakes_app import Say
+from fakes_app import Say, refuse
 
 from voice_service.engine.base import EngineNotReady
 
@@ -165,27 +165,56 @@ async def test_a_hang_up_a_dropped_room_and_a_shutdown_end_it_at_once(app, fallb
     check_end(kit, began, after + 1)
 
 
+@pytest.mark.parametrize("fallback", [MESSAGE, FORWARD], ids=["message", "forward"])
+@pytest.mark.parametrize("voice", [True, False], ids=["with a voice", "without"])
 @fast
-async def test_another_agent_in_the_room_is_neither_talked_over_nor_cut_off(app):
-    kit, began = refused(Kit(app), FORWARD), now()
-    kit.room.other_agent = True
+async def test_another_agent_in_the_room_is_not_talked_over_and_no_silence_is_endless(app, fallback, voice):
+    kit, began = refused(Kit(app), fallback), now()
+    kit.room.other_agent = True  # and it never goes
+    if not voice:
+        kit.engine.line_errors = {"fallback": EngineNotReady(), "fallback_failed": EngineNotReady()}
     await kit.run_to_end()
     assert not kit.room.answered and transfers(kit) == []
-    assert kit.room.count("delete") == 0 and kit.room.count("shutdown") == 1
-    assert now() - began <= 26
+    assert now() - began >= 43, "one that plays the fallback is not cut off"
+    check_end(kit, began)
 
 
 @pytest.mark.parametrize("fallback", [MESSAGE, FORWARD], ids=["message", "forward"])
 @pytest.mark.parametrize("status", ["ringing", "active"])
+@pytest.mark.parametrize(
+    "gone, make, length, heard",
+    [(20, 0.5, 10, True), (23.5, 7.5, 13, True), (23.5, 2, 20, False), (1, 2, 20, True), (30, 0.5, 5, False)],
+)
 @fast
-async def test_after_a_crashed_agent_has_disappeared_the_caller_hears_the_message(app, fallback, status):
+async def test_after_a_crashed_agent_has_disappeared_the_message_is_heard_whole_or_not_at_all(
+    app, caplog, fallback, status, gone, make, length, heard
+):
     kit, began = refused(Kit(app), fallback), now()
+    kit.engine.make_seconds, kit.engine.line_seconds = make, length
     kit.room.other_agent = True
-    asyncio.get_running_loop().call_later(20, setattr, kit.room, "other_agent", False)
+    asyncio.get_running_loop().call_later(gone, setattr, kit.room, "other_agent", False)
     await kit.run_to_end(**{"sip.callStatus": status})
-    assert played(kit) == [fallback["failed_text"] or fallback["text"]]
+    assert played(kit) == ([fallback["failed_text"] or fallback["text"]] if heard else [])
+    assert ("fallback_played" in caplog.text) is heard and "fallback_cut" not in caplog.text
+    assert ("message_no_time" in caplog.text) is not heard
     assert transfers(kit) == [], "the crashed agent may have tried one"
     check_end(kit, began)
+
+
+@fast
+async def test_two_agents_that_wait_for_each_other_end_the_room(app):
+    began, kits = now(), [refused(Kit(app), FORWARD), refused(Kit(app), FORWARD)]
+    for kit in kits:
+        kit.room.other_agent = True
+    kits[0].start()
+    await asyncio.sleep(5)
+    kits[1].start()
+    await kits[0].over()
+    assert now() - began <= 45 and kits[0].room.count("delete") == 1
+    kits[1].room.leave()  # the room is gone for the second one too
+    await kits[1].over()
+    assert now() - began <= 45
+    assert not any(kit.room.answered or transfers(kit) for kit in kits)
 
 
 @fast
@@ -194,17 +223,53 @@ async def test_a_caller_who_leaves_while_the_other_agent_is_waited_for_ends_the_
     kit.room.other_agent = True
     asyncio.get_running_loop().call_later(3, kit.room.leave)
     await kit.run_to_end()
-    assert not kit.room.answered and kit.room.count("shutdown") == 1 and now() - began <= 4
+    assert not kit.room.answered and transfers(kit) == []
+    check_end(kit, began, 4)
 
 
-@pytest.mark.parametrize("after, texts", [(0.2, 0), (5.0, 1)], ids=["sound is made", "first text"])
+@pytest.mark.parametrize(
+    "after, texts",
+    [(0.2, [FORWARD["failed_text"]]), (5.0, [FORWARD["text"], FORWARD["failed_text"]])],
+    ids=["sound is made", "first text"],
+)
 @fast
-async def test_an_agent_that_comes_meanwhile_gets_the_caller(app, after, texts):
-    kit = refused(Kit(app), FORWARD)
-    asyncio.get_running_loop().call_later(after, setattr, kit.room, "other_agent", True)
+async def test_when_an_agent_comes_meanwhile_the_caller_hears_the_message_and_no_phone_rings(
+    app, after, texts
+):
+    kit, began = refused(Kit(app), FORWARD), now()
+    loop = asyncio.get_running_loop()
+    loop.call_later(after, setattr, kit.room, "other_agent", True)
+    if after < 1:
+        loop.call_later(9, setattr, kit.room, "other_agent", False)
     await kit.run_to_end()
-    assert len(played(kit)) == texts and transfers(kit) == []
-    assert kit.room.count("subscribe") == texts and kit.room.count("delete") == 0
+    assert played(kit) == texts and transfers(kit) == []
+    check_end(kit, began)
+
+
+@pytest.mark.parametrize("route", ["inbound", "session"])
+@fast
+async def test_a_room_that_may_belong_to_a_granted_call_is_never_deleted_this_way(app, route):
+    """Only a fallback of `inbound` proves that nobody was granted the call."""
+    kit = Kit(app)
+    app.always[route] = Say(409, {"error": "call_closed", "fallback": MESSAGE})
+    app.always["metrics"] = refuse(401, "token_revoked")  # after a grant the app is asked first
+    kit.room.other_agent = True
+    await kit.run_to_end()
+    assert kit.room.count("delete") == 0 and kit.room.count("shutdown") == 1
+    assert not kit.room.answered and played(kit) == []
+
+
+@fast
+async def test_a_granted_call_that_another_agent_took_over_is_only_left(app):
+    kit = Kit(app)
+    kit.start()
+    await asyncio.sleep(10)
+    assert kit.room.answered
+    app.always["metrics"] = refuse(401, "token_revoked")
+    kit.room.lose_connection()
+    kit.room.other_agent = True
+    await kit.over()
+    assert kit.room.count("delete") == 0 and kit.room.count("shutdown") == 1
 
 
 @fast

@@ -12,7 +12,6 @@ This file knows no LiveKit and no Sarvam: the room and the engine come in throug
 """
 
 import asyncio
-import contextlib
 import json
 import logging
 import re
@@ -89,7 +88,7 @@ GOODBYE_WAIT_SECONDS = 90.0  # for an action and its result, when the model ende
 # A refused call (ca3-b). The contract gives the fallback 45 s in all; the last 2 s are for ending the room.
 FALLBACK_SECONDS = 43.0
 FALLBACK_SOUND_SECONDS = 8.0  # to make the sound; the phone still rings
-OTHER_AGENT_SECONDS = 25.0  # for a crashed agent to disappear from the room; the message still fits after it
+OTHER_AGENT_SECONDS = 25.0  # for a crashed agent to disappear; less when the message would not fit after it
 TRANSFER_RING_SECONDS = 25.0
 TRANSFER_RING_LEAST = 5.0  # with less time left nobody could answer, so no transfer is tried
 TRANSFER_REPLY_SECONDS = 1.5  # LiveKit's answer after the ringing
@@ -559,11 +558,8 @@ class Call:
             await asyncio.wait({steps, gone}, timeout=STOP_SECONDS)
 
     async def _fallback_steps(self, fallback: Fallback, ends_at: float) -> None:
-        # Another agent in the room is alive and plays this fallback itself, or it has crashed and disappears
-        # soon. Leaving at once would then keep the caller in silence.
+        # Another agent has crashed and disappears soon, or plays this same fallback, or waits as we do.
         waited = self._room.other_agent_present()
-        if waited and not await self._other_agent_goes():
-            return
         voice, known = pick_voice(fallback.voice, fallback.language)
         if not known:
             log_event("voice_unknown", level=logging.WARNING)
@@ -578,19 +574,24 @@ class Call:
                 first, last, number = last, None, None
         # Before the answer, so the caller never waits in silence, also not after a failed transfer.
         made = await asyncio.gather(*(self._make_line(line, voice.name) for line in (first, last) if line))
-        if made[0] is None:
-            return  # without a voice the call is not answered
+        length = made[0]
         if self._room.other_agent_present():
-            return  # one that came meanwhile: _close_room() leaves the caller to it
+            waited = True
+            if last:  # it came meanwhile, and after a wait there is no transfer
+                first, last, number, length = last, None, None, made[1]
+        if waited and not await self._alone_in_time(ends_at, length or 0.0):
+            return
+        if length is None:
+            return  # without a voice the call is not answered
         self._room.subscribe_caller()
         await self._engine.play_line(self._room, first)
         if number and last:
             # The message must fit in whole after the ringing: it ends with the emergency number.
             spare = (made[1] or 0.0) + LAST_WORD_SECONDS + TRANSFER_REPLY_SECONDS + LAST_MESSAGE_SPARE
             left = ends_at - asyncio.get_running_loop().time() - spare
-            if self._room.other_agent_present():
-                return
-            if await self._transfer(number, min(TRANSFER_RING_SECONDS, left)):
+            # An agent that came meanwhile is silent while it sees this one.
+            alone = not self._room.other_agent_present()
+            if alone and await self._transfer(number, min(TRANSFER_RING_SECONDS, left)):
                 return
             if made[1] is None:
                 return
@@ -598,14 +599,19 @@ class Call:
         await asyncio.sleep(LAST_WORD_SECONDS)
         log_event("fallback_played")
 
-    async def _other_agent_goes(self) -> bool:
-        """False: it is still there, so it is taken for alive and keeps the caller."""
+    async def _alone_in_time(self, ends_at: float, length: float) -> bool:
+        """Silent until no other agent is there; one that stays is waited for until the 43 s are over. False:
+        the message would not fit in whole any more, and what it loses is the emergency number at its end."""
         log_event("other_agent_waited_for", level=logging.WARNING)
-        with contextlib.suppress(TimeoutError):
-            async with asyncio.timeout(OTHER_AGENT_SECONDS):
-                while self._room.other_agent_present():  # noqa: ASYNC110 - the room has no event for it
-                    await asyncio.sleep(1.0)
-                return True
+        loop = asyncio.get_running_loop()
+        latest = min(
+            loop.time() + OTHER_AGENT_SECONDS, ends_at - length - LAST_WORD_SECONDS - LAST_MESSAGE_SPARE
+        )
+        while self._room.other_agent_present():  # noqa: ASYNC110 - the room has no event for it
+            await asyncio.sleep(0.5)
+        if loop.time() <= latest:
+            return True
+        log_event("message_no_time", level=logging.WARNING)
         return False
 
     async def _make_line(self, line: FixedLine, voice_name: str) -> float | None:
@@ -1097,10 +1103,11 @@ class Call:
             )
         # With our own connection lost, or another agent in the room, the call may belong to a new agent.
         # Without a token: only leave. With one, the app is asked first, by a post that does no harm.
-        # After a fallback the app grants this call to nobody. A new agent can still come, but only to
-        # play the same words again, so the room is ended also without our own connection.
-        lost = not self._room.is_connected() and not self._fallback_used
-        doubt = lost or self._room.other_agent_present()
+        # Not after a fallback: the app gives one only to a call that is never granted. Another one
+        # has then crashed or has only the same words to play, and leaving could mean endless silence.
+        doubt = not self._fallback_used and (
+            not self._room.is_connected() or self._room.other_agent_present()
+        )
         if then == "end_room" and doubt:
             if guarded or self._queue is None:
                 then = "leave"
