@@ -7,6 +7,9 @@ const h = vi.hoisted(() => ({
   tried: [] as string[],
   /** Per-channel team access: the caller is limited, and the media ids of messages they can see. */
   restricted: false,
+  role: 'agent',
+  /** "What agents can see". */
+  visibility: 'all',
   seen: [] as string[],
   mediaFilter: '',
   /** The Range asked of Meta, and whether Meta answers with that part. */
@@ -37,7 +40,8 @@ vi.mock('@/lib/data/server', () => ({
     },
   }),
 }));
-vi.mock('@/lib/auth/account', () => ({ getCurrentAccount: async () => ({ accountId: 'acct', userId: 'u-1', role: 'agent' }) }));
+vi.mock('@/lib/auth/account', () => ({ getCurrentAccount: async () => ({ accountId: 'acct', userId: 'u-1', role: h.role }) }));
+vi.mock('@/lib/inbox/inbox-settings', () => ({ loadInboxSettings: async () => ({ agent_visibility: h.visibility }) }));
 vi.mock('@/lib/inbox/channel-access', () => ({ channelAccessFor: async () => ({ restricted: h.restricted }) }));
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: (v: string) => `plain:${v}` }));
 vi.mock('@/lib/whatsapp/meta-api', () => ({
@@ -105,6 +109,27 @@ describe('GET /api/whatsapp/media/[mediaId] for a member limited to some channel
     h.seen = ['123'];
     expect((await get()).status).toBe(200);
     h.restricted = false;
+  });
+
+  it('is the same for everyone who sees only their own chats, not for owners and admins', async () => {
+    h.restricted = false;
+    h.visibility = 'assigned';
+    h.seen = [];
+    for (const role of ['agent', 'viewer']) {
+      h.role = role;
+      expect((await get()).status, role).toBe(404);
+    }
+    expect(h.tried).toEqual([]);
+    h.seen = ['123'];
+    expect((await get()).status).toBe(200);
+    h.seen = [];
+    for (const role of ['admin', 'owner']) {
+      h.role = role;
+      expect((await get()).status, role).toBe(200);
+    }
+    h.role = 'agent';
+    h.visibility = 'all';
+    expect((await get()).status).toBe(200);
   });
 });
 

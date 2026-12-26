@@ -6,15 +6,17 @@ import { useTranslations } from 'next-intl';
 
 import { useAuth } from '@/hooks/use-auth';
 import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { useFeature } from '@/hooks/use-feature';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { NoAccess } from '@/components/auth/no-access';
-import { atLeast } from '@/lib/auth/member-access';
+import { atLeast, billingOnly } from '@/lib/auth/member-access';
 import { areaOfPage, settingsArea } from '@/lib/auth/page-areas';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { CircleAlert } from 'lucide-react';
 import { GroupedListRow } from '@/components/ui/grouped-list';
-import { SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
+import { InlineError } from '@/components/ui/inline-error';
+import { SettingsBlock, SettingsGroup, SettingsLoading } from '@/components/settings/settings-row';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
 import { SettingsList, SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
@@ -26,6 +28,8 @@ import { ConversionEventsSettings } from '@/components/settings/conversion-event
 import { MediaLibraryCard } from '@/components/settings/media-library-card';
 import { NotificationPreferences } from '@/components/settings/notification-preferences';
 import { TeamSection } from '@/components/settings/team-section';
+import { RolesSection } from '@/components/settings/roles/roles-section';
+import { useCustomRolesOn } from '@/components/settings/roles/use-custom-roles-on';
 import { AuditLogTable } from '@/components/settings/audit-log/audit-log-table';
 import { WorkspaceSection } from '@/components/settings/workspace-section';
 import { ChannelsSection } from '@/components/settings/channels-section';
@@ -99,12 +103,19 @@ function SettingsPageInner() {
   const { isOpen, roleFor } = useAreaAccess();
   const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing') };
   const canReview = access ? adminOf.chats : canManageMembers;
-  const canEditAi = access ? adminOf.ai : canEditSettings;
+  const mayAiSettings = useFeature('ai.settings');
+  const canEditAi = access ? adminOf.ai && mayAiSettings : canEditSettings;
   const canBill = access ? adminOf.billing : canManageMembers;
   const canUseSms = Object.values(useSmsRights()).some(Boolean);
+  // v3.2-b: Roles, for owners and full admins while the server offers custom roles. Its own address (and the
+  // old Permissions one) waits for the answer, and says so when it cannot be read.
+  const rawTab = searchParams.get('tab');
+  const { on: customRolesOn, failed: rolesUnknown, retry: askRolesAgain } = useCustomRolesOn(canManageMembers);
+  const rolesPending = (rawTab === 'roles' || rawTab === 'permissions') && customRolesOn === null && !rolesUnknown;
+  const rolesFailed = rawTab === 'roles' && rolesUnknown;
   // The panes are keyed by workspace. Drawn before the workspace is known, a pane would mount a second time when it
   // arrives and drop what the person had already typed or clicked.
-  const ready = Boolean(accountId) || !profileLoading;
+  const ready = (Boolean(accountId) || !profileLoading) && !rolesPending;
   const plan = usePlan();
   const unsavedSections = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
@@ -120,7 +131,6 @@ function SettingsPageInner() {
   // resolve onto their new home; unknown/empty → the Overview landing.
   // `?tab=needs-review` (admins only) is handled here, outside the shared
   // section list.
-  const rawTab = searchParams.get('tab');
   const showReview = rawTab === REVIEW_SECTION && canReview;
   // The rail's count of sends to review: read once here, then kept current by the panel.
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -142,6 +152,7 @@ function SettingsPageInner() {
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
+    if (!customRolesOn && !rolesFailed) set.add('roles');
     if (!canBill) {
       // Invoices and the billing profile are for owners and admins (the server checks billing access too).
       set.add('invoices');
@@ -157,9 +168,11 @@ function SettingsPageInner() {
     if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     if (smsHidden(canUseSms)) set.add('sms');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, canUseSms]);
-  // Settings opens on General; a custom role without the workspace settings starts on its own profile.
-  const section = !rawTab && !isOpen('/settings?tab=workspace') ? 'profile' : visibleSection(resolveSection(rawTab), hidden);
+  }, [channels?.enabled, webchatState, canManageMembers, canBill, canEditAi, canUseSms, customRolesOn, rolesFailed]);
+  // Settings opens on General; a custom role without the workspace settings starts on its own profile, the billing admin on
+  // Plan & billing.
+  const section = !rawTab && !isOpen('/settings?tab=workspace') ? (billingOnly(access) ? 'plan' : 'profile')
+    : visibleSection(resolveSection(rawTab, customRolesOn === true), hidden);
   // v3.2-a: a section without access leaves the list and the search; its own address says why (below).
   const listHidden: ReadonlySet<SettingsSection> = access
     ? new Set([...hidden, ...SETTINGS_SECTIONS.filter((id) => !isOpen(`/settings?tab=${id}`))]) : hidden;
@@ -241,7 +254,7 @@ function SettingsPageInner() {
     if (access) {
       // An entry of a section is judged by that section's area, one that opens a page by the page's.
       const area = entry.section ? settingsArea(entry.section) : areaOfPage(entry.href);
-      if (roleFor(area) === null || (entry.requires && !atLeast(roleFor(area), 'admin'))) return false;
+      if (roleFor(area) === null || !isOpen(entry.href) || (entry.requires && !atLeast(roleFor(area), 'admin'))) return false;
     } else {
       if (entry.requires === 'edit-settings' && !canEditSettings) return false;
       if (entry.requires === 'manage-members' && !canManageMembers) return false;
@@ -308,7 +321,14 @@ function SettingsPageInner() {
     'ai-usage': withAi(<AiUsageSection key={accountId} />),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
-    members: <TeamSection key={accountId} />,
+    // Not known yet counts as off here: the Permissions tab stays as it always was, and only leaves once custom roles are on.
+    members: <TeamSection key={accountId} customRolesOn={customRolesOn === true} />,
+    roles: rolesFailed ? (
+      <section>
+        <SettingsPanelHead title={t('sections.roles')} />
+        <SettingsGroup><SettingsBlock><InlineError message={t('customRoles.loadFailed')} onRetry={askRolesAgain} /></SettingsBlock></SettingsGroup>
+      </section>
+    ) : <RolesSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (
@@ -336,7 +356,7 @@ function SettingsPageInner() {
           <SettingsPanelHead title={t('sections.plan')} action={<HelpLink section="billing" />} />
           <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
         </div>
-        {!hidden.has('invoices') && (
+        {!listHidden.has('invoices') && (
           <SettingsGroup>
             <GroupedListRow title={t('sections.invoices')} chevron onClick={() => select('invoices')} />
             <GroupedListRow title={t('sections.billing-details')} chevron onClick={() => select('billing-details')} />
@@ -398,7 +418,7 @@ function SettingsPageInner() {
           {/* Keyed by section so each new pane fades up into place. */}
           <div key={paneKey} className="settings-pane">
           {!ready ? <SettingsLoading rows={4} /> : (
-            <AreaScope area={settingsArea(paneKey)} fallback={<NoAccess />}>
+            <AreaScope area={settingsArea(paneKey)} href={`/settings?tab=${paneKey}`} fallback={<NoAccess heading="h2" />}>
               {showReview ? <NeedsReviewPanel key={accountId} onCountChange={setReviewCount} /> : panel[section]}
             </AreaScope>
           )}

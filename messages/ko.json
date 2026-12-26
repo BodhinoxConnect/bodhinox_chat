@@ -3743,6 +3743,7 @@
       "schedulePlaceholder": "Cron 표현식 또는 HH:mm",
       "active": "활성",
       "activeAria": "활성",
+      "liveLocked": "자동화가 켜져 있는 동안에는 현재 역할로 변경 사항을 저장할 수 없습니다. 끄면 저장할 수 있지만 직접 다시 켤 수는 없습니다. 또는 워크스페이스 소유자에게 요청하세요.",
       "save": "저장",
       "saveDraft": "초안 저장",
       "untitled": "제목 없는 자동화",
@@ -6320,7 +6321,11 @@
       "setAway": "자리 비움으로 설정",
       "statusSaved": "{name}님의 상태를 변경했습니다",
       "statusFailed": "상태를 변경하지 못했습니다",
-      "busyCount": "{count} 바쁨"
+      "busyCount": "{count} 바쁨",
+      "customRoles": "맞춤 역할",
+      "customRolesFailed": "맞춤 역할을 불러오지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+      "keysKeepWorking": "{name}님이 만든 {count, plural, other {API 키 #개는 새 역할에서도 계속 작동합니다}}. 더 이상 필요 없는 키는 삭제하세요.",
+      "openApiKeys": "API 키"
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
@@ -6902,7 +6907,8 @@
       "shop-store": "스토어",
       "shop-selling": "판매",
       "shop-customers": "고객",
-      "shop-other": "기타"
+      "shop-other": "기타",
+      "roles": "역할"
     },
     "groups": {
       "account": "계정",
@@ -7984,6 +7990,10 @@
       "addTitle": "팀 추가",
       "editTitle": "팀 편집",
       "dialogDescription": "팀 이름을 정하고 멤버를 선택하세요.",
+      "lead": "팀장",
+      "leadOf": "{name}님이 이 팀의 팀장입니다",
+      "leadName": "{name} (팀장)",
+      "leadHint": "상담원이 본인 채팅만 볼 수 있을 때도 팀장은 팀의 채팅을 볼 수 있습니다. 상담원만 팀장이 될 수 있습니다.",
       "name": "이름",
       "members": "멤버",
       "cancel": "취소",
@@ -8749,7 +8759,105 @@
     "paymentsDescription": "제공업체를 연결해 채팅과 스토어에서 결제를 받으세요.",
     "paneForward": "앞으로",
     "advanced": "고급",
-    "searchSettings": "설정 검색"
+    "searchSettings": "설정 검색",
+    "customRoles": {
+      "description": "역할은 멤버가 보고 할 수 있는 것을 정합니다. 맞춤 역할은 기본 역할보다 접근 권한이 적은 역할입니다.",
+      "loadFailed": "역할을 불러오지 못했습니다.",
+      "builtIn": "기본 역할",
+      "custom": "맞춤 역할",
+      "empty": "아직 맞춤 역할이 없습니다.",
+      "new": "새 역할",
+      "billingAdmin": "결제 관리자",
+      "members": "{count, plural, =0 {멤버 없음} other {멤버 #명}}",
+      "basedOn": "{role} 기반",
+      "ownerOnly": "소유자만 변경할 수 있습니다",
+      "actions": "{name} 추가 작업",
+      "edit": "편집",
+      "copy": "복사",
+      "copyName": "{name} (사본)",
+      "delete": "삭제",
+      "deleteInUse": "삭제: {count, plural, other {멤버 #명이 아직 이 역할을 사용 중입니다}}",
+      "deleteTitle": "“{name}” 역할을 삭제할까요?",
+      "deleteBody": "되돌릴 수 없습니다.",
+      "deleted": "{name} 삭제됨",
+      "tableTitle": "모든 역할과 기능",
+      "compare": "표에 표시할 맞춤 역할",
+      "yes": "예",
+      "no": "아니요",
+      "newTitle": "새 역할",
+      "editTitle": "역할 편집",
+      "editorDescription": "이 역할을 가진 멤버가 보고 할 수 있는 것을 선택하세요.",
+      "name": "이름",
+      "base": "기반 역할",
+      "baseFixed": "기반 역할은 나중에 바꿀 수 없습니다.",
+      "baseHint": "이 역할은 기반 역할보다 더 많은 일을 할 수 없습니다. 기반 역할은 나중에 바꿀 수 없습니다.",
+      "levelOf": "{area} 접근 권한",
+      "levels": {
+        "none": "접근 불가",
+        "viewer": "보기",
+        "agent": "사용",
+        "admin": "관리"
+      },
+      "areas": {
+        "chats": "채팅",
+        "contacts": "연락처",
+        "shop": "상점",
+        "automation": "자동화",
+        "campaigns": "캠페인",
+        "templates": "템플릿",
+        "calls": "통화",
+        "appointments": "예약",
+        "deals": "거래",
+        "tasks": "할 일",
+        "ads": "광고",
+        "reports": "보고서",
+        "ai": "Khaga AI",
+        "channels": "채널",
+        "settings": "워크스페이스 설정",
+        "billing": "요금제 및 결제"
+      },
+      "featureNeeds": "{level} 권한 필요",
+      "featureClosed": "이 워크스페이스의 모든 {role}에게 꺼져 있습니다",
+      "summary": {
+        "title": "이 역할로 할 수 있는 것",
+        "admin": "관리 가능: {areas}.",
+        "agent": "사용 가능: {areas}.",
+        "viewer": "보기 가능: {areas}.",
+        "none": "접근 불가: {areas}.",
+        "off": "꺼짐: {features}."
+      },
+      "noPage": "이 역할로는 어떤 페이지도 열 수 없습니다. 그래도 저장할 수 있습니다.",
+      "cancel": "취소",
+      "save": "저장",
+      "saved": "{name} 저장됨",
+      "discardTitle": "저장하지 않은 변경 사항이 있습니다. 저장하지 않고 닫을까요?",
+      "confirm": {
+        "title": "“{name}” 역할을 변경할까요?",
+        "lost": "{count, plural, other {멤버 #명}}이 {areas} 접근 권한을 바로 잃습니다.",
+        "lowered": "{count, plural, other {멤버 #명}}이 {areas}에서 할 수 있는 것이 바로 줄어듭니다.",
+        "featuresLost": "{count, plural, other {멤버 #명}}이 다음 기능을 바로 잃습니다: {features}.",
+        "raised": "{count, plural, other {멤버 #명}}이 {areas}에서 할 수 있는 것이 바로 늘어납니다.",
+        "featuresGained": "{count, plural, other {멤버 #명}}이 다음 기능을 바로 받습니다: {features}.",
+        "forgets": "직접 끈 기능은 나중에 해당 영역의 권한을 다시 올리면 되돌아옵니다.",
+        "sameAccess": "{count, plural, other {멤버 #명}}이 이 역할을 사용합니다. 할 수 있는 것은 그대로입니다."
+      },
+      "errors": {
+        "name_empty": "이름을 입력하세요.",
+        "name_taken": "같은 이름의 역할이 있습니다. 다른 이름을 선택하세요.",
+        "role_limit": "워크스페이스에는 맞춤 역할을 {limit}개까지 만들 수 있습니다. 새로 추가하려면 하나를 삭제하세요.",
+        "owner_only": "관리자 기반 역할은 소유자만 관리할 수 있습니다.",
+        "forbidden": "이제 역할을 관리할 수 없습니다. 워크스페이스 소유자에게 문의하세요.",
+        "role_not_found": "누군가 이 역할을 삭제했습니다. 다시 저장하면 새 역할로 만들어집니다.",
+        "not_found": "지금은 맞춤 역할을 사용할 수 없습니다.",
+        "role_in_use": "아직 이 역할을 사용하는 멤버가 있습니다. 먼저 다른 역할을 지정하세요.",
+        "role_changed": "이 역할을 연 뒤에 변경되었습니다. 닫았다가 다시 연 다음 변경하세요.",
+        "level_above_base": "어떤 영역의 권한이 기반 역할에서 허용하는 것보다 높습니다.",
+        "chats_need_contacts": "채팅이 있는 역할은 연락처에 최소한 보기 권한이 필요합니다.",
+        "invalid_input": "이름과 선택 항목을 확인한 뒤 다시 시도하세요.",
+        "too_fast": "한꺼번에 너무 많이 변경했습니다. 1분 뒤에 다시 시도하세요.",
+        "failed": "변경 사항을 저장하지 못했습니다. 다시 시도해 주세요."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "비밀번호가 일치하지 않습니다",
@@ -10935,6 +11043,7 @@
     "teams": {
       "invalid_name": "팀 이름은 80자 이내로 입력하세요.",
       "invalid_members": "팀 멤버 목록을 확인하세요.",
+      "invalid_leads": "팀에 속한 상담원만 팀장이 될 수 있습니다.",
       "unknown_member": "팀에는 이 워크스페이스의 멤버만 포함할 수 있습니다.",
       "duplicate_name": "같은 이름의 팀이 이미 있습니다.",
       "limit": "워크스페이스에는 팀을 최대 50개까지 만들 수 있습니다.",
@@ -11621,6 +11730,8 @@
       "description": "관리자와 소유자는 항상 모든 대화를 봅니다.",
       "all": "모든 대화",
       "assignedOrTeam": "본인, 소속 팀, 미배정 대화만",
+      "assigned": "본인 대화와 미배정 대화만",
+      "assignedHint": "팀장은 자기 팀의 대화도 볼 수 있습니다.",
       "save": "저장",
       "saved": "공개 범위를 저장했습니다.",
       "saveFailed": "저장하지 못했습니다. 다시 시도해 주세요.",
@@ -13934,6 +14045,7 @@
           "name_required": "새 SKU에는 상품 이름이 필요합니다.",
           "not_tracked": "이 옵션은 재고를 관리하지 않습니다.",
           "below_reserved": "진행 중인 주문에 예약된 수량보다 적습니다.",
+          "not_allowed": "재고가 바뀌지 않았습니다. 가져오기를 한 사람에게 재고 조정 권한이 없습니다.",
           "needs_priced_variant": "게시된 상품에는 가격이 있는 옵션이 필요합니다.",
           "sku_taken": "이미 사용 중인 SKU입니다.",
           "conflict": "다른 사람이 변경했습니다.",
@@ -30616,7 +30728,8 @@
       "shop-store": "스토어",
       "shop-selling": "판매",
       "shop-customers": "고객",
-      "shop-other": "기타"
+      "shop-other": "기타",
+      "roles": "역할"
     }
   },
   "Workspaces": {
@@ -33646,6 +33759,7 @@
   },
   "NoAccess": {
     "message": "이 페이지에 접근할 권한이 없습니다. 워크스페이스 소유자에게 문의하세요.",
+    "part": "현재 역할은 이 부분에 접근할 수 없습니다. 워크스페이스 소유자에게 문의하세요.",
     "profile": "내 프로필 열기"
   },
   "DatePicker": {

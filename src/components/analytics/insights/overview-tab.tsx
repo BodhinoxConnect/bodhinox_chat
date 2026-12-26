@@ -13,6 +13,8 @@ import { AlertTriangle, ChevronRight, Clock, Inbox, Lock, Workflow, UserRound } 
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { useAreaAccess } from '@/hooks/use-area';
+import { useFeature } from '@/hooks/use-feature';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { AttentionCounts, GroupRow, TrendReport } from '@/lib/analytics/insights';
@@ -87,6 +89,7 @@ export function OverviewTab() {
   const { overview, trends } = useConversationReports();
   const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean; messageLog?: boolean }>('attention', query, true, true);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
+  const mayInsights = useFeature('ai.insights');
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi, true);
   const [hero, setHero] = useState<Hero>('new');
   const [grid, setGrid] = useState<'new' | 'reply'>('new');
@@ -192,7 +195,7 @@ export function OverviewTab() {
       </section>
       {canSeeAi && channel !== 'instagram' && <CommerceCard query={rangeQuery} />}
       {canSeeAi && <AiSection stats={ai.data?.stats ?? null} cost={ai.data?.cost ?? null} loading={ai.loading} refreshing={ai.refreshing} error={ai.error} onRetry={ai.retry} />}
-      {canSeeAi && <AiInsightsPanel range={range} />}
+      {canSeeAi && mayInsights && <AiInsightsPanel range={range} />}
       <BucketSheet row={picked == null ? null : points[picked] ?? null} label={picked != null && points[picked] ? labels.long(points[picked].key, bucket) : ''} bucket={bucket}
         before={compare && picked != null && tr?.previousTrend?.points[picked]?.key ? tr.previousTrend.points[picked] : null} onClose={() => setPicked(null)} />
     </div>
@@ -231,7 +234,8 @@ const ATTENTION = [
 function AttentionList({ counts }: { counts: AttentionCounts }) {
   const t = useTranslations('Analytics.insights.attention');
   const format = useFormatter();
-  const items = ATTENTION.filter((a) => counts[a.key] > 0);
+  const { isOpen } = useAreaAccess();
+  const items = ATTENTION.filter((a) => counts[a.key] > 0 && isOpen(a.href));
   if (!items.length) return <p className="py-5 text-center text-sm text-muted-foreground">{t('allClear')}</p>;
   return (
     <ul className="-mx-1.5 -my-1 grid grid-cols-1 gap-0.5">

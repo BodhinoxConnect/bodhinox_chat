@@ -18,7 +18,7 @@ import {
   phoneSuffixPattern,
   TEXT_MASK_MARKER,
 } from '@/lib/inbox/masking-apply';
-import { conversationIdVisibleSql, conversationVisibleSql, visibilityRestricted } from '@/lib/inbox/inbox-scope';
+import { conversationIdVisibleSql, conversationVisibleSql, OWN_CHATS_SETTING_SQL, visibilityRestricted } from '@/lib/inbox/inbox-scope';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { templateOrganiseEnabled } from '@/lib/whatsapp/template-organise-flag';
 import { templateVisibleSql } from '@/lib/whatsapp/template-visibility';
@@ -214,8 +214,8 @@ class Compiler {
     columnFor(resource, 'account_id');
     const tenant = `${alias}."account_id" = ${this.parameter(this.context.accountId, { name: 'account_id', type: 'UUID' })}`;
     // Stage 5 agent visibility (src/lib/inbox/inbox-scope.ts): an agent or viewer
-    // under 'assigned_or_team', or limited to some channels (per-channel team access),
-    // reads and changes only the conversations (and their reactions and
+    // under 'assigned_or_team' or 'assigned' (v3.2-b), or limited to some channels (per-channel
+    // team access), reads and changes only the conversations (and their reactions and
     // messages) they may see. Other roles get exactly the query they always had.
     // v2.4-j: while HIDE_MESSAGE_ENABLED is on, agents and viewers never get a message hidden from the team.
     // Off: exactly the query main ran (no hidden_at filter), so hidden messages show again.
@@ -234,9 +234,11 @@ class Compiler {
         return `${tenant} AND EXISTS (SELECT 1 FROM flow_runs scope_run WHERE scope_run.account_id = ${alias}.account_id AND scope_run.id = ${alias}.flow_run_id
           AND (scope_run.conversation_id IS NULL OR ${conversationIdVisibleSql('scope_run.conversation_id')}))`;
     }
-    // A waiting automation keeps the customer's message in its context (v3.2-a: without Manage in chats, not shown).
-    if (this.context.roleFor && visibilityRestricted(chatRole) && resource.table === 'automation_pending_executions')
-      return `${tenant} AND ${alias}.context->>'message_text' IS NULL`;
+    // A waiting automation keeps what the customer wrote in its context, as message_text or as answers in vars; one that
+    // began in a chat names it. Not shown to a custom role without Manage in chats (v3.2-a), nor to agents and viewers
+    // while they see only their own chats (v3.2-b).
+    if (visibilityRestricted(chatRole) && resource.table === 'automation_pending_executions')
+      return `${tenant} AND (${this.context.roleFor ? '' : `NOT ${OWN_CHATS_SETTING_SQL} OR `}(${alias}.context->>'message_text' IS NULL AND ${alias}.context->>'conversation_id' IS NULL))`;
     // v3.1-d: a member's own screens leave out archived templates, those being deleted and those limited to other teams.
     // Server code (flows, sequences, campaigns, the worker) still finds them all. Off: exactly the query main ran.
     if (this.browser && resource.table === 'message_templates' && templateOrganiseEnabled())

@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { useFeature } from "@/hooks/use-feature";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -131,6 +132,8 @@ export function usePickers() {
 }
 
 export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEdit: boolean }) {
+  // Giving or taking store credit counts as a refund on the server.
+  const mayRefund = useFeature("commerce.refunds");
   const { pickers, groups, groupsFailed, reloadGroups } = usePickers();
   return (
     <>
@@ -139,7 +142,7 @@ export function PriceRulesPanel({ currency, canEdit }: { currency: string; canEd
       <DiscountRules currency={currency} canEdit={canEdit} pickers={pickers} />
       <GiftRules currency={currency} canEdit={canEdit} pickers={pickers} />
       <Loyalty currency={currency} canEdit={canEdit} />
-      <Balances currency={currency} canEdit={canEdit} />
+      <Balances currency={currency} canEdit={mayRefund && canEdit} />
     </>
   );
 }

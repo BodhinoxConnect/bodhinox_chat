@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAreaAccess } from "@/hooks/use-area";
 import { createClient } from "@/lib/data/client";
 import { MASK_CHAR } from "@/lib/inbox/masking";
 import { cn } from "@/lib/utils";
@@ -86,12 +87,14 @@ export function ContactCardDialog({ open, onOpenChange, onSend }: {
   );
 }
 
-function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (payload: SendContactsPayload) => void }) {
+/** The window's content; exported for its test. */
+export function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (payload: SendContactsPayload) => void }) {
   const t = useTranslations("Inbox.extras");
   const tNew = useTranslations("Inbox.newMessage");
   const tSidebar = useTranslations("Inbox.sidebar");
   const tComposer = useTranslations("Inbox.composer");
   const tForm = useTranslations("Contacts.form");
+  const tPicker = useTranslations("Inbox.templatePicker");
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [typing, setTyping] = useState(false);
   const [form, setForm] = useState(EMPTY);
@@ -101,11 +104,14 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
   const [failed, setFailed] = useState(false);
   const [searching, setSearching] = useState(true);
   const sent = useRef(false);
+  // v3.2-b: a custom role without contacts has no saved ones to choose from; a typed card still goes.
+  const noContacts = useAreaAccess().isClosed("contacts");
   const full = chosen.length >= CONTACT_CARDS_MAX;
   // The server refuses a saved contact from a member who sees masked numbers.
   const masked = saved?.some((contact) => contact.phone?.includes(MASK_CHAR)) ?? false;
 
   useEffect(() => {
+    if (noContacts) return;
     let live = true;
     const timer = setTimeout(() => {
       setSearching(true);
@@ -127,7 +133,7 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
       live = false;
       clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, noContacts]);
 
   const toggle = (contact: SavedContact) => setChosen((list) => {
     if (list.some((item) => item.key === contact.id)) return list.filter((item) => item.key !== contact.id);
@@ -198,7 +204,7 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
         <>
           <Button type="button" variant="ghost" size="sm" className="text-primary -ms-2 gap-1" onClick={() => { setTyping(false); setError(null); }}>
             <ChevronLeft className="size-4 rtl:rotate-180" aria-hidden />
-            {t("savedContacts")}
+            {noContacts ? tPicker("back") : t("savedContacts")}
           </Button>
           <div className={GROUP}>
             {field("name", tSidebar("name"), { autoFocus: true, maxLength: 100, dir: "auto" })}
@@ -217,7 +223,7 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
         </>
       ) : (
         <>
-          <label className="border-border bg-background focus-within:ring-ring/50 flex h-9 items-center gap-2 rounded-lg border px-2.5 focus-within:ring-2 pointer-coarse:h-11">
+          {!noContacts && <label className="border-border bg-background focus-within:ring-ring/50 flex h-9 items-center gap-2 rounded-lg border px-2.5 focus-within:ring-2 pointer-coarse:h-11">
             {searching ? <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
               : <Search className="text-muted-foreground size-4 shrink-0" aria-hidden />}
             <input type="search" autoFocus value={search} maxLength={80} onChange={(event) => setSearch(event.target.value)}
@@ -225,14 +231,14 @@ function CardPicker({ onCancel, onSend }: { onCancel: () => void; onSend: (paylo
               onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
               placeholder={tNew("searchPlaceholder")} aria-label={tNew("searchPlaceholder")}
               className="placeholder:text-muted-foreground min-w-0 flex-1 bg-transparent text-sm outline-none! pointer-coarse:text-base" />
-          </label>
+          </label>}
           <div className={GROUP}>
             <button type="button" disabled={full} onClick={() => setTyping(true)}
               className={cn("text-primary hover:bg-muted flex h-11 w-full items-center gap-2 px-3 text-sm transition-colors disabled:opacity-50", ROW_FOCUS)}>
               <Plus className="size-4" aria-hidden />
               {t("typeCard")}
             </button>
-            {masked ? (
+            {noContacts ? null : masked ? (
               <p className="text-muted-foreground px-3 py-3 text-xs">{t("refused.phone_masked")}</p>
             ) : saved?.length ? (
               <ul aria-label={t("savedContacts")} aria-busy={searching} className="divide-border slim-scroll max-h-64 divide-y overflow-y-auto">

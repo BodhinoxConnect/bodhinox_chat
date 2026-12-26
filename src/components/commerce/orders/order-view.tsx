@@ -20,7 +20,10 @@ import {
   ChevronLeft, Banknote, Check, ExternalLink, Link2, Loader2, MessageSquare, MoreHorizontal, PackageCheck, Send, Truck, Undo2, User, X,
 } from "lucide-react";
 
+import { useAreaAccess } from "@/hooks/use-area";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
+import { AreaLink } from "@/components/auth/area-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -112,6 +115,10 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const confirm = useConfirm();
   const canAct = useCan("send-messages");
   const canAdmin = useCan("edit-settings");
+  const { isOpen } = useAreaAccess();
+  const canRefund = useFeature("commerce.refunds") && canAdmin;
+  const canRecord = useFeature("commerce.record_payments") && canAdmin;
+  const canCheckout = useFeature("commerce.checkout") && canAct;
 
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "missing" | "error">("loading");
@@ -298,7 +305,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   useEffect(() => {
     if (!order || !intent || handledIntent.current === `${order.id}:${intent}`) return;
     handledIntent.current = `${order.id}:${intent}`;
-    const allowed = allowedActions(order, { canAct, canAdmin });
+    const allowed = allowedActions(order, { canAct, canAdmin, canRefund, canRecord });
     const want: OrderAction | null = intent === "step" ? nextStepAction(nextStep(order), allowed)
       : intent === "update" ? "send_update" : intent === "link" ? "send_payment_link" : intent === "pay" ? "record_payment"
         : intent === "cancel" ? "cancel" : allowed.includes("cancel_and_refund") ? "cancel_and_refund" : null;
@@ -340,7 +347,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const due = amountDue(order);
   const prepaid = order.prepaid_offer ?? null;
   const refundable = amountRefundable(order);
-  const allowed = allowedActions(order, { canAct, canAdmin });
+  const allowed = allowedActions(order, { canAct, canAdmin, canRefund, canRecord });
   const step = nextStep(order);
   const primary = nextStepAction(step, allowed);
   const moves = selectableStatuses(order).filter((s) => s !== "confirmed");
@@ -366,7 +373,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const MENU_ORDER: OrderAction[] = ["confirm", "send_payment_link", "record_payment", "ship", "deliver", "send_update"];
   const menu = MENU_ORDER.filter((a) => allowed.includes(a) && a !== primary);
   const risky = (["cancel", "cancel_and_refund"] as const).filter((a) => allowed.includes(a));
-  const showRefundLink = canAdmin && refundable > 0 && !allowed.includes("cancel_and_refund");
+  const showRefundLink = canRefund && refundable > 0 && !allowed.includes("cancel_and_refund");
 
   const storeNotice = readOnly && <p className="text-sm text-muted-foreground">{tOrders("store.readOnly", { source: tSource(order.source) })}</p>;
 
@@ -396,7 +403,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
               <Check className="h-4 w-4" /> {t("moveTo", { status: tStatus(s) })}
             </DropdownMenuItem>
           ))}
-          {order.conversation_id && (
+          {order.conversation_id && isOpen("/inbox") && (
             <DropdownMenuItem onClick={() => router.push(`/inbox?c=${encodeURIComponent(order.conversation_id!)}`)}>
               <MessageSquare className="h-4 w-4" /> {tOrders("detail.openConversation")}
             </DropdownMenuItem>
@@ -465,7 +472,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       </div>
       {order.priced_at && !readOnly && (
         <div>
-          <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canAct} onChanged={() => void reload()} />
+          <OrderEditPanel key={`${order.id}:${order.updated_at}`} orderId={order.id} canEdit={canCheckout} onChanged={() => void reload()} />
         </div>
       )}
     </Section>
@@ -510,7 +517,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   );
   const returnsPart = !readOnly && (canStartReturn(order.status) || returns.length > 0) && (
     <Section title={t("returns")}>
-      <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} onChanged={reload} />
+      <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} canRefund={canRefund} onChanged={reload} />
     </Section>
   );
   const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} /></Section>;
@@ -532,14 +539,14 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       {(order.contact || order.conversation_id) && (
         <div className="flex flex-wrap gap-2">
           {order.conversation_id && (
-            <Link href={`/inbox?c=${encodeURIComponent(order.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
+            <AreaLink hide href={`/inbox?c=${encodeURIComponent(order.conversation_id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
               <MessageSquare className="h-3.5 w-3.5" /> {tSales("chat")}
-            </Link>
+            </AreaLink>
           )}
           {order.contact && (
-            <Link href={`/contacts?contact=${encodeURIComponent(order.contact.id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
+            <AreaLink hide href={`/contacts?contact=${encodeURIComponent(order.contact.id)}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "min-h-11 sm:min-h-8")}>
               <User className="h-3.5 w-3.5" /> {tSales("contact")}
-            </Link>
+            </AreaLink>
           )}
         </div>
       )}

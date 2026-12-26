@@ -6,6 +6,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { useAreaAccess } from '@/hooks/use-area';
 import { useDuration } from '@/components/analytics/shared';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -22,6 +23,7 @@ export function BucketSheet({ row, label, bucket, before, onClose }: {
   before?: { newC: number; resolved: number } | null;
   onClose: () => void;
 }) {
+  const { isOpen } = useAreaAccess();
   const t = useTranslations('Analytics.kit.sheet');
   const tc = useTranslations('Analytics.insights.conversations');
   const to = useTranslations('Analytics.insights.overview');
@@ -85,7 +87,7 @@ export function BucketSheet({ row, label, bucket, before, onClose }: {
               )}
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" render={<Link href="/analytics/conversations" />} nativeButton={false}>{t('openConversations')}</Button>
-                {row.failed > 0 && <Button variant="outline" render={<Link href="/inbox?filter=failed" />} nativeButton={false}>{t('openFailed')}</Button>}
+                {row.failed > 0 && isOpen('/inbox') && <Button variant="outline" render={<Link href="/inbox?filter=failed" />} nativeButton={false}>{t('openFailed')}</Button>}
               </div>
             </div>
           </>

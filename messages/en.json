@@ -3743,6 +3743,7 @@
       "schedulePlaceholder": "Cron expression or HH:mm",
       "active": "Active",
       "activeAria": "Active",
+      "liveLocked": "Your role cannot save changes while this automation is on. You can turn it off to save, but you cannot turn it on again yourself. Or ask the workspace owner.",
       "save": "Save",
       "saveDraft": "Save draft",
       "untitled": "Untitled automation",
@@ -6320,7 +6321,11 @@
       "setAway": "Set as away",
       "statusSaved": "Status of {name} changed",
       "statusFailed": "Could not change the status",
-      "busyCount": "{count} busy"
+      "busyCount": "{count} busy",
+      "customRoles": "Custom roles",
+      "customRolesFailed": "Could not load the custom roles. Reload the page to try again.",
+      "keysKeepWorking": "{name} made {count, plural, one {# API key. It keeps working} other {# API keys. They keep working}} with the new role. Delete what is no longer needed.",
+      "openApiKeys": "API keys"
     },
     "invite": {
       "inviteCreated": "Invite created",
@@ -6902,7 +6907,8 @@
       "shop-store": "Store",
       "shop-selling": "Selling",
       "shop-customers": "Customers",
-      "shop-other": "Other"
+      "shop-other": "Other",
+      "roles": "Roles"
     },
     "groups": {
       "account": "Account",
@@ -7984,6 +7990,10 @@
       "addTitle": "Add team",
       "editTitle": "Edit team",
       "dialogDescription": "Give the team a name and choose its members.",
+      "lead": "Lead",
+      "leadOf": "{name} leads this team",
+      "leadName": "{name} (lead)",
+      "leadHint": "A lead also sees the team’s chats when agents see only their own chats. Only an agent can be a lead.",
       "name": "Name",
       "members": "Members",
       "cancel": "Cancel",
@@ -8749,7 +8759,105 @@
     "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
     "paneForward": "Forward",
     "advanced": "Advanced",
-    "searchSettings": "Search settings"
+    "searchSettings": "Search settings",
+    "customRoles": {
+      "description": "A role says what a member can see and do. A custom role is a built-in role with less access.",
+      "loadFailed": "Could not load the roles.",
+      "builtIn": "Built-in roles",
+      "custom": "Custom roles",
+      "empty": "No custom roles yet.",
+      "new": "New role",
+      "billingAdmin": "Billing admin",
+      "members": "{count, plural, =0 {No members} one {# member} other {# members}}",
+      "basedOn": "Based on {role}",
+      "ownerOnly": "Only the owner can change it",
+      "actions": "More actions for {name}",
+      "edit": "Edit",
+      "copy": "Copy",
+      "copyName": "{name} (copy)",
+      "delete": "Delete",
+      "deleteInUse": "Delete: {count, plural, one {# member still has this role} other {# members still have this role}}",
+      "deleteTitle": "Delete the role “{name}”?",
+      "deleteBody": "You cannot undo this.",
+      "deleted": "{name} deleted",
+      "tableTitle": "All roles and features",
+      "compare": "Custom role in the table",
+      "yes": "Yes",
+      "no": "No",
+      "newTitle": "New role",
+      "editTitle": "Edit role",
+      "editorDescription": "Choose what members with this role can see and do.",
+      "name": "Name",
+      "base": "Base role",
+      "baseFixed": "The base role cannot be changed later.",
+      "baseHint": "The role can never do more than its base role. You cannot change the base role later.",
+      "levelOf": "Access to {area}",
+      "levels": {
+        "none": "No access",
+        "viewer": "View",
+        "agent": "Use",
+        "admin": "Manage"
+      },
+      "areas": {
+        "chats": "Chats",
+        "contacts": "Contacts",
+        "shop": "Shop",
+        "automation": "Automation",
+        "campaigns": "Campaigns",
+        "templates": "Templates",
+        "calls": "Calls",
+        "appointments": "Appointments",
+        "deals": "Deals",
+        "tasks": "Tasks",
+        "ads": "Ads",
+        "reports": "Reports",
+        "ai": "Khaga AI",
+        "channels": "Channels",
+        "settings": "Workspace settings",
+        "billing": "Plan and billing"
+      },
+      "featureNeeds": "Needs {level}",
+      "featureClosed": "Off for every {role} in this workspace",
+      "summary": {
+        "title": "What this role can do",
+        "admin": "Can manage: {areas}.",
+        "agent": "Can use: {areas}.",
+        "viewer": "Can view: {areas}.",
+        "none": "No access: {areas}.",
+        "off": "Turned off: {features}."
+      },
+      "noPage": "This role opens no page. You can still save it.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "{name} saved",
+      "discardTitle": "You have unsaved changes. Close without saving them?",
+      "confirm": {
+        "title": "Change the role “{name}”?",
+        "lost": "{count, plural, one {# member loses} other {# members lose}} access to {areas} at once.",
+        "lowered": "{count, plural, one {# member} other {# members}} can do less in {areas} at once.",
+        "featuresLost": "{count, plural, one {# member loses} other {# members lose}} these features at once: {features}.",
+        "raised": "{count, plural, one {# member} other {# members}} can do more in {areas} at once.",
+        "featuresGained": "{count, plural, one {# member gets} other {# members get}} these features at once: {features}.",
+        "forgets": "A feature you turned off by hand comes back if you raise its area again later.",
+        "sameAccess": "{count, plural, one {# member has} other {# members have}} this role. What they can do stays the same."
+      },
+      "errors": {
+        "name_empty": "Enter a name.",
+        "name_taken": "Another role has this name. Choose a different one.",
+        "role_limit": "A workspace can have {limit} custom roles. Delete one to add another.",
+        "owner_only": "Only the owner can manage a role based on Admin.",
+        "forbidden": "You can no longer manage roles. Ask the workspace owner.",
+        "role_not_found": "Someone deleted this role. Save again to make it as a new role.",
+        "not_found": "Custom roles are not available right now.",
+        "role_in_use": "Members still have this role. Give them another role first.",
+        "role_changed": "This role was changed after you opened it. Close it and open it again, then make your change.",
+        "level_above_base": "An area has more access than the base role allows.",
+        "chats_need_contacts": "A role with chats needs at least View on Contacts.",
+        "invalid_input": "Check the name and the choices, then try again.",
+        "too_fast": "Too many changes at once. Wait a minute, then try again.",
+        "failed": "Could not save the change. Try again."
+      }
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -10935,6 +11043,7 @@
     "teams": {
       "invalid_name": "Give the team a name of up to 80 characters.",
       "invalid_members": "Check the team’s member list.",
+      "invalid_leads": "Only an agent who is in the team can lead it.",
       "unknown_member": "Teams can only include members of this workspace.",
       "duplicate_name": "A team with that name already exists.",
       "limit": "A workspace can have at most 50 teams.",
@@ -11621,6 +11730,8 @@
       "description": "Admins and owners always see every conversation.",
       "all": "Every conversation",
       "assignedOrTeam": "Only their own, their team's and unassigned conversations",
+      "assigned": "Only their own and unassigned conversations",
+      "assignedHint": "Team leads also see their team's conversations.",
       "save": "Save",
       "saved": "Visibility saved.",
       "saveFailed": "Could not save. Try again.",
@@ -13934,6 +14045,7 @@
           "name_required": "A new SKU needs a product name.",
           "not_tracked": "This variant does not track stock.",
           "below_reserved": "Below the units reserved for open orders.",
+          "not_allowed": "Stock not changed: the person importing may not adjust stock.",
           "needs_priced_variant": "A published product needs a priced variant.",
           "sku_taken": "This SKU is already used.",
           "conflict": "Changed by someone else.",
@@ -30616,7 +30728,8 @@
       "shop-store": "Store",
       "shop-selling": "Selling",
       "shop-customers": "Customers",
-      "shop-other": "Other"
+      "shop-other": "Other",
+      "roles": "Roles"
     }
   },
   "Workspaces": {
@@ -33646,6 +33759,7 @@
   },
   "NoAccess": {
     "message": "You do not have access to this page. Ask the workspace owner.",
+    "part": "Your role has no access to this part. Ask the workspace owner.",
     "profile": "Open your profile"
   },
   "DatePicker": {

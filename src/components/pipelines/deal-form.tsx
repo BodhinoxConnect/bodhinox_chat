@@ -11,7 +11,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useFormatter } from "next-intl";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
@@ -19,6 +18,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { useAreaAccess } from "@/hooks/use-area";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
+import { AreaLink } from "@/components/auth/area-link";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
 import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
@@ -529,13 +529,13 @@ export function DealForm({
                 {contact && (
                   <>
                     {linkedConversation && (
-                      <Link href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                      <AreaLink hide href={`/inbox?c=${encodeURIComponent(linkedConversation.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                         <MessageSquare aria-hidden /> {ts("chatButton")}
-                      </Link>
+                      </AreaLink>
                     )}
-                    <Link href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+                    <AreaLink hide href={`/contacts?contact=${encodeURIComponent(contact.id)}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
                       <User aria-hidden /> {ts("profileButton")}
-                    </Link>
+                    </AreaLink>
                   </>
                 )}
               </ContactField>

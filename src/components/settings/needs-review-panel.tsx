@@ -11,6 +11,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { CircleCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
+import { AreaLink } from '@/components/auth/area-link';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -117,15 +118,15 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                 {item.contact || item.conversation_id || item.kind === 'instagram_comment' ? (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs @2xl:text-sm">
                     {item.contact ? (
-                      <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
+                      <AreaLink className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
                         {item.contact.name || t('unnamed')}
-                      </Link>
+                      </AreaLink>
                     ) : null}
                     {item.contact && item.conversation_id ? <span aria-hidden className="text-muted-foreground">·</span> : null}
                     {item.conversation_id ? (
-                      <Link className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
+                      <AreaLink hide className="text-primary hover:underline" href={`/inbox?c=${encodeURIComponent(item.conversation_id)}`}>
                         {t('openChat')}
-                      </Link>
+                      </AreaLink>
                     ) : null}
                     {item.kind === 'instagram_comment' ? (
                       <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>

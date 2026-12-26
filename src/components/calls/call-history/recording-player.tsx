@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useFeature } from '@/hooks/use-feature';
 import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { CallListItem } from '@/lib/calls/call-list';
@@ -20,8 +21,10 @@ import { formatCallDuration } from './format';
 
 export function RecordingPlayer({ call }: { call: Pick<CallListItem, 'id' | 'recording'> }) {
   const { accountRole } = useAuth();
-  if (!call.recording || !callRecordingPublicEnabled() || !accountRole || !hasMinRole(accountRole, 'agent')) return null;
-  return <RecordingPlayerView callId={call.id} recording={call.recording} canDelete={hasMinRole(accountRole, 'admin')} />;
+  const mayUse = useFeature('calls.use');
+  const mayDelete = useFeature('calls.settings');
+  if (!call.recording || !callRecordingPublicEnabled() || !accountRole || !hasMinRole(accountRole, 'agent') || !mayUse) return null;
+  return <RecordingPlayerView callId={call.id} recording={call.recording} canDelete={mayDelete && hasMinRole(accountRole, 'admin')} />;
 }
 
 /** A recorded file does not say how long it is until the player has looked for its end. */

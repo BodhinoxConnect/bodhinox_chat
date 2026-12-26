@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireCustomFeature } from '@/lib/auth/custom-roles'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { loadAiConfig } from '@/lib/ai/config'
 import { withTenant } from '@/lib/db/tenant'
@@ -31,7 +32,9 @@ const TEMPLATE_COLUMNS = 'id,name,language,category,body_text,header_type,header
  */
 export async function POST(request: Request) {
   try {
-    const { db, accountId, userId, role } = await requireRole('agent')
+    const ctx = await requireRole('agent')
+    await requireCustomFeature(ctx, 'campaigns.send')
+    const { db, accountId, userId, role } = ctx
 
     const userLimit = await checkRateLimit(`ai-campaign-assistant:${userId}`, RATE_LIMITS.aiDraft)
     if (!userLimit.success) return rateLimitResponse(userLimit)

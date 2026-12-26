@@ -7,7 +7,7 @@
 // PUT /api/inbox/settings (admins and owners) — replaces them with the same shape;
 //   instagram_away_message_enabled is optional (absent keeps it; it needs the away text).
 //   Stage 5: agent_reply_pause_minutes (1-10080 or null = until resumed), auto_assign_mode
-//   (off | basic | rules) and agent_visibility (all | assigned_or_team) are optional too
+//   (off | basic | rules) and agent_visibility (all | assigned_or_team | assigned) are optional too
 //   (absent keeps the stored value). v1.1-d: handoff_reminder_minutes (integer 0-1440, 0 = off;
 //   minutes before one reminder about an AI handoff nobody took) is optional the same way.
 //   v1.3-q: send_read_receipts (boolean) is optional the same way, and ignored while READ_RECEIPTS_ENABLED
@@ -30,6 +30,8 @@
 //   A04, while INBOX_RULES_ENABLED is on (off: absent from both answers and ignored): instagram_quiet_messages, a list of
 //   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
 //   inbox_rules_available: true.
+//   v3.2-b: agent_visibility 'assigned' is ignored (the stored value stays) while TEAM_LEADS_ENABLED is off; both answers
+//   carry team_leads_available, that switch. A workspace that already saved it keeps it, and may choose another value.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
 //   200 { settings, the same *_available switches }; 400 { error, code } with code invalid_timezone | invalid_working_hours |
 //   invalid_away_message | invalid_auto_resolve | invalid_sla | invalid_pause |
@@ -56,6 +58,7 @@ import {
 } from '@/lib/inbox/inbox-settings';
 import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
+import { teamLeadsEnabled } from '@/lib/teams/teams';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
@@ -63,7 +66,7 @@ const t = getT('Validation.inboxSettings');
 const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
-  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(),
+  working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(), team_leads_available: teamLeadsEnabled(),
   ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}) });
 
 export async function GET() {
@@ -88,6 +91,7 @@ export async function PUT(request: Request) {
     if (!resolveSummaryEnabled()) delete settings.resolve_summary_enabled;
     if (!workingHoursV2Enabled()) delete settings.away_reply_mode;
     if (!contactOwnerAutoEnabled()) delete settings.auto_contact_owner;
+    if (!teamLeadsEnabled() && settings.agent_visibility === 'assigned') delete settings.agent_visibility;
     const saved = await saveInboxSettings(tenantOf(ctx), settings);
     // The public shop shows its dates in the workspace time zone: drop its cached pages.
     revalidateShop(ctx.accountId);

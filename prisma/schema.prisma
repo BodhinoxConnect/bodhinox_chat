@@ -1850,7 +1850,7 @@ model workspace_inbox_settings {
   agent_reply_pause_minutes Int?
   /// Stage 5 (20261118000600): 'off' | 'basic' | 'rules' (before Stage 5).
   auto_assign_mode String @default("rules")
-  /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'.
+  /// Stage 5 (20261118000600): 'all' (before Stage 5) | 'assigned_or_team'; v3.2-b (20270412200100): | 'assigned'.
   agent_visibility String @default("all")
   /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
   handoff_reminder_minutes Int @default(15)
@@ -2163,6 +2163,8 @@ model team_members {
   team_id String @db.Uuid
   user_id String @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// v3.2-b (20270412200000): a lead of the team; counts only while agent_visibility is 'assigned'.
+  is_lead Boolean @default(false)
   @@id([account_id, team_id, user_id])
   @@index([account_id, user_id], map: "team_members_user_idx")
 }
