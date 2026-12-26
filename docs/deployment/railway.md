@@ -2751,6 +2751,16 @@ Date flows that start days before (backlog 73, `b/feat/b05-days-before`): no mig
 - **Turning it off:** unset it on web first, then on the worker. Live flows with days before stop; they never start on the day instead.
 - **Rollback:** older code ignores the setting and would send the text on the day itself, also from a flow that is paused or a draft now and set live later. So first list every flow that has it, whatever its status: `SELECT f.account_id, f.id, f.status, COALESCE(v.trigger_config ? 'days_before', false) AS in_published_version FROM flows f LEFT JOIN flow_versions v ON v.account_id = f.account_id AND v.id = f.published_version_id WHERE (f.trigger_type = 'contact_date' AND f.trigger_config ? 'days_before') OR (v.trigger_type = 'contact_date' AND v.trigger_config ? 'days_before') ORDER BY f.account_id, f.status;`. Pause the active ones. Until the newer release is back, all of them stay paused or unpublished, or are set to "On the day" with a new text and published again. Then unset the variable and redeploy the previous image.
 
+### Sales report (backlog 319, `b/feat/b06-sales-reports`), off by default
+
+No migration, job, dependency, build variable or outbound call. One new variable, on Bodhinox-Web only.
+- **Behaviour change while the variable is unset:** none.
+- **Turning it on:** `SALES_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough.
+- **Check:** open **Analytics > More > Sales** as an owner, choose a period that covers all closed leads of a pipeline, and compare won, lost and win rate with **Leads** on the same pipeline. Then open it as an agent: only the agent's own won and lost leads.
+- **Known limits:** a lead counts for the person who has it now, not who had it when it was won. Stage history starts on 1 December 2026 and is kept 400 days; older leads are "Not known" in the stage figures (won and lost are not affected). A lead that was reopened loses its closing date and leaves the report.
+- **Watch:** slow `GET /api/analytics/sales` answers (reports stop after 15 seconds).
+- **Turning it off / rollback:** unset it. Nothing is stored.
+
 ### Shopify access that expires (B02), off by default
 
 - **Migration (additive, one):** `20270410121000_shopify_expiring_tokens`: five nullable columns on `shopify_stores`, one trigger and the function `crm_shopify_stores_for_token_upkeep(boolean)`. One transaction with `lock_timeout = '5s'`; if the table is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270410121000_shopify_expiring_tokens` and deploy again.
