@@ -188,7 +188,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: calling balanc
   it('ca3-b: a credit pays the line that waits for its rent at once, and its callers reach the AI again', async () => {
     const t = await setUpVoice(b);
     for (const [name, value] of Object.entries({ AI_ENABLED: 'true', VOICE_AGENT_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true' })) vi.stubEnv(name, value);
-    for (const [item, paise] of [['minute', 600], ['number_month', 5_000]] as const)
+    for (const [item, paise] of [['pstn_minute', 600], ['number_month', 5_000]] as const)
       await q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES($1, $2, now() - interval '60 days', $3)", [item, paise, boss.email.toLowerCase()]);
     await q("UPDATE voice_lines SET rent_paid_to = (now() AT TIME ZONE 'Asia/Kolkata')::date - 20 WHERE id = $1", [t.lineId]);
     const balance = async () => Number((await q<{ balance_paise: string }>('SELECT balance_paise FROM voice_wallets WHERE account_id=$1', [b.accountId]))[0]?.balance_paise ?? 0);
