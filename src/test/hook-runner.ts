@@ -60,6 +60,8 @@ export function mount<T>(component: () => T) {
   render();
   return {
     result: () => last,
+    /** After the test changed what the component reads. */
+    rerender: render,
     async settle() {
       for (let i = 0; i < 10; i++) {
         await new Promise((resolve) => setImmediate(resolve));

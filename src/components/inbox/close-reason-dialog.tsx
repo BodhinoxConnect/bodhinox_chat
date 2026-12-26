@@ -83,6 +83,10 @@ export function useChatClosing(on: boolean, openChatId: string | null) {
     current.current = next;
     setAsk(next);
   }, []);
+  // Asked after every wait: the chat it is about may no longer be the open one.
+  const openChat = useRef(openChatId);
+  useEffect(() => { openChat.current = openChatId; }, [openChatId]);
+  const elsewhere = useCallback((target: CloseTarget) => target.chatId !== undefined && target.chatId !== openChat.current, []);
 
   /** Reads mode and reasons again; null when that failed, and then what was known stays. */
   const read = useCallback(() => {
@@ -93,9 +97,14 @@ export function useChatClosing(on: boolean, openChatId: string | null) {
     }).catch(() => null).finally(() => { reading.current = null; });
     return reading.current;
   }, []);
-  // Read once with the inbox, so that closing itself needs no further request.
+  // Read with the inbox, so that closing itself needs no further request, and when the member comes back to the tab. Not at
+  // every resync of the inbox: those also come by themselves, again and again.
   useEffect(() => {
-    if (on) void read();
+    if (!on) return;
+    void read();
+    const back = () => { if (document.visibilityState === 'visible') void read(); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
   }, [on, read]);
 
   const finish = useCallback((closed: boolean) => {
@@ -113,20 +122,26 @@ export function useChatClosing(on: boolean, openChatId: string | null) {
     show({ ...open, saving: reasonId, note: undefined });
     const result = await open.save(reasonId).catch(() => 'failed' as const);
     if (result === 'done') return finish(true);
+    // Another chat was opened during the save, when the window could not go.
+    if (elsewhere(open.target)) return finish(false);
     const rest = { ...open, note: undefined, saving: undefined };
     if (result === 'failed') return show(rest);
     const required = result === 'close_reason_required' || open.required;
-    show({ ...rest, loading: true, required, note: result });
+    const shown = { ...rest, loading: true, required, note: result };
+    show(shown);
     const list = await read();
-    show({ ...rest, list, required: list ? list.mode === 'compulsory' : required, loading: false, note: result });
-  }, [finish, read, show]);
+    // Cancelled meanwhile: that window has ended, and another one may be open.
+    if (current.current !== shown) return;
+    show({ ...shown, list, required: list ? list.mode === 'compulsory' : required, loading: false });
+  }, [elsewhere, finish, read, show]);
 
   const retry = useCallback(async () => {
     const open = current.current;
-    if (!open || open.loading) return;
-    show({ ...open, loading: true });
+    if (!open || open.loading || open.saving !== undefined) return;
+    const shown = { ...open, loading: true };
+    show(shown);
     const list = await read();
-    if (current.current === null) return;
+    if (current.current !== shown) return;
     show({ ...open, list, required: list ? list.mode === 'compulsory' : open.required, loading: false });
     // Nothing to ask after all: close as without the window.
     if (list && !asksReason(list)) void pick(null);
@@ -140,22 +155,23 @@ export function useChatClosing(on: boolean, openChatId: string | null) {
     if (current.current) return false;
     const opener = document.activeElement;
     let list = on ? known.current ?? (await read()) : null;
+    if (elsewhere(target)) return false;
     let refused = false;
     if (!on || (list && !asksReason(list))) {
       const result = await save(null);
       if (result === 'done' || result === 'failed') return result === 'done';
-      // The setting was changed meanwhile.
+      // The setting was changed meanwhile, or the inbox does not know yet that reasons are asked for.
       refused = true;
       list = await read();
     }
-    if (current.current) return false;
+    if (current.current || elsewhere(target)) return false;
     target.onWindow?.();
     return new Promise<boolean>((end) => show({
       target, save, opener, end, list, loading: false,
       required: list ? list.mode === 'compulsory' : refused || known.current?.mode === 'compulsory',
       note: refused ? 'close_reason_required' : undefined,
     }));
-  }, [on, read, show]);
+  }, [elsewhere, on, read, show]);
 
   // An alert or link can open another chat under the window: a reason must never be meant for the wrong one.
   useEffect(() => {
@@ -187,6 +203,8 @@ function CloseReasonDialog({ ask, onPick, onRetry, onCancel }: { ask: Ask | null
   return (
     <Dialog open={ask !== null} onOpenChange={(open) => !open && onCancel()}>
       <DialogContent showCloseButton={false} initialFocus={firstFocus} finalFocus={() => focusBack(last.current)} data-close-reason-window
+        // Enter still held down from the button that opened the window must not choose the first reason.
+        onKeyDown={(event) => { if (event.repeat && event.key === 'Enter') event.preventDefault(); }}
         data-support-area="inbox.close-reason" className="flex flex-col gap-0 overflow-hidden! p-0 sm:max-w-sm">
         {ask && <CloseReasonAsk ask={ask} onPick={onPick} onRetry={onRetry} onCancel={onCancel} />}
       </DialogContent>

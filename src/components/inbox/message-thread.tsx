@@ -19,7 +19,7 @@ import {
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
 import { PLAIN_CLOSING, type ChatClosing, type CloseResult } from './close-reason-dialog';
-import { closesOnServer, resolveWithFollowUps, saveConversation } from './resolve-api';
+import { closeConversation, saveConversation } from './resolve-api';
 
 import { useState, useEffect, useCallback, useImperativeHandle, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
@@ -1279,7 +1279,7 @@ export function MessageThread({
   // assigned) and stamps resolved_at / reopened_count.
   const saveStatus = useCallback(async (id: string, next: ConversationStatus, byKey: boolean, reasonId: string | null): Promise<CloseResult> => {
     // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
-    const patch = next === 'closed' && (reasonId || closesOnServer(features)) ? await resolveWithFollowUps(id, reasonId) : null;
+    const patch = next === 'closed' ? await closeConversation(id, reasonId, features) : null;
     if (patch && !patch.ok && patch.result !== 'failed') return patch.result;
     if (patch ? !patch.ok : !(await saveConversation(id, { status: next }))) {
       toast.error(t('resolveFailed'));

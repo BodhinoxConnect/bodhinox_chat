@@ -312,6 +312,112 @@ test.describe('closing with a reason', () => {
     expect((await stored(other)).status).toBe('open');
   });
 
+  test('cancelled while the reasons are read again, the window stays away and the chat can still be closed', async ({ page }, info) => {
+    test.slow();
+    const [sold, noAnswer] = await setUp('compulsory');
+    const [chat] = await seed(['Cancelled'], info.retry);
+    await login(page, fixtures().users.agent);
+    await openInbox(page, chat);
+    await resolveButton(page).click();
+    await expect(pickReason(page, noAnswer)).toBeVisible();
+    await archive(noAnswer);
+    let go = () => {};
+    const wait = new Promise<void>((resolve) => { go = resolve; });
+    await page.route('**/api/inbox/close-reasons', async (route) => { await wait; await route.continue(); });
+    await pickReason(page, noAnswer).click();
+    await expect(ask(page).locator('[aria-busy="true"]')).toBeVisible();
+    await expect(pickReason(page, noAnswer).locator('svg')).toHaveCount(0);
+    await ask(page).locator('[data-close-reason-cancel]').click();
+    await expect(ask(page)).toHaveCount(0);
+    const read = page.waitForResponse((r) => r.url().endsWith('/api/inbox/close-reasons'));
+    go();
+    await read;
+    await page.waitForTimeout(700);
+    await expect(ask(page)).toHaveCount(0);
+    await expect(resolveButton(page)).toBeEnabled();
+    await resolveButton(page).click();
+    await expect(ask(page).locator('[data-close-reason]')).toHaveText(['Sold', 'Wrong number']);
+    await expect(ask(page).locator('[data-close-reason-note]')).toHaveCount(0);
+    await pickReason(page, sold).click();
+    await expect.poll(() => stored(chat)).toEqual({ status: 'closed', close_reason_id: sold });
+  });
+
+  test('a slow refusal for one chat opens no window over another', async ({ page }, info) => {
+    test.slow();
+    const [sold] = await setUp('off');
+    const [chat, other] = await seed(['Slow one', 'Now open'], info.retry);
+    await login(page, fixtures().users.agent);
+    await openInbox(page, chat);
+    await setMode('compulsory');
+    let go = () => {};
+    const wait = new Promise<void>((resolve) => { go = resolve; });
+    await page.route(`**/api/conversations/${chat}/resolve`, async (route) => { await wait; await route.continue(); });
+    const asked = page.waitForRequest((r) => r.url().endsWith(`/conversations/${chat}/resolve`));
+    await resolveButton(page).click();
+    await asked;
+    await row(page, other).click();
+    await expect(page.locator('[data-thread-channel]')).toContainText('Now open');
+    const refused = page.waitForResponse((r) => r.url().endsWith(`/conversations/${chat}/resolve`));
+    go();
+    expect((await refused).status()).toBe(409);
+    await page.waitForTimeout(1000);
+    await expect(ask(page)).toHaveCount(0);
+    expect((await stored(chat)).status).toBe('open');
+    // The first chat is not stuck: opened again, it asks.
+    await row(page, chat).click();
+    await expect(page.locator('[data-thread-channel]')).toContainText('Slow one');
+    await resolveButton(page).click();
+    await expect(pickReason(page, sold)).toBeVisible();
+    await expect(ask(page)).toContainText('Slow one');
+  });
+
+  test('closed before the inbox knows that a reason is required: the refused save opens the window', async ({ page }, info) => {
+    test.slow();
+    const [sold] = await setUp('compulsory');
+    const [chat, other] = await seed(['Early', 'Early row'], info.retry);
+    // As long as the first list has not answered, the inbox knows of no feature.
+    await page.route('**/api/inbox/conversations?*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      delete body.features;
+      await route.fulfill({ response, json: body });
+    });
+    await login(page, fixtures().users.agent);
+    const sent = await watchCloses(page);
+    await page.goto(`/whatsapp/inbox?c=${chat}`);
+    await expect(resolveButton(page)).toBeVisible({ timeout: 90_000 });
+    await resolveButton(page).click();
+    await expect(ask(page).locator('[data-close-reason-note]')).toHaveText(t.required);
+    await pickReason(page, sold).click();
+    await expect.poll(() => stored(chat)).toEqual({ status: 'closed', close_reason_id: sold });
+    await expect(ask(page)).toHaveCount(0);
+    await rowClose(page, other);
+    await expect(ask(page)).toContainText('Early row');
+    await pickReason(page, sold).click();
+    await expect.poll(() => stored(other)).toEqual({ status: 'closed', close_reason_id: sold });
+    expect(await sent()).toEqual(['plain save', { close_reason_id: sold }, 'plain save', { close_reason_id: sold }]);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  });
+
+  test('Enter held down on Resolve opens the window and chooses nothing', async ({ page }, info) => {
+    test.slow();
+    const [sold] = await setUp('ask');
+    const [chat] = await seed(['Held key'], info.retry);
+    await login(page, fixtures().users.agent);
+    const sent = await watchCloses(page);
+    await openInbox(page, chat);
+    await resolveButton(page).focus();
+    await page.keyboard.down('Enter');
+    await expect(pickReason(page, sold)).toBeFocused();
+    for (let i = 0; i < 5; i += 1) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(700);
+    await expect(pickReason(page, sold)).toBeFocused();
+    expect(await sent()).toEqual([]);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => stored(chat)).toEqual({ status: 'closed', close_reason_id: sold });
+  });
+
   test('mode off closes at once as today, without another request; a viewer has nothing to close', async ({ page, browser }, info) => {
     test.slow();
     await setUp('off');

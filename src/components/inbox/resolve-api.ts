@@ -6,15 +6,20 @@ import { createClient } from '@/lib/data/client';
 import type { InboxFeatures } from '@/components/inbox/inbox-list-api';
 import type { Conversation } from '@/types';
 
-/** Saves fields of one chat. False also when no row was changed: a chat the member may no longer see is no error for the database. */
-export async function saveConversation(id: string, values: Partial<Pick<Conversation, 'status'>> & { assigned_agent_id?: string | null }): Promise<boolean> {
+type ChatFields = Partial<Pick<Conversation, 'status'>> & { assigned_agent_id?: string | null };
+
+async function saveFields(id: string, values: ChatFields): Promise<CloseResult> {
   try {
     const { data, error } = await createClient().from('conversations').update(values).eq('id', id).select('id');
-    return !error && Array.isArray(data) && data.length > 0;
+    if (error) return closeResultOf(error.code);
+    return Array.isArray(data) && data.length > 0 ? 'done' : 'failed';
   } catch {
-    return false;
+    return 'failed';
   }
 }
+
+/** Saves fields of one chat. False also when no row was changed: a chat the member may no longer see is no error for the database. */
+export const saveConversation = async (id: string, values: ChatFields): Promise<boolean> => (await saveFields(id, values)) === 'done';
 
 /** Closing goes through the server: it runs what follows, or takes a closing reason (A04), which the plain save cannot carry. */
 export const closesOnServer = (features: InboxFeatures | null | undefined): boolean => !!(features?.resolve_actions || features?.close_reasons);
@@ -37,6 +42,13 @@ export async function resolveWithFollowUps(conversationId: string, closeReasonId
       bot_paused_until: null, ai_autoreply_disabled: false,
     },
   };
+}
+
+/** Closes one chat, on the server where that is known to be needed. The plain save can be refused for want of a reason too: the inbox learns what is on only with its first list. */
+export async function closeConversation(id: string, reasonId: string | null, features: InboxFeatures | null | undefined): Promise<ResolveAnswer> {
+  if (reasonId || closesOnServer(features)) return resolveWithFollowUps(id, reasonId);
+  const result = await saveFields(id, { status: 'closed' });
+  return result === 'done' ? { ok: true, handedBack: false, conversation: {} } : { ok: false, result };
 }
 
 export type ArchiveAnswer = { ok: true; archived: boolean; archivedAt: string | null } | { ok: false; code: string | null };
