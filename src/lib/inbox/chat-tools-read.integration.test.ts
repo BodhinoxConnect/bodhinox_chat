@@ -14,6 +14,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => {
 
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { mergeContacts } from '@/lib/contacts/merge';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { applyCustomerRevoke } from '@/lib/whatsapp/message-revoke';
@@ -22,6 +23,7 @@ import {
   type FixtureUser, type TenantPair,
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
+import { requestChatDelete, runChatDelete } from './chat-delete-job';
 
 const databases = fixtureDatabaseUrls();
 const HOUR = 3_600_000;
@@ -430,6 +432,33 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
       expect(meta.sent).toEqual([]);
     });
 
+    /** "Clear messages" or "Delete chat" (225); `run` does the queued work. */
+    const remove = async (c: string, action: 'clear' | 'delete') => {
+      const admin = { accountId: pair.a.accountId, userId: user('admin').userId, role: 'admin' as const };
+      expect(await requestChatDelete(admin, c, action)).toBe(true);
+      const [job] = await q("SELECT id::text, payload FROM jobs WHERE tenant_id=$1 AND type='inbox.chat_delete' AND status='pending' AND payload->>'conversationId'=$2", [pair.a.accountId, c]);
+      return async () => {
+        const result = await runChatDelete(pair.a.accountId, job.payload, job.id);
+        await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+        return result;
+      };
+    };
+
+    it('refuses a message that a clear of its chat is about to remove, not a newer one', async () => {
+      const from = await open(), to = await open();
+      const url = await stored('soon-gone.jpg', 'image/jpeg');
+      const old = await message(from, { content_type: 'image', content_text: null, media_url: url });
+      const run = await remove(from, 'clear');
+      const answer = await forward(user('agent'), { conversation_id: to, forward_message_id: old });
+      expect([answer.status, answer.body.code]).toEqual([404, 'not_found']);
+      expect(meta.sent).toEqual([]);
+      const newer = await message(from, { content_text: 'after the request' });
+      expect((await forward(user('agent'), { conversation_id: to, forward_message_id: newer })).status).toBe(200);
+      vi.stubEnv('S3_BUCKET', '');
+      expect(await run()).toBe('cleared');
+      expect((await sent(to)).map((m) => m.content_text)).toEqual(['after the request']);
+    });
+
     describe('and erasing a customer', () => {
       const [B, C] = [0, 1];
       const contactOf = async (c: string) => (await q('SELECT contact_id::text AS id FROM conversations WHERE id=$1', [c]))[0].id as string;
@@ -495,6 +524,38 @@ describe.skipIf(!databases)('[TEN-01] finding, sorting and forwarding in the inb
         expect(await erase(f.to[B])).toMatchObject({ mediaFiles: 0 });
         expect((await f.copy(f.to[C])).media_url).toBe(f.url);
         expect(await erase(f.to[C])).toMatchObject({ mediaFiles: 1 });
+        expect(await kept(f.url)).toBe(false);
+      });
+
+      it.each([['cleared', false, false], ['deleted', false, false], ['deleted', true, false], ['deleted', false, true]] as const)(
+        'a chat %s keeps the file for its copies, until its sender is erased (message deleted first: %s, contact merged: %s)', async (how, revoked, merged) => {
+          const f = await forwarded(), sender = await contactOf(f.from);
+          if (revoked) await f.revoke();
+          const run = await remove(f.from, how === 'cleared' ? 'clear' : 'delete');
+          vi.stubEnv('S3_BUCKET', '');
+          expect(await run()).toBe(how);
+          expect(await kept(f.url)).toBe(true);
+          for (const c of f.to) expect((await f.copy(c)).media_url).toBe(f.url);
+          // A copy's chat that is cleared leaves the file to the other copy, and names nobody as its sender.
+          await (await remove(f.to[B], 'clear'))();
+          expect((await q('SELECT object_key, contact_id::text AS id FROM media_objects WHERE account_id=$1', [pair.a.accountId]))
+            .find((r) => mediaObjectUrl('chat-media', r.object_key) === f.url)?.id).toBe(sender);
+          let person = sender;
+          if (merged) {
+            [{ id: person }] = await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,'','Same person') RETURNING id::text", [pair.a.accountId, user('owner').userId]);
+            await mergeContacts({ accountId: pair.a.accountId, userId: user('admin').userId, role: 'admin' }, person, sender);
+          }
+          expect(await runContactErasure(pair.a.accountId, { contactId: person })).toMatchObject({ contacts: 1, mediaFiles: 1, forwardedCopies: 1 });
+          expect(await kept(f.url)).toBe(false);
+          expect((await f.copy(f.to[C])).media_url).toBeNull();
+        });
+
+      it('the last chat with a copy takes the file with it', async () => {
+        const f = await forwarded();
+        vi.stubEnv('S3_BUCKET', '');
+        for (const c of [f.from, f.to[B]]) await (await remove(c, 'delete'))();
+        expect(await kept(f.url)).toBe(true);
+        await (await remove(f.to[C], 'clear'))();
         expect(await kept(f.url)).toBe(false);
       });
 

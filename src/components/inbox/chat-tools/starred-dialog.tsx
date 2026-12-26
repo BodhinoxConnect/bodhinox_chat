@@ -13,8 +13,10 @@ import { fetchStars, putStar, STARS_CHANGED, type StarredMessage } from './chat-
 import { WhatsAppFormatting } from './formatted-text';
 import { StarredRow } from './starred-row';
 
-export function StarredDialog({ open, onOpenChange, onOpenMessage }: {
+export function StarredDialog({ open, revision = 0, onOpenChange, onOpenMessage }: {
   open: boolean;
+  /** Grows when messages were hidden or removed, or a chat was: the list is read again. */
+  revision?: number;
   onOpenChange: (open: boolean) => void;
   onOpenMessage: (conversationId: string, messageId: string) => void;
 }) {
@@ -24,7 +26,7 @@ export function StarredDialog({ open, onOpenChange, onOpenMessage }: {
       <DialogContent data-starred-dialog className="flex max-h-[76vh]! flex-col gap-2 overflow-hidden! p-0 pt-4 sm:max-w-lg" data-support-redact="">
         <DialogTitle tabIndex={-1} className="px-5 pe-12 outline-none">{t('starred')}</DialogTitle>
         {/* Mounted with the window, so every opening reads the list again. */}
-        <AllStars onOpenMessage={onOpenMessage} />
+        <AllStars key={revision} onOpenMessage={onOpenMessage} />
       </DialogContent>
     </Dialog>
   );
