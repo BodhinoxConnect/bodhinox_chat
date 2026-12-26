@@ -1055,7 +1055,7 @@ export function AutomationBuilder({
   /** V1 P3 row 10b: an extra header action for a saved rule (Copy to a flow). */
   headerExtra?: ReactNode;
 }) {
-  // Turning a live rule off stays possible; going live can be taken away from a custom role.
+  // Turning a live rule off (and back on before saving) stays possible; going live can be taken away from a custom role.
   const canPublish = useFeature('automations.publish');
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -1071,6 +1071,8 @@ export function AutomationBuilder({
     !initial.id && initial.trigger_type === 'time_based' && typeof initial.trigger_config.timezone !== 'string'
       ? { ...initial, trigger_config: { ...initial.trigger_config, timezone: workspaceZone } }
       : initial);
+  /** Live as last saved, not as the switch stands now. */
+  const [savedActive, setSavedActive] = useState(isEditing && initial.is_active);
   const [saving, setSaving] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -1157,6 +1159,7 @@ export function AutomationBuilder({
         }
         return;
       }
+      setSavedActive(state.is_active);
       toast.success(isEditing ? t('toasts.saved') : t('toasts.created'));
       if (!isEditing && body?.automation?.id) {
         router.replace(channelPath(channel, 'automations', body.automation.id));
@@ -1206,7 +1209,7 @@ export function AutomationBuilder({
           <span className="hidden sm:inline">{t('active')}</span>
           <Switch
             checked={state.is_active}
-            disabled={!state.is_active && !canPublish}
+            disabled={!state.is_active && !savedActive && !canPublish}
             onCheckedChange={(v) => patchTop('is_active', !!v)}
             aria-label={t('activeAria')}
           />
@@ -1219,6 +1222,10 @@ export function AutomationBuilder({
           {isEditing ? t('save') : t('saveDraft')}
         </Button>
       </header>
+      {/* The server refuses every save that leaves the rule on (publishChecks). */}
+      {state.is_active && !canPublish && (
+        <p role="status" className="border-border bg-muted text-foreground border-b px-4 py-2 text-sm">{t('liveLocked')}</p>
+      )}
 
       {/* AU12, the quick editor: the rule reads as one sentence on the left ("When … then they get …"),
           and its preview (and, once saved, its insights) sits beside it on wide screens. */}

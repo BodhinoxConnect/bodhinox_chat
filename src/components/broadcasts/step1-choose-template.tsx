@@ -40,9 +40,18 @@ const autosend = templateApprovalAutosendPublicEnabled();
 const sendable = (tpl: MessageTemplate) => campaignSelectable(tpl, { allowPending: autosend });
 const listed = (tpl: MessageTemplate) => tpl.status === 'APPROVED' || (autosend && tpl.status === 'PENDING');
 
-/** A template campaign needs the templates part: without it the step says so instead of failing to load. */
+/** A template campaign needs the templates part: without it the step says so instead of failing to load, and leads back. */
 export function Step1ChooseTemplate(props: Step1Props) {
-  return useAreaAccess().isClosed('templates') ? <ClosedPart /> : <ChooseTemplate {...props} />;
+  const t = useTranslations('Broadcasts.wizard');
+  if (!useAreaAccess().isClosed('templates')) return <ChooseTemplate {...props} />;
+  return (
+    <div className="space-y-6">
+      <ClosedPart />
+      <div className="border-t border-border pt-4">
+        <Button variant="outline" onClick={props.onBack}>{t('back')}</Button>
+      </div>
+    </div>
+  );
 }
 
 function ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {

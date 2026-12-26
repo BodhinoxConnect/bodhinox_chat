@@ -30,6 +30,7 @@ import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { NoAccess } from '@/components/auth/no-access';
 import { AuthContext, type AuthContextValue } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceTime, WorkspaceTimeZoneProvider } from '@/hooks/use-workspace-time';
 import type { MemberAccess } from '@/lib/auth/member-access';
@@ -124,7 +125,19 @@ it('links to a closed area are text, or gone when they are only an action', () =
 it('a campaign without the templates area says so', () => {
   const step = <Step1ChooseTemplate selectedTemplate={null} onSelect={() => {}} onNext={() => {}} onBack={() => {}} />;
   expect(render(custom({ campaigns: 'agent', templates: null }), step)).toContain(CLOSED);
+  // The way back to the kind of campaign stays.
+  expect(render(custom({ campaigns: 'agent', templates: null }), step)).toMatch(/<button[^>]*>Back<\/button>/);
   expect(render(null, step)).not.toContain(CLOSED);
+});
+
+it('Home is closed only for a role with nothing but Plan & billing', () => {
+  const Home = () => <>{String(useAreaAccess().isOpen('/dashboard'))}</>;
+  expect(render(custom({ billing: 'admin', chats: null, shop: null }), <Home />)).toBe('false');
+  expect(render(custom({ billing: 'admin', chats: null, shop: 'viewer' }), <Home />)).toBe('true');
+  expect(render(custom({ billing: null, chats: null, shop: null }), <Home />)).toBe('true');
+  // The levels could not be read: Home stays.
+  expect(render(custom({ chats: 'viewer' }, { name: null }), <Home />)).toBe('true');
+  expect(render(null, <Home />)).toBe('true');
 });
 
 it('the closed page has a heading, and Currency belongs to settings', () => {
