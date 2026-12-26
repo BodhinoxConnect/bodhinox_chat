@@ -18556,6 +18556,22 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "message_id uuid"
+      },
+      {
+        "name": "also_email",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "also_email boolean NOT NULL DEFAULT false"
       }
     ],
     "scheduled_replies": [
@@ -18686,6 +18702,46 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "repeat_rule",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_rule text CHECK (repeat_rule IN ('daily','weekdays','weekly'))"
+      },
+      {
+        "name": "repeat_until",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_until date"
+      },
+      {
+        "name": "repeat_local_at",
+        "type": "timestamp",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "repeat_local_at timestamp"
+      },
+      {
+        "name": "series_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "series_id uuid"
+      },
+      {
+        "name": "skipped_in_row",
+        "type": "smallint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "skipped_in_row smallint NOT NULL DEFAULT 0 CHECK (skipped_in_row BETWEEN 0 AND 3)"
       }
     ],
     "flow_folders": [
