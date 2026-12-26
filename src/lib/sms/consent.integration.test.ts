@@ -156,6 +156,18 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
     } finally { await q('DELETE FROM send_guard_settings WHERE account_id=$1', [a.accountId]); }
   });
 
+  it('a job says which values the customer chose; one that does not say gets the strict check for all', async () => {
+    const id = await contact();
+    await q(`UPDATE sms_templates SET body='Hi {#alphanumeric#}', variables='[{"name":"x","tag":"alphanumeric"}]' WHERE id=$1`, [templates.service_implicit]);
+    try {
+      for (const [customerValues, reason] of [[[], null], [['x'], 'contact_details_in_value'], [undefined, 'contact_details_in_value']] as const) {
+        const message = await queued(id, 'service_implicit');
+        await handleSmsSendJob(a.accountId, { messageId: message, sealed: encrypt(JSON.stringify({ values: { x: 'ORD8123456789' }, customerValues })) }, turn);
+        expect(await row(message)).toEqual({ status: reason ? 'failed' : 'accepted', reason_code: reason });
+      }
+    } finally { await q("UPDATE sms_templates SET body='Hello from the shop', variables='[]' WHERE id=$1", [templates.service_implicit]); }
+  });
+
   it('a member records consent: agent and up, own workspace only, with audit, timeline and history', async () => {
     const id = await contact();
     expect((await consent('viewer', id, 'opted_in')).status).toBe(403);

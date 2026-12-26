@@ -228,8 +228,10 @@ export async function handleSmsSendJob(accountId: string, payload: Record<string
   if (typeof payload.messageId !== 'string' || !UUID_RE.test(payload.messageId)) throw new Error('Invalid SMS job');
   const { messageId } = payload;
   try {
-    const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown> } : {};
-    await sendSms({ accountId, messageId, to: sealed.to, values: sealed.values ?? {}, customerValues: [] }, turn);
+    const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown>; customerValues?: string[] } : {};
+    const values = sealed.values ?? {};
+    // A job that does not say who chose its values gets the strict check for all of them.
+    await sendSms({ accountId, messageId, to: sealed.to, values, customerValues: sealed.customerValues ?? Object.keys(values) }, turn);
   } catch (error) {
     if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError || error instanceof JobHeldError))
       await settleLastTurn(accountId, messageId).catch(() => console.error('[sms] last turn not settled', { messageId }));
@@ -262,7 +264,7 @@ export async function queueTestSms(actor: SmsActor, body: unknown): Promise<stri
       throw error;
     }
   });
-  const sealed = encrypt(JSON.stringify({ to, values }));
+  const sealed = encrypt(JSON.stringify({ to, values, customerValues: [] }));
   return smsWorkerTx(accountId, async (tx) => {
     const [{ id }] = await tx.$queryRaw<{ id: string }[]>`SELECT gen_random_uuid()::text AS id`;
     await tx.$executeRaw`INSERT INTO sms_messages(id, account_id, template_id, source, intent_key) VALUES(${id}::uuid, ${accountId}::uuid, ${templateId}::uuid, 'test', ${smsIntentKey(id)})`;
