@@ -7,6 +7,7 @@ import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
+import type { NumberDailyLimit } from './daily-limit-flag';
 import type { MissingValueMode } from './personalise-flag';
 import type { CampaignProductChoice } from './campaign-products';
 
@@ -90,10 +91,12 @@ export function cancelRemaining(id: string): Promise<{ cancelled: number; heldFo
 
 /**
  * Who a WhatsApp campaign reaches now, by the rules creation applies; the workspace time zone; and the
- * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours.
+ * sending number's (the default when none is chosen) daily limit with what it used in the last 24 hours. `ownLimit`: the
+ * number's own daily limit (backlog 79), when it has one.
  */
 export function campaignReach(audience: AudienceConfig, whatsappConfigId?: string | null): Promise<{
   count: number; timeZone: string; dailyLimit?: { perDay: number; sentLast24h: number } | null;
+  ownLimit?: { perDay: number; usedToday: number };
 }> {
   const { csvText: _text, csvFileName: _file, csvCountryCode: _code, ...rest } = audience;
   void _text; void _file; void _code;
@@ -191,6 +194,17 @@ export function fetchWorkspaceCost(): Promise<WorkspaceCost | null> {
 /** Set (paise) or remove (null) the workspace's monthly limit; admins only. */
 export function saveMonthlyCap(monthlyCapMinor: number | null): Promise<WorkspaceCost> {
   return call('/api/broadcasts/cost-cap', { method: 'PUT', body: JSON.stringify({ monthlyCapMinor }) }, 'Could not save the limit');
+}
+
+/** Each number's own daily limit of campaign messages (backlog 79); null while there is nothing to show (404) or it could not be read. */
+export async function fetchDailyLimits(): Promise<NumberDailyLimit[] | null> {
+  return (await readOrNull<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit'))?.numbers ?? null;
+}
+
+/** Set or remove (null) a number's daily limit; admins only. Returns the numbers as they are now. */
+export async function saveDailyLimit(whatsappConfigId: string, perDay: number | null): Promise<NumberDailyLimit[]> {
+  return (await call<{ numbers: NumberDailyLimit[] }>('/api/broadcasts/daily-limit', { method: 'PUT', body: JSON.stringify({ whatsappConfigId, perDay }) },
+    'Could not save the limit')).numbers;
 }
 
 /** One campaign's estimated spend and cap (ie-e); null when cost caps are off or it could not be read. */

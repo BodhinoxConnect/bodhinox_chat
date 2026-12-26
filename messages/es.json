@@ -3203,7 +3203,9 @@
         "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual.",
         "cost_cap_campaign": "Pausada en el tope de costo de esta campaña (estimación con los precios de lista de Meta). Sube o quita el tope abajo y luego reanuda.",
         "cost_cap_month": "Pausada en el límite mensual de costo de campañas del espacio de trabajo (estimación con los precios de lista de Meta). Un administrador puede subir el límite en la página Campañas, o puedes reanudar el próximo mes.",
-        "cost_cap_unpriced": "Pausada porque no hay precio de mensaje para el país de la siguiente persona, así que el tope de costo no puede contarla. Un administrador puede permitir el envío sin contarlo, o quitar el tope, y luego reanudar."
+        "cost_cap_unpriced": "Pausada porque no hay precio de mensaje para el país de la siguiente persona, así que el tope de costo no puede contarla. Un administrador puede permitir el envío sin contarlo, o quitar el tope, y luego reanudar.",
+        "offer_ended": "Pausada porque la oferta limitada terminó antes de que todos recibieran el mensaje. Duplica la campaña con un nuevo final de la oferta para las personas pendientes o cancela el resto.",
+        "plan_limit": "Pausada porque empezó un mes nuevo y el plan no tiene espacio para las personas pendientes. Mejora el plan y reanuda, o cancela el resto."
       },
       "failedTagNote": "Los contactos con fallo reciben la etiqueta {name}",
       "failedTagNoteInvalidOnly": "Los contactos que no pueden recibir mensajes de WhatsApp reciben la etiqueta {name}",
@@ -28346,7 +28348,9 @@
         "job_missing": "Esta campaña ya no se puede iniciar desde su programación. Duplícala para enviarla ahora.",
         "resume_paused_first": "Primero reanuda esta campaña en pausa y luego reintenta sus destinatarios fallidos.",
         "campaign_live": "Detén o termina esta campaña antes de archivarla.",
-        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla."
+        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla.",
+        "daily_limit": "Al número no le quedan mensajes hoy según su propio límite diario. Un administrador puede subirlo en la página Campañas; si no, la campaña continúa sola al día siguiente.",
+        "offer_ended": "La oferta de esta campaña ha terminado. Duplica la campaña con un nuevo final de la oferta o cancela el resto."
       },
       "labels": "Etiquetas",
       "archive": "Archivar",
@@ -28641,6 +28645,24 @@
       "amountInvalid": "Escribe un importe entero en rupias de {min, number} a {max, number}, sin paise.",
       "save": "Guardar",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "dailyLimit": {
+      "set": "Definir un límite diario de campañas",
+      "title": "Límite diario de campañas",
+      "hint": "El máximo de mensajes de campaña que un número envía al día. Todas las campañas del número cuentan juntas; los flujos, los chats de la bandeja y los mensajes sueltos de la API no. Al llegar al límite, las campañas esperan y continúan solas al día siguiente.",
+      "row": "{number}: {used, number} de {limit, number} mensajes de campaña hoy",
+      "amount": "Mensajes de campaña al día",
+      "amountInvalid": "Escribe un número entero de {min, number} a {max, number}.",
+      "aboveMeta": "Tu límite diario supera el de Meta: {meta, number} personas en 24 horas seguidas. Meta rechaza los mensajes que pasan de su límite.",
+      "waitsToday": "Continúa hoy a las {time}",
+      "waitsTomorrow": "Continúa mañana a las {time}",
+      "waitsOn": "Continúa el {date} a las {time}",
+      "waitsHint": "El número de esta campaña alcanzó su propio límite diario. Para continuar antes, un administrador sube el límite en la página Campañas; luego pulsa Continuar ahora.",
+      "goOnNow": "Continuar ahora",
+      "days": "{people, plural, one {# persona} other {# personas}}, unos {days, number} días",
+      "daysHint": "El límite diario del número es de {limit, number} mensajes de campaña, para todas sus campañas juntas. Cuenta días naturales; Meta cuenta su propio límite en 24 horas seguidas.",
+      "tooLong": "Esta campaña necesita unos {days, number} días con el límite diario del número de {limit, number}; el máximo son {max, number} días. Elige una audiencia más pequeña o sube el límite en la página Campañas.",
+      "offerTooEarly": "La oferta termina antes del último día de esta campaña. Elige un final posterior, una audiencia más pequeña o un límite diario más alto."
     },
     "organise": {
       "archivedTab": "Archivadas",

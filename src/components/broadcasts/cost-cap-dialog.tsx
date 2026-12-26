@@ -13,12 +13,17 @@ import { Input } from '@/components/ui/input';
 import { COST_CAP_LIMITS } from '@/lib/broadcasts/cost-cap-flag';
 
 /** Digits, or groups of them (1,00,000 or 100,000), and at most a decimal part of zeros. */
-const WHOLE_RUPEES = /^(\d+|\d{1,2}(,\d{2})*,\d{3}|\d{1,3}(,\d{3})+)(\.0*)?$/;
+const WHOLE_NUMBER = /^(\d+|\d{1,2}(,\d{2})*,\d{3}|\d{1,3}(,\d{3})+)(\.0*)?$/;
+
+/** The whole number a member typed, as a plain number; null for anything else. */
+export const wholeNumber = (text: string): number | null =>
+  WHOLE_NUMBER.test(text.trim()) ? Number(text.trim().split('.')[0].replaceAll(',', '')) : null;
 
 /** Paise for whole rupees typed by a member; null when it is not a whole number in the allowed range. */
 export function rupeesToMinor(text: string): number | null {
-  if (!WHOLE_RUPEES.test(text.trim())) return null;
-  const minor = Number(text.trim().split('.')[0].replaceAll(',', '')) * 100;
+  const rupees = wholeNumber(text);
+  if (rupees === null) return null;
+  const minor = rupees * 100;
   return minor >= COST_CAP_LIMITS.minMinor && minor <= COST_CAP_LIMITS.maxMinor ? minor : null;
 }
 
