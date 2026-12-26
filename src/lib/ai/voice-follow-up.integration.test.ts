@@ -296,7 +296,8 @@ describe.skipIf(!fixtureDatabaseUrls())('voice notes answered by the bots (real 
         VALUES($1,$2,'customer','interactive','Asha','{"contacts":[{"name":"Asha","phones":[]}]}',$3)`, [t.a.accountId, c.conversationId, `wamid.in-${randomUUID()}`])
       const typed = await chat()
       await receive(typed, 'Do you ship to Iceland?')
-      await card(typed)
+      // More of them than the few newest rows the reply looks through.
+      for (let i = 0; i < 6; i++) await card(typed)
       await bursts(typed)
       expect(sends).toHaveLength(1)
       expect(JSON.stringify(fakeCalls().filter((call) => call.kind === 'chat').at(-1)!.messages)).not.toContain('Asha')
