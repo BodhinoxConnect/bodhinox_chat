@@ -25,9 +25,13 @@ const SHOWN_ROWS = 12;
 interface Choice { flow?: string; version?: string; with?: string; goal?: string }
 const KEYS = ['flow', 'version', 'with', 'goal'] as const;
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 function choiceInAddress(): Choice {
   if (typeof window === 'undefined') return {};
   const params = new URLSearchParams(window.location.search);
+  // Anything but an id would be refused by the block above too, which would then lose its list of flows.
+  if (!UUID.test(params.get('flow') ?? '')) return {};
   return Object.fromEntries(KEYS.flatMap((key) => { const value = params.get(key); return value ? [[key, value]] : []; }));
 }
 

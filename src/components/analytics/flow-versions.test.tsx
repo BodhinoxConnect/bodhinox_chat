@@ -30,6 +30,7 @@ import { FlowDropOff } from './flow-dropoff';
 import { AnalyticsFiltersProvider } from './insights/context';
 import { toCsvText } from './insights/csv';
 
+const F1 = '0a0a0a0a-0000-4000-8000-000000000001';
 const none = { started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0 };
 const report: FlowReport = {
   versions: [
@@ -47,12 +48,12 @@ const report: FlowReport = {
   goal: null,
   events: [{ id: 'e1', name: '@Bought', archived: true }],
 };
-const render = (flowId = 'f1') => {
+const render = (flowId = F1) => {
   h.report = { range: { startDay: '2026-12-01', endDay: '2026-12-26' }, report };
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>
       <AnalyticsFiltersProvider>
-        <FlowDropOff loading={false} error={false} onRetry={() => {}} flowId={flowId} onFlowChange={() => {}} flows={[{ id: 'f1', name: 'Shop' }]} stats={{ ...none, started: 15, dropOff: [] }} />
+        <FlowDropOff loading={false} error={false} onRetry={() => {}} flowId={flowId} onFlowChange={() => {}} flows={[{ id: F1, name: 'Shop' }]} stats={{ ...none, started: 15, dropOff: [] }} />
       </AnalyticsFiltersProvider>
     </NextIntlClientProvider>,
   );
@@ -93,20 +94,26 @@ describe('flow versions', () => {
   });
 
   it('reads the choice from the address, and shows and downloads the goal', () => {
-    vi.stubGlobal('window', { location: { search: '?flow=f1&version=v3&with=v2&goal=event%3Ae1&other=1' } });
+    vi.stubGlobal('window', { location: { search: `?flow=${F1}&version=v3&with=v2&goal=event%3Ae1&other=1` } });
     report.goal = { reached: [2, 0], medianSeconds: [3700, null] };
     const html = render();
     report.goal = null;
-    expect(h.asked[0][1]).toBe('preset=30d&flow=f1&version=v3&with=v2&goal=event%3Ae1');
+    expect(h.asked[0][1]).toBe(`preset=30d&flow=${F1}&version=v3&with=v2&goal=event%3Ae1`);
     expect(rows(html, 'Results, Version 3 · Live').slice(-2)).toEqual([['Reached the goal', '2', '50%'], ['Middle time to the goal', '1h 1m']]);
     h.click!();
     expect(h.csv[0][0]).toBe('Shop versions 2026-12-01 2026-12-26');
   });
 
   it('leaves the choice of another flow in the address alone', () => {
-    vi.stubGlobal('window', { location: { search: '?flow=f2&version=v9&goal=step%3Ax' } });
+    vi.stubGlobal('window', { location: { search: '?flow=0a0a0a0a-0000-4000-8000-000000000002&version=v9&goal=step%3Ax' } });
     render();
-    expect(h.asked[0][1]).toBe('preset=30d&flow=f1');
+    expect(h.asked[0][1]).toBe(`preset=30d&flow=${F1}`);
+  });
+
+  it('takes nothing from an address whose flow is no id', () => {
+    vi.stubGlobal('window', { location: { search: '?flow=x&version=v3' } });
+    render('x');
+    expect(h.asked[0][1]).toBe('preset=30d&flow=x');
   });
 
   it('downloads the rows shown, and no cell is a formula', () => {

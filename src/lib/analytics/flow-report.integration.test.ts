@@ -64,7 +64,7 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
     await version(vSingle, single, 1, [node('start', 'start')]);
     await version(vB, flowB, 1, [node('start', 'start')], B);
     for (const [f, v] of [[flow, v3], [other, vOther], [single, vSingle], [flowB, vB]]) await q('UPDATE flows SET published_version_id=$1 WHERE id=$2', [v, f]);
-    await q("INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type) VALUES($1,$2,'start','start'),($1,$2,'draft','send_message')", [A, flow]);
+    await q("INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type) VALUES($1,$2,'start','start'),($1,$2,'draft','send_message'),($1,$3,'draft','send_message')", [A, flow, single]);
     await q(`INSERT INTO conversion_event_types(id,account_id,name,archived_at) VALUES($1,$2,'=Bought',NULL),($3,$2,'Older',now()),($4,$5,'B bought',NULL)`, [bought, A, oldEvent, boughtB, B]);
 
     // Version 3, five runs. `pay` after 60, 120 and 600 seconds; a step that came back counts once, with its first time.
@@ -143,8 +143,10 @@ describe.skipIf(!ownerUrl || !appUrl)('flow report on PostgreSQL', { timeout: 12
   });
 
   it('shows one version alone, and calls no version of a paused flow live', async () => {
-    const { compared, versions } = await report({ flowId: single });
+    const { compared, versions, steps } = await report({ flowId: single });
     expect(compared).toEqual([vSingle]);
+    // The draft has a step more, which is no part of what is shown.
+    expect(steps.map((s) => s.nodeKey)).toEqual(['start']);
     expect(versions.map((v) => [v.id, v.live, v.started])).toEqual([[vSingle, false, 1]]);
   });
 

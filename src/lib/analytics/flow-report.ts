@@ -108,6 +108,10 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
         round((percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM took)))::numeric) AS median
         FROM reached GROUP BY version) g), '[]'::json) AS goals`);
 
+  const outcomes = new Map(data.outcomes.map((o) => [o.id, o]));
+  // Nothing was chosen and there is only one version: runs without a version stand beside it when there are any.
+  if (!first && compared[1] === NO_VERSION && !outcomes.has(NO_VERSION)) compared.pop();
+
   // What each compared version is made of: its own copy, or the present draft for runs without a version.
   const nodes = await tx.$queryRaw<{ version: string; nodeKey: string; nodeType: string }[]>(Prisma.sql`
     SELECT version, "nodeKey", "nodeType" FROM (
@@ -120,9 +124,6 @@ export async function flowReport(tx: TenantTransaction, accountId: string, range
     ) n ORDER BY array_position(${compared}::text[], version), place`);
 
   const none: Outcomes = { id: NO_VERSION, started: 0, completed: 0, handedOff: 0, timedOut: 0, failed: 0, cancelled: 0, active: 0 };
-  const outcomes = new Map(data.outcomes.map((o) => [o.id, o]));
-  // Nothing was chosen and there is only one version: runs without a version stand beside it when there are any.
-  if (!first && compared[1] === NO_VERSION && !outcomes.has(NO_VERSION)) compared.pop();
   const shown = new Set([...outcomes.keys(), ...compared, ...[newest, before].flatMap((v) => v?.id ?? [])]);
   const versions = [...all, { id: NO_VERSION, version: null }].filter((v) => shown.has(v.id))
     .map((v) => ({ ...none, ...outcomes.get(v.id), id: v.id, version: v.version, live: flow.active && v.id === flow.published }));
