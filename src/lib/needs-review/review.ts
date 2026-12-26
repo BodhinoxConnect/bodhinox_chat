@@ -55,7 +55,7 @@ import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { crmBackfillEnabled } from '@/lib/integrations/crm/config';
 import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'sms', 'email', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -144,6 +144,8 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'crm') return { ...base, kind: 'crm', subKind: parts[3] ?? null };
   // sms:<sms_messages id> (v2.3-a)
   if (head === 'sms') return { ...base, kind: 'sms' };
+  // fallback:<message_fallbacks id>:email (v2.3-e): the hourly sweep of the backups tells its step.
+  if (head === 'fallback' && parts[2] === 'email') return { ...base, kind: 'email', ref2: null };
   // fallback:<message_fallbacks id>:sms (v2.3-d): its SMS row is found by the whole key.
   if (head === 'fallback') return { ...base, kind: 'sms', ref1: null };
   return { ...base, kind: 'other' };
@@ -159,6 +161,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
     WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     WHEN t.head = 'crm' THEN 'crm'
+    WHEN t.head = 'fallback' AND t.part3 = 'email' THEN 'email'
     WHEN t.head IN ('sms','fallback') THEN 'sms'
     ELSE 'other' END`;
 
@@ -225,8 +228,9 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
     LEFT JOIN conversations xv ON xv.account_id = ${accountId}::uuid AND xv.id = r.chat_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
     LEFT JOIN sms_messages sm ON sm.account_id = ${accountId}::uuid AND ((r.head = 'sms' AND sm.id = r.ref1) OR (r.head = 'fallback' AND sm.intent_key = r.k))
+    LEFT JOIN message_fallbacks fbk ON r.kind = 'email' AND fbk.account_id = ${accountId}::uuid AND fbk.id = r.ref1
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, sm.contact_id, fbk.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       -- v2.3-a: a signed delivery report settled the SMS; the intent row stays as it is.
       AND NOT (r.kind = 'sms' AND COALESCE(sm.status IN ('accepted','delivered','failed'), false))
@@ -259,7 +263,7 @@ const OWNING_JOB = (accountId: string) => Prisma.sql`(SELECT j.id FROM jobs j WH
 const FLOW_SMS_JOB = (accountId: string, key: Prisma.Sql) => Prisma.sql`(SELECT j.id FROM sms_messages fm JOIN jobs j ON j.tenant_id = fm.account_id AND j.dedupe_key = 'sms:' || fm.id
   WHERE fm.account_id = ${accountId}::uuid AND fm.source = 'flow' AND fm.intent_key = ${key})`;
 
-/** A backup SMS (v2.3-d) that is over a day old or was stopped: its job would only end it, so nothing is offered or promised. */
+/** A backup SMS (v2.3-d) or email (v2.3-e) that is over a day old or was stopped: its job would only end it, so nothing is offered or promised. */
 const BACKUP_OVER = (accountId: string, key: Prisma.Sql) => Prisma.sql`(${key} LIKE 'fallback:%' AND NOT EXISTS (SELECT 1 FROM message_fallbacks fb WHERE fb.account_id = ${accountId}::uuid
   AND fb.id = CASE WHEN ${key} LIKE 'fallback:%' THEN split_part(${key}, ':', 2)::uuid END AND fb.state IN ('waiting','running') AND fb.expires_at > now()))`;
 

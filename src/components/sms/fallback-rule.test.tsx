@@ -22,6 +22,7 @@ vi.mock('@/components/ui/checkbox', () => ({ Checkbox: (p: Props) => { h.checks.
 vi.mock('@/components/ui/input', () => ({ Input: (p: Props) => { h.inputs.push(p); return <input id={p.id as string} aria-describedby={p['aria-describedby'] as string} />; } }));
 
 import en from '../../../messages/en.json';
+import type { SavedFallback } from '@/lib/fallback/flag';
 import {
   fallbackBody, fallbackMax, fallbackProblem, fallbackRefusalOf, FallbackRuleForm, focusRefused, startFallbackValues, toFallbackForm, type FallbackForm, type FallbackRuleFormProps,
 } from './fallback-rule';
@@ -50,12 +51,19 @@ beforeEach(() => {
 
 describe('what is saved', () => {
   it('goes to the server and comes back the same, an own number and a confirmation included', () => {
-    const body = { rule: { steps: [{ channel: 'sms' as const, template_id: 't1', values: { Name: { type: 'custom_field' as const, value: 'cf1' } } }], on_marketing_limit: true }, max: 250, optOutInText: true };
+    const body: SavedFallback = { rule: { steps: [{ channel: 'sms' as const, template_id: 't1', values: { Name: { type: 'custom_field' as const, value: 'cf1' } } }], on_marketing_limit: true }, max: 250, optOutInText: true };
     expect(fallbackBody(toFallbackForm(body))).toEqual(body);
     // A store rule and an order message have no number, and their routes refuse one.
     const rule = { rule: body.rule };
     expect(fallbackBody(toFallbackForm(rule))).toEqual(rule);
     expect(toFallbackForm(null)).toBeNull();
+    // v2.3-e: an email part has no fields here yet, and stays as it is, also without an SMS.
+    const email = { channel: 'email' as const, subject: 'S', text: 'T', values: {} };
+    for (const steps of [[body.rule.steps[0], email], [email]] as SavedFallback['rule']['steps'][]) {
+      const form = toFallbackForm({ rule: { steps, on_marketing_limit: false } });
+      expect(fallbackBody(form)).toEqual({ rule: { steps, on_marketing_limit: false } });
+      expect(fallbackProblem(form)).toBeNull();
+    }
   });
   it('is nothing until a template is chosen, and a confirmation goes only without the stop link', () => {
     expect(fallbackBody(null)).toBeUndefined();

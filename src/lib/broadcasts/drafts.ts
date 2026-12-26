@@ -15,7 +15,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
-import { checkDraftFallback, parseCampaignFallback } from './campaign-fallback';
+import { checkDraftFallback, draftFallback, parseCampaignFallback } from './campaign-fallback';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
@@ -195,7 +195,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       ...(state.missingValues && campaignFallbackValuesEnabled() ? { missingValues: state.missingValues as CampaignDraft['missingValues'] } : {}),
       ...(state.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: state.headerMediaColumn as string } : {}),
-      ...(state.fallback && sendFallbackEnabled() ? { fallback: state.fallback } : {}),
+      ...(state.fallback && sendFallbackEnabled() && draftFallback(state.fallback) ? { fallback: draftFallback(state.fallback) } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.

@@ -18,8 +18,8 @@ import { Switch } from '@/components/ui/switch';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { useCan } from '@/hooks/use-can';
 import { planAllows, usePlan } from '@/lib/billing/client';
-import { FALLBACK_MAX, FALLBACK_MAX_DEFAULT, sendFallbackUiEnabled, type SavedFallback } from '@/lib/fallback/flag';
-import type { FallbackValue } from '@/lib/fallback/rule';
+import { emailStepOf, FALLBACK_MAX, FALLBACK_MAX_DEFAULT, fallbackSteps, sendFallbackUiEnabled, smsStepOf, type SavedFallback } from '@/lib/fallback/flag';
+import type { FallbackEmailStep, FallbackValue } from '@/lib/fallback/rule';
 import { hasPlaceholder } from '@/lib/flows/sms-step';
 import type { SmsConnectionDto } from '@/lib/sms/connection';
 import { fillSmsMarks, smsValueProblem } from '@/lib/sms/render';
@@ -30,6 +30,8 @@ export interface FallbackForm {
   /** '' until one is chosen. */
   templateId: string;
   values: Record<string, FallbackValue>;
+  /** The email part (v2.3-e), kept as it was saved: this form has no fields for it yet. */
+  email?: FallbackEmailStep;
   onMarketingLimit: boolean;
   /** As typed; campaigns only. */
   max?: string;
@@ -45,8 +47,8 @@ const EMPTY: FallbackForm = { templateId: '', values: {}, onMarketingLimit: fals
 /** A saved rule as the form holds it; null for none. */
 export function toFallbackForm(saved: SavedFallback | null | undefined): FallbackForm | null {
   if (!saved) return null;
-  const [{ template_id, values }] = saved.rule.steps;
-  return { templateId: template_id, values, onMarketingLimit: saved.rule.on_marketing_limit, optOutInText: saved.optOutInText === true, ...(saved.max === undefined ? {} : { max: String(saved.max) }) };
+  const sms = smsStepOf(saved.rule), email = emailStepOf(saved.rule);
+  return { templateId: sms?.template_id ?? '', values: sms?.values ?? {}, ...(email ? { email } : {}), onMarketingLimit: saved.rule.on_marketing_limit, optOutInText: saved.optOutInText === true, ...(saved.max === undefined ? {} : { max: String(saved.max) }) };
 }
 /** The most backup SMS as a number; null for anything but a whole number in the limits. */
 export function fallbackMax(form: FallbackForm | null): number | null {
@@ -54,12 +56,13 @@ export function fallbackMax(form: FallbackForm | null): number | null {
   return n >= 1 && n <= FALLBACK_MAX ? n : null;
 }
 const hasStopLink = (form: FallbackForm) => Object.values(form.values).some((v) => v.type === 'stop_link');
-/** What the server takes; undefined while it is off or has no template yet. A flow keeps only `.rule`. */
+/** What the server takes; undefined while it is off or has neither a template nor an email part. A flow keeps only `.rule`. */
 export function fallbackBody(form: FallbackForm | null): SavedFallback | undefined {
-  if (!form?.templateId) return undefined;
+  const steps = form && fallbackSteps(form.templateId ? { channel: 'sms', template_id: form.templateId, values: form.values } : undefined, form.email);
+  if (!steps) return undefined;
   const max = fallbackMax(form);
   return {
-    rule: { steps: [{ channel: 'sms', template_id: form.templateId, values: form.values }], on_marketing_limit: form.onMarketingLimit },
+    rule: { steps, on_marketing_limit: form.onMarketingLimit },
     ...(max === null ? {} : { max }),
     ...(form.optOutInText && !hasStopLink(form) ? { optOutInText: true } : {}),
   };
@@ -67,7 +70,7 @@ export function fallbackBody(form: FallbackForm | null): SavedFallback | undefin
 /** What is missing before the parent can be sent or saved, as a refusal for the form; null when nothing is. The server checks the rest. */
 export function fallbackProblem(form: FallbackForm | null): FallbackRefusal | null {
   if (!form) return null;
-  if (!form.templateId) return { code: 'smsNeedsTemplate', field: 'template_id' };
+  if (!form.templateId && !form.email) return { code: 'smsNeedsTemplate', field: 'template_id' };
   const empty = Object.entries(form.values).find(([, v]) => v.type === 'static' && !v.value.trim());
   if (empty) return { code: 'smsNeedsValue', field: `values.${empty[0]}` };
   return form.max !== undefined && fallbackMax(form) === null ? { code: 'invalid_rule', field: 'max' } : null;

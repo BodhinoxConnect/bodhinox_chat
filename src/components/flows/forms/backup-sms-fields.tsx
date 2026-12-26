@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { fallbackBody, fallbackProblem, FallbackRuleForm, toFallbackForm, type FallbackForm } from "@/components/sms/fallback-rule";
-import { countsAsMarketing, sendFallbackUiEnabled, type SavedFallback } from "@/lib/fallback/flag";
+import { countsAsMarketing, fallbackSteps, sendFallbackUiEnabled, type SavedFallback } from "@/lib/fallback/flag";
 import { hasSendFailurePort } from "@/lib/flows/send-failure-port";
 import { useOptionalFlowEditor } from "../flow-editor-state";
 import { sampleText } from "../flow-preview";
@@ -23,10 +23,13 @@ const EMPTY: FallbackForm = { templateId: "", values: {}, onMarketingLimit: fals
 export function stepFallback(raw: unknown): FallbackForm | null {
   if (raw === undefined || raw === null) return null;
   const { steps, on_marketing_limit } = raw as Partial<SavedFallback["rule"]>;
-  const step = Array.isArray(steps) ? steps[0] : undefined;
+  const list = (Array.isArray(steps) ? steps : []) as NonNullable<SavedFallback["rule"]["steps"][number]>[];
+  const step = list.find((s) => s?.channel === "sms"), email = list.find((s) => s?.channel === "email");
   const readable = typeof step?.template_id === "string" && !!step.values && typeof step.values === "object"
     && Object.values(step.values).every((v) => v?.type === "stop_link" || typeof v?.value === "string");
-  return readable ? toFallbackForm({ rule: { steps: [step], on_marketing_limit: on_marketing_limit === true } }) : EMPTY;
+  // The email part (v2.3-e) stays as it is.
+  const kept = fallbackSteps(readable ? step : undefined, email);
+  return kept ? toFallbackForm({ rule: { steps: kept, on_marketing_limit: on_marketing_limit === true } }) : EMPTY;
 }
 
 /** Give it the step's key: what is switched on without a template yet lives here only. */

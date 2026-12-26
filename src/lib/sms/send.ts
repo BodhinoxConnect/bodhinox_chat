@@ -302,6 +302,8 @@ export async function releaseRefusedSlot(accountId: string, messageId: string): 
     WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
       AND (m.source IN ('flow','store_rule') OR EXISTS (SELECT 1 FROM send_guard_ledger g WHERE g.account_id=f.account_id AND g.guard_key=f.source_key
         AND g.created_at > f.due_at - interval '1 minute'))
+      -- v2.3-e: the email that follows this SMS keeps the place (fallback/email.ts gives it back).
+      AND NOT EXISTS (SELECT 1 FROM message_fallback_steps s WHERE s.account_id=f.account_id AND s.fallback_id=f.id AND s.channel='email' AND s.state IN ('queued','accepted','unclear'))
       AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND (i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status<>'failed'
         OR starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')))`);
   if (row) await releaseSendGuard(accountId, row.key);

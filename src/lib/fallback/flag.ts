@@ -1,6 +1,6 @@
 // v2.3-d: the switches of the backup engine and the few facts its screens share with the server (no node imports, the browser reads this too).
 import { smsCampaignsEnabled } from '@/lib/sms/config';
-import type { FallbackRule } from './rule';
+import type { FallbackEmailStep, FallbackRule, FallbackSmsStep, FallbackSteps } from './rule';
 
 /**
  * SEND_FALLBACK_ENABLED (web and worker), exactly 'true'. Needs SMS_ENABLED and SMS_CAMPAIGNS_ENABLED: a backup is an SMS of a campaign, a flow or a
@@ -15,6 +15,32 @@ export function sendFallbackEnabled(env: Record<string, string | undefined> = pr
 export function sendFallbackUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED === 'true';
 }
+
+/**
+ * SEND_FALLBACK_EMAIL_ENABLED (web and worker), exactly 'true' (v2.3-e): the email after a backup SMS that certainly failed, or instead of one. Needs
+ * SEND_FALLBACK_ENABLED and a mail server. Off: no email part can be saved, a stored one stays as it is, and an email that waits ends as 'switched_off'.
+ */
+export function sendFallbackEmailEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return sendFallbackEnabled(env) && env.SEND_FALLBACK_EMAIL_ENABLED === 'true' && !!env.SMTP_URL && !!env.AUTH_EMAIL_FROM;
+}
+
+/** The screens: NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED, inlined at build time. */
+export function sendFallbackEmailUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED === 'true';
+}
+
+type HasSteps = { steps: readonly (FallbackSmsStep | FallbackEmailStep)[] } | null | undefined;
+export const smsStepOf = (rule: HasSteps): FallbackSmsStep | undefined => rule?.steps.find((s): s is FallbackSmsStep => s.channel === 'sms');
+export const emailStepOf = (rule: HasSteps): FallbackEmailStep | undefined => rule?.steps.find((s): s is FallbackEmailStep => s.channel === 'email');
+/** The order is fixed: SMS, then email. Null when there is neither. */
+export const fallbackSteps = (sms: FallbackSmsStep | undefined, email: FallbackEmailStep | undefined): FallbackSteps | null =>
+  (sms ? (email ? [sms, email] : [sms]) : email ? [email] : null);
+
+export const FALLBACK_EMAIL_LIMITS = { subject: 150, text: 2000 } as const;
+/** Every reason_code of an email step that was not sent, besides the reasons of a backup that stopped (FallbackStop). */
+export const FALLBACK_EMAIL_REASONS = ['no_email', 'no_consent', 'unsubscribed', 'opted_out', 'contact_blocked', 'workspace_paused', 'email_not_connected', 'sender_details_required',
+  'missing_value', 'contact_details_in_value', 'sms_sent', 'send_failed', 'staging_refused', 'outcome_unknown', 'internal_error'] as const;
+export type FallbackEmailReason = (typeof FALLBACK_EMAIL_REASONS)[number];
 
 /** Whether a WhatsApp template counts as marketing here: anything but utility, one of no known category included. */
 export const countsAsMarketing = (category: string | null | undefined): boolean => (category ?? '').toUpperCase() !== 'UTILITY';
