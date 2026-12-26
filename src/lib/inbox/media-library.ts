@@ -21,6 +21,8 @@ import { REPLAY_WINDOW_MS } from '@/lib/flows/replay';
 
 export const MEDIA_LIBRARY_BUCKET = 'chat-media';
 export const MEDIA_LIBRARY_SUBFOLDER = 'library';
+/** Files uploaded through POST /api/v1/media (src/lib/api/v1/media.ts). */
+export const API_MEDIA_SUBFOLDER = 'api';
 export const MEDIA_LIBRARY_KINDS = ['image', 'video', 'audio', 'document'] as const;
 export type MediaKind = (typeof MEDIA_LIBRARY_KINDS)[number];
 /** A message sent within this many days keeps its media from being deleted. */
@@ -233,8 +235,9 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
       AND (${has(Prisma.sql`v.nodes::text`)} OR ${has(Prisma.sql`v.fallback_policy::text`)}))
     -- The picture or video of a flow's "did not understand" message.
     UNION ALL SELECT 'flow' WHERE EXISTS (SELECT 1 FROM flows WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`fallback_policy::text`)})
-    UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages WHERE account_id=${accountId}::uuid
-      AND (${has(Prisma.sql`wa_media_url`)} OR ${has(Prisma.sql`template_params::text`)}))
+    -- A paused sequence or step can start again; an archived sequence is deleted for good.
+    UNION ALL SELECT 'sequence' WHERE EXISTS (SELECT 1 FROM sequence_messages m JOIN sequences s ON s.account_id=m.account_id AND s.id=m.sequence_id
+      WHERE m.account_id=${accountId}::uuid AND s.status<>'archived' AND (${has(Prisma.sql`m.wa_media_url`)} OR ${has(Prisma.sql`m.template_params::text`)}))
     UNION ALL SELECT 'template' WHERE EXISTS (SELECT 1 FROM instagram_message_templates WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`payload::text`)})
     UNION ALL SELECT 'automation' WHERE EXISTS (SELECT 1 FROM automation_steps WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`step_config::text`)})
     UNION ALL SELECT 'quick_reply' WHERE EXISTS (SELECT 1 FROM quick_replies WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`interactive_payload::text`)})
@@ -269,7 +272,7 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
         AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
     -- A campaign waiting for its template keeps the chosen header file on its own row, a header per person is on the recipient, and a draft holds what was picked.
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND awaiting_header_media_url IS NOT NULL
-      AND ${has(Prisma.sql`awaiting_header_media_url`)})
+      AND status NOT IN ('sent','failed','cancelled') AND ${has(Prisma.sql`awaiting_header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.account_id=b.account_id AND r.broadcast_id=b.id
       WHERE b.account_id=${accountId}::uuid AND b.person_media_kind IS NOT NULL AND b.status IN ('scheduled','sending','paused') AND ${has(Prisma.sql`r.header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_drafts WHERE account_id=${accountId}::uuid
@@ -318,7 +321,8 @@ export async function prepareLibraryDelete(tx: TenantTransaction, accountId: str
  * object can be changed only by an admin or its uploader, only when it is not
  * a library item, not under a retention date and not referenced by anything.
  */
-export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer, now = new Date()): Promise<void> {
+export async function assertDirectObjectChange(tx: TenantTransaction, accountId: string, bucket: string, objectKey: string, viewer: Viewer,
+  mode: 'write' | 'delete' = 'write', now = new Date()): Promise<void> {
   const root = `account-${accountId}/`;
   if (objectKey.startsWith(`${root}${MEDIA_LIBRARY_SUBFOLDER}/`) || objectKey.startsWith(`${root}inbound/`))
     throw new MediaLibraryError('Library and inbound media can only be changed through the media library', 'forbidden', 403);
@@ -326,6 +330,8 @@ export async function assertDirectObjectChange(tx: TenantTransaction, accountId:
     SELECT uploaded_by, in_library, retain_until FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${bucket} AND object_key=${objectKey} AND deleted_at IS NULL FOR UPDATE`;
   const row = rows[0];
+  // Files of the public API (v3.2-e) are checked by their bytes when they come in, so this address never adds or replaces one.
+  if ((mode !== 'delete' || !row) && objectKey.startsWith(`${root}${API_MEDIA_SUBFOLDER}/`)) throw new MediaLibraryError('This folder belongs to the public API', 'forbidden', 403);
   if (!row) return;
   if (row.in_library) throw new MediaLibraryError('Library media can only be changed through the media library', 'forbidden', 403);
   if (!canDeleteMedia(viewer, row.uploaded_by)) throw new MediaLibraryError('Only an admin or the uploader can change this file', 'forbidden', 403);
