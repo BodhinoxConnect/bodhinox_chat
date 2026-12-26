@@ -911,6 +911,8 @@ model notifications {
   dedupe_key String?
   link String?
   instagram_account_id String? @db.Uuid
+  /// 20270412140400 (A03): when the member archived the alert; an archived alert is always read.
+  archived_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -1910,6 +1912,8 @@ model member_preferences {
   alert_defaults_applied_at DateTime? @db.Timestamptz(6)
   /// A01 (20270410110300): the member's sort of the chat list (newest, oldest, waiting, open); NULL = newest.
   inbox_sort String?
+  /// A03 (20270412140300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
+  inbox_layout Json? @db.JsonB
   @@id([account_id, user_id])
 }
 
@@ -1952,6 +1956,12 @@ model saved_filters {
   filters Json @db.JsonB @default("{}")
   position Int  @default(0)
   created_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270412140000 (A03): true = the whole team sees the view; policies: sharing needs agent, admins change shared ones.
+  shared Boolean @default(false)
+  /// 20270412140000 (A03): folder name, 1 to 40 characters; NULL = no folder.
+  folder String?
+  /// 20270412140000 (A03): the team default, at most one per workspace (partial unique index saved_filters_one_default); owner or admin only.
+  is_default Boolean @default(false)
   @@unique([account_id, id])
 }
 
