@@ -5,12 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   order: [] as string[],
   check: vi.fn(async (): Promise<unknown> => ({ result: 'credited', secondPayments: [] })),
+  queue: vi.fn<(accountId: string, key: string) => Promise<void>>(async () => {}),
   audit: vi.fn<(entry: { action: string }) => Promise<string>>(async () => 'audit-id'),
   db: { platformVoicePrices: vi.fn(async () => []), platformVoicePriceSet: vi.fn(async () => 'price-id'), platformVoiceUsage: vi.fn(async () => []),
     platformVoiceWallet: vi.fn(async (): Promise<unknown> => null), platformVoiceWalletEntry: vi.fn(async () => ({ changed: true, balancePaise: 1 })) },
 }));
 vi.mock('./db', () => h.db);
 vi.mock('./audit', () => ({ recordPlatformAudit: h.audit }));
+vi.mock('@/lib/voice/wallet/rent', () => ({ queueRent: h.queue }));
 vi.mock('@/lib/billing/voice-topups', () => {
   class TopupError extends Error { constructor(readonly code: string, readonly status: number) { super(code); } }
   return { TopupError, TOPUP_RUPEES: { min: 100, max: 100_000 }, checkTopupWithRazorpay: h.check };
@@ -69,6 +71,21 @@ describe('balance changes', () => {
     expect(await code(change(credit))).toBe('accepted');
     expect(await code(change({ ...credit, paise: 10_000_001 }))).toBe('400 credit_too_high');
     expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('ca3-b: only a credit that was booked pays a waiting line, and it stays booked when that cannot be queued', async () => {
+    const credit = { action: 'credit', paise: 600, requestId: REQUEST, reason: REASON };
+    await change({ action: 'correction', fromCredit: true, paise: 600, requestId: REQUEST, reason: REASON });
+    await change(refund);
+    h.db.platformVoiceWalletEntry.mockRejectedValueOnce(new Error('refused'));
+    await expect(change(credit)).rejects.toThrow('refused');
+    expect(h.queue).not.toHaveBeenCalled();
+    expect(await change(credit)).toEqual({ changed: true, balancePaise: 1 });
+    expect(h.queue.mock.calls).toEqual([[ACCOUNT, `staff:${REQUEST}`]]);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.queue.mockRejectedValueOnce(new TypeError('secret text'));
+    expect(await change(credit)).toEqual({ changed: true, balancePaise: 1 });
+    expect(log.mock.calls).toEqual([[expect.any(String), 'TypeError']]);
   });
 
   it('"Check with Razorpay" writes one audit row before and one with the answer, and asks nothing when the first fails', async () => {

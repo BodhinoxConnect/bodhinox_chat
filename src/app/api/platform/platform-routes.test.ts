@@ -103,6 +103,7 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }) }));
 vi.mock('@/lib/platform/db', async (original) => ({ ...h.db, platformStaffRole: async () => h.staffRole,
   PlatformDbError: (await original<typeof import('@/lib/platform/db')>()).PlatformDbError }));
+vi.mock('@/lib/voice/wallet/rent', () => ({ queueRent: async () => {} }));
 vi.mock('@/lib/billing/downgrade', () => ({ enforcePlanLimits: h.enforcePlanLimits }));
 vi.mock('@/lib/auth/mfa', () => ({ checkMfa: h.checkMfa, mfaTransaction: async (fn: (tx: unknown) => unknown) => fn({}) }));
 

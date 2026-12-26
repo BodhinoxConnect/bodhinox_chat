@@ -7,6 +7,8 @@
  * With too little money nothing changes: the line works on for RENT_GRACE_DAYS, then its calls are refused with rent_due until it is paid. We never
  * give a number back by ourselves. While no rent is asked, rent_paid_to only moves along, so that time is never charged later.
  *
+ * Paid after the days of grace, the month begins RENT_GRACE_DAYS before today: as many days as the line worked unpaid. The rest is no debt.
+ *
  * A month costs what was the price when it began, however late the run is. So a first price set during a day counts from the next day on.
  *
  * LOCKS: accounts, the line, then the wallet. One transaction per line: after the wallet no other line may be locked.
@@ -33,6 +35,11 @@ const STAFF_AFTER_DAYS = 30;
 /** 0 on the day the rent is due, below 0 before it. */
 const daysUnpaid = (paidTo: string, now: Date): number => (Date.parse(istDay(now)) - Date.parse(paidTo)) / DAY_MS;
 export const rentGraceOver = (paidTo: string, now: Date = new Date()): boolean => daysUnpaid(paidTo, now) >= RENT_GRACE_DAYS;
+/** The first day of the month that is charged when it is paid now. Never before the first day not paid, so it never overlaps a paid month. */
+const monthStart = (paidTo: string, now: Date): string => {
+  const earliest = istDay(new Date(now.getTime() - RENT_GRACE_DAYS * DAY_MS));
+  return paidTo > earliest ? paidTo : earliest;
+};
 
 /** Paise for a month of one number of this workspace that begins at `at` (a day: at its midnight in India), or null when none is asked. */
 async function rentPrice(tx: TenantTransaction, accountId: string, at: Date | string): Promise<number | null> {
@@ -46,7 +53,8 @@ async function rentPrice(tx: TenantTransaction, accountId: string, at: Date | st
 export async function rentRefusal(tx: TenantTransaction, accountId: string, lineId: string): Promise<'rent_due' | null> {
   const [line] = await tx.$queryRaw<{ paid_to: string | null }[]>`SELECT rent_paid_to::text AS paid_to FROM voice_lines
     WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid`;
-  return line?.paid_to && rentGraceOver(line.paid_to) && (await rentPrice(tx, accountId, line.paid_to)) !== null ? 'rent_due' : null;
+  const now = new Date();
+  return line?.paid_to && rentGraceOver(line.paid_to, now) && (await rentPrice(tx, accountId, monthStart(line.paid_to, now))) !== null ? 'rent_due' : null;
 }
 
 /**
@@ -58,23 +66,23 @@ export async function takeRent(tx: TenantTransaction, accountId: string, lineId:
   if (paidTo !== null && paidTo > today) return 'none';
   const moveTo = (day: string) => tx.$executeRaw`UPDATE voice_lines SET rent_paid_to = ${day}::date
     WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid AND rent_paid_to IS DISTINCT FROM ${day}::date`;
-  // A month unpaid: calls were refused since, so the new month starts today and the old one is no debt. A month ends on the same day of the next one,
-  // or on its last day; after such a short one the day of the month before it counts again (31 January, 28 February, 31 March).
-  const [month] = await tx.$queryRaw<{ start: string; next: string }[]>`SELECT m.start::text AS start, COALESCE(
+  const start = paidTo === null ? today : monthStart(paidTo, now);
+  // A month ends on the same day of the next one, or on its last day; after such a short one the day of the month before it counts again
+  // (31 January, 28 February, 31 March).
+  const [{ next }] = await tx.$queryRaw<{ next: string }[]>`SELECT COALESCE(
       (SELECT l.period_start + interval '2 months' FROM voice_wallet_ledger l WHERE l.account_id = ${accountId}::uuid AND l.kind = 'rent'
-        AND l.line_id = ${lineId}::uuid AND l.period_start + interval '1 month' = m.start LIMIT 1), m.start + interval '1 month')::date::text AS next
-    FROM (SELECT CASE WHEN ${paidTo}::date + interval '1 month' > ${today}::date THEN ${paidTo}::date ELSE ${today}::date END AS start) m`;
+        AND l.line_id = ${lineId}::uuid AND l.period_start + interval '1 month' = ${start}::date LIMIT 1), ${start}::date + interval '1 month')::date::text AS next`;
   // The first month begins now, every other one at midnight.
-  const price = await rentPrice(tx, accountId, paidTo === null ? now : month.start);
+  const price = await rentPrice(tx, accountId, paidTo === null ? now : start);
   if (price === null) {
     await moveTo(today);
     return 'none';
   }
   if ((await walletMoney(tx, accountId, true)).free < price) return 'unpaid';
   await tx.$executeRaw`INSERT INTO voice_wallet_ledger(account_id, kind, amount_paise, entry_key, line_id, period_start)
-    VALUES(${accountId}::uuid, 'rent', ${-price}::bigint, 'rent:' || ${lineId}::uuid::text || ':' || ${month.start}::text, ${lineId}::uuid, ${month.start}::date)
+    VALUES(${accountId}::uuid, 'rent', ${-price}::bigint, 'rent:' || ${lineId}::uuid::text || ':' || ${start}::text, ${lineId}::uuid, ${start}::date)
     ON CONFLICT (account_id, entry_key) DO NOTHING`;
-  await moveTo(month.next);
+  await moveTo(next);
   return 'paid';
 }
 
@@ -109,6 +117,18 @@ export async function queueRentTx(tx: TenantTransaction, accountId: string, key:
 
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
+/**
+ * Whether a notice before the last one asks for money. Not while only running calls hold it: most of that comes back. And not while the workspace is
+ * stopped, because it cannot add any; the notice then comes afterwards.
+ */
+async function moneyMissing(tx: TenantTransaction, accountId: string, paidTo: string): Promise<boolean> {
+  const price = await rentPrice(tx, accountId, paidTo);
+  return price !== null && (await suspensionReason(tx, accountId)) === null && (await walletMoney(tx, accountId)).balance < price;
+}
+
+/** The same, in a transaction of its own. */
+export const queueRent = (accountId: string, key: string): Promise<void> => worker(accountId, (tx) => queueRentTx(tx, accountId, key));
+
 /** One line: takes what is due, and tells owners, admins and later our staff when it cannot. True when a month was paid. */
 const rentOfLine = (accountId: string, lineId: string, now: Date): Promise<boolean> => worker(accountId, async (tx) => {
   // As a purge does: the workspace first.
@@ -118,14 +138,14 @@ const rentOfLine = (accountId: string, lineId: string, now: Date): Promise<boole
   if (!line) return false;
   const days = daysUnpaid(line.paid_to, now), of = { lineId, last4: line.last4, paidTo: line.paid_to };
   if (days < 0) {
-    const price = days >= -NOTICE_DAYS ? await rentPrice(tx, accountId, line.paid_to) : null;
-    if (price !== null && (await walletMoney(tx, accountId)).free < price) await notifyRent(tx, accountId, 'soon', of, line.paid_to);
+    if (days >= -NOTICE_DAYS && (await moneyMissing(tx, accountId, line.paid_to))) await notifyRent(tx, accountId, 'soon', of, line.paid_to);
     return false;
   }
   const result = await takeRent(tx, accountId, lineId, line.paid_to, now);
   if (result !== 'unpaid') return result === 'paid';
   const stopsOn = new Date(Date.parse(line.paid_to) + RENT_GRACE_DAYS * DAY_MS).toISOString().slice(0, 10);
-  await notifyRent(tx, accountId, days < RENT_GRACE_DAYS - 1 ? 'due' : 'last', of, stopsOn);
+  if (days >= RENT_GRACE_DAYS - 1) await notifyRent(tx, accountId, 'last', of, stopsOn);
+  else if (await moneyMissing(tx, accountId, line.paid_to)) await notifyRent(tx, accountId, 'due', of, stopsOn);
   if (days >= STAFF_AFTER_DAYS) await openReconciliationItem(tx, { accountId, kind: 'line_rent_unpaid', sourceRef: `${lineId}:${line.paid_to}`, detail: {
     line_id: lineId, last4: line.last4, unpaid_since: line.paid_to,
     to_do: 'Its calls are refused. Look whether it was paid since, ask the customer, and decide whether to give the number back.' } });

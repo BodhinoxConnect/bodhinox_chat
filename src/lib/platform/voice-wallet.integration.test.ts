@@ -12,8 +12,13 @@ vi.mock('@/lib/billing/razorpay-billing', async (original) => ({ ...(await origi
 import { GET as priceGET, POST as pricePOST } from '@/app/api/platform/voice/price/route';
 import { GET as usageGET } from '@/app/api/platform/voice/usage/route';
 import { GET as walletGET, POST as walletPOST } from '@/app/api/platform/tenants/[id]/voice-wallet/route';
-import { disconnectDatabases } from '@/lib/db/prisma';
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
+import { rentRefusal } from '@/lib/voice/wallet/rent';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
+import { setUpVoice } from '@/test/tenancy/voice';
 
 const platformUrl = process.env.TEST_PLATFORM_DATABASE_URL;
 if (platformUrl) process.env.PLATFORM_DATABASE_URL = platformUrl;
@@ -178,5 +183,23 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Console: calling balanc
     const { days } = await (await usageGET(await signedRequest(billing, 'GET', '/api/platform/voice/usage?from=2019-03-02&to=2019-03-03'))).json();
     expect(days.map((d: { day: string; calls: number }) => [d.day, d.calls])).toEqual([['2019-03-02', 0], ['2019-03-03', 2]]);
     expect(days[1]).toMatchObject({ chargeableCalls: 1, chargeableSeconds: 61, unpricedCalls: 1, costPaise: 0, notCharged: { missed: 1 }, chargedPaise: 0 });
+  });
+
+  it('ca3-b: a credit pays the line that waits for its rent at once, and its callers reach the AI again', async () => {
+    const t = await setUpVoice(b);
+    for (const [name, value] of Object.entries({ AI_ENABLED: 'true', VOICE_AGENT_ENABLED: 'true', VOICE_WALLET_ENABLED: 'true', VOICE_LINES_ENABLED: 'true' })) vi.stubEnv(name, value);
+    for (const [item, paise] of [['minute', 600], ['number_month', 5_000]] as const)
+      await q("INSERT INTO voice_rate_cards(item, paise, valid_from, created_by_email) VALUES($1, $2, now() - interval '60 days', $3)", [item, paise, boss.email.toLowerCase()]);
+    await q("UPDATE voice_lines SET rent_paid_to = (now() AT TIME ZONE 'Asia/Kolkata')::date - 20 WHERE id = $1", [t.lineId]);
+    const balance = async () => Number((await q<{ balance_paise: string }>('SELECT balance_paise FROM voice_wallets WHERE account_id=$1', [b.accountId]))[0]?.balance_paise ?? 0);
+    const refusal = () => withTenant({ accountId: b.accountId, role: 'owner' }, (tx) => rentRefusal(tx, b.accountId, t.lineId), getWorkerPrisma());
+    expect(await refusal()).toBe('rent_due');
+    const body = credit(), before = await balance();
+    for (let time = 0; time < 2; time += 1) expect((await post(billing, body)).status).toBe(200);
+    const jobs = await q<Job & { dedupe_key: string }>("DELETE FROM jobs WHERE type = 'voice.rent' AND tenant_id = $1 RETURNING *", [b.accountId]);
+    expect(jobs.map((job) => job.dedupe_key)).toEqual([`voice-rent:staff:${body.requestId}`]);
+    for (const job of jobs) await handleJob(job);
+    expect(await refusal()).toBeNull();
+    expect(await balance()).toBe(before + 55_000);
   });
 });

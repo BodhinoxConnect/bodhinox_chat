@@ -231,6 +231,7 @@ export function History({ version }: { version: string }) {
                   : <span className="font-medium">{t(`kinds.${entry.kind}`)}</span>}
                 <span className="block text-xs text-muted-foreground">
                   {formatWith(entry.at, { dateStyle: 'medium', timeStyle: 'short' })}{entry.seconds !== null && ` · ${formatCallDuration(entry.seconds, tLine)}`}
+                  {entry.last4 && <> · <bdi>{entry.last4}</bdi></>}{entry.month && ` · ${formatWith(`${entry.month}T12:00:00Z`, { month: 'long', year: 'numeric' })}`}
                 </span>
               </span>
               <bdi className="shrink-0 tabular-nums">{entry.amount_paise > 0 ? '+' : ''}{money(entry.amount_paise)}</bdi>
