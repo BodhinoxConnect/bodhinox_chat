@@ -38,13 +38,15 @@ import { InlineNote, useThreadNotes } from './notes/inline-notes';
 import { NotesOnlyBar, useNotesOnly } from './notes-only';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
-import type { CallListItem } from '@/lib/calls/call-list';
+import type { AnyCallListItem } from '@/lib/voice/call-list';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { PermissionEventView } from '@/lib/whatsapp/calling/permissions';
 import { CallButton } from '@/components/calls/call-button';
 import { CallPermissionLine } from '@/components/calls/call-permission-line';
 import { useCallPermission } from '@/components/calls/use-call-permission';
+import { threadCallsUrl, voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { CallLine } from '@/components/calls/call-history/call-line';
+import { VoiceCallLine } from '@/components/voice/voice-call-line';
 import type { InboxFolders } from './use-inbox-folders';
 import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
@@ -280,12 +282,12 @@ export function formatDateSeparator(
   return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
-/** A message, an internal note, a system event (assigned, resolved, reopened) or a WhatsApp call (v2.0-d) shown among the messages. */
+/** A message, an internal note, a system event (assigned, resolved, reopened) or a call (WhatsApp v2.0-d, AI phone call ca2-e) shown among the messages. */
 export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
   | { kind: 'note'; at: string; note: ConversationNoteView }
   | { kind: 'event'; at: string; event: HandlingEvent }
-  | { kind: 'call'; at: string; call: CallListItem }
+  | { kind: 'call'; at: string; call: AnyCallListItem }
   /** v2.0-c: the customer's reply about being called. */
   | { kind: 'call_permission'; at: string; event: PermissionEventView };
 
@@ -299,7 +301,7 @@ export function buildTimeline(
   notes: ConversationNoteView[],
   hasOlder: boolean,
   events: readonly HandlingEvent[] = [],
-  calls: readonly CallListItem[] = [],
+  calls: readonly AnyCallListItem[] = [],
   permissionEvents: readonly PermissionEventView[] = []
 ): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
@@ -555,14 +557,17 @@ export function MessageThread({
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
   // WhatsApp calls of this chat (v2.0-d), shown as lines among the messages while calling is on (never on Instagram or website chats).
+  // ca2-e: with AI calls also the phone calls of its contact, even while WhatsApp calling is off.
+  const voiceCalls = voiceCallsShown(workspaceChannels);
   const mayHaveCalls = conversationChannel(conversation) === 'whatsapp';
-  const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: CallListItem[] } | null>(null);
+  const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: AnyCallListItem[] } | null>(null);
   useEffect(() => {
-    if (!handlingFor || !mayHaveCalls || !callingPublicEnabled()) return;
+    const url = handlingFor && mayHaveCalls ? threadCallsUrl(handlingFor, { whatsapp: callingPublicEnabled(), voice: voiceCalls }) : null;
+    if (!handlingFor || !url) return;
     let cancelled = false;
-    authFetch(`/api/calls?conversation_id=${encodeURIComponent(handlingFor)}&limit=100`, { cache: 'no-store' })
+    authFetch(url, { cache: 'no-store' })
       .then(async (res) => {
-        const json = (await res.json().catch(() => null)) as { calls?: CallListItem[] } | null;
+        const json = (await res.json().catch(() => null)) as { calls?: AnyCallListItem[] } | null;
         if (!cancelled && res.ok && Array.isArray(json?.calls)) setThreadCalls({ conversationId: handlingFor, calls: json.calls });
       })
       // An extra: a failed read shows no call lines.
@@ -570,7 +575,7 @@ export function MessageThread({
     return () => {
       cancelled = true;
     };
-  }, [handlingFor, mayHaveCalls, resyncToken]);
+  }, [handlingFor, mayHaveCalls, voiceCalls, resyncToken]);
   // v2.0-c: nothing while outbound calling is off.
   const { state: callPermission } = useCallPermission(handlingFor, mayHaveCalls ? 'whatsapp' : null);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
@@ -2465,7 +2470,7 @@ export function MessageThread({
                         </div>
                       );
                     }
-                    if (item.kind === 'call') return <CallLine key={`call-${item.call.id}`} call={item.call} />;
+                    if (item.kind === 'call') return 'kind' in item.call ? <VoiceCallLine key={`call-${item.call.id}`} call={item.call} /> : <CallLine key={`call-${item.call.id}`} call={item.call} />;
                     if (item.kind === 'call_permission') return <CallPermissionLine key={`call-permission-${item.event.id}`} event={item.event} />;
                     if (item.kind === 'note') {
                       const note = item.note;
@@ -2775,7 +2780,7 @@ export function MessageThread({
           if (target) await changeHidden(target, true);
         }}
       />
-      <ChatDeleteDialog conversationId={conversation.id} action={chatDeleteAsked} onClose={() => setChatDeleteAsked(null)} />
+      <ChatDeleteDialog conversationId={conversation.id} action={chatDeleteAsked} voice={voiceCalls} onClose={() => setChatDeleteAsked(null)} />
       <ConfirmDialog open={blockOpen} onOpenChange={setBlockOpen} destructive title={t('blockTitle', { name: displayName })}
         body={t('blockBody')} confirmLabel={t('blockConfirm')} onConfirm={() => setBlocked(true)} />
     </div>

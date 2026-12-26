@@ -19,8 +19,8 @@ import { ChatDeleteDialog, ChatDeleteItems } from './chat-delete';
 
 const t = en.Inbox.chatDelete;
 const render = (node: ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={{ Inbox: en.Inbox }} timeZone="UTC">{node}</NextIntlClientProvider>);
-const dialog = (action: ChatDeleteAction | null) => {
-  render(<ChatDeleteDialog conversationId="c1" action={action} onClose={() => {}} />);
+const dialog = (action: ChatDeleteAction | null, voice = false) => {
+  render(<ChatDeleteDialog conversationId="c1" action={action} voice={voice} onClose={() => {}} />);
   return h.dialog as unknown as { open: boolean; title: string; body: string; confirmLabel: string; destructive: boolean; onConfirm: () => Promise<void> };
 };
 
@@ -39,6 +39,13 @@ it('says that it is permanent and what stays', () => {
     expect(shown).toMatchObject({ open: true, destructive: true, title: t[`${action}Title`], confirmLabel: t[action] });
     expect(shown.body).toContain('permanent and cannot be undone');
     expect(shown.body).toMatch(/orders, tickets, tasks and payments stay/);
+  }
+});
+
+it('adds that calls stay only in a workspace with AI calls (ca2-e), and changes no other word', () => {
+  for (const action of ['clear', 'delete'] as const) {
+    expect(dialog(action).body).toBe(t[`${action}Body`]);
+    expect(dialog(action, true).body).toBe(`${t[`${action}Body`]} Calls, their recordings and transcripts stay.`);
   }
 });
 

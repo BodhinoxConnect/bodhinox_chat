@@ -41,6 +41,15 @@ export function changeFilters(now: CallFilters, change: Partial<CallFilters>): C
   return next;
 }
 
+/**
+ * The calls shown among the messages of a WhatsApp chat; null when nothing is to be asked for. `voice` (voiceCallsShown) asks for its AI
+ * phone calls too, also while WhatsApp calling is off (ca2-e).
+ */
+export function threadCallsUrl(conversationId: string, { whatsapp, voice }: { whatsapp: boolean; voice: boolean }): string | null {
+  if (!whatsapp && !voice) return null;
+  return `/api/calls?conversation_id=${encodeURIComponent(conversationId)}&limit=100${voice ? '&include=voice' : ''}`;
+}
+
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** False when the last day is before the first, or they are more than a year apart (the API refuses both). */

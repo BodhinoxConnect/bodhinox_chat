@@ -222,6 +222,14 @@ describe('CRM card call log (v2.1-j)', () => {
     for (const text of ['Log WhatsApp calls', 'Add a recording link', 'No audio or transcript']) expect(html).toContain(text);
   });
 
+  it('names AI phone calls too, but only when the server says the workspace has them (ca2-e)', () => {
+    const html = card(entry({ settings: { ...SETTINGS, call_log: { ...callLog, voice: true } } }));
+    for (const text of ['Log calls', 'Each answered or missed WhatsApp call and AI phone call', 'the chat or the AI call']) expect(html).toContain(text);
+    expect(html).not.toContain('Log WhatsApp calls');
+    expect(find('Log calls')).toBeDefined();
+    expect(card(entry({ settings: { ...SETTINGS, call_log: callLog } }))).not.toContain('AI phone call');
+  });
+
   it('keeps the recording switch disabled while calls are not logged', () => {
     card(entry({ settings: { ...SETTINGS, call_log: callLog } }));
     expect(find('Add a recording link').disabled).toBe(true);

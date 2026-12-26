@@ -31,6 +31,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import {
   CALL_WEBHOOK_EVENTS,
+  VOICE_WEBHOOK_EVENTS,
   WEBCHAT_WEBHOOK_CHANNEL,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
@@ -41,6 +42,7 @@ import {
   type WebhookChannel,
   type WebhookEvent,
 } from '@/lib/webhooks/events';
+import { voiceCallsShown } from '@/components/calls/call-history/call-api';
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
@@ -262,7 +264,8 @@ export function WebhooksSettings() {
       )}
 
       <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels}
-        webchat={workspaceWebchat} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} sourceEvents={sourceEvents} />
+        webchat={workspaceWebchat} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} sourceEvents={sourceEvents}
+        voice={voiceCallsShown(workspaceChannels)} />
       {logFor && <DeliveryLogDialog key={logFor.id} hook={logFor} onClose={() => setLogFor(null)} />}
     </section>
   );
@@ -425,9 +428,10 @@ export function WebhookDisabledNotice({ date, reason }: { date: string; reason: 
 }
 
 /** The events an endpoint can subscribe to here: those of a feature that is off are left out. */
-export function webhookEventOptions(crmEvents = false, tickets = false, sourceEvents = false): WebhookEvent[] {
+export function webhookEventOptions(crmEvents = false, tickets = false, sourceEvents = false, voice = false): WebhookEvent[] {
   return WEBHOOK_EVENTS.filter((event) => (event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled())
     && (callingPublicEnabled() || !CALL_WEBHOOK_EVENTS.includes(event))
+    && (voice || !VOICE_WEBHOOK_EVENTS.includes(event))
     && (crmEvents || !isCrmWebhookEvent(event))
     && (tickets || !isTicketWebhookEvent(event))
     && (sourceEvents || !isSourceWebhookEvent(event)));
@@ -442,6 +446,7 @@ function CreateWebhookDialog({
   crmEvents,
   tickets,
   sourceEvents,
+  voice,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -451,6 +456,7 @@ function CreateWebhookDialog({
   crmEvents: boolean;
   tickets: boolean;
   sourceEvents: boolean;
+  voice: boolean;
 }) {
   const t = useTranslations('Settings.webhooks');
   const [url, setUrl] = useState('');
@@ -543,7 +549,7 @@ function CreateWebhookDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('eventsLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {webhookEventOptions(crmEvents, tickets, sourceEvents).map((event) => (
+                  {webhookEventOptions(crmEvents, tickets, sourceEvents, voice).map((event) => (
                     <label key={event} className="flex cursor-pointer items-start gap-2.5">
                       <Checkbox
                         checked={events.includes(event)}

@@ -195,9 +195,9 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
                 aria-label={t('logSummaries')} />} />
           </>}
           {available && !invalid && settings.call_log && <>
-            <SettingsSwitchRow title={t('logCalls')} description={t('logCallsText')}
-              control={<Switch checked={settings.call_log.log_calls} disabled={busy} onCheckedChange={(on) => void setSwitch('log_calls', on)} aria-label={t('logCalls')} />} />
-            <SettingsSwitchRow title={t('callRecordingLinks')} description={t('callRecordingLinksText')}
+            <SettingsSwitchRow title={t(settings.call_log.voice ? 'logAllCalls' : 'logCalls')} description={t(settings.call_log.voice ? 'logAllCallsText' : 'logCallsText')}
+              control={<Switch checked={settings.call_log.log_calls} disabled={busy} onCheckedChange={(on) => void setSwitch('log_calls', on)} aria-label={t(settings.call_log.voice ? 'logAllCalls' : 'logCalls')} />} />
+            <SettingsSwitchRow title={t('callRecordingLinks')} description={t(settings.call_log.voice ? 'allCallLinksText' : 'callRecordingLinksText')}
               control={<Switch checked={settings.call_log.call_recording_links} disabled={busy || !settings.call_log.log_calls}
                 onCheckedChange={(on) => void setSwitch('call_recording_links', on)} aria-label={t('callRecordingLinks')} />} />
           </>}

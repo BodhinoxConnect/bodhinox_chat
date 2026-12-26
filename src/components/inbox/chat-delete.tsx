@@ -42,7 +42,8 @@ export async function sendChatDelete(conversationId: string, action: ChatDeleteA
   }
 }
 
-export function ChatDeleteDialog({ conversationId, action, onClose }: { conversationId: string; action: ChatDeleteAction | null; onClose: () => void }) {
+/** `voice`: the workspace has AI calls (ca2-e), so the window also says that calls stay. */
+export function ChatDeleteDialog({ conversationId, action, voice, onClose }: { conversationId: string; action: ChatDeleteAction | null; voice: boolean; onClose: () => void }) {
   const t = useTranslations('Inbox.chatDelete');
   const asked = action ?? 'clear';
   return (
@@ -50,7 +51,7 @@ export function ChatDeleteDialog({ conversationId, action, onClose }: { conversa
       open={action !== null}
       onOpenChange={(open) => { if (!open) onClose(); }}
       title={t(`${asked}Title`)}
-      body={t(`${asked}Body`)}
+      body={voice ? `${t(`${asked}Body`)} ${t('callsStay')}` : t(`${asked}Body`)}
       confirmLabel={t(asked)}
       destructive
       onConfirm={async () => {
