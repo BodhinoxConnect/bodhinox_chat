@@ -56,7 +56,9 @@
     "sendNewCode": "새 코드 보내기",
     "ipNotAllowed": "이 워크스페이스는 승인된 IP 주소에서만 열 수 있습니다. 승인된 네트워크에서 접속하거나 워크스페이스 소유자에게 문의하세요.",
     "whatsappCodeSent": "WhatsApp으로 6자리 코드를 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
+    "smsCodeSent": "휴대전화로 6자리 코드를 SMS로 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
     "codeNotDelivered": "코드가 전달되지 않았습니다. 복구 코드를 사용하거나 1분 뒤에 다시 시도하세요.",
+    "codeLimited": "코드를 보내지 않았습니다. 코드 전송 한도에 도달했습니다. 복구 코드를 사용하거나 나중에 다시 시도하세요.",
     "scene": {
       "headline": "WhatsApp과 Instagram 대화를 매출로 바꾸세요",
       "business": "Blossom Studio",
@@ -1346,14 +1348,19 @@
         "tooFar": "리마인더는 최대 1년 후까지 설정할 수 있습니다.",
         "notFound": "이 리마인더는 더 이상 존재하지 않습니다.",
         "failed": "리마인더를 저장하지 못했습니다. 다시 시도하세요.",
-        "forbidden": "현재 역할로는 리마인더를 설정할 수 없습니다."
+        "forbidden": "현재 역할로는 리마인더를 설정할 수 없습니다.",
+        "messageNotFound": "이 메시지는 더 이상 없습니다.",
+        "emailUnavailable": "지금은 이메일을 보낼 수 없습니다. 이메일 선택을 해제하고 다시 저장하세요."
       },
       "changeTitle": "알림 변경",
       "followUp": "{when}에 후속 조치",
       "done": "완료",
       "change": "변경",
       "woken": "대화를 다시 깨웠습니다",
-      "cleared": "알림을 지웠습니다"
+      "cleared": "알림을 지웠습니다",
+      "aboutMessage": "선택한 메시지에 대한 리마인더",
+      "alsoEmail": "이메일로도 받기",
+      "alsoEmailHint": "내 주소로만 전송되며, 고객 이름이나 메시지는 포함되지 않습니다."
     },
     "scheduled": {
       "title": "예약 답장",
@@ -1373,14 +1380,21 @@
         "failed": "실패",
         "unknown": "확인 필요",
         "cancelled": "취소됨",
-        "skipped": "건너뜀"
+        "skipped": "건너뜀",
+        "paused": "일시 중지됨"
       },
       "reason": {
         "window_closed": "메시지 창이 닫혀 있었습니다.",
         "conversation_closed": "대화가 해결됨 상태였습니다.",
         "channel_off": "채널이 꺼져 있었습니다.",
         "human_agent_off": "24시간이 지난 답장은 사용할 수 없습니다.",
-        "send_failed": "메시지를 보내지 못했습니다."
+        "send_failed": "메시지를 보내지 못했습니다.",
+        "missed": "제시간에 보내지 못했습니다.",
+        "creator_left": "이 메시지를 만든 멤버가 더 이상 이 채팅에서 작업할 수 없습니다.",
+        "contact_blocked": "연락처가 차단되었습니다.",
+        "opted_out": "연락처가 더 이상 메시지를 원하지 않습니다.",
+        "spam": "채팅이 스팸에 있습니다.",
+        "other": "메시지가 전송되지 않았습니다."
       },
       "reconcile": {
         "title": "이 메시지 확인",
@@ -1401,7 +1415,17 @@
         "notPending": "이미 전송되었거나 취소되었습니다.",
         "failed": "답장을 예약하지 못했습니다. 다시 시도하세요.",
         "forbidden": "현재 역할로는 답장을 예약할 수 없습니다.",
-        "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
+        "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다.",
+        "workspace_manual_blocked": "Bodhinox 지원팀이 이 워크스페이스의 답장을 일시 중지했습니다. 자세한 내용은 Bodhinox 지원팀에 문의하세요.",
+        "notPaused": "이 메시지는 일시 중지 상태가 아닙니다.",
+        "newTimeNeeded": "이미 지난 시간입니다. 새 시간을 선택하세요.",
+        "repeatEndTooEarly": "마지막 날은 첫 메시지보다 빠를 수 없습니다.",
+        "repeatTooLong": "마지막 날은 오늘부터 최대 90일 이내여야 합니다.",
+        "repeatWeekday": "첫 메시지는 월요일부터 금요일 사이여야 합니다.",
+        "repeatExists": "이 채팅에는 이미 반복 메시지가 있습니다.",
+        "repeatEnded": "이 반복은 종료되었습니다.",
+        "repeatNotPossible": "지금은 여기에서 반복 메시지를 만들 수 없습니다.",
+        "changeFailed": "변경 사항을 저장하지 못했습니다. 다시 시도하세요."
       },
       "message": "메시지",
       "repeatStopped": {
@@ -1415,6 +1439,26 @@
         "send_failed": "마지막 메시지를 보내지 못해 반복 메시지가 중지되었습니다.",
         "unclear": "마지막 메시지가 전송되었는지 확인할 수 없어 반복 메시지가 중지되었습니다. 다시 보내기 전에 채팅을 확인하세요.",
         "merged": "두 연락처가 병합되었고 채팅에 이미 반복 메시지가 있어 내 반복 메시지는 더 이상 전송되지 않습니다."
+      },
+      "editTitle": "예약 메시지 변경",
+      "newTimeTitle": "새 시간 선택",
+      "save": "저장",
+      "edit": "변경",
+      "pause": "일시 중지",
+      "resume": "계속",
+      "duplicate": "복제",
+      "endRepeat": "반복 종료",
+      "options": "{when} 메시지 옵션",
+      "repeat": {
+        "label": "반복",
+        "none": "반복 안 함",
+        "daily": "매일",
+        "weekdays": "월요일~금요일",
+        "weekly": "매주",
+        "until": "마지막 날",
+        "line": "{rule}, {until}까지",
+        "skipped": "연속으로 건너뜀: {count}",
+        "hint": "고객이 최근 24시간 안에 메시지를 보낸 경우에만 각 메시지가 전송됩니다. 연속으로 {count}개를 건너뛰면 반복이 종료됩니다."
       }
     },
     "pause": {
@@ -6353,8 +6397,11 @@
         "menu": "로그인 전화번호",
         "title": "{name}님의 로그인 전화번호",
         "description": "{name}님이 WhatsApp으로 로그인 코드를 받을 수 있게 합니다. 본인이 번호를 확인하기 전까지는 아무것도 바뀌지 않습니다.",
+        "descriptionSms": "{name}님이 SMS로 로그인 코드를 받을 수 있게 합니다. 본인이 번호를 확인하기 전까지는 아무것도 바뀌지 않습니다.",
+        "descriptionBoth": "{name}님이 WhatsApp이나 SMS로 로그인 코드를 받을 수 있게 합니다. 본인이 번호를 확인하기 전까지는 아무것도 바뀌지 않습니다.",
         "phone": "전화번호",
         "hint": "국가 코드를 포함하세요. 예: +91…",
+        "hintSms": "국가 코드를 포함하세요. 예: +91…. SMS 코드는 인도 휴대전화 번호에서만 작동합니다.",
         "codeCovers": "코드 하나로 앞으로 5분 동안 다른 멤버의 로그인 전화번호를 설정할 수 있습니다. 그때는 코드를 비워 두세요.",
         "status": "상태",
         "status_none": "설정 안 됨",
@@ -7137,11 +7184,13 @@
         "title": "팀 2단계 로그인",
         "require": "모든 사람에게 2단계 로그인 요구",
         "description": "로그인할 때 모두 두 번째 단계가 필요합니다. 인증 앱 또는 이메일 코드를 사용합니다. 설정할 시간은 7일입니다. 그 뒤에는 설정을 마칠 때까지 설정 페이지만 열 수 있습니다.",
+        "descriptionSent": "로그인할 때 모두 두 번째 단계가 필요합니다. 인증 앱 또는 이메일이나 휴대전화로 받는 코드를 사용합니다. 설정할 시간은 7일입니다. 그 뒤에는 설정을 마칠 때까지 설정 페이지만 열 수 있습니다.",
         "readOnly": "소유자만 변경할 수 있습니다.",
         "graceUntil": "모두 {date}까지 설정해야 합니다.",
         "inForceSince": "{date}부터 적용 중입니다.",
         "appOnly": "인증 앱만 허용",
         "appOnlyHint": "이메일 코드는 인정되지 않으므로, 사용 중인 사람은 앱으로 바꿔야 합니다. 처음 7일 안에 켜면 7일이 새로 시작됩니다.",
+        "appOnlyHintSent": "이메일이나 휴대전화 코드는 인정되지 않으므로, 사용 중인 사람은 앱으로 바꿔야 합니다. 처음 7일 안에 켜면 7일이 새로 시작됩니다.",
         "enrolFirst": "먼저 이 규칙에 맞는 방법으로 본인의 2단계 로그인을 설정하세요.",
         "setUp": "설정하기",
         "codeLabel": "인증 앱, 이메일 또는 복구 코드",
@@ -7155,7 +7204,11 @@
         "methodEmail": "이메일 코드",
         "methodNone": "설정 안 함",
         "badgeWhatsApp": "WhatsApp",
-        "appOnlyNoCodes": "인증 앱만 허용(이메일·WhatsApp 코드 불가)"
+        "methodSms": "SMS 코드",
+        "appOnlyNoCodes": "인증 앱만 허용(이메일·WhatsApp 코드 불가)",
+        "appOnlyNoSentCodes": "인증 앱만 허용(이메일이나 휴대전화 코드 불가)",
+        "allowSms": "SMS 코드 허용",
+        "allowSmsHint": "SMS는 가장 약한 방법입니다. 누군가 SIM 카드를 가로채면 코드도 받게 됩니다. 이 설정을 끄면 새로 SMS를 선택할 수 없습니다. 2단계 로그인이 필수인 경우 SMS 사용자는 앱으로 바꿔야 합니다."
       },
       "emailCode": {
         "send": "이메일로 코드 받기",
@@ -7164,6 +7217,8 @@
         "whatsappSend": "WhatsApp으로 코드 보내기",
         "whatsappSent": "WhatsApp으로 코드를 보냈습니다. 10분 동안 유효합니다.",
         "whatsappFailed": "코드가 전달되지 않았습니다. 복구 코드를 사용하거나 1분 뒤에 다시 시도하세요.",
+        "smsSend": "SMS로 코드 보내기",
+        "smsSent": "휴대전화로 코드를 SMS로 보냈습니다. 10분 동안 유효합니다.",
         "limited": "코드를 보내지 못했습니다. 코드 한도에 도달했습니다. 복구 코드를 사용하거나 나중에 다시 시도하세요."
       },
       "twoStepDue": {
@@ -8623,6 +8678,7 @@
         "owner_must_transfer": "이 워크스페이스에서 나가기 전에 다른 멤버에게 소유권을 이전하세요.",
         "last_workspace": "유일한 워크스페이스입니다. 대신 계정을 삭제하세요.",
         "mfa_required": "인증 앱 코드 또는 복구 코드를 입력하세요.",
+        "mfa_required_sms": "SMS로 받은 코드 또는 복구 코드를 입력하세요.",
         "mfa_invalid": "코드가 올바르지 않거나 이미 사용되었습니다.",
         "code_limit": "코드를 보내지 못했습니다. 코드 한도에 도달했습니다. 복구 코드를 사용하거나 나중에 다시 시도하세요.",
         "current_password_invalid": "현재 비밀번호가 올바르지 않습니다.",
@@ -11952,6 +12008,25 @@
       "title": "상담원 이름",
       "label": "고객에게 상담원 이름 표시",
       "description": "WhatsApp 텍스트 답장이 작성한 팀원의 이름으로 시작합니다. 이름은 각 팀원이 프로필에서 정할 수 있습니다. 템플릿, 파일, 봇, AI 답장에는 이름이 없습니다."
+    },
+    "waitReply": {
+      "title": "대기 안내 답장",
+      "description": "업무 시간에 답변을 너무 오래 기다린 고객에게 이 텍스트를 한 번 보냅니다. 사람이 답할 때까지 한 번만, 12시간에 최대 한 번만 전송됩니다.",
+      "limits": "대기 시간이 영업 종료 후에 끝나면 아무것도 전송되지 않습니다. 봇이 일시 중지된 상태에서도 전송됩니다.",
+      "whatsapp": "WhatsApp에서 보내기",
+      "instagram": "Instagram에서 보내기",
+      "text": "텍스트",
+      "useSuggestion": "추천 텍스트 사용",
+      "textMissing": "먼저 텍스트를 입력하세요.",
+      "textTooLong": "텍스트가 너무 깁니다. 더 짧게 써 주세요.",
+      "textInvalid": "{marks} 및 탭 문자는 사용하지 마세요.",
+      "minutes": "대기 시간(분)",
+      "minutesInvalid": "{min}에서 {max} 사이의 정수를 입력하세요.",
+      "offline": "온라인인 사람이 없으면 더 빨리",
+      "offlineHint": "이 경우 {count}분 후에 전송됩니다.",
+      "later": "채팅 중 나중에도",
+      "laterHint": "사람이 답한 뒤에도 전송됩니다. 끄면 첫 답변 전에만 전송됩니다.",
+      "incomplete": "채널을 켜기 전에 텍스트와 시간(분)을 입력하세요."
     }
   },
   "Plan": {
@@ -15564,6 +15639,7 @@
         "shipping": "배송 요금 추가",
         "checkout": "스토어 설정에서 결제 켜기",
         "ordering": "구매자 주문 방식 선택(WhatsApp 코드 또는 채팅)",
+        "orderingSms": "구매자 주문 방식 선택(WhatsApp 또는 SMS 코드, 아니면 WhatsApp 채팅)",
         "published": "스토어 게시"
       },
       "done": "완료",
@@ -15633,15 +15709,27 @@
       },
       "orderingTitle": "구매자 주문 방식",
       "orderingHint": "구매자는 자유롭게 둘러봅니다. 주문하려면 WhatsApp 번호를 코드로 인증하거나 WhatsApp으로 장바구니를 보냅니다. 두 방법 모두 기존 결제 화면으로 이어집니다.",
+      "orderingHintSms": "구매자는 자유롭게 둘러봅니다. 주문하려면 WhatsApp 또는 SMS 코드로 전화번호를 인증하거나 WhatsApp으로 장바구니를 보냅니다. 두 방법 모두 기존 결제 화면으로 이어집니다.",
       "number": "WhatsApp 번호",
       "noNumber": "번호 없음(주문 꺼짐)",
+      "noNumberSms": "번호 없음(채팅 주문 불가)",
       "disconnected": "연결 끊김",
       "whatsappPhone": "구매자에게 보이는 번호",
       "whatsappPhoneHint": "국가 번호를 포함한 숫자. 채팅 버튼과 WhatsApp으로 주문에 사용됩니다.",
       "otpTemplate": "코드 템플릿",
+      "otpTemplateWhatsApp": "WhatsApp 코드 템플릿",
       "noOtp": "코드 없음(꺼짐)",
       "otpHint": "이 번호의 승인된 인증 템플릿으로 코드를 보냅니다.",
       "otpNoneHint": "템플릿에서 인증 템플릿을 만들고 승인되면 코드를 켤 수 있습니다.",
+      "otpUnusedHint": "코드를 SMS로 보낼 수 없을 때와 인도 이외의 번호에 사용됩니다.",
+      "smsTemplate": "SMS 코드",
+      "noSms": "꺼짐(코드는 WhatsApp으로 전송)",
+      "smsTemplateGone": "선택한 템플릿(지금 전송 불가)",
+      "smsHint": "코드는 이 템플릿으로 인도 휴대전화 번호에만 전송됩니다. SMS를 보낼 수 없거나 번호가 인도 이외의 번호이면, 위에서 코드 템플릿을 선택한 경우 코드가 WhatsApp으로 전송됩니다. SMS 템플릿이 변경되거나 보관되면 다시 테스트하거나 다른 템플릿을 선택하세요. 코드에는 별도의 일일 한도가 있습니다.",
+      "smsNoneHint": "아직 사용할 수 있는 SMS 템플릿이 없습니다. 코드용으로 표시되고, 변수가 하나이며, SMS 한 건으로 테스트한 템플릿이어야 합니다.",
+      "smsStoppedHint": "지금은 SMS로 코드가 전송되지 않습니다. 이 템플릿이 변경되었거나 보관되었습니다. 이 템플릿으로 테스트 SMS를 보내거나 다른 템플릿을 선택하세요. 그때까지는 위에서 코드 템플릿을 선택한 경우 코드가 WhatsApp으로 전송되며, 선택하지 않으면 구매자는 코드를 받지 못합니다.",
+      "smsSettings": "SMS 설정 열기",
+      "smsInvalid": "이 SMS 템플릿으로는 더 이상 코드를 보낼 수 없습니다. 다른 템플릿을 선택하거나 먼저 이 템플릿으로 테스트 SMS를 보내세요.",
       "save": "저장",
       "imageOnly": "이미지를 선택하세요.",
       "templates": {
@@ -15820,6 +15908,9 @@
       "orderingOff": "꺼짐",
       "withCode": "코드와 채팅",
       "codeOnly": "WhatsApp 코드",
+      "smsOnly": "SMS 코드",
+      "smsAndChat": "SMS 코드 및 WhatsApp 채팅",
+      "smsStopped": "SMS 코드 중단: 템플릿을 다시 테스트하거나 다른 템플릿을 선택하세요",
       "chatOnly": "WhatsApp 채팅",
       "redirectCount": "{count, plural, =0 {없음} other {#개}}",
       "setAddress": "주소 추가",
@@ -30422,9 +30513,16 @@
     "taxExtraNote": "세금, 배송비, 쿠폰은 결제 단계에서 적용됩니다.",
     "orderingClosed": "지금은 이 스토어에서 온라인 주문을 받지 않습니다. WhatsApp으로 문의해 주세요.",
     "otpHeading": "WhatsApp 인증 코드로 결제하기",
+    "otpHeadingSms": "SMS 인증 코드로 결제하기",
+    "otpHeadingAny": "인증 코드로 결제하기",
     "phoneLabel": "국가 번호를 포함한 WhatsApp 번호",
+    "phoneLabelSms": "+91을 포함한 인도 휴대전화 번호",
+    "phoneLabelAny": "국가 번호를 포함한 휴대전화 번호",
     "sendCode": "WhatsApp으로 코드 받기",
+    "sendCodeSms": "SMS로 코드 받기",
+    "sendCodeAny": "코드 받기",
     "codeLabel": "WhatsApp으로 받은 6자리 코드를 입력하세요",
+    "codeLabelSms": "SMS로 받은 6자리 코드를 입력하세요",
     "verifyAndCheckout": "인증하고 결제하기",
     "changeNumber": "다른 번호 사용",
     "or": "또는",
@@ -30435,11 +30533,16 @@
       "invalid_cart": "장바구니를 읽을 수 없습니다. 상품을 다시 담아 주세요.",
       "variant_unavailable": "장바구니의 상품 중 판매가 종료된 상품이 있습니다. 페이지를 새로고침하세요.",
       "otp_unavailable": "WhatsApp 인증 코드 주문을 사용할 수 없습니다. WhatsApp으로 주문을 이용해 보세요.",
+      "otp_unavailable_sms": "지금은 SMS로 코드를 보낼 수 없습니다. 나중에 다시 시도하세요.",
+      "otp_unavailable_any": "지금은 코드를 보낼 수 없습니다. 나중에 다시 시도하세요.",
       "otp_invalid": "코드가 올바르지 않습니다. 확인 후 다시 시도하세요.",
       "otp_expired": "코드가 만료되었습니다. 새 코드를 요청하세요.",
       "otp_locked": "잘못된 시도가 너무 많습니다. 새 코드를 요청하세요.",
+      "otp_day_limit": "이 번호의 코드 전송 한도에 도달했습니다. 24시간 후에 다시 시도하세요.",
       "too_many": "시도가 너무 많습니다. 몇 분 후 다시 시도하세요.",
       "send_failed": "WhatsApp이 이 번호로 코드를 보내지 못했습니다. 번호를 확인하세요.",
+      "send_failed_sms": "이 번호로 SMS를 보내지 못했습니다. 번호를 확인하세요.",
+      "send_failed_any": "이 번호로 코드를 보내지 못했습니다. 번호를 확인하세요.",
       "send_uncertain": "코드 발송 여부를 확인하지 못했습니다. 1분 안에 오지 않으면 다시 요청하세요.",
       "checkout_disabled": "지금은 이 스토어에서 온라인 주문을 받지 않습니다.",
       "store_not_configured": "지금은 이 스토어에서 온라인 주문을 받지 않습니다.",
@@ -30447,6 +30550,7 @@
       "whatsapp_order_unavailable": "WhatsApp 주문을 사용할 수 없습니다.",
       "not_found": "이 스토어를 이용할 수 없습니다.",
       "invalid_phone": "+와 국가 번호를 포함해 입력하세요. 예: +82 10 1234 5678",
+      "invalid_phone_sms": "여기서는 인도 휴대전화 번호만 사용할 수 있습니다. +91을 붙여 입력하세요. 예: +91 98765 43210.",
       "network": "연결되어 있지 않습니다. 다시 시도하세요.",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
       "in_stock": "이 상품은 지금 재고가 있습니다. 페이지를 새로고침해 주세요.",
@@ -30660,6 +30764,8 @@
       "title": "내 계정",
       "signIn": "로그인",
       "signInIntro": "WhatsApp 번호를 입력하세요. 로그인 코드를 보내 드립니다.",
+      "signInIntroSms": "휴대전화 번호를 입력하세요. 로그인 코드를 SMS로 보내 드립니다.",
+      "signInIntroAny": "휴대전화 번호를 입력하세요. 로그인 코드를 SMS나 WhatsApp으로 보내 드립니다.",
       "signInUnavailable": "지금은 이 상점에서 로그인을 사용할 수 없습니다.",
       "signedInAs": "{phone}(으)로 로그인됨",
       "signOut": "로그아웃",
@@ -31060,7 +31166,8 @@
       "quiet-messages": "조용한 Instagram 메시지",
       "route-to-owner": "새 채팅을 연락처 소유자에게 보내기",
       "agent-name": "상담원 이름",
-      "customer-name": "고객에게 보이는 이름"
+      "customer-name": "고객에게 보이는 이름",
+      "wait-reply": "대기 안내 답장"
     }
   },
   "Workspaces": {
@@ -33027,6 +33134,27 @@
         "login_phone_missing": "먼저 워크스페이스 소유자에게 전화번호를 추가해 달라고 요청하세요.",
         "login_phone_changed": "그사이 전화번호가 변경되었습니다. 처음부터 다시 시작하세요.",
         "whatsapp_unavailable": "지금은 WhatsApp 코드를 사용할 수 없습니다. 다른 방법을 사용하세요."
+      }
+    },
+    "sms": {
+      "status": "사용 중(SMS 코드)",
+      "setUp": "SMS로 코드 받기",
+      "weakest": "SMS는 가장 약한 방법입니다. 누군가 SIM 카드를 가로채면 코드를 받게 됩니다. 인증 앱을 권장합니다.",
+      "notIndian": "끝자리가 {digits}인 번호는 인도 휴대전화 번호가 아닙니다. SMS 코드가 도착하지 않습니다.",
+      "refused": "워크스페이스에서 더 이상 SMS 코드를 허용하지 않습니다. 계속하려면 인증 앱으로 바꾸세요.",
+      "code": "SMS로 받은 6자리 코드",
+      "codeOrRecovery": "SMS 코드 또는 복구 코드",
+      "send": "SMS로 코드 보내기",
+      "sent": "휴대전화로 6자리 코드를 SMS로 보냈습니다. 10분 동안 유효합니다.",
+      "back": "뒤로",
+      "other": "다른 방법 사용",
+      "notSent": "코드가 전달되지 않았습니다. 1분 뒤에 다시 시도하거나 다른 방법을 사용하세요.",
+      "limited": "코드를 보내지 않았습니다. 코드 전송 한도에 도달했습니다. 나중에 다시 시도하거나 복구 코드를 사용하세요.",
+      "limitedSetup": "코드를 보내지 않았습니다. 코드 전송 한도에 도달했습니다. 나중에 다시 시도하거나 다른 방법을 사용하세요.",
+      "errors": {
+        "sms_unavailable": "지금은 SMS 코드를 사용할 수 없습니다. 다른 방법을 사용하세요.",
+        "mfa_sms_not_allowed": "워크스페이스에서 SMS 코드를 허용하지 않습니다. 다른 방법을 사용하세요.",
+        "login_phone_not_indian": "SMS 코드는 인도 휴대전화 번호에서만 작동합니다. 인증 앱이나 다른 방법을 사용하세요."
       }
     }
   },

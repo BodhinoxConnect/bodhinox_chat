@@ -271,6 +271,8 @@ interface MessageThreadProps {
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
+  /** The thread took over `jumpRequest`. */
+  onJump?: () => void;
   /** A03 (205): the typed text of the chats in tabs (message-composer.tsx). */
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): the buttons the keyboard shortcuts press. */
@@ -436,6 +438,7 @@ export function MessageThread({
   onStartNew,
   folders,
   typedTexts,
+  onJump,
   actionsRef,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
@@ -463,6 +466,10 @@ export function MessageThread({
   const tSidebar = useTranslations('Inbox.sidebar');
   const tFavourites = useTranslations('Inbox.favourites');
   const [reminderOpen, setReminderOpen] = useState(false);
+  // A04 (197): the message a new reminder is about, and whether this server sends reminders by email.
+  const [remindMessage, setRemindMessage] = useState<string | null>(null);
+  const [reminderEmail, setReminderEmail] = useState(false);
+  const scheduleTools = features?.schedule_tools === true;
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
   /** The chats whose status is being saved: another chat can be opened, and resolved, meanwhile. */
@@ -492,6 +499,8 @@ export function MessageThread({
   const tHidden = useTranslations('Inbox.hiddenMessage');
   // A01: the chat tools (INBOX_CHAT_TOOLS_ENABLED) and forwarding (INBOX_FORWARD_ENABLED). Off: nothing below shows or loads.
   const chatToolsOn = workspaceChannels?.chatTools === true;
+  // A link can lead to one message: a copied one (A01), or the alert of a reminder about a message (A04).
+  const linksOn = chatToolsOn || scheduleTools;
   const forwardOn = workspaceChannels?.forwardMessages === true && canSendMessages;
   const tTools = useTranslations('ChatTools');
   // A02: contact cards, stickers and "played" (INBOX_WHATSAPP_EXTRAS_ENABLED), WhatsApp only.
@@ -865,20 +874,22 @@ export function MessageThread({
       history?.conversationId === conversationId
         ? (history?.hasOlder ?? false)
         : false,
-    loadOlder: () => loadOlder().then((read) => (chatToolsOn ? read : undefined)),
+    loadOlder: () => loadOlder().then((read) => (linksOn ? read : undefined)),
     loadingOlder,
     ready: !loading && history?.conversationId === conversationId,
-    maxPages: chatToolsOn ? JUMP_MAX_PAGES : undefined,
+    maxPages: linksOn ? JUMP_MAX_PAGES : undefined,
     onNotFound: (messageId) => {
       // The whole chat is loaded, or the message is loaded and not shown: it is gone or hidden, not too far back.
-      const gone = chatToolsOn && (!history?.hasOlder || messages.some((m) => m.id === messageId));
+      const gone = linksOn && (!history?.hasOlder || messages.some((m) => m.id === messageId));
       toast.error(gone ? tTools('messageUnavailable') : tSearch('jumpNotFound'));
     },
   });
   // A jump still loading older pages belongs to the chat it was asked for (runs before the request below, which may be the new chat's).
   useEffect(() => cancelJump(), [conversationId, cancelJump]);
   useEffect(() => {
-    if (jumpRequest) jumpTo(jumpRequest.messageId);
+    if (!jumpRequest) return;
+    jumpTo(jumpRequest.messageId);
+    onJump?.();
     // Re-run per request (nonce; a link's is always 0, so its message too), not when the hook identity changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jumpRequest?.nonce, jumpRequest?.messageId]);
@@ -1080,18 +1091,28 @@ export function MessageThread({
 
   // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
   const openChatRef = useRef(conversationId);
+  const composerActions = useRef<ComposerActions>(null);
+  // A03 (235): a text the server refused for its length waits here for its chat, in memory only, until the reply box of that chat
+  // is empty: at once, after a note, or when the chat is opened again.
+  const refusedRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }>());
+  const giveBack = useCallback((id: string) => {
+    const refused = refusedRef.current.get(id);
+    if (!refused || openChatRef.current !== id || !composerActions.current?.takeBack(refused.text)) return;
+    refusedRef.current.delete(id);
+    setReplyTo(refused.quote);
+  }, []);
+  // After the effect above that drops the quote of the chat before.
   useEffect(() => {
     openChatRef.current = conversationId;
-  }, [conversationId]);
+    if (conversationId) giveBack(conversationId);
+  }, [conversationId, giveBack]);
 
-  const composerActions = useRef<ComposerActions>(null);
   // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean, quote: ReplyDraft | null = replyTo): Promise<boolean> => {
       if (!conversation) return false;
 
       const tempId = newTempMessageId();
-      const quote = replyTo;
 
       // Optimistic update — shows the message immediately with "sending" status
       const optimisticMsg: Message = {
@@ -1128,12 +1149,8 @@ export function MessageThread({
         const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
         if (withName) {
           reloadCustomerName();
-          if (openChatRef.current === conversation.id) {
-            if (composerActions.current?.takeBack(text) && quote) setReplyTo((now) => now ?? quote);
-          } else {
-            const waiting = typedTexts?.get(conversation.id);
-            if (waiting && !waiting.text) typedTexts?.set(conversation.id, { ...waiting, text, note: false });
-          }
+          refusedRef.current.set(conversation.id, { text, quote });
+          giveBack(conversation.id);
         }
 
         if (!res.ok) {
@@ -1151,6 +1168,8 @@ export function MessageThread({
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        // Sent after all ("Send again"): it must not come back to be sent twice.
+        if (refusedRef.current.get(conversation.id)?.text === text) refusedRef.current.delete(conversation.id);
         return true;
       } catch (err) {
         console.error('Failed to send message:', err);
@@ -1160,7 +1179,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi, typedTexts]
+    [conversation, giveBack, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi]
   );
 
   const handleSendMedia = useCallback(
@@ -1548,16 +1567,11 @@ export function MessageThread({
     [contactDisplayName, t]
   );
 
-  const handleStartReply = useCallback(
-    (msg: Message) => {
-      setReplyTo({
-        id: msg.id,
-        authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote, extrasOn),
-      });
-    },
+  const quoteOf = useCallback(
+    (msg: Message): ReplyDraft => ({ id: msg.id, authorLabel: authorLabelFor(msg), preview: buildReplyPreview(msg, tQuote, extrasOn) }),
     [authorLabelFor, extrasOn, tQuote]
   );
+  const handleStartReply = useCallback((msg: Message) => setReplyTo(quoteOf(msg)), [quoteOf]);
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
   // The "toggle" semantic (pill click) is computed at the call site where the
@@ -1869,7 +1883,11 @@ export function MessageThread({
   const contactBlocked = !!contact.blocked_at;
   // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
   const handleRetry = (message: Message) => {
-    void handleSend(message.content_text ?? '', message.reply_to_message_id ?? undefined);
+    const quotedId = message.reply_to_message_id ?? undefined;
+    const quoted = quotedId ? messagesById.get(quotedId) : undefined;
+    // The quote of this text, not the one in the composer, comes back with it when it is refused.
+    void handleSend(message.content_text ?? '', quotedId, undefined, undefined,
+      quoted ? quoteOf(quoted) : quotedId ? { id: quotedId, authorLabel: t('unknown'), preview: tQuote('message') } : null);
     setReplyTo(replyTo);
   };
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
@@ -2295,7 +2313,7 @@ export function MessageThread({
                   )}
                   {canSendMessages && (
                     <DropdownMenuItem
-                      onClick={() => setReminderOpen(true)}
+                      onClick={() => { setRemindMessage(null); setReminderOpen(true); }}
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
@@ -2456,7 +2474,7 @@ export function MessageThread({
           </div>
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
-        <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
+        <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
         {automationPaused && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
@@ -2528,7 +2546,7 @@ export function MessageThread({
         )}
       >
       {/* A message far back: its older pages are still loading. */}
-      {chatToolsOn && jumpPendingId && !loading && loadFailedFor !== conversationId && !messagesById.has(jumpPendingId) && (
+      {linksOn && jumpPendingId && !loading && loadFailedFor !== conversationId && !messagesById.has(jumpPendingId) && (
         <div className="relative z-10 h-0">
           <div role="status" data-jump-pending className="border-border bg-popover text-popover-foreground absolute inset-x-0 top-2 mx-auto flex w-fit max-w-[90%] items-center gap-2 rounded-full border ps-3 text-xs shadow-md">
             <Loader2 className="text-primary size-3.5 shrink-0 animate-spin" aria-hidden />
@@ -2709,10 +2727,11 @@ export function MessageThread({
                         onCreateTask={tasksOn && canTask && !msg.id.startsWith('temp-') ? () => setTaskFor(msg.id) : undefined}
                         onCreateTicket={ticketsOn && canTask && !msg.id.startsWith('temp-') ? () => setTicketFor(msg.id) : undefined}
                         onHide={hideOn && canSendMessages && !msg.id.startsWith('temp-') && !hidden ? () => setHideFor(msg) : undefined}
-                        tools={(chatToolsOn || forwardOn) && !isTempMessage(msg) ? {
+                        tools={(chatToolsOn || forwardOn || scheduleTools) && !isTempMessage(msg) ? {
                           star: chatToolsOn && !hidden ? { on: stars.ids.has(msg.id), onToggle: () => (stars.ids.has(msg.id) ? stars.unstar(msg.id) : stars.star(msg)) } : undefined,
                           onCopyLink: chatToolsOn ? () => void copyLink(msg.id) : undefined,
                           onForward: forwardOn && !forwardRefusal(msg, extrasOn) ? () => startForward(msg) : undefined,
+                          onRemind: scheduleTools && canSendMessages && !hidden ? () => { setRemindMessage(msg.id); setReminderOpen(true); } : undefined,
                         } : undefined}
                         selection={selected ? {
                           checked: selected.has(msg.id),
@@ -2839,9 +2858,11 @@ export function MessageThread({
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
+        scheduleTools={scheduleTools}
         contact={contact}
         typedTexts={typedTexts}
         actionsRef={composerActions}
+        onReplyMode={giveBack}
       />}
       </div>
       {notesOpen && (
@@ -2905,7 +2926,7 @@ export function MessageThread({
       {ticketFor && (
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
       )}
-      <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
+      <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} messageId={remindMessage} emailAvailable={reminderEmail} />
       {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}
       <ConfirmDialog
         open={hideFor !== null}

@@ -83,10 +83,11 @@ export async function enforceAuthRateLimit(
   action: string,
   identity: string,
   maximum = 10,
-  windowSeconds = 900
+  windowSeconds = 900,
+  db: Pick<AuthTransaction, '$queryRaw'> = getAuthPrisma()
 ): Promise<void> {
   const key = hashToken(`${action}:${identity.trim().toLowerCase()}`);
-  const rows = await getAuthPrisma().$queryRaw<{ attempts: number }[]>`
+  const rows = await db.$queryRaw<{ attempts: number }[]>`
     INSERT INTO auth_rate_limits(key,attempts,reset_at) VALUES(${key},1,NOW()+${windowSeconds}*INTERVAL '1 second')
     ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN auth_rate_limits.reset_at<=NOW() THEN 1 ELSE auth_rate_limits.attempts+1 END,
       reset_at=CASE WHEN auth_rate_limits.reset_at<=NOW() THEN NOW()+${windowSeconds}*INTERVAL '1 second' ELSE auth_rate_limits.reset_at END
@@ -97,6 +98,30 @@ export async function enforceAuthRateLimit(
       429,
       'rate_limited'
     );
+}
+export type AuthRateLimit = [action: string, identity: string, maximum: number, windowSeconds: number];
+/**
+ * Several limits as one: a try that any of them refuses counts towards none of them. Resolves to the one that refused, or null. The counters stay
+ * locked until all are counted, so give them in the same order everywhere, the most shared one last.
+ */
+export async function takeAuthRateLimits(limits: AuthRateLimit[]): Promise<AuthRateLimit | null> {
+  let at: AuthRateLimit | null = null;
+  try {
+    await getAuthPrisma().$transaction(async (tx) => {
+      for (at of limits) await enforceAuthRateLimit(...at, tx);
+    });
+    return null;
+  } catch (error) {
+    if (error instanceof AuthError && error.code === 'rate_limited') return at;
+    throw error;
+  }
+}
+/** Undoes takeAuthRateLimits for a try that surely sent nothing: one less on each counter whose window still runs. In the same order, as it locks them too. */
+export async function giveBackAuthRateLimits(limits: AuthRateLimit[]): Promise<void> {
+  await getAuthPrisma().$transaction(async (tx) => {
+    for (const [action, identity] of limits)
+      await tx.$executeRaw`UPDATE auth_rate_limits SET attempts=attempts-1 WHERE key=${hashToken(`${action}:${identity.trim().toLowerCase()}`)} AND attempts>0 AND reset_at>NOW()`;
+  });
 }
 async function sendVerification(
   email: string,

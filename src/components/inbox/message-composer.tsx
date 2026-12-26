@@ -284,6 +284,8 @@ interface MessageComposerProps {
   customerTyping?: boolean;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
   remindersInBanner?: boolean;
+  /** A04 (218), features.schedule_tools: scheduled messages can repeat, pause, change and be duplicated. */
+  scheduleTools?: boolean;
   /** The AI assistant (Khaga), shown at the end of the toolbar; a function receives the AI helpers it may offer. */
   aiControl?: React.ReactNode | ((tools: ComposerAiTools) => React.ReactNode);
   /** The chat's contact, for + > New order / New quote / New deal (hidden without it). */
@@ -292,6 +294,8 @@ interface MessageComposerProps {
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): lets the R shortcut start a reply. */
   actionsRef?: React.Ref<ComposerActions>;
+  /** A03 (235): the box is for a reply now, at the start and after a note, so a refused text can come back. Must be stable. */
+  onReplyMode?: (conversationId: string) => void;
 }
 
 /** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
@@ -305,7 +309,7 @@ export interface TypedText {
 export interface ComposerActions {
   /** `text`: put in the box, for a chat whose box is empty. */
   writeReply: (text?: string) => void;
-  /** A refused text comes back as a reply; false when something else was typed meanwhile. */
+  /** A refused text comes back into the reply box; false while that has other words or a note is being written. */
   takeBack: (text: string) => boolean;
 }
 
@@ -343,10 +347,12 @@ export function MessageComposer({
   customerName = null,
   customerTyping = false,
   remindersInBanner = false,
+  scheduleTools = false,
   aiControl,
   contact = null,
   typedTexts,
   actionsRef,
+  onReplyMode,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -366,8 +372,11 @@ export function MessageComposer({
   const [text, setText] = useState(() => typedTexts?.get(conversationId)?.text ?? "");
   // Reply goes to the customer; Note posts an internal note into the thread.
   const [mode, setMode] = useState<"reply" | "note">(() => (typedTexts?.get(conversationId)?.note ? "note" : "reply"));
+  /** What this composer kept last: another entry means the chat was opened again since. */
+  const keptHere = useRef<TypedText | null>(null);
   useEffect(() => {
-    typedTexts?.set(conversationId, { ...typedTexts.get(conversationId), text, note: mode === "note" });
+    keptHere.current = { ...typedTexts?.get(conversationId), text, note: mode === "note" };
+    typedTexts?.set(conversationId, keptHere.current);
   }, [typedTexts, conversationId, text, mode]);
   // A note was still being saved when the member came back: only when it fails do its words return, as a note.
   const [savingNote] = useState(() => typedTexts?.get(conversationId)?.saving);
@@ -568,13 +577,15 @@ export function MessageComposer({
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
     },
     takeBack: (words) => {
-      if (textareaRef.current?.value) return false;
-      setMode("reply");
+      if (mode === "note" || textareaRef.current?.value) return false;
       setText(words);
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
       return true;
     },
-  }), [adjustHeight]);
+  }), [adjustHeight, mode]);
+  useEffect(() => {
+    if (mode === "reply") onReplyMode?.(conversationId);
+  }, [mode, conversationId, onReplyMode]);
 
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
@@ -1293,6 +1304,7 @@ export function MessageComposer({
   // Reminders and scheduled replies: Schedule send sits in the tool row, the queue above the text box.
   const followUps = useFollowUps({
     hideReminders: remindersInBanner,
+    scheduleTools,
     conversationId,
     channel: isInstagram ? "instagram" : "whatsapp",
     // Website chat (v1.2-w3): no scheduled replies (the server refuses them too).
@@ -1301,9 +1313,18 @@ export function MessageComposer({
     readOnly,
     scheduleDisabled: windowClosed || overInstagramLimit,
     onScheduled: () => {
+      // The member may be in another chat by now: what is kept for this one is stored, so it must not wait here to be sent again.
+      if (typedTexts?.get(conversationId)?.text === text) typedTexts.set(conversationId, { text: "", note: false });
       setText("");
       setAiSuggestionId(null);
       if (textareaRef.current) textareaRef.current.style.height = "auto";
+    },
+    onLost: (words, fromComposer) => {
+      const kept = typedTexts?.get(conversationId);
+      // Never over something else the member typed here, and not into a chat that is open again: it no longer reads this.
+      if (!kept || kept !== keptHere.current || kept.note || (!fromComposer && kept.text.trim())) return false;
+      typedTexts?.set(conversationId, { ...kept, text: words });
+      return true;
     },
   });
 
@@ -1621,6 +1642,7 @@ export function MessageComposer({
           <DropdownMenu>
             <DropdownMenuTrigger
               disabled={readOnly}
+              data-composer-more
               aria-label={t("moreActions")}
               title={readOnly ? t("readOnlyTitle") : t("moreActions")}
               className="inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"

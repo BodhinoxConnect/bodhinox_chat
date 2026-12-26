@@ -103,6 +103,8 @@ function SettingsPageInner() {
   // v3.2-a: with a custom role each section follows its own area; without one these three are the two above.
   const { isOpen, roleFor } = useAreaAccess();
   const adminOf = { chats: useCan('manage-members', 'chats'), ai: useCan('edit-settings', 'ai'), billing: useCan('manage-members', 'billing') };
+  // As in the card itself: members who cannot answer customers have no name for them.
+  const hasCustomerName = useCan('send-messages', 'chats');
   const canReview = access ? adminOf.chats : canManageMembers;
   const mayAiSettings = useFeature('ai.settings');
   const canEditAi = access ? adminOf.ai && mayAiSettings : canEditSettings;
@@ -178,14 +180,14 @@ function SettingsPageInner() {
   const listHidden: ReadonlySet<SettingsSection> = access
     ? new Set([...hidden, ...SETTINGS_SECTIONS.filter((id) => !isOpen(`/settings?tab=${id}`))]) : hidden;
   const sendGuardOn = useSendGuard() !== null;
-  // A04 and A03: which of the cards of the closing tools, the inbox rules and the team tools the server offers; unknown counts as none.
+  // A04 and A03: which of the cards of the closing tools, the inbox rules, the holding reply and the team tools the server offers; unknown counts as none.
   const [inboxCards, setInboxCards] = useState<readonly string[]>([]);
   useEffect(() => {
     let live = true;
     readInboxSettings()
       .then((answer) => {
         if (live) setInboxCards([...(answer.close_tools_available ? ['close-reasons'] : []), ...(answer.inbox_rules_available ? ['inbox-rules', 'quiet-messages'] : []),
-          ...(answer.team_tools_available ? ['route-to-owner', 'agent-name', 'customer-name'] : [])]);
+          ...(answer.team_tools_available ? ['route-to-owner', 'agent-name', 'customer-name'] : []), ...(answer.wait_reply_available ? ['wait-reply'] : [])]);
       })
       .catch(() => {});
     return () => { live = false; };
@@ -275,13 +277,14 @@ function SettingsPageInner() {
     if (!entry.section || entry.section === REVIEW_SECTION) return true;
     // ie-a: no search result for a card that is not shown (its switch is off).
     if (entry.id === 'send-guard' && !sendGuardOn) return false;
-    if (['close-reasons', 'inbox-rules', 'quiet-messages', 'route-to-owner', 'agent-name', 'customer-name'].includes(entry.id) && !inboxCards.includes(entry.id)) return false;
+    if (['close-reasons', 'inbox-rules', 'quiet-messages', 'route-to-owner', 'agent-name', 'customer-name', 'wait-reply'].includes(entry.id) && !inboxCards.includes(entry.id)) return false;
+    if (entry.id === 'customer-name' && !hasCustomerName) return false;
     return !listHidden.has(entry.section);
   };
   const searchable = useMemo(
     () => SETTINGS_INDEX.filter(canOpen),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [hidden, access, canEditSettings, canManageMembers, sendGuardOn, inboxCards],
+    [hidden, access, canEditSettings, canManageMembers, sendGuardOn, inboxCards, hasCustomerName],
   );
   const openEntry = (entry: SettingsIndexEntry) => {
     if (!entry.section) {

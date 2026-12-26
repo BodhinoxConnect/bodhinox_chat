@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  query: '', role: 'owner', access: null as unknown, access500: false, on: false as unknown, asked: 0,
+  query: '', role: 'owner', access: null as unknown, access500: false, on: false as unknown, asked: 0, inbox: {},
   router: { replace: vi.fn(), push: vi.fn() },
 }));
 vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRunner(await original()));
@@ -19,6 +19,7 @@ vi.mock('@/lib/billing/client', async (original) => ({ ...(await original<object
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 vi.mock('@/components/settings/settings-draft', async (original) => ({ ...(await original<object>()), useUnsavedSections: () => new Set() }));
 vi.mock('@/lib/auth/client', async (original) => ({ ...(await original<object>()), authFetch: async (url: string) => {
+  if (url === '/api/inbox/settings') return Response.json(h.inbox);
   if (url !== '/api/account/my-access') return Response.json({});
   h.asked++;
   return h.access500 ? Response.json({}, { status: 500 }) : Response.json({ custom_roles_enabled: h.on });
@@ -39,7 +40,7 @@ const open = (tab?: string) => {
 const BILLING = { name: 'Billing admin', role: 'viewer', levels: { billing: 'admin', chats: null, settings: null, shop: null } };
 
 beforeEach(() => {
-  Object.assign(h, { query: '', role: 'owner', access: null, access500: false, on: false, asked: 0 });
+  Object.assign(h, { query: '', role: 'owner', access: null, access500: false, on: false, asked: 0, inbox: {} });
   h.router.replace.mockReset();
   vi.stubGlobal('window', { location: { hash: '' }, setTimeout: () => 0 });
   vi.stubGlobal('document', { getElementById: () => null });
@@ -130,4 +131,16 @@ describe('Roles', () => {
     expect(h.asked).toBe(0);
     expect(page.section()).toBe('workspace');
   });
+});
+
+it('the search finds the name customers see only for members who have the card (A03, 235)', async () => {
+  const found = async (role: string, inbox: object) => {
+    Object.assign(h, { role, inbox });
+    const page = open('profile');
+    await page.settle();
+    return (find(page.now(), 'SettingsSearch')!.props.entries as { id: string }[]).some((entry) => entry.id === 'customer-name');
+  };
+  expect(await found('agent', { team_tools_available: true })).toBe(true);
+  expect(await found('viewer', { team_tools_available: true })).toBe(false);
+  expect(await found('agent', {})).toBe(false);
 });

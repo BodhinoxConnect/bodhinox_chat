@@ -1093,7 +1093,7 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
       onRecorded: (outcome, reason, messaged) => { recorded = { outcome, reason, ...(messaged ? { messaged: true as const } : {}) } },
     })
     return recorded as AiTurn
-  }, assertLease).catch(routeThenRethrow(accountId, ids, lastAttempt))
+  }, assertLease).catch(routeThenRethrow(accountId, ids, 'ai_reply_burst', lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
@@ -1145,14 +1145,19 @@ async function pauseAfterInterruptedHandoff(accountId: string, ids: { conversati
 
 /**
  * An AI send with an unclear result is never repeated, so a person takes the chat; so does a job that failed before any send on its
- * last attempt (A03), as no other run would route the chat. The error still goes on to Needs review.
+ * last attempt (A03, while its switch is on), as no other run would route the chat. Not when an earlier attempt finished the AI's
+ * `stage` with an answer, or with a retry that still has to answer. The error still goes on to Needs review.
  */
-const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string; inboundMessageId: string }, lastAttempt: boolean) =>
+const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string; inboundMessageId: string }, stage: string, lastAttempt: boolean) =>
   async (error: unknown): Promise<never> => {
     if (error instanceof UncertainDispatchError) {
       await pauseAfterInterruptedHandoff(accountId, ids)
       await routeAfterAiTurn(accountId, ids, null)
-    } else if (lastAttempt) await routeAfterAiTurn(accountId, ids, null)
+    } else if (lastAttempt && teamToolsEnabled()) {
+      const { completedInboundStage } = await import('@/lib/whatsapp/ingest')
+      const done = await completedInboundStage<AiTurn>(accountId, ids.messageId, stage)
+      if (done?.result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, done?.result ?? null)
+    }
     throw error
   }
 
@@ -1167,7 +1172,8 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
   const { attempt } = payload
   if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
-  const result = await runInboundStage(accountId, messageId, `ai_reply_retry:${attempt}`, async () => {
+  const stage = `ai_reply_retry:${attempt}`
+  const result = await runInboundStage(accountId, messageId, stage, async () => {
     let recorded: AiTurn = null
     await dispatchInboundToAiReply({
       accountId, conversationId, contactId, configOwnerUserId, inboundMessageId,
@@ -1178,7 +1184,7 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
     return recorded as AiTurn
-  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId, inboundMessageId }, lastAttempt))
+  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId, inboundMessageId }, stage, lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, { conversationId, contactId, messageId }, result)
 }
 

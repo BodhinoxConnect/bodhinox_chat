@@ -6,17 +6,18 @@ import { useCallback, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
+import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { useCan } from '@/hooks/use-can';
 import { saveCustomerName, useCustomerName } from '@/hooks/use-customer-name';
 import { MAX_CUSTOMER_NAME, parseCustomerName } from '@/lib/inbox/customer-name';
 import { useSettingsDraft } from './settings-draft';
-import { SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsBlock, SettingsGroup, SettingsRow } from './settings-row';
 
 export function CustomerNameGroup() {
   const t = useTranslations('Settings.profile');
   const tFailed = useTranslations('NotificationPreferences');
-  const { data, key } = useCustomerName(useCan('send-messages', 'chats'));
+  const { data, failed, key, reload } = useCustomerName(useCan('send-messages', 'chats'));
   // null: not touched, so the stored name shows.
   const [draft, setDraft] = useState<string | null>(null);
   const [invalid, setInvalid] = useState(false);
@@ -52,6 +53,7 @@ export function CustomerNameGroup() {
   }, []);
   useSettingsDraft('profile:customer-name', { dirty, saving, save, discard });
 
+  if (failed) return <SettingsGroup title={t('customerName')}><SettingsBlock><InlineError onRetry={reload} className="py-4" /></SettingsBlock></SettingsGroup>;
   if (!data) return null;
   return (
     <div id="customer-name" className="scroll-mt-4">

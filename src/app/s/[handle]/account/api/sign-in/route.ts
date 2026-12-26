@@ -1,6 +1,6 @@
 // POST /s/<handle>/account/api/sign-in  { phone: "+91…" }
-// Sends a WhatsApp sign-in code (the shop's approved authentication template,
-// the same limits per IP and per number as the cart's code). 200 { challengeId, expiresAt }.
+// Sends a sign-in code the way the cart's code goes (WhatsApp or SMS, the same
+// limits per IP and per number). 200 { challengeId, expiresAt, bySms? }.
 
 import { startSignIn } from '@/lib/commerce/shop-customer';
 import { customerPost, type HandleParams } from '../_lib/customer';

@@ -13,6 +13,7 @@ import { withTenant } from '@/lib/db/tenant'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { pauseActive } from '@/lib/inbox/pause-state'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
+import { teamToolsEnabled } from '@/lib/inbox/team-tools'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { logAiEvent } from './log'
 import type { ReplyEventOutcome } from './reply-event-codes'
@@ -214,9 +215,14 @@ export async function handleVoiceFollowUpJob(accountId: string, payload: Record<
     else if (superseded) await logSkip('voice_superseded')
     else if (outcome === 'ready' && state.spoken) turn = await runBots(accountId, input, state, state.spoken, stage)
   } catch (error) {
-    // An unclear send is never repeated, and nothing runs after the last attempt, so a person gets the chat now. The error still
-    // goes on to Needs review.
-    if (error instanceof UncertainDispatchError || lastAttempt) await route('unanswered')
+    // An unclear send is never repeated, and nothing runs after the last attempt (A03), so a person gets the chat now. The error
+    // still goes on to Needs review. Not when an earlier attempt finished the AI's stage: it answered, or its own job still will.
+    if (error instanceof UncertainDispatchError) await route('unanswered')
+    else if (lastAttempt && teamToolsEnabled()) {
+      const { completedInboundStage } = await import('@/lib/whatsapp/ingest')
+      const done = await completedInboundStage<Turn>(accountId, messageId, 'voice_ai')
+      if (done?.result !== 'answered' && done?.result !== 'deferred') await route('unanswered')
+    }
     throw error
   }
 

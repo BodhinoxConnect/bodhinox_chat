@@ -315,11 +315,13 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
         }
       });
 
+      const jobOf = async (messageId: string) => (await q<Job>('SELECT * FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>\'messageId\'=$3', [a.accountId, AI_AUTO_REPLY_BURST_JOB, messageId]))[0];
+      /** Fails past the check of the job itself, at the AI's own step, before anything is claimed or sent. */
+      const failing = (job: Job, attempts: number) => { let checks = 0; return handleJob({ ...job, attempts }, () => { if (checks++) throw new Error('database down'); }); };
+
       it('an AI job that fails on every attempt gives the chat to the owner on the last one, and nothing is sent', async () => {
         const c = await ownedChat(), { messageId } = await say(c, 'When do you open?');
-        const [job] = await q<Job>('SELECT * FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>\'messageId\'=$3', [a.accountId, AI_AUTO_REPLY_BURST_JOB, messageId]);
-        // Past the check of the job itself, at the AI's own step, before anything is claimed or sent.
-        const attempt = (attempts: number) => { let checks = 0; return handleJob({ ...job, attempts }, () => { if (checks++) throw new Error('database down'); }); };
+        const job = await jobOf(messageId), attempt = (attempts: number) => failing(job, attempts);
         for (let attempts = 1; attempts <= job.max_attempts; attempts++) {
           expect(await owner(c), `before attempt ${attempts}`).toEqual(nobody('requesting'));
           await expect(attempt(attempts)).rejects.toThrow('database down');
@@ -329,6 +331,34 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
         await handleJob({ ...job, attempts: 1 });
         expect(await owner(c)).toEqual(given('agent'));
         expect(meta).not.toHaveBeenCalled();
+      });
+
+      it('nobody gets the chat on the last attempt when the AI answered in an earlier one', async () => {
+        const c = await ownedChat(), { messageId } = await say(c, 'When do you open?'), job = await jobOf(messageId);
+        await handleJob({ ...job, attempts: 1 });
+        expect(meta).toHaveBeenCalled();
+        // As if the step after the answer had failed.
+        await q("UPDATE conversations SET lifecycle_state='requesting' WHERE id=$1", [c.conversationId]);
+        await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+        expect(await owner(c)).toEqual(nobody('requesting'));
+      });
+
+      it('nor when an earlier attempt left the answer to a retry; an AI that stood down does give it away', async () => {
+        for (const [reason, after] of [['rate_limited_retry', nobody('requesting')], ['no_agent', given('agent')]] as const) {
+          const c = await ownedChat(), { messageId } = await say(c, 'When do you open?'), job = await jobOf(messageId);
+          await q("INSERT INTO inbound_action_steps(account_id,message_id,stage,status,context) VALUES($1,$2,'ai_reply_burst','completed',$3)",
+            [a.accountId, messageId, JSON.stringify({ result: { outcome: 'skipped', reason } })]);
+          await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+          expect(await owner(c), reason).toEqual(after);
+        }
+      });
+
+      it('with the switch off the last attempt gives the chat of a tracked link to nobody, as before', async () => {
+        vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', '');
+        const link = await makeLink({ assignTo: member('agent') });
+        const c = await chat(), { messageId } = await say(c, 'When do you open?', link.code), job = await jobOf(messageId);
+        await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+        expect(await owner(c)).toEqual(nobody('requesting'));
       });
     });
 

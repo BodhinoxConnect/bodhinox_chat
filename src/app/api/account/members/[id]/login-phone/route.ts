@@ -1,6 +1,6 @@
-// v1.4-r, behind MFA_WHATSAPP_CODE_ENABLED (404 when off, before the session is read). The number a member may use for
-// sign-in codes on WhatsApp. Admins and owners only: a member has no way to write a number.
-// GET: 200 { phone, status: 'none' | 'pending' | 'confirmed', usesWhatsApp }. 404 not_member for anyone the caller may
+// v1.4-r, behind MFA_WHATSAPP_CODE_ENABLED or MFA_SMS_CODE_ENABLED (404 when both are off, before the session is read). The
+// number a member may use for sign-in codes on WhatsApp or by SMS (v2.3-c). Admins and owners only: a member has no way to write a number.
+// GET: 200 { phone, status: 'none' | 'pending' | 'confirmed', usesWhatsApp, usesSms? }. 404 not_member for anyone the caller may
 //   not manage (an admin: owners, admins and themselves), in this workspace or not.
 // PUT { phone: string with country code | null, currentPassword?, mfaCode? }: same answer. The caller confirms with their
 //   password (or a recent Google sign-in) and, if they have one, their second step; that code also covers the numbers they
@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { authError } from '@/lib/auth/http';
 import { getMemberPhone, saveMemberPhone } from '@/lib/auth/member-phones';
+import { smsCodesEnabled } from '@/lib/auth/mfa-sms-config';
 import { whatsappCodesEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { requestIp } from '@/lib/auth/request-ip';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -23,6 +24,7 @@ import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
+const enabled = () => whatsappCodesEnabled() || smsCodesEnabled();
 const missing = () => NextResponse.json({ error: { message: 'Not found', code: 'not_found' } }, { status: 404, headers });
 const schema = z.object({
   phone: z.string().max(32).nullable(),
@@ -38,7 +40,7 @@ async function admin(request: Request) {
 }
 
 export async function GET(request: Request, { params }: Params) {
-  if (!whatsappCodesEnabled()) return missing();
+  if (!enabled()) return missing();
   try {
     const session = await admin(request);
     const { id } = await params;
@@ -50,7 +52,7 @@ export async function GET(request: Request, { params }: Params) {
 }
 
 export async function PUT(request: Request, { params }: Params) {
-  if (!whatsappCodesEnabled()) return missing();
+  if (!enabled()) return missing();
   try {
     const session = await admin(request);
     await assertMutation(request, session);
