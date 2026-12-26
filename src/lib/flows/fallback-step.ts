@@ -17,7 +17,8 @@ interface StepNode { node_key: string; node_type: string; config?: Record<string
 const ruleOf = (node: StepNode): unknown => (node.node_type === 'send_template' ? node.config?.fallback_rule ?? null : null);
 
 /** What stops the flow from going live, by step and field. `admin`: only an admin may answer for an approved text that says how to stop. With the
- * switch off everything is checked all the same, because the version keeps the rule for later; the author is told that no SMS goes now. */
+ * switch off a template that is no longer fit only warns, because the builder does not show the rule then, and every send checks its template again; how
+ * the person can stop is not checked again, so that stays an error. */
 export async function flowFallbackIssues(tx: TenantTransaction, accountId: string, nodes: ReadonlyArray<StepNode>, admin: boolean): Promise<ValidationIssue[]> {
   const issues: ValidationIssue[] = [];
   for (const node of nodes) {
@@ -37,7 +38,7 @@ export async function flowFallbackIssues(tx: TenantTransaction, accountId: strin
       if (!sendFallbackEnabled()) at('warning', 'backupSmsOff');
     } catch (error) {
       if (!(error instanceof FallbackSaveError || error instanceof FallbackRuleError)) throw error;
-      at('error', error.code === 'invalid_rule' ? 'backupSmsInvalid' : error.code, error.field, { name: error.field?.replace(/^values\./, '') ?? '' });
+      at(sendFallbackEnabled() ? 'error' : 'warning', error.code === 'invalid_rule' ? 'backupSmsInvalid' : error.code, error.field, { name: error.field?.replace(/^values\./, '') ?? '' });
     }
   }
   return issues;
