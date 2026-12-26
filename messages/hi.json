@@ -922,6 +922,7 @@
     "bubble": {
       "photo": "फ़ोटो",
       "deletedByCustomer": "ग्राहक ने यह मैसेज हटा दिया",
+      "edited": "संपादित",
       "deletedInPhoneApp": "यह मैसेज WhatsApp Business ऐप में हटा दिया गया",
       "video": "वीडियो",
       "audio": "ऑडियो",

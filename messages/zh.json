@@ -922,6 +922,7 @@
     "bubble": {
       "photo": "照片",
       "deletedByCustomer": "客户已删除此消息",
+      "edited": "已编辑",
       "deletedInPhoneApp": "此消息已在 WhatsApp Business 应用中删除",
       "video": "视频",
       "audio": "音频",
