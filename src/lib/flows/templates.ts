@@ -2227,6 +2227,8 @@ function shopifyOrder(event: "order_created" | "order_paid" | "order_shipped", i
       END,
     ], flowMeta([], null), 1, { trigger_type: event, trigger_config: { source: "shopify" } satisfies OrderEventTriggerConfig }),
     category: "retail",
+    // Above the step it explains, which the automatic layout puts at the middle of its row.
+    canvas_notes: notesW(slug, 1).map((note) => ({ ...note, y: -130 })),
   };
 }
 
