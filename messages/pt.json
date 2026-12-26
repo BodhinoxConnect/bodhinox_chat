@@ -19930,6 +19930,11 @@
       "label": "Chamadas do WhatsApp perdidas",
       "description": "A chamada do WhatsApp de um cliente terminou antes de alguém atender."
     },
+    "conversation_assigned": {
+      "label": "Chats atribuídos a mim",
+      "description": "Outra pessoa, uma regra ou uma automação atribui um chat a você.",
+      "alert": "{count, plural, one {Um chat foi atribuído a você} other {# chats foram atribuídos a você}}"
+    },
     "new_message_any": {
       "label": "Todas as novas mensagens",
       "description": "Um cliente escreve em um chat sem responsável ou atribuído a você. No máximo um alerta por chat a cada 5 minutos."

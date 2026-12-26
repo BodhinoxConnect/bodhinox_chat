@@ -19930,6 +19930,11 @@
       "label": "Missed WhatsApp calls",
       "description": "A customer's WhatsApp call ended before anyone answered."
     },
+    "conversation_assigned": {
+      "label": "Chats assigned to me",
+      "description": "Someone else, a rule or an automation assigns a chat to you.",
+      "alert": "{count, plural, one {A chat was assigned to you} other {# chats were assigned to you}}"
+    },
     "new_message_any": {
       "label": "Every new message",
       "description": "A customer writes in a chat that is unassigned or assigned to you. At most one alert per chat every 5 minutes."

@@ -19930,6 +19930,11 @@
       "label": "WhatsApp 부재중 전화",
       "description": "아무도 받기 전에 고객의 WhatsApp 통화가 끝났습니다."
     },
+    "conversation_assigned": {
+      "label": "나에게 배정된 채팅",
+      "description": "다른 사람, 규칙 또는 자동화가 채팅을 나에게 배정합니다.",
+      "alert": "{count, plural, other {채팅 #개가 나에게 배정되었습니다}}"
+    },
     "new_message_any": {
       "label": "모든 새 메시지",
       "description": "배정되지 않았거나 나에게 배정된 채팅에 고객이 메시지를 보냅니다. 알림은 채팅마다 5분에 최대 한 번입니다."

@@ -3832,6 +3832,11 @@
       "label": "WhatsApp 未接来电",
       "description": "客户的 WhatsApp 来电在接听前已结束。"
     },
+    "conversation_assigned": {
+      "label": "分配给我的对话",
+      "description": "其他成员、规则或自动化将对话分配给您。",
+      "alert": "{count, plural, other {有 # 个对话分配给您}}"
+    },
     "new_message_any": {
       "label": "每条新消息",
       "description": "客户在未分配或分配给您的对话中发来消息。每个对话每 5 分钟最多提醒一次。"

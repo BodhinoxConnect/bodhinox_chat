@@ -3832,6 +3832,11 @@
       "label": "Appels WhatsApp manqués",
       "description": "L’appel WhatsApp d’un client s’est terminé avant que quelqu’un réponde."
     },
+    "conversation_assigned": {
+      "label": "Discussions qui me sont attribuées",
+      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
+      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
+    },
     "new_message_any": {
       "label": "Chaque nouveau message",
       "description": "Un client écrit dans une discussion non attribuée ou qui vous est attribuée. Au plus une alerte par discussion toutes les 5 minutes."
