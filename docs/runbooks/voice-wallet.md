@@ -6,7 +6,7 @@ Rules:
 
 - All amounts in the balance are **without GST**. Razorpay shows amounts **with GST**. The console names both where it matters.
 - The console never pays money out. It only changes the balance. Money goes back to a customer in **Razorpay's own dashboard**.
-- Every change needs a reason of at least 10 characters. It is written to Platform audit and, except a price, to the audit log of the workspace: the customer can read it there. Never put a phone number, card detail or other customer data into a reason.
+- Every change needs a reason of at least 10 characters. It is kept in Platform audit. The audit log of the workspace shows the customer that staff made the change (except a price), not the reason. Never put a phone number, card detail or other customer data into a reason.
 - Nothing is deleted or undone. A mistake is corrected with a second entry.
 - **Not checked yet with real Razorpay:** a payment, a refund, a dispute and the webhook events. **Not checked yet with a real call:** a charge.
 
