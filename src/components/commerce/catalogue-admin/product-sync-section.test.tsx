@@ -67,6 +67,11 @@ describe("product sync section", () => {
       const html = render({ checkoutOn: true, view: view({ last_run: { status: "done", error_code: null, at: "2026-12-26T10:00:00Z", created_count: 0, updated_count: 0, error_count: 0, errors: [] } }) }, locale);
       expect(html, locale).toContain(own.title);
       if (locale !== "en") expect(own.stockWarning, locale).not.toBe(text.stockWarning);
+      // The reasons only a sync has are said in the reader's language too, not as "stopped after several attempts".
+      for (const code of ["currency_mismatch", "currency_unreadable", "too_many_changes"]) {
+        expect(render({ view: view({ status: "paused", pause_code: code }) }, locale), `${locale} ${code}`).toContain(own[`error_${code}`].replace(/'/g, "&#x27;"));
+        if (locale !== "en") expect(own[`error_${code}`], locale).not.toBe(text[`error_${code}` as keyof typeof text]);
+      }
       for (const k of Object.keys(text)) expect([...own[k].matchAll(/\{\w+\}/g)].map(String).sort(), `${locale} ${k}`).toEqual([...text[k].matchAll(/\{\w+\}/g)].map(String).sort());
     }
   });
