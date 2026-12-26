@@ -18,14 +18,14 @@ export function dncNumber(phone: string | null): string | null {
 
 /**
  * A number that somebody typed, as an entry has it, or null. The country code must be there, with + or 00: ten digits alone would be kept as another
- * number, and no country is guessed. "(0)" is dialled only without the country code and not part of the number; we take it out for India, and refuse it
+ * number, and no country is guessed. "(0)" or "(020)" is dialled only without the country code and its 0 is not part of the number; we take it out for India, and refuse it
  * elsewhere, as it can be part of the number there. Invisible marks and any dash of a pasted number do not count.
  * `whole`: also refuse one with a digit too many or too few, where we know the country's form.
  */
 export function typedDncNumber(typed: string, whole = true): string | null {
   const seen = typed.replace(/\p{Cf}/gu, ''), digits = seen.replace(/[\s().\p{Pd}]/gu, '');
   const number = /^(\+|00)\d+$/.test(digits) ? dncNumber(digits.replace('+', '')) : null;
-  if (number === null || (/\(\s*0\s*\)/.test(seen) && !number.startsWith('91'))) return null;
+  if (number === null || (/\(\s*0(?!0)/.test(seen) && !number.startsWith('91'))) return null;
   return whole && impossibleNumber(number) ? null : number;
 }
 
