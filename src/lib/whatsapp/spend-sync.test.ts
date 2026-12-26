@@ -1,8 +1,9 @@
 // Reading Meta in weeks (backlog 321), without a database: which days are asked for and kept, and whose number a figure belongs to.
 // What is stored: src/lib/analytics/whatsapp-spend.integration.test.ts.
 import { describe, expect, it } from 'vitest';
+import { lastEndedDay, lastSettledDay } from '@/lib/analytics/spend-config';
 import type { AnalyticsPage } from './message-cost-sync';
-import { lastEndedDay, notSmaller, scopeOf, spendPoints, spendUrl, weeksOf, type HeldElsewhere, type OwnNumber } from './spend-sync';
+import { notSmaller, scopeOf, spendPoints, spendUrl, weeksOf, type HeldElsewhere, type OwnNumber } from './spend-sync';
 
 const at = (iso: string) => Date.parse(iso) / 1000;
 const point = (start: string, end: string, extra: Record<string, unknown> = {}) =>
@@ -55,6 +56,10 @@ describe('the days of an answer', () => {
 describe('a day', () => {
   it('has ended when it is over in every zone from UTC-10 on', () => {
     expect(['2026-12-16T09:59:59Z', '2026-12-16T10:00:00Z'].map((now) => lastEndedDay(Date.parse(now)))).toEqual(['2026-12-14', '2026-12-15']);
+  });
+
+  it('is settled when a daily run after its end had the time to read it', () => {
+    expect(['2026-12-17T09:59:59Z', '2026-12-17T10:00:00Z'].map((now) => lastSettledDay(Date.parse(now)))).toEqual(['2026-12-14', '2026-12-15']);
   });
 
   it('is replaced by an answer that was cut off only when it does not get smaller', () => {

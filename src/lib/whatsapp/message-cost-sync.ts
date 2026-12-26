@@ -193,6 +193,8 @@ export async function runMessageCostSync(accountId: string, options: { now?: num
   const apiBase = options.apiBase ?? WHATSAPP_GRAPH_BASE;
   const wabas = await costSyncNumbers(accountId);
   const inWeeks = whatsappSpendReportEnabled() ? await import('./spend-sync') : null;
+  // Before anything is asked: accounts without a connected number do not depend on Meta's answers.
+  if (inWeeks) await inWeeks.keepUnconnectedDays(accountId);
   let stored = 0, skipped = 0;
   for (const row of wabas) {
     let read: Awaited<ReturnType<typeof readPricingPages>>;
