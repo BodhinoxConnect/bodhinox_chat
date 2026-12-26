@@ -11,6 +11,7 @@ const ids = { service: randomUUID(), location: randomUUID(), page: randomUUID() 
 const moved = { service: randomUUID(), location: randomUUID(), appointment: randomUUID() };
 const slug = `zone-${ids.page.slice(0, 8)}`;
 const name = `E2E Video call ${ids.page.slice(0, 4)}`;
+const movedName = `E2E Moved call ${ids.page.slice(0, 4)}`;
 
 async function db<T>(fn: (client: Awaited<ReturnType<typeof testDatabase>>) => Promise<T>): Promise<T> {
   const client = await testDatabase();
@@ -31,14 +32,14 @@ test.beforeAll(() => db(async (client) => {
   await client.query('INSERT INTO booking_page_services(account_id,page_id,service_id) VALUES($1,$2,$3)', [accountA, ids.page, ids.service]);
   const allDay = JSON.stringify(Object.fromEntries(Object.keys(open).map((d) => [d, [{ start: '00:00', end: '24:00' }]])));
   await client.query("INSERT INTO appointment_locations(id,account_id,name,timezone) VALUES($1,$2,'E2E Moved Office','Pacific/Honolulu')", [moved.location, accountA]);
-  await client.query("INSERT INTO appointment_services(id,account_id,name,mode,duration_minutes) VALUES($1,$2,$3,'online',30)", [moved.service, accountA, `${name} moved`]);
+  await client.query("INSERT INTO appointment_services(id,account_id,name,mode,duration_minutes) VALUES($1,$2,$3,'online',30)", [moved.service, accountA, movedName]);
   await client.query('INSERT INTO appointment_offerings(account_id,service_id,location_id) VALUES($1,$2,$3)', [accountA, moved.service, moved.location]);
   await client.query('INSERT INTO appointment_hours(account_id,location_id,hours) VALUES($1,$2,$3)', [accountA, moved.location, allDay]);
   await client.query(`INSERT INTO appointments(id,account_id,contact_id,service_id,location_id,start_at,end_at,timezone,customer_timezone,status,source,
       confirmed_at,service_name,manage_token_hash)
     SELECT $1,$2,$3,$4,$5,s,s + interval '30 minutes','Asia/Kolkata','America/New_York','confirmed','staff',now(),$6,$7
     FROM (SELECT date_trunc('day', now()) + interval '3 days 15 hours' AS s) x`,
-  [moved.appointment, accountA, fixtures().contact.id, moved.service, moved.location, `${name} moved`, manageTokenHash(deriveManageToken(moved.appointment, 1))]);
+  [moved.appointment, accountA, fixtures().contact.id, moved.service, moved.location, movedName, manageTokenHash(deriveManageToken(moved.appointment, 1))]);
 }));
 
 test.afterAll(() => db(async (client) => {
