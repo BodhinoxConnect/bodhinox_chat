@@ -26,6 +26,23 @@ export function smsCampaignsUiEnabled(): boolean {
   return process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED === 'true';
 }
 
+/** v2.3-c: buyers' checkout and sign-in codes by SMS, from the shop's own connection (web). Needs SMS_ENABLED too. Off: a saved SMS template is ignored
+ * and codes go on WhatsApp, as before. */
+export function shopSmsCodesEnabled(env: Env = process.env): boolean {
+  return smsEnabled(env) && env.SHOP_SMS_CODE_ENABLED === 'true';
+}
+
+/**
+ * How many codes one shop may send by SMS. They are counted apart from the workspace's other SMS, so neither can stop the other. A day: this setting,
+ * but never more than the workspace's own daily limit. An hour: a fifth of the day, at least 10, so somebody who asks for codes all the time cannot
+ * use up the day at once.
+ */
+export function shopSmsCodeLimits(workspaceDailyLimit: number, env: Env = process.env): { day: number; hour: number } {
+  const value = env.SHOP_SMS_CODE_DAILY_LIMIT?.trim() ?? '';
+  const day = Math.min(/^[1-9]\d{0,5}$/.test(value) ? Number(value) : 500, workspaceDailyLimit);
+  return { day, hour: Math.min(day, Math.max(10, Math.ceil(day / 5))) };
+}
+
 /** After an opt-out nobody may opt the person in again for so long. */
 export const SMS_OPT_OUT_LOCK_DAYS = 90;
 
