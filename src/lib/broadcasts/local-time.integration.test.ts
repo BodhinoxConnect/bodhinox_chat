@@ -481,6 +481,58 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     expect(await withTenant(foreign, (tx) => tx.$queryRaw`SELECT send_after FROM broadcast_recipients WHERE broadcast_id=${id}::uuid`, getWorkerPrisma())).toEqual([]);
   });
 
+  it('a CSV and a segment: the people of the file are new, and the wizard counted the same as the worker plans', async () => {
+    const context = pair.a.users.owner.context;
+    const made = '2027-06-01T06:00:00Z';
+    const numbers = [IN(), GB(), US()], csv = { type: 'csv' as const, consentConfirmed: true, csvContacts: numbers.map((phone) => ({ phone })) };
+    const counted = (await campaignReach(context, { audience: csv, sendTime: TEN }, new Date(made))).times!;
+    const { id } = await createCampaign(context, { name: 'File', templateId: template, audience: csv, variables: {}, whatsappConfigId: number, sendTime: TEN } as Parameters<typeof createCampaign>[1]);
+    await q('UPDATE broadcasts SET created_at=$2 WHERE id=$1', [id, made]);
+    await q("UPDATE jobs SET run_at=$2 WHERE payload->>'broadcastId'=$1", [id, made]);
+    await work(id, made);
+    const [india, gb, us] = numbers.map((n) => n.slice(1));
+    expect(await times(id)).toEqual({ [india]: '2027-06-02T04:30Z', [gb]: '2027-06-01T09:00Z', [us]: '2027-06-02T04:30Z' });
+    expect(counted).toMatchObject({ unknownZone: 1, nextDay: 2, lastAt: '2027-06-02T04:30:00.000Z' });
+    await untilEnd(id, '2027-06-03T00:00:00Z');
+    expect(accepted).toHaveLength(3);
+    const { tag } = await people([EG()]);
+    const [{ id: segmentId }] = await q('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4) RETURNING id::text', [pair.a.accountId, pair.a.users.owner.userId, randomUUID(),
+      { conditions: [{ field: 'tags', op: 'has_any', tagIds: [tag] }] }]);
+    const audience = { type: 'segment' as const, segmentId };
+    expect((await campaignReach(context, { audience, sendTime: TEN }, new Date(made))).times).toMatchObject({ unknownZone: 0, nextDay: 0 });
+    const segment = await createCampaign(context, { name: 'Segment', templateId: template, audience, variables: {}, whatsappConfigId: number, sendTime: { ...TEN, mode: 'best' } } as Parameters<typeof createCampaign>[1]);
+    await pass(segment.id, new Date().toISOString());
+    expect(Object.values(await times(segment.id))).toEqual([expect.any(String)]);
+  });
+
+  it('best times of 1,000 people among 100,000 messages: through the indexes, far below the time a transaction has', async () => {
+    const { accountId, users: { owner } } = pair.a;
+    // Two thousand chats of fifty messages in the last eighty days, most often around 15:00 in India. No triggers: only the reading counts here.
+    await q(`SET session_replication_role = replica;
+      WITH c AS (INSERT INTO contacts(account_id,user_id,name,phone) SELECT '${accountId}','${owner.userId}','Load','+91981'||(1000000+i) FROM generate_series(1,2000) i RETURNING id),
+      v AS (INSERT INTO conversations(account_id,user_id,contact_id) SELECT '${accountId}','${owner.userId}',id FROM c RETURNING id)
+      INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at)
+        SELECT '${accountId}', v.id, CASE WHEN i % 5 = 0 THEN 'agent' ELSE 'customer' END, 'text', 'hi', date_trunc('day', now()) - i * interval '1 day 14 hours' + interval '9 hours 30 minutes' FROM v, generate_series(1,50) i;
+      RESET session_replication_role; ANALYZE contacts; ANALYZE conversations; ANALYZE messages;`);
+    const contacts = (await q("SELECT id::text FROM contacts WHERE account_id=$1 AND name='Load' ORDER BY id LIMIT 1000", [accountId])).map((r) => ({ contact: r.id as string, zone: 'Asia/Kolkata' }));
+    const hours = [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+    let plan = '', took = 0;
+    await worker(async (tx) => {
+      const explaining = { $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        plan = JSON.stringify(await tx.$queryRaw(Prisma.sql([`EXPLAIN (FORMAT JSON) ${strings[0]}`, ...strings.slice(1)], ...values)));
+        const began = performance.now();
+        const rows = await tx.$queryRaw(strings, ...values);
+        took = performance.now() - began;
+        return rows;
+      } } as unknown as TenantTransaction;
+      expect((await bestHoursOf(explaining, accountId, contacts, hours, new Date())).size).toBe(1000);
+    });
+    expect(took).toBeLessThan(5_000);
+    expect(plan).not.toMatch(/"Node Type":"Seq Scan"[^}]*"Relation Name":"messages"/);
+    await q(`SET session_replication_role = replica; DELETE FROM messages WHERE account_id='${accountId}' AND conversation_id IN (SELECT v.id FROM conversations v JOIN contacts c ON c.id=v.contact_id WHERE c.name='Load');
+      DELETE FROM conversations WHERE contact_id IN (SELECT id FROM contacts WHERE name='Load' AND account_id='${accountId}'); DELETE FROM contacts WHERE name='Load' AND account_id='${accountId}'; RESET session_replication_role;`);
+  });
+
   it('50,000 people of whom only the last group is due: they get it, quickly, through the index with the rights of the worker', async () => {
     const { id, targets } = await create([GB(), GB()], '2027-06-01T00:00:00Z');
     // Older rows whose time is still to come, and as many of another campaign that were sent.
