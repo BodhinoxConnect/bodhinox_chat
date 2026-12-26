@@ -2702,6 +2702,35 @@ WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_E
 - **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
 - **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
 
+Finding and arranging the inbox (A03): new switch `INBOX_FIND_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270413200000` to `20270413200500`, additive, applied by the normal CI `migrate` job before the code. They add `saved_filters.shared`, `folder` and `is_default` with their policies, one partial unique index built CONCURRENTLY (one default for each workspace), `member_preferences.inbox_layout` and `notifications.archived_at`. No existing row changes. Each waits at most 5 seconds for its lock; if one times out, run the `migrate resolve` line at the top of the file and deploy again.
+- **Grants:** the app role may now update only `name`, `filters`, `position`, `shared`, `folder` and `is_default` of a saved view (before: every column), and `archived_at` of an alert beside `read_at`. The previous release changes only the first three, so it keeps working.
+- **Off (default):** saved views, alerts and the inbox are as before; `/api/account/preferences/inbox-layout`, `/api/inbox/search/records` and `/api/inbox/open-counts` answer 404.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the screens of this batch are live.**
+- **Check after deploy:** `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;` returns no rows.
+- **Watch:** nothing new is logged.
+- **Rollback:** unset it on Bodhinox-Web. Shared views and layouts stay stored; each member sees only their own views, and archived alerts are in the list again, as read. No migration rollback.
+
+Closing tools, server side (A04 203, 229): eight additive migrations and one new variable, `INBOX_CLOSE_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270413210000_conversation_close_reasons` (new table), `20270413210100` and `20270413210200` (one empty column with a key on `conversations` and on `conversation_handling_events`), `20270413210300` (two trigger functions replaced, no table lock), `20270413210400` (two columns on `workspace_inbox_settings`), `20270413210500` to `20270413210700` (validation; it reads `conversations` and the chat history once while row writes go on). Each file locks one table in use and waits at most 5 seconds. If one fails, its header has the command.
+- **Off (default):** closing, settings, chat history and the chat list are exactly as before; the new routes answer 404.
+- **Turning it on:** `INBOX_CLOSE_TOOLS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker closes quiet chats; web has the settings and reasons. **Keep it off until the closing screens are live:** the screens before them cannot send a reason.
+- **Compulsory reasons and older apps:** a phone app or an open tab that does not send a reason cannot close chats in a workspace that made reasons compulsory. Update the app first.
+- **Check:** in a test workspace add a reason, make it compulsory, close a chat with and without a reason, reopen it and look at its history. Set 10 minutes and see a quiet chat close within 15.
+- **Watch:** nothing new is logged. Members who cannot close chats usually have a compulsory reason and an old app or tab.
+- **Rollback:** unset it on web first, then on the worker. No reason is compulsory any more and the hours count again; stored reasons stay. No migration rollback.
+
+Topic label, inbox rules and quiet Instagram messages, server side (A04 198, 206, 224, 238): seven additive migrations and one new variable, `INBOX_RULES_ENABLED`, default off.
+
+- **Migrations:** `20270413210800_conversation_labels_topic` (one column with a constant default), `20270413210900_conversation_one_topic` (a trigger on `conversation_label_links`), `20270413211000_inbox_rules` (new table), `20270413211100_inbox_rules_label` (its key to the labels, not validated yet), `20270413211200_inbox_quiet_messages` (one column on `workspace_inbox_settings`), `20270413211300` and `20270413211400` (validation). Each file waits at most 5 seconds for its lock. If one fails, its header has the command.
+- **Off (default):** labels, settings, the chat list and incoming messages are exactly as before; the new routes answer 404. The topic trigger works at once, but no label is a topic yet.
+- **Turning it on:** `INBOX_RULES_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker stores incoming messages and runs the rules; web has the settings.
+- **Check:** in a test workspace tag a contact, add a rule "archive and ignore" for the tag, turn it on and write from that contact in a closed chat: it stays closed. Send STOP: the opt-out is recorded and the chat opens. Choose story mentions as quiet and mention the account: the flow answers, the chat stays closed.
+- **Watch:** four worker log lines, each with the workspace id, the error category and its code, no content: `rule_check_failed` (the chat opened as always), `label_rules_failed`, `quiet_chat_not_opened` and `quiet_chat_alert_failed`. "Messages are missing" usually means an ignore rule: look under Archived, or Closed without `INBOX_ARCHIVE_ENABLED`.
+- **Rollback:** unset it on web first, then on the worker. Every message opens its chat again; rules, topics and settings stay stored, and a flow that still waits on a quiet message opens its chat when it hands over. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.

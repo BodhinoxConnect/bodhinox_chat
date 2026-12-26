@@ -18,8 +18,10 @@ import { withTenant } from '@/lib/db/tenant';
 import { gateWithinLimit } from '@/lib/billing/limits';
 import { requirePermission } from '@/lib/auth/permissions';
 import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, smsTemplatesFor, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
+import { addsFallbackWhileOff, flowFallbackIssues } from '@/lib/flows/fallback-step';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
@@ -88,6 +90,7 @@ const builderSwitches = () => ({
   ...(flowPhoneCanvasEnabled() ? { phone_canvas: true } : {}),
   ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
   ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
+  ...(sendFallbackEnabled() ? { backup_sms: true } : {}),
 });
 
 /**
@@ -117,6 +120,8 @@ const builderSwitches = () => ({
  * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
  * A05: and `extra_steps: true` while FLOW_EXTRA_STEPS_ENABLED is on; off, PUT refuses a new map pin step (400
  * step_not_enabled) and keeps the ones the draft already has.
+ * v2.3-d: and `backup_sms: true` while SEND_FALLBACK_ENABLED is on: a send_template step may keep `config.fallback_rule`. Off, PUT refuses a new or
+ * changed one (400 fallback_off) and keeps the one the draft already has.
  * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
  * (400 entry_limit_invalid) whatever the switch says.
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
@@ -323,6 +328,14 @@ export async function PUT(
       return NextResponse.json({ error: getT('Validation.flows')('stepNotEnabled'), code: 'step_not_enabled' }, { status: 400 });
     }
   }
+  // v2.3-d: the same for the backup SMS of a template step: none can be added while it is switched off.
+  if (Array.isArray(body.nodes) && !sendFallbackEnabled() && body.nodes.some((n) => n?.config?.fallback_rule != null)) {
+    const { data: before, error: beforeError } = await admin.from('flow_nodes').select('node_key,node_type,config').eq('flow_id', id);
+    if (beforeError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
+    if (addsFallbackWhileOff(body.nodes, before ?? [])) {
+      return NextResponse.json({ error: getT('Validation.flows')('settingNotEnabled'), code: 'fallback_off' }, { status: 400 });
+    }
+  }
   // New test numbers start a draft running on real phones: that publishes flow behaviour
   // too, so it needs 'flows.publish' like /activate.
   const storedNumbers = (current as FlowRow | null)?.test_numbers ?? [];
@@ -347,7 +360,9 @@ export async function PUT(
       : { data: body.nodes, error: null };
     if (existing.error) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
     const flow = current as FlowRow;
-    const smsTemplates = await withTenant(tenantOf(ctx), (tx) => smsTemplatesFor(tx, ctx.accountId, (existing.data ?? []) as FlowNodeRow[]));
+    const liveNodes = (existing.data ?? []) as FlowNodeRow[];
+    const [smsTemplates, backupIssues] = await withTenant(tenantOf(ctx), async (tx) => [await smsTemplatesFor(tx, ctx.accountId, liveNodes),
+      await flowFallbackIssues(tx, ctx.accountId, liveNodes, hasMinRole(role, 'admin'))] as const);
     const issues = validateFlowForActivation({
       name: body.name !== undefined ? body.name.trim() : flow.name,
       trigger_type: body.trigger_type ?? flow.trigger_type,
@@ -357,7 +372,8 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    }, liveNodes, { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), extraSteps: flowExtraStepsEnabled(), smsSteps: smsCampaignsEnabled(), smsTemplates, smsNeedsStopLink: !hasMinRole(role, 'admin') });
+    issues.push(...backupIssues);
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

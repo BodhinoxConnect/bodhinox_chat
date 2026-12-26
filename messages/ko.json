@@ -1449,7 +1449,12 @@
         "violet": "보라",
         "pink": "분홍"
       },
-      "deleteAction": "삭제"
+      "deleteAction": "삭제",
+      "topic": "주제",
+      "topicHint": "채팅에는 주제가 최대 하나입니다. 새 주제가 기존 주제를 대체합니다.",
+      "topics": "주제 라벨",
+      "topicSwitch": "{name}: 주제로 사용",
+      "topicNew": "주제로 사용"
     },
     "favourites": {
       "add": "즐겨찾기에 추가",
@@ -1487,7 +1492,8 @@
       "reopenedAuto": "고객이 메시지를 보내 다시 열렸어요",
       "showAll": "{count}개 모두 보기",
       "showLess": "접기",
-      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요."
+      "notFound": "이 채팅이 없거나 볼 수 있는 권한이 없어요.",
+      "reason": "사유: <bdi>{name}</bdi>"
     },
     "agentFilter": {
       "agent": "상담원",
@@ -1902,6 +1908,15 @@
     "productInquiry": {
       "label": "이 상품에 대해 문의함",
       "notFound": "상품을 찾을 수 없음"
+    },
+    "closeReason": {
+      "title": "이 채팅을 종료하는 이유는 무엇인가요?",
+      "titleMany": "이 채팅들을 종료하는 이유는 무엇인가요?",
+      "chats": "{count, plural, other {채팅 {shown}개}}",
+      "choose": "사유 선택",
+      "skip": "사유 없이 종료",
+      "archived": "더 이상 사용하지 않는 사유입니다. 다른 사유를 선택하세요.",
+      "required": "이제 사유를 꼭 선택해야 합니다."
     }
   },
   "Contacts": {
@@ -9037,6 +9052,16 @@
     "mfaCodeBody": "Bodhinox 로그인 코드는 {code}입니다.\n10분 동안 한 번만 쓸 수 있습니다. 저희 팀을 포함해 누구에게도 알려 주지 마세요.\n요청하지 않았다면 다른 사람이 비밀번호를 알고 있을 수 있습니다. 지금 비밀번호를 바꾸세요."
   },
   "Notifications": {
+    "archive": {
+      "action": "보관",
+      "allRead": "읽은 알림 모두 보관",
+      "filter": "보관됨",
+      "empty": "보관된 알림이 없습니다",
+      "older": "이전 알림 보기",
+      "failed": "알림을 보관하지 못했습니다. 다시 시도하세요.",
+      "allFailed": "읽은 알림을 보관하지 못했습니다. 다시 시도하세요.",
+      "olderFailed": "이전 알림을 불러오지 못했습니다. 다시 시도하세요."
+    },
     "unreadCount": "읽지 않음 {count}개",
     "expand": "알림 페이지 열기",
     "seeAll": "모든 알림 보기",
@@ -10997,7 +11022,11 @@
       "invalid_away_mode": "부재 답장을 고객에게 보낼지 비공개 메모로 남길지 선택하세요.",
       "invalid_resolve_handback": "해결된 채팅을 봇에게 다시 넘길지 선택하세요.",
       "invalid_resolve_summary": "채팅을 해결할 때 요약 메모를 작성할지 선택하세요.",
-      "invalid_contact_owner_auto": "연락처 소유자 자동 지정은 켜짐 또는 꺼짐이어야 합니다."
+      "invalid_contact_owner_auto": "연락처 소유자 자동 지정은 켜짐 또는 꺼짐이어야 합니다.",
+      "invalid_auto_resolve_minutes": "자동 해결 시간은 10~43200 사이의 정수(분)여야 합니다.",
+      "invalid_close_reason_mode": "채팅을 종료할 때 이유를 물을지 선택하세요: 묻지 않음, 선택 사항, 필수.",
+      "close_reason_needed": "필수로 설정하기 전에 종료 이유를 하나 이상 추가하세요.",
+      "invalid_quiet_messages": "채팅을 열지 않을 Instagram 메시지를 선택하세요: 스토리 멘션, 스토리 이모지 반응, 공유된 게시물과 릴스."
     },
     "routingRules": {
       "invalid_name": "규칙 이름을 120자 이내로 입력하세요.",
@@ -11012,7 +11041,8 @@
       "not_found": "해당 규칙이 더 이상 존재하지 않습니다.",
       "unknown_team": "해당 팀이 더 이상 존재하지 않습니다.",
       "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다.",
-      "unknown_field": "사용자 지정 필드 중 하나가 더 이상 존재하지 않습니다."
+      "unknown_field": "사용자 지정 필드 중 하나가 더 이상 존재하지 않습니다.",
+      "conditions_masked": "전화번호가 숨겨져 있어 규칙의 전화번호 조건을 추가하거나 변경할 수 없습니다."
     },
     "notes": {
       "invalidRequest": "메모를 JSON 객체로 보내 주세요.",
@@ -11793,7 +11823,93 @@
     "hoursTitle": "운영 시간",
     "hoursDescription": "팀이 응대 가능한 시간, 운영 시간 외에 고객에게 보내는 메시지, 답장이 늦을 때 알림을 보내는 기준입니다.",
     "assignmentTitle": "채팅 배정",
-    "assignmentDescription": "새 채팅을 누가 받는지, 상담원이 무엇을 볼 수 있는지, 사람이 응대할 때 자동화가 언제 일시 중지되는지 정합니다."
+    "assignmentDescription": "새 채팅을 누가 받는지, 상담원이 무엇을 볼 수 있는지, 사람이 응대할 때 자동화가 언제 일시 중지되는지 정합니다.",
+    "closeReasons": {
+      "title": "종료 사유",
+      "description": "팀원이 채팅을 종료하는 이유를 선택합니다. 사유는 채팅 기록에 표시됩니다.",
+      "mode": "사유 묻기",
+      "off": "묻지 않음",
+      "ask": "묻지만 건너뛸 수 있음",
+      "compulsory": "항상 필수",
+      "compulsoryHint": "사유가 필수인 동안에는 업데이트하지 않은 휴대폰 앱에서 채팅을 종료할 수 없습니다.",
+      "empty": "아직 사유가 없습니다.",
+      "name": "새 사유",
+      "add": "추가",
+      "rename": "이름 변경",
+      "renameName": "{name}의 새 이름",
+      "archive": "보관",
+      "restore": "되돌리기",
+      "restoreName": "{name} 되돌리기",
+      "archived": "보관됨({count})",
+      "moveUp": "{name} 위로 이동",
+      "moveDown": "{name} 아래로 이동",
+      "moved": "{name}: 이제 {position}번째입니다",
+      "more": "{name} 추가 작업",
+      "saved": "저장됨",
+      "loadFailed": "종료 사유를 불러오지 못했습니다.",
+      "errors": {
+        "invalid_name": "최대 {max}자의 이름을 입력하세요.",
+        "name_taken": "이미 있는 이름입니다. 보관된 사유도 확인하세요.",
+        "limit": "사유는 최대 {max}개입니다. 추가하려면 하나를 보관하세요.",
+        "last_reason": "사유가 필수인 동안에는 사유를 하나 이상 남겨 두세요.",
+        "invalid_order": "목록이 변경되었습니다. 다시 시도하세요.",
+        "not_found": "이 사유는 더 이상 없습니다.",
+        "close_reason_needed": "먼저 사유를 추가하세요."
+      }
+    },
+    "closeTime": {
+      "label": "조용한 채팅 종료 시간",
+      "hint": "팀이 마지막으로 답했고 예약된 답장이 없는 채팅만 해당합니다. 최대 5분 더 걸릴 수 있습니다.",
+      "unit": "단위",
+      "minutes": "분",
+      "hours": "시간",
+      "days": "일",
+      "off": "꺼짐",
+      "invalid": "10분에서 30일 사이로 선택하거나 비워 두세요."
+    },
+    "quietMessages": {
+      "title": "조용한 Instagram 메시지",
+      "description": "켠 항목은 채팅을 열지 않습니다. 플로우는 계속 실행됩니다. 고객이 실제 메시지를 보낼 때까지 채팅은 {closed}에 남습니다.",
+      "story_mention": "스토리 멘션",
+      "story_emoji": "내 스토리에 보낸 이모지",
+      "shared_post": "공유된 게시물과 릴스",
+      "saved": "저장됨"
+    },
+    "rules": {
+      "title": "받은편지함 규칙",
+      "description": "규칙은 라벨을 추가하거나 발신자를 무시합니다. 새 규칙은 꺼진 상태로 시작합니다.",
+      "adminsOnly": "관리자와 소유자만 받은편지함 규칙을 관리할 수 있습니다.",
+      "loadFailed": "받은편지함 규칙을 불러오지 못했습니다.",
+      "empty": "아직 규칙이 없습니다.",
+      "sheetHint": "WhatsApp 및 Instagram 채팅에 적용됩니다.",
+      "result": "어떻게 할까요?",
+      "label": "라벨 추가",
+      "ignore": "보관하고 무시",
+      "pickLabel": "라벨 선택",
+      "newLabel": "새 라벨",
+      "labelSummary": "라벨: {name}",
+      "labelNote": "일치하는 채팅에는 AI 라벨이 붙지 않습니다. 규칙은 라벨을 제거하거나 주제를 바꾸지 않습니다.",
+      "wordsNote": "단어가 없으면 규칙은 새 채팅이나 다시 열린 채팅의 첫 메시지만 확인합니다.",
+      "ignoreNote": "읽지 않음 표시, 알림, 답장이 없습니다. 수신 거부 단어, 주문, 양식, 버튼 탭, 광고 답장은 항상 도착합니다. 열린 채팅은 종료할 때까지 열린 상태로 유지됩니다.",
+      "ignoreWhere": "무시된 채팅은 {archived}에 있으며, {archived} 보기가 없으면 {closed}에 있습니다.",
+      "messages": "메시지",
+      "created": "규칙을 저장했습니다. 준비되면 켜세요.",
+      "errors": {
+        "invalid_conditions": "규칙의 조건을 확인하세요.",
+        "unknown_label": "이 라벨은 더 이상 없습니다. 다른 라벨을 선택하세요.",
+        "ignore_needs_sender": "무시하려면 연락처 태그가 필요하거나, 다음 비교 중 하나를 쓰는 연락처 정보가 필요합니다: {ops}.",
+        "unknown_tag": "태그가 더 이상 없습니다. 태그 조건을 제거한 후 다시 추가하세요.",
+        "unknown_number": "이 WhatsApp 번호는 더 이상 연결되어 있지 않습니다. 다른 번호를 선택하세요.",
+        "unknown_field": "연락처 필드가 더 이상 없습니다. 해당 조건을 제거하세요.",
+        "conditions_masked": "전화번호가 숨겨져 있어 전화 조건을 설정하거나 변경할 수 없습니다.",
+        "limit": "규칙은 최대 {max}개입니다.",
+        "not_found": "이 규칙은 더 이상 없습니다.",
+        "invalid_name": "최대 {max}자의 이름을 입력하세요.",
+        "invalid_order": "목록이 변경되었습니다. 다시 시도하세요.",
+        "invalid_label": "이 라벨은 더 이상 없습니다. 다른 라벨을 선택하세요."
+      },
+      "more": "{name} 추가 작업"
+    }
   },
   "Plan": {
     "lockedTitle": "{feature}은(는) 현재 요금제에 포함되어 있지 않습니다",
@@ -30889,7 +31005,10 @@
       "shop-selling": "판매",
       "shop-customers": "고객",
       "shop-other": "기타",
-      "roles": "역할"
+      "roles": "역할",
+      "inbox-rules": "받은편지함 규칙",
+      "close-reasons": "종료 사유",
+      "quiet-messages": "조용한 Instagram 메시지"
     }
   },
   "Workspaces": {
@@ -34329,5 +34448,98 @@
     "close": "플레이어 닫기",
     "failed": "이 음성 메모를 재생할 수 없습니다. 다시 시도하세요.",
     "offline": "오프라인 상태입니다. 인터넷에 연결한 후 다시 시도하세요."
+  },
+  "FindTools": {
+    "views": {
+      "onlyMe": "나만",
+      "onlyMeHint": "다른 사람에게는 보이지 않습니다.",
+      "team": "팀 전체",
+      "teamHint": "워크스페이스의 모든 사람이 사용할 수 있습니다.",
+      "who": "볼 수 있는 사람",
+      "folder": "폴더 (선택 사항)",
+      "folderPlaceholder": "예: 영업",
+      "default": "팀 기본값",
+      "defaultHint": "다른 것을 선택하지 않은 모든 사람에게 받은편지함이 이 보기로 열립니다.",
+      "options": "{name} 보기 옵션",
+      "newTitle": "보기 저장",
+      "newDescription": "지금 사용 중인 필터를 저장합니다.",
+      "editTitle": "보기 옵션",
+      "editDescription": "이름을 바꾸거나, 폴더에 넣거나, 볼 수 있는 사람을 선택하세요.",
+      "readOnly": "팀원이 공유한 보기입니다. 내 사본을 저장할 수 있습니다.",
+      "manageDescription": "내 보기와 팀이 공유하는 보기입니다.",
+      "copy": "사본 저장",
+      "copyName": "{name} (사본)",
+      "deleteShared": "“{name}” 보기가 팀 전체에서 삭제됩니다.",
+      "errors": {
+        "phone_search": "이 보기에는 전화번호가 있어 공유할 수 없습니다.",
+        "folder_invalid": "폴더 이름은 최대 40자입니다.",
+        "invalid_request": "보기를 저장하지 못했습니다. 입력란을 확인하고 다시 시도하세요.",
+        "default_not_shared": "먼저 보기를 팀 전체와 공유하세요.",
+        "share_forbidden": "내 역할로는 보기를 공유할 수 없습니다.",
+        "view_forbidden": "이 보기를 만든 사람만 할 수 있습니다.",
+        "default_forbidden": "관리자만 팀 기본값을 바꿀 수 있습니다.",
+        "shared_limit": "팀에 공유 보기가 이미 50개 있습니다. 먼저 하나를 삭제하세요."
+      }
+    },
+    "arrange": {
+      "title": "받은편지함 정리",
+      "description": "이 변경 사항은 나에게만, 내 모든 기기에서 보입니다.",
+      "opensOn": "받은편지함 시작 화면",
+      "opensOnHint": "채팅이나 필터로 가는 링크는 항상 그것을 엽니다.",
+      "sections": "메뉴 섹션",
+      "sectionsHint": "숨긴 섹션은 메뉴에서만 사라집니다. 필터는 계속 작동합니다.",
+      "cardsTitle": "채팅 옆 카드",
+      "moveUp": "{card} 위로 이동",
+      "moveDown": "{card} 아래로 이동",
+      "moved": "{card}: {total}개 중 {place}번째",
+      "reset": "초기화",
+      "failed": "저장하지 못했습니다. 다시 시도하세요."
+    },
+    "counts": {
+      "open": "{open}개 열림",
+      "openOfLimit": "{limit}개 중 {open}개 열림"
+    },
+    "search": {
+      "hint": "메시지, 사람, 메모, 티켓 또는 전화번호를 검색하세요.",
+      "searching": "사람, 메모, 티켓 검색 중…",
+      "people": "사람",
+      "tickets": "티켓",
+      "messages": "메시지",
+      "failed": {
+        "error": "사람, 메모, 티켓을 검색하지 못했습니다.",
+        "rate_limited": "검색이 너무 많습니다. 사람, 메모, 티켓은 1분 후에 다시 시도하세요.",
+        "timeout": "사람, 메모, 티켓 검색이 너무 오래 걸렸습니다.",
+        "offline": "오프라인 상태입니다. 사람, 메모, 티켓은 검색되지 않았습니다."
+      }
+    },
+    "shortcuts": {
+      "title": "키보드 단축키",
+      "description": "열린 채팅에서 자주 쓰는 동작을 키 하나로 실행합니다. 입력 중에는 작동하지 않습니다.",
+      "use": "키보드 단축키 사용",
+      "keys": {
+        "resolve": "해결 / 다시 열기",
+        "assign": "담당자 지정 메뉴 열기",
+        "assignMe": "나에게 배정",
+        "reply": "답장 쓰기",
+        "preview": "목록의 채팅 미리보기",
+        "help": "이 창 보기"
+      }
+    },
+    "tabs": {
+      "label": "열린 채팅",
+      "open": "탭에서 열기",
+      "close": "{name} 탭 닫기",
+      "limit": "탭에는 채팅을 {count}개까지 열 수 있습니다. 먼저 하나를 닫으세요.",
+      "unread": "읽지 않은 메시지"
+    },
+    "preview": {
+      "action": "미리보기",
+      "description": "최근 메시지입니다. 채팅이 읽음으로 표시되지 않습니다.",
+      "messages": "최근 메시지",
+      "placeholder": "답장 쓰기",
+      "sending": "보내는 중…",
+      "openChat": "채팅 열기",
+      "tooLong": "메시지가 너무 깁니다."
+    }
   }
 }

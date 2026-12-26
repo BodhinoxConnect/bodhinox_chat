@@ -26,7 +26,9 @@ import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { inrPriceExists } from './cost-cap';
-import { checkCampaignFallback, fallbackMaxSchema, parseCampaignFallback } from './campaign-fallback';
+import { fallbackMaxSchema, parseCampaignFallback } from './campaign-fallback';
+import { checkFallbackInput } from '@/lib/fallback/save';
+import { countsAsMarketing } from '@/lib/fallback/rule';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
@@ -510,8 +512,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(abTest&&awaiting)invalid('An A/B test needs approved templates; this one is still in review');
     const versionB=abTest?await checkVersionB(tx,scope.accountId,abTest,{template,variables:input.variables,extras:extras.value,headerMediaUrl},numberId??input.whatsappConfigId,(scheduledAt??now).getTime()):null;
     if(versionB?.tracked&&!trackedA)await requireTracking();
-    // Both versions of an A/B test have one category. Anything but utility is held to the rules of marketing.
-    const fallbackRule=fallback?await checkCampaignFallback(tx,scope.accountId,role,fallback,(template.category??'').toUpperCase()!=='UTILITY'):null;
+    // Both versions of an A/B test have one category.
+    const fallbackRule=fallback?await checkFallbackInput(tx,scope.accountId,role,fallback,countsAsMarketing(template.category)):null;
     const holdout=abTest?.holdout??null;
     if(holdout&&versionB){
       if(holdout.metric==='click'&&!(trackedA&&versionB.tracked))invalid('Both versions need a tracked link button to choose the winner by clicks');

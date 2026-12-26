@@ -358,6 +358,42 @@ describe.skipIf(!fixtureDatabaseUrls())('chats of a custom role outside the inbo
     expect(await read()).toContain('customer secret');
   });
 
+  it('masks phone conditions of routing rules without contacts, and never saves a masked value', async () => {
+    vi.stubEnv('ROUTING_V2_ENABLED', 'true');
+    const list = () => import('@/app/api/inbox/routing-rules/route'), one = () => import('@/app/api/inbox/routing-rules/[id]/route');
+    const conditions = { contact_fields: [{ field: 'phone', op: 'starts_with', value: '919812345678' }, { field: 'city', op: 'equals', value: 'pune' }] };
+    const rule = await id("INSERT INTO routing_rules(account_id,name,conditions,assign_to) VALUES($1,'Phone',$2,$3)", [a, JSON.stringify(conditions), JSON.stringify({ mode: 'member', user_id: pair.a.users.owner.userId })]);
+    const stored = async () => (await q('SELECT name,enabled,conditions FROM routing_rules WHERE id=$1', [rule]))[0];
+    const url = `/api/inbox/routing-rules/${rule}`;
+    const put = (body: object) => call(member, one, url, { id: rule }, 'PUT', body);
+    await give('admin', everything({ contacts: 'none' }));
+    const read = await call(member, list, '/api/inbox/routing-rules');
+    expect(read.status).toBe(200);
+    expect(read.text).not.toContain('919812345678');
+    const shown = JSON.parse(read.text).rules.find((r: { id: string }) => r.id === rule);
+    expect(shown.conditions.contact_fields[1].value).toBe('pune');
+    // Sent back as read, the rule can be renamed and turned off, and keeps its number.
+    const renamed = await put({ ...shown, name: 'Renamed', enabled: false });
+    expect(renamed.status).toBe(200);
+    expect(renamed.text).not.toContain('919812345678');
+    expect(await stored()).toEqual({ name: 'Renamed', enabled: false, conditions });
+    // Any other change, also taking the number out, is refused; so is a new rule with one.
+    for (const contact_fields of [[shown.conditions.contact_fields[0]], [{ field: 'phone', op: 'equals', value: '91' }], []]) {
+      const refused = await put({ ...shown, conditions: { contact_fields } });
+      expect([refused.status, JSON.parse(refused.text).code]).toEqual([403, 'conditions_masked']);
+    }
+    expect((await call(member, list, '/api/inbox/routing-rules', {}, 'POST', { ...shown, name: 'Copy' })).status).toBe(403);
+    expect((await call(member, list, '/api/inbox/routing-rules', {}, 'POST', { ...shown, name: 'City', conditions: { contact_fields: [conditions.contact_fields[1]] } })).status).toBe(201);
+    const sorted = await call(member, () => import('@/app/api/inbox/routing-rules/reorder/route'), '/api/inbox/routing-rules/reorder', {}, 'POST',
+      { ids: (await q('SELECT id::text AS id FROM routing_rules WHERE account_id=$1', [a])).map((r) => r.id) });
+    expect([sorted.status, sorted.text.includes('919812345678')]).toEqual([200, false]);
+    expect((await stored()).conditions).toEqual(conditions);
+    // With contacts the whole number is there.
+    await give('admin', everything({}));
+    expect((await call(member, list, '/api/inbox/routing-rules')).text).toContain('919812345678');
+    expect((await put({ ...shown, conditions })).status).toBe(200);
+  });
+
   it('masks numbers everywhere without contacts, and refuses the form answers export to a masked member', async () => {
     await give('admin', everything({ chats: 'none', contacts: 'none' }));
     const leads = await call(member, () => import('@/app/api/calls/route'), '/api/calls');

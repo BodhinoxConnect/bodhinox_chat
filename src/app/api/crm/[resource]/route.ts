@@ -34,7 +34,9 @@ async function handle(
           ? 500
           : result.error.code === 'plan_limit'
             ? 402
-            : 400
+            : result.error.code === 'close_reason_required'
+              ? 409
+              : 400
       : 200;
     return Response.json(result, {
       status,

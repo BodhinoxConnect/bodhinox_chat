@@ -1,5 +1,6 @@
 // PUT /api/integrations/shopify/rules { event, enabled, template_name,
-// template_language, whatsapp_config_id, delay_minutes, variable_map, sms_template_id? } — admin.
+// template_language, whatsapp_config_id, delay_minutes, variable_map, sms_template_id?, fallback? } — admin.
+// fallback: { rule, optOutInText? } | null, the backup SMS (v2.3-d); left out, the stored one stays. Refused: 400 or 409 { error, code, field }.
 // Creates or replaces the Shopify rule for one event. The template must be
 // approved (and on the chosen number's WhatsApp Business account); variables map
 // to the supported event fields only.
@@ -8,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { shopifyConfig } from '@/lib/integrations/shopify/config';
 import { CommerceRuleInputError, stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
@@ -34,6 +36,6 @@ export async function PUT(request: Request) {
       throw error;
     }
   } catch (error) {
-    return toErrorResponse(error);
+    return fallbackErrorResponse(error) ?? toErrorResponse(error);
   }
 }

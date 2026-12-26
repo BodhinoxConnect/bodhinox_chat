@@ -13,8 +13,9 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { isOpen, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
-import { pickRoutingRule, queueReassign } from './routing';
+import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
 import { spamProtectionEnabled } from './spam/config';
+import { closeToolsEnabled } from './resolve-flags';
 import { isWithinWorkingHours } from './working-hours';
 
 /**
@@ -35,7 +36,11 @@ import { isWithinWorkingHours } from './working-hours';
  *    replied ('requesting' -> 'assigned'); the first reply itself is stamped by
  *    the messages_first_response trigger.
  *  - auto-resolve: open conversations idle longer than the workspace's
- *    auto_resolve_after_hours, where the business spoke last, are resolved.
+ *    auto_resolve_after_hours, where the business spoke last, are resolved. With
+ *    INBOX_CLOSE_TOOLS_ENABLED (A04) its auto_resolve_after_minutes count when
+ *    set, a chat with a waiting scheduled reply stays open, because closing
+ *    would stop that message, and a chat reopened since then stays open too: its
+ *    last message can be old, and somebody opened it to work on it.
  *    Once a person is needed ('requesting'/'assigned') only a member's reply
  *    answers the customer; a bot message (away text, automation, order
  *    confirmation) does not.
@@ -118,6 +123,29 @@ async function supersededByCustomer(tx: TenantTransaction, { accountId, conversa
     if (ownWords && parseResubscribeButtonId(m.reply_id)) return false;
     return !(m.to_template && quickReplyOptOut(m.text, m.reply_id));
   });
+}
+
+/** What routing rules and inbox rules compare for a message: the contact's tags, the words, the number or account, and the hours at `at`. */
+export async function inboundRuleContext(tx: TenantTransaction, accountId: string,
+  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id'>,
+  message: { conversationId: string; contactId: string; text: string }, at: Date): Promise<RoutingContext> {
+  const settings = await readInboxSettings(tx, accountId);
+  const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
+    WHERE account_id=${accountId}::uuid AND contact_id=${message.contactId}::uuid`;
+  return {
+    tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
+    text: message.text,
+    whatsappConfigId: chat.whatsapp_config_id,
+    channel: chat.channel === 'instagram' ? 'instagram' : chat.channel === 'webchat' ? 'webchat' : 'whatsapp',
+    instagramAccountId: chat.instagram_account_id,
+    webWidgetId: chat.web_widget_id,
+    // v3.0-d: rules on contact fields read them from here.
+    contactId: message.contactId,
+    // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
+    withinWorkingHours: workingHoursV2Enabled()
+      ? await isOpen(tx, accountId, { kind: 'conversation', conversationId: message.conversationId }, at)
+      : isWithinWorkingHours(settings, at),
+  };
 }
 
 /**
@@ -203,24 +231,8 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // Nor for a late voice note while a newer message waits for its answer (a STOP or START gets none, so it does not count).
     if ((aiTurn === 'deferred' || (aiTurn === 'superseded' && await supersededByCustomer(tx, input))) && fromLink && await linkLetsBotsFirst(tx, input)) return { ...result, state: 'requesting' };
 
-    const settings = await readInboxSettings(tx, accountId);
-    const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
-      WHERE account_id=${accountId}::uuid AND contact_id=${input.contactId}::uuid`;
-    const context = {
-      tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
-      text,
-      whatsappConfigId: row.whatsapp_config_id,
-      channel,
-      instagramAccountId: row.instagram_account_id,
-      webWidgetId: row.web_widget_id,
-      // v3.0-d: rules on contact fields read them from here.
-      contactId: input.contactId,
-      // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
-      // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
-      withinWorkingHours: workingHoursV2Enabled()
-        ? await isOpen(tx, accountId, { kind: 'conversation', conversationId }, handled[0]?.received_at ?? now)
-        : isWithinWorkingHours(settings, handled[0]?.received_at ?? now),
-    };
+    // The receipt time, like the away message: a delayed or retried job routes by when the customer wrote.
+    const context = await inboundRuleContext(tx, accountId, row, { conversationId, contactId: input.contactId, text }, handled[0]?.received_at ?? now);
     // Per-channel team access: an admin can remove the chosen member's access between the
     // pick and the write, and the assignee trigger then refuses (42501). The pick and the
     // write share a savepoint, so a refusal undoes the round-robin step with them and the
@@ -278,22 +290,31 @@ export async function claimOnAgentReply(tenant: TenantContext, conversationId: s
 /** Resolve one batch of idle conversations. Worker only. Returns how many it resolved. */
 export async function autoResolveIdle(tx: TenantTransaction, accountId: string, now: Date = new Date()): Promise<number> {
   const settings = await readInboxSettings(tx, accountId);
-  if (!settings.auto_resolve_after_hours) return 0;
-  const cutoff = new Date(now.getTime() - settings.auto_resolve_after_hours * 3_600_000);
+  // The minutes are read only while the switch is on (inbox-settings.ts).
+  const minutes = settings.auto_resolve_after_minutes ?? (settings.auto_resolve_after_hours ?? 0) * 60;
+  if (!minutes) return 0;
+  const cutoff = new Date(now.getTime() - minutes * 60_000);
+  const tools = closeToolsEnabled();
+  const noReplyWaits = tools
+    ? Prisma.sql`AND NOT EXISTS(SELECT 1 FROM scheduled_replies s WHERE s.account_id=o.account_id AND s.conversation_id=o.id AND s.status IN ('pending','sending'))`
+    : Prisma.empty;
+  const notReopened = (alias: 'c' | 'o') => tools ? Prisma.sql`AND (${Prisma.raw(alias)}.reopened_at IS NULL OR ${Prisma.raw(alias)}.reopened_at < ${cutoff})` : Prisma.empty;
   // A customer waiting on a reply is never resolved, nor is a running flow. While a
   // bot owns the conversation its reply counts as the last word; once a person is
   // needed, bot messages (the away text, automations) are skipped, so a customer
-  // answered only by a bot still counts as the last speaker.
+  // answered only by a bot still counts as the last speaker. The outer conditions are
+  // checked again on the locked row, for a message or a reopening that came meanwhile.
   return tx.$executeRaw`UPDATE conversations c SET lifecycle_state='resolved'
-    WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff}
+    WHERE c.account_id=${accountId}::uuid AND c.status<>'closed' AND c.last_message_at < ${cutoff} ${notReopened('c')}
       AND c.id IN (
         SELECT o.id FROM conversations o
         WHERE o.account_id=${accountId}::uuid AND o.lifecycle_state IN ('bot','requesting','assigned')
-          AND o.last_message_at < ${cutoff}
+          AND o.last_message_at < ${cutoff} ${notReopened('o')}
           AND (SELECT m.sender_type FROM messages m WHERE m.account_id=o.account_id AND m.conversation_id=o.id
             AND (o.lifecycle_state='bot' OR m.sender_type<>'bot')
             ORDER BY m.created_at DESC LIMIT 1) IS DISTINCT FROM 'customer'
           AND NOT EXISTS(SELECT 1 FROM flow_runs r WHERE r.account_id=o.account_id AND r.conversation_id=o.id AND r.status='active')
+          ${noReplyWaits}
         ORDER BY o.last_message_at LIMIT ${AUTO_RESOLVE_BATCH})`;
 }
 

@@ -5,7 +5,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { createCampaign, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
-import { fallbackErrorResponse } from '@/lib/broadcasts/campaign-fallback';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { campaignTemplateRefusal } from '@/lib/whatsapp/template-team-gate-http';
 
 export const runtime='nodejs';

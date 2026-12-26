@@ -148,8 +148,8 @@ describe('Stage 5A migration inventory', () => {
       expect(columns(table).length, table).toBeGreaterThan(2);
       expect(columns(table), table).toContain('account_id');
       expect(prisma, table).toMatch(new RegExp(`^model ${table} \\{`, 'm'));
-      // Every column in the inventory is created by the migration.
-      for (const column of columns(table)) expect(all, `${table}.${column}`).toMatch(new RegExp(`\\b${column}\\b`));
+      // Every column in the inventory is created by the migration, or by a later one of its own (A04: is_topic).
+      for (const column of columns(table)) expect(all + sql('20270413210800_conversation_labels_topic'), `${table}.${column}`).toMatch(new RegExp(`\\b${column}\\b`));
     }
   });
 });

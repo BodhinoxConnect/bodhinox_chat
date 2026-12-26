@@ -59,6 +59,11 @@ process.env.INBOX_CUSTOMER_TYPING_ENABLED = 'true';
 // A01 chat tools and forwarding are off by default; e2e/inbox-chat-tools.spec.ts needs them on (it answers the sends itself).
 process.env.INBOX_CHAT_TOOLS_ENABLED = 'true';
 process.env.INBOX_FORWARD_ENABLED = 'true';
+// A03 finding and arranging is off by default; e2e/notifications-archive.spec.ts needs it on.
+process.env.INBOX_FIND_TOOLS_ENABLED = 'true';
+// A04 closing tools and inbox rules are off by default; e2e/inbox-rules-settings.spec.ts needs them on.
+process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
+process.env.INBOX_RULES_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.

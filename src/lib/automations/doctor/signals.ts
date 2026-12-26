@@ -13,6 +13,7 @@ import { readWorkspaceCapabilities } from '@/lib/flows/capabilities';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { validateFlowForActivation } from '@/lib/flows/validate';
+import { flowFallbackIssues } from '@/lib/flows/fallback-step';
 import { paidServicesFor, smsTemplatesFor, type VersionNode } from '@/lib/flows/versions';
 import type { FlowChannelScope, FlowTriggerType } from '@/lib/flows/types';
 import { accountIssue } from '@/lib/whatsapp/account-issue';
@@ -177,10 +178,10 @@ async function publishCheckSignal(tx: TenantTransaction, accountId: string): Pro
     const context = { forms, caps, paidServices, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled(), adComments: igAdCommentsEnabled(), smsTemplates: await smsTemplatesFor(tx, accountId, everyNode) };
     for (const flow of flows.slice(0, CHECKED_ITEMS)) {
       const nodes = (flow.nodes ?? []).map((node) => ({ node_key: node.node_key, node_type: node.node_type, config: node.config ?? {} }));
-      const errors = validateFlowForActivation({
+      const errors = [...validateFlowForActivation({
         id: flow.id, name: flow.name ?? '', trigger_type: flow.trigger_type, trigger_config: flow.trigger_config ?? {},
         extra_triggers: flow.extra_triggers ?? [], entry_node_id: flow.entry_node_id, fallback_policy: flow.fallback_policy ?? {}, channel_scope: flow.scope,
-      }, nodes, context).filter((issue) => issue.severity === 'error');
+      }, nodes, context), ...await flowFallbackIssues(tx, accountId, nodes, true)].filter((issue) => issue.severity === 'error');
       if (!errors.length) continue;
       const nodeKey = errors[0].node_key ?? null;
       checked.push({ kind: 'flow', ref: flowRef(flow), problems: errors.length, nodeKey, stepType: nodes.find((node) => node.node_key === nodeKey)?.node_type ?? null });

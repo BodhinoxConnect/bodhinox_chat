@@ -17,10 +17,11 @@ import {
   markConversationsUnread,
   resolveWithFollowUps,
 } from './conversation-actions';
+import { checkCloseReason, requireCloseReason } from './close-reasons';
 import { matchingConversationIds } from './conversation-list';
 import { chatToolsEnabled } from './chat-tools-flag';
 import { changeMemberState } from './member-state';
-import { inboxArchiveEnabled } from './resolve-flags';
+import { closeToolsEnabled, inboxArchiveEnabled } from './resolve-flags';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { inboxFiltersV2Enabled } from './filters-v2-flag';
 import { hasV2ListParams, parseListQuery } from './inbox-filters';
@@ -40,7 +41,8 @@ const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-
 const bulkSchema = z.object({
   action: z.discriminatedUnion('type', [
     z.object({ type: z.literal('assign'), agentId: uuid.nullable() }).strict(),
-    z.object({ type: z.literal('resolve') }).strict(),
+    // A04: one closing reason for all the chats (while INBOX_CLOSE_TOOLS_ENABLED is on).
+    z.object({ type: z.literal('resolve'), close_reason_id: uuid.nullable().optional() }).strict(),
     z.object({ type: z.literal('label'), labelId: uuid }).strict(),
     z.object({ type: z.literal('read') }).strict(),
     z.object({ type: z.literal('unread') }).strict(),
@@ -80,8 +82,11 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
   const { action, target } = parsed.data;
   if ((action.type === 'archive' || action.type === 'unarchive') && !inboxArchiveEnabled()) throw new BulkConversationError('invalid_request');
   if ((action.type === 'mute' || action.type === 'unmute') && !chatToolsEnabled()) throw new BulkConversationError('invalid_request');
+  if (action.type === 'resolve' && action.close_reason_id !== undefined && !closeToolsEnabled()) throw new BulkConversationError('invalid_request');
 
+  let closeReasonId: string | null = null;
   const { ids, refusedIds } = await withTenant(ctx, async (tx) => {
+    if (action.type === 'resolve') closeReasonId = await checkCloseReason(tx, ctx.accountId, action.close_reason_id);
     if ('ids' in target) {
       const wanted = [...new Set(target.ids)];
       const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -99,6 +104,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
     if (matching.length > MAX_BULK_CONVERSATIONS) throw new BulkConversationError('too_many', 400, matching.length);
     return { ids: matching, refusedIds: [] as string[] };
   });
+  // Before the first chunk, so a missing compulsory reason closes nothing; each chunk checks again.
+  if (action.type === 'resolve' && !closeReasonId && closeToolsEnabled()) await withTenant(ctx, (tx) => requireCloseReason(tx, ctx.accountId, ids));
 
   let changed = 0;
   for (let start = 0; start < ids.length; start += BULK_CHUNK) {
@@ -117,7 +124,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           // v1.2-c: closing several chats at once sends no conversation.closed webhooks.
           if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           // v3.0-a: also hands the chats back to the bot (when on); it never queues AI summaries, even for one chat.
-          changedIds = (await resolveWithFollowUps(tx, ctx.accountId, chunk, { bulk: true })).changed;
+          changedIds = (await resolveWithFollowUps(tx, ctx.accountId, chunk, { bulk: true, closeReasonId })).changed;
           break;
         case 'label':
           changedIds = await labelConversations(tx, ctx.accountId, chunk, action.labelId);
@@ -145,6 +152,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
         conversation_ids: changedIds,
         ...(action.type === 'assign' ? { agent_id: action.agentId } : {}),
         ...(action.type === 'label' ? { label_id: action.labelId } : {}),
+        ...(closeReasonId ? { close_reason_id: closeReasonId } : {}),
       };
       await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
         VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, ${`inbox.bulk_${action.type}`}, NULL, ${JSON.stringify(detail)}::jsonb)`;
