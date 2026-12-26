@@ -1044,8 +1044,12 @@ class Call:
         return took or self._answering_wish
 
     async def _ask_for_the_key_again(self) -> None:
+        question = asyncio.current_task()
+
         def begun() -> None:
-            self._key_until = math.inf
+            # LiveKit may still report the first sound just after the question was dropped.
+            if question is self._question and question and not question.done():
+                self._key_until = math.inf
 
         await self._say_before_goodbye(phrases.PRESS_AGAIN, begun)
         if self._key_until:
@@ -1055,6 +1059,7 @@ class Call:
         self._key_until = 0.0
         if self._question:
             self._question.cancel()
+            self._question = None
 
     def _stay_on_the_line(self) -> None:
         """The caller did something, as if they had spoken: the silence rule counts anew, and a goodbye that

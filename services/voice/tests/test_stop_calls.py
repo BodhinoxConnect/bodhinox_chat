@@ -427,10 +427,8 @@ async def test_keys_count_only_after_the_whole_notice(app):
     kit = Kit(app)
     kit.start()
     await asyncio.sleep(0.5)
-    kit.room.on_key("9")
-    await asyncio.sleep(1)  # the second notice
-    kit.room.on_key("9")
-    await asyncio.sleep(4)
+    kit.room.on_key("9")  # stands alone, but the notice is being said
+    await asyncio.sleep(5)
     assert answers(kit) == []
     await hang_up(kit)
     assert wishes(app) == []
@@ -441,6 +439,26 @@ async def test_without_opt_out_no_key_is_listened_to(app):
     kit = await talking(app, None)
     assert kit.room.on_key is None
     await hang_up(kit)
+
+
+@fast
+async def test_a_dropped_question_that_is_reported_late_opens_nothing(app):
+    kit = await talking(app)
+    say, late = kit.engine.say, []
+
+    async def spy(line, interruptible, begun=None):
+        late.append(begun)
+        return await say(line, interruptible, begun)
+
+    kit.engine.say = spy
+    await press(kit, "9", gap=1.6)
+    kit.room.on_key("5")
+    late[0]()
+    await asyncio.sleep(3)
+    await press(kit, "9", gap=3)
+    assert len(late) == 2, "a new question, no answer"
+    await hang_up(kit)
+    assert wishes(app) == []
 
 
 @fast
