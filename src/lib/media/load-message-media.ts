@@ -1,4 +1,4 @@
-// Reads one message's audio: our private storage, Meta's media endpoint with the workspace's own token, or Instagram's CDN.
+// Reads one message's file (transcription and the public API): our private storage, Meta's media endpoint with the workspace's own token, or Instagram's CDN.
 // media_url comes from a webhook, so nothing is fetched outside those three: redirects are followed by hand with the same
 // check, the token goes only to the first host, and both the size and the time are capped. No URL is ever logged.
 
@@ -9,8 +9,8 @@ import { getPrivateObject, isMissingObject, storageConfigured } from '@/lib/stor
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { getMediaUrl, MetaApiError } from '@/lib/whatsapp/meta-api';
 import { orderNumbers } from '@/lib/whatsapp/sender-config';
-import { MAX_AUDIO_BYTES } from './audio';
-import { TranscribeError } from './errors';
+import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
+import { TranscribeError } from '@/lib/ai/transcribe/errors';
 
 const FETCH_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 2;
@@ -118,8 +118,8 @@ async function fromMeta(accountId: string, mediaId: string, signal: AbortSignal)
   throw new TranscribeError(errors.some((e) => !isFinal(e)) ? 'unavailable' : errors.some(isGone) ? 'media_expired' : 'media_missing');
 }
 
-/** The audio behind a stored media_url: at most 16 MiB, within 30 seconds. Throws TranscribeError. */
-export async function loadMessageAudio(accountId: string, mediaUrl: string): Promise<Uint8Array> {
+/** The file behind a stored media_url: at most 16 MiB, within 30 seconds. Throws TranscribeError. */
+export async function loadMessageMedia(accountId: string, mediaUrl: string): Promise<Uint8Array> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
