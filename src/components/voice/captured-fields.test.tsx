@@ -288,8 +288,8 @@ it('every screen renders in every language', () => {
     const messages = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')) as typeof en;
     const locale = file.slice(0, 2);
     const states = (['proposed', 'written', 'approved', 'rejected', 'undone'] as const).map((state) => heard({ id: state, state, current_value: 'Mumbai' }));
-    for (const outcome of VOICE_OUTCOMES) expect(page({ summary: { ...summary, outcome }, fields: [] }, locale, messages)).toContain(messages.Voice.capture.outcomes[outcome]);
-    for (const sentiment of VOICE_SENTIMENTS) expect(page({ summary: { ...summary, sentiment }, fields: states }, locale, messages)).toContain('Mumbai</bdi>');
+    for (const outcome of VOICE_OUTCOMES) expect(page({ summary: { ...summary, outcome }, fields: [], health_topic: false }, locale, messages)).toContain(messages.Voice.capture.outcomes[outcome]);
+    for (const sentiment of VOICE_SENTIMENTS) expect(page({ summary: { ...summary, sentiment }, fields: states, health_topic: true }, locale, messages)).toMatch(new RegExp(`${messages.Voice.capture.healthTopic}.*Mumbai</bdi>`, 's'));
     expect(waiting({ items: states, total: 9 }, locale, messages)).toContain(messages.Voice.home.captures.title);
     expect(form({}, locale, messages)).toContain(messages.Voice.capture.settings.auto);
   }
