@@ -11,7 +11,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Ellipsis, House, MessageCircle, Send, UsersRound, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { buildSections, sectionFor, type SectionId } from '@/components/layout/sections';
+import { buildSections, openSections, sectionFor, type SectionId } from '@/components/layout/sections';
+import { useAreaAccess } from '@/hooks/use-area';
 import { showBars } from '@/hooks/use-tuck-bars';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -29,7 +30,8 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
   const pathname = usePathname();
   const unread = useTotalUnread();
   const { data: channels } = useWorkspaceChannels();
-  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true });
+  const { isOpen } = useAreaAccess();
+  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true }), isOpen);
   const tabs = PLACES.flatMap((id) => sections.filter((s) => s.id === id)).slice(0, 4);
   const open = tabs.findIndex((s) => s.id === sectionFor(pathname, sections)?.id);
   // Everything that has no tab of its own lives under More.

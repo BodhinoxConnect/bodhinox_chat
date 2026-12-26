@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { auditAfterCommit } from './audit-after-commit';
 import { loginDeviceAlertsEnabled } from './device-alerts-config';
@@ -67,6 +68,9 @@ export interface MemberSession extends DeviceInfo {
   createdAt: string;
   lastUsedAt: string;
 }
+/** A member with a custom role based on admin (v3.2-a) counts as an admin here: only the owner sees and ends their sessions. */
+const RANK = Prisma.sql`CASE WHEN cr.base_role='admin' THEN 'admin' ELSE m.role::text END`;
+const CUSTOM_ROLE = Prisma.sql`LEFT JOIN account_roles cr ON cr.account_id=m.account_id AND cr.id=m.custom_role_id`;
 type ActingMember = Pick<AuthContext, 'userId' | 'accountId' | 'role'>;
 /** Roles strictly below the caller's: an admin never sees, or learns about, an owner's or another admin's session. */
 export const rolesBelow = (role: AccountRole): string[] => ACCOUNT_ROLES.slice(0, ACCOUNT_ROLES.indexOf(role));
@@ -76,9 +80,9 @@ export async function listMemberSessions(context: ActingMember): Promise<MemberS
   const rows = await getAuthPrisma().$queryRaw<(Row & { user_id: string; full_name: string; email: string; role: AccountRole })[]>`
     SELECT s.id,s.user_id,s.user_agent,s.created_at,host(s.ip) AS ip,s.country,u.full_name,u.email,m.role::text AS role,
       GREATEST(s.created_at,COALESCE((SELECT MAX(r.created_at) FROM auth_refresh_tokens r WHERE r.session_id=s.id),s.created_at)) AS last_used_at
-    FROM auth_sessions s JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=s.user_id JOIN auth_users u ON u.id=s.user_id
+    FROM auth_sessions s JOIN account_memberships m ON m.account_id=s.account_id AND m.user_id=s.user_id ${CUSTOM_ROLE} JOIN auth_users u ON u.id=s.user_id
     WHERE s.account_id=${context.accountId}::uuid AND s.user_id<>${context.userId}::uuid AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW()
-      AND m.role::text=ANY(${rolesBelow(context.role)}::text[])
+      AND ${RANK}=ANY(${rolesBelow(context.role)}::text[])
     ORDER BY last_used_at DESC LIMIT 500`;
   return rows.map((row) => ({
     id: row.id,
@@ -97,10 +101,10 @@ export async function listMemberSessions(context: ActingMember): Promise<MemberS
 /** Ends one of those sessions. False when it is not one of them, whatever the reason. */
 export async function revokeMemberSession(context: ActingMember, sessionId: string, ip?: string | null): Promise<boolean> {
   const [ended] = await getAuthPrisma().$queryRaw<{ user_id: string }[]>`
-    UPDATE auth_sessions s SET revoked_at=NOW() FROM account_memberships m
+    UPDATE auth_sessions s SET revoked_at=NOW() FROM account_memberships m ${CUSTOM_ROLE}
     WHERE s.id=${sessionId}::uuid AND s.account_id=${context.accountId}::uuid AND s.user_id<>${context.userId}::uuid
       AND s.revoked_at IS NULL AND ${sessionEndSql()}>NOW() AND m.account_id=s.account_id AND m.user_id=s.user_id
-      AND m.role::text=ANY(${rolesBelow(context.role)}::text[])
+      AND ${RANK}=ANY(${rolesBelow(context.role)}::text[])
     RETURNING s.user_id`;
   if (!ended) return false;
   forgetCachedSessions({ userId: ended.user_id, sessionId });

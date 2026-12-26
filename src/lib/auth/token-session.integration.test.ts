@@ -10,6 +10,8 @@ import { executeMembershipRpc, leaveAccount } from '@/lib/repositories/membershi
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
 import { deleteMyAccount } from './account-deletion';
 import { hashToken, randomToken } from './csrf';
+import { createRole, updateRole } from './custom-role-store';
+import type { CustomRole } from './custom-roles';
 import { listDeviceSessions, listMemberSessions, revokeDeviceSession, revokeMemberSession } from './device-sessions';
 import { handleAuthPost } from './http';
 import { disableMfa, enrollMfa, verifyMfaEnrollment } from './mfa';
@@ -319,6 +321,48 @@ describe.skipIf(!fixtureDatabaseUrls())('phone app sessions', { timeout: 120_000
     expect(await daysLeft(p.id)).toBeCloseTo(2, 2);
     await renewed(s);
     expect(await daysLeft(p.id)).toBeCloseTo(2, 2);
+  });
+
+  it('a custom role counts as on the website, and an edit of it at the next request, also weeks after the sign-in', async () => {
+    const p = await person();
+    let s = await phone(p);
+    const browser = async () => (await login({ email: p.email, password })).accessToken;
+    /** What the member may do in each part of the app, or 'refused'. */
+    const sees = (accessToken: string) => Promise.all(['conversations/search', 'contacts', 'reports', 'notifications/devices'].map((path) =>
+      resolveSession(new Request(`${ORIGIN}/api/${path}`, { headers: { authorization: `Bearer ${accessToken}` } }))
+        .then((c) => ({ role: c?.role, custom: c?.customRole }), (error: { status?: number }) => ({ role: `refused ${error.status}`, custom: undefined }))));
+    const both = async () => {
+      const app = await sees(s.access_token);
+      expect(app).toEqual(await sees(await browser()));
+      return app.map((area) => area.role);
+    };
+    const edit = (access: CustomRole['access']) => ({ name: 'Phone role', access, restricted: [] });
+    expect(await both()).toEqual(['agent', 'agent', 'agent', 'agent']);
+
+    const role = await createRole(ownerOf(t.a), { ...edit({ chats: 'admin', reports: 'none' }), base_role: 'admin' });
+    await executeMembershipRpc('set_member_role', { p_user_id: p.id, p_custom_role_id: role.id }, ownerOf(t.a));
+    // Being given a role signs the member out everywhere, the phone too.
+    expect(await opens(s)).toBe(false);
+    expect((await renew(s)).status).toBe(401);
+    s = await phone(p);
+    expect(await both()).toEqual(['admin', 'agent', 'refused 403', 'agent']);
+
+    await pass(p.id, 30);
+    s = await renewed(s);
+    expect(await both()).toEqual(['admin', 'agent', 'refused 403', 'agent']);
+    // No renewal in between: the same access token.
+    await updateRole(ownerOf(t.a), role.id, edit({ chats: 'none', contacts: 'viewer', reports: 'viewer' }));
+    expect(await both()).toEqual(['refused 403', 'viewer', 'viewer', 'viewer']);
+    // Only the owner sees and ends the phone session of a member whose role is based on admin.
+    const seenBy = async (acting: { accountId: string; userId: string; role: 'owner' | 'admin' }) => (await listMemberSessions(acting)).some((session) => session.userId === p.id);
+    const admin = { accountId: t.a.accountId, userId: t.a.users.admin.userId, role: 'admin' as const };
+    expect([await seenBy(ownerOf(t.a)), await seenBy(admin)]).toEqual([true, false]);
+    expect(await revokeMemberSession(admin, (await context(s)).sessionId)).toBe(false);
+
+    await executeMembershipRpc('set_member_role', { p_user_id: p.id, p_new_role: 'agent' }, ownerOf(t.a));
+    expect(await opens(s)).toBe(false);
+    s = await phone(p);
+    expect(await both()).toEqual(['agent', 'agent', 'agent', 'agent']);
   });
 
   it('two renewals at the same moment: one wins, the other counts as reuse and ends the session, as before', async () => {

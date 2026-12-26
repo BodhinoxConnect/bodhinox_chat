@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getT } from '@/lib/i18n/translate'
 import { requireRole, toErrorResponse } from '@/lib/auth/account'
+import { requireAreaRole } from '@/lib/auth/custom-roles'
 import { listUnanswered, UnansweredError, type UnansweredStatus } from '@/lib/ai/unanswered'
 
 const t = getT('Api')
@@ -20,7 +21,9 @@ function intParam(value: string | null, fallback: number): number {
  */
 export async function GET(request: Request) {
   try {
-    const { accountId, userId, role } = await requireRole('agent')
+    const ctx = await requireRole('agent')
+    requireAreaRole(ctx, 'chats', 'viewer') // customers' own words
+    const { accountId, userId, role } = ctx
     const params = new URL(request.url).searchParams
     const rawStatus = params.get('status') ?? 'open'
     if (!(STATUSES as readonly string[]).includes(rawStatus)) {

@@ -22,6 +22,7 @@
 // membership and role again at send time.
 
 import { Prisma } from '@prisma/client';
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -253,9 +254,8 @@ export async function updateSchedule(actor: ScheduleActor, id: string, input: Sc
     const resuming = input.paused === false && current.paused_at !== null;
     if (resuming && current.pause_reason === 'creator_lost_access') {
       // The worker would pause it again at once: the run belongs to its creator, who is no longer an admin.
-      const creator = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
-        WHERE account_id=${actor.accountId}::uuid AND user_id=${current.created_by}::uuid`;
-      if (!creator[0] || !['owner', 'admin'].includes(creator[0].role)) throw new ScheduleError('creator_lost_access', 409);
+      const creator = await memberAreaRole(tx, actor.accountId, current.created_by, 'reports');
+      if (!creator || !hasMinRole(creator, 'admin')) throw new ScheduleError('creator_lost_access', 409);
     }
     const timing = resuming || cadence !== current.cadence || hour !== current.hour_local;
     const next = timing ? nextRunAt(cadence, hour, await workspaceTimezone(tx, actor.accountId), new Date(), current.minute_local ?? 0)
@@ -330,9 +330,8 @@ async function runOneDueSchedule(accountId: string, now: Date): Promise<{ id: st
         VALUES(${accountId}::uuid,NULL,'analytics.report_schedule_paused',${s.id},${JSON.stringify({ reason: 'plan' })}::jsonb)`;
       return { id: s.id, outcome: 'paused' as const };
     }
-    const creator = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
-      WHERE account_id=${accountId}::uuid AND user_id=${s.created_by}::uuid`;
-    if (!creator[0] || !['owner', 'admin'].includes(creator[0].role)) {
+    const creator = await memberAreaRole(tx, accountId, s.created_by, 'reports');
+    if (!creator || !hasMinRole(creator, 'admin')) {
       await tx.$executeRaw`UPDATE report_schedules SET paused_at=now(), pause_reason='creator_lost_access', updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${s.id}::uuid`;
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)

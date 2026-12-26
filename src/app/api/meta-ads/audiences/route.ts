@@ -14,6 +14,7 @@
 // 403, 404, 409 missing_scope / token_invalid / name_taken / limit_reached, 429, 502.
 
 import { NextResponse } from 'next/server';
+import { requireAreaRole } from '@/lib/auth/custom-roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import {
@@ -46,6 +47,8 @@ export async function POST(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
     const actor = actorOf(session);
+    // These send contacts' hashed numbers and emails to Meta.
+    if (body?.action !== 'remove' && body?.action !== 'recheck') requireAreaRole(session, 'contacts', 'viewer');
     if (body?.action === 'create') {
       const input = parseAudienceCreateInput(body);
       if (!input) return metaAdsErrorResponse('invalid_request');

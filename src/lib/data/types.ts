@@ -124,4 +124,9 @@ export interface TenantContext {
    * Browser queries resolve it from the live membership; server code may set it.
    */
   maskPhones?: boolean;
+  /**
+   * The member's role for one table, when a custom role (v3.2-a) gives areas different levels: `role` is only the
+   * level of the query's own table. Null refuses the table. Left out: `role` counts for every table.
+   */
+  roleFor?: (table: string) => TenantContext['role'] | null;
 }

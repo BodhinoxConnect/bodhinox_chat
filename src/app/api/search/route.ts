@@ -6,6 +6,8 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
+import { hasMinRole } from '@/lib/auth/roles';
 import { audienceError, tenantOf } from '@/lib/audience/http';
 import { GLOBAL_SEARCH_DEFAULT_LIMIT, GLOBAL_SEARCH_MAX_LIMIT, globalSearch } from '@/lib/search/global';
 import { parseLimit, parseQuery } from '@/lib/search/normalise';
@@ -18,6 +20,13 @@ export async function GET(request: Request) {
       q: parseQuery(params.get('q')),
       limit: parseLimit(params.get('limit'), GLOBAL_SEARCH_DEFAULT_LIMIT, GLOBAL_SEARCH_MAX_LIMIT),
     });
+    // v3.2-a: a custom role gets only the groups of its areas.
+    if (ctx.customRole) {
+      const shop = areaRole(ctx, 'shop');
+      if (!areaRole(ctx, 'contacts')) result.contacts = [];
+      if (!shop || !hasMinRole(shop, 'agent')) result.orders = result.products = [];
+      if (!areaRole(ctx, 'appointments')) result.bookings = [];
+    }
     return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) {
     return audienceError(err);
