@@ -67,20 +67,20 @@ export function workingHoursBody(settings: WorkspaceInboxSettings): WorkingHours
 /** A04 (203): the units the closing time is typed in, in minutes. */
 const TIME_UNITS = { minutes: 1, hours: 60, days: 1440 } as const;
 type TimeUnit = keyof typeof TIME_UNITS;
-export interface CloseTime { amount: string; unit: TimeUnit }
+export interface CloseTime { count: string; unit: TimeUnit }
 
 /** The stored closing time in the largest unit that fits it exactly; the hours count while no minutes are stored. */
 export function closeTimeOf(settings: Pick<WorkspaceInboxSettings, "auto_resolve_after_minutes" | "auto_resolve_after_hours">): CloseTime {
   const minutes = settings.auto_resolve_after_minutes ?? (settings.auto_resolve_after_hours ?? 0) * 60;
-  if (!minutes) return { amount: "", unit: "hours" };
+  if (!minutes) return { count: "", unit: "hours" };
   const unit = minutes % 1440 === 0 ? "days" : minutes % 60 === 0 ? "hours" : "minutes";
-  return { amount: String(minutes / TIME_UNITS[unit]), unit };
+  return { count: String(minutes / TIME_UNITS[unit]), unit };
 }
 
 /** The minutes typed; null = off, undefined = outside 10 minutes to 30 days. */
-export function closeTimeMinutes({ amount, unit }: CloseTime): number | null | undefined {
-  if (!amount.trim()) return null;
-  const minutes = Number(amount) * TIME_UNITS[unit];
+export function closeTimeMinutes({ count, unit }: CloseTime): number | null | undefined {
+  if (!count.trim()) return null;
+  const minutes = Number(count) * TIME_UNITS[unit];
   return Number.isInteger(minutes) && minutes >= AUTO_RESOLVE_MINUTES.min && minutes <= AUTO_RESOLVE_MINUTES.max ? minutes : undefined;
 }
 
@@ -346,9 +346,9 @@ export function CloseTimeField({ value, invalid, disabled, onChange, "aria-descr
   const t = useTranslations("inboxSettings.closeTime");
   return (
     <div className="flex gap-2">
-      <Input id="inbox-auto-resolve" type="number" inputMode="numeric" min={1} step={1} placeholder={t("off")} value={value.amount}
+      <Input id="inbox-auto-resolve" type="number" inputMode="numeric" min={1} step={1} placeholder={t("off")} value={value.count}
         disabled={disabled} aria-invalid={invalid} aria-describedby={[hintId, invalid ? "inbox-auto-resolve-error" : ""].filter(Boolean).join(" ") || undefined}
-        onChange={(e) => onChange({ ...value, amount: e.target.value })} className="min-w-0 flex-1 bg-muted" />
+        onChange={(e) => onChange({ ...value, count: e.target.value })} className="min-w-0 flex-1 bg-muted" />
       <OptionSelect fit aria-label={t("unit")} value={value.unit} disabled={disabled}
         onValueChange={(unit) => onChange({ ...value, unit: unit as TimeUnit })}
         options={(Object.keys(TIME_UNITS) as TimeUnit[]).map((unit) => ({ value: unit, label: t(unit) }))} />
