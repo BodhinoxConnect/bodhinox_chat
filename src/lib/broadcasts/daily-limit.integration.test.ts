@@ -153,6 +153,19 @@ describe.skipIf(!fixtureDatabaseUrls())('Own daily limit on PostgreSQL (backlog 
     } finally { vi.useRealTimers(); }
   };
 
+  it('a campaign with a night window waits for the start of its next night, not for midnight inside the running one', async () => {
+    await limit(1);
+    const { id, targets } = await create(2, { sendWindow: { start: 22 * 60, end: 6 * 60 } });
+    await work(id, tomorrow('23:00'));
+    expect(accepted).toEqual(targets.slice(0, 1));
+    expect((await campaign(id)).waiting_until).toEqual(tomorrow('22:00', 2));
+    // Another job of the campaign, after midnight: inside the window and with room on the new day.
+    await handleJobAt(id, tomorrow('00:01', 2));
+    expect(calls).toHaveLength(1);
+    await work(id, tomorrow('22:00', 2));
+    expect(accepted).toEqual(targets);
+  });
+
   it('two campaigns with one place left: one message goes out; ten senders at once never pass the limit', async () => {
     await limit(1);
     const one = await create(2), two = await create(2);
