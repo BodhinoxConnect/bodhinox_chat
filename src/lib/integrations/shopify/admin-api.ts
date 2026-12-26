@@ -40,7 +40,7 @@ async function call(shop: string, accessToken: string, path: string, init: Reque
     ...init,
     headers: { 'content-type': 'application/json', accept: 'application/json', 'x-shopify-access-token': accessToken },
     redirect: 'error',
-    signal: AbortSignal.timeout(15_000),
+    signal: init.signal ?? AbortSignal.timeout(15_000),
   });
 }
 
@@ -80,6 +80,19 @@ export async function revokeAccess(input: { shop: string; accessToken: string; f
     return response.ok || response.status === 401 || response.status === 404;
   } catch {
     return false;
+  }
+}
+
+/** Whether the shop still accepts this token: a read that needs no permission. Null when Shopify gave no clear answer. */
+export async function tokenAccepted(input: { shop: string; accessToken: string; fetchImpl?: Fetch }): Promise<boolean | null> {
+  try {
+    const response = await call(input.shop, input.accessToken, `/admin/api/${SHOPIFY_API_VERSION}/graphql.json`, {
+      method: 'POST', body: JSON.stringify({ query: '{ shop { id } }' }), signal: AbortSignal.timeout(8_000),
+    }, input.fetchImpl);
+    if (response.ok) return true;
+    return response.status === 401 || response.status === 403 ? false : null;
+  } catch {
+    return null;
   }
 }
 

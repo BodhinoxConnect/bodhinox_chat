@@ -16,7 +16,7 @@ describe('[CAP-01] Shopify OAuth and Admin API contract (docs-derived)', () => {
   it('exchanges the code at the documented endpoint and reads the token and scopes', async () => {
     const f = fixtureFetch([fx('oauth-access-token')]);
     expect(await exchangeCode({ config, shop: SHOP, code: 'fixturecode123', fetchImpl: asFetch(f) }))
-      .toEqual({ accessToken: '<redacted>', scopes: ['read_orders', 'read_checkouts', 'read_customers', 'read_fulfillments'] });
+      .toEqual({ accessToken: '<redacted>', scopes: ['read_orders', 'read_checkouts', 'read_customers', 'read_fulfillments'], renewal: null });
     expect(f.calls[0]).toMatchObject({ method: 'POST', url: `https://${SHOP}/admin/oauth/access_token`,
       body: { client_id: 'fixture-key', client_secret: 'test-only-secret', code: 'fixturecode123' } });
   });
@@ -32,7 +32,7 @@ describe('[CAP-01] Shopify OAuth and Admin API contract (docs-derived)', () => {
     expect(await registerWebhooks({ shop: SHOP, accessToken: 'test-only-token', address, fetchImpl: asFetch(f) })).toEqual({ failed: [] });
     expect(f.calls).toHaveLength(SHOPIFY_EVENT_TOPICS.length);
     f.calls.forEach((call, i) => {
-      expect(call).toMatchObject({ method: 'POST', url: `https://${SHOP}/admin/api/2025-10/webhooks.json`, body: { webhook: { topic: SHOPIFY_EVENT_TOPICS[i], address, format: 'json' } } });
+      expect(call).toMatchObject({ method: 'POST', url: `https://${SHOP}/admin/api/2026-10/webhooks.json`, body: { webhook: { topic: SHOPIFY_EVENT_TOPICS[i], address, format: 'json' } } });
       expect(call.headers['x-shopify-access-token']).toBe('test-only-token');
     });
   });
@@ -69,7 +69,7 @@ describe('refunds (fix-g)', () => {
     const f = fixtureFetch([fx('admin-graphql-order-refund-partial')]);
     expect(await ask(f)).toEqual({ kind: 'ok', amount: '120.5', currency: 'INR', financialStatus: 'PARTIALLY_REFUNDED' });
     expect(f.calls).toHaveLength(1);
-    expect(f.calls[0]).toMatchObject({ method: 'POST', url: `https://${SHOP}/admin/api/2025-10/graphql.json`,
+    expect(f.calls[0]).toMatchObject({ method: 'POST', url: `https://${SHOP}/admin/api/2026-10/graphql.json`,
       body: { query: SHOPIFY_ORDER_REFUND_QUERY, variables: { id: `gid://shopify/Order/${ORDER}` } } });
     expect(f.calls[0].headers['x-shopify-access-token']).toBe('test-only-token');
     expect(await ask(fixtureFetch([fx('admin-graphql-order-refund-full')]))).toMatchObject({ kind: 'ok', amount: '500.0', financialStatus: 'REFUNDED' });

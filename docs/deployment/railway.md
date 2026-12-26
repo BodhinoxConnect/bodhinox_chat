@@ -2657,3 +2657,20 @@ Store builder release (V1 redesign, part 8):
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Shopify access that expires (B02), off by default
+
+- **Migration (additive, one):** `20270410115000_shopify_expiring_tokens`: five nullable columns on `shopify_stores`, one trigger and the function `crm_shopify_stores_for_token_upkeep(boolean)`. One transaction with `lock_timeout = '5s'`; if the table is busy nothing is applied: `npx prisma migrate resolve --rolled-back 20270410115000_shopify_expiring_tokens` and deploy again.
+- **Live at merge, without the switch:** Admin API calls go to version `2026-10` (`2025-10` ended on 16 October 2026; Shopify has answered with a newer one since). The payloads of webhooks follow the version set in the Shopify app: set **Webhooks API version** to `2026-10` there too.
+- **One new switch:** `SHOPIFY_EXPIRING_TOKENS_ENABLED` (off; exactly `true`). Needed for a public app from 1 January 2027 and for every app made on or after 1 December 2026. An older custom app may leave it off.
+- **Turning it on, in this order:**
+  1. A database backup. The exchange ends the old tokens for good.
+  2. Web **and** worker run this release, with the same `SHOPIFY_API_KEY`, `SHOPIFY_API_SECRET` and `ENCRYPTION_KEY`.
+  3. `true` on Bodhinox-Worker. Within about an hour it queues one `shopify.token_upkeep` job per store.
+  4. Check: `SELECT count(*) FILTER (WHERE access_token_expires_at IS NULL) AS lasting, count(*) FILTER (WHERE token_exchange_started_at IS NOT NULL) AS unfinished, count(*) FILTER (WHERE reconnect_required_at IS NOT NULL) AS reconnect FROM shopify_stores WHERE uninstalled_at IS NULL;` `lasting` and `unfinished` go to 0.
+  5. `true` on Bodhinox-Web, so new connections get expiring access from the start.
+  6. When the app's logs in the Shopify Dev Dashboard show no more **Offline, non-expiring** requests, **Admin API token expiry** may be turned on there.
+- **An unfinished exchange** (no answer from Shopify) is asked for again on the next use and once a day. Shopify repeats its answer for 7 days; after that the store has to be connected again.
+- **Watch:** `[shopify] access renewal refused: <refresh|exchange> <code>`. `invalid_grant` or `invalid_subject_token`: that store's access is gone, its admins were told. `invalid_client`: wrong key or secret on that service; no store is marked. `[shopify] N connected store(s) wait for new access`: the worker has no key.
+- **Turning it off:** unset it on web, then on the worker. Exchanged stores keep expiring access and are still renewed. A store gets a lasting token again only by connecting again, and only if Shopify still allows that for the app.
+- **Rolling the code back is not safe once a store was exchanged:** the release before does not renew, so product import, refunds and disconnect fail for these stores after an hour (webhooks still arrive). Fix forward. If it must be, unset the switch first and connect these stores again on the old release. A database backup from before the exchange brings back dead tokens: restore, then connect the stores again.

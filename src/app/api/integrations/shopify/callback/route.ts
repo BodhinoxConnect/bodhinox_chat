@@ -12,9 +12,9 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { revokeAccess, registerWebhooks } from '@/lib/integrations/shopify/admin-api';
-import { scopesSatisfied, shopifyConfig } from '@/lib/integrations/shopify/config';
+import { scopesSatisfied, shopifyConfig, shopifyExpiringTokensEnabled } from '@/lib/integrations/shopify/config';
 import { exchangeCode, ShopifyOAuthError, STATE_COOKIE, STATE_COOKIE_PATH, verifyCallback } from '@/lib/integrations/shopify/oauth';
-import { loadShopifyToken, saveShopifyStore, ShopifyStoreError } from '@/lib/integrations/shopify/store';
+import { getShopifyStore, loadShopifyToken, saveShopifyStore, ShopifyStoreError } from '@/lib/integrations/shopify/store';
 import { SHOPIFY_SETTINGS_PATH } from '@/lib/integrations/shopify/settings-path';
 
 export const runtime = 'nodejs';
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
 
   let token;
   try {
-    token = await exchangeCode({ config, shop: verified.shop, code: verified.code });
+    token = await exchangeCode({ config, shop: verified.shop, code: verified.code, expiring: shopifyExpiringTokensEnabled() });
   } catch {
     return back('exchange_failed');
   }
@@ -64,17 +64,20 @@ export async function GET(request: Request) {
 
   // The store this workspace has installed now. Unknown (lookup failed) means
   // nothing is revoked: revoking the new token of the same shop would uninstall it.
-  let previous: Awaited<ReturnType<typeof loadShopifyToken>>;
+  let previous: Awaited<ReturnType<typeof loadShopifyToken>> = null;
+  let sameShop = false;
   try {
-    previous = await loadShopifyToken(ctx.accountId);
+    const current = await withTenant(tenantOf(ctx), (tx) => getShopifyStore(tx, ctx.accountId));
+    sameShop = !!current && !current.uninstalled_at && current.shop_domain === verified.shop;
+    // Not for the same shop: its stored access ended with the code exchange above, so a renewal now would be refused.
+    if (!sameShop) previous = await loadShopifyToken(ctx.accountId);
   } catch (error) {
     console.error('Shopify store could not be loaded', error instanceof Error ? error.name : 'unknown');
     return back('save_failed');
   }
-  const sameShop = !!previous && previous.shop === verified.shop;
 
   try {
-    await withTenant(tenantOf(ctx), (tx) => saveShopifyStore(tx, ctx.accountId, { shop: verified.shop, accessToken: token.accessToken, scopes: token.scopes }));
+    await withTenant(tenantOf(ctx), (tx) => saveShopifyStore(tx, ctx.accountId, { shop: verified.shop, accessToken: token.accessToken, scopes: token.scopes, renewal: token.renewal }));
   } catch (error) {
     // Nothing was saved: the working store stays installed, and a new shop's token is not left live.
     if (!sameShop) await revokeAccess({ shop: verified.shop, accessToken: token.accessToken });
@@ -83,7 +86,7 @@ export async function GET(request: Request) {
     return back('save_failed');
   }
   // Only once the new store is saved: uninstall the shop it replaced, so it stops sending events here.
-  if (previous && previous.shop !== verified.shop) await revokeAccess(previous);
+  if (previous) await revokeAccess(previous);
 
   const { failed } = await registerWebhooks({
     shop: verified.shop,

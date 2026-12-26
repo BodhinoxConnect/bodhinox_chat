@@ -50,6 +50,7 @@ interface StoreDto {
   installed_at: string;
   uninstalled_at: string | null;
   marketing_opt_in_only: boolean;
+  reconnect_required: boolean;
 }
 interface RuleDto {
   event: EventName;
@@ -120,13 +121,13 @@ export function ShopifyCard() {
     else toast.error(t(`outcomes.${outcome}`));
   }, [outcome, t]);
 
-  const connect = async () => {
+  const connect = async (domain: string) => {
     setBusy(true);
     try {
       const res = await authFetch("/api/integrations/shopify/install", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ shop }),
+        body: JSON.stringify({ shop: domain }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || typeof json.url !== "string") throw new Error(errorText(json.error));
@@ -173,15 +174,17 @@ export function ShopifyCard() {
 
   const store = state?.store ?? null;
   const installed = !!store && !store.uninstalled_at;
+  const reconnect = installed && store.reconnect_required;
 
   return (
     <div className="space-y-6">
       <SettingsGroup
         actionAt="row"
         footer={t("description")}
-        action={state?.configured && !installed && canEdit ? (
-          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={connect} disabled={busy || !shop.trim()}>
-            {busy && <Loader2 className="size-3.5 animate-spin" />} {t("connect")}
+        action={state?.configured && (!installed || reconnect) && canEdit ? (
+          <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => void connect(reconnect ? store.shop_domain : shop)}
+            disabled={busy || !(reconnect || shop.trim())}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />} {t(reconnect ? "reconnect" : "connect")}
           </Button>
         ) : undefined}
         more={[{ label: t("disconnect"), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !installed, onSelect: () => void disconnect() }]}
@@ -195,7 +198,7 @@ export function ShopifyCard() {
               <GroupedListRow
                 title={store.shop_domain}
                 subtitle={t("connectedOn", { date: formatWith(store.installed_at, { dateStyle: "medium" }) })}
-                trailing={<Badge variant="secondary">{t("statusConnected")}</Badge>}
+                trailing={<Badge variant={reconnect ? "destructive" : "secondary"}>{t(reconnect ? "reconnect" : "statusConnected")}</Badge>}
               />
             ) : (
               <GroupedListRow
@@ -203,6 +206,7 @@ export function ShopifyCard() {
                 trailing={<Badge variant="outline">{store ? t("statusUninstalled") : t("statusNotConnected")}</Badge>}
               />
             )}
+            {reconnect && <SettingsBlock><p role="alert" className="text-sm text-foreground">{t("reconnectHelp")}</p></SettingsBlock>}
             {!installed && canEdit && (
               <SettingsRow label={t("domainLabel")} htmlFor="shopify-domain">
                 <Input id="shopify-domain" value={shop} onChange={(e) => setShop(e.target.value)} placeholder={t("domainPlaceholder")}

@@ -1,8 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { parseScopes, scopesSatisfied, shopifyConfig } from './config';
+import { parseScopes, scopesSatisfied, shopifyConfig, shopifyExpiringTokensEnabled } from './config';
 import {
-  buildInstallUrl, exchangeCode, normalizeShopDomain, readState, ShopifyOAuthError, signState, verifyCallback, verifyCallbackHmac,
+  buildInstallUrl, exchangeCode, normalizeShopDomain, readState, requestExpiringToken, ShopifyOAuthError, signState, verifyCallback, verifyCallbackHmac,
 } from './oauth';
 
 const config = { apiKey: 'test-key', apiSecret: 'test-secret', scopes: ['read_orders', 'read_checkouts'] };
@@ -111,7 +111,7 @@ describe('code exchange', () => {
   it('posts the code to the shop and returns the token and scopes', async () => {
     const fetchImpl = vi.fn(async () => Response.json({ access_token: 'shpat_test', scope: 'read_orders,read_checkouts' }));
     await expect(exchangeCode({ config, shop: 'demo.myshopify.com', code: 'c', fetchImpl: fetchImpl as unknown as typeof fetch }))
-      .resolves.toEqual({ accessToken: 'shpat_test', scopes: ['read_orders', 'read_checkouts'] });
+      .resolves.toEqual({ accessToken: 'shpat_test', scopes: ['read_orders', 'read_checkouts'], renewal: null });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('https://demo.myshopify.com/admin/oauth/access_token');
     expect(JSON.parse(String(init.body))).toEqual({ client_id: 'test-key', client_secret: 'test-secret', code: 'c' });
@@ -124,5 +124,58 @@ describe('code exchange', () => {
     await expect(exchangeCode({ config, shop: 'demo.myshopify.com', code: 'c', fetchImpl: offline as unknown as typeof fetch })).rejects.toThrow(ShopifyOAuthError);
     await expect(exchangeCode({ config, shop: 'evil.com', code: 'c', fetchImpl: reject as unknown as typeof fetch })).rejects.toThrow(ShopifyOAuthError);
     expect(reject).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('tokens that expire', () => {
+  const shop = 'demo.myshopify.com';
+  const pair = { access_token: 'test-access', scope: 'read_orders', expires_in: 3600, refresh_token: 'test-refresh', refresh_token_expires_in: 7_776_000 };
+  const answers = (response: () => Response | Promise<Response>) => vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => response());
+  const as = (f: unknown) => f as typeof fetch;
+
+  it('the switch is off unless it says exactly true', () => {
+    vi.stubEnv('SHOPIFY_EXPIRING_TOKENS_ENABLED', '');
+    expect(shopifyExpiringTokensEnabled()).toBe(false);
+    vi.stubEnv('SHOPIFY_EXPIRING_TOKENS_ENABLED', '1');
+    expect(shopifyExpiringTokensEnabled()).toBe(false);
+    vi.stubEnv('SHOPIFY_EXPIRING_TOKENS_ENABLED', 'true');
+    expect(shopifyExpiringTokensEnabled()).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it('asks for an expiring token with the code and reads the pair with its two ends', async () => {
+    const f = answers(() => Response.json(pair));
+    const grant = await exchangeCode({ config, shop, code: 'c', expiring: true, fetchImpl: as(f) });
+    expect(Object.fromEntries(new URLSearchParams(String(f.mock.calls[0][1].body)))).toEqual({ client_id: 'test-key', client_secret: 'test-secret', code: 'c', expiring: '1' });
+    expect(grant).toMatchObject({ accessToken: 'test-access', scopes: ['read_orders'], renewal: { refreshToken: 'test-refresh' } });
+    expect(Math.round((grant.renewal!.accessExpiresAt.getTime() - Date.now()) / 60_000)).toBe(60);
+    expect(Math.round((grant.renewal!.refreshExpiresAt.getTime() - Date.now()) / 86_400_000)).toBe(90);
+  });
+
+  it('refuses half a pair instead of saving a token that cannot be renewed', async () => {
+    for (const missing of ['refresh_token', 'expires_in', 'refresh_token_expires_in'])
+      await expect(exchangeCode({ config, shop, code: 'c', expiring: true, fetchImpl: as(answers(() => Response.json({ ...pair, [missing]: undefined }))) })).rejects.toThrow(ShopifyOAuthError);
+  });
+
+  it('sends the documented renewal and exchange requests', async () => {
+    const f = answers(() => Response.json(pair));
+    expect(await requestExpiringToken({ config, shop, kind: 'refresh', token: 'old-refresh', fetchImpl: as(f) })).toMatchObject({ kind: 'ok', accessToken: 'test-access' });
+    await requestExpiringToken({ config, shop, kind: 'exchange', token: 'lasting', fetchImpl: as(f) });
+    const sent = f.mock.calls.map(([url, init]) => [url, Object.fromEntries(new URLSearchParams(String(init.body)))]);
+    const app = { client_id: 'test-key', client_secret: 'test-secret' };
+    const offline = 'urn:shopify:params:oauth:token-type:offline-access-token';
+    expect(sent).toEqual([
+      [`https://${shop}/admin/oauth/access_token`, { ...app, grant_type: 'refresh_token', refresh_token: 'old-refresh' }],
+      [`https://${shop}/admin/oauth/access_token`, { ...app, grant_type: 'urn:ietf:params:oauth:grant-type:token-exchange', subject_token: 'lasting',
+        subject_token_type: offline, requested_token_type: offline, expiring: '1' }],
+    ]);
+  });
+
+  it('tells a refusal from an unclear answer, and never passes on free text', async () => {
+    const ask = (response: () => Response | Promise<Response>) => requestExpiringToken({ config, shop, kind: 'refresh', token: 't', fetchImpl: as(answers(response)) });
+    expect(await ask(() => Response.json({ error: 'invalid_grant' }, { status: 401 }))).toEqual({ kind: 'refused', code: 'invalid_grant' });
+    expect(await ask(() => Response.json({ error: 'Token shpat_x is bad' }, { status: 400 }))).toEqual({ kind: 'refused', code: 'http_400' });
+    for (const unclear of [() => new Response('', { status: 503 }), () => new Response('', { status: 429 }), () => new Response('not json'),
+      () => Response.json({ access_token: 'only' }), () => Promise.reject(new TypeError('offline'))]) expect(await ask(unclear)).toEqual({ kind: 'unclear' });
   });
 });

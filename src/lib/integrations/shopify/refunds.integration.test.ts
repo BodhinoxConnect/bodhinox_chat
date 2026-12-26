@@ -108,7 +108,7 @@ describe.skipIf(!db)('Shopify refunds on PostgreSQL', { timeout: 180_000 }, () =
     expect(await refundOf(id)).toEqual({ amount: 0, state: 'none', status: 'paid' });
     const f = total('120.5');
     expect(await sync(id, f)).toBe('updated');
-    expect(f.calls[0]).toMatchObject({ url: `https://${shopA}/admin/api/2025-10/graphql.json`, headers: { 'x-shopify-access-token': 'test-only-a' } });
+    expect(f.calls[0]).toMatchObject({ url: `https://${shopA}/admin/api/2026-10/graphql.json`, headers: { 'x-shopify-access-token': 'test-only-a' } });
     expect(await refundOf(id)).toEqual({ amount: 12050, state: 'partial', status: 'paid' });
   });
 
