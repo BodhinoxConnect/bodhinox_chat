@@ -5,11 +5,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, CircleAlert, CircleHelp, Clock, Loader2, Minus, Search, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { Bdi } from '@/components/ui/bdi';
+import { Bdi, Ltr } from '@/components/ui/bdi';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { InlineError } from '@/components/ui/inline-error';
+import { conversationNumberId } from '@/components/settings/numbers/conversation-number';
+import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
 import { MAX_FORWARD_CHATS, runForward, type ForwardState, type ForwardStep } from '@/lib/inbox/forward';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -29,9 +31,25 @@ export const forwardListParams = (q: string) =>
 
 const stepKey = (step: { conversationId: string; messageId: string }) => `${step.conversationId}|${step.messageId}`;
 
-export function ForwardDialog({ messages, onClose }: {
+/** A chat as it is named here: two customers may share a name, and one customer may write to two of the numbers. */
+export interface ForwardChat { name: string; handle: string; number: string }
+
+/** What tells chats of the same name apart; nothing when the name already is the handle. */
+export function ChatDetail({ chat, className }: { chat: ForwardChat; className?: string }) {
+  const handle = chat.handle === chat.name ? '' : chat.handle;
+  if (!handle && !chat.number) return null;
+  return (
+    <span data-forward-detail className={cn('text-muted-foreground block max-w-full truncate text-xs font-normal', className)}>
+      {handle && <Ltr>{handle}</Ltr>}{handle && chat.number ? ' · ' : ''}{chat.number && <Bdi>{chat.number}</Bdi>}
+    </span>
+  );
+}
+
+export function ForwardDialog({ messages, onStart, onClose }: {
   /** 1 to 10, oldest first. */
   messages: readonly Message[];
+  /** The first send is about to be made: from now on the dialog must stay, whatever chat is open. */
+  onStart?: () => void;
   /** `started`: at least one send was tried. */
   onClose: (started: boolean) => void;
 }) {
@@ -46,7 +64,9 @@ export function ForwardDialog({ messages, onClose }: {
   const [chats, setChats] = useState<Chats | null>(null);
   const [retry, setRetry] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [chosen, setChosen] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const [chosen, setChosen] = useState<ReadonlyMap<string, ForwardChat>>(() => new Map());
+  const tNumbers = useTranslations('whatsappNumbers');
+  const { numbers } = useWhatsAppNumbers();
   const [steps, setSteps] = useState<ForwardStep[] | null>(null);
   const [running, setRunning] = useState(false);
   const [reasons, setReasons] = useState<ReadonlyMap<string, ReturnType<typeof forwardRefusedBy>>>(() => new Map());
@@ -66,10 +86,14 @@ export function ForwardDialog({ messages, onClose }: {
     return () => { cancelled = true; };
   }, [query, retry]);
 
-  const nameOf = (chat: Conversation) => safeName(chat.contact?.name) || (chat.contact ? contactHandle(chat.contact) : '') || tSearch('unknownContact');
+  const chatOf = (chat: Conversation): ForwardChat => {
+    const handle = chat.contact ? contactHandle(chat.contact) : '';
+    const number = numbers.length > 1 ? numbers.find((n) => n.id === conversationNumberId(chat)) : undefined;
+    return { name: safeName(chat.contact?.name) || handle || tSearch('unknownContact'), handle, number: number ? numberLabel(number, tNumbers) : '' };
+  };
   const toggle = (chat: Conversation) => setChosen((prev) => {
     const next = new Map(prev);
-    if (!next.delete(chat.id) && next.size < MAX_FORWARD_CHATS) next.set(chat.id, nameOf(chat));
+    if (!next.delete(chat.id) && next.size < MAX_FORWARD_CHATS) next.set(chat.id, chatOf(chat));
     return next;
   });
   const loadMore = async () => {
@@ -91,6 +115,7 @@ export function ForwardDialog({ messages, onClose }: {
   const send = async () => {
     if (started.current || !chosen.size) return;
     started.current = true;
+    onStart?.();
     const controller = new AbortController();
     abort.current = controller;
     setRunning(true);
@@ -147,13 +172,16 @@ export function ForwardDialog({ messages, onClose }: {
             </label>
             {chosen.size > 0 && (
               <ul className="flex shrink-0 flex-wrap gap-1.5">
-                {[...chosen].map(([id, name]) => (
+                {[...chosen].map(([id, chat]) => (
                   <li key={id} className="bg-primary/10 text-primary inline-flex max-w-full items-center gap-1 rounded-full ps-2.5 text-xs font-medium">
-                    <Bdi className="max-w-40 truncate">{name}</Bdi>
+                    <span className="flex max-w-40 min-w-0 flex-col py-1">
+                      <Bdi className="max-w-full self-start truncate">{chat.name}</Bdi>
+                      <ChatDetail chat={chat} className="text-[11px]" />
+                    </span>
                     <button
                       type="button"
                       onClick={() => setChosen((prev) => { const next = new Map(prev); next.delete(id); return next; })}
-                      aria-label={t('forward.remove', { name })}
+                      aria-label={t('forward.remove', { name: [chat.name, chat.handle].filter((part, i, all) => part && all.indexOf(part) === i).join(' ') })}
                       className="hover:bg-primary/15 inline-flex size-7 items-center justify-center rounded-full focus-visible:outline-2 pointer-coarse:size-11"
                     >
                       <X className="size-3" aria-hidden />
@@ -173,7 +201,8 @@ export function ForwardDialog({ messages, onClose }: {
               {page?.status === 'ready' && page.rows.length === 0 && <p className="text-muted-foreground py-10 text-center text-sm">{t('forward.noChats')}</p>}
               <ul>
                 {page?.rows.map((chat) => {
-                  const name = nameOf(chat);
+                  const shown = chatOf(chat);
+                  const name = shown.name;
                   const blocked = !!chat.contact?.blocked_at;
                   const on = chosen.has(chat.id);
                   const disabled = blocked || (!on && chosen.size >= MAX_FORWARD_CHATS);
@@ -185,6 +214,7 @@ export function ForwardDialog({ messages, onClose }: {
                         <span className="flex min-w-0 flex-1 flex-col">
                           {/* The name itself is cut, at its own end: a Latin name on an Arabic page keeps its start. */}
                           <Bdi className="max-w-full self-start truncate text-sm font-medium">{name}</Bdi>
+                          <ChatDetail chat={shown} />
                           {blocked && <span className="text-muted-foreground text-xs">{tThread('blockedBanner')}</span>}
                         </span>
                       </label>
@@ -210,7 +240,7 @@ export function ForwardDialog({ messages, onClose }: {
           <ForwardProgress
             steps={steps ?? []}
             running={running}
-            nameOf={(id) => chosen.get(id) ?? ''}
+            chatOf={(id) => chosen.get(id) ?? { name: '', handle: '', number: '' }}
             messages={messages}
             reasonText={reasonText}
             sent={count('sent')}
@@ -234,10 +264,10 @@ const STATE_ICON: Record<ForwardState, { icon: typeof Check; className: string }
 };
 
 /** What became of every message in every chat. */
-export function ForwardProgress({ steps, running, nameOf, messages, reasonText, sent, unclear, onStop, onDone }: {
+export function ForwardProgress({ steps, running, chatOf, messages, reasonText, sent, unclear, onStop, onDone }: {
   steps: readonly ForwardStep[];
   running: boolean;
-  nameOf: (conversationId: string) => string;
+  chatOf: (conversationId: string) => ForwardChat;
   messages: readonly Message[];
   reasonText: (step: ForwardStep) => string | null;
   sent: number;
@@ -254,8 +284,11 @@ export function ForwardProgress({ steps, running, nameOf, messages, reasonText, 
       <p role="status" className="text-muted-foreground text-xs tabular-nums">{t('forward.progress', { sent, total: steps.length })}</p>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         {chats.map((id) => (
-          <section key={id} aria-label={nameOf(id)}>
-            <h4 className="truncate text-[13px] font-semibold"><Bdi>{nameOf(id)}</Bdi></h4>
+          <section key={id} aria-label={chatOf(id).name}>
+            <h4 className="text-[13px] font-semibold">
+              <Bdi className="block w-fit max-w-full truncate">{chatOf(id).name}</Bdi>
+              <ChatDetail chat={chatOf(id)} />
+            </h4>
             <ul className="mt-1 space-y-1">
               {steps.filter((step) => step.conversationId === id).map((step) => {
                 const { icon: Icon, className } = STATE_ICON[step.state];

@@ -20,8 +20,10 @@ const KINDS: readonly MediaKind[] = ['image', 'video', 'document', 'audio'];
 const DEBOUNCE_MS = 350;
 type Loaded = { key: string; files: ChatFile[]; cursor: string | null; status: 'ready' | 'error'; moreFailed?: boolean };
 
-export function FilesPanel({ conversationId, contactLabel, onShowInChat, onClose }: {
+export function FilesPanel({ conversationId, revision = 0, contactLabel, onShowInChat, onClose }: {
   conversationId: string;
+  /** Grows when a message of the chat was hidden or deleted: the files are read again. */
+  revision?: number;
   contactLabel: string;
   onShowInChat: (messageId: string) => void;
   onClose: () => void;
@@ -58,7 +60,7 @@ export function FilesPanel({ conversationId, contactLabel, onShowInChat, onClose
         if (!controller.signal.aborted) setLoaded({ key, files: [], cursor: null, status: 'error' });
       });
     return () => controller.abort();
-  }, [conversationId, kind, query, key, retry]);
+  }, [conversationId, kind, query, key, retry, revision]);
 
   const loadMore = async () => {
     const controller = request.current;

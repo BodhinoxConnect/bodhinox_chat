@@ -128,7 +128,7 @@ describe('forwarding (227)', () => {
       { conversationId: 'c3', messageId: 'm1', state: 'failed', code: 'not_found' },
       { conversationId: 'c4', messageId: 'm1', state: 'not_sent' },
     ];
-    const show = (running: boolean) => html(<ForwardProgress steps={steps} running={running} nameOf={(id) => `Chat ${id}`} messages={[message]}
+    const show = (running: boolean) => html(<ForwardProgress steps={steps} running={running} chatOf={(id) => ({ name: `Chat ${id}`, handle: `+97150${id}`, number: 'Sales' })} messages={[message]}
       reasonText={(step) => (step.state === 'failed' ? 'Gone' : null)} sent={1} unclear={1} onStop={vi.fn()} onDone={vi.fn()} />);
     const out = show(false);
     for (const part of ['1 of 4 sent', 'Chat c3', 'Not sent · Gone', 'May have been sent', 'Not tried', messages.ChatTools.forward.unclearAdvice]) expect(out).toContain(part);

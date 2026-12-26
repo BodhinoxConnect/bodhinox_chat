@@ -38,6 +38,19 @@ async function toggle(url: string, on: boolean): Promise<void> {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
+/** Saves the changes of one chat one after the other, so the last one made is the one that stays. */
+export function savesInOrder() {
+  const last = new Map<string, Promise<unknown>>();
+  return (id: string, save: () => Promise<void>): Promise<void> => {
+    const saved = (last.get(id) ?? Promise.resolve()).then(save);
+    const settled = saved.catch(() => undefined).then(() => {
+      if (last.get(id) === settled) last.delete(id);
+    });
+    last.set(id, settled);
+    return saved;
+  };
+}
+
 export const putStar = (messageId: string, starred: boolean) => toggle(`/api/inbox/messages/${encodeURIComponent(messageId)}/star`, starred);
 export const putMute = (conversationId: string, muted: boolean) => toggle(`/api/conversations/${encodeURIComponent(conversationId)}/mute`, muted);
 export const putUnreadForMe = (conversationId: string, unread: boolean) => toggle(`/api/conversations/${encodeURIComponent(conversationId)}/unread-for-me`, unread);

@@ -70,6 +70,7 @@ export function ChatSearchBar({ conversationId, onJump, onClose }: {
     if (!query) {
       request.current?.abort();
       asked.current = '';
+      setBusy(false);
       return;
     }
     const timer = setTimeout(() => {
@@ -105,7 +106,18 @@ export function ChatSearchBar({ conversationId, onJump, onClose }: {
     : t(shown.capped ? 'search.countCapped' : 'search.count', { index: index + 1, total: shown.total });
 
   return (
-    <div role="search" data-chat-search className="border-border bg-card flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b px-3 py-1.5 @md:px-4">
+    <div
+      role="search"
+      data-chat-search
+      // From its buttons too.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
+      className="border-border bg-card flex shrink-0 flex-wrap items-center gap-x-1 gap-y-0.5 border-b px-3 py-1.5 @md:px-4"
+    >
       {busy ? <Loader2 className="text-primary size-4 shrink-0 animate-spin" aria-hidden /> : <Search className="text-muted-foreground size-4 shrink-0" aria-hidden />}
       <input
         ref={input}
@@ -113,11 +125,7 @@ export function ChatSearchBar({ conversationId, onJump, onClose }: {
         value={text}
         onChange={(event) => { setText(event.target.value); setFailure(null); }}
         onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          } else if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault();
             go(event.shiftKey ? -1 : 1);
           }

@@ -149,7 +149,6 @@ import { WhatsAppFormatting } from './chat-tools/formatted-text';
 import { ChatSearchBar } from './chat-tools/chat-search-bar';
 import { StarredPanel } from './chat-tools/starred-panel';
 import { FilesPanel } from './chat-tools/files-panel';
-import { ForwardDialog } from './chat-tools/forward-dialog';
 import { useChatStars } from './chat-tools/use-chat-stars';
 import { chatLink, JUMP_MAX_PAGES } from './chat-tools/chat-tools-api';
 import { forwardRefusal, MAX_FORWARD_MESSAGES } from '@/lib/inbox/forward';
@@ -241,6 +240,10 @@ interface MessageThreadProps {
   /** A01: the member muted this chat, and the menu's own actions (mute; unread for me closes the chat, as above). */
   muted?: boolean;
   onOwnAction?: (action: 'mute' | 'unmute' | 'unread-for-me') => void;
+  /** A01: opens the forward dialog, which outlives this chat; `onEnd` once something was tried and the dialog closed. */
+  onForward?: (messages: Message[], onEnd: () => void) => void;
+  /** A01: grows when a message of this chat was hidden or deleted, so an open Starred or Files panel reads again. */
+  goneRevision?: number;
   /** The contact changed here (blocked or unblocked). */
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
@@ -252,6 +255,9 @@ interface MessageThreadProps {
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
 }
+
+/** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
+const TILE_LABEL = 'mx-auto w-min max-w-full text-center leading-tight text-balance break-words';
 
 /** "Today", "Yesterday" or the date, judged and written in the workspace time zone. */
 export function formatDateSeparator(
@@ -391,6 +397,8 @@ export function MessageThread({
   onMarkedUnread,
   muted = false,
   onOwnAction,
+  onForward,
+  goneRevision = 0,
   onContactUpdated,
   onConversationPatch,
   features,
@@ -447,7 +455,6 @@ export function MessageThread({
   const [toolPanel, setToolPanel] = useState<'starred' | 'files' | null>(null);
   /** The messages chosen for a forward; null while none are being chosen. */
   const [selected, setSelected] = useState<ReadonlySet<string> | null>(null);
-  const [forwarding, setForwarding] = useState<Message[] | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const selectBarRef = useRef<HTMLDivElement>(null);
@@ -2100,20 +2107,20 @@ export function MessageThread({
                 menuOpensTool.current = false;
                 return !keep;
               } : undefined}
-              className="border-border bg-popover w-64 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
+              className="border-border bg-popover w-max min-w-64 max-w-72 p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1"
             >
               {(folders || canSendMessages) && (
-                <div className="grid grid-cols-[repeat(4,auto)] pb-0.5">
+                <div className="grid grid-cols-[repeat(4,auto)] gap-x-1 pb-0.5">
                   {folders && (
                     <DropdownMenuItem
                       onClick={() => void toggleFavourite()}
                       aria-label={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       title={isFavourite ? tFavourites('remove') : tFavourites('add')}
                       data-thread-favourite
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Star} tone="amber" className={cn('size-8 rounded-lg', isFavourite && '[&_svg]:fill-current')} />
-                      <span className="w-full truncate text-center">{t('tileFavourite')}</span>
+                      <span className={TILE_LABEL}>{t('tileFavourite')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -2122,10 +2129,10 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={t('markUnread')}
                       title={t('markUnread')}
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Mail} tone="blue" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{t('tileUnread')}</span>
+                      <span className={TILE_LABEL}>{t('tileUnread')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -2134,10 +2141,10 @@ export function MessageThread({
                       aria-label={tReminders('add')}
                       title={tReminders('add')}
                       data-thread-remind
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={Bell} tone="violet" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{t('tileRemind')}</span>
+                      <span className={TILE_LABEL}>{t('tileRemind')}</span>
                     </DropdownMenuItem>
                   )}
                   {canSendMessages && (
@@ -2146,10 +2153,10 @@ export function MessageThread({
                       disabled={busyAction}
                       aria-label={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
                       title={automationPaused ? t('resumeAutomation') : t('pauseAutomation')}
-                      className="min-w-0 flex-col justify-center gap-1! px-0! py-1.5 text-[11px] font-medium!"
+                      className="min-w-0 flex-col justify-start gap-1! px-0! py-1.5 text-[11px] font-medium!"
                     >
                       <PanelIcon icon={automationPaused ? PlayCircle : PauseCircle} tone="orange" className="size-8 rounded-lg" />
-                      <span className="w-full truncate text-center">{automationPaused ? t('tileResume') : t('tilePause')}</span>
+                      <span className={TILE_LABEL}>{automationPaused ? t('tileResume') : t('tilePause')}</span>
                     </DropdownMenuItem>
                   )}
                 </div>
@@ -2615,7 +2622,7 @@ export function MessageThread({
             {tTools('forward.selected', { count: chosenMessages.length, max: MAX_FORWARD_MESSAGES })}
           </span>
           <Button type="button" variant="outline" size="sm" onClick={endForward}>{t('cancel')}</Button>
-          <Button type="button" size="sm" disabled={chosenMessages.length === 0} onClick={() => setForwarding(chosenMessages)}>
+          <Button type="button" size="sm" disabled={chosenMessages.length === 0} onClick={() => onForward?.(chosenMessages, endForward)}>
             {tTools('forward.action')}
           </Button>
         </div>
@@ -2688,6 +2695,7 @@ export function MessageThread({
       {chatToolsOn && toolPanel === 'starred' && (
         <StarredPanel
           rows={stars.rows}
+          revision={goneRevision}
           status={stars.status}
           contactLabel={contactDisplayName}
           onRetry={stars.reload}
@@ -2697,7 +2705,7 @@ export function MessageThread({
         />
       )}
       {chatToolsOn && toolPanel === 'files' && (
-        <FilesPanel key={`files-${conversation.id}`} conversationId={conversation.id} contactLabel={contactDisplayName} onShowInChat={jumpInChat} onClose={closeToolPanel} />
+        <FilesPanel key={`files-${conversation.id}`} conversationId={conversation.id} revision={goneRevision} contactLabel={contactDisplayName} onShowInChat={jumpInChat} onClose={closeToolPanel} />
       )}
       </div>
 
@@ -2729,16 +2737,6 @@ export function MessageThread({
       )}
       {ticketFor && (
         <TicketDialog ticket={null} link={{ message_id: ticketFor }} onClose={() => setTicketFor(null)} onSaved={() => toast.success(tTickets('created'))} />
-      )}
-      {/* Stays through a change of chat: it holds its own messages and chats, and what became of them. */}
-      {forwarding && (
-        <ForwardDialog
-          messages={forwarding}
-          onClose={(started) => {
-            setForwarding(null);
-            if (started) endForward();
-          }}
-        />
       )}
       <ReminderDialog conversationId={conversation.id} open={reminderOpen} onOpenChange={setReminderOpen} />
       {exportOpen && <ChatExportDialog key={`export-${conversation.id}`} conversationId={conversation.id} open onOpenChange={setExportOpen} />}

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { fetchMuted, putMute } from './chat-tools-api';
+import { fetchMuted, putMute, savesInOrder } from './chat-tools-api';
 
 /** Older than this, an alert reads the list again first: the member may have muted a chat on another device. */
 export const MUTED_FRESH_MS = 60_000;
@@ -38,7 +38,10 @@ function listenToTabs() {
   if (tabs || typeof window === 'undefined' || !window.BroadcastChannel) return;
   tabs = new window.BroadcastChannel(TABS);
   tabs.onmessage = ({ data }: MessageEvent<unknown>) => {
-    if (store && data === store.key) void loadMuted(store.key);
+    if (!store || data !== store.key) return;
+    // A read already on its way may be older than this change: it then asks once more.
+    changes += 1;
+    void loadMuted(store.key);
   };
 }
 
@@ -69,7 +72,11 @@ export function loadMuted(key: string): Promise<void> {
   return mine.done;
 }
 
-/** Mutes or unmutes at once, then saves it. False when the server refused it. */
+const inOrder = savesInOrder();
+/** Chats with changes still being saved: how many, and what the server last held. */
+const saving = new Map<string, { left: number; saved: boolean }>();
+
+/** Mutes or unmutes at once, then saves it, one change of a chat after the other. False when the server refused it. */
 export async function setMuted(key: string, id: string, on: boolean): Promise<boolean> {
   const apply = (muted: boolean) => {
     const ids = new Set(store?.key === key ? store.ids : []);
@@ -77,19 +84,26 @@ export async function setMuted(key: string, id: string, on: boolean): Promise<bo
     else ids.delete(id);
     publish(key, ids, store?.at ?? null);
   };
+  const chat = saving.get(id) ?? { left: 0, saved: store?.key === key && store.ids.has(id) };
+  chat.left += 1;
+  saving.set(id, chat);
   changes += 1;
   apply(on);
   try {
-    await putMute(id, on);
-    // Again: a list read while this was on its way may have put the old state back.
-    apply(on);
+    await inOrder(id, () => putMute(id, on));
+    chat.saved = on;
     tabs?.postMessage(key);
     return true;
   } catch {
-    apply(!on);
     return false;
   } finally {
     changes += 1;
+    chat.left -= 1;
+    // The last change shows what the server holds: a refused one goes back, and a list read meanwhile does not count.
+    if (chat.left === 0) {
+      saving.delete(id);
+      apply(chat.saved);
+    }
   }
 }
 
@@ -104,6 +118,7 @@ export function mutedNow(key: string, id: string): boolean | Promise<boolean> {
 export function resetMutedForTest() {
   store = null;
   inflight = null;
+  saving.clear();
   listeners.clear();
 }
 
@@ -130,5 +145,5 @@ export function useMutedChats(resyncToken: number) {
     changes += 1;
     void loadMuted(key).then(() => tabs?.postMessage(key));
   }, [key]);
-  return { ids, set, reload };
+  return { key, ids, set, reload };
 }

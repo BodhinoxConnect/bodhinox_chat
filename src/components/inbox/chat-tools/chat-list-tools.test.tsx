@@ -16,7 +16,7 @@ import { upsertListRows } from '@/lib/inbox/conversations';
 import type { Conversation } from '@/types';
 import { ConversationItem, ConversationList, RowContextMenu, type ListTools } from '../conversation-list';
 import { loadMuted, MUTED_FRESH_MS, mutedNow, resetMutedForTest, setMuted } from './muted-chats';
-import { readsOwnOnly, saveOwnUnread, withOwnUnread } from './own-unread';
+import { onOwnUnread, ownMarksSoFar, readsOwnOnly, saveOwnUnread, withNewerMarks, withOwnUnread } from './own-unread';
 
 const words = messages.ChatTools.list;
 const html = (node: ReactNode) => renderToStaticMarkup(
@@ -28,10 +28,15 @@ const chat = (id: string, over: Partial<Conversation> = {}) => ({
 const answer = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
 
 beforeEach(() => {
+  // Node's own channel; there is no window here.
+  vi.stubGlobal('window', { BroadcastChannel });
   authFetch.mockReset();
   resetMutedForTest();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('the order with live updates (210)', () => {
   const at = (hour: number) => `2027-01-01T${String(hour).padStart(2, '0')}:00:00Z`;
@@ -119,13 +124,40 @@ describe('the member\'s own unread mark (213)', () => {
       if (calls.length === 1) { await new Promise<void>((resolve) => { release = resolve; }); return answer({}, false); }
       return answer({});
     });
-    const opened = saveOwnUnread('c1', false);
-    const marked = saveOwnUnread('c1', true);
+    const opened = saveOwnUnread('k', 'c1', false);
+    const marked = saveOwnUnread('k', 'c1', true);
     await vi.waitFor(() => expect(calls).toEqual(['DELETE /api/conversations/c1/unread-for-me']));
     release();
     await expect(opened).rejects.toThrow();
     await marked;
     expect(calls[1]).toBe('PUT /api/conversations/c1/unread-for-me');
+  });
+  it('tells the member\'s other tabs, and hears them; another member\'s are left out', async () => {
+    const other = new BroadcastChannel('bodhinox-own-unread');
+    const told: unknown[] = [];
+    other.onmessage = (event) => told.push((event as MessageEvent).data);
+    const heard: unknown[] = [];
+    const stop = onOwnUnread('k', (id, unread) => heard.push([id, unread]));
+    try {
+      authFetch.mockResolvedValueOnce(answer({})).mockResolvedValueOnce(answer({}, false));
+      await saveOwnUnread('k', 'c1', true);
+      await expect(saveOwnUnread('k', 'c2', true)).rejects.toThrow();
+      other.postMessage({ key: 'someone else', id: 'c3', unread: true });
+      other.postMessage({ key: 'k', id: 'c4', unread: false });
+      await vi.waitFor(() => expect(heard).toEqual([['c4', false]]));
+      await vi.waitFor(() => expect(told).toEqual([{ key: 'k', id: 'c1', unread: true }]));
+    } finally {
+      stop();
+      other.close();
+    }
+  });
+  it('a list asked for before a mark was saved does not undo it', async () => {
+    const asked = ownMarksSoFar();
+    authFetch.mockResolvedValue(answer({}));
+    await saveOwnUnread('k', 'n1', false);
+    const rows = [chat('n1', { unread_for_me: true }), chat('n2', { unread_for_me: true })];
+    expect(withNewerMarks(rows, asked).map((c) => c.unread_for_me)).toEqual([false, true]);
+    expect(withNewerMarks(rows, ownMarksSoFar()).map((c) => c.unread_for_me)).toEqual([true, true]);
   });
   it('changes only that row, and nothing when it is already so', () => {
     const rows = [chat('a'), chat('b', { unread_for_me: true })];
@@ -161,6 +193,48 @@ describe('the muted chats (242)', () => {
     await loading;
     expect(mutedNow('k', 'b')).toBe(true);
     expect(authFetch).toHaveBeenCalledTimes(3);
+  });
+  it('saves quick changes of one chat in order, and ends with what the server holds', async () => {
+    authFetch.mockResolvedValueOnce(muted());
+    await loadMuted('k');
+    const run = async (first: boolean, second: boolean) => {
+      const calls: string[] = [];
+      let release = () => {};
+      authFetch.mockReset();
+      authFetch.mockImplementation(async (_url: string, init: RequestInit) => {
+        calls.push(init.method!);
+        if (calls.length > 1) return answer({}, second);
+        await new Promise<void>((resolve) => { release = resolve; });
+        return answer({}, first);
+      });
+      const both = [setMuted('k', 'q', true), setMuted('k', 'q', false)];
+      await vi.waitFor(() => expect(calls).toEqual(['PUT']));
+      expect(mutedNow('k', 'q')).toBe(false);
+      release();
+      expect(await Promise.all(both)).toEqual([first, second]);
+      expect(calls).toEqual(['PUT', 'DELETE']);
+      return mutedNow('k', 'q');
+    };
+    expect(await run(true, true)).toBe(false);
+    expect(await run(false, false)).toBe(false);
+    expect(await run(true, false)).toBe(true);
+  });
+  it('a change in another tab repeats a read that is on its way', async () => {
+    let list: (answer: Response) => void = () => {};
+    authFetch.mockImplementationOnce(() => new Promise<Response>((resolve) => { list = resolve; }));
+    const loading = loadMuted('k');
+    authFetch.mockResolvedValueOnce(muted('b'));
+    const other = new BroadcastChannel('bodhinox-muted-chats');
+    try {
+      other.postMessage('k');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      list(muted());
+      await loading;
+    } finally {
+      other.close();
+    }
+    expect(authFetch).toHaveBeenCalledTimes(2);
+    expect(mutedNow('k', 'b')).toBe(true);
   });
   it('is read again when it is old; a failed or hanging read keeps what is known', async () => {
     vi.useFakeTimers();

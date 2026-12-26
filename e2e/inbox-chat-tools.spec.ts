@@ -55,7 +55,14 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   await expect(message(old).locator('strong')).toHaveText('Bold');
   await box.press('Shift+Enter');
   await expect(message(newest)).toBeInViewport();
-  await box.press('Escape');
+  // Cleared while it searches: nothing keeps spinning. Escape closes it from its buttons too.
+  await page.route('**/api/inbox/search?*', () => {});
+  await box.fill('kiwi');
+  await expect(page.locator('[data-chat-search] .animate-spin')).toBeVisible();
+  await box.fill('');
+  await expect(page.locator('[data-chat-search] .animate-spin')).toHaveCount(0);
+  await page.unroute('**/api/inbox/search?*');
+  await page.getByRole('button', { name: t.search.close }).press('Escape');
   await expect(page.locator('[data-chat-search]')).toHaveCount(0);
 
   // Star and copy the link of the old message; the starred list leads back to it.
@@ -89,6 +96,10 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   const files = page.locator('[data-chat-tool="files"]');
   await files.getByRole('radio', { name: t.files.document }).click();
   await expect(files.getByText('Quote.pdf')).toBeVisible({ timeout: 60_000 });
+  // Deleted by the customer meanwhile: the open panel reads again.
+  const events = await testDatabase();
+  await events.query("UPDATE messages SET deleted_by_customer_at=now() WHERE conversation_id=$1 AND content_type='document'", [chats[0]]).finally(() => events.end());
+  await expect(files.getByText(en.Inbox.bubble.deletedByCustomerKept)).toBeVisible({ timeout: 30_000 });
   await files.getByRole('button', { name: 'Close' }).click();
 
   // Forward the newest message; the second chat is asked for once, and its answer stays on screen.
@@ -104,6 +115,9 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   const dialog = page.locator('[data-forward-dialog]');
   await dialog.getByRole('searchbox').fill(`Tools1 ${key}`);
   await dialog.getByRole('checkbox').first().click();
+  // Its number tells it from another chat of the same name: in the row and in the chosen chip.
+  await expect(dialog.locator('[data-forward-detail]')).toHaveCount(2);
+  await expect(dialog.locator('[data-forward-detail]').first()).toContainText('9177');
   await expect(dialog).toContainText('1 of 5 chats');
   await dialog.getByRole('button', { name: t.forward.send, exact: true }).click();
   await expect(dialog.locator('[data-forward-step="failed"]')).toContainText(t.forward.refusal.file_not_stored);
@@ -111,6 +125,38 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   await dialog.getByRole('button', { name: t.forward.done }).click();
   await expect(bar).toHaveCount(0);
   await expect(message(newest).locator('[data-message-more]')).toBeFocused();
+
+  // On a phone, Back while it sends: the forward goes on and its result stays on screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/whatsapp/inbox');
+  await page.locator(`[data-conversation-id="${chats[0]}"]`).click({ timeout: 90_000 });
+  await expect(message(newest)).toBeVisible({ timeout: 60_000 });
+  await page.unroute('**/api/whatsapp/send');
+  sends.length = 0;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/whatsapp/send', async (route) => {
+    sends.push(route.request().postDataJSON());
+    await held;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{"success":true}' });
+  });
+  await message(newest).locator('p.customer-text').click({ button: 'right' });
+  await menu(newest, t.forward.action);
+  await bar.getByRole('button', { name: t.forward.action }).click();
+  await dialog.getByRole('searchbox').fill(key);
+  await expect(dialog.getByRole('checkbox')).toHaveCount(2, { timeout: 60_000 });
+  for (const n of [0, 1]) await dialog.getByRole('checkbox').nth(n).click();
+  await dialog.getByRole('button', { name: t.forward.send, exact: true }).click();
+  await expect.poll(() => sends.length).toBe(1);
+  await page.goBack();
+  await expect(page.locator('[data-thread-more]')).toHaveCount(0);
+  await expect(dialog.locator('[data-forward-step="sending"]')).toBeVisible();
+  release();
+  await expect(dialog.locator('[data-forward-step="sent"]')).toHaveCount(2);
+  expect(sends).toHaveLength(2);
+  await dialog.getByRole('button', { name: t.forward.done }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(`[data-conversation-id="${chats[0]}"]`)).toBeVisible();
 
   // The link opens the chat at the message; an unknown chat says so.
   await page.goto(new URL(link).pathname + new URL(link).search);
@@ -196,6 +242,21 @@ test('sort, mute, unread for me and the starred messages in the chat list', asyn
     await page.reload();
     await onlyMine();
     await expect(row(chats[1])).toHaveAttribute('data-unread', 'true');
+    // Another tab hears of a mark at once; one taken away on another device is noticed when the tab is shown again.
+    const second = await page.context().newPage();
+    await second.goto('/whatsapp/inbox');
+    await second.locator('[data-list-search]').fill(key);
+    const there = (id: string) => second.locator(`[data-conversation-id="${id}"]`);
+    await expect(there(chats[1])).toHaveAttribute('data-unread', 'true', { timeout: 90_000 });
+    await expect(there(chats[2])).not.toHaveAttribute('data-unread', 'true');
+    await row(chats[2]).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: list.unreadForMe }).click();
+    await expect(there(chats[2])).toHaveAttribute('data-unread', 'true');
+    await db.query('UPDATE conversation_member_state SET unread_marked_at=NULL WHERE conversation_id=$1 AND user_id=$2', [chats[2], users.owner.id]);
+    await second.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(there(chats[2])).not.toHaveAttribute('data-unread', 'true');
+    await expect(there(chats[1])).toHaveAttribute('data-unread', 'true');
+    await second.close();
     const cleared = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith('/unread-for-me'));
     await row(chats[1]).click();
     expect((await cleared).ok()).toBe(true);
