@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { getResource, resourceBySlug, validateQuery, validateWrite } from './contracts';
 import { compileSelect } from '@/lib/repositories/query';
 import type { Filter } from './types';
@@ -377,6 +377,18 @@ describe('fixed CRM resource authorization', () => {
     for (const [field, value] of [['link', 'https://evil.example/'], ['link', '/inbox'], ['dedupe_key', 'sla_breach:x:0']] as const) {
       expect(() => validateWrite('notifications', { [field]: value }, tenant, true, 'update')).toThrow(/server-managed/);
       expect(() => validateWrite('notifications', { user_id: tenant.userId, type: 'mention', title: 'x', [field]: value }, tenant, true)).toThrow(/server-managed/);
+    }
+  });
+  it('lets a browser archive its notifications only while INBOX_FIND_TOOLS_ENABLED is on, and change nothing else (A03)', () => {
+    const archive = () => validateWrite('notifications', { archived_at: '2026-12-26T10:00:00.000Z', read_at: '2026-12-26T10:00:00.000Z' }, tenant, true, 'update');
+    expect(archive).toThrow(/server-managed/);
+    vi.stubEnv('INBOX_FIND_TOOLS_ENABLED', 'true');
+    try {
+      expect(archive).not.toThrow();
+      expect(() => validateWrite('notifications', { title: 'x' }, tenant, true, 'update')).toThrow(/server-managed/);
+      expect(() => validateWrite('notifications', { user_id: tenant.userId, title: 'x', archived_at: null }, tenant, true)).toThrow(/server-managed/);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
   it('keeps knowledge documents read-only for browsers: writes go through the routes that gate the knowledge base size', () => {

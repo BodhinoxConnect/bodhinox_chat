@@ -10,6 +10,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { effectiveRegion, type RegionFormat } from '@/lib/format/region';
 import { isAppLocale, type AppLocale } from '@/lib/i18n/locales';
 import { isListSort, type ListSort } from '@/lib/inbox/inbox-filters';
+import { parseInboxLayout, type InboxLayout } from '@/lib/inbox/inbox-layout';
 import { storedStripMode, type StripMode } from '@/lib/inbox/window-strip';
 import { DEFAULT_QUIET_HOURS, type QuietHours } from '@/lib/notifications/quiet-hours';
 
@@ -170,5 +171,29 @@ export async function saveInboxSort(context: TenantContext, sort: ListSort): Pro
       ON CONFLICT (account_id,user_id) DO UPDATE SET inbox_sort=EXCLUDED.inbox_sort
       RETURNING inbox_sort`;
     return storedSort(rows[0]?.inbox_sort);
+  });
+}
+
+/** How the member arranged the inbox (A03); null when they never chose. */
+export async function getInboxLayout(context: TenantContext): Promise<InboxLayout | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_layout: unknown }[]>`
+      SELECT inbox_layout FROM member_preferences
+      WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid`;
+    return parseInboxLayout(rows[0]?.inbox_layout);
+  });
+}
+
+/** Store the member's own inbox layout (already validated by parseInboxLayout); null goes back to the standard inbox. */
+export async function saveInboxLayout(context: TenantContext, layout: InboxLayout | null): Promise<InboxLayout | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_layout: unknown }[]>`
+      INSERT INTO member_preferences(account_id,user_id,inbox_layout)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${layout && JSON.stringify(layout)}::jsonb)
+      ON CONFLICT (account_id,user_id) DO UPDATE SET inbox_layout=EXCLUDED.inbox_layout
+      RETURNING inbox_layout`;
+    return parseInboxLayout(rows[0]?.inbox_layout);
   });
 }

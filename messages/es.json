@@ -8901,6 +8901,16 @@
     "mfaCodeBody": "Tu código de inicio de sesión de Bodhinox es {code}.\nFunciona una sola vez, durante 10 minutos. No lo compartas con nadie, ni siquiera con nuestro equipo.\nSi no lo pediste, es posible que alguien conozca tu contraseña: cámbiala ahora."
   },
   "Notifications": {
+    "archive": {
+      "action": "Archivar",
+      "allRead": "Archivar todas las leídas",
+      "filter": "Archivadas",
+      "empty": "No hay notificaciones archivadas",
+      "older": "Mostrar anteriores",
+      "failed": "No se pudo archivar la notificación. Inténtalo de nuevo.",
+      "allFailed": "No se pudieron archivar las notificaciones leídas. Inténtalo de nuevo.",
+      "olderFailed": "No se pudieron cargar las notificaciones anteriores. Inténtalo de nuevo."
+    },
     "unreadCount": "{count} sin leer",
     "expand": "Abrir la página de notificaciones",
     "seeAll": "Ver todas las notificaciones",

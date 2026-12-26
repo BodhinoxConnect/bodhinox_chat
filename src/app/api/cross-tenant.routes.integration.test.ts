@@ -121,6 +121,8 @@ const WEB_FORMS_ON = { WEB_FORMS_ENABLED: 'true' };
 const HIDE_MESSAGE_ON = { HIDE_MESSAGE_ENABLED: 'true' };
 // A01: stars, mute and mark unread for me answer 404 to everyone while their switch is off.
 const CHAT_TOOLS_ON = { INBOX_CHAT_TOOLS_ENABLED: 'true' };
+// A03: shared views and the inbox layout. The view of each workspace in these tests is a shared one.
+const FIND_TOOLS_ON = { INBOX_FIND_TOOLS_ENABLED: 'true' };
 // v3.0-h: answers 404 to everyone while its switch is off.
 const PRODUCT_INQUIRY_ON = { PRODUCT_INQUIRY_ENABLED: 'true' };
 // v2.4-a: the comment catch-up routes answer 503 unless both switches are on, before any lookup.
@@ -480,6 +482,8 @@ export const CASES: Case[] = [
   // Inbox and reports
   { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter') },
+  { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ is_default: true, folder: 'p15 tamper' }), env: FIND_TOOLS_ON },
+  { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter'), env: FIND_TOOLS_ON },
   { route: 'analytics/reports/schedules/[id]', method: 'PATCH', params: extra('schedule'), body: () => ({ paused: true }) },
   { route: 'analytics/reports/schedules/[id]', method: 'DELETE', params: extra('schedule') },
   // Saved analytics reports (admins and owners): another workspace's report is never read, exported, changed or scheduled.
@@ -843,7 +847,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     attribute: (await pool.query('INSERT INTO workspace_attributes(account_id,key,value) VALUES($1,$2,$3) RETURNING key', [a, `p15_${tag}_only`, `value ${tag}`])).rows[0].key,
     schedule: await one("INSERT INTO report_schedules(account_id,kind,cadence,recipients,created_by,next_run_at) VALUES($1,'campaign_summary','weekly',ARRAY[$2::uuid],$2,NOW()+interval '1 day')",
       [a, u]),
-    savedFilter: await one("INSERT INTO saved_filters(account_id,user_id,name) VALUES($1,$2,'p15 view')", [a, u]),
+    savedFilter: await one("INSERT INTO saved_filters(account_id,user_id,name,shared,folder) VALUES($1,$2,'p15 view',true,'p15 folder')", [a, u]),
     form: await one("INSERT INTO whatsapp_forms(account_id,user_id,name,category,definition) VALUES($1,$2,$3,'OTHER',$4::jsonb)",
       [a, u, `p15 form ${tag}`, JSON.stringify({ screens: [] })]),
     dealNote: await one('INSERT INTO deal_notes(account_id,deal_id,body,created_by) VALUES($1,$2,$3,$4)', [a, t.ids.deals, `p15 deal note ${tag}`, u]),
@@ -1128,8 +1132,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['account/roles', 'GET'], ['account/my-access', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
       ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
-      ['inbox/pins', 'GET'], ['inbox/stars', 'GET'], ['inbox/muted', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
-      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'],
+      ['inbox/pins', 'GET'], ['inbox/stars', 'GET'], ['inbox/muted', 'GET'], ['inbox/search/records', 'GET', 'q=p15'], ['inbox/open-counts', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
+      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET'], ['account/preferences/inbox-layout', 'GET'],
       // v2.4-e2 and v2.4-h: the link page grid and click counts, and Instagram account insights (switches set below).
       ['commerce/link-page/grid', 'GET'], ['commerce/link-page/stats', 'GET', 'days=30'], ['analytics/instagram-account', 'GET', 'preset=30d'],
       // v2.4-g: the Mailchimp connection and its push log (EMAIL_TOOLS_ENABLED set below).
@@ -1144,7 +1148,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
-    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
+    const listEnv: Record<string, string> = { ...CHAT_TOOLS_ON, ...FIND_TOOLS_ON, ...CUSTOM_ROLES_ON, KHAGA_SUPPORT_ENABLED: 'true', LINK_PAGE_V2_ENABLED: 'true', IG_INSIGHTS_ENABLED: 'true', EMAIL_TOOLS_ENABLED: 'true', SMS_ENABLED: 'true', INDIAMART_ENABLED: 'true', ...INSTAGRAM_ON };
     const savedEnv = Object.fromEntries(Object.keys(listEnv).map((key) => [key, process.env[key]]));
     Object.assign(process.env, listEnv);
     try {

@@ -3346,6 +3346,16 @@
     "haveAccount": "我已有账户"
   },
   "Notifications": {
+    "archive": {
+      "action": "归档",
+      "allRead": "归档全部已读",
+      "filter": "已归档",
+      "empty": "没有已归档的通知",
+      "older": "显示更早的",
+      "failed": "无法归档该通知。请重试。",
+      "allFailed": "无法归档已读通知。请重试。",
+      "olderFailed": "无法加载更早的通知。请重试。"
+    },
     "unreadCount": "{count} 条未读",
     "expand": "打开通知页面",
     "seeAll": "查看所有通知",

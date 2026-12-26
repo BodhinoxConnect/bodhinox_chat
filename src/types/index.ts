@@ -524,6 +524,8 @@ export interface Notification {
   /** In-app path the server chose (e.g. "/inbox?c=<id>"); followed only when it is a relative path. */
   link?: string | null;
   read_at?: string;
+  /** When the member archived it (A03, only while INBOX_FIND_TOOLS_ENABLED is on); an archived alert is always read. */
+  archived_at?: string | null;
   created_at: string;
 }
 

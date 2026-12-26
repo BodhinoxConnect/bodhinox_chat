@@ -2686,6 +2686,16 @@ WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_E
 - **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
 - **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
 
+Finding and arranging the inbox (A03): new switch `INBOX_FIND_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270413200000` to `20270413200500`, additive, applied by the normal CI `migrate` job before the code. They add `saved_filters.shared`, `folder` and `is_default` with their policies, one partial unique index built CONCURRENTLY (one default for each workspace), `member_preferences.inbox_layout` and `notifications.archived_at`. No existing row changes. Each waits at most 5 seconds for its lock; if one times out, run the `migrate resolve` line at the top of the file and deploy again.
+- **Grants:** the app role may now update only `name`, `filters`, `position`, `shared`, `folder` and `is_default` of a saved view (before: every column), and `archived_at` of an alert beside `read_at`. The previous release changes only the first three, so it keeps working.
+- **Off (default):** saved views, alerts and the inbox are as before; `/api/account/preferences/inbox-layout`, `/api/inbox/search/records` and `/api/inbox/open-counts` answer 404.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the screens of this batch are live.**
+- **Check after deploy:** `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;` returns no rows.
+- **Watch:** nothing new is logged.
+- **Rollback:** unset it on Bodhinox-Web. Shared views and layouts stay stored; each member sees only their own views, and archived alerts are in the list again, as read. No migration rollback.
+
 Closing tools, server side (A04 203, 229): eight additive migrations and one new variable, `INBOX_CLOSE_TOOLS_ENABLED`, default off.
 
 - **Migrations:** `20270413210000_conversation_close_reasons` (new table), `20270413210100` and `20270413210200` (one empty column with a key on `conversations` and on `conversation_handling_events`), `20270413210300` (two trigger functions replaced, no table lock), `20270413210400` (two columns on `workspace_inbox_settings`), `20270413210500` to `20270413210700` (validation; it reads `conversations` and the chat history once while row writes go on). Each file locks one table in use and waits at most 5 seconds. If one fails, its header has the command.

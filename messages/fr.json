@@ -3346,6 +3346,16 @@
     "haveAccount": "J’ai déjà un compte"
   },
   "Notifications": {
+    "archive": {
+      "action": "Archiver",
+      "allRead": "Archiver toutes les notifications lues",
+      "filter": "Archivées",
+      "empty": "Aucune notification archivée",
+      "older": "Afficher les plus anciennes",
+      "failed": "Impossible d’archiver la notification. Réessayez.",
+      "allFailed": "Impossible d’archiver les notifications lues. Réessayez.",
+      "olderFailed": "Impossible de charger les notifications plus anciennes. Réessayez."
+    },
     "unreadCount": "{count} non lues",
     "expand": "Ouvrir la page Notifications",
     "seeAll": "Voir toutes les notifications",
