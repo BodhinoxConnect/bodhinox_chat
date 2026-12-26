@@ -71,7 +71,7 @@ export async function storeProfilePhoto(accountId: string, contactId: string, id
   try {
     await asWorker(accountId, async (tx) => {
       // Waits for a move in progress (it locks the contact), so the next statement sees where the identity is now.
-      await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR NO KEY UPDATE`;
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET avatar_url=${photoUrl}
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
           AND EXISTS (SELECT 1 FROM contact_channel_identities i WHERE i.account_id=${accountId}::uuid

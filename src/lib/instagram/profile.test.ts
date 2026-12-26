@@ -175,8 +175,8 @@ describe('which photo jobs use up the customer\'s week', () => {
     expect(h.getProfile).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    ...[4, 17, 32, 613, 80002].map((code) => [`throttle code ${code}`, refusal(400, code)] as const),
+  it.each<[string, MetaApiError]>([
+    ...[4, 17, 32, 613, 80002].map((code) => [`throttle code ${code}`, refusal(400, code)] as [string, MetaApiError]),
     ['HTTP 429', refusal(429, 0)], ['an expired token (190)', refusal(400, 190, 463)], ['HTTP 401', refusal(401, 0)],
   ])('%s does not, and stops the account\'s photo reads for a while, not another account\'s', async (_name, error) => {
     vi.useFakeTimers({ now: Date.UTC(2026, 11, 26, 10) });
