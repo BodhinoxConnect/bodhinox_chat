@@ -5787,6 +5787,36 @@ model whatsapp_message_costs {
   @@id([account_id, waba_id, day, category, pricing_type, country])
 }
 
+/// Backlog 321 (20270411040000): Meta's figures per number, apart from whatsapp_message_costs so nothing is counted twice.
+/// Worker writes; owners and admins read.
+model whatsapp_number_costs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  whatsapp_config_id String @db.Uuid
+  day DateTime @db.Date
+  category String
+  pricing_type String
+  volume BigInt
+  cost Decimal? @db.Decimal(18, 6)
+  currency String?
+  synced_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, day, waba_id, whatsapp_config_id, category, pricing_type])
+}
+
+/// Backlog 321 (20270411040000): one row per WhatsApp account and day read from Meta, also for a day without messages.
+model whatsapp_cost_reads {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  day DateTime @db.Date
+  complete Boolean
+  /// Null: not read by number yet.
+  numbers_complete Boolean?
+  /// Another workspace uses this WhatsApp account too: only this workspace's numbers were counted.
+  own_numbers_only Boolean
+  read_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, waba_id, day])
+}
+
 /// 20270202100000_nothing_fails_silently: failures per flow/automation and clock hour (worker-only), the alert rate limiter.
 model automation_failure_alerts {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
