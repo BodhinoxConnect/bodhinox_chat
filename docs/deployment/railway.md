@@ -2674,7 +2674,7 @@ Finding and arranging the inbox (A03): new switch `INBOX_FIND_TOOLS_ENABLED`, de
 
 - **Migrations:** `20270412140000` to `20270412140500`, additive, applied by the normal CI `migrate` job before the code. They add `saved_filters.shared`, `folder` and `is_default` with their policies, one partial unique index built CONCURRENTLY (one default for each workspace), `member_preferences.inbox_layout` and `notifications.archived_at`. No existing row changes. Each waits at most 5 seconds for its lock; if one times out, run the `migrate resolve` line at the top of the file and deploy again.
 - **Grants:** the app role may now update only `name`, `filters`, `position`, `shared`, `folder` and `is_default` of a saved view (before: every column), and `archived_at` of an alert beside `read_at`. The previous release changes only the first three, so it keeps working.
-- **Off (default):** saved views, alerts and the inbox are as before; `/api/account/preferences/inbox-layout` answers 404.
+- **Off (default):** saved views, alerts and the inbox are as before; `/api/account/preferences/inbox-layout`, `/api/inbox/search/records` and `/api/inbox/open-counts` answer 404.
 - **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the screens of this batch are live.**
 - **Check after deploy:** `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;` returns no rows.
 - **Watch:** nothing new is logged.
