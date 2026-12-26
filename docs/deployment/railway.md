@@ -2658,3 +2658,13 @@ Inbox writing tools (A02): new switch `INBOX_COMPOSER_TOOLS_ENABLED`, default of
 - **Watch:** nothing new is logged; links and pages are never stored.
 - **Private saved replies:** support and admins cannot see one. A member's private replies are deleted with their membership; ask them to share what the team needs first.
 - **Rollback:** unset it on Bodhinox-Web.
+
+WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_ENABLED` and `INBOX_CUSTOMER_TYPING_ENABLED`, both default off.
+
+- **Migration:** `20270405100000_message_played_at`, one nullable column `messages.played_at` without a default (metadata only, waits at most 5 seconds for its lock), applied by the normal CI `migrate` job before the code. The new code needs it also while the switches are off.
+- **Off (default):** sending and receiving are exactly as before. Contact cards and stickers are refused as unknown types, a received card is an unsupported message, "played" is ignored, the typing route answers 404.
+- **Turning on extras:** `INBOX_WHATSAPP_EXTRAS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The worker stores cards and "played"; web sends. **Keep it off until the screens of this batch are live:** older screens (also the phone app) show only the names of a card.
+- **Turning on typing:** `INBOX_CUSTOMER_TYPING_ENABLED=true` on Bodhinox-Web. On WhatsApp it does something only with `READ_RECEIPTS_ENABLED=true` on web and read receipts turned on in the workspace, because WhatsApp marks the chat as read with the same request.
+- **Check:** on a test number send a saved contact, a sticker and a recording, play the recording on the phone and see "played", share a contact back, and type a reply. Only a real number can prove these.
+- **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
+- **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
