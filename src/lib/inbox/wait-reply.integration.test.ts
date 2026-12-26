@@ -239,6 +239,20 @@ describe.skipIf(!databases)('[TEN-01][DUR-01] the holding reply (A04 237)', { ti
       await contact('opted_out_at=now()')(other);
       expect([await run(c), await run(other)]).toEqual(['contact', 'sent']);
     });
+    it('waits for an answer that is being stored right now', async () => {
+      const c = await waiting(), other = await fixtureOwnerPool().connect();
+      try {
+        await other.query('BEGIN');
+        await other.query('UPDATE conversations SET updated_at=now() WHERE id=$1', [c.id]);
+        await other.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'bot','text','secret-words','sent')", [a.accountId, c.id]);
+        const outcome = run(c);
+        await new Promise((done) => setTimeout(done, 700));
+        expect(provider).not.toHaveBeenCalled();
+        await other.query('COMMIT');
+        expect(await outcome).toBe('answered');
+      } finally { await other.query('ROLLBACK'); other.release(); }
+      expect([provider.mock.calls.length, await claims(c)]).toEqual([0, []]);
+    });
     it('a failed answer is none, and a later wait needs its own setting', async () => {
       const c = await waiting();
       await says(c.id, 'agent', '1 minute', { status: 'failed' });
