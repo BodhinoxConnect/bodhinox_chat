@@ -119,17 +119,55 @@ describe('the screen', () => {
     expect(h.fetch).toHaveBeenCalledTimes(1);
     find(AddMoney)!.onClosed();
     await back();
-    expect([h.fetch.mock.calls.length, h.toast.mock.calls.length]).toEqual([2, 0]);
+    expect([h.fetch.mock.calls.length, h.toast.mock.calls.length]).toEqual([3, 0]);
     wallet('2');
     await back();
     expect(h.toast).toHaveBeenCalledTimes(1);
     await back();
-    expect(h.fetch).toHaveBeenCalledTimes(3);
+    expect(h.fetch).toHaveBeenCalledTimes(4);
     find(AddMoney)!.onPaid();
     await vi.advanceTimersByTimeAsync(61_000);
     wallet('3');
     await back();
     expect(h.toast).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not look while the payment window is open, so its money is found after it: paid or closed', async () => {
+    wallet('1');
+    const { render, find } = await card();
+    find(AddMoney)!.onClosed();
+    await settle();
+    for (const [end, topup] of [['onPaid', '2'], ['onClosed', '3']] as const) {
+      h.toast.mockReset();
+      find(AddMoney)!.onClosed();
+      await settle();
+      await find(AddMoney)!.onOpening();
+      wallet(topup);
+      const before = h.fetch.mock.calls.length;
+      await back();
+      expect([h.fetch.mock.calls.length, h.toast.mock.calls.length], end).toEqual([before, 0]);
+      find(AddMoney)![end]();
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(h.toast, end).toHaveBeenCalledTimes(1);
+      expect(render().some((e) => e.props['data-wallet-paid']), end).toBe(false);
+    }
+  });
+
+  it('an older answer that comes late never replaces a newer one', async () => {
+    wallet('9');
+    const { find } = await card();
+    find(AddMoney)!.onClosed();
+    await settle();
+    let late: (response: Response) => void = () => {};
+    h.fetch.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    document.dispatchEvent(new Event('visibilitychange'));
+    wallet('10');
+    await back();
+    late(answer({ ...WALLET, last_topup: '9' }));
+    await settle();
+    expect(find(History)!.version).toBe('60000:10');
+    await back();
+    expect(h.toast).toHaveBeenCalledTimes(1);
   });
 
   it('shows nothing when the first look fails, and looks again when the member comes back; a balance that is not there stays away', async () => {
@@ -148,8 +186,8 @@ describe('the screen', () => {
 
   it('opens no window when the balance could not be read before it', async () => {
     h.fetch.mockImplementation(async () => answer({ order_id: 'order_test' }, 201));
-    const onOpening = vi.fn(async () => false);
-    const { find } = mount(AddMoney, { topup: WALLET.topup!, onOpening, onClosed: vi.fn(), onPaid: vi.fn() });
+    const onOpening = vi.fn(async () => false), onClosed = vi.fn();
+    const { find } = mount(AddMoney, { topup: WALLET.topup!, onOpening, onClosed, onPaid: vi.fn() });
     const { Input } = await import('@/components/ui/input');
     find(Input)!.onChange({ target: { value: '1,000' } });
     find('form')!.onSubmit({ preventDefault() {} });
@@ -157,6 +195,13 @@ describe('the screen', () => {
     expect(JSON.parse(h.fetch.mock.calls[0][1].body)).toEqual({ rupees: 1_000 });
     expect(onOpening).toHaveBeenCalledTimes(1);
     expect(h.checkout).not.toHaveBeenCalled();
+    // A window that could not open has ended too.
+    onOpening.mockResolvedValue(true);
+    h.checkout.mockRejectedValueOnce(new Error('Checkout unavailable'));
+    find('form')!.onSubmit({ preventDefault() {} });
+    await settle();
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(h.checkout).toHaveBeenCalledTimes(1);
   });
 
   it('sends only the limit that was changed', async () => {

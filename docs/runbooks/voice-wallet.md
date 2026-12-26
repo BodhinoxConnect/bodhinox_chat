@@ -153,7 +153,9 @@ Owners and admins get these in the app and by email. Only while calls are charge
 |---|---|---|
 | Calling balance is low | The whole balance, held money included, covers less than 30 minutes | Top-up or free credit |
 | Calling balance is used up | The whole balance, held money included, covers less than 2 minutes | Top-up or free credit |
-| Spending limit for calls reached | A call was refused by a limit, and by the calls of that day the limit is reached | India-time day of that refused call; once a month when it is the limit of the month |
+| Spending limit for calls reached | A call was refused by a limit, and by the calls of that day the limit is reached | India-time day of that refused call; once a month when it is the limit of the month. A limit that was changed to another amount and is reached again is told again |
+
+A call refused before a member saved other limits raises no notice after that. A limit set back to an amount already told in the same day or month stays quiet.
 
 Held money counts because it may come back when the calls end. So a call can be refused for its balance while other calls run, without a notice: the call list shows the reason. After new money arrives, each balance notice can come once more. The Calling agent page and the balance card also warn about a low or used-up balance and a limit that is reached.
 

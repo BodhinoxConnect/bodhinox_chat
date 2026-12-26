@@ -8,6 +8,7 @@ import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, ty
 import { q } from '@/test/tenancy/voice';
 import { notifyWallet } from './notices';
 import { settleWallet } from './settle';
+import { saveWalletCaps } from './view';
 
 const PRICE = 600, MINUTE = PRICE, STAFF = `notices-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
 const dropPrices = () => q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]);
@@ -121,7 +122,7 @@ describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on Po
     await refuse(a, 'spend_cap');
     await settleWallet(a.accountId);
     const today = istDay(new Date());
-    expect(await told(a)).toEqual([`cap:${today}`]);
+    expect(await told(a)).toEqual([`cap:${today}:600`]);
 
     await caps(b, null, MINUTE);
     await refuse(b, 'spend_cap', '2 days');
@@ -130,7 +131,7 @@ describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on Po
     await refuse(b, 'spend_cap');
     await settleWallet(b.accountId);
     await settleWallet(b.accountId);
-    expect(await told(b)).toEqual([`cap:${today.slice(0, 7)}`]);
+    expect(await told(b)).toEqual([`cap:${today.slice(0, 7)}:600`]);
   });
 
   it('a refusal by the day\'s limit is told for its own day only, and the month\'s limit still gets its notice the next day', async () => {
@@ -142,14 +143,14 @@ describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on Po
     await refuseAt(a, '2099-05-20T18:29:00Z');
     for (const now of ['2099-05-20T18:31:00Z', '2099-05-21T06:00:00Z']) {
       await notifyWallet(a.accountId, new Date(now));
-      expect(await told(a), now).toEqual(['cap:2099-05-20']);
+      expect(await told(a), now).toEqual(['cap:2099-05-20:6000']);
     }
     await used(a, '2099-05-21T07:00:00Z', 3);
     await notifyWallet(a.accountId, new Date('2099-05-21T08:00:00Z'));
-    expect(await told(a)).toEqual(['cap:2099-05-20']);
+    expect(await told(a)).toEqual(['cap:2099-05-20:6000']);
     await refuseAt(a, '2099-05-21T09:00:00Z');
     await notifyWallet(a.accountId, new Date('2099-05-21T09:01:00Z'));
-    expect(await told(a)).toEqual(['cap:2099-05', 'cap:2099-05-20']);
+    expect((await told(a)).sort()).toEqual(['cap:2099-05-20:6000', 'cap:2099-05:60000']);
   });
 
   it('a refusal by the month\'s limit on the last day is not told again on the 1st; when both limits are reached it is the month', async () => {
@@ -160,12 +161,12 @@ describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on Po
     await refuseAt(a, '2099-05-31T18:00:00Z');
     for (const now of ['2099-05-31T18:01:00Z', '2099-05-31T18:31:00Z', '2099-06-01T06:00:00Z']) {
       await notifyWallet(a.accountId, new Date(now));
-      expect(await told(a), now).toEqual(['cap:2099-05']);
+      expect(await told(a), now).toEqual(['cap:2099-05:60000']);
     }
     await used(a, '2099-06-01T07:00:00Z', 10);
     await refuseAt(a, '2099-06-01T08:00:00Z');
     await notifyWallet(a.accountId, new Date('2099-06-01T08:01:00Z'));
-    expect(await told(a)).toEqual(['cap:2099-05', 'cap:2099-06-01']);
+    expect((await told(a)).sort()).toEqual(['cap:2099-05:60000', 'cap:2099-06-01:6000']);
   });
 
   it('one refusal gives one notice, also when the limits are changed after it', async () => {
@@ -173,14 +174,35 @@ describe.skipIf(!fixtureDatabaseUrls())('notices about the calling balance on Po
     await caps(a, MINUTE, null);
     await refuse(a, 'spend_cap');
     await settleWallet(a.accountId);
-    const day = `cap:${istDay(new Date())}`;
+    const day = `cap:${istDay(new Date())}:600`;
     expect(await told(a)).toEqual([day]);
     await caps(a, null, MINUTE);
     await settleWallet(a.accountId);
     expect(await told(a)).toEqual([day]);
     await refuse(a, 'spend_cap');
     await settleWallet(a.accountId);
-    expect(await told(a)).toEqual([day.slice(0, 11), day]);
+    expect((await told(a)).sort()).toEqual([day, `${day.slice(0, 11)}:600`].sort());
+  });
+
+  it('a limit that was raised and is reached again gives a new notice, but a refusal from before the change gives none', async () => {
+    const save = (daily_cap_rupees: number) => saveWalletCaps({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, { daily_cap_rupees });
+    const run = async () => { await settleWallet(a.accountId); return (await told(a)).sort(); };
+    const key = (paise: number) => `cap:${istDay(new Date())}:${paise}`;
+    await staff(a, 'credit', 100 * MINUTE);
+    await save(6);
+    // The second refusal is newer than the notice, and stays without one of its own.
+    for (let i = 0; i < 2; i++) {
+      await refuse(a, 'spend_cap');
+      expect(await run()).toEqual([key(600)]);
+    }
+    await save(7);
+    expect(await run()).toEqual([key(600)]);
+    await refuse(a, 'spend_cap');
+    expect(await run()).toEqual([key(600), key(700)]);
+    // Back to an amount already told today: quiet.
+    await save(6);
+    await refuse(a, 'spend_cap');
+    expect(await run()).toEqual([key(600), key(700)]);
   });
 
   it('says nothing while calls are not charged, or for a workspace that is gone', async () => {

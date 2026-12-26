@@ -3,8 +3,8 @@
  * (ca3-a). Called at the end of settleWallet, which also runs after every call refused for money. Server only, worker only.
  *
  * Low and used up: once per top-up or credit, by the whole balance, so money held by running calls raises neither. A limit: once per
- * India-time day, or month when the month's limit is the one that is reached. A refused call is judged by the money of its own day, and
- * after a notice about a limit it raises no other.
+ * India-time day, or month when the month's limit is the one that is reached, and once more for each other amount of the limit. A refused call
+ * is judged by the money of its own day. It raises no notice after a newer notice about a limit, nor once a member has saved other limits.
  * A transaction of its own that never throws: the money is settled by then, and the next run tries again.
  */
 import { errorName } from '@/lib/ai/log';
@@ -38,14 +38,14 @@ export async function notifyWallet(accountId: string, now: Date = new Date()): P
           (SELECT max(c.created_at) FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.end_reason = 'spend_cap'
             AND c.started_at > ${now}::timestamptz - interval '2 days' AND c.created_at > ${now}::timestamptz - interval '1 day'
             AND NOT EXISTS (SELECT 1 FROM notifications n WHERE n.account_id = c.account_id AND n.type = 'billing'
-              AND n.dedupe_key LIKE 'billing:voice-cap:%' AND n.created_at >= c.created_at)) AS capped`;
+              AND n.dedupe_key LIKE 'billing:voice-cap:%' AND n.created_at >= c.created_at)
+            AND NOT EXISTS (SELECT 1 FROM audit_logs s WHERE s.account_id = c.account_id AND s.action = 'voice.wallet.limits_updated'
+              AND s.created_at >= c.created_at)) AS capped`;
       const level = walletLevel(await walletMoney(tx, accountId), paisePerMinute);
       if (level !== 'ok') await once(tx, accountId, `voice_balance_${level}`, `voice-balance-${level}:${last.credit ?? '0'}`);
-      const limit = last.capped && walletLimit(await walletMoney(tx, accountId, false, last.capped), paisePerMinute);
-      if (last.capped && limit) {
-        const day = istDay(last.capped);
-        await once(tx, accountId, 'voice_cap_reached', `voice-cap:${limit === 'month' ? day.slice(0, 7) : day}`);
-      }
+      if (!last.capped) return;
+      const money = await walletMoney(tx, accountId, false, last.capped), limit = walletLimit(money, paisePerMinute), day = istDay(last.capped);
+      if (limit) await once(tx, accountId, 'voice_cap_reached', `voice-cap:${limit === 'month' ? `${day.slice(0, 7)}:${money.monthCap}` : `${day}:${money.dayCap}`}`);
     }, getWorkerPrisma());
   } catch (error) {
     console.error('[voice] balance notice failed', { error: errorName(error) });

@@ -49,7 +49,7 @@ export function payable(rupees: number, gstBps: number): { credit: number; gst: 
 const START_ERRORS = ['profile_required', 'outside_india', 'workspace_suspended', 'workspace_closing', 'demo_workspace', 'not_configured', 'too_many', 'window', 'failed'] as const;
 type StartError = (typeof START_ERRORS)[number];
 
-/** `onOpening` runs just before the payment window opens; false stops it. `onClosed`: the window was closed, which does not prove that nothing was paid. */
+/** `onOpening` runs just before the payment window opens; false stops it. Then onPaid or onClosed: it ended otherwise, which does not prove that nothing was paid. */
 export function AddMoney({ topup, onOpening, onClosed, onPaid }: {
   topup: NonNullable<WalletView['topup']>; onOpening: () => Promise<boolean>; onClosed: () => void; onPaid: () => void;
 }) {
@@ -74,8 +74,9 @@ export function AddMoney({ topup, onOpening, onClosed, onPaid }: {
       if (!response.ok) return setError(response.status === 429 ? 'too_many' : START_ERRORS.find((code) => code === body.code) ?? 'failed');
       if (!(await onOpening())) return setError('failed');
       const outcome = await openCheckout(body, { name: tBilling('name'), description: tWallet('title') }).catch(() => null);
+      if (outcome !== 'authorised') onClosed();
       if (outcome === null) return setError('window');
-      if (outcome !== 'authorised') return onClosed();
+      if (outcome !== 'authorised') return;
       setText('');
       onPaid();
     } catch {
@@ -253,9 +254,13 @@ export function WalletCard() {
   const known = useRef<string | null | undefined>(undefined);
   /** A payment may still arrive, or the first look failed: look again when the member comes back. */
   const awaited = useRef(false);
+  /** The payment window is open: a look now could take its money for that of an earlier payment, and the wait after it would never end. */
+  const windowOpen = useRef(false);
 
   /** Every answer comes through here. The money is there once the newest top-up is another one than the one shown before. */
   const show = useCallback((next: WalletView) => {
+    // An older answer that came late: top-ups only get higher numbers.
+    if (Number(next.last_topup) < Number(known.current)) return;
     const first = known.current === undefined, arrived = !first && next.last_topup !== known.current;
     known.current = next.last_topup;
     setWallet(next);
@@ -277,7 +282,7 @@ export function WalletCard() {
   useEffect(() => {
     live.current = true;
     void look();
-    const back = () => { if (awaited.current && document.visibilityState === 'visible') void look(); };
+    const back = () => { if (awaited.current && !windowOpen.current && document.visibilityState === 'visible') void look(); };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('focus', back);
     return () => {
@@ -287,7 +292,15 @@ export function WalletCard() {
     };
   }, [look]);
 
+  const opening = async () => (windowOpen.current = await look());
+  const closed = () => {
+    windowOpen.current = false;
+    awaited.current = true;
+    // What arrived while the window was open.
+    void look();
+  };
   const awaitMoney = async () => {
+    windowOpen.current = false;
     awaited.current = true;
     setPaid('confirming');
     // The form with the focus goes away now.
@@ -321,7 +334,7 @@ export function WalletCard() {
           </SettingsBlock>
         )}
       </div>
-      {wallet.topup && paid !== 'confirming' && <AddMoney topup={wallet.topup} onOpening={look} onClosed={() => { awaited.current = true; }} onPaid={() => void awaitMoney()} />}
+      {wallet.topup && paid !== 'confirming' && <AddMoney topup={wallet.topup} onOpening={opening} onClosed={closed} onPaid={() => void awaitMoney()} />}
       {wallet.on && <Limits wallet={wallet} onSaved={show} />}
       <History version={`${wallet.balance_paise}:${wallet.last_topup}`} />
     </SettingsGroup>
