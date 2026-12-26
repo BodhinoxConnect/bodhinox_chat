@@ -49,7 +49,7 @@ import {
 import { useTranslations } from "next-intl";
 import { DatePicker } from "@/components/ui/date-picker";
 import { FavouriteToggle } from "./quick-replies/favourite-toggle";
-import { orderTemplates, useTemplateState } from "./template-state";
+import { NO_STARS, orderTemplates, useTemplateState } from "./template-state";
 
 /** Everything the picker collected; sent as `template_message_params`. */
 export type TemplateSendValues = SendTimeParams & { body: string[] };
@@ -185,7 +185,8 @@ export function TemplatePicker({
   const [hovered, setHovered] = useState<string | null>(null);
   const { account } = useAuth();
   // A02: the member's starred and recently used templates on top; null while the switch is off.
-  const { state: mine, loading: mineLoading, setStarred } = useTemplateState(useWorkspaceChannels().data?.composerTools === true && open);
+  const composerTools = useWorkspaceChannels().data?.composerTools === true;
+  const { state: mine, inPlace, loading: mineLoading, setStarred } = useTemplateState(composerTools && open);
   const tc = useTranslations("Inbox.composer");
   const tI = useTranslations("Interactive");
   const [params, setParams] = useState<string[]>([]);
@@ -338,7 +339,7 @@ export function TemplatePicker({
   const matches = (tpl: MessageTemplate) =>
     (category === "ALL" || String(tpl.category).toUpperCase() === category) &&
     (!query || `${tpl.name} ${tpl.body_text ?? ""}`.toLowerCase().includes(query));
-  const rows = (mine ? orderTemplates(templates, mine) : templates.map((template) => ({ template, section: null }))).filter((row) => matches(row.template));
+  const rows = (composerTools ? orderTemplates(templates, mine && !inPlace ? mine : NO_STARS) : templates.map((template) => ({ template, section: null }))).filter((row) => matches(row.template));
   const shown = rows.map((row) => row.template);
   // Section titles only when something is starred or was used.
   const sectioned = rows.some((row) => row.section === "starred" || row.section === "recent");
@@ -441,8 +442,10 @@ export function TemplatePicker({
                     {/* The star is beside the row's button, never inside it. */}
                     <div data-template-row data-active={active} className={cn(templateRow, "pe-2")}>
                       <button {...row} className={cn(templateButton, "flex min-h-11 min-w-0 flex-1 items-center")}>{content}</button>
-                      <FavouriteToggle favourite={section === "starred"} title={tpl.name} onToggle={(next) => void setStarred(tpl.id, next)}
-                        className="size-9 rounded-full pointer-coarse:size-11" />
+                      {mine && (
+                        <FavouriteToggle favourite={mine.starred.includes(tpl.id)} title={tpl.name} onToggle={(next) => void setStarred(tpl.id, next)}
+                          className="size-9 rounded-full pointer-coarse:size-11" />
+                      )}
                     </div>
                   </Fragment>
                 );

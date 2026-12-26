@@ -163,6 +163,11 @@ test('a starred template and one just sent are on top', async ({ page }) => {
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Template', exact: true }).click();
   };
+  // The first answer comes after the list has stopped waiting (2 seconds): the stars still show, and no row moves for them.
+  await page.route('**/api/whatsapp/templates/state', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    await route.continue();
+  }, { times: 1 });
   await openChat(page);
   await openPicker();
   await expect(mine.first()).toContainText(newest);
@@ -176,8 +181,13 @@ test('a starred template and one just sent are on top', async ({ page }) => {
   const used = page.waitForResponse((r) => r.url().includes('/api/whatsapp/templates/state') && r.request().method() === 'PUT');
   await mine.filter({ hasText: mid }).getByRole('button', { name: /Use$/ }).click();
   expect((await used).status()).toBe(200);
-  await openPicker();
-  await expect(picker.getByRole('heading', { name: 'Recently used' })).toBeVisible();
+  // On a slow machine this answer may be late too, and then the order comes with the next opening.
+  await expect(async () => {
+    if (await picker.isVisible()) await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await openPicker();
+    await expect(picker.getByRole('heading', { name: 'Recently used' })).toBeVisible({ timeout: 5_000 });
+  }).toPass();
   await expect(mine).toHaveCount(3);
   for (const [i, name] of [oldest, mid, newest].entries()) await expect(mine.nth(i)).toContainText(name);
 });
