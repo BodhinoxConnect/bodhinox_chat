@@ -204,7 +204,9 @@ function judge(topup: TopupRow, payment: CapturedPayment): 'credit' | 'already_c
 
 const openItem = (tx: TenantTransaction, accountId: string, kind: ReconciliationKind, topupId: string, topup: TopupRow, payment: CapturedPayment) =>
   openReconciliationItem(tx, { accountId, kind, sourceRef: payment.id, detail: { topup_id: topupId, payment_id: payment.id, amount_minor: payment.amountMinor,
-    refunded_minor: payment.refundedMinor, currency: payment.currency, expected_minor: topup.charge } });
+    refunded_minor: payment.refundedMinor, currency: payment.currency,
+    // In paise whatever the payment's currency is: a top-up is always in rupees.
+    expected_paise: topup.charge } });
 
 /** 'unknown_topup': the workspace is gone. The two topup_ results credited nothing and opened a staff item of that kind. */
 export type TopupResult = 'credited' | 'already_credited' | 'topup_amount' | 'topup_second_payment' | 'unknown_topup';

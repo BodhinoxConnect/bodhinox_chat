@@ -84,9 +84,8 @@ describe('the form about the calling balance', () => {
     h.fetch.mockResolvedValueOnce(answer(200, { changed: true, balancePaise: 35_000, leftPaise: 20_000 }));
     await refund.render().submit();
     expect(onClose).toHaveBeenLastCalledWith({ sent: true, message: '₹250.00 taken from the balance. Now look at payment pay_test1 in Razorpay\'s own dashboard. '
-      + 'If this refund is already there, do not pay again. If not, refund ₹295.00 (with GST) now. '
       // By what the server says is left, not by what this form knew: someone else refunded another 50 meanwhile.
-      + 'Razorpay must then show ₹472.00 refunded in all for this payment.' });
+      + 'It must show at least ₹472.00 refunded in all. If it already does, do not pay again. If it shows less, refund only what is missing. This refund is ₹295.00 with GST.' });
   });
 
   it('takes money only after the choice, and sends it', async () => {

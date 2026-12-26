@@ -45,9 +45,11 @@ describe('calling balance card', () => {
   });
 
   it('shows the way out when Razorpay paid back more than can be refunded here', () => {
-    const wayOut = 'take the rest with &quot;Take money&quot; (paid money) as far as the balance allows, then resolve the item in Billing reconciliation.';
+    const wayOut = 'If Razorpay has already paid this back, do not pay again. Only record it here: use Refund for as much as it allows, take the rest with &quot;Take money&quot; (paid money) as far as the balance allows, then resolve the item in Billing reconciliation.';
     const topups = (over: Partial<PlatformVoiceTopup>) => view(wallet({ topups: [{ ...TOPUP, ...over }] }));
-    expect(topups({ refundablePaise: 0 })).toContain(wayOut);
+    // Once under the table, however many top-ups it is about.
+    const spent = { ...TOPUP, refundablePaise: 0 };
+    expect(view(wallet({ topups: [spent, { ...spent, id: 't2' }, TOPUP] })).split(wayOut)).toHaveLength(2);
     // Not where nothing is left of the top-up, or a refund can be made.
     for (const over of [{ refundablePaise: 0, leftPaise: 0 }, {}, { status: 'created', refundablePaise: 0, leftPaise: 0 }] as const) expect(topups(over)).not.toContain(wayOut);
     const fields = (refundablePaise: number) => html(<WalletFields wallet={wallet()} action={{ action: 'refund', topup: { ...TOPUP, refundablePaise } }} amount="" reason="" onAmount={() => {}} onReason={() => {}} />);
@@ -66,9 +68,9 @@ describe('calling balance card', () => {
 
   it('a refund form says to look in Razorpay first, what to pay back with GST, and never takes more than the database allows', () => {
     const fields = (amount: string) => html(<WalletFields wallet={wallet()} action={REFUND} amount={amount} reason="" onAmount={() => {}} onReason={() => {}} />);
-    expect(fields('250')).toContain('First look at payment pay_test1 in Razorpay&#x27;s own dashboard. If this refund is already there, do not pay again. If not, refund ₹295.00 (with GST)');
-    // Two equal refunds look like one, so the total is named: 100 were refunded before, 250 now.
-    expect(fields('250')).toContain('Razorpay must then show ₹413.00 refunded in all for this payment.');
+    expect(fields('250')).toContain('First look at payment pay_test1 in Razorpay&#x27;s own dashboard. '
+      // Two equal refunds look like one, so the total is named: 100 were refunded before, 250 now.
+      + 'After this step it must show at least ₹413.00 refunded in all. If it already does, do not pay again. If it shows less, refund only what is missing. This refund is ₹295.00 with GST.');
     expect(fields('250')).toContain('At most ₹500.00.');
     for (const amount of ['250.50', '501', '', '2.505']) expect(fields(amount)).not.toContain('First look at payment');
     const less: WalletAction = { action: 'refund', topup: { ...TOPUP, refundablePaise: 20_000 } };

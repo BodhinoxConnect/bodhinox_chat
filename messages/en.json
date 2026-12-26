@@ -26975,12 +26975,12 @@
       "dialogs": {
         "credit": {
           "title": "Add free credit",
-          "help": "Money the workspace did not pay for, such as free minutes. It can never be refunded.",
+          "help": "Money the workspace did not pay for, such as free minutes. All money that staff add counts as free credit and can never be refunded, also when it puts back money that was taken by mistake.",
           "confirm": "Add credit"
         },
         "correction": {
           "title": "Take money from the balance",
-          "help": "Use this to correct a mistake. It can take only what is free now, not money held for current calls. Paid money is taken before free credit, as by a call, so less can be refunded afterwards.",
+          "help": "Use this to correct a mistake or after a chargeback. It can take only what is free now, not money held for current calls.",
           "confirm": "Take money"
         },
         "refund": {
@@ -26994,11 +26994,11 @@
           "confirm": "Check now"
         }
       },
-      "refundPays": "First look at payment {payment} in Razorpay's own dashboard. If this refund is already there, do not pay again. If not, refund {amount} (with GST) there after this step.",
+      "refundPays": "First look at payment {payment} in Razorpay's own dashboard. After this step it must show at least {total} refunded in all. If it already does, do not pay again. If it shows less, refund only what is missing. This refund is {amount} with GST.",
       "saved": {
         "credit": "{amount} added.",
         "correction": "{amount} taken.",
-        "refund": "{amount} taken from the balance. Now look at payment {payment} in Razorpay's own dashboard. If this refund is already there, do not pay again. If not, refund {gross} (with GST) now."
+        "refund": "{amount} taken from the balance. Now look at payment {payment} in Razorpay's own dashboard. It must show at least {total} refunded in all. If it already does, do not pay again. If it shows less, refund only what is missing. This refund is {gross} with GST."
       },
       "checked": {
         "credited": "It was paid. The money is now in the balance.",
@@ -27055,11 +27055,21 @@
         "provider_unavailable": "Razorpay could not be reached. Try again.",
         "rate_limited": "Too many changes. Wait a minute and try again.",
         "failed": "It is not sure whether this was saved. Press the button again: this form is never saved twice.",
-        "wallet_refund_free_credit": "Part of this money is free credit, which is never paid back. Paid money is spent first. Enter a smaller amount.",
+        "wallet_refund_free_credit": "Part of this money is free credit, which is never paid back. Enter a smaller amount. If Razorpay has already paid this back, do not pay again. Only record it here: use Refund for as much as it allows, take the rest with \"Take money\" (paid money) as far as the balance allows, then resolve the item in Billing reconciliation.",
         "wallet_history_differs": "The balance does not equal its history, so nothing can be changed. A developer must look at it first.",
-        "credit_too_high": "This is more than one free credit may add. Check the amount."
+        "credit_too_high": "This is more than one free credit may add. Check the amount.",
+        "wallet_free_credit_too_low": "This is more than is left of the free credit. Enter a smaller amount, or choose paid money."
       },
-      "topupName": "{date}, {amount} with GST, {id}"
+      "topupName": "{date}, {amount} with GST, {id}",
+      "freeCredit": "Free credit in the balance",
+      "taken": {
+        "question": "What do you take?",
+        "credit": "Free credit given by mistake",
+        "creditHelp": "Only what is left of the free credit. What can be refunded stays the same.",
+        "paid": "Paid money, for example a chargeback",
+        "paidHelp": "Paid money is taken before free credit, as by a call, so less can be refunded afterwards. This cannot be undone: money you put back later counts as free credit."
+      },
+      "paidBackAlready": "If Razorpay has already paid this back, do not pay again. Only record it here: use Refund for as much as it allows, take the rest with \"Take money\" (paid money) as far as the balance allows, then resolve the item in Billing reconciliation."
     }
   },
   "Marketing": {

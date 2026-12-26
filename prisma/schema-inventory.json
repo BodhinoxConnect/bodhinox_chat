@@ -27462,6 +27462,14 @@
         "definition": "topup_id uuid"
       },
       {
+        "name": "from_credit",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "from_credit boolean NOT NULL DEFAULT false"
+      },
+      {
         "name": "created_at",
         "type": "timestamptz",
         "nullable": false,

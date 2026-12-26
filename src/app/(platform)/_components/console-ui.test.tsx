@@ -23,6 +23,8 @@ it('shows paise as rupees and any other number as it is', () => {
 it('shows *_minor in the currency beside it, and without one as a plain amount', () => {
   expect(read('refunded_minor', 118_000, { refunded_minor: 118_000, currency: 'INR' })).toBe('Refunded: ₹1,180.00');
   expect(read('after.amount_minor', 4_900, { 'after.amount_minor': 4_900, 'after.currency': 'USD', currency: 'INR' })).toBe('After amount: $49.00');
+  // What a top-up should have been is in rupees, whatever the payment beside it was in.
+  expect(read('expected_paise', 118_000, { expected_paise: 118_000, currency: 'USD' })).toBe('Expected: ₹1,180.00');
   for (const currency of [null, 'rupees']) expect(read('amount_minor', 118_000, { currency })).toBe('Amount: 1,180.00');
 });
 

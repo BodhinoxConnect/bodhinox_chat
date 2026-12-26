@@ -201,6 +201,11 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       for (const payment of wrong) await pay(o, payment);
       expect(await balance(o.accountId)).toBe(0);
       expect(await items(o.accountId)).toEqual(wrong.map((p) => `topup_amount ${p.id}`).sort());
+      // What was expected is in rupees, also beside a payment in another currency.
+      for (const { detail } of await all('SELECT detail FROM billing_reconciliation_items WHERE account_id=$1', [o.accountId])) {
+        expect(detail).toMatchObject({ expected_paise: CHARGE });
+        expect(detail).not.toHaveProperty('expected_minor');
+      }
       await pay(o, paid());
       expect(await balance(o.accountId)).toBe(CREDIT);
     });

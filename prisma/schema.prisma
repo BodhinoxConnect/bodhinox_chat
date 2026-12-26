@@ -7394,6 +7394,8 @@ model voice_wallet_ledger {
   seconds Int?
   paise_per_minute BigInt?
   topup_id String? @db.Uuid
+  /// A correction only: takes back free credit given by mistake; any other correction takes paid money first.
+  from_credit Boolean @default(false)
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, entry_key], map: "voice_wallet_ledger_entry_key")
   @@index([account_id, seq(sort: Desc)], map: "voice_wallet_ledger_account_idx")

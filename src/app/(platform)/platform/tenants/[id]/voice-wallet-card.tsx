@@ -142,15 +142,15 @@ export function WalletView({ wallet, onAction }: { wallet: PlatformVoiceWallet; 
                           onClick={() => onAction({ action: 'check', topup })}>{t('actions.check')}</Button>
                       )}
                     </span>
-                    {/* Nothing to refund here, but Razorpay may have paid it back already. */}
-                    {topup.status === 'paid' && topup.refundablePaise === 0 && topup.leftPaise > 0 && (
-                      <p className="text-footnote text-muted-foreground mt-1.5 max-w-80 min-w-48 whitespace-normal" data-testid="voice-wallet-paid-back">{t('paidBackAlready')}</p>
-                    )}
                   </Td>
                 </Tr>
               ))}
             </tbody>
           </ConsoleTable>
+        )}
+        {/* A top-up that cannot be refunded here may have been paid back at Razorpay already. */}
+        {wallet.topups.some((topup) => topup.refundablePaise === 0 && topup.leftPaise > 0) && (
+          <p className="text-footnote text-muted-foreground" data-testid="voice-wallet-paid-back">{t('paidBackAlready')}</p>
         )}
       </div>
 
