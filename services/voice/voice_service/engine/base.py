@@ -218,7 +218,10 @@ class Engine(Protocol):
 
     async def prepare(self, call: CallSettings) -> None: ...  # may raise EngineNotReady
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
-    async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
+    # True: played to the end. `begun` is called when its own sound starts, which may be after other speech.
+    async def say(
+        self, line: FixedLine, interruptible: bool, begun: Callable[[], None] | None = None
+    ) -> bool: ...
     # Waits until the reply that asked for the end, and the result of every action, was said. False: one of
     # them left something open, such as a refusal or a result that could not be said.
     async def told(self) -> bool: ...

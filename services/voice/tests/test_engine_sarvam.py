@@ -123,6 +123,9 @@ class FakeHandle:
     def exception(self) -> Exception | None:
         return self.error
 
+    def interrupt(self, *, force: bool = False) -> None:
+        self.interrupted = force
+
     async def wait_for_playout(self) -> None:
         await self._done.wait()
 
@@ -448,6 +451,26 @@ async def test_the_prompt_and_both_tools_go_to_the_agent():
 
 
 # ---- fixed lines ----
+
+
+async def test_a_line_tells_when_its_own_sound_begins_and_stops_when_it_is_cancelled():
+    engine, _, _ = await started()
+    engine.session.queued = asyncio.Event()  # the model still speaks
+    begun: list[bool] = []
+    line = engine._call.saved[0]
+    saying = asyncio.create_task(engine.say(line, True, lambda: begun.append(True)))
+    await asyncio.sleep(0.02)
+    assert begun == []
+    engine.session.queued.set()
+    assert await saying is True and begun == [True]
+    engine.session.queued = asyncio.Event()
+    saying = asyncio.create_task(engine.say(line, True, lambda: begun.append(True)))
+    await asyncio.sleep(0.02)
+    handle = engine._lines[0]
+    saying.cancel()
+    await asyncio.gather(saying, return_exceptions=True)
+    assert handle.interrupted and engine._lines == []
+    engine.session._task.cancel()
 
 
 async def test_a_ready_line_plays_without_a_new_request_and_is_reported_as_played():

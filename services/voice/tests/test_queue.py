@@ -321,6 +321,71 @@ async def test_took_is_true_only_for_an_event_that_the_app_accepted(app):
     await queue.close()
 
 
+@pytest.mark.parametrize("status, code", [(400, "bad_request"), (422, "invalid"), (409, "call_limit")])
+def test_a_wish_that_the_app_refuses_is_an_error_of_its_own(app, caplog, status, code):
+    @fast
+    async def run():
+        queue = await rig(app)
+        app.always["turns"] = refuse(status, code)
+        queue.add_event("ai_retry", "llm")
+        await queue.flush(5)
+        assert "opt_out_lost" not in caplog.text, "only for the wish"
+        queue.add_event("opt_out", "voice")
+        await queue.flush(5)
+        await queue.close()
+
+    run()
+    lost = [record for record in caplog.records if "code=opt_out_lost" in record.getMessage()]
+    assert [record.levelname for record in lost] == ["ERROR"]
+
+
+def test_a_wish_that_was_never_sent_is_lost_but_one_that_arrived_is_not(app, caplog):
+    @fast
+    async def run():
+        queue = await rig(app)
+        queue.add_event("opt_out", "voice")
+        await queue.flush(5)
+        await queue.close()
+        assert "opt_out_lost" not in caplog.text
+        queue = await rig(app)
+        app.always["turns"] = NO_CONNECTION
+        queue.add_event("opt_out", "voice")
+        await queue.flush(5)
+        await queue.close()
+        assert caplog.text.count("opt_out_lost") == 1
+        queue.add_event("opt_out", "voice")
+        assert caplog.text.count("opt_out_lost") == 2
+
+    run()
+
+
+def test_a_wish_that_arrived_with_half_a_batch_is_not_lost(app, caplog):
+    @fast
+    async def run():
+        queue = await rig(app)
+        app.next["turns"] = [refuse(422, "invalid"), Say(200, {})]
+        app.always["turns"] = NO_CONNECTION  # for the other half
+        wish = queue.add_event("opt_out", "voice")
+        queue.add_event("ai_retry", "llm")
+        assert not await queue.flush(5) and queue.took(wish)
+        await queue.close()
+
+    run()
+    assert "opt_out_lost" not in caplog.text
+
+
+@fast
+async def test_a_wish_in_the_refused_batch_is_sent_once_more_alone(app):
+    queue = await rig(app)
+    app.next["turns"] = [refuse(409, "call_limit")]
+    queue.add_event("ai_retry", "llm")
+    wish = queue.add_event("opt_out", "voice")
+    await queue.flush(5)
+    assert list(app.events) == [wish] and queue.took(wish)
+    assert len(app.bodies("turns")) == 2
+    await queue.close()
+
+
 @fast
 async def test_the_limit_of_events_never_costs_the_wish_for_no_more_calls(app):
     queue = await rig(app)

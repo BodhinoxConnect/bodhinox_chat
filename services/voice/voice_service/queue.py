@@ -205,6 +205,8 @@ class CallQueue:
                 "at_ms": at_ms,
             }
             self._add(self._item("events", data))
+        elif kind == OPT_OUT:
+            self._wish_lost()
 
     def _offset(self, at_ms: int | None) -> int | None:
         return None if at_ms is None else min(max(0, round(at_ms) - self._zero_ms), MAX_OFFSET_MS)
@@ -250,6 +252,7 @@ class CallQueue:
     def drop(self) -> None:
         """Forgets everything and sends nothing more: the call was erased, or another agent has it."""
         self._stopped = True
+        self._look_for_a_lost_wish((*self._sending, *self._waiting))
         self._waiting.clear()
         self._sending = []
         self._turns.clear()
@@ -257,6 +260,15 @@ class CallQueue:
         for task in (self._sender, self._heart):
             if task and task is not asyncio.current_task():
                 task.cancel()
+
+    def _look_for_a_lost_wish(self, given_up: Iterable[_Item]) -> None:
+        if any(item.data.get("kind") == OPT_OUT and item.data["key"] not in self._taken for item in given_up):
+            self._wish_lost()
+
+    @staticmethod
+    def _wish_lost() -> None:
+        """Nothing else is left of the wish: staff find the call by `call` in this line and add the number."""
+        log_event("opt_out_lost", level=logging.ERROR)
 
     async def close(self) -> None:
         self.drop()
@@ -319,6 +331,7 @@ class CallQueue:
                         return
                     self._refused.update(item.seq for item in batch if item.seq is not None)
                     log_event("item_dropped", level=logging.WARNING, count=1, status=error.status)
+                    self._look_for_a_lost_wish(batch)
                 elif error.code == "call_limit":
                     # Only a post without turns gets this, so no turn is lost (contract, section 6, turns).
                     self._events_open = False
@@ -326,8 +339,14 @@ class CallQueue:
                         item for item in self._waiting if item.kind == "turns" or item.data["kind"] == OPT_OUT
                     )
                     log_event("event_limit", level=logging.WARNING, count=len(batch))
+                    wishes = [item for item in batch if item.data.get("kind") == OPT_OUT]
+                    if wishes and len(batch) > 1:
+                        await self._send(wishes)  # once more alone
+                    else:
+                        self._look_for_a_lost_wish(batch)
                 else:
                     log_event("batch_dropped", level=logging.ERROR, count=len(batch), status=error.code)
+                    self._look_for_a_lost_wish(batch)
                 return
 
     async def _beat(self) -> None:

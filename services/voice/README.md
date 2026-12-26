@@ -48,9 +48,13 @@ tool, no key and no word about it in the prompt.
   queue at once, so neither a slow app nor the end of the call loses it, and the call goes on. One event a call.
 - Code speaks the answer. "I have put your number on our do-not-call list" only after the app took that event
   (`queue.took()`, 5 s at most); otherwise that the wish was noted, or that the number cannot be seen.
-- Key 9 is the same wish. The first 9 only asks to press 9 again (a hidden number is told so at once); the second
-  counts until 10 s after that question. Keys count only from the caller and after the notice. Every other key is
-  dropped in `call.key()`, and no key is ever logged: people type card numbers and codes.
+- Key 9 is the same wish: the first 9 only brings the question to press 9 again. The second counts from the first
+  sound of that question until 10 s after its end; any other key cancels it. A 9 counts only when no other key,
+  also no other 9, comes 1.5 s before or after it: people type card numbers and codes. Keys count only from the
+  caller and after the notice, and no key is kept or logged.
+- `opt_out_lost` (ERROR) in the log: the app refused the wish or could not be reached in time. Nothing else is left
+  of it, so staff must find the call by `call` in that line and add the number by hand.
+- The answer and the question stop in time for the goodbye of the time limit.
 - `stop_calls` and `end_call` in one reply: the caller hears the answer, and the call does not end yet.
 
 ## What the agent knows and asks

@@ -5,7 +5,7 @@ import logging
 
 import pytest
 from call_kit import MARKED_NUMBER, Kit
-from fakes import fast
+from fakes import fast, now
 from fakes_app import ACTIONS, NO_CONNECTION, Say, refuse
 
 from voice_service import phrases
@@ -177,6 +177,64 @@ async def test_a_wish_in_the_last_seconds_leaves_the_goodbye_of_the_limit_alone(
     assert wishes(app) == [("opt_out:1", "voice")] and kit.result() == ("ended", "max_length", "limit")
 
 
+@pytest.mark.parametrize("waits", [0.0, 3.0])  # for the lock, while another line is said
+@pytest.mark.parametrize("by_key", [False, True])
+def test_an_answer_or_a_question_gives_way_to_the_goodbye_of_the_limit(app, waits, by_key):
+    app.grant["max_call_seconds"] = 60
+
+    @fast
+    async def run():
+        kit = await talking(app)
+        kit.engine.say_seconds = 6
+        app.session_reply["limits"]["silence_seconds"] = 60
+        kit.call._silence.busy("test", True)
+        await asyncio.sleep(47 - (1.5 if by_key else 0))  # 51.5 s: the goodbye begins at 52 s
+        if by_key:
+            kit.room.on_key("9")
+            await asyncio.sleep(1.49)
+        if waits:
+            await kit.call._speaking.acquire()
+            asyncio.get_running_loop().call_later(0.6, kit.call._speaking.release)
+        if not by_key:
+            kit.engine.events.stop_calls()
+        began = now()
+        while "goodbye_limit" not in kit.said():  # noqa: ASYNC110
+            await asyncio.sleep(0.05)
+        assert now() - began <= 0.75
+        assert answers(kit) == ([] if waits else ["press_again" if by_key else LIST])
+        await kit.over()
+        texts = app.spoken()
+        assert "The time for this call is over. Thank you for calling. Goodbye." in texts, "said to its end"
+        assert kit.result() == ("ended", "max_length", "limit")
+
+    run()
+
+
+@fast
+async def test_a_wish_while_end_call_still_waits_drops_the_goodbye(app):
+    kit = await talking(app)
+    kit.engine.tell_seconds = 5.0
+    kit.engine.events.end_requested()
+    await asyncio.sleep(1)
+    kit.engine.events.stop_calls()  # answered long before told() is over
+    await asyncio.sleep(7)
+    assert answers(kit) == [LIST] and "goodbye" not in kit.said() and not kit.task.done()
+    await hang_up(kit)
+
+
+@fast
+async def test_a_wish_after_the_job_was_cancelled_leaves_no_task_behind(app):
+    kit = await talking(app)
+    kit.engine.stop_seconds = 0.5
+    kit.task.cancel()
+    await asyncio.sleep(0.2)
+    kit.engine.events.stop_calls()
+    await asyncio.gather(kit.task, return_exceptions=True)
+    assert kit.call._tasks == set() and kit.result() is None
+    await kit.call.save()
+    assert wishes(app) == [("opt_out:1", "voice")] and kit.result() == ("ended", "service_error", "service")
+
+
 @fast
 async def test_a_wish_during_an_action_leaves_the_action_alone(app):
     app.session_reply["actions"] = ACTIONS
@@ -210,31 +268,39 @@ def test_only_one_sentence_names_the_list():
 # ---- key 9 ----
 
 
+async def press(kit: Kit, keys: str, gap: float = 0.4) -> None:
+    for digit in keys:
+        kit.room.on_key(digit)
+        await asyncio.sleep(gap)
+
+
 @fast
 async def test_key_9_twice_is_the_wish_and_once_is_only_a_question(app):
     kit = await talking(app)
     kit.room.on_key("9")
-    await asyncio.sleep(3)
+    await asyncio.sleep(1.4)
+    assert answers(kit) == [], "it may be the start of a number"
+    await asyncio.sleep(1.6)
     assert kit.journal[-1] == ("say", "press_again", "To get no more calls from us, press 9 again.", True)
     assert answers(kit) == ["press_again"] and wishes(app) == []
     kit.room.on_key("9")
-    await asyncio.sleep(2)
+    await asyncio.sleep(4)
     assert answers(kit) == ["press_again", LIST] and wishes(app) == [("opt_out:1", "key")]
-    kit.room.on_key("9")  # it is on the list already: no question again
-    await asyncio.sleep(2)
-    assert answers(kit) == ["press_again", LIST, LIST] and len(wishes(app)) == 1
+    await press(kit, "99", gap=3)  # it is on the list already
+    assert answers(kit) == ["press_again", LIST] and len(wishes(app)) == 1
     await hang_up(kit)
 
 
-@pytest.mark.parametrize("gap, counts", [(0.0, True), (0.3, True), (10.9, True), (11.1, False)])
+# The question begins 1.5 s after the first press and takes 1 s.
+@pytest.mark.parametrize("gap, counts", [(1.6, True), (12.4, True), (12.6, False)])
 def test_the_second_press_counts_until_10_seconds_after_the_question(app, gap, counts):
     @fast
     async def run():
         kit = await talking(app)
         kit.room.on_key("9")
-        await asyncio.sleep(gap)  # the question takes 1 s
+        await asyncio.sleep(gap)
         kit.room.on_key("9")
-        await asyncio.sleep(3)
+        await asyncio.sleep(4)
         assert answers(kit) == ["press_again", LIST if counts else "press_again"]
         await hang_up(kit)
         assert wishes(app) == ([("opt_out:1", "key")] if counts else [])
@@ -243,11 +309,14 @@ def test_the_second_press_counts_until_10_seconds_after_the_question(app, gap, c
 
 
 @fast
-async def test_a_question_that_waits_for_the_agent_leaves_the_whole_10_seconds(app):
+async def test_the_second_press_counts_only_once_the_question_is_heard(app):
     kit = await talking(app)
-    async with kit.call._speaking:  # another fixed line is being said for a long time
-        kit.room.on_key("9")
-        await asyncio.sleep(12)
+    kit.engine.before_say = 6  # the model still speaks
+    kit.room.on_key("9")
+    await asyncio.sleep(4)
+    kit.room.on_key("9")
+    await asyncio.sleep(5)  # 9 s: the question was heard from 7.5 to 8.5 s
+    assert answers(kit) == ["press_again"]
     await asyncio.sleep(9)
     kit.room.on_key("9")
     await asyncio.sleep(3)
@@ -255,29 +324,100 @@ async def test_a_question_that_waits_for_the_agent_leaves_the_whole_10_seconds(a
     await hang_up(kit)
 
 
+@pytest.mark.parametrize("opt_out", ["number", "hidden"])
+@pytest.mark.parametrize(
+    "keys", ["9876501239", "9429", "99", "999999", "1239", "9#", "0", "*", "", "99999 99999"]
+)
+def test_a_typed_number_is_never_a_wish_or_a_question(app, keys, opt_out):
+    @fast
+    async def run():
+        kit = await talking(app, opt_out)
+        await press(kit, keys)
+        await asyncio.sleep(3)
+        assert answers(kit) == []
+        await hang_up(kit)
+        assert wishes(app) == []
+
+    run()
+
+
+@pytest.mark.parametrize("keys", ["9876501239", "1", "19", "91", "99"])
+def test_a_number_typed_after_the_question_confirms_nothing(app, keys):
+    @fast
+    async def run():
+        kit = await talking(app)
+        kit.room.on_key("9")
+        await asyncio.sleep(3)
+        await press(kit, keys)
+        await asyncio.sleep(2)
+        assert answers(kit) == ["press_again"]
+        kit.room.on_key("9")  # alone again: after another key it is a first one, and only asks
+        await asyncio.sleep(3)
+        assert answers(kit) == ["press_again", LIST if keys == "99" else "press_again"]
+        await hang_up(kit)
+
+    run()
+
+
 @fast
-async def test_a_second_press_counts_while_the_question_still_waits(app):
+async def test_a_wish_by_voice_makes_a_waiting_question_needless(app):
     kit = await talking(app)
     async with kit.call._speaking:
         kit.room.on_key("9")
-        await asyncio.sleep(12)
-        kit.room.on_key("9")
+        await asyncio.sleep(2)
+        kit.engine.events.stop_calls()
+        await asyncio.sleep(1)
+    await asyncio.sleep(3)
+    assert answers(kit) == [LIST]
+    await hang_up(kit)
+
+
+@fast
+async def test_a_caller_who_hangs_up_right_after_the_second_9_is_believed(app):
+    kit = await talking(app)
+    kit.room.on_key("9")
+    await asyncio.sleep(3)
+    kit.room.on_key("9")
+    await asyncio.sleep(0.1)
     await hang_up(kit)
     assert wishes(app) == [("opt_out:1", "key")]
 
 
 @fast
-async def test_other_keys_do_nothing_also_between_two_9(app):
+async def test_a_first_9_after_the_end_starts_nothing(app):
     kit = await talking(app)
-    before = list(kit.journal)
-    for digit in ("0", "1", "8", "*", "#", "", "99"):
-        kit.room.on_key(digit)
-    await asyncio.sleep(1)
-    assert kit.journal == before and wishes(app) == []
-    for digit in "9429":
-        kit.room.on_key(digit)
+    kit.engine.stop_seconds = 0.9
+    kit.room.on_key("9")
+    await asyncio.sleep(1.0)
+    kit.room.leave()
+    await kit.task
+    assert kit.call._question is None and answers(kit) == []
+    await kit.call.save()
+    assert kit.call._question is None and wishes(app) == []
+
+
+@fast
+async def test_a_9_after_a_taken_wish_does_not_hold_up_the_end(app):
+    kit = await talking(app)
+    kit.engine.events.stop_calls()
     await asyncio.sleep(3)
-    assert answers(kit) == ["press_again", LIST]
+    kit.engine.events.end_requested()
+    await asyncio.sleep(0.5)
+    kit.room.on_key("9")
+    await kit.over()
+    assert kit.result() == ("ended", "agent_ended", "agent")
+
+
+@fast
+async def test_a_9_counts_for_the_silence_rule_as_a_word_does(app):
+    app.session_reply["limits"]["silence_seconds"] = 4
+    kit = await talking(app)
+    while kit.said().count("still_there") < 2:  # noqa: ASYNC110
+        await asyncio.sleep(0.5)
+    await asyncio.sleep(1)
+    kit.room.on_key("9")
+    await asyncio.sleep(8)  # the question, and then one more quiet period
+    assert "goodbye_silence" not in kit.said() and kit.said()[-1] == "still_there"
     await hang_up(kit)
 
 
@@ -304,19 +444,19 @@ async def test_without_opt_out_no_key_is_listened_to(app):
 
 
 @fast
-async def test_a_hidden_number_is_told_at_the_first_9(app):
+async def test_a_hidden_number_is_told_after_the_second_9(app):
     kit = await talking(app, "hidden")
-    kit.room.on_key("9")
-    await asyncio.sleep(2)
-    assert answers(kit) == ["number_hidden"]
+    await press(kit, "99", gap=3)
+    assert answers(kit) == ["press_again", "number_hidden"]
     await hang_up(kit)
+    assert wishes(app) == [("opt_out:1", "key")]
 
 
 @fast
 async def test_the_first_9_stops_a_goodbye_and_the_second_counts_while_the_room_closes(app):
     kit = await talking(app)
     kit.engine.events.end_requested()
-    await asyncio.sleep(0.5)
+    await asyncio.sleep(1.5)  # the end would come 1 s after this key
     kit.room.on_key("9")
     await asyncio.sleep(4)
     assert answers(kit) == ["press_again"] and not kit.task.done()
@@ -333,8 +473,8 @@ def test_no_key_number_or_word_is_in_the_logs_or_the_posts(app, caplog):
     async def run():
         kit = await talking(app)
         app.always["turns"] = NO_CONNECTION
-        for digit in "4242#99":
-            kit.room.on_key(digit)
+        await press(kit, "4242#")
+        await press(kit, "99", gap=3)
         await asyncio.sleep(8)
         app.always.clear()
         await hang_up(kit)

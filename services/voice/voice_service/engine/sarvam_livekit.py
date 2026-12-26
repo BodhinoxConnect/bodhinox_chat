@@ -448,7 +448,9 @@ class SarvamLiveKitEngine:
 
     # ---- words that code speaks ----
 
-    async def say(self, line: FixedLine, interruptible: bool) -> bool:
+    async def say(
+        self, line: FixedLine, interruptible: bool, begun: Callable[[], None] | None = None
+    ) -> bool:
         session = self._session
         if session is None or self._events is None:
             raise EngineNotReady()
@@ -470,11 +472,14 @@ class SarvamLiveKitEngine:
         # before is not this line.
         before = self._tap.segment if self._tap else None
         handle = session.say(
-            line.text, audio=_frames(frame), allow_interruptions=interruptible, add_to_chat_ctx=True
+            line.text, audio=_frames(frame, begun), allow_interruptions=interruptible, add_to_chat_ctx=True
         )
         self._lines.append(handle)
         try:
             await handle.wait_for_playout()
+        except asyncio.CancelledError:
+            handle.interrupt(force=True)  # else it is said later, behind the line it had to give way to
+            raise
         finally:
             self._lines.remove(handle)
         segment = self._tap.segment if self._tap else None
@@ -788,6 +793,10 @@ class SarvamLiveKitEngine:
         return task
 
 
-async def _frames(frame: rtc.AudioFrame) -> AsyncIterator[rtc.AudioFrame]:
+async def _frames(
+    frame: rtc.AudioFrame, begun: Callable[[], None] | None = None
+) -> AsyncIterator[rtc.AudioFrame]:
+    if begun:
+        begun()  # LiveKit asks for the first piece only when everything before it was said
     for piece in pieces(frame):
         yield piece
