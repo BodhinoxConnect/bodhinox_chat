@@ -181,3 +181,97 @@ test('a starred template and one just sent are on top', async ({ page }) => {
   await expect(mine).toHaveCount(3);
   for (const [i, name] of [oldest, mid, newest].entries()) await expect(mine.nth(i)).toContainText(name);
 });
+
+/** A silent sound file of so many seconds. */
+function silence(seconds: number) {
+  const rate = 8000;
+  const wav = Buffer.alloc(44 + rate * seconds, 128);
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + rate * seconds, 4); wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(rate * seconds, 40);
+  return wav;
+}
+
+test('a voice note plays on in another chat with a bar, until it is closed or its message is hidden', async ({ page }) => {
+  const { accountA, users } = fixtures();
+  const chats: { id: string; note: string }[] = [];
+  for (const n of [1, 2]) {
+    const [contact] = await db<{ id: string }>('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
+      [accountA, users.owner.id, `${NAME} voice ${n}`, `918${n}${String(Date.now()).slice(-8)}`]);
+    const [chat] = await db<{ id: string }>(`INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at,assigned_agent_id)
+      VALUES($1,$2,$3,'open','voice',NOW(),$4) RETURNING id`, [accountA, users.owner.id, contact.id, users.agent.id]);
+    const [note] = await db<{ id: string }>("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,media_url) VALUES($1,$2,'customer','audio',$3) RETURNING id",
+      [accountA, chat.id, `/api/whatsapp/media/composertools-voice-${n}`]);
+    chats.push({ id: chat.id, note: note.id });
+  }
+  let missing = false;
+  await page.route('**/api/whatsapp/media/composertools-voice-**', (route) =>
+    missing ? route.fulfill({ status: 404, json: { error: 'x' } }) : route.fulfill({ contentType: 'audio/wav', body: silence(60) }));
+  // The player's sound is not part of the page: remember the one that was last asked to play.
+  await page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () { (window as unknown as { sound: HTMLMediaElement }).sound = this; return play.call(this); };
+  });
+  const sound = () => page.evaluate(() => {
+    const { paused, currentTime, playbackRate, src } = (window as unknown as { sound: HTMLMediaElement }).sound;
+    return { paused, moving: currentTime > 0, playbackRate, note: src.slice(-1) };
+  });
+  const note = (n: number) => page.locator(`[data-voice-note="${chats[n - 1].note}"]`);
+  const bar = page.getByRole('region', { name: 'Voice note player' });
+  const row = (n: number) => page.locator('[data-support-area="inbox.conversation-list"]').getByText(`${NAME} voice ${n}`).first();
+
+  await page.goto(`/whatsapp/inbox?c=${chats[0].id}`);
+  await expect(note(1).getByText('1:00')).toBeVisible();
+  await expect(note(1).locator('audio[controls]')).toHaveCount(0);
+  await note(1).getByRole('button', { name: 'Play voice note' }).click();
+  await expect.poll(sound).toMatchObject({ paused: false, moving: true, note: '1' });
+  await expect(bar).toHaveCount(0);
+
+  // Another chat: it plays on, the bar is there, and using it leaves the focus in the reply being typed.
+  await row(2).click();
+  await expect(note(2)).toBeVisible();
+  await expect(bar).toContainText(`${NAME} voice 1`);
+  await expect.poll(sound).toMatchObject({ paused: false, note: '1' });
+  await composer(page).fill('One moment');
+  await bar.getByRole('button', { name: /^Speed: 1×/ }).click();
+  await bar.getByRole('button', { name: 'Speed: 1.5×' }).click();
+  await expect.poll(sound).toMatchObject({ playbackRate: 2 });
+  await bar.getByRole('button', { name: 'Pause voice note' }).click();
+  await expect.poll(sound).toMatchObject({ paused: true });
+  await expect(composer(page)).toBeFocused();
+  await expect(composer(page)).toHaveValue('One moment');
+
+  // The name leads back to the message, where the bar is not needed.
+  await bar.getByRole('button', { name: /Show in chat/ }).click();
+  await expect(note(1).getByRole('button', { name: 'Play voice note' })).toBeVisible();
+  await expect(bar).toHaveCount(0);
+
+  // The next note takes over, at the remembered speed; closing the bar stops it.
+  await row(2).click();
+  await note(2).getByRole('button', { name: 'Play voice note' }).click();
+  await expect.poll(sound).toMatchObject({ paused: false, note: '2', playbackRate: 2 });
+  await expect(bar).toHaveCount(0);
+  await row(1).click();
+  // By keyboard: the focus goes back to where it was before the bar.
+  await composer(page).focus();
+  await bar.getByRole('button', { name: 'Close player' }).press('Enter');
+  await expect(bar).toHaveCount(0);
+  await expect(composer(page)).toBeFocused();
+  expect((await sound()).paused).toBe(true);
+
+  // Hidden by a colleague while it plays.
+  await note(1).getByRole('button', { name: 'Play voice note' }).click();
+  await row(2).click();
+  await expect(bar).toBeVisible();
+  await db('UPDATE messages SET hidden_at=NOW(), hidden_by=$2 WHERE id=$1', [chats[0].note, users.owner.id]);
+  await expect(bar).toHaveCount(0);
+  expect((await sound()).paused).toBe(true);
+
+  // A file that is missing says so and can be tried again.
+  missing = true;
+  await note(2).getByRole('button', { name: 'Play voice note' }).click();
+  await expect(note(2).getByText('This voice note couldn’t be played. Try again.')).toBeVisible();
+  missing = false;
+  await note(2).getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(sound).toMatchObject({ paused: false, note: '2' });
+});
