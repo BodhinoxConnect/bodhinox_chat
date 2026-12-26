@@ -121,6 +121,7 @@ function windowTimeLeft(ms: number): string {
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useCustomerName } from '@/hooks/use-customer-name';
 import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
@@ -477,6 +478,10 @@ export function MessageThread({
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const workspaceChannels = useWorkspaceChannels().data;
+  // A03 (235): the name customers see above this member's texts; asked for in WhatsApp chats only.
+  const customerName = useCustomerName(canSendMessages && !!conversation && conversationChannel(conversation) === 'whatsapp', conversation?.id);
+  const reloadCustomerName = customerName.reload;
+  const tApi = useTranslations('Api');
   const openCounts = useOpenCounts(workspaceChannels?.findTools === true && canSendMessages);
   const { isOpen } = useAreaAccess();
   const canCall = useCan('send-messages', 'calls');
@@ -1079,12 +1084,14 @@ export function MessageThread({
     openChatRef.current = conversationId;
   }, [conversationId]);
 
+  const composerActions = useRef<ComposerActions>(null);
   // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
     async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
       if (!conversation) return false;
 
       const tempId = newTempMessageId();
+      const quote = replyTo;
 
       // Optimistic update — shows the message immediately with "sending" status
       const optimisticMsg: Message = {
@@ -1115,7 +1122,19 @@ export function MessageThread({
           }),
         });
 
-        const payload = await res.json().catch(() => ({}));
+        const answer = await res.json().catch(() => ({}));
+        // A03 (235): with the name above it the text is too long. In the member's language, and the text is not lost.
+        const withName = !res.ok && answer?.code === 'text_too_long_with_name';
+        const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
+        if (withName) {
+          reloadCustomerName();
+          if (openChatRef.current === conversation.id) {
+            if (composerActions.current?.takeBack(text) && quote) setReplyTo((now) => now ?? quote);
+          } else {
+            const waiting = typedTexts?.get(conversation.id);
+            if (waiting && !waiting.text) typedTexts?.set(conversation.id, { ...waiting, text, note: false });
+          }
+        }
 
         if (!res.ok) {
           const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
@@ -1141,7 +1160,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi, typedTexts]
   );
 
   const handleSendMedia = useCallback(
@@ -1338,7 +1357,6 @@ export function MessageThread({
     setAssignOpen(open);
     loadOpenCounts(open);
   }, [loadOpenCounts]);
-  const composerActions = useRef<ComposerActions>(null);
   const shown = !!conversation && !!contact;
   useImperativeHandle(actionsRef, () => ({
     toggleResolved: () => void handleResolveToggle(true),
@@ -2731,6 +2749,7 @@ export function MessageThread({
                             channel={threadChannel}
                             starred={stars.ids.has(msg.id)}
                             extras={extrasOn}
+                            showSentAs={workspaceChannels?.teamTools === true}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
                             resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
@@ -2816,6 +2835,7 @@ export function MessageThread({
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        customerName={customerName.data?.sent_name ?? null}
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
