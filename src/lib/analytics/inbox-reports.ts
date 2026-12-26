@@ -85,17 +85,21 @@ const PLACE = Prisma.sql`CASE WHEN COALESCE(c.channel, 'whatsapp')<>'whatsapp' T
 
 /**
  * SQL boolean: chat `c`, resolved and not in Spam, in which the customer wrote and got no reply at all since its last opening. Short
- * index reads per resolved chat (messages by account, chat and time). The last opening of a chat that was reopened: reopened_at, with
- * the five minutes of inbox/conversation-list.ts for the message that reopened it (stored a little earlier), but never before the
- * closing it was reopened from. A first cycle has no lower limit. Nor has a chat reopened before reopened_at was kept (November
+ * index reads per resolved chat (messages by account, chat and time). For a chat that was reopened, the customer's message counts
+ * from the closing it was reopened from, because the message that reopens a chat can reach us late; a reply counts from reopened_at,
+ * with the five minutes of inbox/conversation-list.ts, or from that message when it is older. So a follow-up sent after the closing
+ * is no answer to a later question. A first cycle has no lower limit. Nor has a chat reopened before reopened_at was kept (November
  * 2026): it counts only if nobody ever replied in it, so it can be missing here, never listed wrongly.
  */
-const sinceOpening = (m: string) => Prisma.raw(`${m}.account_id=c.account_id AND ${m}.conversation_id=c.id AND ${m}.created_at > o.since AND ${m}.created_at <= c.resolved_at`);
-const unanswered = () => Prisma.sql`(SELECT EXISTS (SELECT 1 FROM messages m WHERE ${sinceOpening('m')} AND m.sender_type='customer')
-      AND NOT EXISTS (SELECT 1 FROM messages r WHERE ${sinceOpening('r')} AND ${isFirstReplyMessage('r')})
-    FROM (SELECT CASE WHEN c.reopened_at IS NULL THEN '-infinity'::timestamptz ELSE GREATEST(c.reopened_at - interval '5 minutes',
-      (SELECT max(e.created_at) FROM conversation_handling_events e WHERE e.account_id=c.account_id AND e.conversation_id=c.id
-        AND e.kind='resolved' AND e.created_at < c.reopened_at)) END AS since OFFSET 0) o) ${notSpamSql('c')}`;
+const ofChat = (m: string) => Prisma.raw(`${m}.account_id=c.account_id AND ${m}.conversation_id=c.id AND ${m}.created_at <= c.resolved_at`);
+const unanswered = () => Prisma.sql`(SELECT q.asked IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM messages r WHERE ${ofChat('r')} AND r.created_at > LEAST(q.asked, q.opened) AND ${isFirstReplyMessage('r')})
+    FROM (SELECT o.opened, (SELECT max(m.created_at) FROM messages m WHERE ${ofChat('m')} AND m.sender_type='customer'
+          AND m.created_at > COALESCE(o.closed, o.opened)) AS asked
+      FROM (SELECT p.closed, CASE WHEN c.reopened_at IS NULL THEN '-infinity'::timestamptz
+            ELSE GREATEST(c.reopened_at - interval '5 minutes', p.closed) END AS opened
+        FROM (SELECT max(e.created_at) AS closed FROM conversation_handling_events e WHERE e.account_id=c.account_id
+            AND e.conversation_id=c.id AND e.kind='resolved' AND e.created_at < c.reopened_at) p OFFSET 0) o OFFSET 0) q) ${notSpamSql('c')}`;
 
 async function begin(tx: TenantTransaction, range: AnalyticsRange, filters: InsightFilters): Promise<void> {
   assertFilters(filters);

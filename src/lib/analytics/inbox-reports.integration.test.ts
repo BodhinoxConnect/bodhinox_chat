@@ -234,16 +234,19 @@ describe.skipIf(!fixtureDatabaseUrls())('inbox reports on PostgreSQL', { timeout
       await make([...answered, ['customer', '2026-11-11T08:59:58Z']]), // the question that opened it again, stored just before
       await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['bot', '2026-11-11T09:01:00Z'], ['customer', '2026-11-11T12:00:00Z']]),
       await make([['customer', '2026-11-11T08:55:00Z'], ['agent', '2026-11-11T08:57:00Z', by], ['customer', '2026-11-11T08:59:58Z']], { reopened }, '2026-11-11T08:58:00Z'), // answered and closed two minutes before
+      await make([...answered, ['customer', '2026-11-11T08:40:00Z']]), // written twenty minutes before it reached us and opened the chat
+      await make([...answered, ['agent', '2026-11-10T12:00:00Z', by], ['customer', '2026-11-11T08:59:58Z']]), // a follow-up after the closing is no answer
       await make([['customer', '2026-10-20T08:00:00Z']], { times: 2 }), // reopened before its time was kept, never answered
     ];
     await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['agent', '2026-11-11T09:30:00Z', by]]);
     await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['agent', '2026-11-11T09:30:00Z', by], ['customer', '2026-11-12T09:00:00Z', { content_text: 'Thanks!' }]]);
+    await make([...answered, ['customer', '2026-11-10T12:00:00Z'], ['agent', '2026-11-10T12:10:00Z', by]]); // answered while closed, opened again by a person
     await make(answered); // opened again by a person, nothing written since
     await make([...answered, ['customer', '2026-11-11T08:57:00Z', { content_text: 'Thanks!' }]], { reopened }, '2026-11-11T08:58:00Z');
     await make([...answered, ['customer', '2026-11-11T08:59:58Z']], { times: 1 }); // the opening is not known, somebody replied once
     const r = await report();
     await fits(r);
-    expect([r.resolved, r.unanswered]).toEqual([9, listed.length]);
+    expect([r.resolved, r.unanswered]).toEqual([12, listed.length]);
     expect((await list()).rows.map((row) => row.id).sort()).toEqual([...listed].sort());
   });
 
