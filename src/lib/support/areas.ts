@@ -254,6 +254,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "campaigns.broadcast-detail.spend": { crumbs: ["Broadcast details", "Estimated spend"], files: ["src/components/broadcasts/campaign-spend.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.message": { crumbs: ["Broadcast details", "Message"], files: ["src/components/broadcasts/broadcast-message-card.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.orders": { crumbs: ["Broadcast details", "Orders from this campaign"], files: ["src/components/broadcasts/campaign-orders-dialog.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
+  "campaigns.broadcast-detail.payments": { crumbs: ["Broadcast details", "Payments after this campaign"], files: ["src/components/broadcasts/campaign-payments.tsx", "src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.broadcast-detail.recipients": { crumbs: ["Broadcast details", "Recipients"], files: ["src/app/(dashboard)/broadcasts/[id]/page.tsx"] },
   "campaigns.templates": { crumbs: ["Templates"], files: ["src/components/settings/template-manager.tsx", "src/app/(dashboard)/templates/page.tsx"] },
   "campaigns.templates.editor": { crumbs: ["Templates", "Template editor"], files: ["src/components/templates/template-editor-dialog.tsx", "src/app/(dashboard)/templates/page.tsx"] },

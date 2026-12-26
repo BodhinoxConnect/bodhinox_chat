@@ -2246,7 +2246,11 @@
         "not_received": "não recebeu",
         "read_not_replied": "leu mas não respondeu",
         "delivered_not_read": "teve entregue mas não leu",
-        "clicked": "clicou no link"
+        "clicked": "clicou no link",
+        "paid": "pagou depois de recebê-la",
+        "payment_pending": "não concluiu o pagamento depois de recebê-la",
+        "payment_failed": "teve um pagamento que falhou depois de recebê-la",
+        "did_not_buy": "recebeu, mas não comprou"
       },
       "olderCampaign": "(uma campanha anterior)",
       "adIdsLabel": "IDs de anúncios",
@@ -2634,6 +2638,8 @@
         "deleteFailed": "Não foi possível excluir o segmento",
         "exportFailed": "Não foi possível exportar o segmento",
         "broken": "Uma tag, lista, campo ou campanha usada por este segmento foi excluída. Edite o segmento para usá-lo de novo.",
+        "notCounted": "Não foi possível contar agora. Tente de novo mais tarde.",
+        "agentsOnly": "Somente agentes ou funções superiores podem ver este segmento.",
         "deletedItem": "um item excluído",
         "subscribed": "inscrito",
         "unsubscribed": "descadastrado",
@@ -2785,6 +2791,8 @@
         "order_returned": "Devolução recebida",
         "payment_received": "Pagamento recebido",
         "payment_received_amount": "Pagou {amount}",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Preencheu um formulário",
         "deal_stage_changed": "Lead movido",
         "deal_stage_changed_named": "Lead movido para {stage}",
@@ -3163,6 +3171,25 @@
           "total": "Total"
         }
       },
+      "payments": {
+        "title": "Pagamentos após esta campanha",
+        "hint": "Pagamentos feitos fora do Bodhinox só aparecem quando os pedidos da sua loja estão conectados.",
+        "note": "Cada pessoa está em no máximo um grupo. Quem pagou algo pedido mais de 7 dias depois, pagou sem um pedido ou comprou após uma campanha posterior não está em nenhum grupo. O mesmo vale para quem tem um pedido com pagamento na entrega ainda não enviado e para quem não recebeu a mensagem. Por isso, a soma dos números pode ser menor que o total.",
+        "groups": {
+          "paid": "Pagou",
+          "payment_pending": "Pagamento pendente",
+          "payment_failed": "Pagamento falhou",
+          "did_not_buy": "Não comprou"
+        },
+        "about": {
+          "paid": "Fizeram um pedido em até 7 dias após esta campanha e pagaram.",
+          "payment_pending": "Têm um pedido on-line ou link de pagamento dos 7 dias após esta campanha que ainda não foi pago ou que expirou.",
+          "payment_failed": "Tentaram pagar um pedido ou link de pagamento desta campanha, mas o pagamento falhou.",
+          "did_not_buy": "Receberam esta campanha, mas não pagaram, não iniciaram um pagamento on-line nem fizeram um pedido com pagamento na entrega."
+        },
+        "showList": "{group}: {count}, ver a lista",
+        "empty": "Não há ninguém neste grupo no momento."
+      },
       "pauseReason": {
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
@@ -3296,6 +3323,11 @@
         "noFields": "Ainda não há campos personalizados. Crie um em Contatos."
       },
       "personalize": {
+        "oneTimeCode": "Código único por pessoa",
+        "couponSame": "O mesmo código para todos",
+        "oneTimeHint": "Cada pessoa recebe o próprio código, criado quando a mensagem dela é enviada. As horas contam a partir daí. O código funciona uma única vez, para quem o digitar primeiro.",
+        "oneTimeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
+        "oneTimeDuplicates": "Um código por pessoa não funciona com números duplicados permitidos. Volte ao público e desative essa opção.",
         "title": "Personalizar variáveis",
         "subtitle": "Preencha cada variável com um campo do contato ou com o mesmo texto para todos.",
         "headerImage": "Imagem do cabeçalho",
@@ -3668,6 +3700,14 @@
         },
         "payment_received": {
           "label": "Pagamento recebido"
+        },
+        "payment_failed": {
+          "label": "Pagamento não concluído",
+          "hint": "Um pagamento de um link de pagamento falhou e o link continua sem pagamento 10 minutos depois"
+        },
+        "refund_completed": {
+          "label": "Reembolso concluído",
+          "hint": "Um reembolso a um cliente é concluído, também quando é parcial"
         },
         "form_submitted": {
           "label": "Formulário enviado",
@@ -4097,6 +4137,8 @@
         "order_delivered": "Pedido entregue",
         "order_returned": "Pedido devolvido",
         "payment_received": "Pagamento recebido",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Formulário enviado",
         "deal_stage_changed": "Etapa do lead alterada",
         "cart_abandoned": "Carrinho abandonado",
@@ -4881,6 +4923,10 @@
       "triggerOrderDeliveredTitle": "Pedido entregue",
       "triggerOrderReturnedTitle": "Pedido devolvido",
       "triggerPaymentReceivedTitle": "Pagamento recebido",
+      "triggerPaymentFailedTitle": "Pagamento não concluído",
+      "triggerPaymentFailedHint": "Este fluxo não começa enquanto outro fluxo ainda estiver em execução na mesma conversa, por exemplo o que enviou o link de pagamento e aguarda o pagamento. Use uma regra se a mensagem também precisar ser enviada nesse caso.",
+      "triggerInstagramOrderHint": "Começa na conversa do Instagram à qual o pedido ou o pagamento pertence. O Instagram só permite mensagens até 24 horas após a última mensagem do cliente, e esse prazo muitas vezes já terminou quando um pedido é enviado ou entregue. Nesse caso, ou se não houver conversa do Instagram, o fluxo do WhatsApp é usado, se existir.",
+      "triggerRefundCompletedTitle": "Reembolso concluído",
       "triggerFormSubmittedTitle": "Formulário enviado",
       "triggerDealStageChangedTitle": "Etapa do lead alterada",
       "triggerCartAbandonedTitle": "Carrinho abandonado",
@@ -5575,6 +5621,14 @@
         "badFact": "Escolha um dado do perfil do Instagram para verificar."
       },
       "actions": {
+        "discountCodeVar": "Salvar o código como",
+        "discountCodeHelp": "Use {variable} em uma mensagem posterior. O código funciona uma única vez, para quem o digitar primeiro. No máximo {max}%.",
+        "discountCodeOff": "Os códigos de desconto em fluxos não estão ativados",
+        "discountCodeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
+        "discountCodeNeedsName": "Dê ao código um nome com letras, números e _, começando com uma letra",
+        "discountCodeNeedsShop": "Ative primeiro o checkout da sua loja em Comércio para que os clientes possam usar o código",
+        "discountCodeMayEnd": "Este código funciona por {hours} horas, mas o fluxo pode esperar mais antes da etapa que o usa ({key}). Dê mais horas ao código ou reduza a espera.",
+        "discountCodeMayBeEmpty": "O código pode estar vazio quando a etapa {key} é executada, por exemplo se o cliente já usou o dele. Antes dessa etapa, adicione uma condição que verifique se {name} está presente.",
         "title": "Executar estas ações",
         "add": "Ação",
         "empty": "Adicione pelo menos uma ação.",
@@ -5590,6 +5644,7 @@
           "ads": "Anúncios"
         },
         "types": {
+          "create_discount_code": "Criar código de desconto",
           "add_tag": "Adicionar tag",
           "remove_tag": "Remover tag",
           "set_field": "Definir campo do contato",
@@ -5954,6 +6009,8 @@
         "order_delivered": "Pedido entregue",
         "order_returned": "Pedido devolvido",
         "payment_received": "Pagamento recebido",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Formulário enviado",
         "deal_stage_changed": "Etapa do lead alterada",
         "cart_abandoned": "Carrinho abandonado",
@@ -7677,12 +7734,16 @@
       "retry": "Tentar novamente",
       "notConfigured": "O app Shopify ainda não está configurado neste servidor. Peça ao administrador para configurá-lo.",
       "statusConnected": "Conectada",
+      "reconnect": "Conectar novamente",
+      "reconnectAlertTitle": "Conecte sua loja da Shopify novamente",
+      "reconnectHelp": "A Shopify não aceita mais nosso acesso a esta loja. Conecte a loja novamente para que a importação de produtos e os reembolsos continuem funcionando.",
       "statusUninstalled": "Desinstalada",
       "statusNotConnected": "Não conectada",
       "connectedOn": "Conectada em {date}",
       "disconnect": "Desconectar",
       "disconnectConfirm": "Desconectar esta loja? O app Bodhinox será desinstalado do Shopify e todas as mensagens do Shopify param.",
       "disconnected": "Loja desconectada.",
+      "appLeft": "A Shopify não confirmou que o app Bodhinox foi removido da loja desconectada. Se ele ainda aparecer no painel da Shopify dessa loja, remova-o por lá.",
       "domainLabel": "Endereço da loja",
       "connect": "Conectar loja",
       "optInOnly": "Marketing só para clientes inscritos",
@@ -10560,6 +10621,8 @@
       "footerTooLong": "O footerText interativo excede {max} caracteres."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Defina um desconto de {percentMin} a {percentMax}% e uma duração de {hoursMin} a {hoursMax} horas",
+      "oneTimeCodeOrFixed": "Escolha um código para todos ou um código por pessoa, não os dois",
       "uncertain": "Não conseguimos confirmar se o modelo foi enviado. Confirme com o cliente, ou peça a um administrador para olhar em Para revisar, antes de enviar de novo.",
       "authOnlyInbox": "Modelos de autenticação só podem ser enviados pela caixa de entrada ou pela API, onde um código de uso único é digitado para uma pessoa. Campanhas, automações e fluxos não podem enviá-los.",
       "namedPlaceholders": "Este modelo usa marcadores com nome, como {example}. Campanhas, automações e fluxos só conseguem preencher marcadores numerados, como {numbered}.",
@@ -11069,6 +11132,7 @@
       "tagIdRequired": "tag_id é obrigatório"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Só um administrador pode adicionar ou alterar uma etapa que cria códigos de desconto.",
       "statusInvalid": "O status deve ser 'draft', 'active' ou 'archived'",
       "cannotActivate": "Não é possível ativar o fluxo. Corrija os problemas abaixo primeiro.",
       "nameEmpty": "O nome não pode ficar vazio",
@@ -12780,6 +12844,7 @@
         "number_unavailable": "O número de WhatsApp desta mensagem não está conectado.",
         "bot_paused": "As mensagens automáticas estão pausadas nesta conversa.",
         "checkout_completed": "O cliente concluiu o pedido, então o lembrete não foi enviado.",
+        "link_missing": "A loja não enviou o link do checkout, então a mensagem não foi enviada.",
         "contact_missing": "O contato foi excluído.",
         "provider_rejected": "O WhatsApp rejeitou a mensagem.",
         "outcome_unknown": "Não conseguimos confirmar se a mensagem foi enviada. Confira a conversa antes de enviar de novo.",
@@ -14514,7 +14579,13 @@
       "reviewRequests": {
         "title": "Avaliações de produtos",
         "enabled": "Pedir uma avaliação após a entrega",
-        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado."
+        "help": "Três dias depois da entrega de um pedido, o cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela é preciso um modelo de marketing aprovado (abaixo). As notas aguardam sua aprovação em Comércio, Avaliações. Quem cancelou o recebimento nunca é consultado.",
+        "helpDays": "O cliente recebe uma mensagem no WhatsApp pedindo que avalie o produto principal. Dentro da janela de 24 horas ele escolhe as estrelas em uma lista; fora dela você precisa de um modelo de marketing aprovado (abaixo). As avaliações aguardam sua aprovação em Comércio, Avaliações. Clientes que cancelaram o recebimento nunca são consultados.",
+        "days": "Dias após a entrega",
+        "daysHelp": "De 1 a 60. Um número novo vale para pedidos entregues depois de salvar.",
+        "storeOrders": "Perguntar também aos compradores dos meus pedidos da Shopify ou WooCommerce",
+        "storeOrdersHelp": "Só para pedidos enviados depois de ativar isto, e só para compradores que aceitaram mensagens de marketing. O produto é encontrado pelo SKU; sem correspondência, nenhuma mensagem é enviada. A Shopify informa \"enviado\", não \"entregue\", por isso lá os dias contam a partir do envio.",
+        "externalOrdersOff": "Os pedidos das lojas conectadas não são salvos neste espaço de trabalho, por isso seus compradores não são consultados."
       },
       "delivery": {
         "title": "Retirada e entrega local",
@@ -14814,7 +14885,9 @@
             "gap2": "Segundo lembrete, contado a partir do primeiro (horas, vazio = nenhum)",
             "template": "Modelo quando a janela de conversa está fechada (utilidade)",
             "variables": "Variáveis do modelo: {name} nome do cliente, {about} motivo do pagamento, {amount} valor, {link} link de pagamento.",
-            "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete."
+            "stops": "Para quando o link é pago, cancelado ou expira. Links enviados antes de ativar não recebem lembrete.",
+            "instagram": "Também no Instagram",
+            "instagramHelp": "Um lembrete só pode ser enviado até 23 horas depois da última mensagem do cliente, por isso o segundo muitas vezes não será enviado. Nenhum é enviado enquanto as respostas automáticas estiverem pausadas no chat, por exemplo depois que sua equipe escreveu nele; ainda é enviado se você as reativar dentro desse prazo. Só para links enviados depois de ativar esta opção."
           },
           "save": "Salvar",
           "saved": "Configurações de pagamento salvas",
@@ -17879,7 +17952,37 @@
       "saveReply": "Guardar resposta",
       "replySaved": "Resposta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Nenhuma avaliação corresponde."
+      "noMatch": "Nenhuma avaliação corresponde.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar avaliações",
+        "description": "Avaliações de outro aplicativo, em um arquivo CSV. Elas aguardam sua aprovação antes que alguém as veja.",
+        "rules": "Colunas: sku ou handle (o produto), stars (1 a 5) e date (como 2026-03-31) são obrigatórias; text e name são opcionais. Só a primeira letra do nome é guardada. Colunas de e-mail e telefone nunca são salvas. Até 1 MB e 1.000 linhas. Se você dividir uma exportação grande em vários arquivos, duas avaliações sem texto com o mesmo produto, estrelas, data e primeira letra contam como uma.",
+        "result": "{added} adicionadas, {duplicates} já existiam, {skipped} ignoradas.",
+        "errorsTitle": "Linhas ignoradas",
+        "importedOn": "Importado em {date}",
+        "publish": "Publicar {count}",
+        "published": "Avaliações publicadas: {count}",
+        "fields": {
+          "date": "Data",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Faltando.",
+          "unknown_product": "Nenhum produto com este SKU ou handle.",
+          "stars": "Use um número inteiro de 1 a 5.",
+          "date": "Escreva a data como 2026-03-31. Ela não pode ser futura.",
+          "too_long": "Mais de 1.000 caracteres.",
+          "encoding": "Algumas letras não podem ser lidas. Salve o arquivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "O arquivo tem mais de 1 MB.",
+          "tooManyRows": "O arquivo tem mais de 1.000 linhas. Divida-o em arquivos menores.",
+          "empty": "O arquivo não tem avaliações.",
+          "columns": "A primeira linha precisa das colunas stars e date, e sku ou handle.",
+          "failed": "Não foi possível importar o arquivo. Tente de novo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Local principal",
@@ -24550,6 +24653,7 @@
     "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas.",
     "codPrepaidOffer": "Seu pedido {ref} é com pagamento na entrega. Pague agora e economize {save}: {amount} em vez de {total}. Pague aqui: {url}\nPara pagar na entrega, você não precisa fazer nada.",
     "paymentReminder": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar aqui: {url}",
+    "paymentReminderCard": "Um lembrete: seu pagamento de {amount} ainda está em aberto. Você pode pagar pelo botão abaixo.",
     "codReminderBody": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser.",
     "codReminderBodyCancel": "Lembrete: confirme seu pedido com pagamento na entrega {ref}. Toque em Sim para confirmar ou em Cancelar se não quiser. Sem resposta, o pedido será cancelado.",
     "codLateAnswer": "Obrigado pela resposta. O prazo para confirmar o pedido {ref} já tinha terminado. Nossa equipe vai verificar e falar com você."
@@ -30000,7 +30104,9 @@
       "count": "{count, plural, one {# avaliação} other {# avaliações}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrelas",
-      "reply": "Resposta da loja"
+      "reply": "Resposta da loja",
+      "imported": "Avaliação importada",
+      "someImported": "Inclui avaliações importadas pela loja."
     },
     "boughtTogether": "Frequentemente comprados juntos",
     "addOne": "Adicionar",
@@ -31570,6 +31676,10 @@
       "campaign_media_link": {
         "title": "Pulado: não foi possível usar a imagem ou o arquivo",
         "advice": "O link desta pessoa estava ausente, não era público ou não era um arquivo aceito pelo WhatsApp. Corrija o link no seu CSV e envie uma nova campanha para essas pessoas."
+      },
+      "campaign_already_paid": {
+        "title": "Já pagou ou fez um pedido",
+        "advice": "Esta pessoa pagou ou fez um pedido com pagamento na entrega antes da sua vez, por isso o lembrete não foi enviado. Não é preciso fazer nada."
       }
     },
     "retry": {

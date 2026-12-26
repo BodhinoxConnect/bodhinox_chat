@@ -12,7 +12,10 @@ import type { FlowNodeType } from './types';
 export const NODE_CAPABILITIES = ['payments', 'appointments', 'ai', 'capi', 'commerce', 'meetings', 'shipping', 'sheets'] as const;
 export type NodeCapability = (typeof NODE_CAPABILITIES)[number];
 /** Which provider-gated capabilities a workspace has configured. */
-export type WorkspaceCapabilities = Record<NodeCapability, boolean>;
+export type WorkspaceCapabilities = Record<NodeCapability, boolean> & {
+  /** Backlog 341, only while ONE_TIME_CODES_ENABLED: customers can use a discount code (checkout on, storefront in the plan). */
+  couponCheckout?: boolean;
+};
 
 export type NodeCategory = 'messaging' | 'logic' | 'flow';
 

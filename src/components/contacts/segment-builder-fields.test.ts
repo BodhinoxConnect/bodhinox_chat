@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
+import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
+import { campaignOps, offersAudienceTools, offersRfm, segmentFields, spendToMinor, withSaved } from './segment-builder-dialog';
 
 describe('segment builder fields', () => {
   it('offer "Consent on record" only while the v1.1-i switch is on, and change nothing else', () => {
@@ -29,6 +30,10 @@ describe('segment builder fields', () => {
     const other = { filter: { conditions: [{ field: 'blocked' as const, op: 'is' as const, value: true }] } };
     expect([offersAudienceTools(false, null), offersAudienceTools(false, other), offersAudienceTools(false, using), offersAudienceTools(true, null)])
       .toEqual([false, false, true, true]);
+  });
+  it('keep the payment group (backlog 347) of a saved segment, and offer none otherwise', () => {
+    expect(campaignOps('read')).toEqual([...CAMPAIGN_OUTCOMES]);
+    expect(campaignOps('did_not_buy')).toEqual([...CAMPAIGN_OUTCOMES, 'did_not_buy']);
   });
   it('keep a saved choice the server no longer lists', () => {
     const options = [{ value: 'a', label: 'A' }];
