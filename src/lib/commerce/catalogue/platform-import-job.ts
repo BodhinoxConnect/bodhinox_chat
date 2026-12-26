@@ -7,7 +7,7 @@
  * in one write. A crash between a page and its checkpoint repeats that one page, which finds its
  * SKUs and changes nothing twice. Imported products are drafts.
  *
- * Credentials: Shopify uses the token the install already stored (decrypted by the worker only).
+ * Credentials: Shopify uses the stored token (loadShopifyToken, asked for each page).
  * WooCommerce has no API keys on file, so the admin types the consumer key and secret for this
  * import; they are encrypted into the job row, unreadable by the app role, and cleared when the job
  * ends. Requests go through safeFetch (public hosts only, no redirects, size and time caps). Nothing
@@ -73,7 +73,7 @@ export async function listPlatformImports(tx: TenantTransaction, accountId: stri
 /** What the import dialog needs: which platforms are connected (never a credential) and the latest imports. */
 export async function platformStatus(tx: TenantTransaction, accountId: string): Promise<PlatformStatus> {
   const shop = await getShopifyStore(tx, accountId);
-  const installed = shop && !shop.uninstalled_at ? shop : null;
+  const installed = shop && !shop.uninstalled_at && !shop.reconnect_required_at ? shop : null;
   const woo = await listWooStores(tx, accountId);
   return {
     shopify: {
@@ -99,7 +99,7 @@ export async function queuePlatformImport(ctx: TenantContext & { userId: string 
   const target = await withTenant(ctx, async (tx) => {
     if (input.platform === 'shopify') {
       const store = await getShopifyStore(tx, ctx.accountId);
-      if (!store || store.uninstalled_at) throw new CatalogueError('platform_not_connected');
+      if (!store || store.uninstalled_at || store.reconnect_required_at) throw new CatalogueError('platform_not_connected');
       if (!scopesSatisfied(['read_products'], parseScopes(store.scopes))) throw new CatalogueError('shopify_scope_missing');
       return { url: store.shop_domain, credentials: null as string | null };
     }
@@ -284,9 +284,23 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
 
     let fetchPage: (cursor: string | null) => Promise<Page>;
     if (job.platform === 'shopify') {
-      const token = await loadShopifyToken(accountId);
-      if (!token || token.shop !== job.source_url) return void (await finish(accountId, id, 'failed', 'not_connected'));
-      fetchPage = (cursor) => shopifyPage(deps, assertLease, token.shop, token.accessToken, cursor);
+      // Asked for each page: an import can take longer than an access token lasts.
+      const token = async () => {
+        const loaded = await loadShopifyToken(accountId);
+        if (!loaded || loaded.shop !== job.source_url) throw new PlatformError('not_connected');
+        return loaded.accessToken;
+      };
+      fetchPage = async (cursor) => {
+        const used = await token();
+        try {
+          return await shopifyPage(deps, assertLease, job.source_url, used, cursor);
+        } catch (error) {
+          // The token was replaced between reading and using it: once more with the new one.
+          const now = error instanceof PlatformError && error.code === 'unauthorized' ? await token() : used;
+          if (now === used) throw error;
+          return shopifyPage(deps, assertLease, job.source_url, now, cursor);
+        }
+      };
     } else {
       if (!job.credentials_enc) return void (await finish(accountId, id, 'failed', 'not_connected'));
       const { key, secret } = JSON.parse(decrypt(job.credentials_enc)) as { key: string; secret: string };

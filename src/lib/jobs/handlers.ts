@@ -193,6 +193,9 @@ export async function scheduleWork() {
   // fix-g: subscribe Shopify stores connected earlier to refunds/create, once per store; nothing while EXTERNAL_ORDERS_ENABLED is off.
   await import('@/lib/integrations/shopify/resubscribe').then((m) => m.scheduleShopifyResubscribe())
     .catch(() => console.error('[worker] shopify resubscribe scheduling failed'));
+  // B02: renew the access of quiet Shopify stores before it ends, and (SHOPIFY_EXPIRING_TOKENS_ENABLED) exchange lasting tokens.
+  await import('@/lib/integrations/shopify/token-upkeep').then((m) => m.scheduleShopifyTokenUpkeep())
+    .catch(() => console.error('[worker] shopify token upkeep scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
@@ -745,6 +748,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);
     else if (job.type === 'shopify.resubscribe')
       await (await import('@/lib/integrations/shopify/resubscribe')).runShopifyResubscribe(accountId, job.payload);
+    else if (job.type === 'shopify.token_upkeep')
+      await (await import('@/lib/integrations/shopify/token-upkeep')).runShopifyTokenUpkeep(accountId);
     else if (job.type === 'commerce.catalog_push')
       // Price and availability of linked variants to the Meta catalogue (queued by stock / price triggers and after each sync).
       await (await import('@/lib/commerce/catalog-push')).handleCatalogPushJob(accountId);
