@@ -2724,6 +2724,15 @@ New chats to the contact's owner, server side (A03 233): one additive migration 
 - **Watch:** one worker log line, `[contact-owner-route] rules decide`, with the workspace id and an error code: the check failed and the rules gave the chat out.
 - **Rollback:** unset it on web first, then on the worker. The rules decide again; the stored choice stays. No migration rollback.
 
+Email and push for an assigned chat, server side (A03 236): seven additive migrations and one new worker job, `inbox.assignment_alert`, under the same variable `INBOX_TEAM_TOOLS_ENABLED`.
+
+- **Migrations:** `20270413220100` to `20270413220300` add the event `conversation_assigned` to the checks of `notification_preferences`, `notification_email_queue` and `notification_push_queue` (`NOT VALID`; the last also adds the nullable `chat_count`, no rewrite), `20270413220400` adds the trigger `on_conversation_assigned_alert` on `conversations`, and `20270413220500` to `20270413220700` validate the checks. Each locks one table and waits at most 5 seconds. If one fails, its header has the command.
+- **Off (default):** nobody can choose the alert, so the trigger queues nothing; each assignment costs one lookup by primary key.
+- **Turning it on:** the worker first, restart, then web, as above. Nothing is sent until a member turns on email or push. "At once" for the email also needs `INSTANT_ALERT_EMAIL_ENABLED` and an admin who adds the event.
+- **Check after deploy:** `SELECT tgname FROM pg_trigger WHERE tgname='on_conversation_assigned_alert';` returns one row. In a test workspace turn both on for a member and let someone else assign two chats together: after about 30 seconds one push, and one email line "2 chats were assigned to you" with the next digest.
+- **Watch:** the database warning `assignment alert not queued` with an error code: that alert was lost, the assignment stands.
+- **Rollback:** unset it on web first, then on the worker. Waiting jobs end without sending; stored choices stay. No migration rollback. A worker of an older release does not know the job: such jobs fail and nothing is sent.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
