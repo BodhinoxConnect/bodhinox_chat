@@ -30,6 +30,7 @@ import { authFetch } from '@/lib/auth/client';
 import { canSendMessages } from '@/lib/auth/roles';
 import type { ConversationLabel } from '@/lib/inbox/labels';
 import { maskPhonesInText } from '@/lib/inbox/masking';
+import { cn } from '@/lib/utils';
 import { Block, PageGrid } from '../kit/block';
 import { ShareBar } from '../kit/share-bar';
 import { BarList, CHART_COLORS } from './charts';
@@ -204,7 +205,7 @@ export function InboxReports() {
 /** A tick box with room for a finger around it. */
 function Tick({ label, checked, indeterminate, onChange, text }: { label: string; checked: boolean; indeterminate?: boolean; onChange: (on: boolean) => void; text?: string }) {
   return (
-    <label className="-ms-1.5 inline-flex min-h-7 min-w-7 shrink-0 cursor-pointer items-center justify-center gap-2 pointer-coarse:min-h-11 pointer-coarse:min-w-11">
+    <label className={cn('inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-2 pointer-coarse:min-h-11', !text && '-ms-1.5 min-w-7 justify-center pointer-coarse:-ms-3.5 pointer-coarse:min-w-11')}>
       <Checkbox aria-label={label} checked={checked} indeterminate={indeterminate} onCheckedChange={(on) => onChange(on === true)} />
       {text && <span>{text}</span>}
     </label>
@@ -251,28 +252,30 @@ function Actions({ ids, total, onAll, onDone }: { ids: string[]; total: number; 
   return (
     <div ref={box} role="group" aria-label={tb('bulkActions')} className="flex flex-wrap items-center gap-2 border-b border-separator px-4 py-2 text-[13px]">
       <span className="me-auto"><Tick label={tb('selectAllLoaded')} text={ids.length ? tb('selectedCount', { count: ids.length }) : tb('selectAllLoaded')} checked={every} indeterminate={ids.length > 0 && !every} onChange={onAll} /></span>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={button} disabled={off}><UserPlus aria-hidden />{tb('bulkAssign')}</DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-[60vh] w-56 max-w-[calc(100vw-2rem)]">
-          {members.map((member) => (
-            <DropdownMenuItem key={member.id} onClick={() => ask({ type: 'assign', agentId: member.id }, tb('bulkAssign'))}>
-              <span className="truncate"><Bdi>{member.name || tt('unnamed')}</Bdi></span>
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => ask({ type: 'assign', agentId: null }, tb('bulkUnassign'))}>{tb('bulkUnassign')}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={button} disabled={off || !labels.length}><Tag aria-hidden />{tb('bulkLabel')}</DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="max-h-[60vh] w-56 max-w-[calc(100vw-2rem)]">
-          {labels.map((label) => (
-            <DropdownMenuItem key={label.id} onClick={() => ask({ type: 'label', labelId: label.id }, tb('bulkLabel'))}>
-              <LabelDot color={label.color} /><span className="truncate"><Bdi>{label.name}</Bdi></span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <div className="flex gap-2">
+        <DropdownMenu>
+          <DropdownMenuTrigger render={button} disabled={off}><UserPlus aria-hidden />{tb('bulkAssign')}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[60vh] w-56 max-w-[calc(100vw-2rem)]">
+            {members.map((member) => (
+              <DropdownMenuItem key={member.id} onClick={() => ask({ type: 'assign', agentId: member.id }, tb('bulkAssign'))}>
+                <span className="truncate"><Bdi>{member.name || tt('unnamed')}</Bdi></span>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => ask({ type: 'assign', agentId: null }, tb('bulkUnassign'))}>{tb('bulkUnassign')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={button} disabled={off || !labels.length}><Tag aria-hidden />{tb('bulkLabel')}</DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[60vh] w-56 max-w-[calc(100vw-2rem)]">
+            {labels.map((label) => (
+              <DropdownMenuItem key={label.id} onClick={() => ask({ type: 'label', labelId: label.id }, tb('bulkLabel'))}>
+                <LabelDot color={label.color} /><span className="truncate"><Bdi>{label.name}</Bdi></span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       <ConfirmDialog open={asked !== null} onOpenChange={(open) => { if (!open) setAsked(null); }}
         title={asked ? tb('bulkConfirmTitle', { action: asked.label, count: ids.length }) : ''} confirmLabel={asked?.label}
         onConfirm={async () => { if (asked) await run(asked.action); }} />
