@@ -61,7 +61,7 @@ import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
-import { withOneTimeCode } from '@/lib/commerce/one-time-code-config';
+import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';

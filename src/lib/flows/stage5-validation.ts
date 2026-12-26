@@ -19,7 +19,7 @@ import {
   type FlowChannelScope,
   makesDiscountCodes,
 } from "./types";
-import { ONE_TIME_CODE_LIMITS, readOneTimeCode } from "@/lib/commerce/one-time-code-config";
+import { ONE_TIME_CODE_LIMITS, readOneTimeCode } from "@/lib/flows/one-time-code-config";
 
 const tFlows = getT("Validation.flows");
 const tActions = getT("Flows.nodes.actions");

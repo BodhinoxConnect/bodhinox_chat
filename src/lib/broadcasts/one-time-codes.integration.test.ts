@@ -8,7 +8,7 @@ vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope'
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({ ...(await original<object>()), sendTemplateMessage: sent.whatsapp }));
 
 import { findCouponTx, issueAutoCouponTx, listCoupons, redeemCouponTx } from '@/lib/commerce/coupons';
-import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 import { validateQuery } from '@/lib/data/contracts';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';

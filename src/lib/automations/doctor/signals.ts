@@ -13,7 +13,7 @@ import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { readWorkspaceCapabilities } from '@/lib/flows/capabilities';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
-import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { validateFlowForActivation } from '@/lib/flows/validate';
 import { paidServicesFor, type VersionNode } from '@/lib/flows/versions';
 import type { FlowChannelScope, FlowTriggerType } from '@/lib/flows/types';

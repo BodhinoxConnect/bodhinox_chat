@@ -16,7 +16,7 @@ import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
 import { unpaidSources } from './payment-groups';
 import { checkoutOpenTx } from '@/lib/commerce/coupons';
-import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_TOKEN, oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, UTM_MAX, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';

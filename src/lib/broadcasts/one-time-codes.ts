@@ -8,7 +8,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { checkoutOpenTx, findCouponTx, issueAutoCouponTx } from '@/lib/commerce/coupons';
-import type { OneTimeCode } from '@/lib/commerce/one-time-code-config';
+import type { OneTimeCode } from '@/lib/flows/one-time-code-config';
 
 /** Stored on a person left out because the shop stopped taking orders; "Retry failed" tries them again. */
 export const CHECKOUT_OFF_SKIP_MESSAGE = 'Skipped: the shop checkout is off, so a discount code could not be used';

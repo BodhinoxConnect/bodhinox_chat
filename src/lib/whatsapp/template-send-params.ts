@@ -22,7 +22,7 @@
 
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { getT } from '@/lib/i18n/translate';
-import { ONE_TIME_CODE_LIMITS, readOneTimeCode, type OneTimeCode } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_LIMITS, readOneTimeCode, type OneTimeCode } from '@/lib/flows/one-time-code-config';
 import { extractVariableIndices, templateKindOf } from './template-validators';
 import {
   AUTH_CODE_MAX_LENGTH,

@@ -22,7 +22,7 @@ import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { instagramOrderFlowsEnabled } from './instagram-orders-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
-import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { validateFlowForActivation, type CrossFlowSnapshot, type ValidationIssue } from './validate';
 import type { WorkspaceCapabilities } from './node-registry';
 import type { CanvasNote, FlowChannelScope, FlowNodeRow, FlowNodeType, FlowRow, FlowTriggerConfig } from './types';

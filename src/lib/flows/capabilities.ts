@@ -9,7 +9,7 @@ import { shiprocketDisabled } from '@/lib/fulfilment/shiprocket-client';
 import { zoomEnabled } from '@/lib/meetings/config';
 import { googleSheetsEnabled } from '@/lib/integrations/google-sheets/config';
 import { checkoutOpenTx } from '@/lib/commerce/coupons';
-import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import type { WorkspaceCapabilities } from './node-registry';
 import { enabledLinkProviderNames } from '@/lib/payments/payu-enabled';
 

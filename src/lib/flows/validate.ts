@@ -39,7 +39,7 @@ import { storefrontLinkEdges, storefrontLinkIssues } from "./storefront-link-val
 import { parseDateInput } from "./input-formats";
 import { conditionRules } from "./conditions";
 import { maxWaitMs } from "./nodes/smart-delay";
-import { readOneTimeCode } from "@/lib/commerce/one-time-code-config";
+import { readOneTimeCode } from "@/lib/flows/one-time-code-config";
 import { ANSWER_EXPIRY_MAX_HOURS, answerExpiry, isValidExpiryHours } from "./answer-expiry";
 import { nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOptions } from "@/lib/channels/capabilities";
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";

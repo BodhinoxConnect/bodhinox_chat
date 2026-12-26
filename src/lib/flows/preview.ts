@@ -16,7 +16,7 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
-import { SAMPLE_ONE_TIME_CODE } from "@/lib/commerce/one-time-code-config";
+import { SAMPLE_ONE_TIME_CODE } from "@/lib/flows/one-time-code-config";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { discountCodeVars } from "./types";
 import { extraPorts } from "./edges";

@@ -4,7 +4,7 @@
 
 import type { MessageTemplate } from '@/types';
 import type { TemplateDraftInput } from '@/components/templates/types';
-import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 import { cardVariableKey } from '@/lib/whatsapp/template-send-params';
 
 export type PreviewMapping = { type: string; value: string; fallback?: string };

@@ -17,7 +17,7 @@ import { randomInt } from 'node:crypto';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { MAX_MINOR, minorFromDb } from './money';
-import { ONE_TIME_CODE_LIMITS } from './one-time-code-config';
+import { ONE_TIME_CODE_LIMITS } from '@/lib/flows/one-time-code-config';
 import type { PricingCoupon } from './pricing';
 import { auditStoreChange, isUuid, lockStoreCurrencyShared, StoreError } from './store-settings';
 

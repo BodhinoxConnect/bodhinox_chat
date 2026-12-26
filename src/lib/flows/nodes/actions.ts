@@ -35,7 +35,7 @@ import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
 import { checkoutOpenTx, issueAutoCouponTx } from '@/lib/commerce/coupons';
 import { discountCodeMark } from '../discount-code-vars';
-import { oneTimeCodesEnabled, readOneTimeCode } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled, readOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

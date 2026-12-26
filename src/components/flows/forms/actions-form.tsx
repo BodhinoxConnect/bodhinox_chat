@@ -30,7 +30,7 @@ import {
 } from "@/lib/flows/types";
 import { useCan } from "@/hooks/use-can";
 import { useConsentV2 } from "@/hooks/use-consent-v2";
-import { ONE_TIME_CODE_LIMITS } from "@/lib/commerce/one-time-code-config";
+import { ONE_TIME_CODE_LIMITS } from "@/lib/flows/one-time-code-config";
 import { emailToolsUiEnabled } from "@/lib/integrations/email-tools/config";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";

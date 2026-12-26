@@ -33,7 +33,7 @@ import { choose, startPreview, type PreviewMessage, type PreviewOptions, type Pr
 import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
-import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 

@@ -6,7 +6,7 @@ import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled } from '@/lib/broadcasts/personalise-flag';
-import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
+import { oneTimeCodesEnabled } from '@/lib/flows/one-time-code-config';
 
 export const runtime = 'nodejs';
 

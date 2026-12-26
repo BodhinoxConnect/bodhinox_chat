@@ -30,7 +30,7 @@ import {
   templateSendNeeds,
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
-import { ONE_TIME_CODE_LIMITS, ONE_TIME_CODE_TOKEN, readOneTimeCode } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_LIMITS, ONE_TIME_CODE_TOKEN, readOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { DatePicker } from '@/components/ui/date-picker';
 
 type VariableType = 'static' | 'field' | 'custom_field' | 'csv_column';

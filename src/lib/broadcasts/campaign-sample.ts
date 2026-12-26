@@ -2,7 +2,7 @@ import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { campaignVariableKeys, mergeCampaignCards, splitFrozenParams, type CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import type { MessageTemplate } from '@/types';
 import { trackedButtonIndex } from './tracking';
-import { SAMPLE_ONE_TIME_CODE } from '@/lib/commerce/one-time-code-config';
+import { SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 
 /**
  * Build one recipient's message with placeholder values; throws when the template needs something the campaign

@@ -15,7 +15,7 @@ import type { TemplateDraftInput } from '@/components/templates/types';
 import { cn } from '@/lib/utils';
 import { InstagramPhonePreview } from './instagram-phone-preview';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/commerce/one-time-code-config';
+import { ONE_TIME_CODE_TOKEN, SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
 
 type Mapping = { type?: string; value?: string };
 

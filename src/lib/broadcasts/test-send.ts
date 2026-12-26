@@ -33,7 +33,7 @@ import {
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { sendSuppression } from '@/lib/contacts/consent';
 import { assertMedia, assertOneTimeCodes, variableMapping } from './create-campaign';
-import { SAMPLE_ONE_TIME_CODE, withOneTimeCode } from '@/lib/commerce/one-time-code-config';
+import { SAMPLE_ONE_TIME_CODE, withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { campaignNumberId } from './api-campaign';
 import { campaignFallbackValuesEnabled } from './personalise-flag';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
