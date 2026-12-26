@@ -1413,6 +1413,7 @@
         "failed": "Die Antwort konnte nicht geplant werden. Versuchen Sie es erneut.",
         "forbidden": "Ihre Rolle darf keine Antworten planen.",
         "demo_workspace": "Dies ist ein Demo-Workspace, deshalb wird nichts gesendet.",
+        "workspace_manual_blocked": "Der Bodhinox-Support hat Antworten aus diesem Workspace pausiert. Wenden Sie sich für Einzelheiten an den Bodhinox-Support.",
         "notPaused": "Diese Nachricht ist nicht pausiert.",
         "newTimeNeeded": "Diese Zeit ist vorbei. Wähle eine neue.",
         "repeatEndTooEarly": "Der letzte Tag darf nicht vor der ersten Nachricht liegen.",

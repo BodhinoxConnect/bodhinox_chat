@@ -1413,6 +1413,7 @@
         "failed": "无法安排回复。请重试。",
         "forbidden": "您的角色不能安排定时回复。",
         "demo_workspace": "这是演示工作区，因此不会发送。",
+        "workspace_manual_blocked": "Bodhinox 支持团队已暂停此工作区的回复。详情请联系 Bodhinox 支持团队。",
         "notPaused": "这条消息没有暂停。",
         "newTimeNeeded": "这个时间已过。请选择新的时间。",
         "repeatEndTooEarly": "最后一天不能早于第一条消息。",
@@ -1442,7 +1443,7 @@
       "edit": "更改",
       "pause": "暂停",
       "resume": "继续",
-      "duplicate": "复制",
+      "duplicate": "创建副本",
       "endRepeat": "结束重复",
       "options": "{when} 消息的选项",
       "repeat": {

@@ -1415,6 +1415,7 @@
         "failed": "Could not schedule the reply. Try again.",
         "forbidden": "Your role cannot schedule replies.",
         "demo_workspace": "This is a demo workspace, so this is not sent.",
+        "workspace_manual_blocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
         "notPaused": "This message is not paused.",
         "newTimeNeeded": "This time has passed. Choose a new one.",
         "repeatEndTooEarly": "The last day must not be before the first message.",

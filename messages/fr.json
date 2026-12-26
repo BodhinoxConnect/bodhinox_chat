@@ -1413,6 +1413,7 @@
         "failed": "Impossible de planifier la réponse. Réessayez.",
         "forbidden": "Votre rôle ne permet pas de planifier des réponses.",
         "demo_workspace": "Ceci est un espace de démonstration, ce message n’est donc pas envoyé.",
+        "workspace_manual_blocked": "Le support Bodhinox a suspendu les réponses de cet espace de travail. Contactez le support Bodhinox pour en savoir plus.",
         "notPaused": "Ce message n’est pas en pause.",
         "newTimeNeeded": "Cette heure est passée. Choisissez-en une nouvelle.",
         "repeatEndTooEarly": "Le dernier jour ne peut pas précéder le premier message.",

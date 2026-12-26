@@ -1415,6 +1415,7 @@
         "failed": "답장을 예약하지 못했습니다. 다시 시도하세요.",
         "forbidden": "현재 역할로는 답장을 예약할 수 없습니다.",
         "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다.",
+        "workspace_manual_blocked": "Bodhinox 지원팀이 이 워크스페이스의 답장을 일시 중지했습니다. 자세한 내용은 Bodhinox 지원팀에 문의하세요.",
         "notPaused": "이 메시지는 일시 중지 상태가 아닙니다.",
         "newTimeNeeded": "이미 지난 시간입니다. 새 시간을 선택하세요.",
         "repeatEndTooEarly": "마지막 날은 첫 메시지보다 빠를 수 없습니다.",

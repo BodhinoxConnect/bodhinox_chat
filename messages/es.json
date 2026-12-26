@@ -1415,6 +1415,7 @@
         "failed": "No se pudo programar la respuesta. Inténtalo de nuevo.",
         "forbidden": "Tu rol no puede programar respuestas.",
         "demo_workspace": "Este es un espacio de trabajo de demostración, así que esto no se envía.",
+        "workspace_manual_blocked": "El soporte de Bodhinox ha pausado las respuestas de este espacio de trabajo. Contacta con el soporte de Bodhinox para más detalles.",
         "notPaused": "Este mensaje no está en pausa.",
         "newTimeNeeded": "Esa hora ya pasó. Elige una nueva.",
         "repeatEndTooEarly": "El último día no puede ser anterior al primer mensaje.",

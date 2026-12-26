@@ -1415,6 +1415,7 @@
         "failed": "Não foi possível agendar a resposta. Tente novamente.",
         "forbidden": "Sua função não pode agendar respostas.",
         "demo_workspace": "Este é um espaço de trabalho de demonstração, então isto não é enviado.",
+        "workspace_manual_blocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
         "notPaused": "Esta mensagem não está pausada.",
         "newTimeNeeded": "Esse horário já passou. Escolha um novo.",
         "repeatEndTooEarly": "O último dia não pode ser antes da primeira mensagem.",
