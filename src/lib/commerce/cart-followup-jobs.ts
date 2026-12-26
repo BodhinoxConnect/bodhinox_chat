@@ -39,7 +39,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { Prisma } from '@prisma/client';
 import { getT } from '@/lib/i18n/translate';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -636,7 +636,7 @@ export async function handleCodConfirmJob(
       return { status: 'outcome_unknown', reason: 'uncertain' };
     }
     if (rejectedByProvider(error)) {
-      const outcome: Outcome = isConsentSuppressed(error) ? { status: 'skipped', reason: 'opted_out' } : { status: 'failed', reason: 'provider_rejected' };
+      const outcome: Outcome = isConsentSuppressed(error) ? { status: 'skipped', reason: suppressedReason(error, 'opted_out') } : { status: 'failed', reason: 'provider_rejected' };
       await settleCod(accountId, orderId, outcome);
       return outcome;
     }

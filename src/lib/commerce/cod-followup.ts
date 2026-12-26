@@ -20,7 +20,7 @@ import { isWooOnHold, wooCodConfirmEnabled } from '@/lib/integrations/woocommerc
 import { NotDispatchedError, REFUSED_BEFORE_SENDING, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
 import { codShipmentExistsTx, openPrepaidOfferTx, paidUnbookedLinkTx } from '@/lib/payments/cod-prepaid-rules';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import {
   codConfirmPayload, codSendPlanTx, rejectedByProvider, sendCodPlan, type CodOrderRow, type CodSendPlan,
 } from './cart-followup-jobs';
@@ -169,7 +169,7 @@ async function runReminder(accountId: string, orderId: string, meta: Meta, now: 
     if (answered) return settle({ status: 'skipped', reason: 'answered' });
     if (error instanceof UncertainDispatchError) return uncertain();
     if (checkFailed) throw error; // the job tries again
-    if (rejectedByProvider(error)) return settle(isConsentSuppressed(error) ? { status: 'skipped', reason: 'opted_out' } : { status: 'failed', reason: 'provider_rejected' });
+    if (rejectedByProvider(error)) return settle(isConsentSuppressed(error) ? { status: 'skipped', reason: suppressedReason(error, 'opted_out') } : { status: 'failed', reason: 'provider_rejected' });
     throw error;
   }
 }

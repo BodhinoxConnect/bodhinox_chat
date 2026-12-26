@@ -23,7 +23,7 @@ import { formatMoney } from '@/lib/format/money';
 import { getT } from '@/lib/i18n/translate';
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { guardWakeAt, loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
@@ -245,7 +245,7 @@ async function runReminder(accountId: string, reminderId: string, meta: { jobId:
       return error.message;
     }
     if (!rejectedByProvider(error)) throw error; // the intent decides on the next attempt
-    const [status, reason] = isConsentSuppressed(error) ? ['skipped', 'opted_out'] as const : ['failed', 'provider_rejected'] as const;
+    const [status, reason] = isConsentSuppressed(error) ? ['skipped', suppressedReason(error, 'opted_out')] as const : ['failed', 'provider_rejected'] as const;
     await settle(status, reason);
     return reason;
   }
