@@ -253,6 +253,12 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
       .toMatchObject({ tasks: true, webchat: { inUse: false } });
   });
 
+  it('adds paymentEvents: true only while PAYMENT_EVENT_TRIGGERS_ENABLED is exactly "true" (backlog 348)', async () => {
+    for (const env of [{}, { PAYMENT_EVENT_TRIGGERS_ENABLED: '1' }])
+      expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('paymentEvents');
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { PAYMENT_EVENT_TRIGGERS_ENABLED: 'true' })).paymentEvents).toBe(true);
+  });
+
   it('adds tickets: true only while CUSTOMER_TICKETS_ENABLED is exactly "true" (v2.2-d)', async () => {
     for (const env of [{}, { CUSTOMER_TICKETS_ENABLED: '1' }])
       expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).not.toHaveProperty('tickets');

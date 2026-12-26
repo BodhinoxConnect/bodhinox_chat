@@ -1672,6 +1672,8 @@ model payment_links {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   appointment_id String? @db.Uuid
   provider_key_id String?
+  /// 20270401120000: when a payment attempt was confirmed as failed; set once per link by the worker.
+  last_failed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "payment_links_account_created_idx")
 }

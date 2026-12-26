@@ -2770,6 +2770,8 @@
         "order_returned": "റിട്ടേൺ ലഭിച്ചു",
         "payment_received": "പേയ്മെന്റ് ലഭിച്ചു",
         "payment_received_amount": "{amount} അടച്ചു",
+        "payment_failed": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+        "refund_completed": "റീഫണ്ട് പൂർത്തിയായി",
         "form_submitted": "ഒരു ഫോം പൂരിപ്പിച്ചു",
         "deal_stage_changed": "ലീഡ് നീക്കി",
         "deal_stage_changed_named": "ലീഡ് {stage}-ലേക്ക് നീക്കി",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "പേയ്മെന്റ് ലഭിച്ചു"
         },
+        "payment_failed": {
+          "label": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+          "hint": "പേയ്മെന്റ് ലിങ്കിലെ പേയ്മെന്റ് പരാജയപ്പെട്ടു, 10 മിനിറ്റിനു ശേഷവും പണം അടച്ചിട്ടില്ല"
+        },
+        "refund_completed": {
+          "label": "റീഫണ്ട് പൂർത്തിയായി",
+          "hint": "ഉപഭോക്താവിന്റെ റീഫണ്ട് പൂർത്തിയായി, ഭാഗിക റീഫണ്ടും"
+        },
         "form_submitted": {
           "label": "ഫോം സമർപ്പിച്ചു",
           "hint": "ഉപഭോക്താവ് ഒരു WhatsApp ഫോം സമർപ്പിക്കുന്നു"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ഓർഡർ എത്തിച്ചു",
         "order_returned": "ഓർഡർ റിട്ടേൺ ആയി",
         "payment_received": "പേയ്മെന്റ് ലഭിച്ചു",
+        "payment_failed": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+        "refund_completed": "റീഫണ്ട് പൂർത്തിയായി",
         "form_submitted": "ഫോം സമർപ്പിച്ചു",
         "deal_stage_changed": "ലീഡ് ഘട്ടം മാറി",
         "cart_abandoned": "കാർട്ട് ഉപേക്ഷിച്ചു",
@@ -4848,6 +4860,9 @@
       "triggerOrderDeliveredTitle": "ഓർഡർ ഡെലിവർ ആയി",
       "triggerOrderReturnedTitle": "ഓർഡർ റിട്ടേൺ ചെയ്തു",
       "triggerPaymentReceivedTitle": "പേയ്മെന്റ് ലഭിച്ചു",
+      "triggerPaymentFailedTitle": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+      "triggerPaymentFailedHint": "അതേ ചാറ്റിൽ മറ്റൊരു ഫ്ലോ ഇപ്പോഴും പ്രവർത്തിക്കുന്നുണ്ടെങ്കിൽ ഈ ഫ്ലോ തുടങ്ങില്ല, ഉദാഹരണത്തിന് പേയ്മെന്റ് ലിങ്ക് അയച്ച് പേയ്മെന്റിനായി കാത്തിരിക്കുന്ന ഫ്ലോ. അപ്പോഴും മെസേജ് പോകണമെങ്കിൽ ഒരു റൂൾ ഉപയോഗിക്കുക.",
+      "triggerRefundCompletedTitle": "റീഫണ്ട് പൂർത്തിയായി",
       "triggerFormSubmittedTitle": "ഫോം സമർപ്പിച്ചു",
       "triggerDealStageChangedTitle": "ലീഡിന്റെ ഘട്ടം മാറി",
       "triggerCartAbandonedTitle": "കാർട്ട് ഉപേക്ഷിച്ചു",
@@ -5918,6 +5933,8 @@
         "order_delivered": "ഓർഡർ ഡെലിവർ ആയി",
         "order_returned": "ഓർഡർ റിട്ടേൺ ചെയ്തു",
         "payment_received": "പേയ്മെന്റ് ലഭിച്ചു",
+        "payment_failed": "പേയ്മെന്റ് പരാജയപ്പെട്ടു",
+        "refund_completed": "റീഫണ്ട് പൂർത്തിയായി",
         "form_submitted": "ഫോം സമർപ്പിച്ചു",
         "deal_stage_changed": "ലീഡിന്റെ ഘട്ടം മാറി",
         "cart_abandoned": "കാർട്ട് ഉപേക്ഷിച്ചു",

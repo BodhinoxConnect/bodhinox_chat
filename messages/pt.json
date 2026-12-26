@@ -2771,6 +2771,8 @@
         "order_returned": "Devolução recebida",
         "payment_received": "Pagamento recebido",
         "payment_received_amount": "Pagou {amount}",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Preencheu um formulário",
         "deal_stage_changed": "Lead movido",
         "deal_stage_changed_named": "Lead movido para {stage}",
@@ -3655,6 +3657,14 @@
         "payment_received": {
           "label": "Pagamento recebido"
         },
+        "payment_failed": {
+          "label": "Pagamento não concluído",
+          "hint": "Um pagamento de um link de pagamento falhou e o link continua sem pagamento 10 minutos depois"
+        },
+        "refund_completed": {
+          "label": "Reembolso concluído",
+          "hint": "Um reembolso a um cliente é concluído, também quando é parcial"
+        },
         "form_submitted": {
           "label": "Formulário enviado",
           "hint": "Um cliente envia um formulário do WhatsApp"
@@ -4083,6 +4093,8 @@
         "order_delivered": "Pedido entregue",
         "order_returned": "Pedido devolvido",
         "payment_received": "Pagamento recebido",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Formulário enviado",
         "deal_stage_changed": "Etapa do lead alterada",
         "cart_abandoned": "Carrinho abandonado",
@@ -4867,6 +4879,9 @@
       "triggerOrderDeliveredTitle": "Pedido entregue",
       "triggerOrderReturnedTitle": "Pedido devolvido",
       "triggerPaymentReceivedTitle": "Pagamento recebido",
+      "triggerPaymentFailedTitle": "Pagamento não concluído",
+      "triggerPaymentFailedHint": "Este fluxo não começa enquanto outro fluxo ainda estiver em execução na mesma conversa, por exemplo o que enviou o link de pagamento e aguarda o pagamento. Use uma regra se a mensagem também precisar ser enviada nesse caso.",
+      "triggerRefundCompletedTitle": "Reembolso concluído",
       "triggerFormSubmittedTitle": "Formulário enviado",
       "triggerDealStageChangedTitle": "Etapa do lead alterada",
       "triggerCartAbandonedTitle": "Carrinho abandonado",
@@ -5940,6 +5955,8 @@
         "order_delivered": "Pedido entregue",
         "order_returned": "Pedido devolvido",
         "payment_received": "Pagamento recebido",
+        "payment_failed": "Pagamento não concluído",
+        "refund_completed": "Reembolso concluído",
         "form_submitted": "Formulário enviado",
         "deal_stage_changed": "Etapa do lead alterada",
         "cart_abandoned": "Carrinho abandonado",

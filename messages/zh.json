@@ -2771,6 +2771,8 @@
         "order_returned": "已收到退货",
         "payment_received": "已收到付款",
         "payment_received_amount": "已支付 {amount}",
+        "payment_failed": "付款失败",
+        "refund_completed": "退款已完成",
         "form_submitted": "填写了表单",
         "deal_stage_changed": "线索已移动",
         "deal_stage_changed_named": "线索已移至 {stage}",

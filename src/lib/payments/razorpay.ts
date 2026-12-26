@@ -304,6 +304,15 @@ export function parsePaymentLinkEvent(body: unknown): RazorpayLinkEvent | null {
   };
 }
 
+/** The payment and order ids of a verified payment.failed body, or null for any other event (or one without an order). Never returns customer details. */
+export function parsePaymentFailedEvent(body: unknown): { event: 'payment.failed'; paymentId: string; orderId: string } | null {
+  const root = body as { event?: unknown; payload?: { payment?: { entity?: Record<string, unknown> } } } | null;
+  if (!root || root.event !== 'payment.failed') return null;
+  const entity = root.payload?.payment?.entity;
+  if (typeof entity?.id !== 'string' || !PAYMENT_ID.test(entity.id) || typeof entity.order_id !== 'string' || !ORDER_ID.test(entity.order_id)) return null;
+  return { event: 'payment.failed', paymentId: entity.id, orderId: entity.order_id };
+}
+
 // ---------------------------------------------------------------------------
 // Payments and refunds (design E7, E11). Ids, amounts and statuses only.
 
@@ -377,6 +386,14 @@ export async function fetchOrder(args: RazorpayCredentials & { id: string }): Pr
     receipt: typeof raw.receipt === 'string' && NOTES_REFERENCE.test(raw.receipt) ? raw.receipt : null,
     notesReference: notesReferenceOf(raw.notes),
   };
+}
+
+/** The status of every payment attempt on an order (created | authorized | captured | refunded | failed). Throws RazorpayError. */
+export async function fetchOrderPaymentStatuses(args: RazorpayCredentials & { id: string }): Promise<string[]> {
+  if (!ORDER_ID.test(args.id)) throw new RazorpayError('invalid_request', null);
+  const { items } = await call(args, `/orders/${args.id}/payments`);
+  if (!Array.isArray(items)) throw new RazorpayError('unknown', null);
+  return items.map((p: { status?: unknown } | null) => (typeof p?.status === 'string' ? p.status.slice(0, 32) : 'unknown'));
 }
 
 /** A captured payment, including one refunded later (Razorpay then reports status 'refunded' with captured true). */

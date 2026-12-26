@@ -2771,6 +2771,8 @@
         "order_returned": "Rücksendung erhalten",
         "payment_received": "Zahlung erhalten",
         "payment_received_amount": "{amount} bezahlt",
+        "payment_failed": "Zahlung fehlgeschlagen",
+        "refund_completed": "Rückerstattung abgeschlossen",
         "form_submitted": "Formular ausgefüllt",
         "deal_stage_changed": "Lead verschoben",
         "deal_stage_changed_named": "Lead nach {stage} verschoben",

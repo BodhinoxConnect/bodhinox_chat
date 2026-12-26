@@ -2771,6 +2771,8 @@
         "order_returned": "Retour reçu",
         "payment_received": "Paiement reçu",
         "payment_received_amount": "{amount} payés",
+        "payment_failed": "Paiement échoué",
+        "refund_completed": "Remboursement effectué",
         "form_submitted": "A rempli un formulaire",
         "deal_stage_changed": "Lead déplacé",
         "deal_stage_changed_named": "Lead déplacé vers {stage}",

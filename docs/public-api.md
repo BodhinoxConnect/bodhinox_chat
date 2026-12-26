@@ -598,6 +598,8 @@ things happen in your account.
 | `ticket.created`          | A customer ticket was created (ids only, never its text)     |
 | `ticket.status_changed`   | A customer ticket changed status (ids only, never its text)  |
 | `instagram.comment_received` | A comment was left on one of your Instagram posts or ads  |
+| `payment.failed` | A payment on a payment link failed and the link is still unpaid ten minutes later, with no other attempt under way (at most once per link) |
+| `refund.completed` | A refund to a customer was completed (one event for each partial refund, with its own `amount_minor`; not for a refund given as store credit) |
 
 The `call.*` events need calling to be turned on for the installation,
 and go to endpoints that receive WhatsApp events. While calling is off,
@@ -640,6 +642,9 @@ are kept. One event is sent per new ticket and per status change. They never
 carry the subject, the description or a field value; tickets have no public
 API. `status` and `previous_status` describe the change itself, the other
 fields the ticket when the event is sent.
+
+`payment.failed` and `refund.completed` need `PAYMENT_EVENT_TRIGGERS_ENABLED=true` on the
+installation, in the same way as the next one.
 
 `instagram.comment_received` needs `WEBHOOK_SOURCE_ENABLED=true` on the
 installation; without it, creating an endpoint with it, or adding it to an

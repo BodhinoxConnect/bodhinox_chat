@@ -2770,6 +2770,8 @@
         "order_returned": "ਰਿਟਰਨ ਮਿਲਿਆ",
         "payment_received": "ਪੇਮੈਂਟ ਮਿਲੀ",
         "payment_received_amount": "{amount} ਦਾ ਭੁਗਤਾਨ ਕੀਤਾ",
+        "payment_failed": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+        "refund_completed": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
         "form_submitted": "ਫਾਰਮ ਭਰਿਆ",
         "deal_stage_changed": "ਲੀਡ ਅੱਗੇ ਵਧੀ",
         "deal_stage_changed_named": "ਲੀਡ {stage} ਵਿੱਚ ਗਈ",
@@ -3654,6 +3656,14 @@
         "payment_received": {
           "label": "ਪੇਮੈਂਟ ਮਿਲੀ"
         },
+        "payment_failed": {
+          "label": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+          "hint": "ਪੇਮੈਂਟ ਲਿੰਕ ਦੀ ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ ਅਤੇ 10 ਮਿੰਟ ਬਾਅਦ ਵੀ ਪੇਮੈਂਟ ਨਹੀਂ ਹੋਈ"
+        },
+        "refund_completed": {
+          "label": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
+          "hint": "ਗਾਹਕ ਦਾ ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ, ਅੰਸ਼ਕ ਰਿਫੰਡ ਵੀ"
+        },
         "form_submitted": {
           "label": "ਫਾਰਮ ਜਮ੍ਹਾਂ ਹੋਇਆ",
           "hint": "ਗਾਹਕ WhatsApp ਫਾਰਮ ਜਮ੍ਹਾਂ ਕਰਦਾ ਹੈ"
@@ -4082,6 +4092,8 @@
         "order_delivered": "ਆਰਡਰ ਡਿਲੀਵਰ ਹੋਇਆ",
         "order_returned": "ਆਰਡਰ ਵਾਪਸ ਆਇਆ",
         "payment_received": "ਪੇਮੈਂਟ ਮਿਲੀ",
+        "payment_failed": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+        "refund_completed": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
         "form_submitted": "ਫਾਰਮ ਜਮ੍ਹਾਂ ਹੋਇਆ",
         "deal_stage_changed": "ਲੀਡ ਦਾ ਪੜਾਅ ਬਦਲਿਆ",
         "cart_abandoned": "ਕਾਰਟ ਛੱਡਿਆ ਗਿਆ",
@@ -4848,6 +4860,9 @@
       "triggerOrderDeliveredTitle": "ਆਰਡਰ ਡਿਲੀਵਰ ਹੋਇਆ",
       "triggerOrderReturnedTitle": "ਆਰਡਰ ਵਾਪਸ ਆਇਆ",
       "triggerPaymentReceivedTitle": "ਪੇਮੈਂਟ ਮਿਲੀ",
+      "triggerPaymentFailedTitle": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+      "triggerPaymentFailedHint": "ਜਦੋਂ ਤੱਕ ਉਸੇ ਚੈਟ ਵਿੱਚ ਕੋਈ ਹੋਰ ਫਲੋ ਚੱਲ ਰਿਹਾ ਹੈ, ਇਹ ਫਲੋ ਸ਼ੁਰੂ ਨਹੀਂ ਹੁੰਦਾ, ਜਿਵੇਂ ਉਹ ਫਲੋ ਜਿਸ ਨੇ ਪੇਮੈਂਟ ਲਿੰਕ ਭੇਜਿਆ ਅਤੇ ਪੇਮੈਂਟ ਦੀ ਉਡੀਕ ਕਰ ਰਿਹਾ ਹੈ। ਉਦੋਂ ਵੀ ਸੁਨੇਹਾ ਭੇਜਣਾ ਹੋਵੇ ਤਾਂ ਨਿਯਮ ਵਰਤੋ।",
+      "triggerRefundCompletedTitle": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
       "triggerFormSubmittedTitle": "ਫਾਰਮ ਜਮ੍ਹਾਂ ਹੋਇਆ",
       "triggerDealStageChangedTitle": "ਲੀਡ ਦਾ ਪੜਾਅ ਬਦਲਿਆ",
       "triggerCartAbandonedTitle": "ਕਾਰਟ ਛੱਡਿਆ ਗਿਆ",
@@ -5918,6 +5933,8 @@
         "order_delivered": "ਆਰਡਰ ਡਿਲੀਵਰ ਹੋਇਆ",
         "order_returned": "ਆਰਡਰ ਵਾਪਸ ਆਇਆ",
         "payment_received": "ਪੇਮੈਂਟ ਮਿਲੀ",
+        "payment_failed": "ਪੇਮੈਂਟ ਫੇਲ੍ਹ ਹੋਈ",
+        "refund_completed": "ਰਿਫੰਡ ਪੂਰਾ ਹੋਇਆ",
         "form_submitted": "ਫਾਰਮ ਜਮ੍ਹਾਂ ਹੋਇਆ",
         "deal_stage_changed": "ਲੀਡ ਦਾ ਪੜਾਅ ਬਦਲਿਆ",
         "cart_abandoned": "ਕਾਰਟ ਛੱਡਿਆ ਗਿਆ",

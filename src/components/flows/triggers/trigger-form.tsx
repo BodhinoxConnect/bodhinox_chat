@@ -64,6 +64,8 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   order_delivered: "triggerOrderDeliveredTitle",
   order_returned: "triggerOrderReturnedTitle",
   payment_received: "triggerPaymentReceivedTitle",
+  payment_failed: "triggerPaymentFailedTitle",
+  refund_completed: "triggerRefundCompletedTitle",
   form_submitted: "triggerFormSubmittedTitle",
   deal_stage_changed: "triggerDealStageChangedTitle",
   cart_abandoned: "triggerCartAbandonedTitle",
@@ -196,6 +198,13 @@ function TriggerFields({ type, config, onChange, instagramOnly, webchat = false,
       return webchat ? <NewWebchatFields config={config} onChange={onChange} /> : null;
     case "manual":
       return null;
+    case "payment_failed":
+      return (
+        <div className="space-y-2 md:col-span-2">
+          <EventTriggerFilters trigger={type} config={config} onChange={onChange} />
+          <p className="text-xs text-muted-foreground">{t("triggerPaymentFailedHint")}</p>
+        </div>
+      );
     default:
       // Batch 5: the event feed's triggers (orders, payments, forms, deals, carts, appointments).
       return isEventTriggerType(type) ? <div className="md:col-span-2"><EventTriggerFilters trigger={type} config={config} onChange={onChange} /></div> : null;
