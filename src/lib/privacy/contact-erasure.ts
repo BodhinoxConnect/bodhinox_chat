@@ -291,9 +291,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.crmLinks = links?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // A04: edits this customer made that still look for their message (inbox/message-edit.ts), whatever the status: a running one
-    // finds its message gone and its row too. After the delete, so one that found the message before it is not missed.
+    // finds its message gone and its row too. After the delete, so one that found the message before it is not missed. As they find
+    // their customer: also by the number with or without its trunk 0, unless another contact has exactly that number.
     c.jobPayloads += await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbox.message_edit_retry'
-      AND (payload->'sender'->>'phone' = ANY(${ids}::text[]) OR payload->'sender'->>'waUserId' = ANY(${ids}::text[])
+      AND (payload->'sender'->>'phone' = ANY(${ids}::text[]) OR (payload->'sender'->>'phone' = ANY(${numbers}::text[])
+          AND NOT EXISTS (SELECT 1 FROM contacts o WHERE o.account_id=${accountId}::uuid AND o.phone_normalized = payload->'sender'->>'phone'))
+        OR payload->'sender'->>'waUserId' = ANY(${ids}::text[])
         OR payload->'sender'->>'igsid' = ANY(${found.commenterIds}::text[]))`;
     // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go, as any other
     // whose row names no contact or is gone. Only the SMS of another contact keeps its values: it has no typed number and must still go out.

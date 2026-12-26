@@ -455,6 +455,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('messages the customer edite
     expect(await row(id)).toBeUndefined();
   });
 
+  it('erasing the contact also finds its waiting edits by the number with a trunk 0, not those of somebody who has that number', async () => {
+    const from = next('9197'), local = `910${from.slice(2)}`, second = next('9198'), taken = `910${second.slice(2)}`;
+    const contact = (await contactOf(await written(a1, from, 'hello'))).id, contact2 = (await contactOf(await written(a1, second, 'hello'))).id;
+    await waEdit(a1, local, next('wamid.gone'), 'words from the local number');
+    await waEdit(a1, taken, next('wamid.gone'), 'words of somebody else');
+    await q('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4)', [A, userA, taken, 'Somebody else']);
+    await runContactErasure(A, { contactId: contact });
+    await runContactErasure(A, { contactId: contact2 });
+    expect((await retries()).map((job) => job.payload.text)).toEqual(['words of somebody else']);
+  });
+
   it('the text leaves the job when its last attempt fails or its worker dies, and not before', async () => {
     const from = next('9197');
     const waiting = async (set: string) => {
