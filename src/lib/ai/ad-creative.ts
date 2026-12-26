@@ -17,11 +17,11 @@ import { AiError, type AiConfig } from './types'
 export const AD_BRIEF_MAX = 1000
 export const AD_IMAGE_PROMPT_MAX = 1000
 export const AD_COPY_VARIANTS = 3
-const GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image'
+export const GEMINI_IMAGE_MODEL = 'gemini-2.5-flash-image'
 // gpt-image-1 was shut down on 23 Oct 2026; Flare is OpenAI's fast replacement for interactive generation.
-const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-flare'
-const IMAGE_TIMEOUT_MS = 90_000
-const MAX_IMAGE_BASE64 = 12 * 1024 * 1024
+export const OPENAI_IMAGE_MODEL = 'gpt-image-2.6-flare'
+export const IMAGE_TIMEOUT_MS = 90_000
+export const MAX_IMAGE_BASE64 = 12 * 1024 * 1024
 
 export type AdCopyKind = 'whatsapp' | 'instagram_direct' | 'lead_form' | 'website' | 'messenger'
 export const AD_TONES = ['direct', 'warm', 'urgent'] as const
@@ -147,7 +147,7 @@ export async function generateAdImage(config: AiConfig, prompt: string, fetcher:
   return new Uint8Array(Buffer.from(base64, 'base64'))
 }
 
-function imageError(status: number): AiError {
+export function imageError(status: number): AiError {
   if (status === 401 || status === 403) return new AiError('The AI provider refused the key.', { code: 'invalid_key', status: 401 })
   if (status === 429) return new AiError('The AI provider is busy. Try again shortly.', { code: 'rate_limited', status: 429 })
   // A refused prompt (content policy) and other client errors.

@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { canGenerateImages } from '@/lib/ai/ad-creative';
 import { aiRewriteEnabled } from '@/lib/ai/assist/rewrite-flag';
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
+import { aiMemberImagesEnabled } from '@/lib/ai/member-images-flag';
 import { keyConfigured } from '@/lib/ai/runtime';
 import { readAiSettings } from '@/lib/ai/settings';
 import { voiceTranscriptsEnabled } from '@/lib/ai/transcribe/flag';
@@ -91,7 +92,7 @@ const RULES = {
   support,
   feedback: support,
   create_image: { role: 'agent', plan: 'ai_assistant', permission: 'ai.assist',
-    on: ({ ai }) => process.env.AI_MEMBER_IMAGES_ENABLED === 'true' && ai.images },
+    on: ({ ai }) => aiMemberImagesEnabled() && ai.images },
   payments: always('agent'),
   ads,
   ad_leads: ads,
