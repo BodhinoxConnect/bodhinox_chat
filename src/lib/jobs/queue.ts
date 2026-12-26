@@ -163,6 +163,9 @@ function laneFilter(lane: JobLane): Prisma.Sql {
   return Prisma.empty;
 }
 
+/** A04: a customer's edited text waits in this job (inbox/message-edit.ts); it goes when the last attempt failed. */
+const withoutEditText = Prisma.sql`payload=CASE WHEN type='inbox.message_edit_retry' THEN payload - 'text' ELSE payload END`;
+
 /**
  * Claims the oldest due job of `lane` (run_at, id), with two rules on top of that order:
  * - A keyed job (lane_key: one conversation or chat) is taken only when no job of its key runs
@@ -181,7 +184,7 @@ export async function claimJob(lane: JobLane = 'all'): Promise<Job | null> {
   const rows = await getWorkerPrisma().$queryRaw<Job[]>`
     WITH exhausted AS (
       UPDATE jobs SET status='failed',lease_until=NULL,lease_token=NULL,
-        last_error='Job attempt limit reached after an expired lease',updated_at=NOW()
+        last_error='Job attempt limit reached after an expired lease',updated_at=NOW(),${withoutEditText}
       WHERE attempts>=max_attempts AND (status='pending' OR (status='running' AND lease_until<NOW()))
       RETURNING id
     ), candidate AS (
@@ -249,6 +252,6 @@ export async function finishJob(job: Job, error?: unknown) {
   const uncertain = error instanceof Error && error.name === 'UncertainDispatchError';
   const decision = retryDecision({ attempts: job.attempts, maxAttempts: job.max_attempts, uncertain });
   // Persist a sanitized category, never provider URLs, tokens or customer content.
-  await getWorkerPrisma().$executeRaw`UPDATE jobs SET status=${decision.status},run_at=${new Date(Date.now() + decision.delayMs)},lease_until=NULL,last_error=${uncertain ? 'Provider send outcome requires reconciliation' : 'Job execution failed; inspect correlated server logs'},updated_at=NOW()
+  await getWorkerPrisma().$executeRaw`UPDATE jobs SET status=${decision.status},run_at=${new Date(Date.now() + decision.delayMs)},lease_until=NULL,last_error=${uncertain ? 'Provider send outcome requires reconciliation' : 'Job execution failed; inspect correlated server logs'},updated_at=NOW()${decision.status === 'failed' ? Prisma.sql`,${withoutEditText}` : Prisma.empty}
     WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
 }

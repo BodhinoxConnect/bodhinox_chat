@@ -206,7 +206,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
   const byId = Prisma.sql`strpos(payload::text, ${contactId}) > 0`;
   const mentions = ids.length ? Prisma.sql`(${byId} OR payload::text ~ ANY(${ids.map(wholeTokenPattern)}::text[]))` : byId;
   const jobPayloads = await worker.$executeRaw`UPDATE jobs SET payload='{}'::jsonb
-    WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}`;
+    WHERE tenant_id=${accountId}::uuid AND status IN ('done','failed') AND id<>${self}::uuid AND payload<>'{}'::jsonb AND ${mentions}
+      AND type<>'inbox.message_edit_retry'`; // deleted below, by its sender
   const pendingDeliveries = await worker.$executeRaw`DELETE FROM jobs
     WHERE tenant_id=${accountId}::uuid AND type='webhook.delivery' AND status='pending' AND ${byId}`;
   // v3.2-d: a comment webhook holds the comment's text and names only the commenter's Instagram id, never the contact's id.
@@ -289,6 +290,11 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     const [links] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM crm_record_links WHERE ${where}`;
     c.crmLinks = links?.n ?? 0;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
+    // A04: edits this customer made that still look for their message (inbox/message-edit.ts), whatever the status: a running one
+    // finds its message gone and its row too. After the delete, so one that found the message before it is not missed.
+    c.jobPayloads += await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbox.message_edit_retry'
+      AND (payload->'sender'->>'phone' = ANY(${ids}::text[]) OR payload->'sender'->>'waUserId' = ANY(${ids}::text[])
+        OR payload->'sender'->>'igsid' = ANY(${found.commenterIds}::text[]))`;
     // v2.3-a: the number typed for a test SMS is encrypted and cannot be searched for one contact, so the workspace's all go, as any other
     // whose row names no contact or is gone. Only the SMS of another contact keeps its values: it has no typed number and must still go out.
     // Whatever the status: a waiting test finds no number and is skipped; a running one makes at most the call it is already in, and a
