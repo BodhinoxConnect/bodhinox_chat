@@ -16,7 +16,8 @@ import { persistInstagramWebhook } from '@/lib/instagram/webhook';
 import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
 import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
-import { buildWorkspaceExport, type ExportSink } from '@/lib/jobs/workspace-export';
+import type { ExportSink } from '@/lib/account/export';
+import { buildWorkspaceExport } from '@/lib/jobs/workspace-export';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantPair } from '@/test/tenancy/fixtures';
 import { proxy } from '@/proxy';
@@ -112,6 +113,22 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
   const save = async (body: unknown, user = owner) => answer(await callRoute(putSettings, await signedRequest(user, 'PUT', '/api/flows/settings', body)));
   const star = async (flow_id: unknown, favourite: unknown = true, user = owner) =>
     answer(await callRoute(putFavourite, await signedRequest(user, 'PUT', '/api/flows/favourites', { flow_id, favourite })));
+  /** Runs `act` while another change holds the row, and lets that change write and finish only once `act` waits for it. */
+  async function meanwhile<T>(table: string, sql: string, params: unknown[], act: () => Promise<T>): Promise<T> {
+    const other = await fixtureOwnerPool().connect();
+    try {
+      await other.query('BEGIN');
+      await other.query(`SELECT 1 FROM ${table} WHERE account_id=$1 FOR UPDATE`, [A()]);
+      const result = act();
+      await vi.waitUntil(async () => (await q("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")).length > 0, { timeout: 10_000 });
+      await other.query(sql, params);
+      await other.query('COMMIT');
+      return await result;
+    } catch (error) {
+      await other.query('ROLLBACK');
+      throw error;
+    } finally { other.release(); }
+  }
   const audits = async () => (await q("SELECT action,user_id::text AS by,metadata FROM audit_logs WHERE account_id=$1 AND action LIKE 'flows.%' ORDER BY created_at,id", [A()]));
 
   beforeAll(async () => {
@@ -269,19 +286,21 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       await flow('Flow answer', 'keyword', word('zebra'));
       await rule('Rule answer', 'giraffe');
       await set(true);
-      const c = await chat(), other = await chat();
-      const byFlow = await receive(c, 'zebra'), byRule = await receive(other, 'giraffe');
+      const chats = [await chat(), await chat(), await chat()];
+      const [byFlow, byRule, stillOff] = [await receive(chats[0], 'zebra'), await receive(chats[1], 'giraffe'), await receive(chats[2], 'zebra')];
       await q('REVOKE SELECT ON automation_settings FROM bodhinox_worker');
       try {
-        for (const m of [byFlow, byRule]) await expect(handleJob(m.job)).rejects.toThrow('Automation settings lookup failed');
+        for (const m of [byFlow, byRule, stillOff]) await expect(handleJob(m.job)).rejects.toThrow('Automation settings lookup failed');
       } finally { await q('GRANT SELECT ON automation_settings TO bodhinox_worker'); }
-      expect([heard(), await started(c), await rulesRun(other), (await aiAsked(c)).length]).toEqual([[], [], 0, 0]);
-      // The next attempt runs the same stages, so nothing was left as unclear.
-      await handleJob(byFlow.job);
-      expect([heard(), (await aiAsked(c)).length]).toEqual([[], 1]);
+      for (const c of chats) expect([await started(c), await rulesRun(c), (await aiAsked(c)).length]).toEqual([[], 0, 0]);
+      expect(heard()).toEqual([]);
+      // The next attempt asks the flows and the rules again: neither stage was kept as "no match" or as unclear.
+      await handleJob(stillOff.job);
+      expect([heard(), (await aiAsked(chats[2])).length]).toEqual([[], 1]);
       await set(false);
+      await handleJob(byFlow.job);
       await handleJob(byRule.job);
-      expect(heard()).toEqual(['Rule answer']);
+      expect(heard()).toEqual(['Flow answer', 'Rule answer']);
     });
   });
 
@@ -416,6 +435,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       expect(refused.body).toEqual({ error: 'order_changed', code: 'order_changed', flow_order: saved.body.flow_order });
       expect((await settings()).body.flow_order).toEqual(saved.body.flow_order);
       expect((await save({ flow_order: [two], previous_order: saved.body.flow_order })).body.flow_order).toEqual([two]);
+      // The other admin's change is not finished yet when this one is checked.
+      const late = await meanwhile('automation_settings', 'UPDATE automation_settings SET flow_order=$2 WHERE account_id=$1', [A(), [one]], () => save({ flow_order: [two, one], previous_order: [two] }));
+      expect(late).toMatchObject({ status: 409, body: { code: 'order_changed', flow_order: [one] } });
     });
 
     it('a deleted flow is left out when reading and dropped at the next change; a paused one keeps its place', async () => {
@@ -440,6 +462,10 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       expect((await settings(viewer)).body.favourite_flows.sort()).toEqual([one, two].sort());
       expect((await settings()).body.favourite_flows).toEqual([]);
       expect((await star(one, true, viewer)).body.favourite_flows).toHaveLength(2);
+      await star(two, false, viewer);
+      const after = await meanwhile('member_preferences', "UPDATE member_preferences SET favourite_flows='{}' WHERE account_id=$1 AND user_id=$2", [A(), viewer.userId], () => star(two, true, viewer));
+      expect(after.body.favourite_flows).toEqual([two]);
+      await star(one, true, viewer);
       expect(await star(one, false, viewer)).toEqual({ status: 200, body: { favourite_flows: [two] } });
       for (const [id, favourite] of [['x', true], [one, 'true'], [undefined, true]]) expect(await star(id, favourite, viewer)).toMatchObject({ status: 400, body: { code: 'invalid_settings' } });
       expect(await star(randomUUID(), true, viewer)).toMatchObject({ status: 404, body: { code: 'flow_not_found' } });
