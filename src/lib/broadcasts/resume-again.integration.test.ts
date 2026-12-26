@@ -154,7 +154,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign paused and resumed goes on, 
     // What the old Resume left: sending, people waiting, both jobs finished, nothing queued.
     await q("UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL WHERE id=$1", [id]);
     // Without the hour it gives a campaign: the database writes updated_at itself.
-    const found = async () => (await q(STANDING_STILL.replace("interval '1 hour'", "interval '0'"))).some((row) => row.id === id);
+    const found = async () => (await q(STANDING_STILL.replaceAll("interval '1 hour'", "interval '0'"))).some((row) => row.id === id);
     expect(await found()).toBe(true);
     await resume(id, '2027-06-03T16:30:00Z');
     expect(await found()).toBe(false);
