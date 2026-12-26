@@ -400,6 +400,25 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(await row(unclear.id)).toMatchObject({ status: 'delivered', reason_code: null, delivered_at: expect.any(Date) });
   });
 
+  it('erasing a contact leaves the waiting SMS of other contacts whole: they still go out with their own values (v2.3-b)', async () => {
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+    const templateId = await ready(a);
+    const person = async (phone: string) => (await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Person',$3) RETURNING id", [a.accountId, a.users.admin.userId, phone]))[0].id;
+    await q('UPDATE sms_templates SET tested_at=now() WHERE id=$1', [templateId]);
+    const gone = await person('919876543211'), other = await person('919876543212');
+    const theirs = await queue(a, templateId), own = await queue(a, templateId), test = await queue(a, templateId), typed = await queue(a, templateId);
+    await q("UPDATE sms_messages SET contact_id=$2, source='flow' WHERE id=$1", [theirs.id, other]);
+    await q("UPDATE sms_messages SET contact_id=$2, source='flow' WHERE id=$1", [own.id, gone]);
+    // A code to a number somebody typed, without a contact: it can be the erased person's.
+    await q("UPDATE sms_messages SET source='shop_code' WHERE id=$1", [typed.id]);
+    await runContactErasure(a.accountId, { contactId: gone });
+    const payload = async (id: string) => (await q<{ payload: Record<string, unknown> }>('SELECT payload FROM jobs WHERE dedupe_key=$1', [`sms:${id}`]))[0].payload;
+    for (const { id } of [own, test, typed]) expect(await payload(id)).toEqual({ messageId: id, erased: true });
+    expect(await payload(theirs.id)).toEqual(theirs.payload);
+    await handleSmsSendJob(a.accountId, await payload(theirs.id), turn);
+    expect((await row(theirs.id)).status).toBe('accepted');
+  });
+
   it('an error of our own on the last turn ends the row: failed without a send record, unclear with an open one, accepted with an accepted one', async () => {
     const templateId = await ready(a), last = { attempts: 5, maxAttempts: 5 };
     const first = await queue(a, templateId), second = await queue(a, templateId);
