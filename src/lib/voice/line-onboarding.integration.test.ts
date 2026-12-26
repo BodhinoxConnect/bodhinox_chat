@@ -16,6 +16,8 @@ import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
 } from './lines';
 import { lineOutboundRefusal } from './outbound-ready';
+import { persistProviderReceipts, receiptDedupeKey } from './provider-receipts';
+import { runVoiceStatus } from './provider-status';
 import { fakeProvider, type FakeProvider } from './telephony/fake-provider';
 import type { NumberProvider } from './telephony/provider';
 import { runVoiceRent } from './wallet/rent';
@@ -133,7 +135,8 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
 
   describe('adding it', () => {
     it('takes the label of the request, connects the two, and writes no number in the audit', async () => {
-      const { id } = await add(a);
+      const { id, status } = await add(a);
+      expect(status).toBe('pending');
       expect(await line(id)).toEqual({ account_id: a.t.accountId, label: 'Clinic desk', status: 'pending', trunk: a.trunk, agent: null, paid_to: null, allowed: null, removed: false });
       expect(await requestOf(a)).toEqual({ status: 'connected', line_id: id });
       expect(await audits(a, 'created')).toEqual([{ resource_id: id, metadata: { via: 'operator_command', has_trunk: true, request_id: a.requestId } }]);
@@ -196,7 +199,9 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
     });
 
     it('is not for the command of our own line, which asks nobody whose number it is and lets it pay nothing', async () => {
-      const own = () => createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber: newNumber(), sipTrunkId: newTrunk() });
+      const ours = newNumber();
+      plivo.numbers.set(ours, null);
+      const own = () => createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber: ours, sipTrunkId: newTrunk() }, plivo);
       await expect(own()).rejects.toMatchObject({ code: 'request_needed', openRequest: a.requestId });
       // Linked only.
       await q('DELETE FROM voice_line_requests WHERE account_id = $1', [a.t.accountId]);
@@ -213,7 +218,31 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
     it('a customer whose request is connected still needs a new one', async () => {
       await add(a);
       await link(a.t, null, null);
-      await expect(createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber: newNumber() })).rejects.toMatchObject({ code: 'request_needed', openRequest: undefined });
+      await expect(createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber: newNumber() }, plivo)).rejects.toMatchObject({ code: 'request_needed', openRequest: undefined });
+    });
+
+    it('our own line takes a number of our main account only, whatever the workspace has asked for', async () => {
+      const ours = newNumber(), own = (phoneNumber: string, provider: NumberProvider | null = plivo) =>
+        createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber, sipTrunkId: newTrunk() }, provider);
+      plivo.numbers.set(ours, null);
+      await link(a.t, null, null);
+      const without = [
+        () => q('DELETE FROM voice_line_requests WHERE account_id = $1', [a.t.accountId]),
+        async () => { const id = await request(a.t); await q("UPDATE voice_line_requests SET status = 'rejected', reason_code = 'not_possible' WHERE id = $1", [id]); },
+      ];
+      for (const now of without) {
+        await now();
+        // The number of another customer, and one that was rented for this workspace before anybody linked it.
+        for (const phone of [b.number, a.number]) await refused(() => own(phone), 'number_not_in_main_account');
+      }
+      await refused(() => own(newNumber()), 'number_not_in_main_account');
+      await refused(() => own(ours, null), 'provider_not_checked');
+      for (const error of ['sign_in_failed', 'too_many', 'unavailable', 'bad_reply'] as const) {
+        plivo.numbers.set(ours, { error });
+        await refused(() => own(ours), 'provider_not_checked');
+      }
+      plivo.numbers.set(ours, null);
+      await own(ours);
     });
 
     it('drops the answer when staff change the link, or the approval ends, between the question and the transaction', async () => {
@@ -247,10 +276,26 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       expect(result).toBe('link_changed');
     });
 
+    it('waits for a customer who is taking the request back, and then adds nothing', async () => {
+      const result = await meanwhile(async (db) => {
+        await db.query('UPDATE voice_line_requests SET cancelled_at = now() WHERE id = $1', [a.requestId]);
+        const adding = add(a).then(() => 'added', (error: { code: string }) => error.code);
+        await lockWaits(1);
+        await db.query('COMMIT');
+        return adding;
+      });
+      expect(result).toBe('request_not_approved');
+      expect(await q('SELECT 1 FROM voice_lines WHERE phone_number = $1', [a.number])).toEqual([]);
+    });
+
     it('a repeat after a lost answer gives the same line, and another number or trunk does not', async () => {
       const first = await add(a), before = await everything();
       expect(await add(a)).toEqual(first);
       expect(await everything()).toEqual(before);
+      for (const status of ['active', 'paused']) {
+        await q('UPDATE voice_lines SET status = $2 WHERE id = $1', [first.id, status]);
+        expect(await add(a)).toEqual({ id: first.id, status });
+      }
       const other = newNumber();
       plivo.numbers.set(other, a.sub);
       await refused(() => add(a, { phoneNumber: other }), 'request_not_approved');
@@ -278,6 +323,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => connect(a, id), 'no_unanswered_record');
       await record(id);
       await refused(() => activate(a, id), 'not_connected');
+      await q(`UPDATE account_entitlement_overrides SET features = '{"voice_agent":false}' WHERE account_id = $1`, [a.t.accountId]);
+      await expect(connect(a, id)).rejects.toBeInstanceOf(PlanLimitError);
+      expect((await line(id)).status).toBe('pending');
+      await q(`UPDATE account_entitlement_overrides SET features = '{"voice_agent":true}' WHERE account_id = $1`, [a.t.accountId]);
       await connect(a, id);
       await connect(a, id);
       expect(await audits(a, 'connected')).toHaveLength(1);
@@ -287,8 +336,12 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       expect(await ring(a)).toMatchObject({ error: 'line_paused', fallback: { mode: 'message' } });
       await refused(() => activate(a, id, { fallbackHeardAt: undefined }), 'no_fallback_test');
       await refused(() => activate(a, id, { fallbackHeardAt: ago(15) }), 'no_fallback_test');
+      const at = (when: string) => q(`UPDATE voice_calls SET started_at = ${when} WHERE line_id = $1`, [id]);
+      await at("now() - interval '3 days'");
+      await refused(() => activate(a, id), 'no_fallback_test');
+      await at('ended_at');
       // No price is set: nothing to take.
-      expect(await activate(a, id)).toBe('none');
+      expect(await activate(a, id)).toEqual({ rent: 'none', releaseRequested: false });
       expect(await line(id)).toMatchObject({ status: 'active', agent: a.t.agentId, paid_to: istDay(new Date()) });
       expect(Object.keys((await audits(a, 'activated'))[0].metadata).sort()).toEqual(['call_rang_at', 'direct_sip_refused_at', 'fallback_heard_at', 'via']);
       expect(await ring(a)).toHaveProperty('token');
@@ -343,7 +396,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await credit(a, RENT - 1);
       await refused(() => activate(a, id), 'rent_unpaid');
       await credit(a, 1);
-      expect(await activate(a, id)).toBe('paid');
+      expect(await activate(a, id)).toMatchObject({ rent: 'paid' });
       expect((await line(id)).status).toBe('active');
       expect(await rents(a)).toEqual([{ paise: -RENT, line_id: id }]);
       // Run again after a lost answer: no second month.
@@ -366,7 +419,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       // One that already pays counts too when its request is gone.
       await q('DELETE FROM voice_line_requests WHERE account_id = $1', [a.t.accountId]);
       await each();
-      expect(await activate(a, id)).toBe('paid');
+      expect(await activate(a, id)).toMatchObject({ rent: 'paid' });
     });
 
     it('a paused line comes back with the record of a call that heard the message, and is not charged again', async () => {
@@ -384,9 +437,22 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
         VALUES($1, 'pstn', 'inbound', 'missed', $2, $3, 300, now()) RETURNING id::text`, [a.t.accountId, id, `SCL_${randomUUID()}`]);
       await record(id, { answered_at: ago(31), duration_seconds: 20, outcome: 'matched', call_id: talked });
       await refused(() => activate(a, id), 'no_unanswered_record');
+      // Or with one that heard it on another line.
+      await q("UPDATE voice_calls SET fallback = 'message', line_id = $2 WHERE id = $1", [talked, a.t.lineId]);
+      await refused(() => activate(a, id), 'no_unanswered_record');
       await record(id, { answered_at: ago(31), duration_seconds: 20, outcome: 'matched', call_id: call.id });
-      expect(await activate(a, id)).toBe('none');
+      expect(await activate(a, id)).toEqual({ rent: 'none', releaseRequested: false });
       expect(await line(id)).toMatchObject({ status: 'active', paid_to: paidTo });
+    });
+
+    it('says when the owner has asked to give the number back', async () => {
+      const id = await heard(a);
+      await meanwhile(async (db) => {
+        await db.query("SELECT set_config('app.account_id', $1, true), set_config('app.account_role', 'owner', true)", [a.t.accountId]);
+        await db.query('UPDATE voice_lines SET release_requested_at = now() WHERE id = $1', [id]);
+        await db.query('COMMIT');
+      });
+      expect(await activate(a, id)).toEqual({ rent: 'none', releaseRequested: true });
     });
 
     it('another workspace cannot take a step on it', async () => {
@@ -397,6 +463,59 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => removeVoiceLine(ctx, id), 'line_not_found');
       await refused(() => changeVoiceLineTrunk(ctx, id, newTrunk()), 'line_not_found');
       await refused(() => allowVoiceLineForward(ctx, id, null), 'line_not_found');
+    });
+  });
+
+  describe('while the workspace is being deleted', () => {
+    const closing = () => q("INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after) VALUES($1, 'closing', now(), now() + interval '30 days')", [a.t.accountId]);
+
+    it('add --request is refused, also for the line it added before', async () => {
+      await closing();
+      await refused(() => add(a), 'workspace_closing');
+      await q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.t.accountId]);
+      await add(a);
+      await closing();
+      await refused(() => add(a), 'workspace_closing');
+    });
+
+    it('add --label is refused, with the switch on and off', async () => {
+      const ours = newNumber();
+      plivo.numbers.set(ours, null);
+      await link(a.t, null, null);
+      await q('DELETE FROM voice_line_requests WHERE account_id = $1', [a.t.accountId]);
+      await closing();
+      for (const on of ['true', '']) {
+        vi.stubEnv('VOICE_LINES_ENABLED', on);
+        await refused(() => createVoiceLine({ accountId: a.t.accountId }, { label: 'x', phoneNumber: ours, sipTrunkId: newTrunk() }, plivo), 'workspace_closing');
+      }
+    });
+
+    it('connect is refused', async () => {
+      const { id } = await add(a);
+      await record(id);
+      await closing();
+      await refused(() => connect(a, id), 'workspace_closing');
+    });
+
+    it('activate is refused, and takes no month', async () => {
+      await prices();
+      await credit(a, 3 * RENT);
+      const id = await heard(a);
+      await closing();
+      await refused(() => activate(a, id), 'workspace_closing');
+    });
+
+    it('pause, stop-forward and remove go on', async () => {
+      const id = await heard(a), ctx = { accountId: a.t.accountId };
+      await activate(a, id);
+      await q("UPDATE voice_lines SET forward_number = '919800000001', forward_allowed_number = '919800000001' WHERE id = $1", [id]);
+      await closing();
+      await pauseVoiceLine(ctx, id);
+      await allowVoiceLineForward(ctx, id, null);
+      expect(await line(id)).toMatchObject({ status: 'paused' });
+      expect(await q('SELECT 1 FROM voice_lines WHERE id = $1 AND forward_allowed_number IS NULL', [id])).toHaveLength(1);
+      await removeVoiceLine(ctx, id);
+      expect(await q('SELECT 1 FROM voice_lines WHERE id = $1 AND deleted_at IS NOT NULL', [id])).toHaveLength(1);
     });
   });
 
@@ -427,14 +546,58 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => connect(a, id), 'tests_before_trunk_change');
       await refused(() => connect(a, id, { directSipRefusedAt: new Date() }), 'tests_before_trunk_change');
       const again = { directSipRefusedAt: new Date(), callRangAt: new Date() };
-      // The record of the old trunk proves nothing about the new one.
+      // The record of the old trunk proves nothing about the new one, also when its call ended only after the change.
+      await refused(() => connect(a, id, again), 'no_unanswered_record');
+      await record(id, { initiated_at: ago(1), ended_at: new Date() });
       await refused(() => connect(a, id, again), 'no_unanswered_record');
       await record(id, { initiated_at: new Date(), ended_at: new Date() });
       await connect(a, id, again);
+      // Nor does the message that was heard on the old one, a moment ago.
+      await refused(() => activate(a, id, again), 'no_fallback_test');
+      await refused(() => activate(a, id, { ...again, fallbackHeardAt: ago(1) }), 'tests_before_trunk_change');
       await ring(a);
       await activate(a, id, again);
       expect(await line(id)).toMatchObject({ status: 'active', paid_to });
       expect(await rents(a)).toHaveLength(1);
+    });
+
+    it('calls from before a new trunk are confirmed by a late record, and do not stand in the way', async () => {
+      const id = await heard(a), ctx = { accountId: a.t.accountId }, seconds = (n: number) => new Date(Date.now() - n * 1000);
+      await activate(a, id);
+      await q("UPDATE voice_lines SET created_at = now() - interval '1 day' WHERE id = $1", [id]);
+      await q('DELETE FROM voice_calls WHERE line_id = $1', [id]);
+      const stored = async (row: Record<string, unknown>) => {
+        const all: Record<string, unknown> = { account_id: a.t.accountId, channel: 'pstn', direction: 'inbound', line_id: id, livekit_call_id: `SCL_${randomUUID()}`, max_call_seconds: 300, ...row };
+        const names = Object.keys(all);
+        return (await q<{ id: string }>(`INSERT INTO voice_calls(${names.join(',')}) VALUES(${names.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id::text`, Object.values(all)))[0].id;
+      };
+      const [talker, listener] = [mobile(), mobile()];
+      const talked = await stored({ status: 'completed', remote_phone: talker, started_at: seconds(600), answered_at: seconds(594), ended_at: seconds(534), last_event_at: seconds(534),
+        duration_seconds: 60, ended_by: 'caller', end_reason: 'caller_hung_up' });
+      const listened = await stored({ status: 'missed', remote_phone: listener, started_at: seconds(60), ended_at: seconds(59), last_event_at: seconds(59), ended_by: 'service',
+        end_reason: 'line_paused', fallback: 'message' });
+      await pauseVoiceLine(ctx, id);
+      a.trunk = newTrunk();
+      await changeVoiceLineTrunk(ctx, id, a.trunk);
+
+      const reports = [
+        { callUuid: randomUUID(), callerNumber: talker, initiatedAt: seconds(603), answeredAt: seconds(595), endedAt: seconds(535), durationSeconds: 60 },
+        { callUuid: randomUUID(), callerNumber: listener, initiatedAt: seconds(62), answeredAt: seconds(55), endedAt: seconds(40), durationSeconds: 15 },
+      ].map((report) => ({ direction: 'inbound' as const, lineNumber: a.number, hangupCode: 4000, hangupSource: 'customer', ...report }));
+      await persistProviderReceipts('record', reports);
+      for (const [i, callId] of [talked, listened].entries()) {
+        const [receipt] = await q<{ id: string }>('SELECT id::text FROM voice_webhook_receipts WHERE dedupe_key = $1', [receiptDedupeKey('record', reports[i].callUuid)]);
+        await runVoiceStatus({ receiptId: receipt.id, look: 0 });
+        expect(await q('SELECT outcome, call_id::text FROM voice_webhook_receipts WHERE id = $1', [receipt.id])).toEqual([{ outcome: 'matched', call_id: callId }]);
+        expect(await q('SELECT 1 FROM voice_calls WHERE id = $1 AND provider_confirmed_at IS NOT NULL', [callId])).toHaveLength(1);
+      }
+      await q("DELETE FROM jobs WHERE type = 'voice.status' AND lane_key = ANY($1::text[])", [reports.map((report) => `voice:${report.callUuid}`)]);
+      const again = { directSipRefusedAt: new Date(), callRangAt: new Date() };
+      // Both are matched, but they came in on the old trunk.
+      await refused(() => connect(a, id, again), 'no_unanswered_record');
+      await record(id, { initiated_at: new Date(), ended_at: new Date() });
+      await connect(a, id, again);
+      expect((await line(id)).status).toBe('paused');
     });
 
     it('forwards only to the very number staff have tested', async () => {
@@ -449,6 +612,9 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => allow(other), 'forward_number_changed');
       await refused(() => allow(phone, ago(24 * 60 + 1)), 'invalid_test_times');
       await refused(() => allow(phone, ago(-5)), 'invalid_test_times');
+      vi.stubEnv('VOICE_LINES_ENABLED', '');
+      await refused(() => allow(phone), 'lines_off');
+      vi.stubEnv('VOICE_LINES_ENABLED', 'true');
       await allow(phone);
       await allow(phone);
       const allowed = await audits(a, 'forward_allowed');
@@ -492,6 +658,14 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       expect(await q('SELECT 1 FROM voice_lines WHERE id = $1 AND provider_released_at IS NULL', [id])).toHaveLength(1);
     });
 
+    it('opens the item for a line that was asked for also when its link is undone and the switch is off here', async () => {
+      const { id } = await add(a);
+      await link(a.t, null, null);
+      vi.stubEnv('VOICE_LINES_ENABLED', '');
+      await removeVoiceLine({ accountId: a.t.accountId }, id);
+      expect((await items(a)).map((row) => row.source_ref)).toEqual([`${id}:removed:at_once`]);
+    });
+
     it('adding the number again tells staff at once not to give it back', async () => {
       const first = await add(a);
       await removeVoiceLine({ accountId: a.t.accountId }, first.id);
@@ -511,7 +685,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       const { id } = await createVoiceLine(ctx, { label: 'Ours', phoneNumber: b.number, sipTrunkId: b.trunk });
       await record(id);
       await refused(() => connect(b, id), 'lines_off');
-      expect(await activate(b, id, { fallbackHeardAt: undefined }, null)).toBeNull();
+      expect(await activate(b, id, { fallbackHeardAt: undefined }, null)).toEqual({ rent: null, releaseRequested: false });
       expect(await line(id)).toMatchObject({ status: 'active', paid_to: null });
       await pauseVoiceLine(ctx, id);
       await removeVoiceLine(ctx, id);
@@ -561,7 +735,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
         await db.query('COMMIT');
         return activating;
       });
-      expect(result).toBe('none');
+      expect(result).toMatchObject({ rent: 'none' });
     });
 
     it('a purge: no deadlock, and no line in a workspace that is gone', async () => {
