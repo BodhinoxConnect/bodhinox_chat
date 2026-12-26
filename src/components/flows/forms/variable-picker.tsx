@@ -17,6 +17,7 @@ import { useTranslations } from "next-intl";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { authFetch } from "@/lib/auth/client";
+import { discountCodeVars } from "@/lib/flows/types";
 import type { BuilderNode } from "../shared";
 import { useCustomFields } from "./use-pickers";
 
@@ -71,6 +72,7 @@ export function flowVariables(nodes: readonly BuilderNode[], excludeKey?: string
     if (node.node_key === excludeKey) continue;
     const cfg = node.config;
     add(cfg.var_key);
+    discountCodeVars(cfg).forEach(add);
     if (node.node_type === "set_attribute" && (cfg.target ?? "var") === "var") add(cfg.key);
     for (const list of [cfg.mappings, cfg.var_map]) {
       if (Array.isArray(list)) for (const m of list) add((m as Record<string, unknown> | null)?.var_key);

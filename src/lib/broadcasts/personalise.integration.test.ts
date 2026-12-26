@@ -440,7 +440,10 @@ describe.skipIf(!ownerUrl || !workerUrl)('safer personalised campaigns on Postgr
     it('takes an erased person\'s link off their row, and never sends to them', async () => {
       const id = await create(photos([link('ravi-invoice'), link('other')]));
       const [{ contact_id: ravi }] = await q('SELECT contact_id FROM broadcast_recipients WHERE broadcast_id=$1 AND header_media_url=$2', [id, link('ravi-invoice')]);
+      await q("UPDATE broadcast_recipients SET coupon_code='ABCDEFGH23' WHERE broadcast_id=$1", [id]);
       await runContactErasure(A, { contactId: ravi });
+      // Backlog 341: the person's own discount code goes too.
+      expect((await q('SELECT coupon_code FROM broadcast_recipients WHERE broadcast_id=$1 AND contact_id IS NULL', [id])).map((r) => r.coupon_code)).toEqual([null]);
       expect((await rows(id)).map((r) => [r.contact_id === null, r.header_media_url]).sort()).toEqual([[false, link('other')], [true, null]]);
       h.fetch.mockResolvedValue(file());
       await pass(id);

@@ -33,6 +33,9 @@ import { stepsWithReplyId, titlesOfReplyId } from '../stage5-validation';
 import type { Channel } from '@/lib/channels/capabilities';
 import { emailToolsEnabled } from '@/lib/integrations/email-tools/config';
 import { queueEmailToolPushTx } from '@/lib/integrations/email-tools/queue';
+import { checkoutOpenTx, issueAutoCouponTx } from '@/lib/commerce/coupons';
+import { discountCodeMark } from '../discount-code-vars';
+import { oneTimeCodesEnabled, readOneTimeCode } from '@/lib/commerce/one-time-code-config';
 import { FLOW_ACTION_TYPES, FLOW_STEP_LIMITS, PAUSE_MINUTES_CHOICES, type FlowAction, type FlowRunRow } from '../types';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -198,6 +201,8 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
         await writeCursor(tx, run, key, index + 1);
         return written === 'written' ? ok : skip(`workspace_field_${written}`);
       });
+    } else if (action.type === 'create_discount_code') {
+      outcome = await createDiscountCode(run, action, discountCodeMark(run.flow_id, `${ctx.nodeKey}${ctx.cursorSuffix ?? ''}`, index), (tx) => writeCursor(tx, run, key, index + 1));
     } else {
       outcome = await runOne(ctx, action, index);
       await worker(run.account_id, (tx) => writeCursor(tx, run, key, index + 1));
@@ -210,6 +215,54 @@ export async function runActions(ctx: ActionsContext, actions: readonly FlowActi
   await worker(run.account_id, (tx) => writeCursor(tx, run, key, null));
   setLocalCursor(run, key, null);
   return result;
+}
+
+/**
+ * Backlog 341, "Create discount code": the code, the run variable it is stored in and the cursor commit together, under the
+ * run's row lock, so a retry or a second worker finds the code made first. `marker` (a run variable) keeps the code of this
+ * flow, step and position. A contact has at most one that has not ended, over all their runs: a repeated keyword sends it
+ * again, and once it was used there is none until its end. Two runs at the same moment wait for each other on the lock.
+ */
+async function createDiscountCode(run: FlowRunRow, action: Extract<FlowAction, { type: 'create_discount_code' }>, marker: string,
+  finish: (tx: TenantTransaction) => Promise<void>): Promise<Outcome> {
+  const accountId = run.account_id;
+  const setting = readOneTimeCode(action);
+  const { outcome, stored, dead } = await worker<{ outcome: Outcome; stored?: Record<string, string>; dead?: string }>(accountId, async (tx) => {
+    const [row] = await tx.$queryRaw<{ saved: string | null; contact_id: string | null }[]>(Prisma.sql`SELECT vars->>${marker} AS saved, contact_id::text FROM flow_runs
+      WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND status='active' FOR UPDATE`);
+    if (!row) return { outcome: skip('run_ended') };
+    const refuse = async (reason: string) => {
+      // The code this run had no longer works: later messages show the variable empty, as when none was made.
+      if (row.saved && typeof action.var_key === 'string') await tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET vars = vars - ${action.var_key}::text
+        WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid AND vars->>${action.var_key}=${row.saved}`);
+      await finish(tx);
+      return { outcome: skip(reason), ...(row.saved ? { dead: row.saved } : {}) };
+    };
+    if (!setting || typeof action.var_key !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,99}$/.test(action.var_key)) return refuse('discount_code_invalid');
+    // The contact was deleted meanwhile: nobody to give it to, and nothing to count it by.
+    if (!row.contact_id) return refuse('discount_code_no_contact');
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`coupon-step:${accountId}:${row.contact_id}:${marker}`}, 0))`);
+    // Read after the lock, so a code another run just made is seen. A released redemption (order given up) is not a use.
+    const [last] = await tx.$queryRaw<{ code: string; used: boolean }[]>(Prisma.sql`SELECT c.code,
+        EXISTS (SELECT 1 FROM coupon_redemptions d WHERE d.account_id=c.account_id AND d.coupon_id=c.id AND d.status<>'released') AS used
+      FROM flow_runs r JOIN coupons c ON c.account_id=r.account_id AND c.code=r.vars->>${marker}
+      WHERE r.account_id=${accountId}::uuid AND r.contact_id=${row.contact_id}::uuid AND c.auto_source='flow' AND c.ends_at > clock_timestamp()
+      ORDER BY c.ends_at DESC LIMIT 1`);
+    if (last?.used) return refuse('discount_code_used');
+    if (!last || last.code !== row.saved) {
+      if (!oneTimeCodesEnabled()) return refuse('discount_code_off');
+      if (!(await checkoutOpenTx(tx, accountId))) return refuse('discount_code_shop_off');
+    }
+    const code = last?.code
+      ?? (await issueAutoCouponTx(tx, accountId, { source: 'flow', percentBps: setting.percent * 100, hours: setting.hours })).code;
+    const vars = { [marker]: code, [action.var_key]: code };
+    await tx.$executeRaw(Prisma.sql`UPDATE flow_runs SET vars = vars || ${JSON.stringify(vars)}::jsonb WHERE account_id=${accountId}::uuid AND id=${run.id}::uuid`);
+    await finish(tx);
+    return { outcome: ok, stored: vars };
+  });
+  if (stored) run.vars = { ...run.vars, ...stored };
+  else if (dead && run.vars[action.var_key] === dead) run.vars = Object.fromEntries(Object.entries(run.vars).filter(([key]) => key !== action.var_key));
+  return outcome;
 }
 
 /** How long after the customer's button tap the step may still record their opt-in. */

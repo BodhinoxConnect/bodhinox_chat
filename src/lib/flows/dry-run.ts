@@ -32,6 +32,7 @@ import { choose, startPreview, type PreviewMessage, type PreviewOptions, type Pr
 import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
+import { oneTimeCodesEnabled } from '@/lib/commerce/one-time-code-config';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -347,7 +348,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() },
+    { caps: ctx.caps, consentV2: consentStatusV2Enabled(), oneTimeCodes: oneTimeCodesEnabled(), sendFailurePath: flowSendFailurePathEnabled() },
   );
   return {
     trace: state.messages,

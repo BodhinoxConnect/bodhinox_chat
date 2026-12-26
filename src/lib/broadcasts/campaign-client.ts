@@ -2,6 +2,7 @@
 // Instagram broadcasts (estimate, create) and pause / resume / send now.
 // Every route checks the session, role and campaigns.send on the server.
 import { authFetch } from '@/lib/auth/client';
+import type { PaymentGroup } from '@/lib/audience/outcomes';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
@@ -135,6 +136,8 @@ export interface CampaignPersonalise {
   fallbackValues: boolean;
   /** A picture or file per person, from a CSV column. */
   mediaPerPerson: boolean;
+  /** One discount code per person (backlog 341); admins only. */
+  oneTimeCodes: boolean;
 }
 
 /** null when both are off (404) or it could not be read: the wizard then shows nothing new. */
@@ -145,8 +148,8 @@ export async function fetchCampaignPersonalise(): Promise<CampaignPersonalise | 
     // Once more after a network or server error; 404 means switched off.
     if (!response || response.status >= 500) response = await read();
     if (!response.ok) return null;
-    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean };
-    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true };
+    const body = await response.json() as { fallback_values?: boolean; media_per_person?: boolean; one_time_codes?: boolean };
+    return { fallbackValues: body.fallback_values === true, mediaPerPerson: body.media_per_person === true, oneTimeCodes: body.one_time_codes === true };
   } catch {
     return null;
   }
@@ -249,6 +252,23 @@ export async function createResultSegment(id: string, result: string): Promise<{
   return (await call<{ segment: { id: string; name: string } }>(`/api/broadcasts/${encodeURIComponent(id)}/segment`, {
     method: 'POST', body: JSON.stringify({ result }),
   }, 'Could not create the segment')).segment;
+}
+
+/** How many people of a campaign are in each payment group (backlog 347). */
+export type PaymentGroupCounts = Record<PaymentGroup, number>;
+export interface PaymentGroupContact { id: string; name: string | null; phone: string | null }
+
+/** null when the groups are off (404), not for this member, or unknown because there was no answer; throws when the server failed. */
+export async function fetchPaymentGroups(id: string): Promise<PaymentGroupCounts | null> {
+  const response = await authFetch(`/api/broadcasts/${encodeURIComponent(id)}/payment-groups`, { cache: 'no-store' }).catch(() => null);
+  if (response && response.status >= 500) throw new Error('Could not load the payment groups');
+  return response?.ok ? ((await response.json()) as { groups: PaymentGroupCounts }).groups : null;
+}
+
+/** 50 people of one payment group, from `offset`. */
+export function fetchPaymentGroupContacts(id: string, group: PaymentGroup, offset: number): Promise<{ contacts: PaymentGroupContact[]; total: number }> {
+  return call(`/api/broadcasts/${encodeURIComponent(id)}/payment-groups?group=${group}&offset=${offset}`,
+    { method: 'GET', cache: 'no-store' }, 'Could not load the list');
 }
 
 /** Put a finished campaign or a draft in the archive of the Broadcasts list, or take it out (v3.1-c). */
