@@ -35,8 +35,6 @@ const t = getT('Api')
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-type SubmitBody = TemplatePayload & { id?: unknown; whatsapp_config_id?: unknown; from_ai?: unknown }
-
 /**
  * Shared upsert payload builder — both the Meta-failure path and the
  * Meta-success path write nearly identical rows; dropping the shared
@@ -158,9 +156,9 @@ export async function POST(request: Request) {
     await requirePermission(tenantOf(ctx), 'templates.submit')
     const { db, accountId, userId } = ctx
 
-    let body: SubmitBody | null
+    let body: (TemplatePayload & { id?: unknown; whatsapp_config_id?: unknown }) | null
     try {
-      body = (await request.json()) as SubmitBody | null
+      body = (await request.json()) as (TemplatePayload & { id?: unknown; whatsapp_config_id?: unknown }) | null
     } catch {
       return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
     }
@@ -170,7 +168,7 @@ export async function POST(request: Request) {
 
     // `whatsapp_config_id` picks the number (and so the WABA) the template
     // is submitted to; omitted means the workspace default, as before.
-    const { id: rawDraftId, whatsapp_config_id: rawNumberId, from_ai: rawFromAi, ...rest } = body
+    const { id: rawDraftId, whatsapp_config_id: rawNumberId, from_ai: rawFromAi, ...rest } = body as typeof body & { from_ai?: unknown }
     const fromAi = rawFromAi === true
     if (rawNumberId !== undefined && rawNumberId !== null && (typeof rawNumberId !== 'string' || !UUID_RE.test(rawNumberId))) {
       return NextResponse.json({ error: numberErrorText(new NoNumberError('not_found')) }, { status: 400 })
