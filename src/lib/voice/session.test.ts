@@ -92,7 +92,7 @@ describe('session', () => {
     const reply = await readSession(ref);
     expect(reply).toMatchObject({
       agent: { name: 'Asha', instructions: '', greeting: 'Namaste', language: 'te-IN', switch_languages: ['en-IN'], voice_name: null },
-      recording: { enabled: true, max_bytes: 777 }, limits: { max_call_seconds: 300 }, knowledge_pack: ['fact'], knowledge_cut: false,
+      recording: { enabled: true, max_bytes: 777 }, limits: { max_call_seconds: 300 }, knowledge_pack: ['fact'], knowledge_cut: false, actions: [],
     });
     expect(reply.notice).toEqual(voiceNotice('te-IN', 'Asha Sarees'));
     expect(JSON.stringify(reply)).not.toMatch(/api_?key|secret|password|token|contact|phone/i);

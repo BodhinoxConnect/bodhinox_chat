@@ -4,7 +4,7 @@
  */
 import type { RateLimitOptions } from '@/lib/rate-limit';
 
-export const VOICE_ROUTES = ['claim', 'inbound', 'session', 'knowledge', 'turns', 'metrics', 'recording-url', 'finish'] as const;
+export const VOICE_ROUTES = ['claim', 'inbound', 'session', 'knowledge', 'turns', 'metrics', 'recording-url', 'finish', 'actions'] as const;
 export type VoiceRoute = (typeof VOICE_ROUTES)[number];
 
 const KB = 1024;
@@ -12,7 +12,7 @@ const MINUTE = 60_000;
 
 /** Largest request body per route, in bytes (413 too_large above it). */
 export const VOICE_BODY_CAPS: Readonly<Record<VoiceRoute, number>> = {
-  claim: 2 * KB, inbound: 4 * KB, session: KB, knowledge: 4 * KB, turns: 128 * KB, metrics: 2 * KB, 'recording-url': KB, finish: 4 * KB,
+  claim: 2 * KB, inbound: 4 * KB, session: KB, knowledge: 4 * KB, turns: 128 * KB, metrics: 2 * KB, 'recording-url': KB, finish: 4 * KB, actions: 8 * KB,
 };
 
 /**
@@ -30,6 +30,7 @@ export const VOICE_ROUTE_RATES: Readonly<Record<VoiceRoute, RateLimitOptions>> =
   metrics: { limit: 20, windowMs: MINUTE },
   'recording-url': { limit: 5, windowMs: MINUTE },
   finish: { limit: 10, windowMs: MINUTE },
+  actions: { limit: 30, windowMs: MINUTE },
 };
 /** inbound, per phone line. inbound.ts applies it right after the line lookup. */
 export const VOICE_LINE_RATE: RateLimitOptions = { limit: 30, windowMs: MINUTE };

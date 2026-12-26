@@ -17,7 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { VoiceCallState } from '@/lib/voice/state';
 
-export const VOICE_ACTIONS = ['session', 'knowledge', 'turns', 'metrics', 'recording', 'finish'] as const;
+export const VOICE_ACTIONS = ['session', 'knowledge', 'turns', 'metrics', 'recording', 'finish', 'actions'] as const;
 export type VoiceAction = (typeof VOICE_ACTIONS)[number];
 
 export const VOICE_CLAIM_PATTERN = /^bvc_[A-Za-z0-9_-]{43}$/;
@@ -192,7 +192,7 @@ export async function lockCallAndToken(tx: TenantTransaction, ref: TokenRef, act
   if (!row) return invalid;
   if (row.revoked) return { ok: false, status: 401, code: 'token_revoked' };
   if (row.expired) return { ok: false, status: 401, code: 'token_expired' };
-  const afterFinish = row.finished_at !== null && (action === 'session' || action === 'knowledge');
+  const afterFinish = row.finished_at !== null && (action === 'session' || action === 'knowledge' || action === 'actions');
   if (afterFinish || !row.actions.includes(action)) return { ok: false, status: 403, code: 'action_not_allowed' };
   return { ok: true, call, token: { agent_id: row.agent_id, issue_no: row.issue_no } };
 }

@@ -30,6 +30,8 @@ export const VOICE_ERROR_CODES = [
   'claim_unknown', 'claim_expired', 'claim_used', 'call_closed', 'stale_attempt',
   'voice_off', 'line_unknown', 'line_paused', 'line_off', 'no_agent', 'plan_off', 'workspace_suspended', 'workspace_busy', 'platform_busy',
   'call_limit', 'recording_off', 'recording_done',
+  // ca2-b, actions only.
+  'not_found', 'not_answered', 'not_confirmed', 'action_limit', 'step_used',
 ] as const;
 export type VoiceErrorCode = (typeof VOICE_ERROR_CODES)[number];
 
@@ -173,6 +175,8 @@ export interface VoiceRequestOptions<Input, Action extends 'none' | VoiceAction>
   request: Request;
   /** The route's own constant; it decides path, size and rate. */
   route: VoiceRoute;
+  /** Only for actions: the signed path, built from a name of the registry and never from the incoming URL. */
+  path?: string;
   /** Strict: unknown fields must be refused (z.strictObject). */
   schema: z.ZodType<Input>;
   /** 'none' for claim and inbound, else the action. `work` must check it with lockCallAndToken(tx, token, action). */
@@ -210,7 +214,7 @@ const json = (body: object, status: number, headers: Record<string, string> = {}
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 export async function handleVoiceRequest<Input, Action extends 'none' | VoiceAction>(
-  { request, route, schema, token: action, work }: VoiceRequestOptions<Input, Action>,
+  { request, route, path = voicePath(route), schema, token: action, work }: VoiceRequestOptions<Input, Action>,
 ): Promise<NextResponse> {
   const receivedAt = Date.now();
   let kid: string | null = null, accountId: string | null = null;
@@ -224,7 +228,7 @@ export async function handleVoiceRequest<Input, Action extends 'none' | VoiceAct
     const body = await readBoundedBody(request, VOICE_BODY_CAPS[route], 5_000);
     const presented = presentedToken(request);
     const signed = verifyVoiceRequest({
-      header, keys: settings.keys, path: voicePath(route), body, token: presented,
+      header, keys: settings.keys, path, body, token: presented,
       nowSeconds: Math.floor(Date.now() / 1000),
     });
     if (!signed.ok) throw new VoiceRefusal(401, signed.code);

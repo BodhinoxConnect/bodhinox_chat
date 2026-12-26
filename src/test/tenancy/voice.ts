@@ -23,13 +23,20 @@ const HANDLERS: Record<VoiceRoute, () => Promise<{ POST: (request: Request) => P
   metrics: () => import('@/app/api/internal/voice/metrics/route'),
   'recording-url': () => import('@/app/api/internal/voice/recording-url/route'),
   finish: () => import('@/app/api/internal/voice/finish/route'),
+  actions: async () => {
+    const { POST } = await import('@/app/api/internal/voice/actions/[name]/route');
+    return { POST: (request) => POST(request, { params: Promise.resolve({ name: new URL(request.url).pathname.split('/').at(-1)! }) }) };
+  },
 };
+/** A route, or one action by its name. */
+export type VoicePath = VoiceRoute | `actions/${string}`;
+const routeOf = (path: VoicePath) => path.split('/')[0] as VoiceRoute;
 
 export const nonce = () => randomBytes(16).toString('base64url');
 
 /** What the tests sent or got back and no log may hold: numbers, words, claims, tokens, one-time numbers, addresses, ids of LiveKit. */
 const privateValues = new Set<string>();
-const PRIVATE_FIELDS = new Set(['caller_number', 'dialled_number', 'claim', 'content', 'query', 'livekit_call_id', 'trunk_id', 'token', 'upload_url', 'instructions', 'sha256']);
+const PRIVATE_FIELDS = new Set(['title', 'reason', 'text', 'question', 'facts', 'caller_number', 'dialled_number', 'claim', 'content', 'query', 'livekit_call_id', 'trunk_id', 'token', 'upload_url', 'instructions', 'sha256']);
 function notePrivate(value: unknown, field = ''): void {
   if (typeof value === 'string') {
     // Shorter ones ("turn 0" is the shortest that counts) would be found in ordinary words.
@@ -40,30 +47,31 @@ function notePrivate(value: unknown, field = ''): void {
 export const privateIn = (logged: string): string[] => [...privateValues].filter((value) => logged.includes(value));
 
 /** A signed request, ready to send (twice, for a replay). */
-export function voiceRequest(route: VoiceRoute, body: unknown, token: string | null = null, headers: Record<string, string> = {}): Request {
+export function voiceRequest(route: VoicePath, body: unknown, token: string | null = null, headers: Record<string, string> = {}): Request {
   const raw = JSON.stringify(body), once = nonce();
   notePrivate(body);
   notePrivate({ token: once });
   notePrivate({ token });
-  return new Request(`${FIXTURE_ORIGIN}${voicePath(route)}`, {
+  const path = voicePath(route as VoiceRoute);
+  return new Request(`${FIXTURE_ORIGIN}${path}`, {
     method: 'POST', body: raw,
     headers: {
       'content-type': 'application/json',
-      [VOICE_SIGNATURE_HEADER]: signVoiceRequest({ secret: VOICE_TEST_SECRET, t: Math.floor(Date.now() / 1000), nonce: once, path: voicePath(route), body: raw, token }),
+      [VOICE_SIGNATURE_HEADER]: signVoiceRequest({ secret: VOICE_TEST_SECRET, t: Math.floor(Date.now() / 1000), nonce: once, path, body: raw, token }),
       ...(token === null ? {} : { authorization: `Bearer ${token}` }),
       ...headers,
     },
   });
 }
-export async function sendVoice(route: VoiceRoute, request: Request) {
-  const response = await (await HANDLERS[route]()).POST(request);
+export async function sendVoice(route: VoicePath, request: Request) {
+  const response = await (await HANDLERS[routeOf(route)]()).POST(request);
   // Any reply shape: the tests assert the fields.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const body = await response.json() as any;
   notePrivate(body);
   return { status: response.status, body, headers: response.headers };
 }
-export const postVoice = (route: VoiceRoute, body: unknown, token: string | null = null, headers?: Record<string, string>) =>
+export const postVoice = (route: VoicePath, body: unknown, token: string | null = null, headers?: Record<string, string>) =>
   sendVoice(route, voiceRequest(route, body, token, headers));
 
 export type VoiceTenant = TenantFixture & { agentId: string; lineId: string; number: string; trunk: string };
@@ -93,7 +101,7 @@ export async function resetVoice(tenants: VoiceTenant[]): Promise<void> {
   await q('UPDATE accounts SET is_demo = false WHERE id = ANY($1::uuid[]) AND is_demo', [ids]);
   await q("UPDATE account_entitlement_overrides SET features = '{\"voice_agent\":true}' WHERE account_id = ANY($1::uuid[])", [ids]);
   await q("UPDATE voice_settings SET enabled = true, recording_mode = 'on', consent_confirmed_at = now() WHERE account_id = ANY($1::uuid[])", [ids]);
-  await q('UPDATE voice_agent_profiles SET enabled = true WHERE account_id = ANY($1::uuid[])', [ids]);
+  await q("UPDATE voice_agent_profiles SET enabled = true, allowed_actions = '{}' WHERE account_id = ANY($1::uuid[])", [ids]);
   await q('UPDATE ai_agents SET enabled = true WHERE id = ANY($1::uuid[])', [tenants.map((t) => t.agentId)]);
   for (const t of tenants) await q("UPDATE voice_lines SET status = 'active', agent_id = $2 WHERE id = $1", [t.lineId, t.agentId]);
   // Shared counts of a minute (platform, line): the test database is disposable and has one user at a time.

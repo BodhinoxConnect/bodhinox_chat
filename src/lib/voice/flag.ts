@@ -16,3 +16,8 @@ export function voiceAgentPublicEnabled(): boolean {
 export function voiceCaptureEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return voiceAgentEnabled(env) && env.VOICE_CAPTURE_ENABLED === 'true';
 }
+
+/** ca2-b: what an agent may do during a call (src/lib/voice/actions). Its own switch, and nothing while AI calling is off. */
+export function voiceActionsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return voiceAgentEnabled(env) && env.VOICE_ACTIONS_ENABLED === 'true';
+}

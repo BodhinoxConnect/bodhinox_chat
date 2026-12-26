@@ -124,6 +124,7 @@ const CAPTION_CODE_ON = { ...INSTAGRAM_ON, IG_CAPTION_CODE_ENABLED: 'true' };
 // AI calling (ca1-e): every /api/voice route answers 404 while the switch is off, before any lookup (DELETE of a call works either way).
 const VOICE_ON = { VOICE_AGENT_ENABLED: 'true' };
 const CAPTURE_ON = { ...VOICE_ON, VOICE_CAPTURE_ENABLED: 'true' };
+const ACTIONS_ON = { ...VOICE_ON, VOICE_ACTIONS_ENABLED: 'true' };
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
 const CHAT_EXPORT_ON = { CHAT_EXPORT_V2_ENABLED: 'true' };
 const CHAT_EXPORT_QUEUE_ON = { ...CHAT_EXPORT_ON, S3_ENDPOINT: 'https://s3.example.test', S3_BUCKET: 'test-only', S3_ACCESS_KEY_ID: 'test-only', S3_SECRET_ACCESS_KEY: 'test-only' };
@@ -540,6 +541,9 @@ export const CASES: Case[] = [
   { route: 'voice/captures/[id]', method: 'POST', params: extra('voiceCapture'), env: CAPTURE_ON, body: () => ({ action: 'approve', seen_value: null }) },
   { route: 'voice/agents/[id]/capture', method: 'GET', params: extra('aiAgent'), env: CAPTURE_ON, as: 'agent' },
   { route: 'voice/agents/[id]/capture', method: 'PUT', params: extra('aiAgent'), env: CAPTURE_ON, body: () => ({ fields: ['city'], auto_write: true }) },
+  // ca2-b: what an agent may do during a call.
+  { route: 'voice/agents/[id]/actions', method: 'GET', params: extra('aiAgent'), env: ACTIONS_ON, as: 'agent' },
+  { route: 'voice/agents/[id]/actions', method: 'PUT', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'] }) },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 taken over' }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
 ];
@@ -775,7 +779,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -946,6 +950,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       const id = await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds,answered_at,ended_at,provider_confirmed_at)
         VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
       await pool.query("INSERT INTO voice_call_turns(account_id,call_id,seq,speaker,content) VALUES($1,$2,0,'caller',$3)", [a, id, `p15 spoken words ${tag}`]);
+      await pool.query("INSERT INTO voice_action_runs(account_id,call_id,step,action,state,code) VALUES($1,$2,'s1','create_task','done','created')", [a, id]);
       return id;
     })(),
     voiceCapture: await (async () => {
@@ -1268,6 +1273,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/calls/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
     { route: 'voice/calls/[id]/transcript', method: 'GET', as: 'viewer', permission: 'voice.review', params: extra('voiceCall'), env: VOICE_ON, target: extra('voiceCall') },
     { route: 'voice/agents/[id]/profile', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: VOICE_ON, body: () => ({}), target: extra('aiAgent') },
+    { route: 'voice/agents/[id]/actions', method: 'PUT', as: 'agent', permission: 'voice.settings', params: extra('aiAgent'), env: ACTIONS_ON, body: () => ({ actions: ['create_task'] }), target: extra('aiAgent') },
     { route: 'voice/lines/[id]', method: 'PATCH', as: 'agent', permission: 'voice.settings', params: extra('voiceLine'), env: VOICE_ON, body: () => ({ label: 'p15 tamper' }), target: extra('voiceLine') },
     { route: 'voice/test-calls/[id]/end', method: 'POST', as: 'viewer', permission: 'voice.use', params: extra('voiceTest'), env: VOICE_ON, target: extra('voiceTest') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },

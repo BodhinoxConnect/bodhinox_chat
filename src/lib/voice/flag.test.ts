@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { voiceAgentEnabled, voiceAgentPublicEnabled } from './flag';
+import { voiceActionsEnabled, voiceAgentEnabled, voiceAgentPublicEnabled } from './flag';
 
 describe('voiceAgentEnabled', () => {
   it('is on for exactly "true" and off for everything else', () => {
@@ -21,5 +21,14 @@ describe('voiceAgentPublicEnabled', () => {
     }
     vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', 'true');
     expect(voiceAgentPublicEnabled()).toBe(true);
+  });
+});
+
+describe('voiceActionsEnabled', () => {
+  it('needs both switches, for exactly "true"', () => {
+    const on = { VOICE_AGENT_ENABLED: 'true', VOICE_ACTIONS_ENABLED: 'true' };
+    expect(voiceActionsEnabled(on)).toBe(true);
+    for (const value of [undefined, '', 'false', 'TRUE', '1']) for (const name of ['VOICE_AGENT_ENABLED', 'VOICE_ACTIONS_ENABLED'])
+      expect(voiceActionsEnabled({ ...on, [name]: value }), `${name}=${value}`).toBe(false);
   });
 });

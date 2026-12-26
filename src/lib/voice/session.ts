@@ -2,7 +2,8 @@
  * What the voice agent may know (ca1-b, design 4.6 and 4.7): its setup and start pack, read once while the phone rings,
  * and one background knowledge lookup. Server only.
  *
- * Only customer knowledge, fixed in code. Never sent: a key, the caller's name, past chats or any contact field.
+ * Only customer knowledge, fixed in code. Never sent: a key, the caller's name, past chats or any contact field. An agent that
+ * may change bookings also gets the caller's upcoming ones (ca2-b), only on a call that confirmation.ts accepts.
  */
 import { z } from 'zod';
 import { loadEmbeddingsKey } from '@/lib/ai/config';
@@ -13,7 +14,8 @@ import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, voiceSettingsOrDefault, type VoiceLanguage, type VoiceSettings } from '@/lib/voice/config';
-import { voiceAgentEnabled } from '@/lib/voice/flag';
+import { voiceActionsEnabled, voiceAgentEnabled } from '@/lib/voice/flag';
+import type { SessionAction } from './actions/run';
 import type { TokenRef } from './call-tokens';
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
@@ -55,6 +57,8 @@ export interface VoiceSession {
   limits: { max_call_seconds: number; silence_seconds: number };
   knowledge_pack: string[];
   knowledge_cut: boolean;
+  /** ca2-b: what this agent may do in this call. Empty while VOICE_ACTIONS_ENABLED is off. */
+  actions: SessionAction[];
 }
 
 /** At most `max` characters, never half of one. */
@@ -117,6 +121,9 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
     const rows = await tx.$queryRaw<{ content: string; total: number }[]>`SELECT content, total FROM voice_knowledge_pack(${ref.accountId}::uuid, ${PACK_ROWS}::int)`;
     const { pack, cut } = buildKnowledgePack(rows.map((row) => row.content), rows[0]?.total ?? 0);
 
+    // Loaded only when it is on: the actions bring the booking, deal and send code with them.
+    const actions = voiceActionsEnabled() ? await (await import('./actions/run')).sessionActions(tx, call, token.agent_id as string) : [];
+
     // A language that failed its test leaves the list in code, while the profile still names it.
     const language = isVoiceLanguage(agent.language) ? agent.language : DEFAULT_VOICE_LANGUAGE;
     return {
@@ -128,7 +135,7 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
       notice: voiceNotice(language, workspace?.name),
       recording: { enabled: settings.recording_mode === 'on', max_bytes: RECORDING_MAX_BYTES },
       limits: { max_call_seconds: call.max_call_seconds, silence_seconds: SILENCE_SECONDS },
-      knowledge_pack: pack, knowledge_cut: cut,
+      knowledge_pack: pack, knowledge_cut: cut, actions,
     };
   });
 }
