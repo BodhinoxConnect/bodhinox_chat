@@ -87,7 +87,8 @@ class Acted:
 
     text: str = field(repr=False)
     tools: tuple[str, ...] = ()
-    done: bool = False  # done or simulated: a goodbye that waited for it may follow
+    # A goodbye may follow: it is done or simulated, or this asks again for what was done or still runs.
+    done: bool = False
 
 
 @dataclass(frozen=True)
@@ -181,7 +182,7 @@ class Engine(Protocol):
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
     async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
     # Waits until the reply that asked for the end, and the result of every action, was said. False: one of
-    # them left something open, such as a refusal.
+    # them left something open, such as a refusal or a result that could not be said.
     async def told(self) -> bool: ...
     def wrap_up(self) -> None: ...  # finish the sentence, start no new subject (3.13)
     def remove_actions(self, names: Set[str]) -> None: ...  # the model loses these tools

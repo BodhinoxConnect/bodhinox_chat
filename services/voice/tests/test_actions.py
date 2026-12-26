@@ -279,11 +279,13 @@ async def test_the_same_wish_again_sends_nothing(app):
     app.next[BOOK] = [Say(200, {"state": "done", "code": "booked", "data": BOOKED}, after=5)]
     work = kit.engine.events.act("book_appointment", SLOT)
     await asyncio.sleep(1)
-    assert kit.engine.events.act("book_appointment", dict(reversed(SLOT.items()))) == Acted(SAME_RUNNING)
+    assert kit.engine.events.act("book_appointment", dict(reversed(SLOT.items()))) == Acted(
+        SAME_RUNNING, done=True
+    )
     assert kit.engine.events.act("book_appointment", {**SLOT, "start_at": "later"}) == Acted(OTHER_RUNNING)
     assert "what was found" in (await act(kit, "list_slots", {"days": 3})).text, "a look-up may run beside it"
     done = await work
-    assert await act(kit) == Acted(DONE_BEFORE + done.text)
+    assert await act(kit) == Acted(DONE_BEFORE + done.text, done=True)
     assert len(app.bodies(BOOK)) == 1
     await hang_up(kit)
 
@@ -315,7 +317,7 @@ async def test_an_internal_change_does_not_make_a_message_go_out_twice(app):
     kit = await acting_call(app)
     first = await act(kit, "send_whatsapp", {"text": "x"})
     await act(kit, "add_tag", {"tag_id": "tag-1"})
-    assert await act(kit, "send_whatsapp", {"text": "x"}) == Acted(DONE_BEFORE + first.text)
+    assert await act(kit, "send_whatsapp", {"text": "x"}) == Acted(DONE_BEFORE + first.text, done=True)
     assert "do not mention it" in (await act(kit, "add_tag", {"tag_id": "tag-1"})).text
     assert len(app.bodies("actions/send_whatsapp")) == len(app.bodies("actions/add_tag")) == 1
     await hang_up(kit)
@@ -403,6 +405,40 @@ def test_a_goodbye_that_waits_is_dropped(app, why):
         await hang_up(kit)
 
     run()
+
+
+@pytest.mark.parametrize("speech_ends_after", [0.5, 30.0])  # while the goodbye waits, or later
+def test_speech_that_began_just_before_end_call_drops_the_goodbye(app, speech_ends_after):
+    @fast
+    async def run():
+        kit = await acting_call(app)
+        await kit.engine.caller_says("book it, and bye")
+        app.next[BOOK] = [slow("done")]
+        speech = asyncio.create_task(kit.engine.caller_says("wait", seconds=speech_ends_after))
+        await asyncio.sleep(0.1)  # "speaking" is reported now, and not again
+        work = kit.engine.events.act("book_appointment", SLOT)
+        kit.engine.events.end_requested()
+        await work
+        await asyncio.sleep(4)
+        assert "goodbye" not in kit.said() and not kit.task.done()
+        await speech
+        await hang_up(kit)
+
+    run()
+
+
+@fast
+async def test_the_goodbye_of_the_time_limit_is_the_only_one(app):
+    kit = await acting_call(app)
+    await asyncio.sleep(1)
+    while kit.call._limit.seconds_left() > 12:
+        await kit.engine.caller_says("and another thing")
+        await asyncio.sleep(3)
+    kit.engine.tell_seconds = 7.0  # the limit's goodbye comes in this time
+    kit.engine.events.end_requested()
+    await kit.over()
+    assert [key for key in kit.said() if key.startswith("goodbye")] == ["goodbye_limit"]
+    assert kit.result() == ("ended", "max_length", "limit")
 
 
 @fast

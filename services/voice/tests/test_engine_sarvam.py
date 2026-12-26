@@ -110,6 +110,10 @@ class FakeHandle:
         self.interrupted = False
         self.chat_items: list[Any] = []
         self._done = asyncio.Event()
+        self.error: Exception | None = None
+
+    def exception(self) -> Exception | None:
+        return self.error
 
     async def wait_for_playout(self) -> None:
         await self._done.wait()
@@ -762,6 +766,12 @@ def notes(engine: Engine) -> list[str]:
     return [item.text_content for item in items if item.type == "message"]
 
 
+async def use(engine: Engine, name: str, values: Any, reply: Any = None) -> str:
+    """The model uses an action in this reply."""
+    context = SimpleNamespace(speech_handle=reply or FakeHandle())
+    return await tool(engine, name)(raw_arguments=values, context=context)
+
+
 def running(result: Acted, seconds: float = 0.02) -> asyncio.Task[Acted]:
     async def work() -> Acted:
         await asyncio.sleep(seconds)
@@ -789,7 +799,7 @@ async def test_each_action_of_the_session_is_a_tool_with_the_schema_of_the_app()
 async def test_an_action_answers_at_once_and_its_result_stays_in_the_conversation():
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note", ("list_slots",)))
-    assert await tool(engine, "book_appointment")(raw_arguments={"start_at": "x"}) == ACTION_STARTED
+    assert await use(engine, "book_appointment", {"start_at": "x"}) == ACTION_STARTED
     assert events.journal == [("act", "book_appointment", {"start_at": "x"})]
     assert engine.session.journal == [] and notes(engine) == [], "nothing is said before the result"
     await asyncio.sleep(0.08)
@@ -798,7 +808,7 @@ async def test_an_action_answers_at_once_and_its_result_stays_in_the_conversatio
         ("generate_reply", {"instructions": ACTION_TELL, "tools": ["list_slots"]})
     ]
     events.action = running(Acted("no tools"))
-    await tool(engine, "book_appointment")(raw_arguments={})
+    await use(engine, "book_appointment", {})
     await asyncio.sleep(0.08)
     assert engine.session.journal[1:] == [
         ("generate_reply", {"instructions": ACTION_TELL, "tool_choice": "none"})
@@ -808,7 +818,7 @@ async def test_an_action_answers_at_once_and_its_result_stays_in_the_conversatio
 async def test_an_action_that_was_not_started_is_answered_directly():
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = Acted("not started")
-    assert await tool(engine, "send_whatsapp")(raw_arguments={"text": "x"}) == "not started"
+    assert await use(engine, "send_whatsapp", {"text": "x"}) == "not started"
     await asyncio.sleep(0.02)
     assert engine.session.journal == []
 
@@ -817,7 +827,7 @@ async def test_a_slow_action_is_never_silent(monkeypatch):
     monkeypatch.setattr(sarvam_livekit, "STILL_WORKING_EVERY", 0.05)
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note"), 0.12)
-    await tool(engine, "book_appointment")(raw_arguments={})
+    await use(engine, "book_appointment", {})
     await asyncio.sleep(0.2)
     said = [options["instructions"] for _, options in engine.session.journal]
     assert said == [STILL_WORKING, STILL_WORKING, ACTION_TELL]
@@ -827,7 +837,7 @@ async def test_an_internal_action_is_never_spoken_about(monkeypatch):
     monkeypatch.setattr(sarvam_livekit, "STILL_WORKING_EVERY", 0.02)
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note"), 0.05)
-    assert await tool(engine, "add_tag")(raw_arguments={}) == UNSPOKEN_STARTED
+    assert await use(engine, "add_tag", {}) == UNSPOKEN_STARTED
     await asyncio.sleep(0.1)
     assert engine.session.journal == [] and notes(engine) == ["the note"]
 
@@ -835,20 +845,20 @@ async def test_an_internal_action_is_never_spoken_about(monkeypatch):
 async def test_the_end_of_the_engine_does_not_cancel_an_action():
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = work = running(Acted("the note"), 0.1)
-    await tool(engine, "book_appointment")(raw_arguments={})
+    await use(engine, "book_appointment", {})
     await asyncio.sleep(0.02)
     await engine.stop()
     assert await work == Acted("the note")
     await asyncio.sleep(0.02)
     assert notes(engine) == [] and engine.session.journal == [("interrupt", True)]
     with pytest.raises(StopResponse):
-        await tool(engine, "book_appointment")(raw_arguments={})
+        await use(engine, "book_appointment", {})
     assert len(events.journal) == 1
 
 
-async def end_call(engine: Engine) -> FakeHandle:
+async def end_call(engine: Engine, reply: FakeHandle | None = None) -> FakeHandle:
     """The model uses end_call in a reply that is still being said."""
-    reply = FakeHandle()
+    reply = reply or FakeHandle()
     with pytest.raises(StopResponse):
         await tool(engine, "end_call")(SimpleNamespace(speech_handle=reply))
     return reply
@@ -863,9 +873,9 @@ async def test_told_waits_for_the_reply_its_actions_and_their_results(done, end_
         reply = await end_call(engine)
         told = asyncio.create_task(engine.told())
         await asyncio.sleep(0.02)  # the model still writes its reply
-        await tool(engine, "book_appointment")(raw_arguments={})
+        await use(engine, "book_appointment", {})
     else:
-        await tool(engine, "book_appointment")(raw_arguments={})
+        await use(engine, "book_appointment", {})
         reply = await end_call(engine)
         told = asyncio.create_task(engine.told())
     assert events.journal.count("end_requested") == 1
@@ -880,7 +890,7 @@ async def test_told_waits_for_the_reply_its_actions_and_their_results(done, end_
 async def test_told_asked_while_a_refusal_is_told_says_that_something_is_open():
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note"), 0.02)
-    await tool(engine, "book_appointment")(raw_arguments={})
+    await use(engine, "book_appointment", {})
     await asyncio.sleep(0.06)
     (await end_call(engine))._done.set()
     told = asyncio.create_task(engine.told())
@@ -893,18 +903,60 @@ async def test_told_does_not_wait_for_an_internal_action_or_a_stuck_answer(monke
     monkeypatch.setattr(sarvam_livekit, "TELL_SECONDS", 0.05)
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = running(Acted("the note"), 5)
-    await tool(engine, "add_tag")(raw_arguments={})
+    await use(engine, "add_tag", {})
     await end_call(engine)  # this reply never ends
     assert await asyncio.wait_for(engine.told(), 1)
     events.action = running(Acted("the note", done=True))
-    await tool(engine, "book_appointment")(raw_arguments={})
-    assert await asyncio.wait_for(engine.told(), 1), "the words never finished"
+    await use(engine, "book_appointment", {})
+    assert await asyncio.wait_for(engine.told(), 1) is False, "nobody heard the result"
+
+
+@pytest.mark.parametrize(
+    ("name", "answer", "same_reply", "told"),
+    [
+        ("create_task", Acted("not started"), True, False),
+        ("create_task", Acted("not started"), False, True),
+        ("create_task", Acted("done before", done=True), True, True),
+        ("add_tag", Acted("not started"), True, True),
+    ],
+)
+async def test_a_wish_that_was_not_started_in_the_last_reply_is_left_open(name, answer, same_reply, told):
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    reply = FakeHandle()
+    events.action = running(Acted("the note", done=True))
+    await use(engine, "book_appointment", {}, reply)
+    events.action = answer
+    await use(engine, name, {}, reply if same_reply else None)
+    (await end_call(engine, reply))._done.set()
+    await asyncio.sleep(0.05)
+    engine.session.replies[0]._done.set()
+    assert await engine.told() is told
+
+
+@pytest.mark.parametrize("why", ["failed", "not_begun", "said"])
+async def test_a_result_that_could_not_be_said_is_left_open(why, monkeypatch):
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    if why == "not_begun":
+
+        def closing(**_: Any) -> None:
+            raise RuntimeError("the session is closing")
+
+        monkeypatch.setattr(engine.session, "generate_reply", closing)
+    events.action = running(Acted("the note", done=True))
+    await use(engine, "book_appointment", {})
+    (await end_call(engine))._done.set()
+    told = asyncio.create_task(engine.told())
+    await asyncio.sleep(0.05)
+    for reply in engine.session.replies:
+        reply.error = RuntimeError("marked") if why == "failed" else None
+        reply._done.set()
+    assert await told is (why == "said")
 
 
 async def test_told_ends_when_the_engine_stops():
     engine, events, _ = await started(settings(actions=ACTIONS))
     events.action = work = running(Acted("the note"), 0.1)
-    await tool(engine, "book_appointment")(raw_arguments={})
+    await use(engine, "book_appointment", {})
     told = asyncio.create_task(engine.told())
     await asyncio.sleep(0.01)
     await engine.stop()

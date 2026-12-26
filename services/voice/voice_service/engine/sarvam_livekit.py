@@ -210,6 +210,7 @@ class SarvamLiveKitEngine:
         self._speaking = False
         self._telling: set[asyncio.Task[Any]] = set()  # actions whose result the caller has not heard yet
         self._last_reply: SpeechHandle | None = None  # the one in which the model used end_call
+        self._refused_in: SpeechHandle | None = None  # the last one with an action that was not started
         self._not_done = 0  # told results that leave something open, such as a refusal
         self._reply_ms: list[int] = []
         self._stop_ms: list[int] = []
@@ -500,11 +501,13 @@ class SarvamLiveKitEngine:
     # ---- actions during the call (ca2-b) ----
 
     def _action_tool(self, action: Action) -> Any:
-        async def run(raw_arguments: dict[str, object]) -> str:
+        async def run(raw_arguments: dict[str, object], context: RunContext) -> str:
             if self._events is None:
                 raise StopResponse()  # the call is over
             work = self._events.act(action.name, raw_arguments)
             if isinstance(work, Acted):
+                if not work.done and action.name not in UNSPOKEN:
+                    self._refused_in = context.speech_handle
                 return work.text
             # At once, so an interruption finds no running tool that it could cancel.
             telling = self._spawn(self._acted(action.name, work))
@@ -532,20 +535,28 @@ class SarvamLiveKitEngine:
         history.add_message(role="system", content=acted.text)
         await agent.update_chat_ctx(history)
         if name not in UNSPOKEN:
-            await self._played(self._reply(ACTION_TELL, acted.tools))
-            self._not_done += not acted.done  # after the words, so a goodbye asked for meanwhile sees it
+            said = await self._played(self._reply(ACTION_TELL, acted.tools))
+            # After the words, so a goodbye asked for meanwhile sees it.
+            self._not_done += not (acted.done and said)
 
     @staticmethod
-    async def _played(handle: SpeechHandle | None) -> None:
-        if handle:
-            with suppress(TimeoutError):
-                async with asyncio.timeout(TELL_SECONDS):
-                    await handle.wait_for_playout()
+    async def _played(handle: SpeechHandle | None) -> bool:
+        """False: it never began, took too long or failed. Waiting for a reply raises nothing by itself."""
+        if handle is None:
+            return False
+        try:
+            async with asyncio.timeout(TELL_SECONDS):
+                await handle.wait_for_playout()
+        except TimeoutError:
+            return False
+        return handle.exception() is None
 
     async def told(self) -> bool:
         before = self._not_done
         # Every tool that this reply uses has started when it is over, also one after end_call.
         await self._played(self._last_reply)
+        if self._last_reply is not None and self._refused_in is self._last_reply:
+            return False  # one of the wishes in that reply was not even started
         while self._telling:
             await asyncio.wait(set(self._telling))
         return self._not_done == before

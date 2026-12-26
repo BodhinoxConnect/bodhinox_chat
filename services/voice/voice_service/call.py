@@ -231,7 +231,8 @@ class Call:
         self._silence: SilenceRule | None = None
         self._limit: TimeLimit | None = None
         self._end_rule = _EndCallRule()
-        self._caller_starts = 0  # how often the caller began to speak
+        self._caller_starts = 0  # how often the caller began to speak, or a turn of the caller was stored
+        self._caller_speaking = False
         self._decision: _Decision | None = None
         self._decided = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -713,8 +714,14 @@ class Call:
         )
         if added and turn.speaker == "caller":
             self._end_rule.caller_turn_stored()
+            # Speech that began just before end_call is reported only as this turn. The turn that end_call
+            # answers does no harm: LiveKit reports it before the reply uses its tools.
+            self._end_rule.caller_speaks()
+            self._caller_starts += 1
 
     def activity(self, who: Speaker, speaking: bool) -> None:
+        if who == "caller":
+            self._caller_speaking = speaking
         if self._silence:
             self._silence.busy(who, speaking)
         if who == "caller" and speaking:
@@ -750,6 +757,8 @@ class Call:
         # Nothing waits between the last look at the actions and run(): one that starts later stops the end.
         if not await self._nothing_open():
             return
+        if self._limit and self._limit.seconds_left() <= GOODBYE_BEFORE:
+            return  # the goodbye of the time limit is said now, and the limit ends the call
         if await self._end_rule.run(lambda: self._say(self._line(phrases.GOODBYE), interruptible=True)):
             self._decide("agent_ended", "agent", spoke=True)
 
@@ -765,7 +774,7 @@ class Call:
                         return False
                     running = [task for (name, _), task in self._acting.items() if name not in UNSPOKEN]
                     if not running:
-                        return self._caller_starts == starts
+                        return self._caller_starts == starts and not self._caller_speaking
                     await asyncio.wait(running)
                     if any(task.cancelled() or not task.result().done for task in running):
                         return False
@@ -780,6 +789,7 @@ class Call:
             self._queue.add_event("ai_retry", code=part)
             if part != "stt":
                 return
+            self._caller_speaking = False
             if self._silence:
                 self._silence.busy("caller", False)  # the end of the caller's speech may never be reported
             if not self._hearing_is_lost():
@@ -837,7 +847,7 @@ class Call:
             return Acted(prompt.action_note(name, "not_done", "not_available"))
         key = (name, json.dumps(values, sort_keys=True))
         if key in self._acting:
-            return Acted(prompt.not_started(name, prompt.SAME_RUNNING))
+            return Acted(prompt.not_started(name, prompt.SAME_RUNNING), done=True)
         if name not in READS:
             # An internal change and one for the caller never wait for each other.
             internal = name in UNSPOKEN
@@ -846,7 +856,7 @@ class Call:
             last = self._last_change.get(internal)
             if last and last[0] == key:
                 # An interrupted model asks for the same thing twice.
-                return Acted(prompt.DONE_BEFORE + last[1].text)
+                return Acted(prompt.DONE_BEFORE + last[1].text, done=True)
         task = self._acting[key] = asyncio.create_task(self._act(key, name, values))
         if name not in UNSPOKEN:
             self._end_rule.caller_speaks()  # a goodbye that is just being said does not end the call now
