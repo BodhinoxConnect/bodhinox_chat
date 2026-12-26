@@ -70,6 +70,14 @@ process.env.CAMPAIGN_AB_TEST_ENABLED = 'true';
 process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
 // v3.1-d tidy templates is off by default; e2e/template-organise.spec.ts needs it on. No worker runs here, so a delete stays queued.
 process.env.TEMPLATE_ORGANISE_ENABLED = 'true';
+// Backlog 75 product templates are off by default; e2e/product-templates.spec.ts needs them on.
+process.env.PRODUCT_TEMPLATES_ENABLED = 'true';
+// Backlog 70 a help and unpause are off by default; e2e/template-help.spec.ts needs them on. It answers the unpause request in
+// the browser, so Meta is never asked.
+process.env.TEMPLATE_HELP_ENABLED = 'true';
+process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
+// Backlog 79 the daily limit of a number is off by default; e2e/campaign-daily-limit.spec.ts needs it on. A number without a limit is as before.
+process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
 // v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
 // queued note stays pending and the made-up key is never used.
 process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
@@ -96,6 +104,10 @@ process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
 process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
+// Backlog 330 a, b: the daily limit of a service and the visitor's own zone are off by default; e2e/booking-zone-limit.spec.ts
+// needs them on. A service without a limit and a visit to a place are as before.
+process.env.BOOKING_DAILY_LIMIT_ENABLED = 'true';
+process.env.BOOKING_VISITOR_TIMEZONE_ENABLED = 'true';
 // v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
 process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;

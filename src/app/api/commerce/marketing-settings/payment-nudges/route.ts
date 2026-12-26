@@ -2,7 +2,8 @@
 // Both switches off (COD_TO_PREPAID_ENABLED, PAYMENT_REMINDERS_ENABLED): 404 {} before the session is read, like an unknown address.
 // GET: agents and above. 200 the PaymentNudgeView (lib/payments/nudge-settings.ts).
 // PUT { cod_prepaid?: { enabled, percent_bps, valid_hours, template: { name, language } | null },
-//       reminders?: { enabled, gap1_minutes, gap2_minutes | null, template | null } } (admins); a half left out is not changed.
+//       reminders?: { enabled, gap1_minutes, gap2_minutes | null, template | null, instagram? } } (admins); a half left out is not changed.
+//   `instagram` ("Also on Instagram") is in the view, and accepted, only while INSTAGRAM_PAYMENT_REMINDERS_ENABLED is on.
 //   200 the same view; 400 { error, code: 'invalid' | 'template_not_found' | 'wrong_category' | 'unavailable' } ('unavailable': that
 //   half's switch is off); 429 over the write limit.
 // CSRF: session mutations pass the proxy's assertMutation.

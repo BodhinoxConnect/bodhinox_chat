@@ -50,7 +50,11 @@ export interface PublicService {
   paymentRequired: boolean;
   locations: PublicLocation[];
 }
-export interface PublicPage { title: string; businessName: string; services: PublicService[] }
+export interface PublicPage {
+  title: string; businessName: string; services: PublicService[];
+  /** Online services may be shown in the visitor's own zone (backlog 330 b). */
+  visitorTimezone?: true;
+}
 
 export interface HoldResponse {
   holdCode: string; holdExpiresAt: string; startAt: string; endAt: string; timezone: string; whatsappUrl: string | null;
@@ -69,6 +73,10 @@ export interface ManageView {
   startAt: string;
   endAt: string;
   timezone: string;
+  /** The location's zone now, which its free times are listed by; `timezone` is the one saved with the booking. */
+  locationTimezone: string;
+  /** The zone the customer booked in (online services only). */
+  customerTimezone?: string;
   priceMinor: number | null;
   currency: string | null;
   meetingUrl: string | null;
@@ -86,7 +94,7 @@ export const bookingApi = {
     return publicFetch<SlotsResponse>(`/api/public/booking/${encodeURIComponent(slug)}/slots?${params}`);
   },
   hold: (slug: string, body: { serviceId: string; locationId: string; staffId?: string; startAt: string; requestId: string;
-    intake?: { name?: string; city?: string; state?: string } }) =>
+    intake?: { name?: string; city?: string; state?: string }; timeZone?: string }) =>
     publicFetch<HoldResponse>(`/api/public/booking/${encodeURIComponent(slug)}`, body),
   /** The state of this browser's own hold (polled while waiting for the WhatsApp code). */
   holdStatus: (slug: string, requestId: string) =>

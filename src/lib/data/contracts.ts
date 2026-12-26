@@ -211,7 +211,8 @@ export const resources: Record<string, Resource> = Object.fromEntries(
         table,
         slug: table.replaceAll('_', '-'),
         columns,
-        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name)),
+        // Backlog 341: a recipient's own discount code works for whoever enters it, so no browser reads it here.
+        read: columns.map((c) => c.name).filter((name) => !sensitive.has(name) && !(table === 'broadcast_recipients' && name === 'coupon_code')),
         writable: columns
           .map((c) => c.name)
           .filter((name) => !immutable.has(name) && !internalFields.has(name)),
@@ -594,6 +595,10 @@ export function validateWrite(
         'cost_cap_hit',
         'cost_unpriced_allowed',
         'cost_claimed_minor',
+        // The daily limit (backlog 79): written by the worker, "Go on now" goes through the resume route.
+        'waiting_until',
+        'waiting_reason',
+        'plan_month',
         // Personalised campaigns (v3.1-a): set at creation, checked by the worker.
         'missing_value_mode',
         'person_media_kind',

@@ -32,7 +32,7 @@ const RULE_TRIGGERS = Object.keys({
   new_message_received: 1, first_inbound_message: 1, keyword_match: 1, new_contact_created: 1, conversation_assigned: 1,
   tag_added: 1, time_based: 1, interactive_reply: 1, ad_click: 1, appointment_booked: 1, appointment_cancelled: 1,
   appointment_rescheduled: 1, appointment_completed: 1, appointment_no_show: 1, order_created: 1, order_paid: 1,
-  order_shipped: 1, order_delivered: 1, order_returned: 1, payment_received: 1, form_submitted: 1, deal_stage_changed: 1,
+  order_shipped: 1, order_delivered: 1, order_returned: 1, payment_received: 1, payment_failed: 1, refund_completed: 1, form_submitted: 1, deal_stage_changed: 1,
   cart_abandoned: 1, tag_removed: 1, field_changed: 1,
 } satisfies Record<AutomationTriggerType, 1>);
 const RULE_STEPS = Object.keys({

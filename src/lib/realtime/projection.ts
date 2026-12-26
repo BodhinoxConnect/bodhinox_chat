@@ -50,6 +50,8 @@ export function projectRealtimePayload(payload: unknown): unknown {
   const hidden = event.table === 'messages' && (hiddenRow(event.new) || (event.new == null && hiddenRow(event.old)));
   const keep = (key: string) =>
     !internalFields.has(key) &&
+    // Backlog 341: a discount code works for whoever enters it (every member's stream gets this event).
+    !(event.table === 'broadcast_recipients' && key === 'coupon_code') &&
     (event.table !== 'conversation_notes' || NOTE_EVENT_FIELDS.has(key)) &&
     (!hidden || HIDDEN_EVENT_FIELDS.has(key));
   const project = (value: unknown) =>

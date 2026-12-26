@@ -19,8 +19,9 @@ const buttons = (n: number, title = 'Option') => ({
 
 describe('channel palettes', () => {
   it('leaves WhatsApp with every trigger and step', () => {
-    for (const trigger of AUTOMATION_TRIGGERS_BY_CHANNEL.whatsapp)
-      expect(channelPaletteIssues('whatsapp', trigger, [])).toEqual([]);
+    for (const trigger of AUTOMATION_TRIGGERS_BY_CHANNEL.whatsapp) {
+      expect(channelPaletteIssues('whatsapp', trigger, []), trigger).toEqual([]);
+    }
     const steps = AUTOMATION_STEPS_BY_CHANNEL.whatsapp.map((step_type) => ({ step_type, step_config: {} }));
     expect(channelPaletteIssues('whatsapp', 'new_message_received', steps)).toEqual([]);
   });
