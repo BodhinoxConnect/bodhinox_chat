@@ -7,7 +7,12 @@
 //            from an agent or viewer everywhere the browser reads
 //            them (src/lib/inbox/masking-apply.ts); owners and admins
 //            can't be masked (400). Unknown member: 404.
+//            Or { custom_role_id } alone (v3.2-a, 404 while CUSTOM_ROLES_ENABLED is off): gives the member a custom role
+//            and ends their sessions. 200 { ok: true, custom_role_id, role (the standing role), active_api_keys: how many
+//            active keys the member made; those keep their own scopes }. 404 role_not_found. A plain role ends a custom
+//            one, also while the switch is off.
 //   DELETE — remove a member.          Admin+.
+//   Only the owner gives a role based on admin, or changes, masks or removes a member who has one: 403 owner_only.
 //
 // Both delegate to SECURITY DEFINER RPCs from migration 018:
 //   - set_member_role(p_user_id, p_new_role)
@@ -23,6 +28,7 @@ import { NextResponse } from 'next/server';
 import type { DataError } from '@/lib/data/types';
 
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { customRolesEnabled, hasAdminCustomRole } from '@/lib/auth/custom-roles';
 import { isAccountRole } from '@/lib/auth/roles';
 import {
   checkRateLimit,
@@ -39,7 +45,14 @@ const t = getT('Api');
 // Map known SQLSTATEs from the RPCs (see migration 018) onto HTTP
 // statuses. The `error.code` field is the SQLSTATE; the `message`
 // is the human-readable RAISE message we put in the migration.
+const ownerOnly = () =>
+  NextResponse.json({ error: t('account.members.ownerOnly'), code: 'owner_only' }, { status: 403 });
+const roleNotFound = () =>
+  NextResponse.json({ error: t('account.members.customRoleNotFound'), code: 'role_not_found' }, { status: 404 });
+
 function rpcErrorToResponse(err: DataError): NextResponse {
+  if (err.code === 'owner_only') return ownerOnly();
+  if (err.code === 'role_not_found') return roleNotFound();
   if (err.code === '42501') {
     return NextResponse.json({ error: err.message }, { status: 403 });
   }
@@ -75,8 +88,10 @@ export async function PATCH(
     const body = (await request.json().catch(() => null)) as {
       role?: unknown;
       mask_phone_numbers?: unknown;
+      custom_role_id?: unknown;
     } | null;
     const role = body?.role;
+    const customRoleId = body?.custom_role_id;
     const mask = body?.mask_phone_numbers;
 
     if (mask !== undefined && typeof mask !== 'boolean') {
@@ -85,7 +100,7 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    if (role !== undefined && mask !== undefined) {
+    if ([role, mask, customRoleId].filter((value) => value !== undefined).length > 1) {
       return NextResponse.json(
         { error: t('account.members.oneChange') },
         { status: 400 }
@@ -106,6 +121,8 @@ export async function PATCH(
         if (!rows[0]) return 'missing' as const;
         if (mask && !['agent', 'viewer'].includes(rows[0].role))
           return 'privileged' as const;
+        if (ctx.role !== 'owner' && (await hasAdminCustomRole(tx, ctx.accountId, userId)))
+          return 'ownerOnly' as const;
         await tx.$executeRaw`
           UPDATE account_memberships SET mask_phone_numbers=${mask}
           WHERE account_id=${ctx.accountId}::uuid AND user_id=${userId}::uuid`;
@@ -121,7 +138,23 @@ export async function PATCH(
           { error: t('account.members.maskPrivileged') },
           { status: 400 }
         );
+      if (outcome === 'ownerOnly') return ownerOnly();
       return NextResponse.json({ ok: true, mask_phone_numbers: mask });
+    }
+    if (customRoleId !== undefined) {
+      if (!customRolesEnabled() || typeof customRoleId !== 'string') return roleNotFound();
+      const { error } = await ctx.db.rpc('set_member_role', {
+        p_user_id: userId,
+        p_custom_role_id: customRoleId,
+      });
+      if (error) return rpcErrorToResponse(error);
+      const [given] = await withTenant(ctx, (tx) => tx.$queryRaw<{ role: string; keys: number }[]>`
+        SELECT m.role::text AS role, (SELECT count(*)::int FROM api_keys k WHERE k.account_id=m.account_id AND k.created_by=m.user_id
+          AND k.revoked_at IS NULL AND (k.expires_at IS NULL OR k.expires_at>now())) AS keys
+        FROM account_memberships m WHERE m.account_id=${ctx.accountId}::uuid AND m.user_id=${userId}::uuid`);
+      return NextResponse.json({
+        ok: true, custom_role_id: customRoleId, role: given?.role ?? null, active_api_keys: given?.keys ?? 0,
+      });
     }
 
     if (!isAccountRole(role)) {

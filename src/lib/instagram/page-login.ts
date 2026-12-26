@@ -26,6 +26,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { leaseFetch } from '@/lib/jobs/lease';
+import { isPermissionRefusal, releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { BASIC_SCOPE, COMMENTS_SCOPE, instagramInsightsEnabled, MESSAGES_SCOPE, pageLoginConfig, type PageLoginConfig } from './config';
@@ -35,7 +36,7 @@ import {
 import { InstagramError } from './errors';
 import {
   buildFacebookLoginUrl, exchangeFacebookCode, exchangeFacebookLongLived, FACEBOOK_GRAPH_HOST, INSTAGRAM_GRAPH_VERSION,
-  listPagesWithInstagram, subscribePage, unsubscribePage,
+  listPagesWithInstagram,
 } from './graph';
 
 /** State cookie of the Facebook round trip (path /api/instagram/page-login, 10 minutes). */
@@ -49,8 +50,6 @@ export const PAGE_LOGIN_SETTINGS_PATH = '/settings?tab=instagram';
 /** A Page token from a long-lived user token does not expire; this keeps the token sweep and the card from treating it as expiring. */
 const PAGE_TOKEN_LIFETIME_MS = 10 * 365 * 24 * 60 * 60_000;
 const TIMEOUT_MS = 15_000;
-/** Page webhook fields every Page-connected account is subscribed to. */
-const PAGE_WEBHOOK_FIELDS = ['messages', 'messaging_postbacks'] as const;
 
 /** Facebook permissions the DM features need (comments add instagram_manage_comments). */
 const DM_PERMISSIONS = ['pages_show_list', 'pages_messaging', 'instagram_basic', 'instagram_manage_messages'] as const;
@@ -268,8 +267,10 @@ export async function connectPageAccount(actor: InstagramActor,
     .catch((error) => { throw error instanceof PlanLimitError ? new InstagramError('limit_reached') : error; });
 
   try {
-    await subscribePage(link.pageId, link.pageToken, PAGE_WEBHOOK_FIELDS);
+    await subscribePageFor(actor.accountId, link, 'facebook_page');
   } catch (error) {
+    // This person's sign-in may not ask for every field the Page carries, for example the lead forms of an Ads connection.
+    if (isPermissionRefusal(error)) throw new InstagramError('instagram_permission_missing');
     throw metaFailure(error);
   }
   const id = await saveConnection(actor, {
@@ -281,7 +282,7 @@ export async function connectPageAccount(actor: InstagramActor,
     subscribed: true,
     kind: 'facebook_page',
     facebookPageId: link.pageId,
-    release: () => unsubscribePage(link.pageId, link.pageToken),
+    release: () => releasePageFor(actor.accountId, link, 'instagram'),
   });
   return { instagramAccountId: id };
 }

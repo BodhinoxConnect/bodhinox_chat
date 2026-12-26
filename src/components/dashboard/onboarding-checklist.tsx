@@ -47,6 +47,7 @@ import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { authFetch } from '@/lib/auth/client';
@@ -259,6 +260,8 @@ type Loaded = {
 export function useOnboardingProgress(): OnboardingProgress {
   const { user, accountId } = useAuth();
   const canEdit = useCan('edit-settings');
+  // v3.2-a: a custom role cannot read every step's state, so it gets Home without the setup card.
+  const { limited } = useAreaAccess();
   const channelState = useWorkspaceChannels();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The steps wait for the channel state; if it cannot load, the WhatsApp steps (as before Stage 1).
@@ -271,8 +274,8 @@ export function useOnboardingProgress(): OnboardingProgress {
     if (!user?.id || !accountId || !stepsKey || !key) return;
     const steps = stepsKey.split(',') as OnboardingStep[];
     // Read after mount (never during render) so server and client markup match.
-    const setupDismissed = readDismissed(dismissKey(accountId, user.id));
-    const wantsMoves = steps.some((step) => INSTAGRAM_SETUP_STEPS.includes(step)) && !readDismissed(nextMovesDismissKey(accountId, user.id));
+    const setupDismissed = limited || readDismissed(dismissKey(accountId, user.id));
+    const wantsMoves = !limited && steps.some((step) => INSTAGRAM_SETUP_STEPS.includes(step)) && !readDismissed(nextMovesDismissKey(accountId, user.id));
     const counting = !setupDismissed || wantsMoves;
     const needs = (step: OnboardingStep) => counting && steps.includes(step);
     let live = true;
@@ -330,7 +333,7 @@ export function useOnboardingProgress(): OnboardingProgress {
     return () => {
       live = false;
     };
-  }, [user?.id, accountId, stepsKey, key, canEdit, instagramConnected]);
+  }, [user?.id, accountId, stepsKey, key, canEdit, instagramConnected, limited]);
 
   const current = loaded && loaded.key === key ? loaded : null;
   const remember = (storageKey: string | null, patch: Partial<Loaded>) => {

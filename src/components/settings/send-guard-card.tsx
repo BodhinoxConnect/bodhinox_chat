@@ -43,7 +43,7 @@ export function sendGuardErrorText(code: unknown): { key: 'invalidQuietHours' | 
 
 export function SendGuardForm({ data, className = 'mt-10' }: { data: SendGuardData; className?: string }) {
   const t = useTranslations('SettingsRedesign.sendGuard');
-  const canEdit = useCan('edit-settings');
+  const canEdit = useCan('edit-settings', 'settings');
   const [form, setForm] = useState(data.settings);
   const [limit, setLimit] = useState(data.settings.weekly_marketing_limit?.toString() ?? '');
   const [saving, setSaving] = useState(false);

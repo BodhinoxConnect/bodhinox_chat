@@ -181,6 +181,9 @@ export async function scheduleWork() {
   // v2.4-h: daily account insights per workspace with a live account; nothing while IG_INSIGHTS_ENABLED is off.
   await import('@/lib/instagram/account-insights').then((m) => m.scheduleInstagramInsights())
     .catch(() => console.error('[worker] instagram insights scheduling failed'));
+  // Customers' Instagram profile photos, hourly per workspace with a live account; nothing while INSTAGRAM_PROFILE_PHOTOS_ENABLED is off.
+  await import('@/lib/instagram/profile-photo').then((m) => m.scheduleInstagramPhotoRefresh())
+    .catch(() => console.error('[worker] instagram photo refresh scheduling failed'));
   // v2.4-d: caption-code posts, every 2 minutes per workspace with a waiting code; nothing while IG_CAPTION_CODE_ENABLED is off.
   await import('@/lib/instagram/caption-codes').then((m) => m.scheduleCaptionCodePolls())
     .catch(() => console.error('[worker] instagram caption code scheduling failed'));
@@ -1027,6 +1030,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'platform.demo_seed')
       // Sample data for the demo workspace (console → Demo); re-checks is_demo under a row lock, fixed ids only.
       await (await import('@/lib/platform/demo')).runDemoSeed(accountId, job.payload);
+    else if (job.type === 'inbox.chat_delete')
+      // Messages and files of a cleared or deleted chat, in repeatable steps (A01 225); goes on whatever its switch says.
+      await (await import('@/lib/inbox/chat-delete-job')).runChatDelete(accountId, job.payload, job.id, assertLease, { lastAttempt: job.attempts >= job.max_attempts });
     else if (job.type === 'contact.erase')
       // Per-contact erasure requested by an admin; every step is idempotent.
       await (await import('@/lib/privacy/contact-erasure')).runContactErasure(accountId, job.payload, job.id);

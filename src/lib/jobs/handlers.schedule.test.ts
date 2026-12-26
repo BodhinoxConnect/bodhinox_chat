@@ -59,12 +59,14 @@ vi.mock('@/lib/api-keys/expiry-reminders', () => ({ scheduleApiKeyExpiryReminder
 vi.mock('@/lib/tasks/deal-closing', () => ({ scheduleDealClosingReminders: vi.fn(async () => 0), runDealClosingReminders: vi.fn() }));
 vi.mock('@/lib/commerce/shop-publish-plans', () => ({ reviveThemePlanJobs: vi.fn(async () => 0) }));
 vi.mock('@/lib/instagram/caption-codes', () => ({ scheduleCaptionCodePolls: vi.fn(async () => 0) }));
+vi.mock('@/lib/instagram/profile-photo', () => ({ scheduleInstagramPhotoRefresh: vi.fn(async () => 0) }));
 
 import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleHealthScans } from '@/lib/automations/doctor/scan';
 import { scheduleDealClosingReminders } from '@/lib/tasks/deal-closing';
 import { reviveThemePlanJobs } from '@/lib/commerce/shop-publish-plans';
 import { scheduleCaptionCodePolls } from '@/lib/instagram/caption-codes';
+import { scheduleInstagramPhotoRefresh } from '@/lib/instagram/profile-photo';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -159,6 +161,16 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     vi.mocked(scheduleSequenceSweeps).mockClear();
     await scheduleWork();
     expect(console.error).toHaveBeenCalledWith('[worker] instagram caption code scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers the Instagram photo refresh on every pass, and keeps scheduling when it fails', async () => {
+    vi.mocked(scheduleInstagramPhotoRefresh).mockClear();
+    vi.mocked(scheduleInstagramPhotoRefresh).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(scheduleInstagramPhotoRefresh).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith('[worker] instagram photo refresh scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 

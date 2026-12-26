@@ -25,6 +25,7 @@ import {
 } from '@/test/tenancy/fixtures';
 import type { FlowNodeRow, FlowRunRow, ParsedInbound } from '@/lib/flows/types';
 import { proxy } from '@/proxy';
+import { leadVar } from './goal-rules';
 import { instagramAutoReplyGoals, runGoalTurn } from './goals';
 
 const databases = fixtureDatabaseUrls();
@@ -63,12 +64,19 @@ describe.skipIf(!databases)('AI goals (real database)', () => {
     const bValuesBefore = (await fixtureOwnerPool().query('SELECT count(*)::int AS n FROM contact_custom_values WHERE custom_field_id=$1', [b.ids.custom_fields])).rows[0].n;
 
     const first = await runGoalTurn(run, node, message);
-    const second = await runGoalTurn(run, node, message);
+    // The repeat leaves out the other workspace's field: the contact never holds it, so that answer would be asked for again.
+    const goals = [{ type: 'capture_lead', fields: ['email', aField], on_refusal: 'continue' }];
+    const second = await runGoalTurn(run, { ...node, config: { ...node.config, goals } } as unknown as FlowNodeRow, message);
     expect(mocks.generateReply).toHaveBeenCalledTimes(1);
     expect(first).toMatchObject({ vars: { ai_lead_email: email } });
     expect(second).toMatchObject({ vars: { ai_lead_email: email } });
 
     const pool = fixtureOwnerPool();
+    // The repeated turn found the same value on the contact; the send record itself holds only field names.
+    expect(second).toMatchObject({ vars: { [leadVar(aField)]: 'Pune' } });
+    const [record] = (await pool.query('SELECT status, result FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2',
+      [a.accountId, `%:ai-goal-extract:${run.id}:%`])).rows;
+    expect(record).toEqual({ status: 'accepted', result: { fields: [aField, bField], refused: false } });
     expect((await pool.query('SELECT email FROM contacts WHERE id=$1', [a.contactId])).rows[0].email).toBe(email);
     expect((await pool.query('SELECT email FROM contacts WHERE id=$1', [otherContact])).rows[0].email).toBeNull();
     expect((await pool.query('SELECT value FROM contact_custom_values WHERE contact_id=$1 AND custom_field_id=$2', [a.contactId, a.ids.custom_fields])).rows[0]?.value).toBe('Pune');

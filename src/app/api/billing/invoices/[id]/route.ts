@@ -1,4 +1,4 @@
-// GET /api/billing/invoices/{id} — admins: one tax invoice.
+// GET /api/billing/invoices/{id} — admins with the 'settings.billing' permission: one tax invoice.
 //   default        JSON { invoice }
 //   ?format=html   a self-contained printable page (the browser saves it as PDF);
 //                  ?download=1 asks the browser to save the HTML file instead.
@@ -6,6 +6,7 @@
 import { NextResponse } from 'next/server';
 
 import { requireRole } from '@/lib/auth/account';
+import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
 import { billingErrorResponse, NO_STORE } from '@/lib/billing/http';
@@ -16,6 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const ctx = await requireRole('admin');
+    await requirePermission(tenantOf(ctx), 'settings.billing');
     const { id } = await context.params;
     if (!UUID.test(id)) return NextResponse.json({ error: 'Not found' }, { status: 404, headers: NO_STORE });
     const invoice = await withTenant(tenantOf(ctx), (tx) => getInvoice(tx, ctx.accountId, id));

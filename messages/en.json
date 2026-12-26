@@ -1783,6 +1783,20 @@
       "shown": "Message visible to the team again",
       "failed": "Could not change this message. Try again."
     },
+    "chatDelete": {
+      "clear": "Clear messages",
+      "delete": "Delete chat",
+      "clearTitle": "Clear all messages?",
+      "clearBody": "Every message and file in this chat is deleted for your whole team. This is permanent and cannot be undone. The contact, notes, labels, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. You can write freely again once the customer sends a new message. AI summaries are deleted too, running chatbots and waiting automations in this chat end, and a welcome message may be sent again.",
+      "deleteTitle": "Delete this chat?",
+      "deleteBody": "The chat is deleted for your whole team with its messages, files, notes, labels, reminders and scheduled replies. This is permanent and cannot be undone. The contact, orders, tickets, tasks and payments stay. On WhatsApp and Instagram the customer keeps their copy. A new message from the customer opens a new chat. AI summaries are deleted too, running chatbots and waiting automations in this chat end, and a welcome message may be sent again.",
+      "clearStarted": "The messages will be removed within a few minutes.",
+      "deleteStarted": "The chat will be deleted within a few minutes.",
+      "failed": "That did not work. Try again.",
+      "clearFailedTitle": "A chat could not be cleared completely",
+      "deleteFailedTitle": "A chat could not be deleted completely",
+      "failedBody": "Some messages or files are still there. Ask for it once more in the chat menu."
+    },
     "chatExport": {
       "title": "Export chat",
       "description": "Save this chat as a file.",
@@ -2831,7 +2845,7 @@
       "refused": {
         "phone_conflict": "These contacts have different WhatsApp numbers. A contact can hold one number.",
         "identity_conflict": "Both contacts are on the same Instagram account. Unlink one identity first.",
-        "contact_busy": "An automation or message is in progress for this contact. Try again in a minute.",
+        "contact_busy": "An automation or message is in progress for this contact, or one of its chats is being removed. Try again in a few minutes.",
         "not_found": "One of these contacts no longer exists.",
         "forbidden": "Only admins and owners can merge contacts."
       },
@@ -10976,7 +10990,9 @@
         "maskInvalid": "'mask_phone_numbers' must be true or false",
         "maskPrivileged": "Owners and admins always see full phone numbers",
         "oneChange": "Change the role or phone masking, not both at once",
-        "notFound": "Member not found"
+        "notFound": "Member not found",
+        "customRoleNotFound": "Role not found",
+        "ownerOnly": "Only the workspace owner can do this, because the role is based on admin"
       },
       "nameMustBeString": "'name' must be a string",
       "nameEmpty": "Account name cannot be empty",
@@ -11400,6 +11416,7 @@
       "identity_busy": "A flow is running in this conversation; try again when it ends",
       "state_mismatch": "The Instagram sign-in expired; try connecting again",
       "meta_error": "Instagram returned an error",
+      "page_busy": "Another change to this Facebook Page is still running; try again in a minute",
       "delivery_uncertain": "Delivery uncertain; check Instagram before resending",
       "catchup_in_progress": "Another run on recent comments is still going for this Instagram account",
       "catchup_expired": "This preview expired; check the comments again",
@@ -25116,6 +25133,21 @@
             "not_member": "This person is no longer in the workspace.",
             "rate_limited": "Too many tries. Wait a minute and try again."
           }
+        },
+        "removeCustomRole": {
+          "button": "Remove custom role",
+          "buttonNamed": "Remove the custom role of {name}",
+          "title": "Remove the custom role of {name}?",
+          "body": "Use this only when the owner asked in writing from their own email address and cannot do it themselves. The person becomes a plain agent or viewer and is signed out of this workspace. Areas their custom role had closed can open again, so the owner should set the right role at once. The workspace sees it in its audit log.",
+          "reason": "Reason (at least 10 characters)",
+          "cancel": "Cancel",
+          "done": "The custom role was removed. They must sign in again.",
+          "none": "This person has no custom role. Nothing changed.",
+          "errors": {
+            "invalid": "Give a reason of 10 to 500 characters.",
+            "not_member": "This person is no longer in the workspace.",
+            "rate_limited": "Too many tries. Wait a minute and try again."
+          }
         }
       },
       "expiredEnded": "The previous override ended on {date}. It no longer applies; the workspace follows its plan. Choose features or limits below to set a new one.",
@@ -27437,6 +27469,7 @@
         "expired": "This sign-in link expired. Start again.",
         "failed": "Could not connect through Facebook. Try again.",
         "permissionMissing": "Facebook did not grant every permission needed. Start again and accept all of them.",
+        "pageRefused": "Facebook refused this sign-in for the Page. Start again with the Facebook account that connected Ads, and accept every permission.",
         "alreadyConnected": "This Instagram account is already connected to another workspace.",
         "planLimit": "Your plan has no room for another Instagram account."
       }
@@ -33507,6 +33540,10 @@
     "title": "API key \"{name}\" expires soon",
     "text": "It stops working in {days, plural, one {# day} other {# days}}. Renew it in Settings, API & webhooks."
   },
+  "NoAccess": {
+    "message": "You do not have access to this page. Ask the workspace owner.",
+    "profile": "Open your profile"
+  },
   "DatePicker": {
     "choose": "Pick a date",
     "today": "Today",
@@ -33516,5 +33553,93 @@
     "time": "Time",
     "done": "Done",
     "anyDate": "Any date"
+  },
+  "ChatTools": {
+    "messageOptions": "Message options",
+    "star": "Star",
+    "unstar": "Remove star",
+    "starredMark": "Starred",
+    "starred": "Starred messages",
+    "starredEmpty": "No starred messages in this chat",
+    "starredHint": "Only you can see your stars.",
+    "starFailed": "Couldn’t update the star. Try again.",
+    "copyLink": "Copy link",
+    "linkCopied": "Link copied",
+    "linkCopyFailed": "Couldn’t copy the link",
+    "chatUnavailable": "This chat isn’t available. It may have been deleted, or you don’t have access to it.",
+    "messageUnavailable": "This message isn’t available. It may have been deleted or hidden.",
+    "finding": "Finding the message…",
+    "stop": "Stop",
+    "search": {
+      "open": "Search in this chat",
+      "count": "{index} of {total}",
+      "countCapped": "{index} of {total}+",
+      "none": "No results. Type whole words.",
+      "next": "Older result",
+      "previous": "Newer result",
+      "close": "Close search"
+    },
+    "files": {
+      "title": "Files",
+      "kinds": "File type",
+      "image": "Photos",
+      "video": "Videos",
+      "document": "Documents",
+      "audio": "Voice notes",
+      "search": "Search by file name",
+      "empty": "Nothing here yet",
+      "noMatch": "No file has that name",
+      "showInChat": "Show in chat"
+    },
+    "forward": {
+      "action": "Forward",
+      "title": "Forward messages",
+      "hint": "Only WhatsApp chats with an open reply window are listed.",
+      "effect": "A forward counts as a reply: it pauses the bot, and a chat without an owner is assigned to you.",
+      "search": "Search chats",
+      "noChats": "No chat found",
+      "chosen": "{count} of {max} chats",
+      "selected": "{count} of {max} selected",
+      "select": "Select: {text}",
+      "remove": "Remove {name}",
+      "send": "Send",
+      "progress": "{sent} of {total} sent",
+      "done": "Done",
+      "unclearAdvice": "Some messages may have been sent. Check those chats before you forward again.",
+      "gone": "The message or the chat is no longer available",
+      "targetUnsupported": "This chat can’t receive forwarded messages",
+      "state": {
+        "waiting": "Waiting",
+        "sending": "Sending…",
+        "sent": "Sent",
+        "failed": "Not sent",
+        "unclear": "May have been sent",
+        "not_sent": "Not tried"
+      },
+      "refusal": {
+        "hidden": "Hidden messages can’t be forwarded",
+        "deleted": "Deleted messages can’t be forwarded",
+        "unsupported": "This kind of message can’t be forwarded",
+        "file_not_stored": "The file is no longer stored, so it can’t be forwarded",
+        "sending": "Still being sent"
+      }
+    },
+    "list": {
+      "sort": "Sort",
+      "sortedBy": "Sort: {order}",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "waiting": "Longest waiting for a reply",
+      "open": "Longest open",
+      "sortFailed": "Couldn’t save the order. Try again.",
+      "mute": "Mute",
+      "unmute": "Unmute",
+      "muted": "Muted",
+      "mutedDone": "Muted for you. Mentions, assignments and calls still alert you.",
+      "unmutedDone": "Unmuted",
+      "unreadForMe": "Mark unread for me",
+      "unreadMark": "Marked unread for you",
+      "starredEmpty": "No starred messages yet"
+    }
   }
 }

@@ -30,11 +30,15 @@ type Acting = Pick<AuthContext, 'userId' | 'accountId'>;
 const CONFIRMED_MINUTES = 5;
 const notMember = () => new AuthError('Member not found', 404, 'not_member');
 
-/** Owners manage everyone and themselves; admins the roles below theirs. The same 404 for anyone else. */
+/**
+ * Owners manage everyone and themselves; admins the roles below theirs, where a custom role based on admin (v3.2-a) counts
+ * as admin. The same 404 for anyone else.
+ */
 async function assertManages(db: Pick<AuthTransaction, '$queryRaw'>, context: Acting, userId: string): Promise<void> {
   const rows = await db.$queryRaw<{ user_id: string; role: AccountRole }[]>`
-    SELECT user_id,role::text AS role FROM account_memberships
-    WHERE account_id=${context.accountId}::uuid AND user_id IN (${context.userId}::uuid,${userId}::uuid)`;
+    SELECT m.user_id,CASE WHEN cr.base_role='admin' AND m.user_id=${userId}::uuid THEN 'admin' ELSE m.role::text END AS role
+    FROM account_memberships m LEFT JOIN account_roles cr ON cr.account_id=m.account_id AND cr.id=m.custom_role_id
+    WHERE m.account_id=${context.accountId}::uuid AND m.user_id IN (${context.userId}::uuid,${userId}::uuid)`;
   const actor = rows.find((row) => row.user_id === context.userId)?.role;
   if (actor !== 'owner' && actor !== 'admin') throw new ForbiddenError('Insufficient workspace role');
   const target = rows.find((row) => row.user_id === userId)?.role;

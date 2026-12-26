@@ -14,6 +14,7 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { notifyAdsAlert } from '@/lib/notifications/emit';
 import { metaAdsConfig, metaAdsManageEnabled } from './config';
@@ -253,8 +254,8 @@ export async function handleAdRulesJob(accountId: string, now: number = Date.now
       let outcome: AdRuleActionDto['outcome'] = 'notified';
       if (r.action === 'pause' && !target.unmeasured) {
         outcome = 'skipped';
-        const isAdmin = await worker(accountId, async (tx) => (await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n
-          FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${rule.created_by}::uuid AND role IN ('owner','admin')`)[0]?.n > 0);
+        const creator = await worker(accountId, (tx) => memberAreaRole(tx, accountId, rule.created_by, 'ads'));
+        const isAdmin = !!creator && hasMinRole(creator, 'admin');
         if (isAdmin && metaAdsManageEnabled()) {
           try {
             await requestAdChange({ accountId, userId: rule.created_by, role: 'admin' }, { objectId: target.objectId, field: 'status', value: 'PAUSED' }, now);

@@ -24,6 +24,7 @@ import {
 import {
   labelFilter,
   labelOfFilter,
+  listOrder,
   listQueryParams,
   listSession,
   parseInboxFilter,
@@ -31,6 +32,8 @@ import {
   type InboxListQuery,
   isArchived,
 } from '@/lib/inbox/inbox-filters';
+import { FormattedText, WhatsAppFormatting } from '@/components/inbox/chat-tools/formatted-text';
+import { SortMenu, useListSort } from '@/components/inbox/chat-tools/list-sort';
 import { useMyTeamMembers } from '@/components/inbox/use-my-team';
 import { useAgentFilter } from '@/components/inbox/use-agent-filter';
 import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
@@ -39,6 +42,7 @@ import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
 import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { LABEL_COLORS } from '@/types';
@@ -93,6 +97,7 @@ import {
   UserPlus,
   Mail,
   MailOpen,
+  MailWarning,
   SlidersHorizontal,
   ListChecks,
   Activity,
@@ -134,6 +139,7 @@ import {
   Ban,
 } from 'lucide-react';
 import { InboxFilterPicker, type FilterCategory } from '@/components/inbox/inbox-filter-picker';
+import { ContactPhoto } from '@/components/inbox/contact-photo';
 import { NO_FILTERS_V2, listFilterCategories, listFilterChips, useListFilterChoices, type ListFiltersV2 } from '@/components/inbox/list-filters-v2';
 import { format } from 'date-fns';
 
@@ -258,10 +264,21 @@ interface ConversationListProps {
   railSlot?: HTMLElement | null;
   /** Desktop (lg+): where the toolbar renders, across the list and the chat. */
   toolbarSlot?: HTMLElement | null;
+  /** A01: the chat tools of the list; absent while their switch is off, and the list is then as without them. */
+  tools?: ListTools;
+}
+
+/** A01 (INBOX_CHAT_TOOLS_ENABLED): sort menu, mute, unread for me, starred messages and formatted previews. */
+export interface ListTools {
+  /** The chats this member muted. */
+  mutedIds: ReadonlySet<string>;
+  /** After a bulk mute or unmute. */
+  onBulkMuted: () => void;
+  onOpenStarred: () => void;
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
 
@@ -294,6 +311,7 @@ export function ConversationList({
   features = null,
   onFeatures,
   canBulk = false,
+  tools,
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
   const tFolders = useTranslations('Inbox.folders');
@@ -304,6 +322,9 @@ export function ConversationList({
   // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
   const tCalls = useTranslations('Calls');
   const tResolve = useTranslations('InboxResolve');
+  const tTools = useTranslations('ChatTools');
+  const listSort = useListSort(tools !== undefined);
+  const sort = listSort.sort;
   const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
@@ -542,13 +563,14 @@ export function ConversationList({
         search: debouncedSearch,
         session: sessionFilter,
         ...filtersV2,
+        ...(sort ? { sort } : {}),
       };
       return { ...query, session: listSession(query, inSavedView) };
     },
-    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView]
+    [scope, filter, activeChannelFilter, activeNumberFilter, activeAccountFilter, agentFilter.agent, selectedTagIds, selectedCompany, consentFilter, debouncedSearch, sessionFilter, filtersV2, inSavedView, sort]
   );
   const queryKey = listQueryParams(listQuery).toString();
-  const order: ListOrder = sessionFilter === 'active' ? 'window' : 'recent';
+  const order: ListOrder = listOrder(listQuery);
 
   // Latest callbacks in refs, so the fetch effects run only when the query
   // (or a resync) changes, never because the parent re-rendered.
@@ -640,6 +662,8 @@ export function ConversationList({
   const loadMore = useCallback(() => {
     if (!nextCursor || loadingMore) return;
     const key = queryKey;
+    // The cursor is still the last query's: the new one starts from its first page.
+    if (settledKey !== key || syncRef.current.key !== key) return;
     setLoadingMore(true);
     fetchListPage(key, nextCursor)
       .then((page) => {
@@ -648,9 +672,11 @@ export function ConversationList({
         setNextCursor(page.nextCursor);
         appendedRef.current(page.conversations);
       })
-      .catch(() => toast.error(t('loadFailed')))
+      .catch(() => {
+        if (syncRef.current.key === key) toast.error(t('loadFailed'));
+      })
       .finally(() => setLoadingMore(false));
-  }, [nextCursor, loadingMore, queryKey, t]);
+  }, [nextCursor, loadingMore, queryKey, settledKey, t]);
   const sentinelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = sentinelRef.current;
@@ -683,7 +709,9 @@ export function ConversationList({
 
   // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
   // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
-  const { user, accountId, canSendMessages, canManageMembers, canEditSettings } = useAuth();
+  const { user, accountId, canSendMessages, canEditSettings } = useAuth();
+  // v3.2-a: tags belong to contacts.
+  const canManageTags = useCan('edit-settings', 'contacts');
   // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
   const pins = usePinnedChats(accountId, user?.id);
   const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
@@ -844,6 +872,7 @@ export function ConversationList({
     setSelectMode(false);
     anchorRef.current = null;
   }, []);
+  const onBulkMuted = tools?.onBulkMuted;
   const [bulkBusy, setBulkBusy] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{ action: BulkAction; label: string } | null>(null);
   const selectedCount = allMatching ? total : selected.size;
@@ -854,6 +883,7 @@ export function ConversationList({
       toast.success(t('bulkDone', { count: result.changed }));
       if (result.refusedIds.length) toast.message(t('bulkRefused', { count: result.refusedIds.length }));
       if (action.type === 'label') folders?.reloadLabels();
+      if (action.type === 'mute' || action.type === 'unmute') onBulkMuted?.();
       clearSelection();
       setReloadToken((n) => n + 1);
     } catch (error) {
@@ -863,7 +893,7 @@ export function ConversationList({
     } finally {
       setBulkBusy(false);
     }
-  }, [allMatching, queryKey, selected, t, folders, clearSelection]);
+  }, [allMatching, queryKey, selected, t, folders, clearSelection, onBulkMuted]);
   // Every matching conversation, resolving and archiving ask first; a few ticked rows act at once.
   const askBulk = (action: BulkAction, label: string) => {
     if (allMatching || action.type === 'resolve' || action.type === 'archive') setConfirmAction({ action, label });
@@ -1644,6 +1674,25 @@ export function ConversationList({
     </Link>
   );
 
+  // A01: the order of the list, and the way to the starred messages where there is no rail.
+  const sortMenu = sort && (
+    <SortMenu
+      sort={sort}
+      className={pill}
+      onClassName={pillOn}
+      onPick={(next) => {
+        void listSort.pick(next).then((saved) => {
+          if (!saved) toast.error(tTools('list.sortFailed'));
+        });
+      }}
+    />
+  );
+  const starredButton = tools && !railShown && (
+    <button type="button" data-starred-messages onClick={tools.onOpenStarred} aria-label={tTools('starred')} title={tTools('starred')} className={cn(pill, 'justify-center px-2 pointer-coarse:min-w-11')}>
+      <Star className="size-4" aria-hidden />
+    </button>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1651,8 +1700,10 @@ export function ConversationList({
       {unreadToggle}
       {channelMenu}
       {filterPicker}
+      {sortMenu}
       {resetButton}
       {!railShown && viewsMenu}
+      {starredButton}
       {callsLink}
     </>
   );
@@ -1666,8 +1717,10 @@ export function ConversationList({
       {unreadToggle}
       {channelMenu}
       {filterPicker}
+      {sortMenu}
       {withReset && resetButton}
       {!railShown && viewsMenu}
+      {starredButton}
       {callsLink}
       {headerAction}
     </>
@@ -1801,6 +1854,7 @@ export function ConversationList({
           : []),
         { key: 'history', label: tFolders('history'), count: historyCount, icon: History, title: tFolders('historyHint'), selected: inHistory, onPick: pickHistory },
         ...(callsOn ? [{ key: 'calls', label: tCalls('history.headerLink'), icon: Phone, selected: false, href: '/inbox/calls' }] : []),
+        ...(tools ? [{ key: 'starred', label: tTools('starred'), icon: Star, selected: false, onPick: tools.onOpenStarred }] : []),
         // Waiting, Expiring soon, Favourites and Failed have no count here: they are in the Status menu.
         ...(myTeam ? [folderItem('my-team', t('filterMyTeam'), undefined, Users)] : []),
       ],
@@ -1839,9 +1893,9 @@ export function ConversationList({
         mark: swatch(tag.color),
         selected: selectedTagIds.includes(tag.id),
         onPick: () => toggleTag(tag.id),
-        ...(canManageMembers ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
+        ...(canManageTags ? { onDelete: () => void deleteTag(tag), deleteLabel: tTags('deleteAria', { name: tag.name }) } : {}),
       })),
-      ...(canManageMembers ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
+      ...(canManageTags ? { add: { label: tTags('addTag'), onAdd: () => setCreating('tag') } } : {}),
     },
     {
       key: 'views',
@@ -1976,6 +2030,8 @@ export function ConversationList({
       </div>
     </div>
   );
+  // The rows on screen are in another order than the one asked for (or the saved order is not known yet).
+  const reordering = tools !== undefined && (listSort.pending || (settledKey !== null && sortOf(settledKey) !== sortOf(queryKey)));
   // Nothing in All because every chat is older than 24 hours: say where they are.
   const onlyOlder = listQuery.session === 'current' && !hasPickedChips && !activeChannelFilter && (historyCount ?? 0) > 0;
   const historyNote = inHistory && (
@@ -2031,7 +2087,7 @@ export function ConversationList({
           parent's overflow-hidden with no scrollbar (issue #229).
           data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
       <ScrollArea className="min-h-0 flex-1" data-support-redact="">
-        {loading || (filtered.length === 0 && settledKey !== queryKey) ? (
+        {loading || reordering || (filtered.length === 0 && settledKey !== queryKey) ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
           <InlineError message={t('loadFailed')} onRetry={() => setReloadToken((n) => n + 1)} />
@@ -2107,6 +2163,7 @@ export function ConversationList({
                 optedOutLabel={tConsent('optedOut')}
                 missedCall={missedCalls.has(conv.id)}
                 missedCallLabel={tCalls('line.missedGlyph')}
+                tools={tools && { muted: tools.mutedIds.has(conv.id), mutedLabel: tTools('list.muted'), unreadLabel: tTools('list.unreadMark') }}
                 snippet={
                   search.trim() && !(conv.contact?.name ?? '').toLowerCase().includes(search.trim().toLowerCase())
                     ? (searchHits?.get(conv.id) ?? null)
@@ -2145,6 +2202,7 @@ export function ConversationList({
           onSelectAll={() => setAllMatching(true)}
           onAction={askBulk}
           archive={features?.archive && filter !== 'spam' ? (filter === 'archived' ? 'unarchive' : 'archive') : null}
+          mute={tools !== undefined}
         />
       )}
       <ConfirmDialog
@@ -2167,6 +2225,7 @@ export function ConversationList({
           conversation={rowMenu.conversation}
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
           archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
+          own={tools && { muted: tools.mutedIds.has(rowMenu.conversation.id), only: !canBulk }}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2197,6 +2256,7 @@ export function RowContextMenu({
   conversation,
   pinned,
   archiveOn = false,
+  own,
   onClose,
   onAction,
 }: {
@@ -2207,10 +2267,13 @@ export function RowContextMenu({
   pinned: boolean;
   /** v3.0-a: chats can be archived here (features.archive), and this one is not spam. */
   archiveOn?: boolean;
+  /** A01: the member's own mute and unread mark; `only` for a viewer, who may change nothing for the team. */
+  own?: { muted: boolean; only: boolean };
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
+  const tTools = useTranslations('ChatTools.list');
   const tResolve = useTranslations('InboxResolve');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -2235,17 +2298,32 @@ export function RowContextMenu({
       window.removeEventListener('resize', onScroll);
     };
   }, [onClose]);
-  const unread = conversation.unread_count > 0;
+  const ownUnread = own !== undefined && conversation.unread_for_me === true;
+  const unread = ownUnread || (!own?.only && conversation.unread_count > 0);
+  const team = !own?.only;
   const closed = conversation.status === 'closed';
-  const items: { action: RowMenuAction; label: string; icon: ReactNode }[] = [
+  type Item = { action: RowMenuAction; label: string; icon: ReactNode };
+  const items: Item[] = [
     { action: pinned ? 'unpin' : 'pin', label: pinned ? t('unpin') : t('pin'), icon: pinned ? <PinOff className="size-4" /> : <Pin className="size-4" /> },
-    { action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> },
-    { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
-    { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
-    ...(!archiveOn || !closed ? [] : isArchived(conversation)
-      ? [{ action: 'unarchive' as const, label: tResolve('unarchive'), icon: <ArchiveRestore className="size-4" /> }]
-      : [{ action: 'archive' as const, label: tResolve('archive'), icon: <Archive className="size-4" /> }]),
   ];
+  if (team || unread)
+    items.push({ action: unread ? 'read' : 'unread', label: unread ? t('markRead') : t('markUnread'), icon: unread ? <MailOpen className="size-4" /> : <Mail className="size-4" /> });
+  if (own) {
+    if (!ownUnread) items.push({ action: 'unread-for-me', label: tTools('unreadForMe'), icon: <MailWarning className="size-4" /> });
+    items.push(own.muted
+      ? { action: 'unmute', label: tTools('unmute'), icon: <Bell className="size-4" /> }
+      : { action: 'mute', label: tTools('mute'), icon: <BellOff className="size-4" /> });
+  }
+  if (team) {
+    items.push(
+      { action: 'assign-me', label: t('assignToMe'), icon: <UserPlus className="size-4" /> },
+      { action: closed ? 'reopen' : 'close', label: closed ? t('reopen') : t('close'), icon: closed ? <RotateCcw className="size-4" /> : <Check className="size-4" /> },
+    );
+    if (archiveOn && closed)
+      items.push(isArchived(conversation)
+        ? { action: 'unarchive', label: tResolve('unarchive'), icon: <ArchiveRestore className="size-4" /> }
+        : { action: 'archive', label: tResolve('archive'), icon: <Archive className="size-4" /> });
+  }
   const move = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const buttons = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
     const index = buttons.indexOf(document.activeElement as HTMLElement);
@@ -2273,7 +2351,7 @@ export function RowContextMenu({
           type="button"
           role="menuitem"
           onClick={() => onAction(item.action)}
-          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none [&_svg]:text-muted-foreground"
+          className={cn('hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none [&_svg]:text-muted-foreground', own && 'pointer-coarse:min-h-11')}
         >
           {item.icon}
           {item.label}
@@ -2299,6 +2377,7 @@ export function BulkBar({
   onSelectAll,
   onAction,
   archive = null,
+  mute = false,
 }: {
   count: number;
   busy: boolean;
@@ -2310,9 +2389,12 @@ export function BulkBar({
   onAction: (action: BulkAction, label: string) => void;
   /** v3.0-a: the archive button to offer; null while the switch is off and in the Spam view. */
   archive?: 'archive' | 'unarchive' | null;
+  /** A01: offer mute and unmute (for the member only) in the Mark menu. */
+  mute?: boolean;
 }) {
   const t = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
+  const tTools = useTranslations('ChatTools.list');
   const ta = useTranslations('Inbox.agentFilter');
   const item = 'text-primary hover:bg-muted inline-flex h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] font-medium disabled:text-muted-foreground disabled:opacity-60';
   const off = busy || count === 0;
@@ -2399,6 +2481,16 @@ export function BulkBar({
             <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'unread' }, t('bulkMarkUnread'))} data-bulk-unread>
               {t('bulkMarkUnread')}
             </DropdownMenuItem>
+            {mute && (
+              <>
+                <DropdownMenuSeparator className="bg-border" />
+                {(['mute', 'unmute'] as const).map((type) => (
+                  <DropdownMenuItem key={type} className="min-h-11" onClick={() => onAction({ type }, tTools(type))} data-bulk-mute={type}>
+                    {tTools(type)}
+                  </DropdownMenuItem>
+                ))}
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -2450,6 +2542,8 @@ interface ConversationItemProps {
   /** v2.0-d: a WhatsApp call was missed in the last 48 hours and nobody called back. */
   missedCall?: boolean;
   missedCallLabel?: string;
+  /** A01: the member muted it, the two marks' names, and formatted previews; absent while the chat tools are off. */
+  tools?: { muted: boolean; mutedLabel: string; unreadLabel: string };
   /** A search hit inside an older message, its matches marked (search-snippet.ts). */
   snippet?: string | null;
   /** The member's next follow-up reminder on this chat (ISO), shown as a bell tag. */
@@ -2462,6 +2556,9 @@ interface ConversationItemProps {
 
 /** The stage a chat has until someone acts on it (lifecycleOf's fallback); rows show no pill for it. */
 const DEFAULT_LIFECYCLE: ConversationLifecycleState = 'requesting';
+
+/** A01: the order a list query (its URL parameters) asks for; null for the usual one. */
+const sortOf = (params: string) => new URLSearchParams(params).get('sort');
 
 /** Under an hour left in the 24-hour window, the row says so in red. */
 const WINDOW_WARN_MS = 60 * 60 * 1000;
@@ -2495,6 +2592,7 @@ export function ConversationItem({
   optedOutLabel,
   missedCall = false,
   missedCallLabel,
+  tools,
   snippet = null,
   reminderAt = null,
   hiddenStage,
@@ -2518,7 +2616,9 @@ export function ConversationItem({
     onSelect(conversation);
   }, [onSelect, conversation]);
   const shiftRef = useRef(false);
-
+  // A01: the member's own mark looks like unread; the open chat never does (opening it takes the mark away).
+  const unread = conversation.unread_count > 0 || (tools !== undefined && !isActive && conversation.unread_for_me === true);
+  const unreadLabel = conversation.unread_count > 0 ? t('unreadCount', { count: conversation.unread_count }) : tools?.unreadLabel;
 
   return (
     <div className="group/row relative" data-row-selected={selection?.selected || undefined}>
@@ -2548,7 +2648,7 @@ export function ConversationItem({
       onContextMenu={onContextMenu}
       data-conversation-id={conversation.id}
       aria-current={isActive ? 'true' : undefined}
-      data-unread={conversation.unread_count > 0 || undefined}
+      data-unread={unread || undefined}
       className={cn(
         'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-start',
         isActive && 'bg-primary/10 hover:bg-primary/10',
@@ -2566,15 +2666,7 @@ export function ConversationItem({
         )}
       >
         {window24 && <WindowRing share={window24.share} urgency={window24.urgency} />}
-        {contact?.avatar_url ? (
-          <img
-            src={contact.avatar_url}
-            alt={displayName}
-            className="size-10 rounded-full object-cover"
-          />
-        ) : (
-          avatarText
-        )}
+        <ContactPhoto src={contact?.avatar_url} alt={displayName} className="size-10 rounded-full object-cover" fallback={avatarText} />
         <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 
@@ -2612,18 +2704,23 @@ export function ConversationItem({
               </span>
             )}
             {/* The last message's time shows in the contact panel's profile card, not on every row. */}
-            {conversation.unread_count > 0 && (
+            {tools?.muted && (
+              <span role="img" aria-label={tools.mutedLabel} title={tools.mutedLabel} data-row-muted>
+                <BellOff className="size-3" aria-hidden />
+              </span>
+            )}
+            {unread && (
               <span
                 className="studio-unread-count bg-primary size-2 shrink-0 rounded-full"
                 role="img"
-                aria-label={t('unreadCount', { count: conversation.unread_count })}
-                title={t('unreadCount', { count: conversation.unread_count })}
+                aria-label={unreadLabel}
+                title={unreadLabel}
               />
             )}
           </span>
         </div>
         <div className="mt-0.5 flex items-center gap-2">
-          <p className={cn('customer-text truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+          <p className={cn('customer-text truncate text-[13px]', unread ? 'text-foreground font-medium' : 'text-muted-foreground')}>
             {snippet
               ? splitSnippet(snippet).map((part, i) =>
                   part.match ? (
@@ -2636,7 +2733,9 @@ export function ConversationItem({
                 ? t('deletedMessage')
                 : conversation.last_message_text === HIDDEN_PREVIEW
                   ? t('hiddenMessage')
-                  : conversation.last_message_text || t('noMessagesYet')}
+                  : tools && conversation.last_message_text
+                    ? <WhatsAppFormatting value={channel === 'whatsapp'}><FormattedText text={conversation.last_message_text} inline /></WhatsAppFormatting>
+                    : conversation.last_message_text || t('noMessagesYet')}
           </p>
         </div>
         {reminderAt && (

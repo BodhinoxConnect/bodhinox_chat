@@ -9,6 +9,7 @@ import { storedContactColumns, type ContactColumn } from '@/lib/contacts/column-
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { effectiveRegion, type RegionFormat } from '@/lib/format/region';
 import { isAppLocale, type AppLocale } from '@/lib/i18n/locales';
+import { isListSort, type ListSort } from '@/lib/inbox/inbox-filters';
 import { storedStripMode, type StripMode } from '@/lib/inbox/window-strip';
 import { DEFAULT_QUIET_HOURS, type QuietHours } from '@/lib/notifications/quiet-hours';
 
@@ -143,5 +144,31 @@ export async function saveInboxStripMode(context: TenantContext, mode: StripMode
       ON CONFLICT (account_id,user_id) DO UPDATE SET inbox_strip_mode=EXCLUDED.inbox_strip_mode
       RETURNING inbox_strip_mode`;
     return storedStripMode(rows[0]?.inbox_strip_mode);
+  });
+}
+
+const storedSort = (value: unknown): ListSort | null => (isListSort(value) ? value : null);
+
+/** The member's saved sort of the chat list (A01); null when they never chose (newest first). */
+export async function getInboxSort(context: TenantContext): Promise<ListSort | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_sort: string | null }[]>`
+      SELECT inbox_sort FROM member_preferences
+      WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid`;
+    return storedSort(rows[0]?.inbox_sort);
+  });
+}
+
+/** Store the member's own sort of the chat list (already validated with isListSort). */
+export async function saveInboxSort(context: TenantContext, sort: ListSort): Promise<ListSort | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_sort: string | null }[]>`
+      INSERT INTO member_preferences(account_id,user_id,inbox_sort)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${sort})
+      ON CONFLICT (account_id,user_id) DO UPDATE SET inbox_sort=EXCLUDED.inbox_sort
+      RETURNING inbox_sort`;
+    return storedSort(rows[0]?.inbox_sort);
   });
 }

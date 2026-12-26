@@ -14,14 +14,15 @@ const ROLE_CHIP: Record<AccountRole, { icon: typeof Crown; labelKey: string; cla
   viewer: { icon: User, labelKey: 'roleViewer', className: 'bg-muted text-muted-foreground' },
 };
 
-export function RoleChip({ role, className }: { role: AccountRole | null | undefined; className?: string }) {
+/** `name`: the member's custom role (v3.2-a), shown in place of the plain role. */
+export function RoleChip({ role, name, className }: { role: AccountRole | null | undefined; name?: string | null; className?: string }) {
   const t = useTranslations('Sidebar');
   const chip = role ? ROLE_CHIP[role] : null;
   if (!chip) return null;
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', chip.className, className)}>
-      <chip.icon className="size-3" />
-      {t(chip.labelKey)}
+    <span title={name ?? undefined} className={cn('inline-flex max-w-32 shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', chip.className, className)}>
+      <chip.icon className="size-3 shrink-0" />
+      <span className="truncate">{name ?? t(chip.labelKey)}</span>
     </span>
   );
 }
