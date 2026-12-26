@@ -42,6 +42,8 @@ export const INDIA_MEDIA_BLOCK_CODE = 4590;
 export const ROW_EXPECTED_WAIT_SECONDS = 15;
 /** Both sides answered and their durations differ by more than this [assumed]: 'duration_gap'. */
 export const DURATION_GAP_SECONDS = 5;
+/** ca3-b: a fallback lasts 45 s at most without a transferred conversation, so a longer "message" was answered by somebody else. */
+export const MESSAGE_MAX_SECONDS = 60;
 /** While our call is live and Plivo's end is younger than this, our own `finish` is waited for. */
 export const OWN_FINISH_WAIT_SECONDS = 120;
 /** Rule c: our start may be this long before and after Plivo's. */
@@ -93,12 +95,19 @@ export function providerEvent(facts: ProviderFacts): { event: VoiceEvent; code: 
 }
 
 /**
- * How Plivo's facts and our call, as it is stored after the event, agree. A final state never changes; the difference is shown. A refused call
- * with a fallback (ca3-b) was answered by the message or the staff phone: Plivo says answered, our row says missed, and both are right.
+ * Whether what we gave the caller of a refused call (ca3-b) explains that Plivo says answered: a message only for as long as one can last. A
+ * forward has no limit, also when the staff phone did not answer and the message was spoken: we never learn which of the two it was.
  */
+function fallbackAnswered(facts: ProviderFacts, fallback: string | null | undefined): boolean {
+  if (!providerAnswered(facts)) return false;
+  const seconds = facts.durationSeconds ?? (facts.endedAt.getTime() - facts.answeredAt!.getTime()) / 1000;
+  return fallback === 'forward' || (fallback === 'message' && seconds <= MESSAGE_MAX_SECONDS);
+}
+
+/** How Plivo's facts and our call, as it is stored after the event, agree. A final state never changes; the difference is shown. */
 export function receiptOutcome(facts: ProviderFacts,
   call: { status: string; answered_at: Date | null; duration_seconds: number | null; fallback?: string | null }): MatchedOutcome {
-  if (call.fallback) return 'matched';
+  if (call.status === 'missed' && fallbackAnswered(facts, call.fallback)) return 'matched';
   const answered = providerAnswered(facts);
   if (answered ? call.status === 'missed' : call.answered_at !== null) return 'disagrees';
   if (answered && call.answered_at !== null && call.duration_seconds !== null && facts.durationSeconds !== null
@@ -131,7 +140,8 @@ export interface MatchCandidate {
   contact_phone: string | null;
   /** A token row of the call still holds a live-call slot: our service is posting. */
   posting: boolean;
-  /** ca3-b: a refused call whose caller got the message or a forward. */
+  duration_seconds?: number | null;
+  /** ca3-b: what the caller of a refused call got, 'message' or 'forward'. */
   fallback?: string | null;
 }
 
@@ -158,11 +168,16 @@ export function fitsCall(facts: ProviderFacts, call: MatchCandidate): 'fits' | '
   // refused call ends for us at once, but for Plivo perhaps only after the ringing.
   const proven = FINAL.includes(call.status) && call.ended_by !== 'sweep' && call.answered_at !== null && call.ended_at !== null;
   if (proven && Math.abs(call.ended_at!.getTime() - facts.endedAt.getTime()) > MATCH_END_SECONDS * 1000) return 'no';
-  // Two hidden numbers match only when the ends were really compared. A refused call with a fallback has no end to compare, but Plivo must say
-  // answered: it proves no conversation and costs nothing, and without a match it would look like a call answered elsewhere.
-  if (bothHidden && !proven && !(call.fallback && providerAnswered(facts))) return 'no';
+  // Two hidden numbers match only when the ends were really compared. A refused call with a fallback has no end to compare, but its fallback must
+  // explain the answer: it proves no conversation and costs nothing, and without a match it would look like a call answered elsewhere.
+  if (bothHidden && !proven && !fallbackAnswered(facts, call.fallback)) return 'no';
   return 'fits';
 }
+
+/** A call our agent answered, with an end of its own: the one that may be charged. */
+const conversation = (call: MatchCandidate) => !call.fallback && call.answered_at !== null && call.ended_by !== 'sweep';
+const sameLength = (facts: ProviderFacts, call: MatchCandidate) => facts.durationSeconds !== null && call.duration_seconds != null
+  && Math.abs(call.duration_seconds - facts.durationSeconds) <= DURATION_GAP_SECONDS;
 
 // ------------------------------------------------------------------------------------------------------------------ rows
 
@@ -226,7 +241,8 @@ async function candidates(tx: TenantTransaction, accountId: string, where: { cal
       AND NOT EXISTS (SELECT 1 FROM voice_webhook_receipts r WHERE r.call_id = c.id AND r.call_uuid <> ${where.callUuid})
       AND c.started_at BETWEEN ${new Date(where.initiatedAt.getTime() - MATCH_START_BEFORE_SECONDS * 1000)}::timestamptz
         AND ${new Date(where.initiatedAt.getTime() + MATCH_START_AFTER_SECONDS * 1000)}::timestamptz`;
-  return tx.$queryRaw<CandidateRow[]>`SELECT c.id::text, c.channel, c.status, c.started_at, c.answered_at, c.ended_at, c.ended_by, c.provider_confirmed_at, c.fallback,
+  return tx.$queryRaw<CandidateRow[]>`SELECT c.id::text, c.channel, c.status, c.started_at, c.answered_at, c.ended_at, c.ended_by, c.provider_confirmed_at,
+      c.duration_seconds, c.fallback,
       c.remote_phone, c.contact_id IS NOT NULL AS has_contact,
       (SELECT NULLIF(k.phone_normalized, '') FROM contacts k WHERE k.account_id = c.account_id AND k.id = c.contact_id) AS contact_phone,
       EXISTS (SELECT 1 FROM voice_call_tokens t WHERE t.account_id = c.account_id AND t.call_id = c.id AND t.slot_until > now()) AS posting
@@ -262,10 +278,18 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
   const near = await candidates(tx, accountId, { lineId, callUuid: receipt.call_uuid, initiatedAt: receipt.initiated_at });
   const verdicts = near.map((call) => ({ call, verdict: fitsCall(facts, call) }));
   const fits = verdicts.filter((v) => v.verdict === 'fits');
-  if (fits.length > 1) return { kind: 'ambiguous' };
+  let [chosen] = fits;
+  if (fits.length > 1) {
+    // ca3-b: one answered call, and beside it only refused ones with a fallback. The report of the answered call has its length. One with another
+    // length may be the refused call's: it waits until the answered call has its own report, and never takes it.
+    const answered = fits.filter((v) => conversation(v.call));
+    if (answered.length !== 1 || fits.some((v) => v !== answered[0] && !v.call.fallback)) return { kind: 'ambiguous' };
+    [chosen] = answered;
+    if (!sameLength(facts, chosen.call)) return { kind: 'none', contested: true };
+  }
   // A call our service still posts for may fit later. At the last look the one that fits now is taken.
   if (fits.length === 0 || (look < LAST_STATUS_LOOK && verdicts.some((v) => v.verdict === 'wait'))) return { kind: 'none', contested: false };
-  const [{ call }] = fits;
+  const { call } = chosen;
   // 7. No other waiting report of another Plivo call fits this call too. A report that already ended as ambiguous near
   // this call counts as well (its number is gone, so it cannot be compared): else the second of two competing reports
   // would win only because the first gave up a moment earlier.
@@ -276,7 +300,12 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
       AND initiated_at BETWEEN ${new Date(call.started_at.getTime() - MATCH_START_AFTER_SECONDS * 1000)}::timestamptz
         AND ${new Date(call.started_at.getTime() + MATCH_START_BEFORE_SECONDS * 1000)}::timestamptz
     LIMIT 20`;
-  if (rivals.some((rival) => rival.outcome === 'ambiguous' || fitsCall(factsOf(rival), call) === 'fits')) return { kind: 'none', contested: true };
+  // ca3-b: when an answered and a refused call are both near, a report that belongs to the other one is no rival.
+  const elsewhere = (rival: ProviderFacts) => (call.fallback
+    ? near.some((other) => conversation(other) && fitsCall(rival, other) === 'fits')
+    : sameLength(facts, call) && !sameLength(rival, call) && near.some((other) => other.fallback && fitsCall(rival, other) === 'fits'));
+  const contests = (rival: ProviderFacts) => fitsCall(rival, call) === 'fits' && !elsewhere(rival);
+  if (rivals.some((rival) => rival.outcome === 'ambiguous' || contests(factsOf(rival)))) return { kind: 'none', contested: true };
   return { kind: 'call', callId: call.id, rule: 'fit' };
 }
 

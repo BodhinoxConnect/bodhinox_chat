@@ -72,6 +72,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
     max_call_seconds: 300, started_at: ago(1797), answered_at: ago(1791), ended_at: ago(1731), last_event_at: ago(1731), duration_seconds: 60, ended_by: 'caller',
     end_reason: 'caller_hung_up', remote_phone: CALLER, ...over,
   });
+  /** A hidden caller who was refused at once. */
+  const refused = () => ({ status: 'missed', answered_at: null, ended_at: ago(1796), last_event_at: ago(1796), duration_seconds: null, ended_by: 'service', end_reason: 'line_paused', remote_phone: null });
   const live = { status: 'in_progress', ended_at: null, ended_by: null, end_reason: null, duration_seconds: null };
   const CALLER = `9198${digits(8)}`;
   const plivoId = () => `t${seed}-${randomUUID()}`;
@@ -260,19 +262,82 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
 
     it.each([['a known number', CALLER], ['a hidden number', null]])('ca3-b: a refused caller with %s who heard the message or was forwarded is matched, stays missed, and does not count as answered elsewhere', async (_name, caller) => {
       const { id, number } = await line(a);
-      for (const [fallback, start] of [['message', 1797], ['forward', 5000]] as const) {
+      for (const [fallback, start, seconds] of [['message', 1797, 40], ['forward', 5000, 198]] as const) {
         const refused = await call(a, id, { status: 'missed', started_at: ago(start), answered_at: null, ended_at: ago(start - 1), last_event_at: ago(start - 1), duration_seconds: null,
           ended_by: 'service', end_reason: 'line_paused', remote_phone: caller, fallback });
-        const receiptId = await store(report(number, { callerNumber: caller, initiatedAt: ago(start + 3), answeredAt: ago(start - 2), endedAt: ago(start - 200), durationSeconds: 198 }));
+        const receiptId = await store(report(number, { callerNumber: caller, initiatedAt: ago(start + 3), answeredAt: ago(start - 2), endedAt: ago(start - 2 - seconds), durationSeconds: seconds }));
         await look(receiptId);
         expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: refused });
         expect(await row(refused)).toMatchObject({ status: 'missed', answered_at: null, duration_seconds: null, fallback });
       }
     });
 
+    it.each([['a known number', CALLER, 'disagrees'], ['a hidden number', null, 'unseen']])('ca3-b: a "message" of more than 60 s to %s was answered elsewhere', async (_name, caller, outcome) => {
+      const { id, number } = await line(a);
+      await call(a, id, { ...refused(), remote_phone: caller, fallback: 'message' });
+      const receiptId = await store(report(number, { callerNumber: caller, durationSeconds: 61, endedAt: ago(1731) }));
+      await runLooks(receiptId);
+      expect((await receipt(receiptId)).outcome).toBe(outcome);
+    });
+
+    describe('ca3-b: two hidden callers at once, one answered by the agent and one refused with a fallback', () => {
+      /** The answered call lasted 60 s. The refused one came 5 s later; its message or forward ended near the end of the other call. */
+      const both = async (fallback: string, seconds: number) => {
+        const { id, number } = await line(a);
+        const answered = await call(a, id, { remote_phone: null }), missed = await call(a, id, { ...refused(), started_at: ago(1792), ended_at: ago(1792), last_event_at: ago(1792), fallback });
+        const own = report(number, { callerNumber: null });
+        const other = report(number, { callerNumber: null, initiatedAt: ago(1794), answeredAt: ago(1735 + seconds), endedAt: ago(1735), durationSeconds: seconds });
+        return { answered, missed, own, other };
+      };
+      const outcomes = async (own: string, other: string) => [await receipt(own), await receipt(other)].map((r) => [r.outcome, r.call_id]);
+
+      it.each(['message', 'forward'].flatMap((fallback) => ['answered', 'refused'].map((first) => [fallback, first] as const)))('%s, the report of the %s call first: each report finds its own call', async (fallback, first) => {
+        const { answered, missed, own, other } = await both(fallback, 45);
+        const [one, two] = first === 'answered' ? [own, other] : [other, own];
+        // The second report arrives only after the first look at the first.
+        const early = await store(one);
+        await look(early);
+        const late = await store(two);
+        await look(late);
+        for (const id of [early, late]) for (let n = 1; n <= 2; n += 1) await look(id, n);
+        expect(await outcomes(first === 'answered' ? early : late, first === 'answered' ? late : early)).toEqual([['matched', answered], ['matched', missed]]);
+        expect(await row(answered)).toMatchObject({ provider_duration_seconds: 60, provider_confirmed_at: expect.any(Date) });
+        expect(await row(missed)).toMatchObject({ status: 'missed', provider_duration_seconds: 45 });
+      });
+      it('both reports there before the first look, in either order: the same', async () => {
+        for (const turn of [[0, 1], [1, 0]]) {
+          const { answered, missed, own, other } = await both('message', 45);
+          const ids = [await store(own), await store(other)];
+          for (let n = 0; n <= 2; n += 1) for (const i of turn) await look(ids[i], n);
+          expect(await outcomes(ids[0], ids[1])).toEqual([['matched', answered], ['matched', missed]]);
+        }
+      });
+      it('the answered call\'s own report never comes: the other one does not confirm it', async () => {
+        const { answered, other } = await both('forward', 45);
+        const id = await store(other);
+        await runLooks(id);
+        expect((await receipt(id)).outcome).toBe('ambiguous');
+        expect(await row(answered)).toMatchObject({ provider_confirmed_at: null, provider_duration_seconds: null });
+      });
+      it('two answered calls, or one that only the sweep ended, stay ambiguous beside a refused one', async () => {
+        const { id, number } = await line(a);
+        for (const over of [{}, { started_at: ago(1797) }]) await call(a, id, { remote_phone: null, ...over });
+        await call(a, id, { ...refused(), fallback: 'message' });
+        const r = await store(report(number, { callerNumber: null }));
+        await look(r);
+        expect((await receipt(r)).outcome).toBe('ambiguous');
+        const second = await line(a);
+        await call(a, second.id, { status: 'unknown', ended_at: ago(900), last_event_at: ago(900), ended_by: 'sweep', end_reason: 'no_word', duration_seconds: null });
+        await call(a, second.id, { ...refused(), remote_phone: CALLER, fallback: 'message' });
+        const s = await store(report(second.number));
+        await look(s);
+        expect((await receipt(s)).outcome).toBe('ambiguous');
+      });
+    });
+
     it('ca3-b: a hidden caller who hung up before the message proves nothing, and two such calls at once are ambiguous', async () => {
       const { id, number } = await line(a);
-      const hidden = { status: 'missed', answered_at: null, ended_at: ago(1796), last_event_at: ago(1796), duration_seconds: null, ended_by: 'service', end_reason: 'line_paused', remote_phone: null, fallback: 'message' };
+      const hidden = { ...refused(), fallback: 'message' };
       await call(a, id, hidden);
       const gone = await store(unanswered(number, { callerNumber: null }));
       await runLooks(gone);

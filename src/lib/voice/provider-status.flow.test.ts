@@ -29,7 +29,7 @@ const visible = (id: unknown): Row | undefined => {
 const candidate = (c: Row) => ({
   id: c.id, channel: c.channel, status: c.status, started_at: c.started_at, answered_at: c.answered_at, ended_at: c.ended_at, ended_by: c.ended_by,
   provider_confirmed_at: c.provider_confirmed_at, remote_phone: c.remote_phone, has_contact: c.contact_phone !== undefined && c.contact_id !== null,
-  contact_phone: c.contact_phone ?? null, posting: c.posting,
+  contact_phone: c.contact_phone ?? null, posting: c.posting, duration_seconds: c.duration_seconds, fallback: c.fallback ?? null,
 });
 
 async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Row[]> {

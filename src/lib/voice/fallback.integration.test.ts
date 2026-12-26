@@ -9,7 +9,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitStorageKey } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { grantCall, inboundBody, nonce, postVoice, privateIn, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, voiceRequest, type VoiceTenant } from '@/test/tenancy/voice';
-import { FALLBACK_MESSAGE_RATE, fallbackTx, FORWARDS_PER_DAY } from './fallback';
+import { FALLBACK_LINE_MESSAGE_RATE, FALLBACK_MESSAGE_RATE, fallbackTx, FORWARD_RATE } from './fallback';
 import { settleWallet } from './wallet/settle';
 
 const STAFF = `fallback-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
@@ -37,6 +37,9 @@ describe.skipIf(!fixtureDatabaseUrls())('what a refused caller gets on PostgreSQ
 
   const forwarding = (t: VoiceTenant, number: string | null = phone, tested: string | null = number) =>
     q("UPDATE voice_lines SET fallback = 'forward', forward_number = $2, forward_allowed_number = $3 WHERE id = $1", [t.lineId, number, tested]);
+  const uses = async (key: string, rate: typeof FORWARD_RATE, count: number) => { for (let i = 0; i < count; i += 1) await checkRateLimit(key, rate); };
+  /** The day in India, `back` days ago. */
+  const day = async (back = 0) => (await q<{ d: string }>("SELECT to_char((now() AT TIME ZONE 'Asia/Kolkata')::date - $1::int, 'YYYY-MM-DD') AS d", [back]))[0].d;
   const calls = (t: VoiceTenant) => q<{ status: string; end_reason: string; fallback: string | null }>(
     'SELECT status, end_reason, fallback FROM voice_calls WHERE account_id = $1 ORDER BY created_at, id', [t.accountId]);
   const tasks = (t: VoiceTenant) => q<{ title: string; contact_id: string | null; status: string; created_by: string | null; note: string | null; livekit: string }>(
@@ -94,7 +97,7 @@ describe.skipIf(!fixtureDatabaseUrls())('what a refused caller gets on PostgreSQ
     logged.length = 0;
     for (const level of ['info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...args) => { logged.push(JSON.stringify(args)); });
     await resetVoice([a, b]);
-    await q("UPDATE voice_lines SET fallback = 'message', forward_number = NULL, forward_allowed_number = NULL WHERE id = ANY($1::uuid[])", [[a.lineId, b.lineId]]);
+    await q("UPDATE voice_lines SET fallback = 'message', forward_number = NULL, forward_allowed_number = NULL, rent_paid_to = NULL WHERE id = ANY($1::uuid[])", [[a.lineId, b.lineId]]);
     await q('DELETE FROM voice_wallet_holds WHERE account_id = ANY($1::uuid[])', [[a.accountId, b.accountId]]);
     await q('DELETE FROM voice_rate_cards WHERE created_by_email = $1', [STAFF]);
   });
@@ -192,6 +195,48 @@ describe.skipIf(!fixtureDatabaseUrls())('what a refused caller gets on PostgreSQ
       }
       expect(await paused()).toBe('forward');
     });
+    it('when the caller is not the staff phone itself or a line of ours', async () => {
+      await forwarding(a);
+      await pause(a);
+      const own = b.number.replace(/^91/, '910');
+      for (const caller of [phone, phone.replace(/^91/, '910'), b.number, own]) expect((await ring(a, { caller_number: `+${caller}` })).fallback.mode).toBe('message');
+      expect((await ring(a)).fallback.mode).toBe('forward');
+    });
+    describe('while there is money for a call', () => {
+      const gates: [string, (t: VoiceTenant) => Promise<unknown>][] = [
+        ['line_off', (t) => q('UPDATE voice_settings SET enabled = false WHERE account_id = $1', [t.accountId])],
+        ['no_agent', (t) => q('UPDATE ai_agents SET enabled = false WHERE id = $1', [t.agentId])],
+        ['voice_off', async () => vi.stubEnv('AI_ENABLED', 'false')],
+      ];
+      const empty: [string, number, number | null][] = [['no balance', 1_199, null], ['a spending limit that is reached', 100_000, 1_199]];
+      it.each(gates.flatMap(([code, gate]) => empty.map(([why, balance, cap]) => [code, why, gate, balance, cap] as const)))('%s, with %s: the message and a task', async (code, _why, gate, balance, cap) => {
+        await forwarding(a);
+        await paid(a, balance, cap);
+        await gate(a);
+        expect(await ring(a)).toMatchObject({ error: code, fallback: { mode: 'message' } });
+        expect(await tasks(a)).toHaveLength(1);
+        // Two minutes are enough, as for a call of the agent.
+        await paid(a, 1_200, null);
+        expect(await ring(a)).toMatchObject({ error: code, fallback: { mode: 'forward' } });
+      });
+      it('a paused line that was active needs it too; one that was never activated does not, for the operator\'s test', async () => {
+        await forwarding(a);
+        await paid(a, 0, null);
+        await pause(a);
+        expect((await ring(a)).fallback.mode).toBe('forward');
+        await q('UPDATE voice_lines SET rent_paid_to = current_date WHERE id = $1', [a.lineId]);
+        expect((await ring(a)).fallback.mode).toBe('message');
+      });
+      it('asks without waiting for the balance, which another call may hold', async () => {
+        await forwarding(a);
+        await paid(a, 100_000, null);
+        await q('UPDATE voice_settings SET enabled = false WHERE account_id = $1', [a.accountId]);
+        await meanwhile(async (db) => {
+          await db.query('SELECT 1 FROM voice_wallets WHERE account_id = $1 FOR UPDATE', [a.accountId]);
+          expect((await ring(a)).fallback.mode).toBe('forward');
+        });
+      });
+    });
     it.each([['billing', suspend.billing, 'message'], ['an admin', suspend.admin, null], ['a deletion', suspend.closing, null], ['the plan', (t: VoiceTenant) => feature(t, false), 'message']] as const)(
       'when the workspace is not stopped by %s, also if an earlier gate refused the call', async (_name, stop, gets) => {
         await forwarding(a);
@@ -234,25 +279,52 @@ describe.skipIf(!fixtureDatabaseUrls())('what a refused caller gets on PostgreSQ
     it('of two callers when one forward of the day is left: one gets it; yesterday and another line do not count', async () => {
       await forwarding(a);
       await forwarding(b);
-      const seed = (t: VoiceTenant, count: number, at: string) => q(`INSERT INTO voice_calls(account_id, channel, direction, purpose, status, line_id, livekit_call_id, max_call_seconds, remote_phone, fallback, started_at, ended_at, last_event_at)
-        SELECT $1, 'pstn', 'inbound', 'inbound', 'missed', $2, 'SCL_' || gen_random_uuid(), 300, '9170' || lpad(i::text, 8, '0'), 'forward', ${at}, ${at}, ${at} FROM generate_series(1, $3::int) i`, [t.accountId, t.lineId, count]);
-      const today = "date_trunc('day', now(), 'Asia/Kolkata')";
-      await seed(a, FORWARDS_PER_DAY - 1, today);
-      await seed(a, 5, `${today} - interval '1 second'`);
-      await seed(b, 5, today);
+      await uses(`voice:fallback:forward:${a.lineId}:${await day()}`, FORWARD_RATE, FORWARD_RATE.limit - 1);
+      await uses(`voice:fallback:forward:${b.lineId}:${await day(1)}`, FORWARD_RATE, FORWARD_RATE.limit);
       expect(await together({}, {})).toEqual(['forward', 'message']);
+      // Deleting the calls gives nothing back.
+      await q('DELETE FROM voice_calls WHERE account_id = $1', [a.accountId]);
       expect((await ring(a)).fallback.mode).toBe('message');
       await pause(b);
       expect((await ring(b)).fallback.mode).toBe('forward');
     });
     it('when one message of the minute is left for the platform: one is spoken, and both callers have their task', async () => {
-      for (let i = 1; i < FALLBACK_MESSAGE_RATE.limit; i += 1) await checkRateLimit('voice:fallback:message', FALLBACK_MESSAGE_RATE);
+      await uses('voice:fallback:message', FALLBACK_MESSAGE_RATE, FALLBACK_MESSAGE_RATE.limit - 1);
       expect(await together({}, {})).toEqual(['message', null]);
       expect((await calls(a)).map((c) => c.fallback).sort()).toEqual(['message', null]);
       expect(await tasks(a)).toHaveLength(2);
       await pause(b);
       expect(await ring(b)).toEqual({ error: 'line_paused' });
       expect(await tasks(b)).toHaveLength(1);
+    });
+    it('when one message of the minute is left for the line: the same, and the line uses up nothing of the platform after that', async () => {
+      await uses(`voice:fallback:message:${a.lineId}`, FALLBACK_LINE_MESSAGE_RATE, FALLBACK_LINE_MESSAGE_RATE.limit - 1);
+      expect(await together({}, {})).toEqual(['message', null]);
+      expect(await tasks(a)).toHaveLength(2);
+      expect(await q('SELECT attempts FROM auth_rate_limits WHERE key = $1', [rateLimitStorageKey('voice:fallback:message', FALLBACK_MESSAGE_RATE.windowMs)])).toEqual([{ attempts: 1 }]);
+      await pause(b);
+      expect((await ring(b)).fallback.mode).toBe('message');
+    });
+    it('a number written with the trunk 0 (910...) is the same caller, for the forward and for the task', async () => {
+      const [one, two] = [mobile(), mobile()];
+      const zero = (number: string) => ({ caller_number: `+${number.replace(/^91/, '910')}` });
+      await ring(a, { caller_number: `+${one}` });
+      await ring(a, zero(one));
+      expect(await tasks(a)).toHaveLength(1);
+      await forwarding(a);
+      expect((await ring(a, zero(two))).fallback.mode).toBe('forward');
+      expect((await ring(a, { caller_number: `+${two}` })).fallback.mode).toBe('message');
+    });
+    it('an open task the agent made in an answered call does not stand for the missed one', async () => {
+      const caller = { caller_number: `+${mobile()}` };
+      await q("UPDATE voice_lines SET status = 'active' WHERE id = $1", [a.lineId]);
+      const { callId } = await grantCall(a, caller);
+      await q("UPDATE voice_calls SET status = 'completed', answered_at = now(), ended_at = now() WHERE id = $1", [callId]);
+      await q("INSERT INTO tasks(account_id, kind, title, voice_call_id) VALUES($1, 'manual', 'Send the price list', $2)", [a.accountId, callId]);
+      await pause(a);
+      await ring(a, caller);
+      await ring(a, caller);
+      expect((await tasks(a)).map((task) => task.title)).toEqual(['Send the price list', 'Missed call: the AI phone agent could not answer']);
     });
     it('of one caller open one task; a new one only when it was closed, is a day old, or is another caller\'s', async () => {
       const caller = { caller_number: `+${mobile()}` };

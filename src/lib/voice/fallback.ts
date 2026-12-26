@@ -19,6 +19,8 @@ import { callerSpellings } from './caller-number';
 import { spokenName } from './capture-fields';
 import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, type VoiceLanguage } from './config';
 import type { VoiceErrorCode } from './internal-http';
+import { MIN_SHORT_CALL_SECONDS, walletMoney } from './wallet/hold';
+import { affordableSeconds, walletMinutePrice } from './wallet/price';
 
 /**
  * The strongest thing a refusal allows. A code that is not listed gives the caller nothing. Money, plan and suspension never forward: a
@@ -32,8 +34,10 @@ export type FallbackCode = keyof typeof FALLBACK_RULES;
 
 /** Spoken messages of the whole platform. Starting values, owner to confirm. */
 export const FALLBACK_MESSAGE_RATE: RateLimitOptions = { limit: 30, windowMs: 60_000 };
-/** Per line and day (India). Above it callers hear the message. */
-export const FORWARDS_PER_DAY = 30;
+/** Per line, asked first: one flooded line must not use up the messages of every workspace. */
+export const FALLBACK_LINE_MESSAGE_RATE: RateLimitOptions = { limit: 10, windowMs: 60_000 };
+/** Per line and day (India). Above it callers hear the message. Counted apart from the calls, which an admin can delete. */
+export const FORWARD_RATE: RateLimitOptions = { limit: 30, windowMs: 86_400_000 };
 /** A staff phone that diverts back to our line would ring in a circle: no second try for the same caller and line within this time. */
 export const FORWARD_AGAIN_SECONDS = 60;
 /** A repeated request gets the first answer again for this long; after that the call is closed. */
@@ -101,11 +105,23 @@ export interface FallbackCall {
   caller: string | null;
 }
 
+interface LineFacts extends FallbackFacts {
+  /** False for a line that was never activated: the operator tests its forward before the customer has paid. */
+  paying: boolean;
+  /** The caller is the staff phone itself or a line of ours: a forward would ring in a circle. */
+  own_caller: boolean;
+  /** India's date. */
+  today: string;
+}
+
 /** forward_to: only while the line forwards, to the very number staff have tested, and never to a line of ours. */
-async function fallbackFacts(tx: TenantTransaction, { accountId, lineId }: FallbackCall): Promise<FallbackFacts> {
-  const [facts] = await tx.$queryRaw<FallbackFacts[]>`SELECT a.name AS workspace, p.language, p.voice_name,
+async function fallbackFacts(tx: TenantTransaction, { accountId, lineId, caller }: FallbackCall): Promise<LineFacts> {
+  const number = caller === null ? null : callerSpellings(caller)[0];
+  const [facts] = await tx.$queryRaw<LineFacts[]>`SELECT a.name AS workspace, p.language, p.voice_name,
       CASE WHEN l.fallback = 'forward' AND l.forward_number = l.forward_allowed_number AND NOT crm_voice_number_is_line(l.forward_number)
-        THEN l.forward_number END AS forward_to
+        THEN l.forward_number END AS forward_to,
+      (l.status = 'active' OR l.rent_paid_to IS NOT NULL) AS paying, to_char(now() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS today,
+      COALESCE(l.forward_number = ${number}::text OR crm_voice_number_is_line(${number}::text), false) AS own_caller
     FROM voice_lines l JOIN accounts a ON a.id = l.account_id
       LEFT JOIN voice_agent_profiles p ON p.account_id = l.account_id AND p.agent_id = l.agent_id
     WHERE l.account_id = ${accountId}::uuid AND l.id = ${lineId}::uuid`;
@@ -133,6 +149,18 @@ async function guarded<T>(tx: TenantTransaction, what: 'choice' | 'task', work: 
   }
 }
 
+/**
+ * Whether the calling balance or a limit is used up, by the measure of the balance notices. Asked without a lock, only for a forward: a gate before
+ * the money (voice off, no agent, a paused line) must not give a workspace without money free calls. A busy refusal has passed the money gate.
+ */
+async function outOfMoney(tx: TenantTransaction, accountId: string, facts: LineFacts, code: FallbackCode): Promise<boolean> {
+  if (!facts.paying || code === 'workspace_busy' || code === 'platform_busy') return false;
+  const price = await walletMinutePrice(tx);
+  if (price === null) return false;
+  const { free, dayLeft, monthLeft } = await walletMoney(tx, accountId);
+  return affordableSeconds(Math.min(free, dayLeft, monthLeft), price) < MIN_SHORT_CALL_SECONDS;
+}
+
 /** Null: the caller gets nothing and no task is made. `mode` null: too many messages this minute, only the task. */
 async function choose(tx: TenantTransaction, call: FallbackCall, code: FallbackCode): Promise<{ mode: 'message' | 'forward' | null; facts: FallbackFacts } | null> {
   const { accountId, lineId, callId } = call;
@@ -141,18 +169,19 @@ async function choose(tx: TenantTransaction, call: FallbackCall, code: FallbackC
   if (suspended !== null && suspended !== 'billing') return null;
   const facts = await fallbackFacts(tx, call);
   let mode: 'message' | 'forward' | null = 'message';
-  if (FALLBACK_RULES[code] === 'forward' && facts.forward_to !== null && suspended === null && (await getEntitlements(tx, accountId)).features.voice_agent) mode = 'forward';
+  if (FALLBACK_RULES[code] === 'forward' && facts.forward_to !== null && !facts.own_caller && suspended === null
+    && (await getEntitlements(tx, accountId)).features.voice_agent && !(await outOfMoney(tx, accountId, facts, code))) mode = 'forward';
 
   // Until the transaction ends: two calls at once must see each other's forward and task. What follows are statements of their own.
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`voice_fallback:${lineId}`}))`;
   if (mode === 'forward') {
-    const [used] = await tx.$queryRaw<{ today: number; again: boolean }[]>`
-      SELECT count(*) FILTER (WHERE c.started_at >= date_trunc('day', now(), 'Asia/Kolkata'))::int AS today,
-        COALESCE(bool_or(c.started_at > now() - make_interval(secs => ${FORWARD_AGAIN_SECONDS}::int) AND ${sameCaller(call)}), false) AS again
-      FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.line_id = ${lineId}::uuid AND c.fallback = 'forward' AND c.started_at > now() - interval '25 hours'`;
-    if (used.again || used.today >= FORWARDS_PER_DAY) mode = 'message';
+    const again = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls c
+      WHERE c.account_id = ${accountId}::uuid AND c.line_id = ${lineId}::uuid AND c.fallback = 'forward'
+        AND c.started_at > now() - make_interval(secs => ${FORWARD_AGAIN_SECONDS}::int) AND ${sameCaller(call)} LIMIT 1`;
+    if (again.length || !(await checkRateLimit(`voice:fallback:forward:${lineId}:${facts.today}`, FORWARD_RATE)).success) mode = 'message';
   }
-  if (mode === 'message' && !(await checkRateLimit('voice:fallback:message', FALLBACK_MESSAGE_RATE)).success) mode = null;
+  if (mode === 'message' && !((await checkRateLimit(`voice:fallback:message:${lineId}`, FALLBACK_LINE_MESSAGE_RATE)).success
+    && (await checkRateLimit('voice:fallback:message', FALLBACK_MESSAGE_RATE)).success)) mode = null;
   if (mode) await tx.$executeRaw`UPDATE voice_calls SET fallback = ${mode} WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid`;
   return { mode, facts };
 }

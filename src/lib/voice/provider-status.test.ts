@@ -122,10 +122,18 @@ describe('receiptOutcome', () => {
     expect(receiptOutcome(facts(), call({ status: 'missed', answered_at: null, duration_seconds: null }))).toBe('disagrees');
   });
 
-  it('is matched for a refused call whose caller got the message or a forward, whatever Plivo says (ca3-b)', () => {
-    for (const fallback of ['message', 'forward']) for (const f of [facts(), unanswered()])
-      expect(receiptOutcome(f, call({ status: 'missed', answered_at: null, duration_seconds: null, fallback }))).toBe('matched');
-    expect(receiptOutcome(facts(), call({ status: 'missed', answered_at: null, duration_seconds: null, fallback: null }))).toBe('disagrees');
+  it('is matched for a refused call whose caller was forwarded, or heard a message of at most 60 s; a longer one was answered elsewhere (ca3-b)', () => {
+    const of = (fallback: string | null, f: ProviderFacts) => receiptOutcome(f, call({ status: 'missed', answered_at: null, duration_seconds: null, fallback }));
+    for (const fallback of ['message', 'forward', null]) expect(of(fallback, unanswered())).toBe('matched');
+    for (const seconds of [1, 60, 61, 900]) {
+      expect(of('message', facts({ durationSeconds: seconds }))).toBe(seconds <= 60 ? 'matched' : 'disagrees');
+      // Also a forward that failed after which the message was spoken: we never learn which it was.
+      expect(of('forward', facts({ durationSeconds: seconds }))).toBe('matched');
+      expect(of(null, facts({ durationSeconds: seconds }))).toBe('disagrees');
+    }
+    // Without a duration, from the answer to the end.
+    expect(of('message', facts({ durationSeconds: null }))).toBe('matched');
+    expect(of('message', facts({ durationSeconds: null, endedAt: at(69) }))).toBe('disagrees');
   });
 
   it('disagrees when Plivo says unanswered and we have an answer time', () => {
