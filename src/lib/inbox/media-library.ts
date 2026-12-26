@@ -272,7 +272,7 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
         AND (${has(Prisma.sql`v.header_media_url`)} OR ${has(Prisma.sql`v.template_variables::text`)}))
     -- A campaign waiting for its template keeps the chosen header file on its own row, a header per person is on the recipient, and a draft holds what was picked.
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND awaiting_header_media_url IS NOT NULL
-      AND status IN ('scheduled','sending','paused') AND ${has(Prisma.sql`awaiting_header_media_url`)})
+      AND status NOT IN ('sent','failed','cancelled') AND ${has(Prisma.sql`awaiting_header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcasts b JOIN broadcast_recipients r ON r.account_id=b.account_id AND r.broadcast_id=b.id
       WHERE b.account_id=${accountId}::uuid AND b.person_media_kind IS NOT NULL AND b.status IN ('scheduled','sending','paused') AND ${has(Prisma.sql`r.header_media_url`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM broadcast_drafts WHERE account_id=${accountId}::uuid
