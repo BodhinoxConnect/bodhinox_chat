@@ -13,6 +13,7 @@ import { AlertTriangle, ChevronRight, Clock, Inbox, Lock, Workflow, UserRound } 
 import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { AttentionCounts, GroupRow, TrendReport } from '@/lib/analytics/insights';
@@ -231,7 +232,8 @@ const ATTENTION = [
 function AttentionList({ counts }: { counts: AttentionCounts }) {
   const t = useTranslations('Analytics.insights.attention');
   const format = useFormatter();
-  const items = ATTENTION.filter((a) => counts[a.key] > 0);
+  const { isOpen } = useAreaAccess();
+  const items = ATTENTION.filter((a) => counts[a.key] > 0 && isOpen(a.href));
   if (!items.length) return <p className="py-5 text-center text-sm text-muted-foreground">{t('allClear')}</p>;
   return (
     <ul className="-mx-1.5 -my-1 grid grid-cols-1 gap-0.5">

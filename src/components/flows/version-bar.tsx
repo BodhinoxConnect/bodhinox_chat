@@ -30,6 +30,7 @@ import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -155,6 +156,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
   const tCanvas = useTranslations('Flows.canvas');
   const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
+  const canPublish = useFeature('flows.publish');
   const { flow, state, setState, dirty, canActivate, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
   const [info, setInfo] = useState<VersionsResponse | null>(null);
   const [busy, setBusy] = useState(false);
@@ -330,7 +332,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
 
       <div className="flex items-center gap-1">
         {toolbarExtra}
-        {setLiveButton}
+        {canPublish && setLiveButton}
         {/* ⋮ after Set live, in headed groups: Test, the builder switch, Flow (with versions, revert, pause), Danger (Move to Deleted, Delete forever). */}
         <DropdownMenu>
           <DropdownMenuTrigger aria-label={tCanvas('more')} title={tCanvas('more')} data-testid="editor-more"
@@ -384,7 +386,7 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
             <DialogTitle>{confirm?.kind === 'archive' ? t('archiveTitle') : t('pauseTitle')}</DialogTitle>
             <DialogDescription>{confirm?.kind === 'archive' ? t('archiveBody') : t('pauseBody')}</DialogDescription>
           </DialogHeader>
-          {activeRuns > 0 && (
+          {activeRuns > 0 && canPublish && (
             <label className="flex items-center gap-2 text-sm">
               <Checkbox
                 checked={confirm?.cancel ?? false}
@@ -449,13 +451,13 @@ export function VersionBar({ toolbarExtra, menu: header, statusEl = null }: {
                         <Eye className="h-3.5 w-3.5" />
                         {t('view')}
                       </Button>
-                      {!isLive && live && v.active_runs > 0 && (
+                      {canPublish && !isLive && live && v.active_runs > 0 && (
                         <Button variant="outline" size="sm" disabled={busy}
                           onClick={() => void runAction('migrate', { from_version_id: v.id })}>
                           {t('migrate', { version: live.version })}
                         </Button>
                       )}
-                      {!isLive && v.active_runs > 0 && (
+                      {canPublish && !isLive && v.active_runs > 0 && (
                         <Button variant="ghost" size="sm" disabled={busy} className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
                           onClick={async () => { if (await askConfirm({ title: t('cancelConfirm', { count: v.active_runs, version: v.version }), confirmLabel: t('cancelRuns'), destructive: true })) void runAction('cancel', { version_id: v.id }); }}>
                           <XCircle className="h-3.5 w-3.5" />

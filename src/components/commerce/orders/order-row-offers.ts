@@ -23,17 +23,17 @@ function listStep(o: OrderListItem): RowOffers["step"] {
   return null;
 }
 
-export function rowOffers(order: OrderListItem, who: { canAct: boolean; canAdmin: boolean }): RowOffers {
+export function rowOffers(order: OrderListItem, who: { canAct: boolean; canAdmin: boolean; canRefund?: boolean }): RowOffers {
   // A connected store's order is only opened here: everything else happens in the store.
   if (isStoreOrderSource(order.source)) return { selectable: false, step: null, menu: [] };
-  const { canAct, canAdmin } = who;
+  const { canAct, canAdmin, canRefund = canAdmin } = who;
   const step = canAct ? listStep(order) : null;
   const all: Array<[OrderIntent, boolean]> = [
     ["step", step !== null],
     ["link", canAct && canTakeLinkPayment(order)],
     ["pay", canAdmin && canCancelUnpaid(order)],
     ["update", canAct && !!order.conversation_id],
-    ["refund", canAdmin && order.status === "paid"],
+    ["refund", canRefund && order.status === "paid"],
     ["cancel", canAct && canCancelUnpaid(order)],
   ];
   return { selectable: canAdmin, step, menu: all.filter(([, ok]) => ok).map(([intent]) => intent) };

@@ -9,6 +9,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { Badge } from "@/components/ui/badge";
@@ -235,9 +236,10 @@ function OrdersTab({ reloadKey, aiSource, onOpenOrder, onNewOrder, onQueryChange
     ...(tag ? [{ key: "tag", label: `#${tag}`, clear: () => setTag("") }] : []),
   ];
   const clearAll = () => chips.forEach((chip) => chip.clear());
+  const canRefund = useFeature("commerce.refunds") && canAdmin;
   const selectable = canAdmin;
   // A connected store ships its own orders, so they take no checkbox.
-  const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin });
+  const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin, canRefund });
   const tickable = orders.filter((o) => offers(o).selectable);
   const allSelected = tickable.length > 0 && tickable.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {

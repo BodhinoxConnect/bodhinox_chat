@@ -9,13 +9,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
+import { AreaLink } from "@/components/auth/area-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -219,7 +219,7 @@ export function ShopifyCard() {
             {installed && storeOrderTriggersOn() && (
               <SettingsBlock>
                 <p className="text-xs text-muted-foreground">
-                  {t("ordersSaved")} <Link href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</Link>
+                  {t("ordersSaved")} <AreaLink hide href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</AreaLink>
                 </p>
               </SettingsBlock>
             )}

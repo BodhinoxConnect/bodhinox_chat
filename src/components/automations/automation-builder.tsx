@@ -8,6 +8,7 @@ import {
   listTimeZones,
 } from '@/lib/automations/time-of-day';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { useFeature } from '@/hooks/use-feature';
 
 import {
   cloneElement,
@@ -1054,6 +1055,8 @@ export function AutomationBuilder({
   /** V1 P3 row 10b: an extra header action for a saved rule (Copy to a flow). */
   headerExtra?: ReactNode;
 }) {
+  // Turning a live rule off stays possible; going live can be taken away from a custom role.
+  const canPublish = useFeature('automations.publish');
   const router = useRouter();
   const t = useTranslations('Automations.builder');
   // Full-screen editor over the app shell: keep keyboard and screen readers inside it.
@@ -1203,6 +1206,7 @@ export function AutomationBuilder({
           <span className="hidden sm:inline">{t('active')}</span>
           <Switch
             checked={state.is_active}
+            disabled={!state.is_active && !canPublish}
             onCheckedChange={(v) => patchTop('is_active', !!v)}
             aria-label={t('activeAria')}
           />

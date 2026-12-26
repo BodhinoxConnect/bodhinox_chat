@@ -21,6 +21,7 @@ import type { RfmOverview } from '@/lib/commerce/rfm';
 import type { RfmGroup } from '@/lib/commerce/rfm-groups';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { useCan } from '@/hooks/use-can';
+import { useFeature } from '@/hooks/use-feature';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { Tag } from '@/types';
 import { ContactsPage } from './contacts-header';
@@ -51,7 +52,7 @@ export function SegmentsTab() {
   const canEdit = useCan('send-messages');
   const canEditSettings = useCan('edit-settings');
   const plan = usePlan();
-  const canExport = canEditSettings && planAllows(plan, 'contact_export');
+  const canExport = useFeature('contacts.export') && canEditSettings && planAllows(plan, 'contact_export');
   const { data: channels } = useWorkspaceChannels();
   const whatsappOn = channels?.enabled.includes('whatsapp') ?? true;
   const { fields } = useCustomFields();
