@@ -52,8 +52,15 @@ import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
 import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
-import { MessageThread } from '@/components/inbox/message-thread';
+import { MessageThread, type ThreadActions } from '@/components/inbox/message-thread';
 import { readVoiceRow, useVoiceAccess } from '@/components/inbox/voice-access';
+import { ChatPreview } from '@/components/inbox/chat-preview';
+import { ChatTabStrip, readTabRows, useChatTabs } from '@/components/inbox/chat-tabs';
+import { chatTabsKey, neighbourTab, TABS_MAX } from '@/components/inbox/chat-tabs-storage';
+import type { TypedText } from '@/components/inbox/message-composer';
+import { ShortcutHelp } from '@/components/inbox/shortcut-help';
+import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
+import { useInboxShortcuts } from '@/components/inbox/use-inbox-shortcuts';
 import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
@@ -64,7 +71,7 @@ import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { isArchived, parseInboxFilter, withoutSnoozed } from '@/lib/inbox/inbox-filters';
-import { archiveConversation, leavesArchiveList, resolveWithFollowUps } from '@/components/inbox/resolve-api';
+import { archiveConversation, leavesArchiveList, resolveWithFollowUps, saveConversation } from '@/components/inbox/resolve-api';
 import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
@@ -106,7 +113,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tRow = useTranslations('Inbox.rowMenu');
   const tList = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
-  const { user, canSendMessages, accountRole } = useAuth();
+  const tTabs = useTranslations('FindTools.tabs');
+  const { user, accountId, canSendMessages, accountRole } = useAuth();
   const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   // v2.1-k: an /inbox/open link with no visible chat for its number lands on ?compose=1 (the digits wait in sessionStorage).
@@ -497,9 +505,53 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     goneTimerRef.current = setTimeout(() => setGoneRevision((n) => n + 1), 300);
   }, []);
 
+  // A03 (205): chat tabs, the preview and the keyboard shortcuts, all only with `findTools`.
+  const inboxLayout = useInboxLayout();
+  const findTools = inboxLayout.on;
+  const wideTabs = useMatchMedia('(min-width: 1024px)');
+  const tabs = useChatTabs({
+    storageKey: findTools && accountId && user?.id ? chatTabsKey(accountId, user.id, scope) : null,
+    scope,
+    conversations,
+    resyncToken,
+    onGone: (ids) => {
+      if (activeIdRef.current && ids.includes(activeIdRef.current)) closeConversationRef.current();
+    },
+  });
+  const { ids: tabIds, add: addTab, remove: removeTab, keep: keepTab, check: checkTabs } = tabs;
+  const [previewed, setPreviewed] = useState<Conversation | null>(null);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  // Read by the realtime handlers, which must not be rebuilt for it.
+  const watchedRef = useRef<{ tabs: readonly string[]; preview: string | null }>({ tabs: [], preview: null });
+  useEffect(() => {
+    watchedRef.current = { tabs: tabIds, preview: previewed?.id ?? null };
+  });
+  useEffect(() => {
+    if (activeConversation) keepTab(activeConversation);
+  }, [activeConversation, keepTab]);
+  // Caught up again: the preview of a chat that is gone, or no longer the member's, closes.
+  useEffect(() => {
+    const id = watchedRef.current.preview;
+    if (!id) return;
+    let stale = false;
+    void readTabRows([id], scope).then((found) => {
+      if (!stale && found && !found.length) setPreviewed((prev) => (prev?.id === id ? null : prev));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [resyncToken, scope]);
+  // Typed text stays for the open chat and the chats in tabs, in memory only.
+  const [typedTexts] = useState(() => new Map<string, TypedText>());
+  useEffect(() => {
+    for (const id of [...typedTexts.keys()]) if (id !== activeConversationId && !tabIds.includes(id)) typedTexts.delete(id);
+  }, [typedTexts, activeConversationId, tabIds]);
+
   // Handle realtime message events
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
+      const previewId = watchedRef.current.preview;
+      if (previewId && (event.new?.conversation_id === previewId || event.old?.conversation_id === previewId)) setPreviewRevision((n) => n + 1);
       // A01 225: a removal without a message id says the whole chat was cleared: load what is left of it.
       if (event.eventType === 'DELETE' && !event.old.id && event.old.conversation_id) {
         chatGone();
@@ -602,6 +654,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         const id = event.old.id;
         setConversations((prev) => prev.filter((c) => c.id !== id));
         chatGone();
+        if (id) removeTab(id);
+        setPreviewed((prev) => (prev?.id === id ? null : prev));
         if (id && activeConversation?.id === id) closeConversationRef.current();
         return;
       }
@@ -613,6 +667,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       }
 
       if (event.eventType === 'UPDATE') {
+        if (watchedRef.current.tabs.includes(conv.id)) checkTabs();
         if (knownConvIdsRef.current.has(conv.id)) {
           // If this UPDATE is for the conv the user is currently viewing,
           // suppress the incoming unread_count — the user is reading it
@@ -638,12 +693,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         }
 
         // Update active conversation if it changed
-        if (activeConversation && conv.id === activeConversation.id) {
-          setActiveConversation((prev) => (prev ? { ...prev, ...conv } : prev));
-        }
+        setActiveConversation((prev) => (prev?.id === conv.id ? { ...prev, ...conv } : prev));
       }
     },
-    [activeConversation, hydrateConversation, belongsHere, features, chatGone, voice]
+    [activeConversation, hydrateConversation, belongsHere, features, chatGone, voice, removeTab, checkTabs]
   );
 
   // Subscribe to realtime. The `isConnected` flag below feeds the
@@ -960,11 +1013,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       setConversations((prev) =>
         prev.map((c) => (c.id === conversationId ? { ...c, status, archived_at: null } : c))
       );
-      if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) => (prev ? { ...prev, status, archived_at: null } : prev));
-      }
+      // Asked of the state: another chat may have been opened while this one was saved.
+      setActiveConversation((prev) => (prev?.id === conversationId ? { ...prev, status, archived_at: null } : prev));
     },
-    [activeConversation]
+    []
   );
 
   const handleAssignChange = useCallback(
@@ -976,15 +1028,13 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             : c
         )
       );
-      if (activeConversation?.id === conversationId) {
-        setActiveConversation((prev) =>
-          prev
-            ? { ...prev, assigned_agent_id: assignedAgentId ?? undefined }
-            : prev
-        );
-      }
+      setActiveConversation((prev) =>
+        prev?.id === conversationId
+          ? { ...prev, assigned_agent_id: assignedAgentId ?? undefined }
+          : prev
+      );
     },
-    [activeConversation]
+    []
   );
 
   // The contact changed (contact panel edits, block / unblock in the thread).
@@ -1107,11 +1157,35 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleMarkedUnread = useCallback((conversationId: string) => {
     markUnreadInList(conversationId, true);
-    if (activeConversation?.id === conversationId) handleCloseConversation();
-  }, [markUnreadInList, activeConversation?.id, handleCloseConversation]);
+    if (activeIdRef.current === conversationId) closeConversationRef.current();
+  }, [markUnreadInList]);
+
+  // A03 (205): the open chat in another tab. Its row is read again, so a chat that is gone closes its tab.
+  const selectTab = (conversation: Conversation) => {
+    handleSelectConversation(conversation);
+    checkTabs();
+  };
+  const closeTab = (id: string, byKeyboard: boolean) => {
+    const next = tabs.rows.find((row) => row.id === neighbourTab(tabs.rows.map((one) => one.id), id));
+    removeTab(id);
+    if (activeConversation?.id === id) {
+      if (next) selectTab(next);
+      else handleCloseConversation();
+    }
+    if (byKeyboard) requestAnimationFrame(() => document.querySelector<HTMLElement>(next ? `[data-chat-tab="${next.id}"] [data-chat-tab-open]` : '.studio-conversation-list [data-conversation-id]')?.focus());
+  };
 
   // A row's right-click menu.
   const handleRowAction = useCallback(async (conversation: Conversation, action: RowAction) => {
+    if (action === 'preview') {
+      setPreviewed(conversation);
+      return;
+    }
+    if (action === 'open-tab') {
+      if (addTab(conversation)) handleSelectConversation(conversation);
+      else toast.error(tTabs('limit', { count: TABS_MAX }));
+      return;
+    }
     try {
       if (action === 'mute' || action === 'unmute') {
         if (!(await setMuted(conversation.id, action === 'mute'))) throw new Error('mute');
@@ -1122,7 +1196,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       if (action === 'unread-for-me' || ownRead) {
         await setOwnUnread(conversation.id, !ownRead);
         // An open chat is being read: marked unread, it closes, as with the team's mark.
-        if (!ownRead && activeIdRef.current === conversation.id) handleCloseConversation();
+        if (!ownRead && activeIdRef.current === conversation.id) closeConversationRef.current();
         if (listFiltered()) hydrateConversation(conversation.id);
         toast.success(ownRead ? tRow('markedRead') : tTools('list.unreadMark'));
         return;
@@ -1135,15 +1209,13 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         });
         if (!res.ok) throw new Error('unread');
         markUnreadInList(conversation.id, action === 'unread');
-        if (action === 'unread' && activeConversation?.id === conversation.id) handleCloseConversation();
+        if (action === 'unread' && activeIdRef.current === conversation.id) closeConversationRef.current();
         toast.success(action === 'unread' ? tRow('markedUnread') : tRow('markedRead'));
         return;
       }
-      const db = createClient();
       if (action === 'assign-me') {
         if (!user?.id || conversation.assigned_agent_id === user.id) return;
-        const { error } = await db.from('conversations').update({ assigned_agent_id: user.id }).eq('id', conversation.id);
-        if (error) throw new Error('assign');
+        if (!(await saveConversation(conversation.id, { assigned_agent_id: user.id }))) throw new Error('assign');
         handleAssignChange(conversation.id, user.id);
         toast.success(tRow('assignedToYou'));
         return;
@@ -1171,14 +1243,32 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         return;
       }
       const status: ConversationStatus = action === 'close' ? 'closed' : 'open';
-      const { error } = await db.from('conversations').update({ status }).eq('id', conversation.id);
-      if (error) throw new Error('status');
+      if (!(await saveConversation(conversation.id, { status }))) throw new Error('status');
       handleStatusChange(conversation.id, status);
       toast.success(action === 'close' ? tRow('closed') : tRow('reopened'));
     } catch {
       toast.error(tRow('failed'));
     }
-  }, [markUnreadInList, activeConversation?.id, handleCloseConversation, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve, tTools, canSendMessages, setMuted, setOwnUnread, hydrateConversation]);
+  }, [markUnreadInList, user?.id, handleAssignChange, handleStatusChange, handleConversationPatch, features?.resolve_actions, tRow, tResolve, tTools, canSendMessages, setMuted, setOwnUnread, hydrateConversation, addTab, handleSelectConversation, tTabs]);
+
+  // The keys call what the buttons call: Resolve, the assign menu and Reply of the thread, and the row menu's own actions.
+  const threadActions = useRef<ThreadActions>(null);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useInboxShortcuts(findTools && inboxLayout.shortcuts && canSendMessages, {
+    resolve: () => threadActions.current?.toggleResolved(),
+    assign: () => threadActions.current?.openAssign(),
+    assignMe: () => {
+      if (activeConversation) void handleRowAction(activeConversation, 'assign-me');
+    },
+    reply: () => threadActions.current?.writeReply(),
+    preview: () => {
+      const rowOf = (el: Element | null) => el?.closest('[data-conversation-id]')?.getAttribute('data-conversation-id') ?? null;
+      const id = previewTarget(rowOf(document.activeElement), rowOf(document.querySelector('[data-conversation-id]:hover')), activeConversationId);
+      const target = conversations.find((c) => c.id === id) ?? (id === activeConversationId ? activeConversation : null);
+      if (target) void handleRowAction(target, 'preview');
+    },
+    help: () => setShortcutsOpen(true),
+  });
 
   // On mobile (<lg) we show a SINGLE pane — either the list or the
   // thread — rather than cramming both side-by-side. Selecting a
@@ -1186,6 +1276,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // it back to the list. On lg+ both panes render side-by-side as
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
+  const tabsShown = findTools && wideTabs && tabIds.length > 0;
+  // The newest state of the previewed chat, while the list has it.
+  const previewRow = previewed && (conversations.find((c) => c.id === previewed.id) ?? previewed);
   // Desktop: the list renders its folder rail and toolbar into these (ManyChat's placement).
   const [railSlot, setRailSlot] = useState<HTMLDivElement | null>(null);
   const [toolbarSlot, setToolbarSlot] = useState<HTMLDivElement | null>(null);
@@ -1307,6 +1400,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onNewMessage={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             tools={listTools}
             onRowAction={canSendMessages || chatToolsOn ? (conversation, action) => void handleRowAction(conversation, action) : undefined}
+            chatTabs={wideTabs}
+            onShortcuts={canSendMessages ? () => setShortcutsOpen(true) : undefined}
             onSearchMessages={(query) => {
               setSearchSeed(query);
               setSearchOpen(true);
@@ -1343,10 +1438,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           data-mobile-thread={hasActiveConv ? '' : undefined}
           className={cn(
             'flex h-full min-w-0 flex-1 lg:flex',
-            hasActiveConv ? 'flex' : 'hidden lg:flex'
+            hasActiveConv ? 'flex' : 'hidden lg:flex',
+            tabsShown && 'flex-col [&>:last-child]:min-h-0'
           )}
           data-support-area="inbox.thread"
         >
+          {tabsShown && (
+            <ChatTabStrip rows={tabs.rows} activeId={activeConversationId} showChannel={scope === 'all'} nameOf={(conversation) => rowName(conversation, tList)} onSelect={selectTab} onClose={closeTab} />
+          )}
           <MessageThread
             collision={threadCollision}
             conversation={activeConversation}
@@ -1374,6 +1473,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             features={features}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             folders={folders}
+            typedTexts={findTools ? typedTexts : undefined}
+            actionsRef={threadActions}
           />
         </div>
         </div>
@@ -1454,6 +1555,31 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         />
       )}
 
+      {findTools && (
+        <>
+          <ShortcutHelp open={shortcutsOpen} onOpenChange={setShortcutsOpen} layout={inboxLayout} />
+          <ChatPreview
+            conversation={previewRow}
+            name={previewRow ? rowName(previewRow, tList) : ''}
+            revision={previewRevision + resyncToken}
+            humanAgent={instagramHumanAgent}
+            canReply={canSendMessages}
+            onClose={() => setPreviewed(null)}
+            onOpenChat={(text) => {
+              setPreviewed(null);
+              if (!previewRow) return;
+              // What was typed in the preview goes along, but never over what already waits in the chat.
+              const waiting = typedTexts.get(previewRow.id);
+              if (text.trim() && !waiting?.text) {
+                if (activeIdRef.current === previewRow.id) threadActions.current?.writeReply(text);
+                else typedTexts.set(previewRow.id, { ...waiting, text, note: false });
+              }
+              handleSelectConversation(previewRow);
+            }}
+          />
+        </>
+      )}
+
       <Dialog open={searchOpen} onOpenChange={setSearchOpen}>
         {/* Spotlight-style: anchored near the top so it does not jump as results come in. */}
         <DialogContent
@@ -1476,6 +1602,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
     </div>
     </VoicePlayerProvider>
   );
+}
+
+/** The chat P shows: the row with the focus, else the one under the pointer, else the open chat. */
+export function previewTarget(focused: string | null, hovered: string | null, open: string | null): string | null {
+  return (focused !== open ? focused : null) ?? hovered ?? open;
 }
 
 interface InstagramBannerAccount {

@@ -18,9 +18,9 @@ import {
   templateNamesInMessages,
 } from '@/lib/whatsapp/template-message-view';
 import { authFetch } from '@/lib/auth/client';
-import { resolveWithFollowUps } from './resolve-api';
+import { resolveWithFollowUps, saveConversation } from './resolve-api';
 
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useImperativeHandle, useRef, useMemo } from 'react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useAreaAccess } from '@/hooks/use-area';
@@ -165,7 +165,9 @@ import { collectMediaGallery } from '@/lib/media/gallery';
 import {
   MessageComposer,
   CHAT_MEDIA_BUCKET,
+  type ComposerActions,
   type SendMediaPayload,
+  type TypedText,
 } from './message-composer';
 import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
@@ -265,6 +267,18 @@ interface MessageThreadProps {
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
   folders?: InboxFolders;
+  /** A03 (205): the typed text of the chats in tabs (message-composer.tsx). */
+  typedTexts?: Map<string, TypedText>;
+  /** A03 (205): the buttons the keyboard shortcuts press. */
+  actionsRef?: React.Ref<ThreadActions>;
+}
+
+/** The thread's own functions behind its buttons, for the inbox's keyboard shortcuts. */
+export interface ThreadActions {
+  /** Resolve or Reopen. Whatever the button asks first, the shortcut asks too. */
+  toggleResolved: () => void;
+  openAssign: () => void;
+  writeReply: (text?: string) => void;
 }
 
 /** A tile's label in the chat menu: as wide as its longest word, so two words go on two lines and nothing is cut. */
@@ -416,6 +430,8 @@ export function MessageThread({
   features,
   onStartNew,
   folders,
+  typedTexts,
+  actionsRef,
 }: MessageThreadProps) {
   // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
   const collisionOthers = collision?.others;
@@ -444,9 +460,11 @@ export function MessageThread({
   const [reminderOpen, setReminderOpen] = useState(false);
   const tSearch = useTranslations('InboxSearch');
   const [notesOpen, setNotesOpen] = useState(false);
-  const [resolving, setResolving] = useState(false);
+  /** The chats whose status is being saved: another chat can be opened, and resolved, meanwhile. */
+  const [resolvingIds, setResolvingIds] = useState<readonly string[]>([]);
   const sessionNow = useSessionClock();
   const tQuote = useTranslations('Inbox.replyQuote');
+  const tRow = useTranslations('Inbox.rowMenu');
 
   const { user, canSendMessages, accountRole, access } = useAuth();
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
@@ -1255,39 +1273,65 @@ export function MessageThread({
   // Resolve / reopen. Writing `status` is enough: the conversation_lifecycle
   // trigger moves lifecycle_state (closed → resolved, reopen → requesting or
   // assigned) and stamps resolved_at / reopened_count.
-  const handleResolveToggle = useCallback(async () => {
-    if (!conversation || resolving) return;
-    const next: ConversationStatus =
-      conversation.status === 'closed' ? 'open' : 'closed';
-    setResolving(true);
-    try {
-      // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
-      if (next === 'closed' && features?.resolve_actions) {
-        const patch = await resolveWithFollowUps(conversation.id);
-        if (!patch) {
-          toast.error(t('resolveFailed'));
-          return;
-        }
-        onStatusChange(conversation.id, next);
-        if (patch.handedBack) {
-          onConversationPatch?.(conversation.id, patch.conversation);
-          toast.success(tResolve('handedBack'));
-        }
-        return;
-      }
-      const { error } = await createClient()
-        .from('conversations')
-        .update({ status: next })
-        .eq('id', conversation.id);
-      if (error) {
-        toast.error(t('resolveFailed'));
-        return;
-      }
-      onStatusChange(conversation.id, next);
-    } finally {
-      setResolving(false);
+  const saveStatus = useCallback(async (id: string, next: ConversationStatus, byKey: boolean): Promise<boolean> => {
+    // v3.0-a: with a resolve switch on, the server closes the chat and runs what follows (handback, summary note).
+    const patch = next === 'closed' && features?.resolve_actions ? await resolveWithFollowUps(id) : null;
+    if (next === 'closed' && features?.resolve_actions ? !patch : !(await saveConversation(id, { status: next }))) {
+      toast.error(t('resolveFailed'));
+      return false;
     }
-  }, [conversation, resolving, onStatusChange, t, tResolve, features?.resolve_actions, onConversationPatch]);
+    onStatusChange(id, next);
+    if (patch?.handedBack) {
+      onConversationPatch?.(id, patch.conversation);
+      toast.success(tResolve('handedBack'));
+    } else if (byKey) {
+      // The button changes under the member's hand; after the key a screen reader has only this.
+      toast.success(tRow(next === 'closed' ? 'closed' : 'reopened'));
+    }
+    return true;
+  }, [features?.resolve_actions, onConversationPatch, onStatusChange, t, tResolve, tRow]);
+  // Chat id -> the E key was pressed once more while its status was being saved.
+  const pressedAgain = useRef(new Map<string, boolean>());
+  const handleResolveToggle = useCallback(async (byKey = false) => {
+    if (!conversation) return;
+    const { id } = conversation;
+    const presses = pressedAgain.current;
+    if (presses.has(id)) {
+      if (byKey) presses.set(id, true);
+      return;
+    }
+    presses.set(id, false);
+    setResolvingIds((prev) => [...prev, id]);
+    let next: ConversationStatus = conversation.status === 'closed' ? 'open' : 'closed';
+    try {
+      // The live event can show the new status before the save has ended, so a second E is kept and done after it,
+      // but only while its chat is still the open one.
+      while ((await saveStatus(id, next, byKey)) && presses.get(id) && openChatRef.current === id) {
+        presses.set(id, false);
+        next = next === 'closed' ? 'open' : 'closed';
+      }
+    } finally {
+      presses.delete(id);
+      setResolvingIds((prev) => prev.filter((one) => one !== id));
+    }
+  }, [conversation, saveStatus]);
+
+  // A03 (205): the assign menu also opens with the A key.
+  const [assignOpen, setAssignOpen] = useState(false);
+  const loadOpenCounts = openCounts.load;
+  const changeAssignOpen = useCallback((open: boolean) => {
+    setAssignOpen(open);
+    loadOpenCounts(open);
+  }, [loadOpenCounts]);
+  const composerActions = useRef<ComposerActions>(null);
+  const shown = !!conversation && !!contact;
+  useImperativeHandle(actionsRef, () => ({
+    toggleResolved: () => void handleResolveToggle(true),
+    openAssign: () => {
+      if (shown) changeAssignOpen(true);
+    },
+    writeReply: (text) => composerActions.current?.writeReply(text),
+  }), [handleResolveToggle, shown, changeAssignOpen]);
 
   // WhatsApp opens Meta-approved templates; Instagram (which has none) opens the
   // workspace's saved card and button messages.
@@ -1298,6 +1342,7 @@ export function MessageThread({
     setWindowsFor(conversationId);
     setTemplateModalOpen(false);
     setIgTemplatesOpen(false);
+    setAssignOpen(false);
     setReminderOpen(false);
     setExportOpen(false);
     setBlockOpen(false);
@@ -1568,14 +1613,7 @@ export function MessageThread({
     async (agentId: string | null) => {
       if (!conversation) return;
 
-      const db = createClient();
-      const { error } = await db
-        .from('conversations')
-        .update({ assigned_agent_id: agentId })
-        .eq('id', conversation.id);
-
-      if (error) {
-        console.error('Failed to update assignment:', error);
+      if (!(await saveConversation(conversation.id, { assigned_agent_id: agentId }))) {
         toast.error(t('assignmentUpdateFailed'));
         return;
       }
@@ -1748,8 +1786,7 @@ export function MessageThread({
       if (error) throw new Error('block');
       onContactUpdated?.({ ...contact, blocked_at: block ? now : null });
       if (block && conversation.status !== 'closed') {
-        const closed = await db.from('conversations').update({ status: 'closed' }).eq('id', conversation.id);
-        if (!closed.error) onStatusChange(conversation.id, 'closed');
+        if (await saveConversation(conversation.id, { status: 'closed' })) onStatusChange(conversation.id, 'closed');
       }
       const name = safeName(contact.name) || contactHandle(contact);
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
@@ -1973,7 +2010,7 @@ export function MessageThread({
               </span>
               <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4">
                 {/* Assignee: a small menu under the name; it never wraps. */}
-                <DropdownMenu onOpenChange={openCounts.load}>
+                <DropdownMenu open={assignOpen} onOpenChange={changeAssignOpen}>
                   <DropdownMenuTrigger
                     title={t('assign')}
                     data-assignee
@@ -2117,7 +2154,7 @@ export function MessageThread({
             <button
               type="button"
               onClick={() => void handleResolveToggle()}
-              disabled={resolving}
+              disabled={resolvingIds.includes(conversation.id)}
               aria-label={isResolved ? t('reopen') : t('resolve')}
               title={isResolved ? t('reopen') : t('resolve')}
               className={cn(
@@ -2768,6 +2805,8 @@ export function MessageThread({
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
+        typedTexts={typedTexts}
+        actionsRef={composerActions}
       />}
       </div>
       {notesOpen && (
@@ -2900,6 +2939,6 @@ function ThreadSkeleton() {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-function failedSendUpdate(response: unknown, status: number): Partial<Message> {
+export function failedSendUpdate(response: unknown, status: number): Partial<Message> {
   return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

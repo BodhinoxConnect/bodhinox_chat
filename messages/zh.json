@@ -6103,6 +6103,35 @@
         "timeout": "搜索人员、备注和工单用时过长。",
         "offline": "您已离线。未搜索人员、备注和工单。"
       }
+    },
+    "shortcuts": {
+      "title": "键盘快捷键",
+      "description": "在打开的聊天中，一个按键完成一项常用操作。输入文字时不起作用。",
+      "use": "使用键盘快捷键",
+      "keys": {
+        "resolve": "标为已解决 / 重新打开",
+        "assign": "打开分配菜单",
+        "assignMe": "分配给我",
+        "reply": "写回复",
+        "preview": "预览列表中的聊天",
+        "help": "显示此窗口"
+      }
+    },
+    "tabs": {
+      "label": "打开的聊天",
+      "open": "在标签页中打开",
+      "close": "关闭标签页 {name}",
+      "limit": "标签页中最多可有 {count} 个聊天。请先关闭一个。",
+      "unread": "未读消息"
+    },
+    "preview": {
+      "action": "预览",
+      "description": "最新消息。聊天不会标为已读。",
+      "messages": "最新消息",
+      "placeholder": "写回复",
+      "sending": "正在发送…",
+      "openChat": "打开聊天",
+      "tooLong": "这条消息太长了。"
     }
   }
 }

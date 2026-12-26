@@ -6103,6 +6103,35 @@
         "timeout": "La recherche des personnes, notes et tickets a pris trop de temps.",
         "offline": "Vous êtes hors ligne. Les personnes, notes et tickets n’ont pas été recherchés."
       }
+    },
+    "shortcuts": {
+      "title": "Raccourcis clavier",
+      "description": "Une touche pour chaque action courante dans la discussion ouverte. Inactifs pendant la saisie.",
+      "use": "Utiliser les raccourcis clavier",
+      "keys": {
+        "resolve": "Résoudre / Rouvrir",
+        "assign": "Ouvrir le menu d’attribution",
+        "assignMe": "M’attribuer",
+        "reply": "Écrire une réponse",
+        "preview": "Aperçu d’une discussion de la liste",
+        "help": "Afficher cette fenêtre"
+      }
+    },
+    "tabs": {
+      "label": "Discussions ouvertes",
+      "open": "Ouvrir dans un onglet",
+      "close": "Fermer l’onglet {name}",
+      "limit": "Vous pouvez avoir {count} discussions en onglets. Fermez-en une d’abord.",
+      "unread": "Messages non lus"
+    },
+    "preview": {
+      "action": "Aperçu",
+      "description": "Les derniers messages. La discussion n’est pas marquée comme lue.",
+      "messages": "Derniers messages",
+      "placeholder": "Écrire une réponse",
+      "sending": "Envoi…",
+      "openChat": "Ouvrir la discussion",
+      "tooLong": "Ce message est trop long."
     }
   }
 }

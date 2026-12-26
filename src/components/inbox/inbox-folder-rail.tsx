@@ -10,6 +10,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Ellipsis,
+  Keyboard,
   LayoutList,
   Plus,
   Trash2,
@@ -143,6 +144,7 @@ export function InboxFolderRail({
   collapseLabel,
   expandLabel,
   arrange,
+  shortcuts,
 }: {
   sections: readonly RailSection[];
   collapsed: boolean;
@@ -152,6 +154,8 @@ export function InboxFolderRail({
   expandLabel: string;
   /** A03: opens "Arrange inbox"; the button sits beside the one that folds the rail. */
   arrange?: { label: string; onOpen: () => void };
+  /** A03 (205): opens the window of the keyboard shortcuts. */
+  shortcuts?: { label: string; onOpen: () => void };
 }) {
   const [folds, setFold] = useSectionFolds();
   const toggle =
@@ -160,6 +164,13 @@ export function InboxFolderRail({
     <RailTip label={arrange.label}>
       <button type="button" onClick={arrange.onOpen} aria-label={arrange.label} data-arrange-open className={cn(toggle, 'focus-visible:outline-2')}>
         <LayoutList className="size-4" aria-hidden />
+      </button>
+    </RailTip>
+  );
+  const shortcutsButton = shortcuts && (
+    <RailTip label={shortcuts.label}>
+      <button type="button" onClick={shortcuts.onOpen} aria-label={shortcuts.label} data-shortcuts-open className={cn(toggle, 'focus-visible:outline-2')}>
+        <Keyboard className="size-4" aria-hidden />
       </button>
     </RailTip>
   );
@@ -267,6 +278,7 @@ export function InboxFolderRail({
         )}
         <div className="min-h-0 flex-1" />
         {arrangeButton}
+        {shortcutsButton}
         <RailTip label={expandLabel}>
           <button
             type="button"
@@ -462,7 +474,7 @@ export function InboxFolderRail({
         ))}
       </div>
       <div className="border-separator flex shrink-0 justify-end border-t px-2 py-1.5">
-        {arrangeButton && <span className="me-auto inline-flex">{arrangeButton}</span>}
+        {arrangeButton && <span className="me-auto inline-flex">{arrangeButton}{shortcutsButton}</span>}
         <button
           type="button"
           onClick={() => onCollapsedChange(true)}

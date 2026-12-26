@@ -6103,6 +6103,35 @@
         "timeout": "Die Suche nach Personen, Notizen und Tickets hat zu lange gedauert.",
         "offline": "Sie sind offline. Personen, Notizen und Tickets wurden nicht durchsucht."
       }
+    },
+    "shortcuts": {
+      "title": "Tastenkürzel",
+      "description": "Eine Taste für häufige Aktionen im offenen Chat. Beim Schreiben sind sie aus.",
+      "use": "Tastenkürzel verwenden",
+      "keys": {
+        "resolve": "Als gelöst markieren / Wieder öffnen",
+        "assign": "Zuweisungsmenü öffnen",
+        "assignMe": "Mir zuweisen",
+        "reply": "Antwort schreiben",
+        "preview": "Vorschau eines Chats aus der Liste",
+        "help": "Dieses Fenster zeigen"
+      }
+    },
+    "tabs": {
+      "label": "Offene Chats",
+      "open": "In Tab öffnen",
+      "close": "Tab {name} schließen",
+      "limit": "Sie können {count} Chats in Tabs haben. Schließen Sie zuerst einen.",
+      "unread": "Ungelesene Nachrichten"
+    },
+    "preview": {
+      "action": "Vorschau",
+      "description": "Die neuesten Nachrichten. Der Chat wird nicht als gelesen markiert.",
+      "messages": "Neueste Nachrichten",
+      "placeholder": "Antwort schreiben",
+      "sending": "Wird gesendet…",
+      "openChat": "Chat öffnen",
+      "tooLong": "Diese Nachricht ist zu lang."
     }
   }
 }

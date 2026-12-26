@@ -131,6 +131,7 @@ import {
   Hash,
   Layers,
   LayoutList,
+  SquarePlus,
   Hourglass,
   TriangleAlert,
   Zap,
@@ -256,6 +257,10 @@ interface ConversationListProps {
   onNewMessage?: () => void;
   /** A row's right-click (or Shift+F10) menu action. */
   onRowAction?: (conversation: Conversation, action: RowAction) => void;
+  /** A03 (205): chats open in tabs here (wide screens). */
+  chatTabs?: boolean;
+  /** A03 (205): opens the window of the keyboard shortcuts. */
+  onShortcuts?: () => void;
   /**
    * The inbox this list is in. A channel inbox loads only its channel's
    * conversations and has no channel filter; the All view loads every
@@ -285,7 +290,9 @@ export interface ListTools {
 }
 
 /** What a row's context menu can do. */
-export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me';
+export type RowAction = 'read' | 'unread' | 'assign-me' | 'close' | 'reopen' | 'archive' | 'unarchive' | 'mute' | 'unmute' | 'unread-for-me'
+  // A03 (205): the preview, and a tab above the thread.
+  | 'preview' | 'open-tab';
 /** The row menu's actions: the server ones above, plus pinning (kept in this browser). */
 type RowMenuAction = RowAction | 'pin' | 'unpin';
 
@@ -316,6 +323,8 @@ export function ConversationList({
   toolbarSlot = null,
   onNewMessage,
   onRowAction,
+  chatTabs = false,
+  onShortcuts,
   onConversationsAppended,
   onListState,
   features = null,
@@ -2028,6 +2037,7 @@ export function ConversationList({
       collapseLabel={t('railCollapse')}
       expandLabel={t('railExpand')}
       arrange={findTools ? { label: tFind('arrange.title'), onOpen: () => setArrangeOpen(true) } : undefined}
+      shortcuts={findTools && onShortcuts ? { label: tFind('shortcuts.title'), onOpen: onShortcuts } : undefined}
     />
   );
 
@@ -2143,7 +2153,7 @@ export function ConversationList({
         onCreate={(name, colour) => (creating === 'tag' ? createTag(name, colour) : createLabel(name, colour))}
       />
       {viewWindow && <ViewDialog view={viewWindow.view} filters={currentFilters} store={savedStore} onClose={() => setViewWindow(null)} />}
-      {findTools && <ArrangeInboxDialog open={arrangeOpen} onOpenChange={setArrangeOpen} layout={inboxLayout} views={savedStore.allViews} />}
+      {findTools && <ArrangeInboxDialog open={arrangeOpen} onOpenChange={setArrangeOpen} layout={inboxLayout} views={savedStore.allViews} onShortcuts={onShortcuts} />}
       {listHead}
       {historyNote}
 
@@ -2295,6 +2305,7 @@ export function ConversationList({
           pinned={pinnedSet.has(rowMenu.conversation.id.toLowerCase())}
           archiveOn={features?.archive === true && !(features.spam && rowMenu.conversation.spam_at)}
           own={tools && { muted: tools.mutedIds.has(rowMenu.conversation.id), only: !canBulk }}
+          find={findTools ? { tabs: chatTabs } : undefined}
           onClose={() => setRowMenu(null)}
           onAction={(action) => {
             const target = rowMenu.conversation;
@@ -2326,6 +2337,7 @@ export function RowContextMenu({
   pinned,
   archiveOn = false,
   own,
+  find,
   onClose,
   onAction,
 }: {
@@ -2338,12 +2350,15 @@ export function RowContextMenu({
   archiveOn?: boolean;
   /** A01: the member's own mute and unread mark; `only` for a viewer, who may change nothing for the team. */
   own?: { muted: boolean; only: boolean };
+  /** A03 (205): offer the preview and, on wide screens, a tab. */
+  find?: { tabs: boolean };
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
 }) {
   const t = useTranslations('Inbox.rowMenu');
   const tTools = useTranslations('ChatTools.list');
   const tResolve = useTranslations('InboxResolve');
+  const tFind = useTranslations('FindTools');
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
   useEffect(() => {
@@ -2373,6 +2388,8 @@ export function RowContextMenu({
   const closed = conversation.status === 'closed';
   type Item = { action: RowMenuAction; label: string; icon: ReactNode };
   const items: Item[] = [
+    ...(find ? [{ action: 'preview', label: tFind('preview.action'), icon: <Eye className="size-4" /> } satisfies Item] : []),
+    ...(find?.tabs ? [{ action: 'open-tab', label: tFind('tabs.open'), icon: <SquarePlus className="size-4" /> } satisfies Item] : []),
     { action: pinned ? 'unpin' : 'pin', label: pinned ? t('unpin') : t('pin'), icon: pinned ? <PinOff className="size-4" /> : <Pin className="size-4" /> },
   ];
   if (team || unread)

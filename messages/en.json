@@ -8821,7 +8821,7 @@
         "settings": "Workspace settings",
         "billing": "Plan and billing"
       },
-      "featureNeeds": "Needs {level}",
+      "featureNeeds": "Needs the “{level}” level",
       "featureClosed": "Off for every {role} in this workspace",
       "summary": {
         "title": "What this role can do",
@@ -34310,6 +34310,35 @@
         "timeout": "People, notes and tickets took too long to search.",
         "offline": "You are offline. People, notes and tickets were not searched."
       }
+    },
+    "shortcuts": {
+      "title": "Keyboard shortcuts",
+      "description": "One key for a common action in the open chat. They do not work while you type.",
+      "use": "Use keyboard shortcuts",
+      "keys": {
+        "resolve": "Resolve / Reopen",
+        "assign": "Open the assign menu",
+        "assignMe": "Assign to me",
+        "reply": "Write a reply",
+        "preview": "Preview a chat from the list",
+        "help": "Show this window"
+      }
+    },
+    "tabs": {
+      "label": "Open chats",
+      "open": "Open in tab",
+      "close": "Close tab {name}",
+      "limit": "You can have {count} chats in tabs. Close one first.",
+      "unread": "Unread messages"
+    },
+    "preview": {
+      "action": "Preview",
+      "description": "The latest messages. The chat is not marked as read.",
+      "messages": "Latest messages",
+      "placeholder": "Write a reply",
+      "sending": "Sending…",
+      "openChat": "Open chat",
+      "tooLong": "This message is too long."
     }
   }
 }

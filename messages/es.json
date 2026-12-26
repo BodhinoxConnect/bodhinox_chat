@@ -8821,7 +8821,7 @@
         "settings": "Ajustes del espacio de trabajo",
         "billing": "Plan y facturación"
       },
-      "featureNeeds": "Requiere {level}",
+      "featureNeeds": "Requiere el nivel “{level}”",
       "featureClosed": "Desactivado para todos con el rol {role} en este espacio de trabajo",
       "summary": {
         "title": "Lo que puede hacer este rol",
@@ -34310,6 +34310,35 @@
         "timeout": "La búsqueda de personas, notas y tickets tardó demasiado.",
         "offline": "No tienes conexión. No se buscaron personas, notas ni tickets."
       }
+    },
+    "shortcuts": {
+      "title": "Atajos de teclado",
+      "description": "Una tecla para cada acción habitual en el chat abierto. No funcionan mientras escribes.",
+      "use": "Usar atajos de teclado",
+      "keys": {
+        "resolve": "Resolver / Reabrir",
+        "assign": "Abrir el menú de asignación",
+        "assignMe": "Asignarme",
+        "reply": "Escribir una respuesta",
+        "preview": "Vista previa de un chat de la lista",
+        "help": "Mostrar esta ventana"
+      }
+    },
+    "tabs": {
+      "label": "Chats abiertos",
+      "open": "Abrir en pestaña",
+      "close": "Cerrar la pestaña {name}",
+      "limit": "Puedes tener {count} chats en pestañas. Cierra uno primero.",
+      "unread": "Mensajes sin leer"
+    },
+    "preview": {
+      "action": "Vista previa",
+      "description": "Los últimos mensajes. El chat no se marca como leído.",
+      "messages": "Últimos mensajes",
+      "placeholder": "Escribir una respuesta",
+      "sending": "Enviando…",
+      "openChat": "Abrir chat",
+      "tooLong": "Este mensaje es demasiado largo."
     }
   }
 }

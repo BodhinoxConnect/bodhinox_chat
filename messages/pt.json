@@ -8821,7 +8821,7 @@
         "settings": "Configurações do espaço de trabalho",
         "billing": "Plano e cobrança"
       },
-      "featureNeeds": "Requer {level}",
+      "featureNeeds": "Requer o nível “{level}”",
       "featureClosed": "Desativado para todos com a função {role} neste espaço de trabalho",
       "summary": {
         "title": "O que esta função pode fazer",
@@ -34310,6 +34310,35 @@
         "timeout": "A busca de pessoas, notas e tickets demorou demais.",
         "offline": "Você está offline. Pessoas, notas e tickets não foram buscados."
       }
+    },
+    "shortcuts": {
+      "title": "Atalhos de teclado",
+      "description": "Uma tecla para cada ação comum na conversa aberta. Não funcionam enquanto você digita.",
+      "use": "Usar atalhos de teclado",
+      "keys": {
+        "resolve": "Resolver / Reabrir",
+        "assign": "Abrir o menu de atribuição",
+        "assignMe": "Atribuir a mim",
+        "reply": "Escrever uma resposta",
+        "preview": "Ver a prévia de uma conversa da lista",
+        "help": "Mostrar esta janela"
+      }
+    },
+    "tabs": {
+      "label": "Conversas abertas",
+      "open": "Abrir em aba",
+      "close": "Fechar a aba {name}",
+      "limit": "Você pode ter {count} conversas em abas. Feche uma primeiro.",
+      "unread": "Mensagens não lidas"
+    },
+    "preview": {
+      "action": "Prévia",
+      "description": "As mensagens mais recentes. A conversa não é marcada como lida.",
+      "messages": "Mensagens mais recentes",
+      "placeholder": "Escrever uma resposta",
+      "sending": "Enviando…",
+      "openChat": "Abrir conversa",
+      "tooLong": "Esta mensagem é longa demais."
     }
   }
 }

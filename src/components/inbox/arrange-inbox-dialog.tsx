@@ -3,7 +3,7 @@
 // A03 (216): "Arrange inbox". Switches for the menu sections, Up and Down for the side panel's cards, and what the inbox
 // opens on. Nothing changes before Save. Works with the keyboard only.
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Keyboard, Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -27,12 +27,14 @@ export function moveCard(cards: readonly LayoutCard[], card: LayoutCard, by: -1 
   return next;
 }
 
-export function ArrangeInboxDialog({ open, onOpenChange, layout, views }: {
+export function ArrangeInboxDialog({ open, onOpenChange, layout, views, onShortcuts }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   layout: InboxLayoutState;
   /** Every saved view the member has. */
   views: readonly SavedFilter[];
+  /** 205: the window of the keyboard shortcuts, for screens without the folder rail and its button. */
+  onShortcuts?: () => void;
 }) {
   const t = useTranslations('FindTools.arrange');
   const { refresh } = layout;
@@ -47,13 +49,21 @@ export function ArrangeInboxDialog({ open, onOpenChange, layout, views }: {
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
         {/* Mounted with the window, so each opening starts from what is saved. */}
-        <ArrangeForm layout={layout} views={views} onClose={() => onOpenChange(false)} />
+        <ArrangeForm
+          layout={layout}
+          views={views}
+          onClose={() => onOpenChange(false)}
+          onShortcuts={onShortcuts && (() => {
+            onOpenChange(false);
+            onShortcuts();
+          })}
+        />
       </DialogContent>
     </Dialog>
   );
 }
 
-function ArrangeForm({ layout, views, onClose }: { layout: InboxLayoutState; views: readonly SavedFilter[]; onClose: () => void }) {
+function ArrangeForm({ layout, views, onClose, onShortcuts }: { layout: InboxLayoutState; views: readonly SavedFilter[]; onClose: () => void; onShortcuts?: () => void }) {
   const t = useTranslations('FindTools.arrange');
   const tFind = useTranslations('FindTools');
   const tList = useTranslations('Inbox.conversationList');
@@ -175,6 +185,13 @@ function ArrangeForm({ layout, views, onClose }: { layout: InboxLayoutState; vie
           </ol>
           <p className="sr-only" role="status">{moved}</p>
         </fieldset>
+        {/* Not with changes that are not saved yet: they would be lost. A phone has no keys. */}
+        {onShortcuts && Object.keys(changed).length === 0 && (
+          <Button type="button" variant="outline" onClick={onShortcuts} data-shortcuts-open className="w-full max-lg:hidden xl:hidden">
+            <Keyboard className="size-4" aria-hidden />
+            {tFind('shortcuts.title')}
+          </Button>
+        )}
       </div>
       {failed && <p role="alert" className="text-destructive text-sm">{t('failed')}</p>}
       <DialogFooter>
