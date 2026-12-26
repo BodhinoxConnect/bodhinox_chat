@@ -146,17 +146,23 @@ async function replaceLeads(tx: TenantTransaction, accountId: string, teamId: st
 }
 
 /**
- * Takes the lead mark from every member of the workspace whose stored role is not agent, after a role change (the sign-in
- * database role, which saves that, may not write teams). The mark counts for nobody but an agent, so a failure opens no chat
- * and is only logged; without this, a member who is made an agent again would be a lead again unseen.
+ * Takes the lead mark from every member of the workspace whose stored role is not agent, after a role change and before one
+ * (the sign-in database role, which saves that, may not write teams). The mark counts for nobody but an agent, so a failure
+ * opens no chat and is only logged; without this, a member who is made an agent again would be a lead again unseen. The call
+ * before a change takes what an earlier failure, or a team saved at the same moment, left behind. One audit row per team.
  */
 export async function clearLeadMarks(tenant: { accountId: string; userId?: string }): Promise<void> {
   try {
     await withTenant({ accountId: tenant.accountId, userId: tenant.userId, role: 'admin' }, (tx) => tx.$executeRaw`
-      UPDATE team_members t SET is_lead=false WHERE t.account_id=${tenant.accountId}::uuid AND t.is_lead AND NOT EXISTS (
-        SELECT 1 FROM account_memberships am WHERE am.account_id=t.account_id AND am.user_id=t.user_id AND am.role='agent')`);
+      WITH cleared AS (
+        UPDATE team_members t SET is_lead=false WHERE t.account_id=${tenant.accountId}::uuid AND t.is_lead AND NOT EXISTS (
+          SELECT 1 FROM account_memberships am WHERE am.account_id=t.account_id AND am.user_id=t.user_id AND am.role='agent')
+        RETURNING t.team_id)
+      INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      SELECT ${tenant.accountId}::uuid,${tenant.userId ?? null}::uuid,'team.updated',team_id::text,jsonb_build_object('leads_cleared',count(*))
+      FROM cleared GROUP BY team_id`);
   } catch (error) {
-    console.error('[teams] lead marks not cleared', error instanceof Error ? error.name : 'unknown');
+    console.error('[teams] lead marks not cleared', tenant.accountId, error instanceof Error ? error.name : 'unknown');
   }
 }
 

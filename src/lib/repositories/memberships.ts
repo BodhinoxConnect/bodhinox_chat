@@ -140,6 +140,8 @@ export async function executeMembershipRpc(
   if (!context.userId)
     throw new ContractError('Authenticated identity required', '42501', 401);
   const ip = await currentRequestIp();
+  // A lead mark left from before must not come back with the role of agent. Outside the transaction, which locks the workspace.
+  if (name === 'set_member_role') await clearLeadMarks(context);
   const data = await getAuthPrisma().$transaction(async (tx) => {
     await setAuditIp(tx, ip);
     if (name === 'redeem_invitation') {

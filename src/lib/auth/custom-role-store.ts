@@ -137,6 +137,8 @@ export async function createRole(acting: Acting, input: z.infer<typeof newRoleSc
 
 /** Replaces the name, the levels and the list. The members who have the role get its new standing role in the same transaction. */
 export async function updateRole(acting: Acting, id: string, input: RoleEdit): Promise<RoleView> {
+  // A member whose standing role becomes agent must not get back a lead mark left from before.
+  await clearLeadMarks(acting);
   const saved = await manage(acting, async (tx, actor) => {
     const before = await editable(tx, acting, actor, id);
     const next = toStore(before.base, input);

@@ -154,10 +154,33 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
       await lead();
       await assign(owner, agent, (await made(owner, { name: 'Looks', access: { chats: 'viewer' } })).id);
       expect(await marked()).toEqual([]);
+      expect(await audits('team.updated')).toEqual(Array(4).fill({ user_id: owner.userId, resource_id: team.id, metadata: { leads_cleared: 1 } }));
     } finally {
       await q('DELETE FROM teams WHERE id=$1', [team.id]);
     }
   });
+
+  it('takes a lead mark that was left on a member who is no agent, before they are one again', async () => {
+    const [team] = await q("INSERT INTO teams(account_id,name) VALUES($1,'Left over') RETURNING id", [pair.a.accountId]);
+    const marks = async () => (await q('SELECT 1 FROM team_members WHERE team_id=$1 AND is_lead', [team.id])).length;
+    const leave = () => q('INSERT INTO team_members(account_id,team_id,user_id,is_lead) VALUES($1,$2,$3,true) ON CONFLICT (account_id,team_id,user_id) DO UPDATE SET is_lead=true', [pair.a.accountId, team.id, viewer.userId]);
+    try {
+      await leave();
+      expect((await patch(owner, viewer.userId, { role: 'agent' })).status).toBe(200);
+      expect(await stored(viewer)).toMatchObject({ role: 'agent' });
+      expect(await marks()).toBe(0);
+      // The same when an edit of their custom role makes them an agent.
+      const looks = await made(owner, { name: 'Looks on', access: { chats: 'viewer' } });
+      await assign(owner, viewer, looks.id);
+      await leave();
+      expect((await edit(owner, looks.id, { name: 'Looks on', access: { chats: 'agent' } })).status).toBe(200);
+      expect(await stored(viewer)).toMatchObject({ role: 'agent' });
+      expect(await marks()).toBe(0);
+    } finally {
+      await q('DELETE FROM teams WHERE id=$1', [team.id]);
+    }
+  });
+
 
   it('gives a role: standing role, ended sessions, the count of keys, the name in the team', async () => {
     const role = await made(admin, { name: 'Night desk', access: { chats: 'agent' } });
