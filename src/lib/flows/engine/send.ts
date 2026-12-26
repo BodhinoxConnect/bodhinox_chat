@@ -483,13 +483,13 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
     await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_template", whatsapp_message_id: sent.whatsapp_message_id });
     await backUpTemplate(db, run, node, { messageId: sent.whatsapp_message_id });
   } else await logEvent(db, run.id, "error", node.node_key, { reason: BACKUP_SMS_REASON, node_type: "send_template" });
-  if (!sent || !templateWaits(node.config)) return !!sent;
-  const { data: msg } = await db.from("messages").select("id").eq("message_id", sent.whatsapp_message_id).maybeSingle();
+  if (!templateWaits(node.config)) return !!sent;
+  const { data: msg } = sent ? await db.from("messages").select("id").eq("message_id", sent.whatsapp_message_id).maybeSingle() : { data: null };
   await db
     .from("flow_runs")
     .update({ last_prompt_message_id: (msg as { id: string } | null)?.id ?? null })
     .eq("id", run.id);
-  return true;
+  return !!sent;
 }
 
 /**

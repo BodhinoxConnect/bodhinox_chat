@@ -623,15 +623,11 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key ?? null;
         continue;
       }
-      if (!arrived) {
-        // v2.3-d: what follows when no answer comes, at once: the step's own timeout, else the end of the run.
-        const timeout = nodeTimeout(node.config, node.node_type);
-        if (!timeout) {
-          await endRun(db, run.id, "timed_out", "timed_out_on_reply");
-          return { outcome: "completed" };
-        }
-        currentKey = timeout.next;
-        continue;
+      // v2.3-d: nobody can tap a button of a template that did not arrive. With a timeout the run still waits for it, so the steps after it keep their
+      // distance; without one it ends now, as it would when no answer comes.
+      if (!arrived && !nodeTimeout(node.config, node.node_type)) {
+        await endRun(db, run.id, "timed_out", "timed_out_on_reply");
+        return { outcome: "completed" };
       }
       const advanced = await advanceCurrentNodeKey(db, run, run.current_node_key, node.node_key);
       if (!advanced) {
