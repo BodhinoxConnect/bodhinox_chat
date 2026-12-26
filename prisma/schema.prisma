@@ -1920,6 +1920,24 @@ model push_subscriptions {
   @@unique([account_id, user_id, endpoint])
 }
 
+/// Phones that may get push alerts (PHONE_PUSH_ENABLED): one row per token and per sign-in session.
+model push_devices {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  session_id String @db.Uuid @unique
+  platform String
+  /// Encrypted by the app; bodhinox_app cannot read it.
+  token_enc String
+  token_hash String @unique
+  name String?
+  app_version String?
+  enabled Boolean @default(true)
+  last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@index([account_id, user_id], map: "push_devices_member_idx")
+}
+
 model notification_push_queue {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

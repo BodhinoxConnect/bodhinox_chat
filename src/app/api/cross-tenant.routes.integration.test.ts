@@ -41,7 +41,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'phone' | 'indiamartLead' | 'externalBooking' | 'productQuestion' | 'customRole', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -99,6 +99,8 @@ const BRIDGE_ON = {
 };
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
 const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
+// Phone push devices: writes answer 404 push_disabled while the switch is off, before any lookup.
+const PHONE_PUSH_ON = { PHONE_PUSH_ENABLED: 'true' };
 const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
 // Voice note transcripts (v1.5-a): the route answers 404 while the switch is off, before any lookup.
 const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_PROVIDER: 'openai', AI_TRANSCRIBE_API_KEY: 'test-only-key' };
@@ -423,6 +425,8 @@ export const CASES: Case[] = [
   { route: 'teams/[id]', method: 'PUT', params: extra('team'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'teams/[id]', method: 'DELETE', params: extra('team') },
   // Quick replies, templates, knowledge, forms, numbers
+  { route: 'notifications/devices/[id]', method: 'PATCH', params: (b) => ({ id: b.extra.phone }), body: () => ({ enabled: false }), env: PHONE_PUSH_ON },
+  { route: 'notifications/devices/[id]', method: 'DELETE', params: (b) => ({ id: b.extra.phone }), env: PHONE_PUSH_ON },
   { route: 'quick-replies/[id]', method: 'PATCH', params: rid('quick_replies'), body: () => ({ title: 'p15 tamper' }) },
   { route: 'quick-replies/[id]', method: 'DELETE', params: rid('quick_replies') },
   { route: 'whatsapp/templates/[id]', method: 'DELETE', params: rid('message_templates') },
@@ -768,7 +772,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'calendar_connections', 'appointment_calendar_events',
-  'external_booking_connections', 'account_roles'];
+  'external_booking_connections', 'account_roles', 'push_devices'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -917,6 +921,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
         bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
     })()),
     // v2.4-g: a connected Mailchimp account with one recorded push; the list routes must show only the caller's own.
+    phone: await one(`WITH s AS (INSERT INTO auth_sessions(user_id,account_id,csrf_hash,expires_at) VALUES($2,$1,'test-only',now()+interval '1 day') RETURNING id)
+      INSERT INTO push_devices(account_id,user_id,session_id,platform,token_enc,token_hash) SELECT $1,$2,s.id,'android','test-only',encode(sha256($3::text::bytea),'hex') FROM s`,
+      [a, u, randomUUID()]),
     emailToolLabel,
     emailToolPush: await one(`WITH c AS (INSERT INTO email_tool_connections(account_id,provider,credentials_enc,dc,external_account_id,external_label)
       VALUES($1,'mailchimp','test-only','us1','p15',$2) RETURNING id)
