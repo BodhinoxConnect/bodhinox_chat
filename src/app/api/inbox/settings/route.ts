@@ -30,6 +30,10 @@
 //   A04, while INBOX_RULES_ENABLED is on (off: absent from both answers and ignored): instagram_quiet_messages, a list of
 //   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
 //   inbox_rules_available: true.
+//   A03, while INBOX_TEAM_TOOLS_ENABLED is on (off: absent from both answers and ignored): route_to_contact_owner (boolean,
+//   absent keeps it; a change is audited), new chats go to the contact's owner before the assignment rules, and
+//   show_agent_name (boolean, the same way), WhatsApp text replies written by a member start with the name customers see
+//   (/api/account/preferences/customer-name). The answers then carry team_tools_available: true.
 //   A04, while INBOX_WAIT_REPLY_ENABLED is on (off: absent from both answers and ignored), the holding reply, each key optional
 //   (absent keeps it): wait_reply_whatsapp_enabled, wait_reply_instagram_enabled, wait_reply_sooner_when_offline,
 //   wait_reply_later_in_chat (booleans), wait_reply_text (1-300 characters, at most 1000 bytes, no {{ }}; blank or null clears it) and
@@ -44,7 +48,8 @@
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
 //   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
 //   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed |
-//   invalid_quiet_messages | invalid_wait_reply | invalid_wait_reply_text | invalid_wait_reply_minutes | wait_reply_incomplete.
+//   invalid_quiet_messages | invalid_route_to_contact_owner | invalid_show_agent_name |
+//   invalid_wait_reply | invalid_wait_reply_text | invalid_wait_reply_minutes | wait_reply_incomplete.
 
 import { NextResponse } from 'next/server';
 
@@ -65,6 +70,7 @@ import {
 } from '@/lib/inbox/inbox-settings';
 import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled, waitReplyEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { teamLeadsEnabled } from '@/lib/teams/teams';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -74,7 +80,8 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
   working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(), team_leads_available: teamLeadsEnabled(),
-  ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}) });
+  ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}),
+  ...(teamToolsEnabled() ? { team_tools_available: true } : {}) });
 /** The text the screen offers for the holding reply, in the workspace's language. */
 const suggestion = async (tenant: TenantContext) => waitReplyEnabled()
   ? { wait_reply_available: true, wait_reply_suggestion: getLocaleT(await withTenant(tenant, (tx) => workspaceEmailLocale(tx, tenant.accountId)), 'InboxWaitReply')('suggestion') } : {};

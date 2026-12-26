@@ -6,6 +6,7 @@ import { authFetch } from "@/lib/auth/client";
 //
 // Two-step modal:
 //   1. Form  — role + expiry + optional label → POST creates the invite.
+//              A03 (202): with an email address, the server also sends the link there.
 //   2. Result — the share URL, returned ONCE. Copy-to-clipboard, plus a
 //              "Send via WhatsApp" deep link that pre-fills wa.me with
 //              a friendly message containing the URL.
@@ -15,7 +16,7 @@ import { authFetch } from "@/lib/auth/client";
 // shouts this in copy.
 // ============================================================
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Copy, Loader2, MessageCircle } from 'lucide-react';
 
@@ -33,6 +34,7 @@ import {
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
+import { Ltr } from '@/components/ui/bdi';
 
 type InviteRole = 'admin' | 'agent' | 'viewer';
 
@@ -42,6 +44,8 @@ interface InviteMemberDialogProps {
   /** Called after a successful create so the parent re-fetches the
    *  pending-invitations list. */
   onCreated: () => void;
+  /** The server can send invites by email (GET /api/account/invitations, `email_available`). */
+  emailAvailable?: boolean;
 }
 
 const EXPIRY_OPTIONS = [
@@ -62,12 +66,15 @@ interface CreatedInvite {
   /** Snapshotted at creation time so a later account rename can't
    *  retroactively change the wa.me message text on the result step. */
   accountName: string;
+  /** What became of the email; null when no address was given. The link works either way. */
+  email: { to: string; sent: boolean; code?: string } | null;
 }
 
 export function InviteMemberDialog({
   open,
   onOpenChange,
   onCreated,
+  emailAvailable = false,
 }: InviteMemberDialogProps) {
   const t = useTranslations('Settings.invite');
   const tRoles = useTranslations('Settings.roles');
@@ -75,6 +82,9 @@ export function InviteMemberDialog({
   const [role, setRole] = useState<InviteRole>('agent');
   const [expiry, setExpiry] = useState<string>('7');
   const [label, setLabel] = useState('');
+  const [email, setEmail] = useState('');
+  const [emailInvalid, setEmailInvalid] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<CreatedInvite | null>(null);
 
@@ -82,8 +92,16 @@ export function InviteMemberDialog({
     setRole('agent');
     setExpiry('7');
     setLabel('');
+    setEmail('');
+    setEmailInvalid(false);
     setResult(null);
     setSubmitting(false);
+  }
+
+  /** Done and Cancel. Without email they keep the last invite until the window is closed another way, as before. */
+  function close() {
+    if (emailAvailable) reset();
+    onOpenChange(false);
   }
 
   async function handleCreate() {
@@ -98,6 +116,7 @@ export function InviteMemberDialog({
       toast.error(t('labelTooLong', { max: MAX_LABEL_LEN }));
       return;
     }
+    const sendTo = emailAvailable ? email.trim() : '';
     setSubmitting(true);
     try {
       const res = await authFetch('/api/account/invitations', {
@@ -107,11 +126,18 @@ export function InviteMemberDialog({
           role,
           expiresInDays: Number(expiry),
           label: trimmedLabel || undefined,
+          ...(sendTo ? { send_to_email: sendTo } : {}),
         }),
       });
 
       if (!res.ok) {
         const payload = await res.json().catch(() => ({}));
+        // Nothing was made: the form stays, at the address.
+        if (payload.code === 'invalid_email') {
+          setEmailInvalid(true);
+          emailRef.current?.focus();
+          return;
+        }
         toast.error(payload.error || t('createFailed'));
         return;
       }
@@ -119,6 +145,7 @@ export function InviteMemberDialog({
       const data = (await res.json()) as {
         url: string;
         expiresInDays: number;
+        email?: { sent: boolean; code?: string };
       };
 
       setResult({
@@ -131,6 +158,7 @@ export function InviteMemberDialog({
         // — the dialog requires admin+ which requires a loaded
         // profile — but stay safe).
         accountName: account?.name ?? t('fallbackAccountName'),
+        email: sendTo && data.email ? { to: sendTo, ...data.email } : null,
       });
       onCreated();
     } catch (err) {
@@ -192,6 +220,15 @@ export function InviteMemberDialog({
             </SheetHeader>
 
             <div className="space-y-3 py-2">
+              {result.email && (result.email.sent ? (
+                <p role="status" data-invite-email="sent" className="text-sm text-foreground [overflow-wrap:anywhere]">
+                  {t.rich('emailSent', { email: result.email.to, bdi: () => <Ltr>{result.email!.to}</Ltr> })}
+                </p>
+              ) : (
+                <p role="alert" data-invite-email="not-sent" className="text-sm text-destructive">
+                  {t(result.email.code === 'limit' ? 'emailLimit' : 'emailNotSent')}
+                </p>
+              ))}
               <Label className="text-muted-foreground">{t('inviteLink')}</Label>
               <div className="flex gap-2">
                 <Input
@@ -244,7 +281,7 @@ export function InviteMemberDialog({
 
             <SettingsSheetFooter>
               <Button
-                onClick={() => onOpenChange(false)}
+                onClick={close}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
               >
                 {t('done')}
@@ -256,7 +293,7 @@ export function InviteMemberDialog({
             <SheetHeader className="p-0 pr-8">
               <SheetTitle className="text-popover-foreground">{t('dialogTitle')}</SheetTitle>
               <SheetDescription className="text-muted-foreground">
-                {t('dialogDesc')}
+                {t(emailAvailable ? 'dialogDescEmail' : 'dialogDesc')}
               </SheetDescription>
             </SheetHeader>
 
@@ -317,12 +354,39 @@ export function InviteMemberDialog({
                   {t('labelHint')}
                 </p>
               </div>
+
+              {emailAvailable && (
+                <div className="space-y-2">
+                  <Label htmlFor="invite-email" className="text-muted-foreground">
+                    {t('emailLabel')}{' '}
+                    <span className="text-xs text-muted-foreground">{t('optional')}</span>
+                  </Label>
+                  <Input
+                    ref={emailRef}
+                    id="invite-email"
+                    type="email"
+                    dir="ltr"
+                    autoComplete="off"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      setEmailInvalid(false);
+                    }}
+                    aria-invalid={emailInvalid || undefined}
+                    aria-describedby={emailInvalid ? 'invite-email-error' : 'invite-email-hint'}
+                    className="bg-muted border-border text-foreground rtl:text-end"
+                  />
+                  {emailInvalid
+                    ? <p id="invite-email-error" role="alert" className="text-xs text-destructive">{t('emailInvalid')}</p>
+                    : <p id="invite-email-hint" className="text-xs text-muted-foreground">{t('emailHint')}</p>}
+                </div>
+              )}
             </div>
 
             <SettingsSheetFooter>
               <Button
                 variant="outline"
-                onClick={() => onOpenChange(false)}
+                onClick={close}
               >
                 {t('cancel')}
               </Button>

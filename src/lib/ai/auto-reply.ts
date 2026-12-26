@@ -49,6 +49,7 @@ import { withTenant } from '@/lib/db/tenant'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
+import { teamToolsEnabled } from '@/lib/inbox/team-tools'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 import { webchatAiEnabled, webchatFlowsEnabled } from '@/lib/webchat/config'
@@ -1076,9 +1077,9 @@ function inboundJobIds(payload: Record<string, unknown>, job: string) {
  * hours (the same once-only `away_message` stage), unless the agent's hand-over
  * message went out or may have (v1.5-c): one message is enough. A superseded or failed
  * dispatch does neither: the newer message's job, or the holding message, speaks.
- * A chat from a tracked link that let the AI go first is then given to the link's person.
+ * A chat from a tracked link that let the AI go first is then given to the link's person, else to the contact's owner.
  */
-export async function handleAutoReplyBurstJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
+export async function handleAutoReplyBurstJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}, lastAttempt = false): Promise<void> {
   const ids = inboundJobIds(payload, 'burst')
   const { runInboundStage } = await import('@/lib/whatsapp/ingest')
   const result = await runInboundStage(accountId, ids.messageId, 'ai_reply_burst', async () => {
@@ -1092,7 +1093,7 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
       onRecorded: (outcome, reason, messaged) => { recorded = { outcome, reason, ...(messaged ? { messaged: true as const } : {}) } },
     })
     return recorded as AiTurn
-  }, assertLease).catch(routeThenRethrow(accountId, ids))
+  }, assertLease).catch(routeThenRethrow(accountId, ids, lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, ids, result)
   if (!result || result.reason === 'stale' || result.outcome === 'error') return
   const input = { accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId }
@@ -1110,12 +1111,12 @@ export async function handleAutoReplyBurstJob(accountId: string, payload: Record
 type AiTurn = { outcome: ReplyEventOutcome; reason: ReplyEventReason; messaged?: true } | null
 
 /**
- * The AI's turn ended without an answer: a chat whose tracked link waited for it (v1.3-k) now goes to the link's person
- * or the routing rules. The lifecycle leaves every other chat alone, also one a newer message took over. Not while the
+ * The AI's turn ended without an answer: a chat whose tracked link (v1.3-k) or contact's owner (A03) waited for it now goes
+ * to that person or the routing rules. The lifecycle leaves every other chat alone, also one a newer message took over. Not while the
  * rate-limit retry still has to answer. Local and idempotent, so a repeated job needs no checkpoint.
  */
 async function routeAfterAiTurn(accountId: string, ids: { conversationId: string; contactId: string; messageId: string }, turn: AiTurn): Promise<void> {
-  if (!chatSourceTrackingEnabled() || turn?.reason === 'rate_limited_retry') return
+  if (!(chatSourceTrackingEnabled() || teamToolsEnabled()) || turn?.reason === 'rate_limited_retry') return
   const { applyInboundLifecycle } = await import('@/lib/inbox/lifecycle')
   await applyInboundLifecycle({ accountId, conversationId: ids.conversationId, contactId: ids.contactId, messageId: ids.messageId, text: '', aiTurn: 'ended' })
 }
@@ -1142,13 +1143,16 @@ async function pauseAfterInterruptedHandoff(accountId: string, ids: { conversati
   }
 }
 
-/** An AI send with an unclear result is never repeated, so a person takes the chat. The error still goes on to Needs review. */
-const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string; inboundMessageId: string }) =>
+/**
+ * An AI send with an unclear result is never repeated, so a person takes the chat; so does a job that failed before any send on its
+ * last attempt (A03), as no other run would route the chat. The error still goes on to Needs review.
+ */
+const routeThenRethrow = (accountId: string, ids: { conversationId: string; contactId: string; messageId: string; inboundMessageId: string }, lastAttempt: boolean) =>
   async (error: unknown): Promise<never> => {
     if (error instanceof UncertainDispatchError) {
       await pauseAfterInterruptedHandoff(accountId, ids)
       await routeAfterAiTurn(accountId, ids, null)
-    }
+    } else if (lastAttempt) await routeAfterAiTurn(accountId, ids, null)
     throw error
   }
 
@@ -1158,7 +1162,7 @@ const routeThenRethrow = (accountId: string, ids: { conversationId: string; cont
  * job leased again after a crash or an expired lease mid-send stops for
  * reconciliation instead of sending the reply a second time.
  */
-export async function handleAutoReplyRetryJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
+export async function handleAutoReplyRetryJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}, lastAttempt = false): Promise<void> {
   const { conversationId, contactId, configOwnerUserId, inboundMessageId, messageId } = inboundJobIds(payload, 'retry')
   const { attempt } = payload
   if (typeof attempt !== 'number' || !Number.isInteger(attempt) || attempt < 1 || attempt > MAX_RATE_LIMIT_RETRIES) throw new Error('Invalid AI auto-reply retry payload')
@@ -1174,7 +1178,7 @@ export async function handleAutoReplyRetryJob(accountId: string, payload: Record
       onRecorded: (outcome, reason) => { recorded = { outcome, reason } },
     })
     return recorded as AiTurn
-  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId, inboundMessageId }))
+  }, assertLease).catch(routeThenRethrow(accountId, { conversationId, contactId, messageId, inboundMessageId }, lastAttempt))
   if (result?.outcome !== 'replied') await routeAfterAiTurn(accountId, { conversationId, contactId, messageId }, result)
 }
 

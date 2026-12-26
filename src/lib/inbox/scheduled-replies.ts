@@ -60,7 +60,10 @@ import { instagramWindow, STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { isRecipientNotAllowedError, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
+import { customerNameTextLimit, withCustomerName } from '@/lib/inbox/customer-name';
 import { getSessionWindow } from '@/lib/inbox/session';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
+import { customerNameIn } from '@/lib/settings/member-preferences';
 import {
   SCHEDULED_REPLY_LIMITS,
   type Channel,
@@ -452,6 +455,8 @@ interface Claimed {
   contactId: string;
   channel: Channel;
   content: string;
+  /** What WhatsApp shows above the text (A03, 235); null = nothing. */
+  senderName: string | null;
   messageRowId: string;
   userId: string | null;
   ctx: InstagramSendContext;
@@ -487,6 +492,21 @@ async function skip(tx: TenantTransaction, accountId: string, id: string, reason
   await tx.$executeRaw`UPDATE scheduled_replies SET status='skipped', reason_code=${reason}
     WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='pending'`;
   return { kind: 'ended' };
+}
+
+/**
+ * A03 (235): the name customers see above a WhatsApp text this member planned, by the rules of the send route, read when it goes
+ * out. A text too long with the name goes without it: nobody is there to shorten it. A reply claimed again keeps the first answer.
+ */
+async function scheduledSenderName(tx: TenantTransaction, accountId: string, row: DueRow): Promise<string | null> {
+  if (row.message_id) {
+    const [message] = await tx.$queryRaw<{ sender_name: string | null }[]>`SELECT sender_name FROM messages
+      WHERE account_id=${accountId}::uuid AND id=${row.message_id}::uuid`;
+    return message?.sender_name ?? null;
+  }
+  if (row.channel !== 'whatsapp' || !row.created_by_user_id || !teamToolsEnabled()) return null;
+  const { sent_name } = await customerNameIn(tx, accountId, row.created_by_user_id);
+  return row.content.length <= customerNameTextLimit(sent_name) ? sent_name : null;
 }
 
 /** Steps 1 of the header: no network call; either an end state or a claimed reply to send. */
@@ -544,11 +564,12 @@ async function claimNext(accountId: string, now: Date): Promise<Claim> {
     }
 
     // Claim: the lease starts now. The staff message row exists from here, so the thread shows it as sending.
+    const senderName = await scheduledSenderName(tx, accountId, row);
     let messageRowId = row.message_id;
     if (!messageRowId) {
       const [message] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,
-          content_type,content_text,status)
-        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,'agent',${row.created_by_user_id}::uuid,'text',${row.content},'sending')
+          content_type,content_text,status,sender_name)
+        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,'agent',${row.created_by_user_id}::uuid,'text',${row.content},'sending',${senderName})
         RETURNING id::text AS id`;
       messageRowId = message.id;
     }
@@ -561,7 +582,7 @@ async function claimNext(accountId: string, now: Date): Promise<Claim> {
       kind: 'send',
       claimed: {
         id: row.id, accountId, conversationId: row.conversation_id, contactId: row.contact_id, channel,
-        content: row.content, messageRowId, userId: row.created_by_user_id, ctx, instagram,
+        content: row.content, senderName, messageRowId, userId: row.created_by_user_id, ctx, instagram,
         whatsapp: channel === 'whatsapp' ? { contact: { phone: row.phone, wa_user_id: row.wa_user_id } } : null,
       },
     };
@@ -581,12 +602,13 @@ async function prepareSend(c: Claimed): Promise<() => Promise<{ messageId: strin
   const target = resolveContactSendTarget(c.whatsapp!.contact);
   if (!target) throw new Error('No WhatsApp address');
   const { phoneNumberId, accessToken } = await loadAccountMetaCredentials(databaseAdmin(), c.accountId, c.conversationId);
+  const text = c.senderName ? withCustomerName(c.senderName, c.content) : c.content;
   const variants = target.isPhone ? phoneVariants(target.target) : [target.target];
   return async () => {
     let lastError: unknown = null;
     for (const to of variants) {
       try {
-        const sent = await sendTextMessage({ phoneNumberId, accessToken, to, text: c.content });
+        const sent = await sendTextMessage({ phoneNumberId, accessToken, to, text });
         return { messageId: sent.messageId };
       } catch (error) {
         // "Recipient not allowed" was refused before delivery, so the next spelling is safe to try.

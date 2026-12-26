@@ -4,7 +4,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
 import { OTHER_CARD_INBOX_KEYS } from '@/types';
 
-export type InboxSettingsAnswer = { settings: WorkspaceInboxSettings; close_tools_available?: boolean; inbox_rules_available?: boolean };
+export type InboxSettingsAnswer = { settings: WorkspaceInboxSettings; close_tools_available?: boolean; inbox_rules_available?: boolean; team_tools_available?: boolean };
 
 export async function readInboxSettings(): Promise<InboxSettingsAnswer> {
   const res = await authFetch('/api/inbox/settings', { cache: 'no-store' });

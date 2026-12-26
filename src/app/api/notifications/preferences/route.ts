@@ -3,6 +3,7 @@
 //         quiet_hours: { enabled, start: "HH:MM", end: "HH:MM", time_zone, allow_mentions },
 //         push_preview: { available, enabled, forbidden, can_manage },
 //         instant_alerts: true (only while INSTANT_ALERT_EMAIL_ENABLED is on),
+//         in_app_fixed: events whose in-app alert is always on; sending false changes nothing (only while INBOX_TEAM_TOOLS_ENABLED is on),
 //         failure_summary: true (only while AUTOMATION_FAILURE_SUMMARY_ENABLED is on),
 //         message_sound: { enabled, volume } (only while MESSAGE_SOUND_ENABLED is on) }
 //   While that switch is on, a member's first load also applies the workspace's default alerts for new members, once.
@@ -17,6 +18,8 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, toErrorResponse, type AccountContext } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import type { TenantContext } from '@/lib/db/tenant';
+import { IN_APP_FIXED_EVENTS } from '@/lib/inbox/notify';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
 import { instantAlertEmailEnabled } from '@/lib/notifications/alert-settings';
 import { loadMessageSoundApplyingDefaults } from '@/lib/notifications/member-alert-defaults';
@@ -43,6 +46,9 @@ const instantView = () => (instantAlertEmailEnabled() ? { instant_alerts: true }
 
 /** The same for the summary of failed automations card (v1.3-d). */
 const failureSummaryView = () => (failureSummaryEnabled() ? { failure_summary: true } : {});
+
+/** The events whose in-app switch the settings page shows as always on (A03 236). */
+const fixedView = () => (teamToolsEnabled() ? { in_app_fixed: IN_APP_FIXED_EVENTS } : {});
 
 /** The member's message sound (v3.0-g); absent while the switch is off, and when it cannot be read (the page still loads). */
 async function soundView(tenant: TenantContext) {
@@ -80,6 +86,7 @@ export async function GET() {
       push_preview: await previewView(ctx, member.push_preview),
       ...instantView(),
       ...failureSummaryView(),
+      ...fixedView(),
       ...sound,
     }, { headers: PRIVATE });
   } catch (error) {
@@ -115,6 +122,7 @@ export async function PUT(request: Request) {
       push_preview: await previewView(ctx, member.push_preview),
       ...instantView(),
       ...failureSummaryView(),
+      ...fixedView(),
       ...sound,
     }, { headers: PRIVATE });
   } catch (error) {

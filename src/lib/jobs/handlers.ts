@@ -348,7 +348,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         // 'pending' once handled, so every pass makes progress, and the per-recipient send intents
         // keep a recipient from being sent twice across passes. Retry-failed passes are not cut.
         const deadline = scope === 'pending' ? Date.now() + BROADCAST_PASS_BUDGET_MS : undefined;
-        if ((await broadcastChannel(accountId, broadcastId)) === 'instagram') {
+        const channel = await broadcastChannel(accountId, broadcastId);
+        if (channel === 'sms')
+          return await (await import('@/lib/broadcasts/sms')).runSmsBroadcastPass(accountId, broadcastId, { id: job.id, payload: job.payload },
+            { assertLease, shouldStop, deadline: Date.now() + BROADCAST_PASS_BUDGET_MS });
+        if (channel === 'instagram') {
           // Instagram: free text inside each recipient's 24-hour window (lib/broadcasts/instagram).
           if (!(await claimBroadcastStart(accountId, broadcastId))) return;
           const pass = await deliverInstagramBroadcast(accountId, broadcastId, scope, { assertLease, shouldStop, deadline });
@@ -770,6 +774,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
+    else if (job.type === 'inbox.assignment_alert')
+      // A03 (236): email and push for an assignment, 30 s after it (ids only); the queue entries' dedupe key makes a retry a no-op.
+      await (await import('@/lib/notifications/assignment-alert')).runAssignmentAlert(accountId, job.payload);
     else if (job.type === 'payments.razorpay_event')
       // One verified Razorpay delivery: link status; a paid link is settled only after an authoritative fetch.
       await (await import('@/lib/payments/links')).handlePaymentEventJob(accountId, job.payload);
@@ -979,12 +986,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The AI reply to an inbound text, a few seconds after it arrived; a newer message
       // supersedes it, so a burst of short messages gets one answer. Runs under the
       // inbound's stage checkpoint, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyBurstJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.auto_reply_retry')
       // An inbound text the account-wide AI rate limit deferred; the dispatch re-checks
       // that it is still the newest readable message and that no person took over,
       // under the inbound's stage checkpoint so a re-leased job never sends twice.
-      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/auto-reply')).handleAutoReplyRetryJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.cart_activate')
       // v1.5-f: the AI's cart link becomes the contact's one live shop link once Meta accepted it, when the reply's own
       // activation did not happen (the worker died) or failed. Idempotent; waits while the reply's outcome is unsettled.
@@ -1001,7 +1008,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.voice_followup')
       // A written-out voice note: keyword flows, keyword automations, then the AI, each under the
       // inbound's stage checkpoints, so a re-leased job never sends twice.
-      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease);
+      await (await import('@/lib/ai/voice-follow-up')).handleVoiceFollowUpJob(accountId, job.payload, assertLease, job.attempts >= job.max_attempts);
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

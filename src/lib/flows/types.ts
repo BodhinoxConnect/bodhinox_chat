@@ -18,6 +18,8 @@
  * references in JSONB.
  */
 
+import type { SmsStepTemplate, SmsStepValue } from "./sms-step";
+
 // ============================================================
 // Node configs (discriminated union by node_type)
 // ============================================================
@@ -132,6 +134,14 @@ export interface SendLocationNodeConfig extends SendFailurePort {
   longitude: number | string;
   name?: string;
   address?: string;
+  next_node_key: string;
+}
+
+/** v2.3-b: one SMS from a saved DLT template (sms-step.ts); `template` is a copy for the screens only. */
+export interface SendSmsNodeConfig extends SendFailurePort {
+  sms_template_id: string;
+  template?: SmsStepTemplate;
+  values: Record<string, SmsStepValue>;
   next_node_key: string;
 }
 
@@ -962,6 +972,7 @@ export type FlowNodeConfig =
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
   | { node_type: "send_location"; config: SendLocationNodeConfig }
+  | { node_type: "send_sms"; config: SendSmsNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }

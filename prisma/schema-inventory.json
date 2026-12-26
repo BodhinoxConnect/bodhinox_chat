@@ -1350,6 +1350,14 @@
         "default": null,
         "reference": null,
         "definition": "played_at timestamptz"
+      },
+      {
+        "name": "sender_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sender_name text"
       }
     ],
     "whatsapp_config": [
@@ -7692,6 +7700,22 @@
         "default": "'{}'",
         "reference": null,
         "definition": "instagram_quiet_messages text[] NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "route_to_contact_owner",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "route_to_contact_owner boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "show_agent_name",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "show_agent_name boolean NOT NULL DEFAULT false"
       },
       {
         "name": "wait_reply_whatsapp_enabled",
@@ -21020,6 +21044,14 @@
         "default": null,
         "reference": null,
         "definition": "inbox_layout jsonb CONSTRAINT member_preferences_inbox_layout_check CHECK (inbox_layout IS NULL OR (jsonb_typeof(inbox_layout) = 'object' AND pg_column_size(inbox_layout) <= 4096))"
+      },
+      {
+        "name": "customer_name",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "customer_name text"
       }
     ],
     "push_subscriptions": [
@@ -21176,6 +21208,14 @@
         "default": null,
         "reference": null,
         "definition": "outcome text CHECK (outcome IS NULL OR outcome IN ('sent', 'quiet', 'skipped', 'failed'))"
+      },
+      {
+        "name": "chat_count",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "chat_count integer"
       }
     ],
     "meta_ad_accounts": [

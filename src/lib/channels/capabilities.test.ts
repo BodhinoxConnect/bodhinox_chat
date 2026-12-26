@@ -109,7 +109,7 @@ describe('channel capabilities', () => {
     const instagram = flowNodesFor('instagram');
     expect(instagram).toEqual(expect.arrayContaining(['send_message', 'send_buttons', 'send_media', 'send_list', 'condition', 'ai_reply',
       ...INSTAGRAM_ONLY_NODE_TYPES]));
-    for (const node of ['send_template', 'send_form', 'send_location', 'ask_location', 'ask_address'] as const) expect(instagram).not.toContain(node);
+    for (const node of ['send_template', 'send_form', 'send_location', 'send_sms', 'ask_location', 'ask_address'] as const) expect(instagram).not.toContain(node);
     // Batch 3 (B8): the booking step runs on Instagram as quick replies.
     expect(instagram).toContain('book_appointment');
   });

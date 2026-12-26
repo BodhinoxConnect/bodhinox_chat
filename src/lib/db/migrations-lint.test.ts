@@ -304,6 +304,14 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     }
   });
 
+  it("the SMS stop links and kept stops (v2.3-b) lock contacts alone, parent first, never together with accounts", () => {
+    const sql = (part: string) => statements(read(names.find((name) => name.startsWith("20270413") && name.endsWith(part))!));
+    expect([...sql("_sms_opt_out_links"), ...sql("_sms_kept_opt_outs")].filter((s) => /\bREFERENCES\s+contacts\b|\bON\s+contacts\b/i.test(s))).toEqual([]);
+    expect(sql("_sms_opt_out_links_contact_fkey").slice(2)).toEqual(["LOCK TABLE contacts IN SHARE ROW EXCLUSIVE MODE",
+      expect.stringMatching(/^ALTER TABLE sms_opt_out_links ADD CONSTRAINT .* REFERENCES contacts\(account_id, id\) ON DELETE CASCADE NOT VALID$/), "COMMIT"]);
+    expect(lockedTables(read(names.find((name) => name.endsWith("_contacts_sms_opt_out_triggers"))!), new Set())).toEqual(["contacts"]);
+  });
+
   it("splits statements without breaking $$ bodies or strings", () => {
     expect(statements("SELECT ';'; CREATE FUNCTION f() AS $$ SELECT 1; SELECT 2; $$; -- x;\n/* y; */SELECT 3;")).toHaveLength(3);
     expect(statements("-- only a comment;\n")).toEqual([]);

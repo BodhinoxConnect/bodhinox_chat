@@ -293,6 +293,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     expect(payloads(received)).toEqual([null, expect.objectContaining({ title: 'Asha', body: 'Mentions' })]);
   });
 
+  it('shows only the number of assigned chats, never a name, next to the other alerts (A03 236)', async () => {
+    await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,'conversation_assigned',true,false,true)", [A, agent]);
+    const id = await chat(A, admin, 'Asha', ['Hello'], agent);
+    const assigned = (conversationId: string | null, chatCount: number | null) => withTenant({ accountId: A, role: 'owner' }, (tx) => createNotification(tx,
+      { accountId: A, userIds: [agent], event: 'conversation_assigned', title: 'x', conversationId, chatCount, skipInAppUserIds: [agent], dedupeKey: randomUUID() }), getWorkerPrisma());
+    await assigned(id, null);
+    const one = pushService();
+    await sendNotificationPushes(A, { fetch: one.fetch });
+    expect(payloads(one.received)).toEqual([{ v: 1, title: '', body: 'A chat was assigned to you', link: `/inbox?c=${id}`, tag: 'bodhinox-assigned', count: 1 }]);
+    await assigned(null, 12);
+    for (let i = 0; i < 7; i++) await alert(await chat(A, admin, `Name ${i}`, ['Hi'], agent));
+    const many = pushService();
+    await sendNotificationPushes(A, { fetch: many.fetch });
+    expect(many.received).toHaveLength(5);
+    expect(payloads(many.received)[0]).toMatchObject({ title: '', body: '12 chats were assigned to you', link: '/inbox' });
+    // Without previews: the generic alert, as for every other event.
+    await preview(false);
+    await assigned(id, null);
+    const generic = pushService();
+    await sendNotificationPushes(A, { fetch: generic.fetch });
+    expect(payloads(generic.received)).toEqual([null]);
+    expect(new Set(await outcomes())).toEqual(new Set(['sent']));
+  });
+
   it('keeps holding alerts in quiet hours', async () => {
     const minute = new Date().getUTCHours() * 60 + new Date().getUTCMinutes();
     await q("UPDATE member_preferences SET quiet_enabled=true, quiet_start=$3, quiet_end=$4, quiet_time_zone='UTC' WHERE account_id=$1 AND user_id=$2",

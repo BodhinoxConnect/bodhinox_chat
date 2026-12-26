@@ -10,7 +10,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { asWorker, loadCall, refusal, type Member } from './call-actions';
 import { CallError } from './errors';
 import { CLAIM_TTL_SECONDS, MAX_RING_TARGETS } from './limits';
-import { assigneeReadySql, eligibleMemberSql, redirectReadySql, ringsFor } from './ring-targets';
+import { assigneeReadySql, eligibleMemberSql, firstRingSql, redirectReadySql, ringsFor } from './ring-targets';
 
 export interface CallTarget { user_id: string; name: string | null; online: boolean }
 
@@ -48,7 +48,7 @@ export async function redirectCall(member: Member, callId: string, input: { user
     const [call] = await tx.$queryRaw<{
       assignee_id: string | null; assignee_ready: boolean; ring_user_ids: string[] | null; redirect_ready: boolean; eligible: number;
     }[]>(Prisma.sql`
-      SELECT cv.assigned_agent_id::text AS assignee_id, ${assigneeReadySql('cv', 'c')} AS assignee_ready,
+      SELECT (${firstRingSql('cv', 'c')})::text AS assignee_id, ${assigneeReadySql('cv', 'c')} AS assignee_ready,
         c.ring_user_ids::text[] AS ring_user_ids, ${redirectReadySql('c')} AS redirect_ready,
         (SELECT count(*)::int FROM unnest(${userIds}::uuid[]) AS target(id)
           WHERE ${eligibleMemberSql(Prisma.sql`target.id`, 'c', { online: !take })}) AS eligible

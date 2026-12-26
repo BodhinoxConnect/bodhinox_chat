@@ -393,16 +393,17 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     }
     // A menu set to "answer with AI" keeps its run and hands this question over (consumed, outcome 'ai_fallback'). With the
     // AI switched off that call hands the chat to a person instead of leaving the visitor without an answer.
+    let aiDeferred=false;
     if(aiFallback||(!consumed&&webchatAiEnabled())) {
       const ai={accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
         configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId};
-      if(input.contentType==="text"&&(input.contentText??"").trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+      if(input.contentType==="text"&&(input.contentText??"").trim()) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
         ...ai,inboundRowId:input.messageId,routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
-      }));
+      })))==="deferred";
       else if(input.contentType==="image"||input.contentType==="document") await stage("ai_media_skip",()=>recordUnreadableInbound(ai));
     }
     await applyInboundLifecycle({accountId:input.accountId,
-      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??"",...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
     await alertTeam(input);
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
@@ -490,7 +491,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     }));
     if(await open()) {
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : {})});
+        contactId:input.contactId,messageId:input.messageId,text,...(transcribing ? {aiTurn:"transcribing" as const} : aiDeferred ? {aiTurn:"deferred" as const} : {})});
       // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
       await alertTeam(input);
       await labelByRules(input,text);
@@ -604,6 +605,7 @@ async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
  * Marks the contact's latest open campaign send as replied, but only one sent
  * from the number this message came in on, within the reply window. Campaigns
  * from before numbers were recorded (NULL) count as the default number's.
+ * Instagram and SMS campaigns have no number either; a WhatsApp message is no answer to them.
  */
 async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
   const {data:conversation,error:conversationError}=await db.from("conversations").select("whatsapp_config_id")
@@ -621,7 +623,7 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<void> {
   const latest=async(match:(q:ReturnType<Db["from"]>)=>ReturnType<Db["from"]>)=>{
     const {data,error}=await match(db.from("broadcast_recipients")
       .select("id,sent_at,broadcasts!inner(account_id)").eq("contact_id",input.contactId)
-      .eq("broadcasts.account_id",input.accountId).in("status",OPEN_RECIPIENT).gte("sent_at",since))
+      .eq("broadcasts.account_id",input.accountId).eq("broadcasts.channel","whatsapp").in("status",OPEN_RECIPIENT).gte("sent_at",since))
       .order("sent_at",{ascending:false}).limit(1);
     if(error) throw new Error("Broadcast reply lookup failed");
     return (data as Array<{id:string;sent_at:string|null}>|null)?.[0]??null;

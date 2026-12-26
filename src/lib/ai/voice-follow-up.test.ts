@@ -85,6 +85,16 @@ describe('voiceOutcome', () => {
 })
 
 describe('the follow-up job', () => {
+  it('fails before the bots could answer: routed only on the last attempt', async () => {
+    h.flow.mockRejectedValue(new Error('db down'))
+    await expect(handleVoiceFollowUpJob(ID, payload, () => {}, false)).rejects.toThrow('db down')
+    expect(h.lifecycle).not.toHaveBeenCalled()
+    await expect(handleVoiceFollowUpJob(ID, payload, () => {}, true)).rejects.toThrow('db down')
+    expect(h.lifecycle).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ conversationId: ID, aiTurn: 'unanswered' }))
+    expect(h.ai).not.toHaveBeenCalled()
+    expect(h.away).not.toHaveBeenCalled()
+  })
+
   it('asks keyword flows, then keyword automations, then the AI, and leaves the rest to its burst job', async () => {
     await run()
     expect(h.stages).toEqual(['voice_flow', 'voice_keyword', 'voice_ai', 'ai_route_staff'])

@@ -209,6 +209,13 @@ describe('fixed CRM resource authorization', () => {
       )
     ).not.toThrow();
   });
+  it('takes the name a customer saw only with a new message from the server (A03 235)', () => {
+    const write = (browser: boolean, operation: string) => () => validateWrite('messages', { sender_name: 'Asha' }, tenant, browser, operation);
+    expect(getResource('messages', true).read).toContain('sender_name');
+    expect(getResource('messages').writable).not.toContain('sender_name');
+    expect(write(false, 'insert')()).toEqual({ sender_name: 'Asha' });
+    for (const [browser, operation] of [[true, 'insert'], [true, 'update'], [false, 'update'], [false, 'upsert']] as const) expect(write(browser, operation)).toThrow();
+  });
   it('keeps a conversation number and the AI handoff stamps out of browser writes', () => {
     const id = [{ field: 'id', op: 'eq', value: '33333333-3333-4333-8333-333333333333' }] as Filter[];
     for (const [field, value] of [

@@ -47,6 +47,7 @@ vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => vi.fn() }))
 // Cards of their own under the form, tested apart.
 vi.mock('./add-workspace-card', () => ({ AddWorkspaceCard: () => null }));
 vi.mock('./email-test-card', () => ({ EmailTestCard: () => null }));
+vi.mock('./customer-name-group', () => ({ CustomerNameGroup: () => null }));
 vi.mock('./deals-settings', () => ({ CurrencyRow: () => null }));
 vi.mock('./privacy/delete-workspace-card', () => ({ DeleteWorkspaceRow: () => null }));
 vi.mock('./privacy/account-cards', () => ({ LeaveWorkspaceRow: () => null }));

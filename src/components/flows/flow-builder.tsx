@@ -95,6 +95,7 @@ import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { useTagNames } from './forms/use-pickers';
 
 // ============================================================
@@ -260,8 +261,8 @@ export function FlowBuilder() {
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
-              // The server refuses a new map pin while its switch is off (step_not_enabled), and with it the whole draft.
-              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' || (selected.node_type === 'send_location' && !extraSteps) ? undefined : () => duplicate(selected.node_key)}
+              // The server refuses a new map pin or SMS step while its switch is off (step_not_enabled), and with it the whole draft.
+              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' || (selected.node_type === 'send_location' && !extraSteps) || (selected.node_type === 'send_sms' && !smsCampaignsUiEnabled()) ? undefined : () => duplicate(selected.node_key)}
               t={t}
             />
           ) : (

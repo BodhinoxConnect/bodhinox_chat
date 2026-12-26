@@ -916,7 +916,8 @@
       "windowOpen": "24 小时窗口还剩 {time}",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "快捷回复（或输入 /）",
-      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。"
+      "quickReplyVariablesError": "无法加载此联系人的自定义字段。发送前请检查文本。",
+      "nameShown": "客户看到您的姓名：<bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "照片",
@@ -965,7 +966,8 @@
         "seen": "已查看"
       },
       "deletedByCustomerKept": "已被客户删除",
-      "sticker": "贴纸"
+      "sticker": "贴纸",
+      "sentAs": "以 <bdi>{name}</bdi> 的名义发送"
     },
     "mediaViewer": {
       "counter": "{index}/{total}",
@@ -3073,7 +3075,11 @@
       "twoStepCode": "两步验证代码",
       "twoStepCodeHint": "来自身份验证器应用的代码，或恢复代码。",
       "changePassword": "更改密码",
-      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。"
+      "emailPending": "请在 {email} 中查找确认链接。确认之前，您当前的邮箱仍然有效。确认后，所有设备都会退出登录。",
+      "customerName": "客户看到的姓名",
+      "customerNameHint": "显示在您撰写的 WhatsApp 文本回复上方。留空则使用您的名字。",
+      "customerNameOff": "目前不向客户显示姓名。管理员可以在对话分配中开启。",
+      "customerNameInvalid": "最多 {max} 个字符：只能使用字母、空格、点、连字符和撇号。请以字母开头，不要填写网址。"
     },
     "appearance": {
       "title": "外观",
@@ -3320,6 +3326,15 @@
       "sumWithin": "工作时间内",
       "sumOutside": "工作时间外",
       "unnamedNumber": "号码 {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "邮箱地址",
+      "emailHint": "我们也会将链接发送到此地址。",
+      "dialogDescEmail": "创建一个只能使用一次的链接。您可以自己分享，也可以通过邮件发送。",
+      "emailInvalid": "请输入一个正确的邮箱地址。",
+      "emailSent": "邀请已发送至 <bdi>{email}</bdi>。",
+      "emailNotSent": "邮件未发送。请复制链接并自行分享。",
+      "emailLimit": "邮件未发送，因为已达到邀请邮件的上限。请复制链接并自行分享。"
     }
   },
   "SignupPage": {
@@ -3632,14 +3647,15 @@
       "method_round_robin": "轮流分配",
       "method_fewest_open": "进行中对话最少的客服",
       "ownerAuto": "将对话的负责人设为联系人的负责人",
-      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。"
+      "ownerAutoHint": "仅当联系人还没有负责人时生效。您设置的负责人不会被替换。",
+      "routeToOwner": "将新对话分配给联系人的负责人",
+      "routeToOwnerHint": "AI 和机器人仍会先回复。如果负责人不在或对话过多，则由您的其他设置决定。自动分配关闭时，只有来电会先转给负责人。"
     },
     "visibility": {
       "title": "客服可查看的内容",
       "description": "管理员和所有者始终可以查看所有对话。",
       "all": "所有对话",
       "assignedOrTeam": "仅自己的、所在团队的和未分配的对话",
-
       "assigned": "仅自己的和未分配的对话",
       "save": "保存",
       "saved": "可见性已保存。",
@@ -3764,6 +3780,11 @@
         "invalid_label": "该标记已不存在。请选择其他标记。"
       },
       "more": "{name} 的更多操作"
+    },
+    "agentName": {
+      "title": "客服姓名",
+      "label": "向客户显示客服的姓名",
+      "description": "WhatsApp 文本回复以撰写者的姓名开头。每位成员可以在个人资料中选择姓名。模板、文件、机器人和 AI 回复不带姓名。"
     }
   },
   "FormMessages": {
@@ -3879,6 +3900,11 @@
     "task_due": {
       "label": "任务提醒",
       "description": "您或团队成员为任务设置的提醒已到时间。"
+    },
+    "conversation_assigned": {
+      "label": "分配给我的对话",
+      "description": "其他成员、规则或自动化将对话分配给您。",
+      "alert": "{count, plural, other {有 # 个对话分配给您}}"
     }
   },
   "TimeZonePicker": {
@@ -3908,7 +3934,8 @@
     "inAppFor": "{event}的应用内通知",
     "emailFor": "{event}的邮件摘要",
     "emailUnavailable": "邮件摘要不可用，因为此工作区尚未设置邮件发送。",
-    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。"
+    "digestHint": "邮件摘要最多每 30 分钟发送一次，仅列出通知标题和链接，绝不包含消息内容。",
+    "inAppAlways": "应用内提醒始终开启。"
   },
   "InboxSearch": {
     "placeholder": "搜索消息",
@@ -4448,7 +4475,10 @@
       "sms": "SMS",
       "inbox-rules": "收件箱规则",
       "close-reasons": "关闭原因",
-      "quiet-messages": "安静的 Instagram 消息"
+      "quiet-messages": "安静的 Instagram 消息",
+      "route-to-owner": "将新对话分配给联系人的负责人",
+      "agent-name": "客服姓名",
+      "customer-name": "客户看到的姓名"
     }
   },
   "Workspaces": {
@@ -4721,7 +4751,9 @@
     "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
     "unknownDetail": "未知",
     "mfaCodeSubject": "您的 Bodhinox 登录代码",
-    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。"
+    "mfaCodeBody": "您的 Bodhinox 登录代码是 {code}。\n该代码只能使用一次，10 分钟内有效。请勿告诉任何人，包括我们的团队。\n如果不是您本人请求的，可能有人知道您的密码，请立即更改。",
+    "inviteSubject": "邀请您加入 Bodhinox Connect 上的“{workspace}”",
+    "inviteBody": "您被邀请加入 Bodhinox Connect 上的工作区“{workspace}”。\n角色：{role}\n\n打开此链接即可加入：{link}\n此链接在 {until} 之前有效，且只能使用一次。任何拥有此链接的人都可以使用它，请不要转发此邮件。\n\n如果您没有预料到此邀请，请忽略此邮件。"
   },
   "MfaPage": {
     "title": "账户安全",
@@ -5735,7 +5767,13 @@
       "members": {
         "customRoleNotFound": "未找到角色",
         "ownerOnly": "此角色基于管理员，因此只有工作区所有者可以执行此操作"
+      },
+      "invitations": {
+        "emailInvalid": "请输入一个有效的电子邮件地址"
       }
+    },
+    "send": {
+      "tooLongWithName": "客户会在此消息上方看到您的姓名，因此消息最多 {max} 个字符。请缩短后重新发送。"
     }
   },
   "Platform": {
@@ -6063,7 +6101,9 @@
       "invalid_wait_reply": "等待回复的开关必须为开启或关闭。",
       "invalid_wait_reply_text": "等待回复可包含 1 到 300 个字符。请勿使用双花括号。",
       "invalid_wait_reply_minutes": "请选择 5 到 720 分钟的等待时间。",
-      "wait_reply_incomplete": "开启前，请先填写等待回复并选择等待时间。"
+      "wait_reply_incomplete": "开启前，请先填写等待回复并选择等待时间。",
+      "invalid_route_to_contact_owner": "将新聊天发送给联系人负责人的设置必须为开启或关闭。",
+      "invalid_show_agent_name": "向客户显示团队成员姓名的设置必须为开启或关闭。"
     },
     "routingRules": {
       "conditions_masked": "电话号码对您隐藏，因此您无法设置或更改规则中的电话条件。"

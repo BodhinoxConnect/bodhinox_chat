@@ -28,9 +28,11 @@ import {
   archiveCampaign, cancelRemaining, cancelSchedule, createResultSegment, pauseCampaign, resumeCampaign, sendScheduledNow, unarchiveCampaign,
 } from '@/lib/broadcasts/campaign-client';
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
 import { quietHoursToast } from './resume-toast';
+import { createSmsResultSegment, SMS_SEGMENT_RESULTS, SmsCampaignError, type SmsSegmentResult } from './sms/sms-client';
 
 export type BroadcastAction =
   | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'resume' | 'cancelRemaining' | 'retryFailed'
@@ -39,7 +41,7 @@ export type BroadcastAction =
 /** Statuses whose recipients have results to split into a segment (matches lib/broadcasts/result-segment). */
 const STARTED = new Set(['sending', 'paused', 'sent', 'failed', 'cancelled']);
 
-type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at'>;
+type ActionRow = Pick<Broadcast, 'id' | 'name' | 'status' | 'failed_count' | 'total_recipients' | 'kind' | 'archived_at' | 'channel'>;
 
 /** Which actions a campaign offers, in menu order (pure; unit-tested). `organise`: labels and the archive are on (v3.1-c).
  *  `canEdit`: an agent or above, also one whose custom role may not send campaigns (as canSend when left out). */
@@ -63,7 +65,7 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
       if (b.archived_at) list.push('unarchive');
       else if ((ARCHIVABLE_STATUSES as readonly string[]).includes(b.status)) list.push('archive');
     }
-    if (b.kind !== 'api') list.push('duplicate');
+    if (b.kind !== 'api' && (b.channel !== 'sms' || smsCampaignsUiEnabled())) list.push('duplicate');
   }
   // Deleting is an agent write (data contract); a viewer gets no dead menu item.
   if (canEdit) list.push('delete');
@@ -96,6 +98,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
   const td = useTranslations('Broadcasts.detail');
+  const tSms = useTranslations('Campaigns.sms');
   const canEdit = useCan('send-messages');
   const canSend = useFeature('campaigns.send') && canEdit;
   const organise = useOrganiseEnabled();
@@ -110,24 +113,28 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         : action === 'cancelRemaining' || action === 'createSegment' ? tc(action)
           : t(action);
 
-  async function makeSegment(b: ActionRow, result: SegmentResult) {
+  async function makeSegment(b: ActionRow, result: SegmentResult | SmsSegmentResult) {
     setBusy(b.id);
     try {
-      const segment = await createResultSegment(b.id, result);
+      const segment = b.channel === 'sms' ? await createSmsResultSegment(b, result as SmsSegmentResult, tc(`segmentResults.${result}`))
+        : await createResultSegment(b.id, result);
       setSegmentFor(null);
       toast.success(tc('toastSegmentCreated', { name: segment.name }), {
         action: { label: t('open'), onClick: () => router.push(`/contacts?segment=${encodeURIComponent(segment.id)}`) },
       });
     } catch (error) {
-      toast.error(t('actionFailed', { error: error instanceof Error ? error.message : '' }));
+      if (error instanceof SmsCampaignError) toast.error(tSms('segmentUnclear'));
+      else toast.error(t('actionFailed', { error: error instanceof Error ? error.message : '' }));
     } finally {
       setBusy(null);
     }
   }
 
-  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started. */
+  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started. An SMS may have to wait for its hours. */
   async function resume(b: ActionRow, scope: 'pending' | 'failed'): Promise<string | undefined> {
-    const held = quietHoursToast(await resumeCampaign(b.id, scope));
+    const answer = await resumeCampaign(b.id, scope);
+    if (b.channel === 'sms') return answer.resuming ? tSms('toastQueued') : td('toastResumeNothing');
+    const held = quietHoursToast(answer);
     return held ? td(...held) : undefined;
   }
 
@@ -172,7 +179,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         router.push(`/broadcasts/new?from=${encodeURIComponent(b.id)}&draft=1`);
         return;
       case 'duplicate':
-        router.push(`/broadcasts/new?from=${encodeURIComponent(b.id)}`);
+        router.push(`/broadcasts/new${b.channel === 'sms' ? '/sms' : ''}?from=${encodeURIComponent(b.id)}`);
         return;
       case 'sendNow':
         setConfirm({ kind: 'sendNow', b });
@@ -225,7 +232,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         ? t('confirmDeleteBody', { name: confirm.b.name })
         : confirm?.kind === 'cancelRemaining'
           ? tc('cancelRemainingBody', { name: confirm.b.name })
-          : t('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
+          : (confirm?.b.channel === 'sms' ? tSms : t)('confirmSendBody', { name: confirm?.b.name ?? '', count: confirm?.b.total_recipients ?? 0 })}
       // "Cancel" beside "Cancel remaining" reads as the same answer twice.
       cancelLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemainingBack') : t('cancel')}
       confirmLabel={confirm?.kind === 'cancelRemaining' ? tc('cancelRemaining') : confirm?.kind === 'delete' ? t('delete') : t('sendNow')}
@@ -234,7 +241,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
         const { kind, b } = confirm;
         if (kind === 'delete') return remove(b);
         // The window closes at once; the row shows the progress.
-        if (kind === 'sendNow') return void guarded(b, () => sendScheduledNow(b.id), t('toastStarted'));
+        if (kind === 'sendNow') return void guarded(b, () => sendScheduledNow(b.id), b.channel === 'sms' ? tSms('toastQueued') : t('toastStarted'));
         void guarded(b, async () => {
           const result = await cancelRemaining(b.id);
           // Rows whose send outcome is unknown stay for reconciliation on the campaign page.
@@ -252,7 +259,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
           <DialogDescription className="text-muted-foreground">{tc('createSegmentHint')}</DialogDescription>
         </DialogHeader>
         <div className="divide-y divide-border overflow-hidden rounded-xl border border-border">
-          {SEGMENT_RESULTS.map((result) => (
+          {(segmentFor?.channel === 'sms' ? SMS_SEGMENT_RESULTS : SEGMENT_RESULTS).map((result) => (
             <button
               key={result}
               type="button"

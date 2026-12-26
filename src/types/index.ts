@@ -124,7 +124,7 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
-  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  /** v1.1-i: SMS consent (src/lib/sms/consent.ts) and privacy consent (website chat form). */
   sms_opted_in_at?: string | null;
   sms_opted_out_at?: string | null;
   privacy_consent_at?: string | null;
@@ -348,11 +348,12 @@ export const INBOX_BEHAVIOUR_KEYS = [
  * v3.0-c: what a settings card leaves out of its PUT unless it is that card's own setting. The away reply
  * mode belongs to the working hours card: sent from another card, a stale 'customer' would undo a saved
  * 'note' and customers would get away messages again. A04: the closing reason mode and the quiet Instagram
- * messages have cards of their own too, and the working hours card leaves them out as well. So has the holding reply
- * (WAIT_REPLY_KEYS in lib/inbox/wait-reply-contract.ts, written out here to keep the names in the type).
+ * messages have cards of their own too, and the working hours card leaves them out as well. A03: so is sending
+ * new chats to the contact's owner, and so is showing customers the member's name, and (A04)
+ * so is the holding reply (WAIT_REPLY_KEYS in lib/inbox/wait-reply-contract.ts, written out here to keep the names in the type).
  */
 export const OWN_CARD_INBOX_KEYS = ['close_reason_mode', 'instagram_quiet_messages', 'wait_reply_whatsapp_enabled', 'wait_reply_instagram_enabled',
-  'wait_reply_text', 'wait_reply_minutes', 'wait_reply_sooner_when_offline', 'wait_reply_later_in_chat'] as const;
+  'wait_reply_text', 'wait_reply_minutes', 'wait_reply_sooner_when_offline', 'wait_reply_later_in_chat', 'route_to_contact_owner', 'show_agent_name'] as const;
 export const OTHER_CARD_INBOX_KEYS = [...INBOX_BEHAVIOUR_KEYS, 'away_reply_mode', ...OWN_CARD_INBOX_KEYS] as const;
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
@@ -593,6 +594,8 @@ export interface Message {
   read_at?: string | null;
   /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
   played_at?: string | null;
+  /** A03 (235): the member's name the customer saw above this WhatsApp text; content_text is without it. */
+  sender_name?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -863,8 +866,10 @@ export interface Broadcast {
   utm_campaign?: string | null;
   /** Recipients who clicked the tracked link at least once. */
   click_count?: number;
-  /** 'whatsapp' (approved template) or 'instagram' (free text inside the 24-hour window). */
-  channel?: 'whatsapp' | 'instagram';
+  /** 'whatsapp' (approved template), 'instagram' (free text inside the 24-hour window) or 'sms' (DLT template, v2.3-b). */
+  channel?: 'whatsapp' | 'instagram' | 'sms';
+  /** The DLT template of an SMS campaign; its text as it was is in template_variables. */
+  sms_template_id?: string | null;
   /** The Instagram message ({first name} is replaced per recipient). */
   message_text?: string | null;
   /** When a member paused it; null while not paused. */

@@ -916,7 +916,8 @@
       "windowOpen": "Noch {time} im 24-Stunden-Fenster",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Schnellantworten (oder / eingeben)",
-      "quickReplyVariablesError": "Die benutzerdefinierten Felder dieses Kontakts konnten nicht geladen werden. Prüfen Sie den Text vor dem Senden."
+      "quickReplyVariablesError": "Die benutzerdefinierten Felder dieses Kontakts konnten nicht geladen werden. Prüfen Sie den Text vor dem Senden.",
+      "nameShown": "Kunden sehen Ihren Namen: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Foto",
@@ -965,7 +966,8 @@
         "seen": "Gesehen"
       },
       "deletedByCustomerKept": "Vom Kunden gelöscht",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Gesendet als <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} von {total}",
@@ -3073,7 +3075,11 @@
       "twoStepCode": "Bestätigungscode",
       "twoStepCodeHint": "Aus Ihrer Authenticator-App oder ein Wiederherstellungscode.",
       "changePassword": "Passwort ändern",
-      "emailPending": "Prüfen Sie {email} auf einen Bestätigungslink. Ihre aktuelle E-Mail-Adresse bleibt aktiv, bis Sie bestätigen. Mit der Bestätigung werden alle Geräte abgemeldet."
+      "emailPending": "Prüfen Sie {email} auf einen Bestätigungslink. Ihre aktuelle E-Mail-Adresse bleibt aktiv, bis Sie bestätigen. Mit der Bestätigung werden alle Geräte abgemeldet.",
+      "customerName": "Name, den Kunden sehen",
+      "customerNameHint": "Steht über den WhatsApp-Textantworten, die Sie schreiben. Lassen Sie das Feld leer, um Ihren Vornamen zu verwenden.",
+      "customerNameOff": "Kunden sehen derzeit keine Namen. Ein Admin kann dies unter Chat-Zuweisung einschalten.",
+      "customerNameInvalid": "Verwenden Sie höchstens {max} Zeichen: Buchstaben, Leerzeichen, Punkte, Bindestriche und Apostrophe. Beginnen Sie mit einem Buchstaben und schreiben Sie keine Webadresse."
     },
     "appearance": {
       "title": "Darstellung",
@@ -3320,6 +3326,15 @@
       "sumWithin": "während der Arbeitszeit",
       "sumOutside": "außerhalb der Arbeitszeit",
       "unnamedNumber": "Nummer {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "E-Mail-Adresse",
+      "emailHint": "Wir senden den Link auch an diese Adresse.",
+      "dialogDescEmail": "Erstellen Sie einen Link, der einmal funktioniert. Teilen Sie ihn selbst oder senden Sie ihn per E-Mail.",
+      "emailInvalid": "Geben Sie eine einzelne, richtige E-Mail-Adresse ein.",
+      "emailSent": "Die Einladung wurde an <bdi>{email}</bdi> gesendet.",
+      "emailNotSent": "Die E-Mail wurde nicht gesendet. Kopieren Sie den Link und teilen Sie ihn selbst.",
+      "emailLimit": "Die E-Mail wurde nicht gesendet, weil das Limit für Einladungs-E-Mails erreicht ist. Kopieren Sie den Link und teilen Sie ihn selbst."
     }
   },
   "SignupPage": {
@@ -3632,14 +3647,15 @@
       "method_round_robin": "Der Reihe nach",
       "method_fewest_open": "Der Agent mit den wenigsten offenen Chats",
       "ownerAuto": "Zugewiesenen Agenten als Zuständigen des Kontakts festlegen",
-      "ownerAutoHint": "Nur wenn für den Kontakt noch niemand zuständig ist. Eine von Ihnen festgelegte Zuständigkeit wird nie ersetzt."
+      "ownerAutoHint": "Nur wenn für den Kontakt noch niemand zuständig ist. Eine von Ihnen festgelegte Zuständigkeit wird nie ersetzt.",
+      "routeToOwner": "Neue Chats an den Zuständigen des Kontakts geben",
+      "routeToOwnerHint": "KI und Bots antworten weiterhin zuerst. Ist der Zuständige abwesend oder hat er zu viele Chats, entscheiden Ihre anderen Einstellungen. Ist die automatische Zuweisung aus, gehen nur Anrufe zuerst an den Zuständigen."
     },
     "visibility": {
       "title": "Was Agenten sehen können",
       "description": "Admins und Inhaber sehen immer alle Unterhaltungen.",
       "all": "Alle Unterhaltungen",
       "assignedOrTeam": "Nur eigene, die des eigenen Teams und nicht zugewiesene Unterhaltungen",
-
       "assigned": "Nur eigene und nicht zugewiesene Unterhaltungen",
       "save": "Speichern",
       "saved": "Sichtbarkeit gespeichert.",
@@ -3764,6 +3780,11 @@
         "invalid_label": "Dieses Label gibt es nicht mehr. Wähle ein anderes."
       },
       "more": "Weitere Aktionen für {name}"
+    },
+    "agentName": {
+      "title": "Name des Agenten",
+      "label": "Kunden den Namen des Agenten zeigen",
+      "description": "WhatsApp-Textantworten beginnen mit dem Namen des Mitglieds, das sie schreibt. Jedes Mitglied kann den Namen in seinem Profil wählen. Vorlagen, Dateien, Bots und KI-Antworten haben keinen Namen."
     }
   },
   "FormMessages": {
@@ -3879,6 +3900,11 @@
     "task_due": {
       "label": "Aufgabenerinnerungen",
       "description": "Eine Erinnerung, die Sie oder ein Teammitglied für eine Aufgabe festgelegt haben, ist fällig."
+    },
+    "conversation_assigned": {
+      "label": "Mir zugewiesene Chats",
+      "description": "Eine andere Person, eine Regel oder eine Automatisierung weist Ihnen einen Chat zu.",
+      "alert": "{count, plural, one {Ihnen wurde ein Chat zugewiesen} other {Ihnen wurden # Chats zugewiesen}}"
     }
   },
   "TimeZonePicker": {
@@ -3908,7 +3934,8 @@
     "inAppFor": "Benachrichtigungen in der App für {event}",
     "emailFor": "E-Mail-Übersicht für {event}",
     "emailUnavailable": "E-Mail-Übersichten sind nicht verfügbar, weil für diesen Workspace kein E-Mail-Versand eingerichtet ist.",
-    "digestHint": "Die E-Mail-Übersicht kommt höchstens alle 30 Minuten und enthält nur Titel und Links der Benachrichtigungen, nie Nachrichteninhalte."
+    "digestHint": "Die E-Mail-Übersicht kommt höchstens alle 30 Minuten und enthält nur Titel und Links der Benachrichtigungen, nie Nachrichteninhalte.",
+    "inAppAlways": "Die Benachrichtigung in der App ist immer an."
   },
   "InboxSearch": {
     "placeholder": "Nachrichten suchen",
@@ -4448,7 +4475,10 @@
       "sms": "SMS",
       "inbox-rules": "Posteingangsregeln",
       "close-reasons": "Gründe zum Schließen",
-      "quiet-messages": "Stille Instagram-Nachrichten"
+      "quiet-messages": "Stille Instagram-Nachrichten",
+      "route-to-owner": "Neue Chats an den Zuständigen des Kontakts geben",
+      "agent-name": "Name des Agenten",
+      "customer-name": "Name, den Kunden sehen"
     }
   },
   "Workspaces": {
@@ -4721,7 +4751,9 @@
     "approveDeviceBody": "Jemand hat sich auf einem neuen Gerät mit dem richtigen Passwort bei Ihrem Bodhinox-Konto angemeldet. In diesem Arbeitsbereich müssen Sie das Gerät zuerst genehmigen.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, genehmigen Sie das Gerät innerhalb von 10 Minuten und melden Sie sich dann erneut an: {approveLink}\nWenn nicht, öffnen Sie diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
     "unknownDetail": "Unbekannt",
     "mfaCodeSubject": "Ihr Bodhinox-Anmeldecode",
-    "mfaCodeBody": "Ihr Bodhinox-Anmeldecode lautet {code}.\nEr funktioniert einmal und gilt 10 Minuten. Geben Sie ihn niemandem weiter, auch nicht unserem Team.\nWenn Sie ihn nicht angefordert haben, kennt vielleicht jemand Ihr Passwort: Ändern Sie es jetzt."
+    "mfaCodeBody": "Ihr Bodhinox-Anmeldecode lautet {code}.\nEr funktioniert einmal und gilt 10 Minuten. Geben Sie ihn niemandem weiter, auch nicht unserem Team.\nWenn Sie ihn nicht angefordert haben, kennt vielleicht jemand Ihr Passwort: Ändern Sie es jetzt.",
+    "inviteSubject": "Einladung zu „{workspace}“ auf Bodhinox Connect",
+    "inviteBody": "Sie sind eingeladen, dem Workspace „{workspace}“ auf Bodhinox Connect beizutreten.\nRolle: {role}\n\nÖffnen Sie diesen Link, um beizutreten: {link}\nDer Link funktioniert einmal, bis zum {until}. Jeder, der ihn hat, kann ihn verwenden. Leiten Sie diese E-Mail deshalb nicht weiter.\n\nWenn Sie diese Einladung nicht erwartet haben, ignorieren Sie diese E-Mail."
   },
   "MfaPage": {
     "title": "Kontosicherheit",
@@ -5735,7 +5767,13 @@
       "members": {
         "customRoleNotFound": "Rolle nicht gefunden",
         "ownerOnly": "Das kann nur der Inhaber des Arbeitsbereichs, weil die Rolle auf Admin basiert"
+      },
+      "invitations": {
+        "emailInvalid": "Geben Sie eine gültige E-Mail-Adresse ein"
       }
+    },
+    "send": {
+      "tooLongWithName": "Kunden sehen Ihren Namen über dieser Nachricht, daher darf sie höchstens {max} Zeichen haben. Kürzen Sie sie und senden Sie sie erneut."
     }
   },
   "Platform": {
@@ -6063,7 +6101,9 @@
       "invalid_wait_reply": "Die Schalter der Warteantwort müssen ein oder aus sein.",
       "invalid_wait_reply_text": "Die Warteantwort darf 1 bis 300 Zeichen haben. Verwenden Sie keine doppelten geschweiften Klammern.",
       "invalid_wait_reply_minutes": "Wählen Sie eine Wartezeit von 5 bis 720 Minuten.",
-      "wait_reply_incomplete": "Schreiben Sie eine Warteantwort und wählen Sie eine Wartezeit, bevor Sie sie einschalten."
+      "wait_reply_incomplete": "Schreiben Sie eine Warteantwort und wählen Sie eine Wartezeit, bevor Sie sie einschalten.",
+      "invalid_route_to_contact_owner": "Neue Chats an die für den Kontakt zuständige Person zu senden muss ein- oder ausgeschaltet sein.",
+      "invalid_show_agent_name": "Kunden den Namen des Teammitglieds zu zeigen muss ein- oder ausgeschaltet sein."
     },
     "routingRules": {
       "conditions_masked": "Telefonnummern sind für Sie verborgen, daher können Sie die Telefonbedingung einer Regel nicht festlegen oder ändern."
