@@ -19633,7 +19633,8 @@
         "sms": "SMS",
         "chooseField": "Elige un valor",
         "emptyField": "Si la tienda no tiene valor para alguno de estos, el SMS no se envía.",
-        "noReminders": "Los recordatorios 2 y 3 solo van por WhatsApp, así que no se envían después de un SMS."
+        "noReminders": "Los recordatorios 2 y 3 solo van por WhatsApp, así que no se envían después de un SMS.",
+        "blocked": "Los contactos bloqueados nunca reciben estos mensajes."
       },
       "loadFailed": "No se pudieron cargar los mensajes de pedidos",
       "saveFailed": "No se pudo guardar el mensaje",
@@ -28632,6 +28633,7 @@
       "untestedAgent": "Pide a un administrador que envíe un SMS de prueba con una plantilla en la configuración de SMS.",
       "templateGone": "La plantilla de esa campaña ya no se puede usar. Elige otra.",
       "promoRule": "Los SMS promocionales salen solo de 10:00 a 21:00, hora de India, y solo a quienes aceptaron recibirlos. Fuera de ese horario, el resto espera y continúa solo.",
+      "promoRuleOne": "Los SMS promocionales salen solo de 10:00 a 21:00, hora de India, y solo a quienes aceptaron recibirlos. Fuera de ese horario, el SMS espera y sale solo.",
       "audiencePromo": "Esta es una plantilla promocional: solo la reciben quienes aceptaron recibir SMS promocionales. Un CSV no cuenta como aceptación.",
       "reach": "personas recibirán este SMS",
       "csvConsent": "Estas personas aceptaron recibir SMS de nosotros",

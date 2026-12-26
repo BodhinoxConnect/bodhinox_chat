@@ -77,7 +77,7 @@ export function BroadcastMessageCard({ broadcast, versions, className }: {
           options={versions.map((v) => ({ value: v.id, label: tAb('versionLabel', { label: v.label }) }))} />
       )}
       {sms ? (
-        <SmsPreview text={storedSmsText(variables, { customField: t('customField'), stopLink: t('stopLink') })} emptyLabel={t('empty')} />
+        <SmsPreview sender={null} text={storedSmsText(variables, { customField: t('customField'), stopLink: t('stopLink') })} emptyLabel={t('empty')} />
       ) : instagram ? (
         <InstagramPhonePreview text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
       ) : (

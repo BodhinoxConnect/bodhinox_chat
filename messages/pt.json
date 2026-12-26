@@ -19633,7 +19633,8 @@
         "sms": "SMS",
         "chooseField": "Escolha um valor",
         "emptyField": "Se a loja não tiver valor para algum destes, o SMS não é enviado.",
-        "noReminders": "Os lembretes 2 e 3 vão só por WhatsApp, por isso não são enviados depois de um SMS."
+        "noReminders": "Os lembretes 2 e 3 vão só por WhatsApp, por isso não são enviados depois de um SMS.",
+        "blocked": "Contatos bloqueados nunca recebem estas mensagens."
       },
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
       "saveFailed": "Não foi possível salvar a mensagem",
@@ -28632,6 +28633,7 @@
       "untestedAgent": "Peça a um administrador que envie um SMS de teste com um modelo nas configurações de SMS.",
       "templateGone": "O modelo daquela campanha não pode mais ser usado. Escolha outro.",
       "promoRule": "SMS promocionais saem só das 10:00 às 21:00, horário da Índia, e só para quem aceitou recebê-los. Fora desse horário, o restante espera e continua sozinho.",
+      "promoRuleOne": "SMS promocionais saem só das 10:00 às 21:00, horário da Índia, e só para quem aceitou recebê-los. Fora desse horário, o SMS espera e sai sozinho.",
       "audiencePromo": "Este é um modelo promocional: só quem aceitou SMS promocionais o recebe. Um CSV não conta como aceite.",
       "reach": "pessoas vão receber este SMS",
       "csvConsent": "Estas pessoas aceitaram receber SMS de nós",

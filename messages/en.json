@@ -19633,7 +19633,8 @@
         "sms": "SMS",
         "chooseField": "Choose a value",
         "emptyField": "If the store has no value for one of these, the SMS is not sent.",
-        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS."
+        "noReminders": "Reminders 2 and 3 go by WhatsApp only, so they are not sent after an SMS.",
+        "blocked": "Blocked contacts never receive these messages."
       },
       "loadFailed": "Could not load the order messages",
       "saveFailed": "Could not save the message",
@@ -28632,6 +28633,7 @@
       "untestedAgent": "Ask an admin to send one test SMS with a template in the SMS settings.",
       "templateGone": "The template of that campaign can no longer be used. Choose another one.",
       "promoRule": "Promotional SMS go out only from 10:00 to 21:00 India time, and only to people who agreed to get them. Outside these hours the rest waits and continues by itself.",
+      "promoRuleOne": "Promotional SMS go out only from 10:00 to 21:00 India time, and only to people who agreed to get them. Outside these hours the SMS waits and goes out by itself.",
       "audiencePromo": "This is a promotional template: only people who agreed to promotional SMS get it. A CSV does not count as agreeing.",
       "reach": "people will get this SMS",
       "csvConsent": "These people agreed to get SMS from us",
