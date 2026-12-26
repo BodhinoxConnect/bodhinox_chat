@@ -1,5 +1,6 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, sharedPostMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
+import { instagramRefExtrasEnabled } from "../extra-steps-flag";
 import { instagramConfig, instagramSharedPostTriggerEnabled } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -244,7 +245,7 @@ export async function findEntryFlow(
         if (vars) yield found(flow, vars);
       } else if (trigger.trigger_type === "ig_ref") {
         // A chat opened from a ref link (Instagram only: flowListensOnConversation keeps it off WhatsApp).
-        const vars = refTriggerMatch(igFacts, config as IgRefTriggerConfig, instagramAccountId);
+        const vars = refTriggerMatch(igFacts, config as IgRefTriggerConfig, instagramAccountId, instagramRefExtrasEnabled());
         if (vars) yield found(flow, vars);
       } else if (trigger.trigger_type === "ad_click") {
         // Only a click-to-WhatsApp ad (not a boosted post), or on Instagram a

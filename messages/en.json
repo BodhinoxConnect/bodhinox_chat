@@ -5530,7 +5530,9 @@
         "copied": "Link copied.",
         "copyFailed": "Couldn’t copy the link. Select it and copy it instead.",
         "chooseAccountForLinks": "Choose an Instagram account with a username to see its links.",
-        "badAccount": "Choose a connected Instagram account."
+        "badAccount": "Choose a connected Instagram account.",
+        "variables": "Variables from the link",
+        "dataHelp": "ig_ref is the key. ig_ref_data is the extra data of a link that ends in ={example}. You add it on the Ref links page. Anyone can change it in the link, so it proves nothing."
       },
       "replyDelay": {
         "label": "Wait before replying",
@@ -5958,7 +5960,9 @@
       "flowVariables": "From earlier steps",
       "fallback": "If empty, use",
       "fallbackHelp": "Shown when the value is missing.",
-      "empty": "No variables yet."
+      "empty": "No variables yet.",
+      "linkKey": "Ref link key",
+      "linkData": "Ref link extra data"
     },
     "saveTo": {
       "label": "Save answer to",
@@ -27759,7 +27763,12 @@
       "openFlow": "Open flow",
       "draft": "Draft: publish the flow to use this link",
       "lastRef": "Last ref link",
-      "loadFailed": "Couldn’t load your ref links. Try again."
+      "loadFailed": "Couldn’t load your ref links. Try again.",
+      "extraData": "Extra data (optional)",
+      "extraDataHelp": "Added to every link below, so your flow can tell for example partners apart. Up to {max} letters, numbers, hyphens and underscores. Anyone can change it in the link: do not put names or phone numbers in it, and check before you pay a commission.",
+      "extraDataBad": "Use only the letters A to Z, numbers, hyphens and underscores.",
+      "qrPng": "QR code (PNG)",
+      "qrSvg": "QR code (SVG)"
     },
     "menu": {
       "title": "Menu",

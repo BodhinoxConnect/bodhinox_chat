@@ -5530,7 +5530,9 @@
         "copied": "Link copiado.",
         "copyFailed": "Não foi possível copiar o link. Selecione e copie.",
         "chooseAccountForLinks": "Escolha uma conta do Instagram com nome de usuário para ver os links.",
-        "badAccount": "Escolha uma conta do Instagram conectada."
+        "badAccount": "Escolha uma conta do Instagram conectada.",
+        "variables": "Variáveis do link",
+        "dataHelp": "ig_ref é a chave. ig_ref_data são os dados extras de um link que termina em ={example}. Você os adiciona na página Links ref. Qualquer pessoa pode mudá-los no link, então não provam nada."
       },
       "replyDelay": {
         "label": "Esperar antes de responder",
@@ -5958,7 +5960,9 @@
       "flowVariables": "De etapas anteriores",
       "fallback": "Se estiver vazio, usar",
       "fallbackHelp": "Exibido quando o valor está faltando.",
-      "empty": "Ainda não há variáveis."
+      "empty": "Ainda não há variáveis.",
+      "linkKey": "Chave do link ref",
+      "linkData": "Dados extras do link ref"
     },
     "saveTo": {
       "label": "Salvar resposta em",
@@ -27759,7 +27763,12 @@
       "openFlow": "Abrir fluxo",
       "draft": "Rascunho: publique o fluxo para usar este link",
       "lastRef": "Último link ref",
-      "loadFailed": "Não foi possível carregar seus links ref. Tente novamente."
+      "loadFailed": "Não foi possível carregar seus links ref. Tente novamente.",
+      "extraData": "Dados extras (opcional)",
+      "extraDataHelp": "Entram em todos os links abaixo, para seu fluxo diferenciar, por exemplo, seus parceiros. Até {max} letras, números, hifens e sublinhados. Qualquer pessoa pode mudá-los no link: não coloque nomes nem números de telefone e confira antes de pagar uma comissão.",
+      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados.",
+      "qrPng": "Código QR (PNG)",
+      "qrSvg": "Código QR (SVG)"
     },
     "menu": {
       "title": "Menu",

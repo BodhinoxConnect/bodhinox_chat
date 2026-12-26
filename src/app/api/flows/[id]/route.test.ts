@@ -603,6 +603,13 @@ describe('the entry limit', () => {
     vi.stubEnv('FLOW_STEP_OPTIONS_ENABLED', 'true');
     expect((await (await save({})).json()).step_options).toBe(true);
   });
+
+  it('A06: tells the builder about the QR code and data of ref links only while the switch is on', async () => {
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', '');
+    expect((await (await save({})).json()).ref_extras).toBeUndefined();
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+    expect((await (await save({})).json()).ref_extras).toBe(true);
+  });
 });
 
 // A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.

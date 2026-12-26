@@ -1231,12 +1231,16 @@ export interface IgLiveCommentTriggerConfig {
  * src/lib/instagram/ref-links.ts). `refs` lists the keys that start this flow:
  * 1 to IG_TRIGGER_LIMITS.refs, each matching IG_REF_KEY, compared without
  * case. The key is also kept on the contact's Instagram identity (last_ref).
+ * A06: a link may carry data (`?ref=<key>=<data>`); the run gets `ig_ref` (the
+ * key) and `ig_ref_data`. Anybody can write that data, so it proves nothing.
  * Needs live capture: the referral payload on an Instagram Login app.
  */
 export interface IgRefTriggerConfig {
   instagram_account_id?: string;
   refs: string[];
 }
+/** The data a dry run gives a ref link, and the example in the screens. */
+export const IG_REF_DATA_EXAMPLE = "partner42";
 
 // ------------------------------------------------------------ Stage 4 triggers
 

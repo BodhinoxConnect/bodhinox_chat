@@ -5530,7 +5530,9 @@
         "copied": "Enlace copiado.",
         "copyFailed": "No se pudo copiar el enlace. Selecciónalo y cópialo.",
         "chooseAccountForLinks": "Elige una cuenta de Instagram con nombre de usuario para ver sus enlaces.",
-        "badAccount": "Elige una cuenta de Instagram conectada."
+        "badAccount": "Elige una cuenta de Instagram conectada.",
+        "variables": "Variables del enlace",
+        "dataHelp": "ig_ref es la clave. ig_ref_data son los datos adicionales de un enlace que termina en ={example}. Se añaden en la página Enlaces ref. Cualquiera puede cambiarlos en el enlace, así que no demuestran nada."
       },
       "replyDelay": {
         "label": "Esperar antes de responder",
@@ -5958,7 +5960,9 @@
       "flowVariables": "De pasos anteriores",
       "fallback": "Si está vacío, usar",
       "fallbackHelp": "Se muestra cuando falta el valor.",
-      "empty": "Aún no hay variables."
+      "empty": "Aún no hay variables.",
+      "linkKey": "Clave del enlace ref",
+      "linkData": "Datos adicionales del enlace ref"
     },
     "saveTo": {
       "label": "Guardar respuesta en",
@@ -27759,7 +27763,12 @@
       "openFlow": "Abrir flujo",
       "draft": "Borrador: publica el flujo para usar este enlace",
       "lastRef": "Último enlace ref",
-      "loadFailed": "No se pudieron cargar tus enlaces ref. Inténtalo de nuevo."
+      "loadFailed": "No se pudieron cargar tus enlaces ref. Inténtalo de nuevo.",
+      "extraData": "Datos adicionales (opcional)",
+      "extraDataHelp": "Se añaden a todos los enlaces de abajo, para que tu flujo distinga, por ejemplo, a tus socios. Hasta {max} letras, números, guiones y guiones bajos. Cualquiera puede cambiarlos en el enlace: no pongas nombres ni números de teléfono y compruébalos antes de pagar una comisión.",
+      "extraDataBad": "Usa solo letras de la A a la Z sin acentos, números, guiones y guiones bajos.",
+      "qrPng": "Código QR (PNG)",
+      "qrSvg": "Código QR (SVG)"
     },
     "menu": {
       "title": "Menú",

@@ -153,6 +153,21 @@ describe("Instagram ref links, click-to-Direct ads and Live comments (Stage 3)",
     expect(refTriggerMatch(facts, undefined, "acc")).toBeNull();
   });
 
+  it("A06: starts the key's flow from a link with data only while the switch is on, and never passes on bad data", () => {
+    const match = (ref: string, extras?: boolean) => refTriggerMatch(instagramFactsFrom(stored({ ref, source: "SHORTLINK" })), { refs: ["summer"] }, "acc", extras);
+    expect(match("Summer=partner42", true)).toEqual({ ig_ref: "Summer", ig_ref_data: "partner42" });
+    for (const bad of ["summer=", "summer=a=b", `summer=${"x".repeat(65)}`, `summer=${"x".repeat(300)}`, "summer=<b>x</b>", "summer=a b"]) {
+      expect(match(bad, true), bad).toEqual({ ig_ref: "summer" });
+      expect(match(bad), bad).toBeNull();
+    }
+    expect(match("summer=partner42")).toBeNull();
+    expect(match("winter=partner42", true)).toBeNull();
+    expect(match("summer", true)).toEqual({ ig_ref: "summer" });
+    expect(match("summer")).toEqual({ ig_ref: "summer" });
+    const tied = instagramFactsFrom(stored({ ref: "summer=x", source: "SHORTLINK" }));
+    expect(refTriggerMatch(tied, { refs: ["summer"], instagram_account_id: "other" }, "acc", true)).toBeNull();
+  });
+
   it("starts an Instagram ad_click flow only from an ad message, optionally from listed ads", () => {
     const ad = instagramFactsFrom(stored({ source: "ADS", ad_id: "900", ad_title: "Launch" }));
     expect(igAdClickMatch(ad, {})).toEqual({ ad_id: "900", ad_headline: "Launch", ad_source_url: "" });

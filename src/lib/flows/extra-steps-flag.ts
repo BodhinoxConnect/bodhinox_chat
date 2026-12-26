@@ -39,6 +39,15 @@ export function flowStepOptionsEnabled(env: Record<string, string | undefined> =
   return env.FLOW_STEP_OPTIONS_ENABLED === 'true';
 }
 
+/**
+ * INSTAGRAM_REF_EXTRAS_ENABLED (A06): a ref link may carry data after its key (`?ref=<key>=<data>`), and the links get a QR
+ * code. Off, a link with data starts nothing and no QR button shows. Here, and not with the Instagram switches, because the
+ * dry run may not import those.
+ */
+export function instagramRefExtrasEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.INSTAGRAM_REF_EXTRAS_ENABLED === 'true';
+}
+
 /** INBOX_START_AUTOMATION_ENABLED: a member starts a flow, rule or sequence from the chat. Off, the route answers 404 and queued starts end. */
 export function inboxStartAutomationEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.INBOX_START_AUTOMATION_ENABLED === 'true';

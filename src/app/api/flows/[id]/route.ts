@@ -4,7 +4,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { igAdCommentsEnabled } from '@/lib/instagram/config';
 import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
-import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled } from '@/lib/flows/extra-steps-flag';
+import { flowEntryLimitEnabled, flowExtraStepsEnabled, flowStepGatedOff, flowStepOptionsEnabled, instagramRefExtrasEnabled } from '@/lib/flows/extra-steps-flag';
 import { FLOW_ENTRY_LIMIT_MAX_HOURS, validEntryLimit } from '@/lib/flows/fallback';
 import { flowPhoneCanvasEnabled } from '@/lib/flows/phone-canvas-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
@@ -89,6 +89,7 @@ const builderSwitches = () => ({
   ...(flowExtraStepsEnabled() ? { extra_steps: true } : {}),
   ...(flowEntryLimitEnabled() ? { entry_limit: true } : {}),
   ...(flowStepOptionsEnabled() ? { step_options: true } : {}),
+  ...(instagramRefExtrasEnabled() ? { ref_extras: true } : {}),
 });
 
 /**
@@ -121,6 +122,7 @@ const builderSwitches = () => ({
  * A05: and `entry_limit: true` while FLOW_ENTRY_LIMIT_ENABLED is on. A wrong `fallback_policy.entry_limit` is refused
  * (400 entry_limit_invalid) whatever the switch says.
  * A06: and `step_options: true` while FLOW_STEP_OPTIONS_ENABLED is on (7 to 12 paths, the contact's own time zone).
+ * A06: and `ref_extras: true` while INSTAGRAM_REF_EXTRAS_ENABLED is on (QR code and data of ref links).
  * v2.2-c: and `phone_canvas: true` while FLOW_PHONE_CANVAS_ENABLED is on (the canvas on a phone).
  *
  * All three require a signed-in caller who owns the flow. Flows is in

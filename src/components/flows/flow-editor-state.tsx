@@ -158,6 +158,8 @@ export interface FlowEditorContextValue {
   entryLimit: boolean;
   /** A06: 7 to 12 paths in a random split, and the contact's own time zone, are on offer. */
   stepOptions: boolean;
+  /** A06: ref links have a QR code and may carry data. */
+  refExtras: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -539,10 +541,11 @@ interface ProviderProps {
   section?: ConversationChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
-  /** A05, A06: likewise (extra_steps, entry_limit, step_options). */
+  /** A05, A06: likewise (extra_steps, entry_limit, step_options, ref_extras). */
   extraSteps?: boolean;
   entryLimit?: boolean;
   stepOptions?: boolean;
+  refExtras?: boolean;
   children: ReactNode;
 }
 
@@ -605,6 +608,7 @@ export function FlowEditorProvider({
   extraSteps = false,
   entryLimit = false,
   stepOptions = false,
+  refExtras = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -1124,6 +1128,7 @@ export function FlowEditorProvider({
       extraSteps,
       entryLimit,
       stepOptions,
+      refExtras,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1168,6 +1173,7 @@ export function FlowEditorProvider({
       extraSteps,
       entryLimit,
       stepOptions,
+      refExtras,
       addNode,
       updateNode,
       updateNodeConfig,

@@ -34,6 +34,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: ConversationChann
   const [extraSteps, setExtraSteps] = useState(false);
   const [entryLimit, setEntryLimit] = useState(false);
   const [stepOptions, setStepOptions] = useState(false);
+  const [refExtras, setRefExtras] = useState(false);
   const [phoneCanvas, setPhoneCanvas] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -49,7 +50,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: ConversationChann
           return;
         }
         if (!res.ok) throw new Error(`Failed: ${res.status}`);
-        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean; extra_steps?: boolean; entry_limit?: boolean; step_options?: boolean; phone_canvas?: boolean };
+        const json = (await res.json()) as { flow: FlowRow; nodes: FlowNodeRow[]; draft_hash?: string; send_failure_path?: boolean; extra_steps?: boolean; entry_limit?: boolean; step_options?: boolean; ref_extras?: boolean; phone_canvas?: boolean };
         if (cancelled) return;
         if (!scopeIncludes(json.flow.channel_scope, channel)) {
           // Another channel's flow: open it in its own section.
@@ -64,6 +65,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: ConversationChann
         setExtraSteps(json.extra_steps === true);
         setEntryLimit(json.entry_limit === true);
         setStepOptions(json.step_options === true);
+        setRefExtras(json.ref_extras === true);
         setPhoneCanvas(json.phone_canvas === true);
       } catch (err) {
         if (!cancelled) {
@@ -102,7 +104,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: ConversationChann
       {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
         <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} sendFailurePath={sendFailurePath}
-          extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} phoneCanvas={phoneCanvas} />
+          extraSteps={extraSteps} entryLimit={entryLimit} stepOptions={stepOptions} refExtras={refExtras} phoneCanvas={phoneCanvas} />
       </div>
     </div>
   );

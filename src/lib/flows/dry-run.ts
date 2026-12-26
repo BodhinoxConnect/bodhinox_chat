@@ -31,11 +31,13 @@ import type { WorkspaceCapabilities } from './node-registry';
 import { DEFAULT_INBOX_SETTINGS } from '@/lib/inbox/working-hours';
 import { decideDateReply, readDateAnswer, todayIn, usesDateAnswer } from './date-answer';
 import { choose, previewAcceptsText, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
+import { IG_REF_DATA_EXAMPLE } from './types';
 import type { CollectInputNodeConfig, ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { flowSendFailurePathEnabled } from './send-failure-flag';
 import { phoneTimeZone, usesContactTimeZone } from './contact-time-zone';
-import { flowExtraStepsEnabled, flowStepOptionsEnabled } from './extra-steps-flag';
+import { flowExtraStepsEnabled, flowStepOptionsEnabled, instagramRefExtrasEnabled } from './extra-steps-flag';
+import { effectiveTriggers } from './flow-triggers';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
@@ -350,9 +352,20 @@ export interface SimulateContext {
   now?: Date;
 }
 
+/** A06: what a ref link would set, with the first key and example data, so texts that use the link's variables are not empty. */
+function refLinkVars(flow: DryRunGraph['flow']): Record<string, string> | undefined {
+  if (!instagramRefExtrasEnabled()) return undefined;
+  for (const trigger of effectiveTriggers(flow)) {
+    const key = trigger.trigger_type === 'ig_ref' && Array.isArray(trigger.config.refs) ? trigger.config.refs[0] : undefined;
+    if (typeof key === 'string') return { ig_ref: key, ig_ref_data: IG_REF_DATA_EXAMPLE };
+  }
+  return undefined;
+}
+
 /** Walks the graph through the inputs. Pure: no I/O. */
 export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 'inputs' | 'apiPorts'> & { failNodes?: readonly string[]; returning?: boolean }, ctx: SimulateContext): DryRunResult {
   const options: PreviewOptions = {
+    vars: refLinkVars(graph.flow),
     interpolate: (text, vars) => dryRunInterpolate(text, vars, ctx.workspace, ctx.contact),
     apiPort: (nodeKey) => (Object.hasOwn(request.apiPorts, nodeKey) ? request.apiPorts[nodeKey] : undefined),
     condition: (node, vars) => dryRunCondition(node, vars, ctx.contact, ctx.now, request.returning, graph.flow.channel_scope === 'webchat'),

@@ -223,7 +223,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.conversation-starters": { crumbs: ["Conversation starters"], files: ["src/app/(dashboard)/instagram/conversation-starters/page.tsx", "src/components/instagram/conversation-starters-editor.tsx"] },
   "instagram.menu": { crumbs: ["Persistent menu"], files: ["src/app/(dashboard)/instagram/menu/page.tsx", "src/components/instagram/persistent-menu-editor.tsx"] },
   "instagram.default-reply": { crumbs: ["Default reply"], files: ["src/app/(dashboard)/instagram/default-reply/page.tsx"] },
-  "instagram.ref-links": { crumbs: ["Ref links"], files: ["src/app/(dashboard)/instagram/ref-links/page.tsx"] },
+  "instagram.ref-links": { crumbs: ["Ref links"], files: ["src/app/(dashboard)/instagram/ref-links/page.tsx", "src/components/instagram/ref-link-extras.tsx"] },
   "instagram.insights": { crumbs: ["Insights"], files: ["src/app/(dashboard)/instagram/insights/page.tsx"] },
   "instagram.subscription": { crumbs: ["Subscription"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },
   "instagram.subscription.keywords": { crumbs: ["Subscription", "Opt-in and opt-out keywords"], files: ["src/app/(dashboard)/instagram/subscription/page.tsx"] },

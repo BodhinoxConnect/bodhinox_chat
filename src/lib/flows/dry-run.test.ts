@@ -52,6 +52,24 @@ describe('parseDryRunRequest', () => {
   });
 });
 
+describe('A06: a ref link in the dry run', () => {
+  const nodes = [n('start', 'start', { next_node_key: 'm' }), n('m', 'send_message', { text: '{{vars.ig_ref}}/{{vars.ig_ref_data}}!', next_node_key: 'e' }), n('e', 'end', {})];
+  const said = (flow: Partial<DryRunGraph['flow']>) => {
+    const g = graph(nodes);
+    return simulateDryRun({ ...g, flow: { ...g.flow, channel_scope: 'instagram', ...flow } }, { inputs: [], apiPorts: {} }, { workspace, contact: null, caps: ALL_CAPABILITIES })
+      .trace.filter((m) => m.from === 'bot').map((m) => m.text);
+  };
+  it('fills the key and example data while the switch is on, also for a further trigger', () => {
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+    expect(said({ trigger_type: 'ig_ref', trigger_config: { refs: ['summer', 'b'] } })).toEqual(['summer/partner42!']);
+    expect(said({ extra_triggers: [{ trigger_type: 'ig_ref', config: { refs: ['bio'] } }] })).toEqual(['bio/partner42!']);
+    expect(said({})).toEqual(['/!']);
+    vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', '');
+    expect(said({ trigger_type: 'ig_ref', trigger_config: { refs: ['summer'] } })).toEqual(['/!']);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('dryRunInterpolate', () => {
   it('fills workspace values, shows secrets as [secret], and never expands placeholders inside answers', () => {
     expect(dryRunInterpolate('{{workspace.shop}} {{workspace.api_token}} {{workspace.missing}}!', {}, workspace)).toBe('Acme [secret] !');

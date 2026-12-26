@@ -333,6 +333,60 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram Live comments, re
       expect(await identityOf(accountA, stranger)).toBeUndefined();
     });
 
+    it('A06: a link with data starts the flow and fills the variable only while the switch is on', async () => {
+      const fetchMock = graphStub();
+      vi.stubGlobal('fetch', fetchMock);
+      const open = async (ref: string) => {
+        const sender = next('7'), mid = `mid-data-${sender}`;
+        await deliver(dm(igUserA, sender, mid, 'hi', { referral: { ref, source: 'SHORTLINK', type: 'OPEN_THREAD' } }));
+        const identity = (await identityOf(accountA, sender))!;
+        await dispatchText(accountA, ownerA, sender, mid, 'hi');
+        return { identity, runs: await runsOf(refFlowA, identity.contact_id) };
+      };
+      expect((await open('summer-sale=partner42')).runs).toHaveLength(0);
+      expect(calls(fetchMock, '/messages')).toHaveLength(0);
+
+      vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+      const good = await open('Summer-Sale=partner42');
+      expect(good.runs).toHaveLength(1);
+      expect(good.runs[0].vars).toMatchObject({ ig_ref: 'Summer-Sale', ig_ref_data: 'partner42' });
+      expect(good.identity.last_ref).toBe('Summer-Sale=partner42');
+      // Too long for what we store, or markup: the key still starts the flow, the data goes nowhere.
+      for (const bad of ['x'.repeat(400), '<script>1</script>']) {
+        const { identity, runs } = await open(`summer-sale=${bad}`);
+        expect(runs).toHaveLength(1);
+        expect(runs[0].vars).toMatchObject({ ig_ref: 'summer-sale' });
+        expect(runs[0].vars).not.toHaveProperty('ig_ref_data');
+        expect(identity.last_ref).toBeNull();
+      }
+      const plain = await open('summer-sale');
+      expect(plain.runs[0].vars).not.toHaveProperty('ig_ref_data');
+      expect((await open('winter=partner42')).runs).toHaveLength(0);
+    });
+
+    it('A06: lists the keys of further triggers, from the live version, only while the switch is on', async () => {
+      const flow = await addFlow(accountA, ownerA, 'keyword', { keywords: ['zz-never'] }, HELLO_NODES);
+      const extra = JSON.stringify([{ trigger_type: 'ig_ref', config: { refs: ['further'] } }]);
+      try {
+        const keys = async (accountId = accountA, userId = ownerA) => (await listRefLinks(actor(accountId, userId))).map((row) => row.key);
+        // Only in the draft of a live flow: nothing starts from it yet.
+        await owner.query('UPDATE flows SET extra_triggers=$1 WHERE id=$2', [extra, flow]);
+        vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', 'true');
+        expect(await keys()).not.toContain('further');
+        await owner.query(`WITH v AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,extra_triggers,entry_node_id,
+            fallback_policy,channel_scope,nodes,published_by)
+          SELECT account_id,flow_id,2,trigger_type,trigger_config,$1,entry_node_id,fallback_policy,channel_scope,nodes,published_by
+          FROM flow_versions WHERE flow_id=$2 AND version=1 RETURNING id)
+          UPDATE flows SET published_version_id=(SELECT id FROM v) WHERE id=$2`, [extra, flow]);
+        expect(await keys()).toEqual(expect.arrayContaining(['summer-sale', 'further']));
+        expect(await keys(accountB, ownerB)).toEqual(['summer-sale']);
+        vi.stubEnv('INSTAGRAM_REF_EXTRAS_ENABLED', '');
+        expect(await keys()).not.toContain('further');
+      } finally {
+        await owner.query("UPDATE flows SET status='archived' WHERE id=$1", [flow]);
+      }
+    });
+
     it('lists the links of the caller\'s workspace only', async () => {
       const mine = await listRefLinks(actor(accountA, ownerA));
       expect(mine.length).toBeGreaterThan(0);

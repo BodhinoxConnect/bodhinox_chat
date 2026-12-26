@@ -4,7 +4,35 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { IG_REF_STORED, isRefKey, normalizeInboundRef, refKeyMatches, refLinkUrl, toRefKey } from './ref-links';
+import { encodeQr } from '@/lib/qr/encode';
+import { IG_REF_STORED, isRefKey, normalizeInboundRef, refKeyMatches, refLinkUrl, splitRefData, toRefKey } from './ref-links';
+
+describe('data after the key (A06)', () => {
+  it('reads the key and the data, and drops data it does not accept', () => {
+    expect(splitRefData('summer=partner42')).toEqual({ key: 'summer', data: 'partner42' });
+    expect(splitRefData(' Summer=A-b_9 ')).toEqual({ key: 'Summer', data: 'A-b_9' });
+    expect(splitRefData(`summer=${'x'.repeat(64)}`)).toEqual({ key: 'summer', data: 'x'.repeat(64) });
+    for (const bad of ['', '=', 'a=b', 'x'.repeat(65), 'x'.repeat(3000), 'a b', '<b>x</b>', '+91 98765', 'a.b', '\u0967\u0968', 'a\nb', '{{vars.x}}', '%3D']) {
+      expect(splitRefData(`summer=${bad}`), bad).toEqual({ key: 'summer', data: null });
+    }
+  });
+
+  it('is nothing without "=" or without a valid key', () => {
+    for (const none of ['summer', '', '=partner42', 'bad key=x', `${'k'.repeat(65)}=x`, null, 7, { key: 'summer' }]) expect(splitRefData(none)).toBeNull();
+  });
+
+  it('builds a link that is read back the same, and refuses other data', () => {
+    const link = refLinkUrl('@shop', 'summer', 'partner42')!;
+    expect(link).toBe('https://ig.me/m/shop?ref=summer=partner42');
+    expect(splitRefData(new URL(link).searchParams.get('ref'))).toEqual({ key: 'summer', data: 'partner42' });
+    expect(refLinkUrl('shop', 'summer', '')).toBe('https://ig.me/m/shop?ref=summer');
+    for (const bad of ['a b', 'a=b', 'a&x=1', 'x'.repeat(65)]) expect(refLinkUrl('shop', 'summer', bad)).toBeNull();
+  });
+
+  it('always fits a QR code, at the longest name, key and data', () => {
+    expect(encodeQr(refLinkUrl('u'.repeat(30), 'k'.repeat(64), 'd'.repeat(64))!).length).toBeGreaterThan(20);
+  });
+});
 
 describe('ref keys', () => {
   it('accepts short link-safe keys only', () => {

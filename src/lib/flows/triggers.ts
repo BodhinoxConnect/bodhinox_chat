@@ -34,7 +34,7 @@
 import { regexMatches } from "./input-validation";
 import { isWithinWorkingHours, type HoursSchedule } from "@/lib/inbox/working-hours";
 import { hasKeywords, keywordListMatches } from "@/lib/instagram/comment-matching";
-import { normalizeInboundRef, refKeyMatches } from "@/lib/instagram/ref-links";
+import { normalizeInboundRef, refKeyMatches, splitRefData } from "@/lib/instagram/ref-links";
 import { IG_TEST_USERNAME } from "./types";
 import type {
   AdClickTriggerConfig, FlowRow, IgLiveCommentTriggerConfig, IgRefTriggerConfig, IgShareToStoryTriggerConfig, IgSharedPostTriggerConfig, IgStoryReplyTriggerConfig, KeywordTriggerConfig,
@@ -166,6 +166,8 @@ export interface InstagramInboundFacts {
    * against Meta's documented referral shape.
    */
   referral?: { ref: string | null; fromAd: boolean; adId: string | null; adTitle: string | null };
+  /** A06: the key and data of a ref with a "=", also when `referral` drops the ref for its characters. Used only while INSTAGRAM_REF_EXTRAS_ENABLED is on. */
+  refWithData?: { key: string; data: string | null };
 }
 
 /** The facts a stored message's interactive_payload carries (fixed keys only; anything else is ignored). */
@@ -181,6 +183,8 @@ export function instagramFactsFrom(payload: unknown): InstagramInboundFacts {
     const adId = typeof referral.ad_id === "string" && /^\d{1,32}$/.test(referral.ad_id) ? referral.ad_id : null;
     const adTitle = typeof referral.ad_title === "string" ? referral.ad_title.slice(0, 256) : null;
     if (ref || fromAd) facts.referral = { ref, fromAd, adId, adTitle };
+    const withData = splitRefData(referral.ref);
+    if (withData) facts.refWithData = withData;
   }
   if (row.share_to_story === true) return { ...facts, shareToStory: true };
   if (row.shared_post === true) {
@@ -199,13 +203,17 @@ export function instagramFactsFrom(payload: unknown): InstagramInboundFacts {
  * The variables an ig_ref start sets, or null when the chat was not opened
  * from one of the trigger's ref keys (compared without case) or the trigger is
  * tied to another Instagram account. The ref is a label, never a secret.
+ * `extras` (A06, INSTAGRAM_REF_EXTRAS_ENABLED): a ref "<key>=<data>" starts the
+ * key's flow and sets ig_ref_data; bad data leaves that variable unset. Off,
+ * such a ref matches no key, as before.
  */
 export function refTriggerMatch(facts: InstagramInboundFacts, cfg: IgRefTriggerConfig | null | undefined,
-  instagramAccountId: string | null): Record<string, string> | null {
-  const ref = facts.referral?.ref;
+  instagramAccountId: string | null, extras = false): Record<string, string> | null {
+  const withData = extras ? facts.refWithData : undefined;
+  const ref = withData?.key ?? facts.referral?.ref;
   if (!ref || !Array.isArray(cfg?.refs)) return null;
   if (cfg.instagram_account_id && cfg.instagram_account_id !== instagramAccountId) return null;
-  return refKeyMatches(cfg.refs, ref) ? { ig_ref: ref } : null;
+  return refKeyMatches(cfg.refs, ref) ? { ig_ref: ref, ...(withData?.data ? { ig_ref_data: withData.data } : {}) } : null;
 }
 
 /**
