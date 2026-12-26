@@ -1,6 +1,6 @@
 'use client';
 
-// Help with a template Meta refused, archived or paused (backlog 70 a): what Meta's reason code means and what to change, Meta's
+// Help with a template Meta refused, archived, deleted or paused (backlog 70 a): what Meta's reason code means and what to change, Meta's
 // own recommendation as plain text, a link to WhatsApp Manager, and "Unpause". The server says what is on
 // (GET /api/whatsapp/templates/features); with both switches off nothing here renders.
 
@@ -17,8 +17,8 @@ import { cn } from '@/lib/utils';
 import type { MessageTemplate, MessageTemplateStatus } from '@/types';
 import { splitTemplateReason, type TemplateStatusEvent } from './template-timeline';
 
-type Advice = 'policy' | 'category' | 'format' | 'region' | 'archived';
-/** Meta's reason codes (webhooks/reference/message_template_status_update, read 26 December 2026) and our own ARCHIVED. */
+type Advice = 'policy' | 'category' | 'format' | 'region' | 'archived' | 'deleted';
+/** Meta's reason codes (webhooks/reference/message_template_status_update, read 26 December 2026) and our own ARCHIVED and DELETED. */
 export const REASON_ADVICE: Readonly<Record<string, Advice>> = {
   ABUSIVE_CONTENT: 'policy',
   PROMOTIONAL: 'policy',
@@ -28,6 +28,7 @@ export const REASON_ADVICE: Readonly<Record<string, Advice>> = {
   INVALID_FORMAT: 'format',
   CATEGORY_NOT_AVAILABLE: 'region',
   ARCHIVED: 'archived',
+  DELETED: 'deleted',
 };
 const adviceFor = (code: string): Advice | null => (Object.hasOwn(REASON_ADVICE, code) ? REASON_ADVICE[code] : null);
 
@@ -40,11 +41,12 @@ export function useReasonText(): (code: string) => string {
   };
 }
 
-/** What Meta wrote about the template's current rejection, from its history (newest first); null when it wrote nothing. */
-export function latestMetaText(events: readonly TemplateStatusEvent[]): string | null {
+/** What Meta wrote about the current rejection with this code, from the history (newest first); null when it wrote nothing. */
+export function latestMetaText(events: readonly TemplateStatusEvent[], currentCode: string): string | null {
   for (const event of events) {
-    if (event.status !== 'REJECTED') return null;
-    const { fromMeta } = splitTemplateReason(event.reason);
+    const { code, fromMeta } = splitTemplateReason(event.reason);
+    // A line with another code belongs to another rejection.
+    if (event.status !== 'REJECTED' || code !== currentCode) return null;
     if (fromMeta) return fromMeta;
   }
   return null;
@@ -52,7 +54,8 @@ export function latestMetaText(events: readonly TemplateStatusEvent[]): string |
 
 function useMetaText(template: MessageTemplate): string | null {
   const rejected = template.status === 'REJECTED';
-  const key = `${template.id}:${template.rejection_reason ?? ''}`;
+  const code = template.rejection_reason ?? '';
+  const key = `${template.id}:${code}`;
   const [read, setRead] = useState<{ key: string; text: string | null } | null>(null);
   useEffect(() => {
     if (!rejected) return;
@@ -61,12 +64,12 @@ function useMetaText(template: MessageTemplate): string | null {
       // An extra: without it the advice for the code is still there.
       const res = await authFetch(`/api/whatsapp/templates/${encodeURIComponent(template.id)}/events`).catch(() => null);
       const body = res?.ok ? await res.json().catch(() => null) : null;
-      if (!cancelled && Array.isArray(body?.events)) setRead({ key, text: latestMetaText(body.events) });
+      if (!cancelled && Array.isArray(body?.events)) setRead({ key, text: latestMetaText(body.events, code) });
     })();
     return () => {
       cancelled = true;
     };
-  }, [template.id, rejected, key]);
+  }, [template.id, rejected, key, code]);
   // Never another template's text while this one's is loading.
   return rejected && read?.key === key ? read.text : null;
 }
@@ -74,7 +77,7 @@ function useMetaText(template: MessageTemplate): string | null {
 /** A template there is something to say about: Meta gave a code, or refused it without one. */
 export const hasAdvice = (template: MessageTemplate): boolean => Boolean(template.rejection_reason) || template.status === 'REJECTED';
 
-/** Why Meta refused or archived the template and what to do. Shown instead of the bare code. */
+/** Why Meta refused, archived or deleted the template and what to do. Shown instead of the bare code. */
 export function TemplateAdvice({ template, canEdit }: { template: MessageTemplate; canEdit: boolean }) {
   const t = useTranslations('Settings.templates');
   const reasonText = useReasonText();
@@ -87,8 +90,8 @@ export function TemplateAdvice({ template, canEdit }: { template: MessageTemplat
         <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
         <span className="min-w-0">
           <span className="sr-only">{t('issueLabel')}: </span>
-          {/* Meta may refuse a template without a code: the status is all there is to say then. */}
-          {code ? reasonText(code) : templateStatusConfig[template.status ?? 'REJECTED'].label}
+          {/* Meta may refuse a template without a code: the error kept from the submit, or else the status, says what there is to say. */}
+          {code ? reasonText(code) : template.submission_error || templateStatusConfig[template.status ?? 'REJECTED'].label}
           {advice && template.status === 'REJECTED' && <span className="font-normal"> ({code})</span>}
         </span>
       </p>

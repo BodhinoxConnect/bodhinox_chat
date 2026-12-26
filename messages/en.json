@@ -6762,6 +6762,10 @@
           "archived": {
             "what": "Meta archived this template, usually because it was not used for a year. It cannot be sent.",
             "fix": "Bring it back in WhatsApp Manager within 28 days, then press \"Sync from Meta\" here. After that Meta deletes it."
+          },
+          "deleted": {
+            "what": "This template was deleted at Meta. It cannot be sent.",
+            "fix": "If you still need it, duplicate the template and send the copy for review."
           }
         },
         "fromMeta": "From Meta",

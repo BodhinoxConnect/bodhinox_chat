@@ -6762,6 +6762,10 @@
           "archived": {
             "what": "Meta archivó esta plantilla, normalmente porque no se usó durante un año. No se puede enviar.",
             "fix": "Recupérala en WhatsApp Manager en un plazo de 28 días y pulsa aquí \"Sincronizar desde Meta\". Después Meta la elimina."
+          },
+          "deleted": {
+            "what": "Esta plantilla se eliminó en Meta. No se puede enviar.",
+            "fix": "Si aún la necesitas, duplica la plantilla y envía la copia a revisión."
           }
         },
         "fromMeta": "De Meta",

@@ -2965,6 +2965,10 @@
           "archived": {
             "what": "Meta hat diese Vorlage archiviert, meist weil sie ein Jahr lang nicht genutzt wurde. Sie kann nicht gesendet werden.",
             "fix": "Holen Sie sie innerhalb von 28 Tagen im WhatsApp Manager zurück und klicken Sie dann hier auf \"Sync from Meta\". Danach löscht Meta sie."
+          },
+          "deleted": {
+            "what": "Diese Vorlage wurde bei Meta gelöscht. Sie kann nicht gesendet werden.",
+            "fix": "Wenn Sie sie noch brauchen, duplizieren Sie die Vorlage und reichen Sie die Kopie zur Prüfung ein."
           }
         },
         "fromMeta": "Von Meta",

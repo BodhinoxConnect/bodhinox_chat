@@ -6762,6 +6762,10 @@
           "archived": {
             "what": "A Meta arquivou este modelo, normalmente porque não foi usado por um ano. Ele não pode ser enviado.",
             "fix": "Recupere-o no WhatsApp Manager em até 28 dias e depois toque aqui em \"Sincronizar da Meta\". Depois disso a Meta o exclui."
+          },
+          "deleted": {
+            "what": "Este modelo foi excluído na Meta. Ele não pode ser enviado.",
+            "fix": "Se ainda precisar dele, duplique o modelo e envie a cópia para revisão."
           }
         },
         "fromMeta": "Da Meta",

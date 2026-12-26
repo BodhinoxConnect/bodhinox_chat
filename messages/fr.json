@@ -2965,6 +2965,10 @@
           "archived": {
             "what": "Meta a archivé ce modèle, en général parce qu'il n'a pas servi pendant un an. Il ne peut pas être envoyé.",
             "fix": "Restaurez-le dans WhatsApp Manager sous 28 jours, puis cliquez ici sur « Sync from Meta ». Ensuite, Meta le supprime."
+          },
+          "deleted": {
+            "what": "Ce modèle a été supprimé chez Meta. Il ne peut pas être envoyé.",
+            "fix": "Si vous en avez encore besoin, dupliquez le modèle et envoyez la copie en révision."
           }
         },
         "fromMeta": "De Meta",

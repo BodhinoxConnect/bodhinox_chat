@@ -58,6 +58,17 @@ describe('help with a template Meta refused', () => {
     expect(render({ rejection_reason: 'SCAM' }, false)).not.toContain('href');
   });
 
+  it('says that a template was deleted at Meta, without an appeal', () => {
+    const html = render({ status: 'DISABLED', rejection_reason: 'DELETED' });
+    expect(html).toContain('deleted at Meta');
+    expect(html).not.toContain('Appeal');
+  });
+
+  it('shows the kept submit error when Meta gave no code, and the code when it did', () => {
+    expect(render({ rejection_reason: undefined, submission_error: 'Body is too long' })).toContain('Body is too long');
+    expect(render({ rejection_reason: 'SCAM', submission_error: 'Body is too long' })).not.toContain('Body is too long');
+  });
+
   it('still offers the appeal when Meta refused a template without a code', () => {
     expect(render({ rejection_reason: undefined })).toContain('Appeal in WhatsApp Manager');
     expect(hasAdvice(template({}))).toBe(true);
@@ -68,8 +79,11 @@ describe('help with a template Meta refused', () => {
     expect(splitTemplateReason('INVALID_FORMAT\nWhy.\nHow.')).toEqual({ code: 'INVALID_FORMAT', fromMeta: 'Why.\nHow.' });
     expect(splitTemplateReason('INVALID_FORMAT')).toEqual({ code: 'INVALID_FORMAT', fromMeta: null });
     const old = event('REJECTED', 'INVALID_FORMAT\nOld.');
-    expect(latestMetaText([event('REJECTED', 'INVALID_FORMAT'), old])).toBe('Old.');
-    expect(latestMetaText([event('REJECTED', 'SCAM'), event('PENDING', null), old])).toBeNull();
-    expect(latestMetaText([])).toBeNull();
+    expect(latestMetaText([event('REJECTED', 'INVALID_FORMAT'), old], 'INVALID_FORMAT')).toBe('Old.');
+    expect(latestMetaText([event('REJECTED', 'SCAM'), event('PENDING', null), old], 'SCAM')).toBeNull();
+    // Rejected again with another code, with or without a history line of its own.
+    expect(latestMetaText([event('REJECTED', 'SCAM'), old], 'SCAM')).toBeNull();
+    expect(latestMetaText([old], 'SCAM')).toBeNull();
+    expect(latestMetaText([], '')).toBeNull();
   });
 });

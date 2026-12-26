@@ -2965,6 +2965,10 @@
           "archived": {
             "what": "Meta 已归档此模板，通常是因为一年未使用。无法发送。",
             "fix": "请在 28 天内在 WhatsApp Manager 中恢复，然后在这里点击“Sync from Meta”。之后 Meta 会将其删除。"
+          },
+          "deleted": {
+            "what": "此模板已在 Meta 被删除。无法发送。",
+            "fix": "如果仍然需要，请复制模板并提交副本审核。"
           }
         },
         "fromMeta": "来自 Meta",
