@@ -305,6 +305,25 @@ describe.skipIf(!fixtureDatabaseUrls())('campaigns with product templates on Pos
     } finally { await setKind('t_old', 'standard'); }
   });
 
+  it('leaves the people of a lost A/B version out of Retry failed when its template has a product kind; the winner goes on', async () => {
+    vi.stubEnv('CAMPAIGN_AB_TEST_ENABLED', 'true');
+    const id = await create('standard', 2, {}, { abTest: { templateId: templates.old, variables: {} } });
+    const versions = await q('SELECT id::text AS id, template_name FROM broadcast_variants WHERE broadcast_id=$1', [id]);
+    const [winner, loser] = ['t_standard', 't_old'].map((name) => versions.find((v) => v.template_name === name)!.id);
+    // One person each, both refused; then the test ended.
+    for (const [i, row] of (await q('SELECT id FROM broadcast_recipients WHERE broadcast_id=$1', [id])).entries())
+      await q("UPDATE broadcast_recipients SET variant_id=$2, status='failed' WHERE id=$1", [row.id, i ? loser : winner]);
+    await q("INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at,state,winner_variant_id,decided_by,released_at) VALUES($1,$2,20,'read',4,0,'released',$3,'manual',now())", [pair.a.accountId, id, winner]);
+    await q("UPDATE broadcasts SET status='sent' WHERE id=$1", [id]);
+    await setKind('t_old', 'catalog');
+    try {
+      await pass(id, { scope: 'failed', retryId: randomUUID() });
+      expect(sent.map((s) => s.template.name)).toEqual(['t_standard']);
+      expect(await q('SELECT variant_id::text AS v, status FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY status', [id])).toEqual([{ v: loser, status: 'failed' }, { v: winner, status: 'sent' }]);
+      expect([(await campaign(id)).status, await alerts(id)]).toEqual(['sent', []]);
+    } finally { await setKind('t_old', 'standard'); }
+  });
+
   it('is refused in a real flow, which takes its Failed path, and in a real rule: nothing sent and nothing left to review', async () => {
     vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
     const { accountId, users: { owner: { userId } } } = pair.a;
@@ -366,7 +385,9 @@ describe.skipIf(!fixtureDatabaseUrls())('campaigns with product templates on Pos
     expect(await syncCatalogue(first)).toEqual({ t_catalog: 'catalog', new_catalog: 'standard', new_list: 'product_list', new_single: 'product' });
     vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', 'true');
     const kinds = { t_catalog: 'catalog', new_catalog: 'standard', later_catalog: 'catalog' };
-    expect(await syncCatalogue([...first, ['9004', 'later_catalog', 'CATALOG']])).toMatchObject(kinds);
+    // Meta's status event came before the first sync and left a row without a body.
+    await q("INSERT INTO message_templates(account_id,user_id,name,language,body_text,waba_id,meta_template_id) VALUES($1,$2,'early_catalog','en','',$3,'9005')", [pair.a.accountId, pair.a.users.owner.userId, `waba-${pair.a.accountId}`]);
+    expect(await syncCatalogue([...first, ['9004', 'later_catalog', 'CATALOG'], ['9005', 'early_catalog', 'CATALOG']])).toMatchObject({ ...kinds, early_catalog: 'catalog' });
     vi.stubEnv('PRODUCT_TEMPLATES_ENABLED', '');
     expect(await syncCatalogue([...first, ['9004', 'later_catalog', 'CATALOG']])).toMatchObject(kinds);
   });

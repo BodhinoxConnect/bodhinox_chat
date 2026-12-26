@@ -440,7 +440,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id,category,auth_options')
+      .select('id,template_kind,cards,waba_id,category,auth_options,body_text')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -472,8 +472,9 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
         ...keepOneTap(row, existing),
         // Backlog 75: a template with the "View catalog" button keeps the kind it has, with the switch on or off. A normal one may
-        // be in use in flows, rules and campaigns that chose no products; one of the new kind has campaigns that did.
-        ...(isCatalogOrNormal(existing.template_kind) && isCatalogOrNormal(row.template_kind)
+        // be in use in flows, rules and campaigns that chose no products; one of the new kind has campaigns that did. A row without a
+        // body is the placeholder of a status event that came before the first sync: its kind is only the column's default.
+        ...(existing.body_text !== '' && isCatalogOrNormal(existing.template_kind) && isCatalogOrNormal(row.template_kind)
           && t.components?.some((c) => c.buttons?.some((b) => b.type?.toUpperCase() === 'CATALOG')) ? { template_kind: existing.template_kind } : {}),
         // Meta drops the limit when it moves the template to another category, and this answer could not say so.
         ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
