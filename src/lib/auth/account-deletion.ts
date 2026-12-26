@@ -11,7 +11,7 @@
 // ('closing', 30-day grace, nothing purged). Then: memberships of other
 // workspaces end, every session and refresh token is revoked, the MFA factor
 // and Google links are removed, the user's API keys are revoked, and the
-// auth_users row is anonymised and disabled. user_id stays the historical
+// labels of the invites the user took are emptied, and the auth_users row is anonymised and disabled. user_id stays the historical
 // audit identity everywhere; nothing tenant-side is deleted. Their IP addresses
 // on audit rows are cleared by the next hourly clean-up (data-retention.ts): this
 // role cannot change an audit row. The rows written here carry no address.
@@ -66,6 +66,8 @@ export async function deleteMyAccount(context: AuthContext, input: { password?: 
     // An owner keeps the membership row, so the foreign key does not remove the number.
     await tx.$executeRaw`DELETE FROM auth_member_phones WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_identities WHERE user_id=${context.userId}::uuid`;
+    // An admin's label on the invite this person took can be their name or address.
+    await tx.$executeRaw`UPDATE account_invitations SET label=NULL WHERE accepted_by_user_id=${context.userId}::uuid AND label IS NOT NULL`;
     const anonymous = deletedEmail(context.userId);
     await tx.$executeRaw`UPDATE profiles SET full_name='',email=${anonymous},updated_at=NOW() WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`UPDATE auth_users SET email=${anonymous},full_name='',password_hash='',password_set=false,

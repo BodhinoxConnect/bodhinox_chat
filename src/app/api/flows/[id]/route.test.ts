@@ -49,6 +49,7 @@ vi.mock('@/lib/workspace/attributes', () => ({ secretAttributeKeys: async () => 
 // versions.integration.test.ts); here it applies to the in-memory rows.
 vi.mock('@/lib/flows/versions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/flows/versions')>()),
+  smsTemplatesFor: async () => undefined,
   saveDraft: async (_tx: unknown, args: { accountId: string; flowId: string; patch: Row; nodes?: Row[]; baseUpdatedAt?: string }) => {
     h.baseSeen.push(args.baseUpdatedAt);
     // The real check runs under the row lock in SQL (versions.integration.test.ts); here it compares the in-memory time.
@@ -249,6 +250,25 @@ it('refuses to start testing a draft that would not pass activation', async () =
   const response = await PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ test_numbers: ['+91 98765 43210'] }) }), context);
   expect(response.status).toBe(422);
   expect(h.writes).toEqual([]);
+});
+
+it('refuses an agent who starts testing a promotional SMS without the stop link', async () => {
+  h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Original', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+  h.nodes = [
+    { flow_id: 'flow-a', account_id: 'account-a', node_key: 'start', node_type: 'start', config: { next_node_key: 'sms' } },
+    { flow_id: 'flow-a', account_id: 'account-a', node_key: 'sms', node_type: 'send_sms', config: { sms_template_id: 'b1de6e42-791f-49a5-9d7b-afbb2c8f40b3',
+      template: { name: 'Sale', body: 'Sale today', category: 'promotional', url_host: null, variables: [] }, values: {}, next_node_key: '' } },
+  ];
+  vi.stubEnv('SMS_ENABLED', 'true');
+  vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+  try {
+    const response = await PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ test_numbers: ['919876543210'] }) }), context);
+    expect(response.status).toBe(422);
+    expect((await response.json()).issues.filter((i: { severity: string }) => i.severity === 'error')).toMatchObject([{ node_key: 'sms', field: 'values' }]);
+    expect(h.writes).toEqual([]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it('counts a draft that starts testing against the active-flow limit', async () => {
@@ -548,5 +568,62 @@ describe('Rules-into-Flows triggers behind their flag', () => {
     vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
     h.flows = draft('manual');
     expect((await save({ trigger_type: 'field_changed', trigger_config: { field: 'email' } })).status).toBe(200);
+  });
+});
+
+// A05: how often one person may enter the flow (121), kept inside fallback_policy.
+describe('the entry limit', () => {
+  const save = (fallback_policy: unknown) => PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ fallback_policy }) }), context);
+  beforeEach(() => {
+    h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+    h.nodes = [];
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('refuses a wrong one before a write and saves a good one', async () => {
+    for (const entry_limit of [0, 8761, 1.5, '24', 'never', null]) {
+      const refused = await save({ entry_limit });
+      expect([refused.status, (await refused.json()).code]).toEqual([400, 'entry_limit_invalid']);
+    }
+    expect(h.writes).toEqual([]);
+    for (const policy of [{ entry_limit: 1 }, { entry_limit: 8760 }, { entry_limit: 'once_ever' }, {}]) expect((await save(policy)).status).toBe(200);
+    expect(JSON.stringify(h.writes)).toContain('once_ever');
+  });
+
+  it('tells the builder that limits hold only while the switch is on', async () => {
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', '');
+    expect((await (await save({})).json()).entry_limit).toBeUndefined();
+    vi.stubEnv('FLOW_ENTRY_LIMIT_ENABLED', 'true');
+    expect((await (await save({})).json()).entry_limit).toBe(true);
+  });
+});
+
+// A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.
+describe('a step behind its switch', () => {
+  const pin = { node_key: 'pin', node_type: 'send_location', config: { latitude: 1, longitude: 2 } };
+  const save = (nodes: unknown[]) => PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ nodes }) }), context);
+  beforeEach(() => {
+    h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+    h.nodes = [];
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('refuses a new one with the switch off before a write, keeps a stored one, and allows it with the switch on', async () => {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const refused = await save([pin]);
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'step_not_enabled']);
+    expect(h.writes).toEqual([]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    const saved = await save([pin]);
+    expect([saved.status, (await saved.json()).extra_steps]).toEqual([200, true]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const kept = await save([{ ...pin, config: { latitude: 3, longitude: 4 } }]);
+    expect([kept.status, (await kept.json()).extra_steps]).toEqual([200, undefined]);
+    expect((await save([pin, { ...pin, node_key: 'pin2' }])).status).toBe(400);
+  });
+
+  it('refuses a contact card step whatever the switch says: it is not built yet', async () => {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    expect((await save([{ node_key: 'card', node_type: 'send_contact', config: {} }])).status).toBe(400);
   });
 });

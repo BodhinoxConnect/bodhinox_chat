@@ -5,6 +5,8 @@ import { authFetch } from '@/lib/auth/client';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import type { AbHoldoutChoice, LinkTags } from '@/lib/broadcast-create';
 import type { OrderListItem } from '@/lib/commerce/orders';
+import type { SavedFallback } from '@/lib/fallback/flag';
+import type { CampaignFallbackView } from './campaign-fallback';
 import type { CampaignCostStatus, WorkspaceCost } from './cost-cap-flag';
 import type { MissingValueMode } from './personalise-flag';
 
@@ -30,9 +32,9 @@ async function call<T>(url: string, init: RequestInit, fallback: string): Promis
   const response = await authFetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const body = payload as { error?: string; code?: unknown };
+    const body = payload as { error?: string; code?: unknown; field?: unknown };
     // The reason code (when the route gives one) lets the page show a translated message.
-    throw Object.assign(new Error(body.error || fallback), { code: typeof body.code === 'string' ? body.code : undefined });
+    throw Object.assign(new Error(body.error || fallback), { code: typeof body.code === 'string' ? body.code : undefined, field: body.field });
   }
   return payload as T;
 }
@@ -67,11 +69,11 @@ export function sendScheduledNow(id: string): Promise<unknown> {
     'Could not start the campaign');
 }
 
-/** The workspace time zone (Settings > Workspace), which a campaign's "Send at" is read in. */
-export async function fetchWorkspaceTimeZone(): Promise<string> {
-  const body = await call<{ settings?: { timezone?: unknown } }>('/api/inbox/settings', { method: 'GET', cache: 'no-store' },
+/** The workspace time zone (Settings > Workspace), which a campaign's "Send at" is read in, read fresh. `customRole`: from my-access, as the inbox settings may be closed. */
+export async function fetchWorkspaceTimeZone(customRole = false): Promise<string> {
+  const body = await call<{ settings?: { timezone?: unknown }; time_zone?: unknown }>(customRole ? '/api/account/my-access' : '/api/inbox/settings', { method: 'GET', cache: 'no-store' },
     'Could not load the workspace time zone');
-  const zone = body.settings?.timezone;
+  const zone = customRole ? body.time_zone : body.settings?.timezone;
   if (typeof zone !== 'string' || !zone) throw new Error('Could not load the workspace time zone');
   return zone;
 }
@@ -216,6 +218,16 @@ export interface CampaignDraftPayload {
   missingValues?: MissingValueMode;
   /** The CSV column with each person's own header file (v3.1-a). */
   headerMediaColumn?: string;
+  /** The backup SMS (v2.3-d), once it has a template. */
+  fallback?: SavedFallback;
+}
+
+/** The backup SMS of a campaign with its counts (v2.3-d); null for a campaign without one. */
+export async function fetchCampaignFallback(id: string): Promise<CampaignFallbackView | null> {
+  const response = await authFetch(`/api/broadcasts/${encodeURIComponent(id)}/fallback`, { cache: 'no-store' });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error('Could not load the backup SMS');
+  return await response.json() as CampaignFallbackView;
 }
 
 /** Save a draft (new, or replacing `id`); returns its id. */

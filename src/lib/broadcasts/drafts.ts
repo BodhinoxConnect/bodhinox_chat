@@ -15,6 +15,8 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import { abTestSchema, audienceBaseSchema, costCapSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { checkDraftFallback, parseCampaignFallback } from './campaign-fallback';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
@@ -61,6 +63,8 @@ export const draftSchema = z.object({
   missingValues: z.enum(['skip', 'send_empty']).optional(),
   /** The CSV column with each person's own header file; checked when the campaign is created. */
   headerMediaColumn: z.string().trim().max(64).optional(),
+  /** The backup SMS, as far as it is filled in (./campaign-fallback); checked in full when the campaign is created. */
+  fallback: z.unknown().optional(),
 }).strict();
 export type CampaignDraft = z.infer<typeof draftSchema>;
 
@@ -111,6 +115,8 @@ export async function saveCampaignDraft(scope: TenantContext, raw: unknown, draf
   if (!parsed.success) invalid(parsed.error.issues[0]?.message ?? 'Invalid campaign draft');
   const draft = parsed.data;
   if (draft.channel === 'instagram' && draft.audience.type === 'csv') invalid('Instagram campaigns cannot use a CSV audience');
+  // It leaves with its switch, like the other optional parts, so the draft can still become a campaign.
+  const fallback = draft.channel === 'whatsapp' && sendFallbackEnabled() ? parseCampaignFallback(draft.fallback) : null;
   if (JSON.stringify(stateOf(draft)).length > 60_000) invalid('This draft is too large to save');
   return withTenant(scope, async (tx) => {
     let template = { name: '', language: 'en_US' };
@@ -120,6 +126,7 @@ export async function saveCampaignDraft(scope: TenantContext, raw: unknown, draf
       if (!rows[0]) invalid('Template unavailable');
       template = { name: rows[0].name, language: rows[0].language || 'en_US' };
     }
+    if (fallback) await checkDraftFallback(tx, scope.accountId, fallback);
     const { csvContacts: _csv, csvFileName: _file, ...audienceFilter } = draft.audience;
     void _csv; void _file;
     const variables = draft.channel === 'instagram' ? {} : keptMappings(draft.variables ?? {});
@@ -142,7 +149,7 @@ export async function saveCampaignDraft(scope: TenantContext, raw: unknown, draf
       id = rows[0].id;
     }
     const csvRows = draft.audience.type === 'csv' && draft.audience.csvContacts?.length ? JSON.stringify(draft.audience.csvContacts) : null;
-    const state = { ...stateOf(draft), audience: { ...stateOf(draft).audience, ...(draft.audience.csvFileName ? { csvFileName: draft.audience.csvFileName } : {}) } };
+    const state = { ...stateOf(draft), audience: { ...stateOf(draft).audience, ...(draft.audience.csvFileName ? { csvFileName: draft.audience.csvFileName } : {}) }, ...(fallback ? { fallback } : {}) };
     await tx.$executeRaw`
       INSERT INTO broadcast_drafts(account_id,broadcast_id,state,csv_rows,updated_by)
       VALUES(${scope.accountId}::uuid,${id}::uuid,${JSON.stringify(state)}::jsonb,${csvRows}::jsonb,${scope.userId}::uuid)
@@ -188,6 +195,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       ...(state.abTest && campaignAbTestEnabled() ? { abTest: state.abTest as CampaignDraft['abTest'] } : {}),
       ...(state.missingValues && campaignFallbackValuesEnabled() ? { missingValues: state.missingValues as CampaignDraft['missingValues'] } : {}),
       ...(state.headerMediaColumn && campaignMediaPerPersonEnabled() ? { headerMediaColumn: state.headerMediaColumn as string } : {}),
+      ...(state.fallback && sendFallbackEnabled() ? { fallback: state.fallback } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.

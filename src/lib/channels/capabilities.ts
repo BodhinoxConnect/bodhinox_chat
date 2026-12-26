@@ -40,6 +40,10 @@ export const INSTAGRAM_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   start: 'yes',
   send_message: 'yes',
   send_media: 'conditional',
+  // A05: Instagram has no place message.
+  send_location: 'no',
+  // v2.3-b: an Instagram contact seldom has a phone number, let alone a consent for SMS.
+  send_sms: 'no',
   send_buttons: 'yes',
   send_list: 'conditional',
   collect_input: 'yes',
@@ -91,6 +95,9 @@ export const WHATSAPP_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   start: 'yes',
   send_message: 'yes',
   send_media: 'yes',
+  send_location: 'yes',
+  // v2.3-b: to the contact's own number, also outside the 24-hour window.
+  send_sms: 'yes',
   send_buttons: 'yes',
   send_list: 'yes',
   collect_input: 'yes',
@@ -144,6 +151,8 @@ export const WEBCHAT_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   handoff: 'yes',
   end: 'yes',
   send_list: 'no',
+  send_location: 'no',
+  send_sms: 'no',
   ask_media: 'no',
   ask_location: 'no',
   ask_address: 'no',

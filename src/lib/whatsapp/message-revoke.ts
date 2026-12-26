@@ -105,7 +105,7 @@ export async function handleRevokeRetryJob(accountId: string, payload: Record<st
 }
 
 /** Two blank phone numbers are not a match (a customer with a username may have none). */
-function samePerson(target: Target, identity: Person): boolean {
+export function samePerson(target: Pick<Target, 'phone' | 'wa_user_id'>, identity: Person): boolean {
   if (identity.waUserId && identity.waUserId === target.wa_user_id) return true;
   return !!identity.phone && !!target.phone && phonesMatch(target.phone, identity.phone);
 }
@@ -125,7 +125,7 @@ async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise
       WHERE m.account_id=${accountId}::uuid AND m.message_id=${originalMessageId}
         AND c.whatsapp_config_id=${whatsappConfigId}::uuid
         AND m.sender_type=ANY(${customer ? ['customer'] : ['agent', 'bot']}::text[])
-      FOR NO KEY UPDATE OF m, c`;
+      FOR NO KEY UPDATE OF c, m`;
     const target = rows[0];
     if (rows.length !== 1 || (identity ? !samePerson(target, identity) : customer)) return 'not_found';
     if (target.deleted) return 'already';

@@ -70,6 +70,8 @@ export interface FlowTemplate {
   id: string;
   name: string;
   language: string | null;
+  /** MARKETING or UTILITY. */
+  category?: string | null;
   body_text: string;
   header_type: string | null;
   header_content: string | null;
@@ -114,7 +116,7 @@ export interface FlowMember {
 async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
   try {
     const { data, error } = await createClient().from<FlowTemplate>("message_templates")
-      .select("id,name,language,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
+      .select("id,name,language,category,body_text,header_type,header_content,header_media_url,buttons,template_kind,cards,lto,message_send_ttl_seconds").eq("status", "APPROVED").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];

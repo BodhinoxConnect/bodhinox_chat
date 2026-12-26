@@ -1,5 +1,7 @@
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
+import { stopFallbacks } from '@/lib/fallback/settle';
 import type { CommerceEventReason, CommerceSource } from './event-rules';
 import { isVariableMap } from './variable-map';
 
@@ -129,6 +131,7 @@ export async function queueConfirmedFollowupTx(tx: TenantTransaction, accountId:
  *   'outcome_unknown'. "It was sent" then settles it and queues nothing; "Send again" skips it.
  * - An unclear first message (`first`) has its reason on the event, where the review needs it: the stop is kept as a skipped step 2.
  *   So is the stop of an unclear order message when its store is disconnected.
+ * - The backup SMS of a message that went out (v2.3-d) ends too. One that is held at this moment, by its own send or a merge, is not waited for.
  */
 export async function stopSeriesTx(tx: TenantTransaction, accountId: string, which: Prisma.Sql, reason: CommerceEventReason, first: boolean): Promise<void> {
   // settleSentAndQueueNext holds the event while it adds the next step. Wait for it here, so the statements below see that row.
@@ -136,6 +139,12 @@ export async function stopSeriesTx(tx: TenantTransaction, accountId: string, whi
     WHERE e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND ${which} AND (e.status='scheduled' OR EXISTS (
       SELECT 1 FROM commerce_event_followups f WHERE f.account_id=e.account_id AND f.event_id=e.id AND f.status='scheduled'))
     ORDER BY e.id FOR UPDATE OF e`;
+  if (sendFallbackEnabled()) {
+    const backups = await tx.$queryRaw<{ id: string }[]>`SELECT b.id::text AS id FROM message_fallbacks b JOIN commerce_events e ON e.account_id=b.account_id AND e.id=b.source_id
+      WHERE b.account_id=${accountId}::uuid AND b.source_kind='store_rule' AND b.state IN ('armed','waiting','running') AND e.event='checkout_abandoned' AND ${which}
+      FOR UPDATE OF b SKIP LOCKED`;
+    await stopFallbacks(tx, accountId, backups.map((row) => row.id), 'source_stopped');
+  }
   await tx.$executeRaw`UPDATE commerce_event_followups f SET reason=${reason},
       status=CASE WHEN f.reason IS NULL THEN 'skipped' ELSE f.status END, settled_at=CASE WHEN f.reason IS NULL THEN now() END
     FROM commerce_events e

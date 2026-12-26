@@ -13,6 +13,7 @@ import { ChevronDown, ChevronUp, Plus, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
+import { useFeature } from "@/hooks/use-feature";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -137,6 +138,7 @@ export function VariantMatrix({ form, update, currency, readOnly, errors, physic
   form: ProductFormState; update: Patch; currency: string | null; readOnly: boolean; errors: Record<string, RowErrorKey[]>; physical: boolean;
 }) {
   const t = useTranslations("Commerce.catalogue.form");
+  const mayStock = useFeature("commerce.inventory");
   const [open, setOpen] = useState<string | null>(null);
   const setRow = (key: string, patch: Partial<VariantRow>) => update((f) => ({ rows: f.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }));
   return (
@@ -174,7 +176,7 @@ export function VariantMatrix({ form, update, currency, readOnly, errors, physic
                   <td className="px-3 py-2">
                     {r.track ? (
                       <Input inputMode="numeric" aria-label={t("stockFor", { variant: rowLabel(r) })} aria-invalid={bad.has("stock")} className="h-9 w-20"
-                        value={r.stock} placeholder="0" readOnly={readOnly} onChange={(e) => setRow(r.key, { stock: e.target.value })} />
+                        value={r.stock} placeholder="0" readOnly={readOnly || !mayStock} onChange={(e) => setRow(r.key, { stock: e.target.value })} />
                     ) : <span className="text-xs text-muted-foreground">{t("madeToOrder")}</span>}
                   </td>
                   <td className="px-3 py-2">
@@ -300,6 +302,7 @@ export function CostFields({ row, currency, readOnly, errors, onChange }: {
 /** Price, stock and weight typed once and put on every variant; a box left empty changes nothing. */
 export function SetAllVariants({ update, currency }: { update: Patch; currency: string | null }) {
   const t = useTranslations("Commerce.catalogue.form");
+  const mayStock = useFeature("commerce.inventory");
   const [values, setValues] = useState({ price: "", stock: "", weight: "" });
   const patch = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
   const apply = () => {
@@ -319,7 +322,7 @@ export function SetAllVariants({ update, currency }: { update: Patch; currency: 
       <legend className="text-xs font-medium text-foreground">{t("setAll")}</legend>
       <div className="flex flex-wrap items-end gap-2">
         {box("price", t("price", { currency: currency ?? "—" }), true)}
-        {box("stock", t("stock"))}
+        {mayStock && box("stock", t("stock"))}
         {box("weight", t("weight"))}
         <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={!Object.keys(patch).length} onClick={apply}>{t("apply")}</Button>
       </div>

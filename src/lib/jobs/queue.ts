@@ -32,7 +32,7 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.5-b: the bots' turn for a written-out voice note (inserted directly with its transcript by lib/ai/transcribe/enqueue.ts).
   'ai.voice_followup',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
-  'api.start_flow', 'sequences.due',
+  'api.start_flow', 'api.contacts_bulk', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
@@ -68,6 +68,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'whatsapp.message_revoke_retry',
   // An Instagram unsend notice handled before its message was stored, tried again.
   'instagram.message_unsend_retry',
+  // A04: a message edit handled before its message was stored, tried again (both channels).
+  'inbox.message_edit_retry',
   // v1.3-p: starts what listens to a tag a failed campaign message added (inserted directly by failed-tags.ts).
   'campaign.failed_tag',
   // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).
@@ -92,6 +94,10 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'crm.sync',
   // v2.4-g: one lead to Mailchimp (inserted directly by lib/integrations/email-tools/queue).
   'email_tools.push',
+  // v2.3-a: one SMS, and one delivery report about one (both inserted directly by lib/sms).
+  'sms.send', 'sms.report',
+  // v2.3-d: one backup SMS (inserted directly by lib/fallback/trigger).
+  'fallback.run',
   // v2.2-e: webhooks of a customer ticket change and the "ticket solved" message (inserted directly by lib/customer-tickets/outbox).
   'tickets.event', 'tickets.solved_message',
   // v3.0-a: the AI summary note after a member resolves a chat (inserted directly by lib/inbox/resolve-summary-queue.ts).
@@ -159,6 +165,9 @@ function laneFilter(lane: JobLane): Prisma.Sql {
   return Prisma.empty;
 }
 
+/** A04: a customer's edited text waits in this job (inbox/message-edit.ts); it goes when the last attempt failed. */
+const withoutEditText = Prisma.sql`payload=CASE WHEN type='inbox.message_edit_retry' THEN payload - 'text' ELSE payload END`;
+
 /**
  * Claims the oldest due job of `lane` (run_at, id), with two rules on top of that order:
  * - A keyed job (lane_key: one conversation or chat) is taken only when no job of its key runs
@@ -177,7 +186,7 @@ export async function claimJob(lane: JobLane = 'all'): Promise<Job | null> {
   const rows = await getWorkerPrisma().$queryRaw<Job[]>`
     WITH exhausted AS (
       UPDATE jobs SET status='failed',lease_until=NULL,lease_token=NULL,
-        last_error='Job attempt limit reached after an expired lease',updated_at=NOW()
+        last_error='Job attempt limit reached after an expired lease',updated_at=NOW(),${withoutEditText}
       WHERE attempts>=max_attempts AND (status='pending' OR (status='running' AND lease_until<NOW()))
       RETURNING id
     ), candidate AS (
@@ -200,6 +209,10 @@ export async function heartbeat(job: Job) {
 /** Another run of the same lane key still holds its lock (a run that outlived its lease). Nothing ran. */
 export class LaneBusyError extends Error {
   constructor() { super('Lane key busy'); this.name = 'LaneBusyError'; }
+}
+/** The work may not happen before `until` and nothing of it ran (v2.3-b: a promotional SMS outside its hours). */
+export class JobHeldError extends Error {
+  constructor(readonly until: Date) { super('Held until a later time'); this.name = 'JobHeldError'; }
 }
 /** Longer than any handler; a run past it loses the lock, never its job (the lease still fences it). */
 const LANE_LOCK_TIMEOUT_MS = 15 * 60_000;
@@ -232,9 +245,15 @@ export async function finishJob(job: Job, error?: unknown) {
       WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
     return;
   }
+  if (error instanceof JobHeldError) {
+    // Back in the queue for that time, without spending an attempt; never in the past, so it cannot spin.
+    await getWorkerPrisma().$executeRaw`UPDATE jobs SET status='pending',attempts=GREATEST(attempts-1,0),run_at=GREATEST(${error.until},NOW()+INTERVAL '5 seconds'),lease_until=NULL,updated_at=NOW()
+      WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
+    return;
+  }
   const uncertain = error instanceof Error && error.name === 'UncertainDispatchError';
   const decision = retryDecision({ attempts: job.attempts, maxAttempts: job.max_attempts, uncertain });
   // Persist a sanitized category, never provider URLs, tokens or customer content.
-  await getWorkerPrisma().$executeRaw`UPDATE jobs SET status=${decision.status},run_at=${new Date(Date.now() + decision.delayMs)},lease_until=NULL,last_error=${uncertain ? 'Provider send outcome requires reconciliation' : 'Job execution failed; inspect correlated server logs'},updated_at=NOW()
+  await getWorkerPrisma().$executeRaw`UPDATE jobs SET status=${decision.status},run_at=${new Date(Date.now() + decision.delayMs)},lease_until=NULL,last_error=${uncertain ? 'Provider send outcome requires reconciliation' : 'Job execution failed; inspect correlated server logs'},updated_at=NOW()${decision.status === 'failed' ? Prisma.sql`,${withoutEditText}` : Prisma.empty}
     WHERE id=${job.id}::uuid AND lease_token=${job.lease_token}::uuid AND status='running'`;
 }

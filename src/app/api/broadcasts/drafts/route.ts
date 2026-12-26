@@ -6,6 +6,7 @@ import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { tenantOf } from '@/lib/audience/http';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { saveCampaignDraft } from '@/lib/broadcasts/drafts';
 import { readBoundedJson } from '@/lib/broadcasts/read-body';
 
@@ -18,6 +19,6 @@ export async function POST(request: Request) {
     const result = await saveCampaignDraft(tenantOf(ctx), await readBoundedJson(request));
     return NextResponse.json(result, { status: 201, headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    return toErrorResponse(error);
+    return fallbackErrorResponse(error) ?? toErrorResponse(error);
   }
 }

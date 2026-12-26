@@ -28,6 +28,9 @@ vi.mock('@/lib/webchat/composer-send', () => {
 })
 const logContactActivity = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/contacts/profile', () => ({ logContactActivity }))
+// A03 (235): agent-name.integration.test.ts has the real one.
+const getCustomerName = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/settings/member-preferences', () => ({ getCustomerName }))
 
 // ---------------------------------------------------------------------------
 // Tests for the `contact_id` send path (issue #296): sending an approved
@@ -457,6 +460,24 @@ describe('POST /api/whatsapp/send — role enforcement', () => {
     error.mockRestore()
   })
 
+  it('asks for a link preview only for exactly true and only while INBOX_COMPOSER_TOOLS_ENABLED is on (A02)', async () => {
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api')
+    existingConversation = { ...existingConversation, last_customer_message_at: new Date().toISOString() }
+    vi.mocked(sendTextMessage).mockResolvedValue({ messageId: 'wamid.text' })
+    const sent = async (extra: Record<string, unknown>) => {
+      const res = await POST(new Request('http://localhost/api/whatsapp/send', { method: 'POST',
+        body: JSON.stringify({ conversation_id: 'conv-existing', message_type: 'text', content_text: 'See https://example.com', ...extra }) }))
+      expect(res.status).toBe(200)
+      return vi.mocked(sendTextMessage).mock.lastCall![0]
+    }
+    vi.stubEnv('INBOX_COMPOSER_TOOLS_ENABLED', '')
+    expect(await sent({ link_preview: true })).not.toHaveProperty('linkPreview')
+    vi.stubEnv('INBOX_COMPOSER_TOOLS_ENABLED', 'true')
+    for (const link_preview of [undefined, false, 'true', 1]) expect(await sent({ link_preview })).not.toHaveProperty('linkPreview')
+    expect(await sent({ link_preview: true })).toMatchObject({ text: 'See https://example.com', linkPreview: true })
+    vi.unstubAllEnvs()
+  })
+
   it('refuses a manual reply with 403 while a platform admin blocks manual replies, before anything is sent', async () => {
     callerRole = 'agent'
     manualBlock.block = 'blocked'
@@ -697,6 +718,17 @@ describe('POST /api/whatsapp/send — website chat (v1.2-w3)', () => {
     expect(claimOnAgentReply).toHaveBeenCalledWith({ accountId: 'acct-1', userId: 'user-1', role: 'agent' }, WEB_CONV)
     expect(sendTemplateMessage).not.toHaveBeenCalled()
     expect(messageInserts).toHaveLength(0)
+  })
+
+  it.each(['webchat', 'instagram'])('never asks for the name customers see in a %s chat (A03 235)', async (channel) => {
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    existingConversation = { ...existingConversation, channel }
+    await post({ conversation_id: WEB_CONV, message_type: 'text', content_text: 'Hello there' })
+    expect(getCustomerName).not.toHaveBeenCalled()
+    if (channel === 'webchat') {
+      const { sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+      expect(sendWebchatFromComposer).toHaveBeenCalledWith(expect.objectContaining({ contentText: 'Hello there' }))
+    }
   })
 
   it('answers a member whose channels leave out website chat with the not-found 404', async () => {

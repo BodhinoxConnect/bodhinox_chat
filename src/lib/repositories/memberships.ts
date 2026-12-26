@@ -7,6 +7,7 @@ import { forgetCachedSessions } from '@/lib/auth/session-cache';
 import { unapprovedDevice } from '@/lib/auth/device-trust';
 import { applyPolicyToMovedSession } from '@/lib/auth/mfa-policy';
 import { customRoleOf, standingRole, type CustomRole } from '@/lib/auth/custom-roles';
+import { clearLeadMarks } from '@/lib/teams/teams';
 import type {
   QueryResult,
   Row,
@@ -139,6 +140,8 @@ export async function executeMembershipRpc(
   if (!context.userId)
     throw new ContractError('Authenticated identity required', '42501', 401);
   const ip = await currentRequestIp();
+  // A lead mark left from before must not come back with the role of agent. Outside the transaction, which locks the workspace.
+  if (name === 'set_member_role') await clearLeadMarks(context);
   const data = await getAuthPrisma().$transaction(async (tx) => {
     await setAuditIp(tx, ip);
     if (name === 'redeem_invitation') {
@@ -321,5 +324,7 @@ export async function executeMembershipRpc(
   });
   // Again after the commit: a request in between could have cached the old role.
   if (name !== 'redeem_invitation') forgetCachedSessions({ accountId: context.accountId });
+  // A member who is removed leaves the teams with the row itself.
+  if (name === 'set_member_role' || name === 'transfer_account_ownership') await clearLeadMarks(context);
   return { data, error: null };
 }

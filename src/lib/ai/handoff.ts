@@ -1,3 +1,4 @@
+import { openQuietChat } from '@/lib/inbox/quiet-chats'
 import type { DataClient } from '@/lib/data/types'
 import type { ChatMessage } from './types'
 import { alertHandoffUnassigned } from '@/lib/inbox/handoff-reminder'
@@ -116,7 +117,9 @@ export async function pauseConversationForStaff(db: DataClient, args: {
       ;({ error } = await run(update))
     }
     if (error) logAiEvent({ feature: 'handoff', reason: 'pause_failed', accountId: args.accountId })
-    else if (!update.assigned_agent_id) {
+    // A04: a chat a quiet Instagram message kept closed opens for the team.
+    if (!error) await openQuietChat(args.accountId, { conversationId: args.conversationId })
+    if (!error && !update.assigned_agent_id) {
       try {
         await alertHandoffUnassigned({
           accountId: args.accountId, conversationId: args.conversationId, contactId: args.contactId, handoffAt,

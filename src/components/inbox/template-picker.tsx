@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import type { MessageTemplate } from "@/types";
 import { templateOnNumber } from "@/components/templates/template-manager-helpers";
@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { PhoneFrame } from "@/components/flows/phone-frame";
 
 import {
@@ -47,6 +48,8 @@ import {
 } from "@/lib/whatsapp/template-send-builder";
 import { useTranslations } from "next-intl";
 import { DatePicker } from "@/components/ui/date-picker";
+import { FavouriteToggle } from "./quick-replies/favourite-toggle";
+import { NO_STARS, orderTemplates, useTemplateState } from "./template-state";
 
 /** Everything the picker collected; sent as `template_message_params`. */
 export type TemplateSendValues = SendTimeParams & { body: string[] };
@@ -156,6 +159,9 @@ const inputClass =
 const rowInput = cn(groupedControl, "h-9 min-w-0 flex-1 px-2 text-end text-[15px] md:text-[15px]");
 /** A value on its own line under the label, or in a row with no visible label. */
 const stackedInput = cn(groupedControl, "-mx-2 h-9 w-[calc(100%+1rem)] px-2 text-[15px] md:text-[15px]");
+/** A template in the list, and its button (the row itself, or beside the star). */
+const templateRow = "hover:bg-muted/60 data-active:bg-muted/60 not-first:before:bg-separator relative flex min-h-11 w-full items-center transition-colors duration-100 not-first:before:absolute not-first:before:start-4 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px";
+const templateButton = "focus-visible:bg-muted focus-visible:ring-ring/50 active:bg-muted gap-3 px-4 py-2.5 text-start outline-none focus-visible:ring-3 focus-visible:ring-inset";
 /** A grouped row without a label, with the same inset hairline as GroupedListField. */
 const bareRow = "relative px-4 py-2.5 not-first:before:absolute not-first:before:top-0 not-first:before:end-0 not-first:before:start-4 not-first:before:h-px not-first:before:bg-separator";
 
@@ -178,6 +184,10 @@ export function TemplatePicker({
   const [category, setCategory] = useState("ALL");
   const [hovered, setHovered] = useState<string | null>(null);
   const { account } = useAuth();
+  // A02: the member's starred and recently used templates on top; null while the switch is off.
+  const composerTools = useWorkspaceChannels().data?.composerTools === true;
+  const { state: mine, inPlace, loading: mineLoading, setStarred } = useTemplateState(composerTools && open);
+  const tc = useTranslations("Inbox.composer");
   const tI = useTranslations("Interactive");
   const [params, setParams] = useState<string[]>([]);
   const [headerText, setHeaderText] = useState<string>("");
@@ -326,9 +336,14 @@ export function TemplatePicker({
 
   const categories = [...new Set(templates.map((tpl) => String(tpl.category).toUpperCase()))];
   const query = search.trim().toLowerCase();
-  const shown = templates.filter((tpl) =>
+  const matches = (tpl: MessageTemplate) =>
     (category === "ALL" || String(tpl.category).toUpperCase() === category) &&
-    (!query || `${tpl.name} ${tpl.body_text ?? ""}`.toLowerCase().includes(query)));
+    (!query || `${tpl.name} ${tpl.body_text ?? ""}`.toLowerCase().includes(query));
+  const rows = (composerTools ? orderTemplates(templates, mine && !inPlace ? mine : NO_STARS) : templates.map((template) => ({ template, section: null }))).filter((row) => matches(row.template));
+  const shown = rows.map((row) => row.template);
+  // Section titles only when something is starred or was used.
+  const sectioned = rows.some((row) => row.section === "starred" || row.section === "recent");
+  const sectionTitle = { starred: tc("quickRepliesFavourites"), recent: t("recentlyUsed"), all: t("allTemplates") };
   const previewTpl = selected ?? shown.find((tpl) => tpl.id === hovered) ?? shown[0] ?? null;
 
   return (
@@ -371,7 +386,7 @@ export function TemplatePicker({
               </div>
             )}
           <div className="bg-grouped-surface border-separator rounded-group slim-scroll h-0 min-h-[min(340px,calc(64vh-96px))] grow overflow-y-auto overscroll-contain border">
-            {loading ? (
+            {loading || mineLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-5 w-5 animate-spin text-primary" />
               </div>
@@ -387,33 +402,54 @@ export function TemplatePicker({
             ) : shown.length === 0 ? (
               <p className="text-muted-foreground p-6 text-center text-[13px]">{t("noTemplateMatches")}</p>
             ) : (
-              shown.map((tpl) => (
-                <button
-                  key={tpl.id}
-                  type="button"
-                  data-template-row
-                  data-active={previewTpl?.id === tpl.id ? "" : undefined}
-                  onClick={() => pickTemplate(tpl)}
-                  onMouseEnter={() => setHovered(tpl.id)}
-                  onFocus={() => setHovered(tpl.id)}
-                  className="hover:bg-muted/60 data-active:bg-muted/60 focus-visible:bg-muted focus-visible:ring-ring/50 active:bg-muted not-first:before:bg-separator relative flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-start transition-colors duration-100 outline-none not-first:before:absolute not-first:before:start-4 not-first:before:end-0 not-first:before:top-0 not-first:before:h-px focus-visible:ring-3 focus-visible:ring-inset"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                      <p className="truncate text-[15px] font-medium text-popover-foreground">{tpl.name}</p>
-                      <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-px text-[12px] font-medium capitalize">
-                        {String(tpl.category).toLowerCase()}
-                      </span>
-                      {tpl.language && (
-                        <span className="text-muted-foreground shrink-0 text-[12px] font-medium">{tpl.language.replace("_", "-")}</span>
+              rows.map(({ template: tpl, section }, index) => {
+                const active = previewTpl?.id === tpl.id ? "" : undefined;
+                const row = {
+                  type: "button" as const,
+                  onClick: () => pickTemplate(tpl),
+                  onMouseEnter: () => setHovered(tpl.id),
+                  onFocus: () => setHovered(tpl.id),
+                };
+                const content = (
+                  <>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <p className="truncate text-[15px] font-medium text-popover-foreground">{tpl.name}</p>
+                        <span className="bg-muted text-muted-foreground shrink-0 rounded-full px-1.5 py-px text-[12px] font-medium capitalize">
+                          {String(tpl.category).toLowerCase()}
+                        </span>
+                        {tpl.language && (
+                          <span className="text-muted-foreground shrink-0 text-[12px] font-medium">{tpl.language.replace("_", "-")}</span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>
+                    </div>
+                    {/* The word, not an arrow: a template without variables is sent on this click. */}
+                    <span className="text-primary shrink-0 text-[12px] font-medium">{t("use")}</span>
+                  </>
+                );
+                if (!section)
+                  return (
+                    <button key={tpl.id} {...row} data-template-row data-active={active} className={cn(templateRow, templateButton)}>
+                      {content}
+                    </button>
+                  );
+                return (
+                  <Fragment key={tpl.id}>
+                    {sectioned && section !== rows[index - 1]?.section && (
+                      <h3 className="text-muted-foreground px-4 pt-3 pb-1 text-xs font-semibold">{sectionTitle[section]}</h3>
+                    )}
+                    {/* The star is beside the row's button, never inside it. */}
+                    <div data-template-row data-active={active} className={cn(templateRow, "pe-2")}>
+                      <button {...row} className={cn(templateButton, "flex min-h-11 min-w-0 flex-1 items-center")}>{content}</button>
+                      {mine && (
+                        <FavouriteToggle favourite={mine.starred.includes(tpl.id)} title={tpl.name} onToggle={(next) => void setStarred(tpl.id, next)}
+                          className="size-9 rounded-full pointer-coarse:size-11" />
                       )}
                     </div>
-                    <p className="mt-0.5 line-clamp-1 text-[12px] leading-4 text-muted-foreground">{tpl.body_text}</p>
-                  </div>
-                  {/* The word, not an arrow: a template without variables is sent on this click. */}
-                  <span className="text-primary shrink-0 text-[12px] font-medium">{t("use")}</span>
-                </button>
-              ))
+                  </Fragment>
+                );
+              })
             )}
           </div>
           </div>

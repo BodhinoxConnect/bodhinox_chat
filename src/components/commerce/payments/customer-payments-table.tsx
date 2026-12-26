@@ -14,7 +14,9 @@ import { toast } from "sonner";
 import { Loader2, RefreshCw, Undo2, Wallet } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
+import { useFeature } from "@/hooks/use-feature";
 import { cn } from "@/lib/utils";
+import { AreaLink } from "@/components/auth/area-link";
 import { StateBadge } from "@/components/commerce/orders/state-badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -35,6 +37,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
   const format = useFormatter();
   const locale = useLocale();
   const isAdmin = useCan("edit-settings");
+  const canRefund = useFeature("commerce.refunds") && isAdmin;
   const [payments, setPayments] = useState<CustomerPaymentItem[]>([]);
   const [refunds, setRefunds] = useState<CustomerRefundItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -77,7 +80,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
       {p.status === "captured" ? t(`settlements.${p.settlement}`) : t(`statuses.${p.status}`)}
     </StateBadge>
   );
-  const refundButton = (p: CustomerPaymentItem) => isAdmin && p.refundable_minor > 0 && (
+  const refundButton = (p: CustomerPaymentItem) => canRefund && p.refundable_minor > 0 && (
     <Button variant="ghost" size="sm" className="max-sm:min-h-11" onClick={() => setRefunding(p)} >
       <Undo2 className="h-4 w-4" /> {tr("refund")}
     </Button>
@@ -89,7 +92,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
           {working === r.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
         </Button>
       )}
-      {isAdmin && r.status === "failed" && r.source === "bodhinox" && (
+      {canRefund && r.status === "failed" && r.source === "bodhinox" && (
         <Button variant="outline" size="sm" className="max-sm:min-h-11" disabled={working === r.id} onClick={() => void act(r, "retry")}>{tr("retry")}</Button>
       )}
     </div>
@@ -124,7 +127,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
                       ? <span className="wrap-break-word">{t("offline", { method: t(`methods.${p.method ?? "other"}`) })}{p.offline_reference ? ` · ${p.offline_reference}` : ""}</span>
                       : <span className="font-mono break-all">{p.provider_payment_id}</span>)}
                     {!orderId && (p.order_id ? <Link href={`/commerce/orders/${p.order_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("order")}</Link>
-                      : p.appointment_id ? <Link href={`/appointments?id=${p.appointment_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("appointment")}</Link> : null)}
+                      : p.appointment_id ? <AreaLink href={`/appointments?id=${p.appointment_id}`} className="inline-flex min-h-11 items-center text-primary hover:underline">{t("appointment")}</AreaLink> : null)}
                   </div>
                 </div>
                 {refundButton(p)}
@@ -162,7 +165,7 @@ export function CustomerPaymentsTable({ orderId, restockByDefault = false, paidM
                   {!orderId && (
                     <TableCell className="text-xs">
                       {p.order_id ? <Link href={`/commerce/orders/${p.order_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("order")}</Link>
-                        : p.appointment_id ? <Link href={`/appointments?id=${p.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</Link> : <span className="text-muted-foreground">{t("link")}</span>}
+                        : p.appointment_id ? <AreaLink href={`/appointments?id=${p.appointment_id}`} className="-my-1 inline-flex min-h-6 items-center text-primary hover:underline">{t("appointment")}</AreaLink> : <span className="text-muted-foreground">{t("link")}</span>}
                     </TableCell>
                   )}
                   <TableCell className="text-right">{refundButton(p)}</TableCell>

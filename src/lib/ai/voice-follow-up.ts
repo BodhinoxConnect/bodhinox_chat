@@ -13,6 +13,7 @@ import { withTenant } from '@/lib/db/tenant'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { pauseActive } from '@/lib/inbox/pause-state'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
+import { teamToolsEnabled } from '@/lib/inbox/team-tools'
 import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { logAiEvent } from './log'
 import type { ReplyEventOutcome } from './reply-event-codes'
@@ -83,7 +84,8 @@ async function readState(accountId: string, { conversationId, messageId }: Voice
       JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
       LEFT JOIN message_transcripts tr ON tr.account_id=m.account_id AND tr.message_id=m.id
       LEFT JOIN LATERAL (
-        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template')) AS typed,
+        SELECT bool_or(x.sender_type='customer' AND x.content_type IN ('text','interactive','interactive_reply','template')
+            AND (x.interactive_payload->'contacts') IS NULL) AS typed,
           array_agg(x.content_text) FILTER (WHERE x.sender_type='customer' AND x.content_type='story_reply') AS stories,
           bool_or(x.sender_type='customer' AND x.content_type='audio' AND x.deleted_by_customer_at IS NULL AND x.deleted_in_phone_app_at IS NULL
             AND COALESCE(xt.for_ai_reply AND xt.status='ready', false)) AS voice,
@@ -178,7 +180,7 @@ async function runBots(accountId: string, input: VoiceFollowUpPayload, state: Vo
   })
 }
 
-export async function handleVoiceFollowUpJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
+export async function handleVoiceFollowUpJob(accountId: string, payload: Record<string, unknown>, assertLease: () => void = () => {}, lastAttempt = false): Promise<void> {
   const input = parseVoiceFollowUpPayload(payload)
   if (!input) {
     logAiEvent({ feature: 'auto_reply', reason: 'invalid_voice_payload', accountId })
@@ -213,8 +215,14 @@ export async function handleVoiceFollowUpJob(accountId: string, payload: Record<
     else if (superseded) await logSkip('voice_superseded')
     else if (outcome === 'ready' && state.spoken) turn = await runBots(accountId, input, state, state.spoken, stage)
   } catch (error) {
-    // An unclear send is never repeated, so a person gets the chat now. The error still goes on to Needs review.
+    // An unclear send is never repeated, and nothing runs after the last attempt (A03), so a person gets the chat now. The error
+    // still goes on to Needs review. Not when an earlier attempt finished the AI's stage: it answered, or its own job still will.
     if (error instanceof UncertainDispatchError) await route('unanswered')
+    else if (lastAttempt && teamToolsEnabled()) {
+      const { completedInboundStage } = await import('@/lib/whatsapp/ingest')
+      const done = await completedInboundStage<Turn>(accountId, messageId, 'voice_ai')
+      if (done?.result !== 'answered' && done?.result !== 'deferred') await route('unanswered')
+    }
     throw error
   }
 

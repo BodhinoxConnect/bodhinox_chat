@@ -7,6 +7,8 @@ import { Camera, CircleAlert, Mail, SlidersHorizontal, Trash2, Upload, UserRound
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { useCustomerName } from '@/hooks/use-customer-name';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,6 +27,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { AccentColorRow } from './appearance-panel';
 import { CopyValue } from './numbers/number-summary-card';
 import { SettingsHero } from './settings-hero';
+import { CustomerNameGroup } from './customer-name-group';
 import { MyChatLinks } from './my-chat-links';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
@@ -51,6 +54,8 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
   const { user, profile, refreshProfile, accountRole, access } = useAuth();
+  // A03 (235): without a name of their own customers see the first name of this profile.
+  const { reload: reloadCustomerName } = useCustomerName(useCan('send-messages', 'chats'));
   const tRoles = useTranslations('Settings.roles');
   // The two-step code row shows only when two-step verification is on (as on Privacy & access).
   const mfa = useMfaState();
@@ -262,6 +267,7 @@ export function ProfileForm() {
           toast.error(t('emailChangeFailed', { message: emailError.message }));
           setSaving(false);
           await refreshProfile();
+          reloadCustomerName();
           return false;
         }
         emailSent = true;
@@ -275,6 +281,7 @@ export function ProfileForm() {
       setPreviewUrl(null);
       setRemoveAvatar(false);
       await refreshProfile();
+      reloadCustomerName();
 
       toast.success(
         emailSent ? t('profileSavedEmailCheck') : t('profileSaved')
@@ -431,6 +438,8 @@ export function ProfileForm() {
             <div className="flex min-h-9 items-center text-sm">{user?.id ? <CopyValue value={user.id} label={t('userId')} /> : '—'}</div>
           </SettingsRow>
         </SettingsGroup>
+
+        <CustomerNameGroup />
 
         <MyChatLinks />
 

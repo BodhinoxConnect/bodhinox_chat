@@ -57,7 +57,8 @@ import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
 import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
-import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
+import { recordFailedRecipient, recordSentRecipient } from '@/lib/broadcasts/failed-tags';
+import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -782,6 +783,11 @@ export async function deliverBroadcast(
           unrecorded++;
         }
       }
+      if (options && sendFallbackEnabled()) {
+        await recordSentRecipient(options.accountId, recipient.recipientRowId, sentMessageId)
+          .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
+        continue;
+      }
       const persisted = await db
         .from('broadcast_recipients')
         .update({
@@ -799,8 +805,8 @@ export async function deliverBroadcast(
       // intent to it sees the intent mid-flight (uncertain) and would otherwise overwrite it.
       // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
       const errorMessage = (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
-      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
-      if (options && !uncertain && campaignFailureTagEnabled()) {
+      // With the campaign failure tag (v1.3-p) or the backup SMS (v2.3-d) on, the failure commits together with them.
+      if (options && !uncertain && (campaignFailureTagEnabled() || sendFallbackEnabled())) {
         await recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode })
           .catch(() => { throw new Error('Broadcast recipient persistence failed'); });
         continue;
@@ -902,13 +908,14 @@ export async function finalizeBroadcastStatus(
     .neq('status', status)
     // "Cancel remaining" is final: a later settle never turns it into sent or failed.
     .neq('status', 'cancelled')
-    .select('id,account_id,name,status,kind,total_recipients,sent_count,delivered_count,read_count,replied_count,failed_count');
+    .select('id,account_id,name,status,kind,channel,total_recipients,sent_count,delivered_count,read_count,replied_count,failed_count');
   if (final.error) throw new Error('Broadcast completion persistence failed');
   const row = (final.data as Record<string, unknown>[] | null)?.[0];
   // An API campaign settles after every batch and never "completes", so it fires no completion event.
   // The creator's in-app/email alert never throws, so it cannot fail the job after the commit above.
   if (row && row.kind !== 'api') await notifyCampaignFinished(row as unknown as FinishedCampaign);
-  if (row && row.kind !== 'api')
+  // broadcast.completed is an event of WhatsApp campaigns: a receiver could not tell an SMS campaign in it (v2.3-b).
+  if (row && row.kind !== 'api' && row.channel !== 'sms')
     await dispatchWebhookEvent(db, row.account_id as string, 'broadcast.completed', {
       broadcast_id: row.id,
       name: row.name,

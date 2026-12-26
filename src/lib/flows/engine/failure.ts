@@ -22,6 +22,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { resolveHoldingMessage } from '@/lib/ai/holding-message';
 import { isSuspended } from '@/lib/billing/suspension';
 import { pauseActive } from '@/lib/inbox/pause-state';
+import { openForHandOff } from '@/lib/inbox/quiet-chats';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
@@ -126,6 +127,7 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
       // Nobody is waiting when the customer has not written inside the window: alert only.
       if (holding !== 'window_closed') {
         // Same hand-off as fallbackHandoff (after the message: the sender refuses once the bot is paused).
+        const alertTeam = await openForHandOff(accountId, conversationId);
         const { data, error } = await db
           .from('conversations')
           .update({ status: 'pending', bot_paused: true, updated_at: new Date().toISOString() })
@@ -133,6 +135,7 @@ export async function handleFailedRun(db: AdminClient, row: Record<string, unkno
           .eq('id', conversationId)
           .select('id');
         handedOff = !error && Array.isArray(data) && data.length > 0;
+        if (handedOff) await alertTeam();
         await logEvent(db, runId, 'handoff', null, { reason: 'run_failed', holding_message: holding });
       }
     }

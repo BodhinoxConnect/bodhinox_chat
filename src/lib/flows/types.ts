@@ -18,6 +18,8 @@
  * references in JSONB.
  */
 
+import type { SmsStepTemplate, SmsStepValue } from "./sms-step";
+
 // ============================================================
 // Node configs (discriminated union by node_type)
 // ============================================================
@@ -123,6 +125,26 @@ export interface SendMediaNodeConfig extends SendFailurePort {
   next_node_key: string;
 }
 
+/**
+ * A map pin (A05, WhatsApp only): name and address may hold {{placeholders}}, the numbers may not.
+ * A number may be stored as the text typed in the builder; "" is not filled in yet (location-step.ts reads both).
+ */
+export interface SendLocationNodeConfig extends SendFailurePort {
+  latitude: number | string;
+  longitude: number | string;
+  name?: string;
+  address?: string;
+  next_node_key: string;
+}
+
+/** v2.3-b: one SMS from a saved DLT template (sms-step.ts); `template` is a copy for the screens only. */
+export interface SendSmsNodeConfig extends SendFailurePort {
+  sms_template_id: string;
+  template?: SmsStepTemplate;
+  values: Record<string, SmsStepValue>;
+  next_node_key: string;
+}
+
 export interface HandoffNodeConfig {
   /** Optional internal note written to flow_run_events.payload.note. */
   note?: string;
@@ -199,6 +221,11 @@ export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
    * A phone or email owned by another contact is not written (event `save_conflict`).
    */
   save_to?: FlowSaveTo;
+  /**
+   * A05: at the first visit in a run, do not ask when `save_to` already holds a valid answer; the
+   * stored one is used and the run goes on (engine/known-answer.ts). Never on website chat.
+   */
+  skip_if_known?: boolean;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
   /**
@@ -370,6 +397,8 @@ export interface SendTemplateNodeConfig extends SendFailurePort {
   coupon_code?: string;
   /** Carousel templates: one list of body values per card, like body_params. */
   card_params?: string[][];
+  /** v2.3-d: the backup SMS when WhatsApp cannot deliver (fallback-step.ts); lib/fallback/rule names the shape. Marketing or not is never kept here. */
+  fallback_rule?: { steps: Array<{ channel: "sms"; template_id: string; values: Record<string, { type: "static"; value: string } | { type: "stop_link" }> }>; on_marketing_limit?: boolean };
 }
 
 /** Calls an external HTTP API, maps the JSON reply into run variables and routes on the status. */
@@ -472,9 +501,10 @@ export const IG_PROFILE_FACTS = ["follows_business", "business_follows", "is_ver
 /**
  * System facts a `system` condition can test (Stage 5): the stored Instagram
  * username, the last inbound time, when the messaging window closes, whether the
- * contact is subscribed on the run's channel, and the contact id.
+ * contact is subscribed on the run's channel, the contact id, and (A05) whether
+ * the contact is a returning customer.
  */
-export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id"] as const;
+export const SYSTEM_FACTS = ["ig_username", "last_interaction_at", "window_open_until", "subscribed", "contact_id", "returning"] as const;
 
 /** One test. `time` and `date` read the clock in the node's timezone (HH:MM, YYYY-MM-DD). */
 export interface ConditionRule {
@@ -943,6 +973,8 @@ export type FlowNodeConfig =
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "send_location"; config: SendLocationNodeConfig }
+  | { node_type: "send_sms"; config: SendSmsNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
@@ -1601,7 +1633,12 @@ export interface FlowFallbackPolicy {
   on_exhaust: "handoff" | "end";
   /** Sent whenever a reply is off-script, before the action above. */
   fallback_message?: FallbackMessage;
+  /** A05: how often one person may enter the flow. The key is there only when a limit is set. */
+  entry_limit?: FlowEntryLimit;
 }
+
+/** Once ever, or once in this many whole hours (1 to FLOW_ENTRY_LIMIT_MAX_HOURS, from the start of the last run). */
+export type FlowEntryLimit = "once_ever" | number;
 
 /** The default reply to an off-script message: text, or an image / video with the text as caption. */
 export interface FallbackMessage {
@@ -1744,5 +1781,7 @@ export interface DispatchInboundResult {
     | "ai_fallback"
     | "duplicate_inbound_ignored"
     | "waiting"
+    /** A05: the flow's entry limit kept this person out; nothing started, as if the flow did not match. */
+    | "held_back"
     | "no_match";
 }

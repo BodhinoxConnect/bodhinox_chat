@@ -19,10 +19,14 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
+import { backUpSend, type WhatsAppOutcome } from '@/lib/fallback/after-send';
+import { countsAsMarketing } from '@/lib/fallback/rule';
+import { smsCampaignsEnabled, smsLaneKey } from '@/lib/sms/config';
+import type { SmsReasonCode, SmsVariable } from '@/lib/sms/types';
 import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
 import { newestMarketingAnswerTx } from './contact-marketing-consent';
 import { isCurrencyCode } from './money';
-import { isVariableMap, PAYLOAD_FIELD as FIELD } from './variable-map';
+import { isVariableMap, PAYLOAD_FIELD as FIELD, STOP_LINK_FIELD } from './variable-map';
 
 export { isVariableMap };
 
@@ -55,6 +59,14 @@ export { isVariableMap };
  * stops the rest; a failed or unclear step ends the series and is never re-sent by itself.
  *
  * WooCommerce carts (v1.4-c) carry `cart_seen_at`: the first reminder waits the rule's delay from the last snapshot.
+ *
+ * SMS (v2.3-b): a rule with sms_template_id sends its notice by SMS instead of WhatsApp, under the same intent key, so never both. The consent
+ * rule above applies as well (a promotional template counts as MARKETING), and sendSms adds the SMS consent, hours and limits. A WhatsApp
+ * number, chat or paused bot plays no part. Reminders 2 and 3 are WhatsApp only: such a rule sends none. An abandoned checkout takes a promotional
+ * template only. With SMS_CAMPAIGNS_ENABLED off a waiting notice ends as 'disabled', and SMS_MAX_WAIT_HOURS after it was due as 'sms_too_late'.
+ *
+ * Backup SMS (v2.3-d, lib/fallback): a WhatsApp rule with fallback_rule has one for each message, the reminders included. The event keeps the
+ * result of the WhatsApp message: a refused one stays 'failed', and ends the series, also when its backup goes.
  */
 
 export const COMMERCE_EVENT_JOB = 'commerce.event_send';
@@ -69,6 +81,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
+  | 'sms_no_phone' | 'sms_refused' | 'sms_too_late'
   | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted' | 'marketing_limit';
 
 /** Flat, minimised event fields a rule can map into template variables. */
@@ -149,6 +162,10 @@ export function resolveTemplateVariables(variableMap: unknown, payload: Commerce
   });
 }
 
+/** For the backup SMS, which is stricter: a template that is not known to be utility counts as marketing too. */
+export const ruleBackupIsMarketing = (event: CommerceEventName, templateCategory: string | null | undefined): boolean =>
+  event === 'checkout_abandoned' || countsAsMarketing(templateCategory);
+
 export function isMarketingSend(event: CommerceEventName, templateCategory: string | null | undefined): boolean {
   return event === 'checkout_abandoned' || (templateCategory ?? '').toUpperCase() === 'MARKETING';
 }
@@ -206,12 +223,19 @@ async function resolveContact(
   return raced ? { ...raced, createdNow: false } : null;
 }
 
-async function templateCategory(tx: TenantTransaction, accountId: string, name: string, language: string | null): Promise<string | null | undefined> {
+export async function templateCategory(tx: TenantTransaction, accountId: string, name: string, language: string | null): Promise<string | null | undefined> {
   const rows = await tx.$queryRaw<{ category: string | null; language: string | null }[]>`
     SELECT category,language FROM message_templates WHERE account_id=${accountId}::uuid AND name=${name}`;
   if (!rows.length) return undefined;
   const exact = language ? rows.find((r) => (r.language ?? '').toLowerCase() === language.toLowerCase()) : undefined;
   return (exact ?? rows[0]).category;
+}
+
+/** The category the consent rule reads; undefined: no such template. */
+async function ruleCategory(tx: TenantTransaction, accountId: string, rule: { template_name: string; template_language: string | null; sms_template_id: string | null }): Promise<string | null | undefined> {
+  if (!rule.sms_template_id) return templateCategory(tx, accountId, rule.template_name, rule.template_language);
+  const [sms] = await tx.$queryRaw<{ category: string }[]>`SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.sms_template_id}::uuid`;
+  return sms && (sms.category === 'promotional' ? 'MARKETING' : 'UTILITY');
 }
 
 /**
@@ -257,12 +281,12 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
     return { eventId, duplicate: false, status, reason, contactId, scheduledFor };
   };
 
-  const [rule] = await tx.$queryRaw<{ enabled: boolean; template_name: string; template_language: string | null; delay_minutes: number }[]>`
-    SELECT enabled,template_name,template_language,delay_minutes FROM commerce_event_rules
+  const [rule] = await tx.$queryRaw<{ enabled: boolean; template_name: string; template_language: string | null; delay_minutes: number; sms_template_id: string | null }[]>`
+    SELECT enabled,template_name,template_language,delay_minutes,sms_template_id FROM commerce_event_rules
     WHERE account_id=${input.accountId}::uuid AND source=${input.source} AND event=${input.event}`;
   if (!rule) return finish('skipped', 'no_rule');
   if (!rule.enabled) return finish('skipped', 'rule_disabled');
-  const category = await templateCategory(tx, input.accountId, rule.template_name, rule.template_language);
+  const category = await ruleCategory(tx, input.accountId, rule);
   if (category === undefined) return finish('skipped', 'template_not_found');
   const refusal = consentRefusal({ event: input.event, templateCategory: category, contact, marketingConsent: input.marketingConsent });
   if (refusal) return finish('skipped', refusal);
@@ -283,11 +307,11 @@ export async function recordCommerceEvent(tx: TenantTransaction, input: RecordCo
 
 type EventRow = {
   id: string; source: CommerceSource; event: CommerceEventName; status: CommerceEventStatus; payload: CommerceEventPayload;
-  contact_id: string | null; created_at: Date; marketing_consent: boolean | null; created_contact_id: string | null;
+  contact_id: string | null; created_at: Date; marketing_consent: boolean | null; created_contact_id: string | null; scheduled_for: Date | null; clock: Date;
 };
 type RuleRow = {
   enabled: boolean; template_name: string; template_language: string | null; whatsapp_config_id: string | null; variable_map: unknown;
-  delay_minutes: number; followups: unknown;
+  delay_minutes: number; followups: unknown; sms_template_id: string | null; fallback_rule: unknown;
 };
 
 /**
@@ -329,7 +353,7 @@ async function settleSentAndQueueNext(accountId: string, eventId: string, step: 
           AND n.event=e.event AND n.status IN ('scheduled','sent') AND (n.created_at,n.id)>(e.created_at,e.id)) AS newer
       FROM commerce_events e
       JOIN commerce_event_rules r ON r.account_id=e.account_id AND r.source=e.source AND r.event=e.event
-      WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled
+      WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled AND r.sms_template_id IS NULL
       FOR SHARE OF r` : [];
     // Stopped while this reminder was on its way or unclear (the cart was emptied, the store disconnected): no more reminders.
     // A stop takes the same lock on the event, so it is either seen here or finds the row added here.
@@ -378,6 +402,53 @@ async function checkoutCompleted(tx: TenantTransaction, accountId: string, event
 }
 
 /**
+ * Whether the backup SMS of a message (v2.3-d) may still go: the same questions as before the message itself, asked again because hours can lie between.
+ * The SMS asks its own consent, the block and the limits itself, but not the person's answer about marketing. A stopped series ends its backups at once (stopSeriesTx).
+ */
+export async function ruleBackupStopTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, marketing: boolean): Promise<'source_gone' | 'source_stopped' | 'ordered' | null> {
+  const [event] = await tx.$queryRaw<(EventRow & { resolved_at: Date | null })[]>`
+    SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id,scheduled_for,now() AS clock,resolved_at FROM commerce_events
+    WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid`;
+  if (!event) return 'source_gone';
+  const cart = event.event === 'checkout_abandoned';
+  const [rule] = await tx.$queryRaw<{ followups: unknown }[]>`SELECT followups FROM commerce_event_rules
+    WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event} AND enabled AND sms_template_id IS NULL AND fallback_rule IS NOT NULL`;
+  if (!rule || event.resolved_at || (marketing && event.marketing_consent === false) || (cart && event.source === 'woocommerce' && !wooCartEnabled())
+    || (step > 1 && (!commerceFollowupsEnabled() || !parseFollowups(rule.followups)[step - 2]))
+    || (marketing && event.contact_id && (await newestMarketingAnswerTx(tx, accountId, event.contact_id)) === false)) return 'source_stopped';
+  return (cart && (await checkoutCompleted(tx, accountId, event))) || (marketing && (await orderedSince(tx, accountId, event))) ? 'ordered' : null;
+}
+
+/** An SMS that surely did not go out, as the event keeps it; the SMS settings show the exact reason. */
+const SMS_SKIPS: Partial<Record<SmsReasonCode, CommerceEventReason>> = {
+  no_consent: 'no_marketing_consent', opted_out: 'contact_opted_out', contact_blocked: 'contact_blocked', no_phone: 'sms_no_phone',
+};
+const smsRefusal = (code: SmsReasonCode | null): { status: 'skipped' | 'failed'; reason: CommerceEventReason } => {
+  const skip = code ? SMS_SKIPS[code] : undefined;
+  return skip ? { status: 'skipped', reason: skip } : { status: 'failed', reason: 'sms_refused' };
+};
+/** After "too many calls" the event tries again this often, then it counts as failed. */
+const SMS_BUSY_TRIES = 5;
+/** An SMS that could not go for so long after it was first due (hours, an untested template, a worker that stood still) is old news and is not sent. */
+const SMS_MAX_WAIT_HOURS: Record<CommerceEventName, number> = { checkout_abandoned: 24, order_created: 48, order_paid: 48, order_fulfilled: 48, order_cancelled: 48 };
+
+/** The rule's fields as SMS values: field N fills the Nth variable, STOP_LINK_FIELD is the person's own stop link. A field the store left empty is refused. */
+async function sendRuleSms(accountId: string, eventId: string, key: string, plan: { event: EventRow; rule: { sms_template_id: string; variable_map: unknown }; contactId: string; variables: SmsVariable[] }) {
+  const map = isVariableMap(plan.rule.variable_map) ? plan.rule.variable_map : {};
+  const fields = plan.variables.map((v, i) => ({ name: v.name, field: map[String(i + 1)] }));
+  const texts = fields.filter(({ field }) => field !== undefined && field !== STOP_LINK_FIELD);
+  // Loaded only for a rule that sends by SMS.
+  const { sendAutomatedSms } = await import('@/lib/sms/automated');
+  return sendAutomatedSms({
+    accountId, contactId: plan.contactId, templateId: plan.rule.sms_template_id, source: 'store_rule', sourceRef: eventId, key, onHold: 'drop',
+    values: Object.fromEntries(texts.map(({ name, field }) => [name, String(plan.event.payload?.[field] ?? '').trim().slice(0, 1000)])),
+    stopLinks: fields.filter(({ field }) => field === STOP_LINK_FIELD).map(({ name }) => name),
+    // The buyer typed their own name at the checkout.
+    customerValues: texts.filter(({ field }) => field.startsWith('customer_')).map(({ name }) => name),
+  });
+}
+
+/**
  * Handler for COMMERCE_EVENT_JOB (payload { eventId, step? }; no step = 1). Runs
  * inside the job's tenant scope (withJobScope). Only a 'scheduled' event (or
  * reminder row, steps 2 and 3) is sent. A 'skipped' one is never sent, only settled
@@ -395,12 +466,13 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
 
   type Plan =
     | { kind: 'skip' | 'fail'; reason: CommerceEventReason }
-    | { kind: 'settled'; status: CommerceEventStatus; reason: CommerceEventReason | null }
+    | { kind: 'settled'; status: CommerceEventStatus; reason: CommerceEventReason | null; accepted?: { event: EventRow; messageId: string | undefined } }
     | { kind: 'send'; event: EventRow; rule: RuleRow; contactPhone: string; configId: string; wabaId: string | null }
+    | { kind: 'sms'; event: EventRow; rule: RuleRow & { sms_template_id: string }; contactId: string; variables: SmsVariable[]; lane: string | null; due: number | null }
     | { kind: 'noop' };
   const plan = await withTenant({ accountId, role: 'owner' }, async (tx): Promise<Plan> => {
     const [event] = await tx.$queryRaw<EventRow[]>`
-      SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id FROM commerce_events
+      SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id,scheduled_for,now() AS clock FROM commerce_events
       WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`;
     if (!event || (step > 1 && event.status !== 'sent')) return { kind: 'noop' };
     // An order message has no reminders, but a stop kept for it is a row here too.
@@ -410,13 +482,18 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     if ((status !== 'scheduled' && status !== 'skipped') || (step === 3 && statusOf(2) !== 'sent')) return { kind: 'noop' };
     // A previous attempt already claimed the send (e.g. the worker crashed mid-send):
     // its intent decides the outcome, never a fresh plan that could mark it skipped.
-    const [intent] = await tx.$queryRaw<{ status: string }[]>`
-      SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`;
-    if (intent?.status === 'accepted') return { kind: 'settled', status: 'sent', reason: null };
+    const [intent] = await tx.$queryRaw<{ status: string; message_id: string | null }[]>`
+      SELECT status,result->>'whatsapp_message_id' AS message_id FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`}`;
+    // An earlier attempt by SMS: its row knows more than the intent. 'queued' and, after an admin's "Send again", 'unclear' go on below.
+    const [sms] = await tx.$queryRaw<{ status: string; reason: SmsReasonCode | null }[]>`
+      SELECT status,reason_code AS reason FROM sms_messages WHERE account_id=${accountId}::uuid AND intent_key=${intentKey}`;
+    if (sms?.status === 'accepted' || sms?.status === 'delivered') return { kind: 'settled', status: 'sent', reason: null };
+    if (sms?.status === 'failed' || sms?.status === 'skipped') return status === 'skipped' ? { kind: 'noop' } : { kind: 'settled', ...smsRefusal(sms.reason) };
+    if (intent?.status === 'accepted') return { kind: 'settled', status: 'sent', reason: null, ...(status === 'scheduled' ? { accepted: { event, messageId: intent.message_id ?? undefined } } : {}) };
     // Skipped: only a stop that arrived after a lost attempt had claimed the send leaves something to settle.
     if (status === 'skipped' && (!intent || intent.status === 'failed')) return { kind: 'noop' };
-    if (intent?.status === 'failed') return { kind: 'settled', status: 'failed', reason: 'provider_rejected' };
-    if (intent) return { kind: 'settled', status: 'scheduled', reason: 'outcome_unknown' };
+    if (intent?.status === 'failed' && !sms) return { kind: 'settled', status: 'failed', reason: 'provider_rejected' };
+    if (intent && intent.status !== 'failed') return { kind: 'settled', status: 'scheduled', reason: 'outcome_unknown' };
     // An admin chose "Send again" for an unclear reminder, but the series was stopped meanwhile.
     const stop = stoppedWhileUnclear(rows, step);
     if (stop) return { kind: 'skip', reason: stop };
@@ -424,9 +501,14 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     if ((step > 1 && !commerceFollowupsEnabled()) || (event.source === 'woocommerce' && event.event === 'checkout_abandoned' && !wooCartEnabled()))
       return { kind: 'skip', reason: 'disabled' };
     const [saved] = await tx.$queryRaw<RuleRow[]>`
-      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map,delay_minutes,followups FROM commerce_event_rules
+      SELECT enabled,template_name,template_language,whatsapp_config_id,variable_map,delay_minutes,followups,sms_template_id,fallback_rule FROM commerce_event_rules
       WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event}`;
     if (!saved?.enabled) return { kind: 'skip', reason: 'rule_disabled' };
+    if (step > 1 && saved.sms_template_id) return { kind: 'skip', reason: 'rule_disabled' };
+    // Ended, not kept: switched on again, nobody gets the notices of weeks ago.
+    if (saved.sms_template_id && !smsCampaignsEnabled()) return { kind: 'skip', reason: 'disabled' };
+    // The provider was too busy for the SMS and the rule sends by WhatsApp by now: the key belongs to the SMS, so neither goes out.
+    if (sms && !saved.sms_template_id) return { kind: 'fail', reason: 'sms_refused' };
     const followup = step === 1 ? null : parseFollowups(saved.followups)[step - 2];
     if (followup === undefined) return { kind: 'skip', reason: 'rule_disabled' };
     const rule: RuleRow = { ...saved, ...followup };
@@ -450,7 +532,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     const [contact] = event.contact_id ? await tx.$queryRaw<ContactRow[]>`
       SELECT id,phone,blocked_at,opted_out_at FROM contacts WHERE id=${event.contact_id}::uuid AND account_id=${accountId}::uuid` : [];
     if (!contact) return { kind: 'skip', reason: 'contact_missing' };
-    const category = await templateCategory(tx, accountId, rule.template_name, rule.template_language);
+    const category = await ruleCategory(tx, accountId, rule);
     if (category === undefined) return { kind: 'fail', reason: 'template_not_found' };
     // Re-checked at send time with the record-time consent inputs: the contact may have
     // opted out or been blocked, or the template may have become MARKETING, during the delay.
@@ -463,6 +545,16 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     // recordCommerceEvent, where this event's own answer is not stored yet. No answer at all keeps the rule above.
     if (isMarketingSend(event.event, category) && (await newestMarketingAnswerTx(tx, accountId, contact.id)) === false)
       return { kind: 'skip', reason: 'no_marketing_consent' };
+    if (rule.sms_template_id) {
+      // Changed after the rule was saved: any other kind goes without the SMS consent and at any hour.
+      if (event.event === 'checkout_abandoned' && category !== 'MARKETING') return { kind: 'fail', reason: 'template_refused' };
+      // scheduled_for moves with every wait, so a job that waited carries the first one. 'unclear' here: an admin just chose "Send again".
+      const due = typeof payload.smsDue === 'number' ? payload.smsDue : event.scheduled_for?.getTime() ?? null;
+      if (due !== null && sms?.status !== 'unclear' && event.clock.getTime() - due > SMS_MAX_WAIT_HOURS[event.event] * 3_600_000) return { kind: 'skip', reason: 'sms_too_late' };
+      const [template] = await tx.$queryRaw<{ variables: SmsVariable[] }[]>`SELECT variables FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.sms_template_id}::uuid`;
+      return { kind: 'sms', event, rule: { ...rule, sms_template_id: rule.sms_template_id }, contactId: contact.id, variables: template?.variables ?? [],
+        lane: category === 'MARKETING' ? smsLaneKey(accountId, 'promotional') : null, due };
+    }
     let config;
     try {
       config = await getNumberConfig(tx, accountId, rule.whatsapp_config_id);
@@ -477,11 +569,46 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
   }, getWorkerPrisma());
 
   if (plan.kind === 'noop') return;
+  const backUp = (event: EventRow, contactId: string, outcome: WhatsAppOutcome, load: () => Promise<{ stored: unknown; category: string | null | undefined }>) =>
+    backUpSend({ accountId, kind: 'store_rule', sourceKey: intentKey, sourceId: eventId, contactId }, outcome, async () => {
+      const { stored, category } = await load();
+      return { stored, marketing: ruleBackupIsMarketing(event.event, category), lookup: () => (v) => (v.type === 'field' ? String(event.payload?.[v.value] ?? '') : '') };
+    });
   if (plan.kind === 'settled') {
+    // The worker died between Meta's yes and the arming of the backup: armed now, which is harmless when it was armed already.
+    const { event, messageId } = plan.accepted ?? {};
+    if (event?.contact_id) await backUp(event, event.contact_id, { messageId }, () => withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const [saved] = await tx.$queryRaw<RuleRow[]>`SELECT template_name,template_language,followups,fallback_rule FROM commerce_event_rules
+        WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event}`;
+      const sent = { ...saved, ...(step > 1 ? parseFollowups(saved?.followups)[step - 2] : null) };
+      return { stored: saved?.fallback_rule, category: saved && await templateCategory(tx, accountId, sent.template_name, sent.template_language) };
+    }, getWorkerPrisma()));
     if (plan.status === 'sent') return settleSentAndQueueNext(accountId, eventId, step);
     await settle(plan.status, plan.reason);
     // Same as a first ambiguous attempt: the job fails and an admin reconciles.
     if (plan.reason === 'outcome_unknown') throw new UncertainDispatchError();
+    return;
+  }
+  if (plan.kind === 'sms') {
+    const outcome = await sendRuleSms(accountId, eventId, intentKey, plan).catch(async (error: unknown) => {
+      if (error instanceof UncertainDispatchError) await settle('scheduled', 'outcome_unknown');
+      throw error;
+    });
+    if (outcome.kind === 'sent') return settleSentAndQueueNext(accountId, eventId, step);
+    if (outcome.kind === 'limit') return settle('skipped', 'marketing_limit');
+    if (outcome.kind === 'refused') { const refusal = smsRefusal(outcome.reason); return settle(refusal.status, refusal.reason); }
+    // Not allowed yet, or the provider is busy: this event comes back, with every check above.
+    const tries = outcome.busy ? (typeof payload.smsTries === 'number' ? payload.smsTries : 0) + 1 : 0;
+    if (tries >= SMS_BUSY_TRIES) return settle('failed', 'sms_refused');
+    // Only a promotional SMS that waits for its hours takes a place in the lane by which sendSms spreads the morning.
+    await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,lane_key)
+        VALUES(${COMMERCE_EVENT_JOB},${accountId}::uuid,${JSON.stringify({ eventId, ...(plan.due !== null ? { smsDue: plan.due } : {}), ...(tries ? { smsTries: tries } : {}) })}::jsonb,
+          ${`commerce:${eventId}:sms:${outcome.until.getTime()}:${jobId}`},${outcome.until},${outcome.busy ? null : plan.lane})
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+      await tx.$executeRaw`UPDATE commerce_events SET scheduled_for=${outcome.until}
+        WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND status='scheduled'`;
+    }, getWorkerPrisma());
     return;
   }
   if (plan.kind !== 'send') return settle(plan.kind === 'skip' ? 'skipped' : 'failed', plan.reason);
@@ -533,8 +660,10 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     bodyValuesOnly: true,
     ...(orderNotice ? { orderNotice: true as const } : {}),
   }));
+  const rulesBackup = async () => ({ stored: rule.fallback_rule, category });
   try {
-    await dispatchOnce(accountId, intentKey, watched.send);
+    const sent = await dispatchOnce(accountId, intentKey, watched.send);
+    await backUp(event, contactId, { messageId: sent?.whatsapp_message_id }, rulesBackup);
   } catch (error) {
     await releaseUnsent(accountId, intentKey, error, watched.stopped());
     if (error instanceof UncertainDispatchError) {
@@ -542,8 +671,10 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       await settle('scheduled', 'outcome_unknown');
       throw error;
     }
-    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
+    if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
+      await backUp(event, contactId, { error }, rulesBackup);
       return settle('failed', 'provider_rejected');
+    }
     if (isConsentSuppressed(error)) return settle('skipped', 'contact_opted_out');
     throw error;
   }

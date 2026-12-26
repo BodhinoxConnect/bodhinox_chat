@@ -93,6 +93,51 @@ beforeEach(() => {
   ];
 });
 
+it('does not copy a flow with a map pin step while its switch is off, and does while it is on (A05)', async () => {
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'pin', node_type: 'send_location', position_x: 5, position_y: 6,
+    config: { latitude: 1, longitude: 2, name: 'Shop', next_node_key: 'done' } });
+  try {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const refused = await duplicate();
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'step_not_enabled']);
+    expect(h.writes).toEqual([]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    const { flow } = await (await duplicate()).json();
+    expect(h.nodes.find((n) => n.flow_id === flow.id && n.node_key === 'pin')?.config).toEqual({ latitude: 1, longitude: 2, name: 'Shop', next_node_key: 'done' });
+    // To Instagram: copied as it is, and shown as a problem to solve.
+    const { issues } = await (await duplicateTo({ channel_scope: 'instagram' })).json();
+    expect(issues).toEqual([expect.objectContaining({ severity: 'error', node_key: 'pin', field: 'node_type' })]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it('keeps the backup SMS of a template step in a copy, also while its switch is off (v2.3-d)', async () => {
+  const config = { template_name: 'promo', next_node_key: 'done', fallback_rule: { steps: [{ channel: 'sms', template_id: 't1', values: { Name: { type: 'static', value: '{{vars.x}}' } } }], on_marketing_limit: false } };
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'offer', node_type: 'send_template', position_x: 5, position_y: 6, config });
+  const { flow } = await (await duplicate()).json();
+  expect(h.nodes.find((n) => n.flow_id === flow.id && n.node_key === 'offer')?.config).toEqual(config);
+});
+
+it('keeps "skip if known" and "returning customer" in a copy, also on the other channel (A05)', async () => {
+  const ask = { prompt_text: 'City?', var_key: 'city', save_to: { target: 'contact_field', key: 'company' }, skip_if_known: true, next_node_key: 'done' };
+  const who = { rules: [{ subject: 'system', subject_key: 'returning', operator: 'equals', value: 'true' }], true_next: 'ask', false_next: 'done' };
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'ask', node_type: 'collect_input', position_x: 5, position_y: 6, config: ask },
+    { flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'who', node_type: 'condition', position_x: 7, position_y: 8, config: who });
+  for (const copy of [await duplicate(), await duplicateTo({ channel_scope: 'instagram' })]) {
+    expect(copy.status).toBe(201);
+    const { flow, issues } = await copy.json();
+    expect(issues).toEqual([]);
+    expect(h.nodes.filter((n) => n.flow_id === flow.id && ['ask', 'who'].includes(n.node_key as string)).map((n) => n.config)).toEqual([ask, who]);
+  }
+});
+
+it('keeps the entry limit in a copy, also on the other channel (A05)', async () => {
+  h.flows[0].fallback_policy = { mode: 'end', entry_limit: 24 };
+  for (const copy of [await duplicate(), await duplicateTo({ channel_scope: 'instagram' })])
+    expect((await copy.json()).flow.fallback_policy).toEqual({ mode: 'end', entry_limit: 24 });
+});
+
 it('copies the flow and every node into a new draft owned by the caller', async () => {
   const response = await duplicate();
   expect(response.status).toBe(201);

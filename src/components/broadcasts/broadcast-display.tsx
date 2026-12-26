@@ -53,25 +53,28 @@ export const pauseReasonKey = ({ pause_reason: reason, cost_cap_hit: hit }: Pick
   reason === 'cost_cap' ? `cost_cap_${hit ?? 'campaign'}` as const
     : reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
-export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
+export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'notReceived';
 
 /**
  * The report funnel, Sent > Delivered > Read > Replied, then Failed. Sent and Failed are a share of the
  * audience; Delivered, Read and Replied a share of what was sent. Percentages are whole numbers, 0 when
- * there is nothing to divide by.
+ * there is nothing to divide by. Replies are known for WhatsApp campaigns only, so any other channel has no such step.
+ * An SMS has no read receipt either; it ends with "Not sent": failed, or nothing went out (yet). Sent is what the provider took, not what arrived.
  */
 export function campaignFunnel(
-  b: Pick<Broadcast, 'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count'>,
+  b: Pick<Broadcast, 'total_recipients' | 'sent_count' | 'delivered_count' | 'read_count' | 'replied_count' | 'failed_count'> & { channel?: string },
 ): { key: FunnelKey; value: number; percent: number }[] {
   const pct = (n: number, of: number) => (of > 0 ? Math.min(100, Math.round((n / of) * 100)) : 0);
   const total = b.total_recipients ?? 0;
   const sent = b.sent_count ?? 0;
+  const sms = b.channel === 'sms', missed = Math.max(0, total - sent);
   return [
     { key: 'sent', value: sent, percent: pct(sent, total) },
     { key: 'delivered', value: b.delivered_count ?? 0, percent: pct(b.delivered_count ?? 0, sent) },
-    { key: 'read', value: b.read_count ?? 0, percent: pct(b.read_count ?? 0, sent) },
-    { key: 'replied', value: b.replied_count ?? 0, percent: pct(b.replied_count ?? 0, sent) },
+    ...(sms ? [] : [{ key: 'read' as const, value: b.read_count ?? 0, percent: pct(b.read_count ?? 0, sent) }]),
+    ...((b.channel ?? 'whatsapp') === 'whatsapp' ? [{ key: 'replied' as const, value: b.replied_count ?? 0, percent: pct(b.replied_count ?? 0, sent) }] : []),
     { key: 'failed', value: b.failed_count ?? 0, percent: pct(b.failed_count ?? 0, total) },
+    ...(sms ? [{ key: 'notReceived' as const, value: missed, percent: pct(missed, total) }] : []),
   ];
 }
 
@@ -94,13 +97,13 @@ export function shouldRefreshCounts(input: { poll: boolean; prevSignature: strin
   return input.now - input.lastAt >= COUNTS_REFRESH_MS;
 }
 
-export function ChannelDot({ channel, className }: { channel: 'whatsapp' | 'instagram'; className?: string }) {
+export function ChannelDot({ channel, className }: { channel: NonNullable<Broadcast['channel']>; className?: string }) {
   return (
     <i
       aria-hidden
       className={cn(
         'inline-block size-2 shrink-0 rounded-full',
-        channel === 'instagram' ? 'bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600' : 'bg-emerald-500',
+        channel === 'instagram' ? 'bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600' : channel === 'sms' ? 'bg-sky-500' : 'bg-emerald-500',
         className,
       )}
     />

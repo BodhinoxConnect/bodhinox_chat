@@ -51,6 +51,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('profile', 'Your profile', ['name', 'avatar', 'photo', 'me']),
   setting('language', 'Language', 'profile', ['locale', 'translation', 'english', 'spanish', 'korean', 'portuguese', 'email language']),
   setting('accent-color', 'Accent color', 'profile', ['theme', 'appearance', 'color', 'colour', 'accent']),
+  setting('customer-name', 'Name customers see', 'profile', ['name', 'signature', 'whatsapp', 'agent name', 'customers'], 'customer-name'),
   section('security', 'Login & security', ['password', 'two-factor', '2fa', 'mfa', 'sessions', 'devices', 'email address']),
   setting('password', 'Change password', 'security', ['password', 'reset', 'login']),
   setting('two-factor', 'Two-factor authentication', 'security', ['2fa', 'mfa', 'authenticator', 'code']),
@@ -70,17 +71,30 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig', 'channels', 'turn on', 'turn off']),
   // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
   section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),
+  // SMS (NEXT_PUBLIC_SMS_ENABLED): hidden by the settings page in the same way.
+  section('sms', 'SMS', ['text message', 'dlt', 'exotel', 'sender', 'header', 'entity id', 'template']),
   section('members', 'Team', ['team members', 'users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
+  // Custom roles (CUSTOM_ROLES_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
+  section('roles', 'Roles', ['custom role', 'permissions', 'access', 'billing admin', 'features'], 'manage-members'),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),
   // Inbox › Working hours is the 'inbox' section (?tab=inbox); its entry is the section itself.
   section('inbox', 'Working hours', ['business hours', 'office hours', 'schedule', 'open', 'closed', 'inbox', 'conversations', 'auto resolve']),
   setting('away-message', 'Away message', 'inbox', ['out of office', 'after hours', 'auto reply', 'closed message'], 'away-message'),
+  // A04: hidden like the cards below while the server does not offer it.
+  setting('wait-reply', 'Holding reply', 'inbox', ['waiting', 'no answer', 'auto reply', 'automatic reply', 'delay', 'nobody online'], 'wait-reply'),
   setting('reply-target', 'Reply-time target', 'inbox', ['sla', 'first reply', 'response time', 'reply time'], 'reply-target'),
   section('assignment', 'Chat assignment', ['assign', 'inbox', 'who gets each chat', 'distribution']),
   setting('routing', 'Routing rules', 'assignment', ['assign', 'round robin', 'distribution', 'route'], 'routing'),
   setting('automation-pause', 'Pause automations', 'assignment', ['bot', 'pause', 'human takeover'], 'automation-pause'),
   setting('handoff-reminder', 'Reminder for chats waiting for a person', 'assignment', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment-mode', 'Assignment mode', 'assignment', ['assign', 'auto assign', 'manual'], 'assignment'),
+  // A03: hidden in the same way while the server does not offer the team tools (and 'customer-name' below).
+  setting('route-to-owner', "Send new chats to the contact's owner", 'assignment', ['contact owner', 'account manager', 'assign', 'routing', 'calls'], 'assignment'),
+  setting('agent-name', 'Agent name', 'assignment', ['agent name', 'signature', 'customers', 'whatsapp', 'show name'], 'agent-name'),
+  // A04: the settings page hides these three, and so their search results, while the server does not offer the cards.
+  setting('inbox-rules', 'Inbox rules', 'assignment', ['label', 'archive', 'ignore', 'sender', 'topic', 'mute', 'conditions'], 'inbox-rules'),
+  setting('close-reasons', 'Closing reasons', 'assignment', ['close', 'resolve', 'reason', 'why', 'compulsory', 'outcome'], 'close-reasons'),
+  setting('quiet-messages', 'Quiet Instagram messages', 'assignment', ['instagram', 'story', 'mention', 'emoji', 'shared post', 'reel', 'reaction'], 'quiet-messages'),
   setting('visibility', 'Agent visibility', 'assignment', ['see all chats', 'own chats', 'privacy'], 'visibility'),
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),
   section('templates', 'Templates', ['message templates', 'hsm', 'approval', 'whatsapp templates']),
@@ -136,6 +150,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   assignment: ['routing', 'assignment-mode', 'visibility', 'automation-pause'],
   whatsapp: ['templates', 'whatsapp-numbers', 'instagram'],
   webchat: ['whatsapp', 'instagram'],
+  sms: ['whatsapp', 'needs-review'],
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],
@@ -143,6 +158,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   'ai-channels': ['ai-setup', 'whatsapp', 'instagram'],
   'ai-usage': ['ai', 'plan', 'ai-activity'],
   members: ['inbox', 'audit-log', 'notifications'],
+  roles: ['members', 'audit-log'],
   notifications: ['quiet-hours', 'profile', 'members'],
   profile: ['language', 'accent-color', 'security'],
   workspace: ['inbox', 'members', 'deals'],

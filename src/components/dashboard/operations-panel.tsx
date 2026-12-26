@@ -372,7 +372,9 @@ export function OperationsContent({ data }: { data: DashboardOperations }) {
                 {data.latestBroadcast.name}
               </Link>
               <dl className="grid grid-cols-2 gap-2 text-sm">
-                {(['delivered', 'read', 'replied', 'failed'] as const).map(
+                {/* Replies are counted for WhatsApp only, and an SMS has no read receipt. */}
+                {(['delivered', 'read', 'replied', 'failed'] as const).filter((key) => (key !== 'replied' || data.latestBroadcast!.channel === 'whatsapp')
+                  && (key !== 'read' || data.latestBroadcast!.channel !== 'sms')).map(
                   (key) => (
                     <div key={key}>
                       <dt className="text-muted-foreground">{t(key)}</dt>

@@ -49,6 +49,7 @@ export const SEO_DESCRIPTION_MAX = 160;
 export type CatalogueErrorCode =
   | 'invalid' | 'not_found' | 'conflict' | 'sku_taken' | 'store_not_configured'
   | 'slug_taken' | 'needs_priced_variant' | 'category_depth' | 'category_has_children' | 'not_tracked' | 'stock_changed' | 'below_reserved'
+  | 'not_allowed'
   | 'import_running' | 'csv_empty' | 'csv_too_large' | 'csv_too_many_rows' | 'csv_too_many_columns' | 'csv_cell_too_long'
   | 'csv_unterminated_quote' | 'csv_missing_sku_column' | 'platform_not_connected' | 'shopify_scope_missing' | 'woo_https_required'
   | 'meta_not_connected' | 'meta_sync_off' | 'meta_unavailable' | 'reconcile_too_soon'
@@ -58,6 +59,7 @@ export type CatalogueErrorCode =
 const STATUS: Record<CatalogueErrorCode, number> = {
   invalid: 400, not_found: 404, conflict: 409, sku_taken: 409, slug_taken: 409, store_not_configured: 409,
   needs_priced_variant: 409, category_depth: 409, category_has_children: 409, not_tracked: 409, stock_changed: 409, below_reserved: 409,
+  not_allowed: 403,
   import_running: 409, csv_empty: 400, csv_too_large: 413, csv_too_many_rows: 413, csv_too_many_columns: 400, csv_cell_too_long: 400,
   csv_unterminated_quote: 400, csv_missing_sku_column: 400, platform_not_connected: 409, shopify_scope_missing: 409, woo_https_required: 409,
   meta_not_connected: 409, meta_sync_off: 409, meta_unavailable: 502, reconcile_too_soon: 409,

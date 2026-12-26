@@ -5,6 +5,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { toErrorResponse } from '@/lib/auth/account';
 import { requirePermission } from '@/lib/auth/permissions';
 import { createCampaign, CAMPAIGN_LIMITS } from '@/lib/broadcasts/create-campaign';
+import { fallbackErrorResponse } from '@/lib/fallback/save';
 import { campaignTemplateRefusal } from '@/lib/whatsapp/template-team-gate-http';
 
 export const runtime='nodejs';
@@ -32,5 +33,5 @@ export async function POST(request:Request){
     const result=await createCampaign(scope,body);
     // A repeated request id answers 200 with the campaign it already created (same body as the first 202).
     return NextResponse.json({id:result.id},{status:result.duplicate?200:202,headers:{'Cache-Control':'no-store'}});
-  }catch(error){return toErrorResponse(error);}
+  }catch(error){return fallbackErrorResponse(error)??toErrorResponse(error);}
 }

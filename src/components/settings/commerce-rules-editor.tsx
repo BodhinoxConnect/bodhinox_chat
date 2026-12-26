@@ -1,7 +1,7 @@
 'use client';
 
 // CommerceRulesEditor — "when this store event happens, send this WhatsApp
-// template". Shared by the store integration cards (WooCommerce, Shopify):
+// template" (or SMS template, v2.3-b). Shared by the store integration cards (WooCommerce, Shopify):
 //
 //   <CommerceRulesEditor source="woocommerce" events={[...]} fields={[...]} />
 //
@@ -27,6 +27,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '@/components/settings/settings-row';
+import { fallbackProblem, fallbackRefusalOf, FallbackRuleForm, type FallbackRefusal } from '@/components/sms/fallback-rule';
+import { fallbackPart, PARENT_KINDS, shownFallback, type EditedFallback } from '@/components/sms/parent-backup';
+import { RuleChannel, SmsRuleFields } from '@/components/settings/sms/sms-rule-fields';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { useAuth } from '@/hooks/use-auth';
@@ -34,6 +37,8 @@ import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import type { CommerceEventName, CommerceSource } from '@/lib/commerce/event-rules';
 import type { CommerceRulePublic } from '@/lib/integrations/commerce-rules';
+import { countsAsMarketing } from '@/lib/fallback/flag';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 
 interface TemplateOption {
   id: string;
@@ -49,6 +54,10 @@ interface Draft {
   whatsappConfigId: string | null;
   delayMinutes: string;
   variableMap: Record<string, string>;
+  /** null: by WhatsApp; '': by SMS, no template chosen yet. */
+  smsTemplateId: string | null;
+  /** The backup SMS (v2.3-d); undefined while it is as saved. */
+  backup?: EditedFallback;
 }
 
 /** The menu value standing for an empty choice. */
@@ -82,10 +91,11 @@ const keyOf = (name: string, language: string | null) => `${name}|${language ?? 
 function toDraft(rule: CommerceRulePublic | undefined): Draft {
   return {
     enabled: rule?.enabled ?? false,
-    templateKey: rule ? keyOf(rule.template_name, rule.template_language) : '',
+    templateKey: rule && !rule.sms_template_id ? keyOf(rule.template_name, rule.template_language) : '',
     whatsappConfigId: rule?.whatsapp_config_id ?? null,
     delayMinutes: String(rule?.delay_minutes ?? 0),
     variableMap: rule?.variable_map ?? {},
+    smsTemplateId: rule?.sms_template_id ?? null,
   };
 }
 
@@ -115,6 +125,7 @@ export function CommerceRulesEditor({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<CommerceEventName | null>(null);
   const [open, setOpen] = useState<CommerceEventName | null>(null);
+  const [refusal, setRefusal] = useState<FallbackRefusal | null>(null);
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
@@ -153,18 +164,27 @@ export function CommerceRulesEditor({
     [templates],
   );
 
+  /** Whether a WhatsApp message with this template counts as marketing for its backup SMS, as the server decides it (ruleBackupIsMarketing). */
+  const marketing = (event: CommerceEventName, templateKey: string) =>
+    event === 'checkout_abandoned' || countsAsMarketing(templateByKey.get(templateKey)?.category);
+
   const patch = (event: CommerceEventName, change: Partial<Draft>) =>
     setDrafts((prev) => ({ ...prev, [event]: { ...(prev[event] ?? toDraft(undefined)), ...change } }));
 
   async function save(event: CommerceEventName) {
     const draft = drafts[event];
     if (!draft) return;
+    const sms = draft.smsTemplateId !== null;
     const [name, language] = draft.templateKey.split('|');
-    if (!name) {
+    if (sms ? !draft.smsTemplateId : !name) {
       toast.error(t('errors.template_invalid'));
       return;
     }
-    const variableMap = savedVariableMap(templateByKey.get(draft.templateKey), draft.variableMap);
+    const problem = sms ? null : fallbackProblem(draft.backup ?? null);
+    if (problem) return setRefusal(problem);
+    const saved = toDraft(rules[event]);
+    const nowMarketing = marketing(event, draft.templateKey) && !marketing(event, saved.templateKey);
+    const variableMap = sms ? Object.fromEntries(Object.entries(draft.variableMap).filter(([, field]) => field)) : savedVariableMap(templateByKey.get(draft.templateKey), draft.variableMap);
     setBusy(event);
     try {
       const res = await authFetch('/api/integrations/commerce-rules', {
@@ -174,15 +194,18 @@ export function CommerceRulesEditor({
           source,
           event,
           enabled: draft.enabled,
-          templateName: name,
-          templateLanguage: language || null,
+          ...(sms ? { smsTemplateId: draft.smsTemplateId } : { templateName: name, templateLanguage: language || null }),
           whatsappConfigId: draft.whatsappConfigId,
           delayMinutes: Number(draft.delayMinutes),
           variableMap,
+          // Left out while nobody changed it: the stored one stays.
+          ...(sms ? {} : fallbackPart(draft.backup, rules[event]?.fallback, nowMarketing)),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { rule?: CommerceRulePublic; code?: string };
       if (!res.ok || !payload.rule) {
+        const refused = fallbackRefusalOf(payload);
+        if (refused) return setRefusal(refused);
         toast.error(payload.code && t.has(`errors.${payload.code}`) ? t(`errors.${payload.code}`) : t('saveFailed'));
         return;
       }
@@ -226,6 +249,7 @@ export function CommerceRulesEditor({
   /** Closing the sheet without saving drops the unsaved changes. */
   const close = () => {
     if (open) setDrafts((prev) => ({ ...prev, [open]: toDraft(rules[open]) }));
+    setRefusal(null);
     setOpen(null);
   };
 
@@ -233,6 +257,7 @@ export function CommerceRulesEditor({
     const rule = rules[event];
     if (!rule) return t('notSetUp');
     return [
+      ...(rule.sms_template_id ? [t('sms.sms')] : []),
       rule.template_language ? `${rule.template_name} · ${rule.template_language}` : rule.template_name,
       t('delayMinutes', { count: rule.delay_minutes }),
     ].join(' · ');
@@ -240,7 +265,8 @@ export function CommerceRulesEditor({
 
   const draft = open ? (drafts[open] ?? toDraft(undefined)) : null;
   const template = draft ? templateByKey.get(draft.templateKey) : undefined;
-  const count = templateVariables(template, draft?.variableMap ?? {}, !!draft?.templateKey);
+  const bySms = !!draft && draft.smsTemplateId !== null;
+  const count = bySms ? 0 : templateVariables(template, draft?.variableMap ?? {}, !!draft?.templateKey);
   const disabled = !canEditSettings || (open !== null && busy === open);
   const id = `${source}-${open ?? ''}`;
 
@@ -287,13 +313,13 @@ export function CommerceRulesEditor({
             <>
               <SheetHeader>
                 <SheetTitle>{t(`events.${open}`)}</SheetTitle>
-                <SheetDescription>{t('consentNote')}</SheetDescription>
+                <SheetDescription>{t(bySms ? 'sms.blocked' : 'consentNote')}</SheetDescription>
               </SheetHeader>
               <div className="space-y-4 px-4">
                 <div className="flex min-h-11 items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-foreground text-sm font-medium">{t('enabled')}</p>
-                    {template?.category?.toUpperCase() === 'MARKETING' && (
+                    {!bySms && template?.category?.toUpperCase() === 'MARKETING' && (
                       <p className="text-muted-foreground text-xs">{t('marketingHint')}</p>
                     )}
                   </div>
@@ -304,7 +330,19 @@ export function CommerceRulesEditor({
                     aria-label={t('enabled')}
                   />
                 </div>
-                <div className="space-y-1.5">
+                {(smsCampaignsUiEnabled() || bySms) && (
+                  <RuleChannel value={bySms ? 'sms' : 'whatsapp'} disabled={disabled} onChange={(channel) => {
+                    const saved = toDraft(rules[open]);
+                    const same = (saved.smsTemplateId !== null) === (channel === 'sms');
+                    patch(open, same ? { templateKey: saved.templateKey, smsTemplateId: saved.smsTemplateId, variableMap: saved.variableMap }
+                      : { templateKey: '', smsTemplateId: channel === 'sms' ? '' : null, variableMap: {} });
+                  }} />
+                )}
+                {bySms && draft.smsTemplateId !== null && (
+                  <SmsRuleFields id={id} fields={fields} fieldLabel={fieldLabel} disabled={disabled} reminders={open === 'checkout_abandoned'}
+                    value={{ smsTemplateId: draft.smsTemplateId, variableMap: draft.variableMap }} onChange={(next) => patch(open, next)} />
+                )}
+                {!bySms && <><div className="space-y-1.5">
                   <Label htmlFor={`${id}-template`}>{t('template')}</Label>
                   <Select
                     value={draft.templateKey || NONE}
@@ -337,7 +375,7 @@ export function CommerceRulesEditor({
                     emptyLabel={t('defaultNumber')}
                     onChange={(value) => patch(open, { whatsappConfigId: value })}
                   />
-                </div>
+                </div></>}
                 <div className="space-y-1.5">
                   <Label htmlFor={`${id}-delay`}>{t('delay')}</Label>
                   <Input
@@ -376,11 +414,16 @@ export function CommerceRulesEditor({
                     ))}
                   </div>
                 )}
+                {!bySms && (
+                  <FallbackRuleForm key={open} value={shownFallback(draft.backup, rules[open]?.fallback)} onChange={(backup) => { patch(open, { backup }); setRefusal(null); }}
+                    marketing={marketing(open, draft.templateKey)} kinds={PARENT_KINDS} fields={fields.map((f) => ({ value: f, label: fieldLabel(f) }))}
+                    refusal={refusal} disabled={disabled} />
+                )}
               </div>
               {canEditSettings && (
                 <SettingsSheetFooter flush>
                   <Button type="button" variant="outline" onClick={close}>{t('cancel')}</Button>
-                  <Button type="button" disabled={disabled || !draft.templateKey} onClick={() => void save(open)}>
+                  <Button type="button" disabled={disabled || !(bySms ? draft.smsTemplateId : draft.templateKey)} onClick={() => void save(open)}>
                     {busy === open && <Loader2 className="h-4 w-4 animate-spin" />}
                     {t('save')}
                   </Button>

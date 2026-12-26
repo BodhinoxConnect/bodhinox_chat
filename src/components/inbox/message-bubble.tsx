@@ -20,6 +20,7 @@ import {
   RotateCw,
   Phone,
   Star,
+  Mic,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -38,9 +39,14 @@ import {
 } from './message-media';
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { VoiceTranscript } from './transcripts/voice-transcript';
+import { useVoicePlayer, VoiceNotePlayer, voiceNoteOf } from './voice-player';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
 import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquiry-card';
+import { ContactCardsBubble } from './contact-card-bubble';
+import { isContactCards } from '@/lib/whatsapp/contact-cards';
+import { isStickerMessage } from '@/lib/inbox/whatsapp-extras';
+import { SentAs } from './sent-as';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -106,6 +112,10 @@ interface MessageBubbleProps {
   resent?: boolean;
   /** The member starred this message (A01). */
   starred?: boolean;
+  /** WhatsApp with INBOX_WHATSAPP_EXTRAS_ENABLED (A02): stickers as stickers, and "played" on voice messages. */
+  extras?: boolean;
+  /** INBOX_TEAM_TOOLS_ENABLED (A03, 235): the name the customer saw, beside the time. */
+  showSentAs?: boolean;
 }
 
 /** The member's own star, beside the time. */
@@ -211,6 +221,12 @@ function igExtras(message: Message): { url?: string; type?: string } | null {
   };
 }
 
+/** A04 249: the customer changed this message; it shows the new text. Not on one they then deleted. */
+function EditedMark({ message, label }: { message: Message; label: string }) {
+  if (!message.edited_by_customer_at || isDeletedMessage(message)) return null;
+  return <span data-message-edited className="text-muted-foreground text-[11px]">{label}</span>;
+}
+
 /** Titles of the quick replies sent under an AI answer on Instagram (flows store theirs as `buttons`). */
 function sentQuickReplies(message: Message): string[] {
   const titles = (message.interactive_payload as { quick_replies?: unknown } | null | undefined)?.quick_replies;
@@ -228,6 +244,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
   onOpen?: () => void;
 }) {
   const [broken, setBroken] = useState(false);
+  const player = useVoicePlayer();
   const url = message.media_url!;
   if (broken) {
     return (
@@ -261,6 +278,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
         <video src={url} controls preload="metadata" className="max-h-64 max-w-60 rounded-lg" onError={() => setBroken(true)} />
       );
     case 'audio':
+      if (player) return <VoiceNotePlayer player={player} note={voiceNoteOf(message)} onGone={() => setBroken(true)} />;
       return <audio src={url} controls preload="metadata" className="max-w-60" onError={() => setBroken(true)} />;
     default:
       return (
@@ -310,6 +328,7 @@ function MessageBody({
   isAgent,
   onOpenMedia,
   channel,
+  extras,
 }: {
   message: Message;
   template?: MessageTemplate | null;
@@ -320,6 +339,7 @@ function MessageBody({
   isAgent: boolean;
   onOpenMedia?: (messageId: string) => void;
   channel?: ConversationChannel;
+  extras?: boolean;
 }) {
   // v1.1-r: deleted for everyone; the content is gone. Takes the bubble's own text colour.
   if (isDeletedMessage(message) && !hasKeptContent(message)) {
@@ -410,9 +430,9 @@ function MessageBody({
       return (
         <div>
           {message.media_url ? (
-            <MediaImageBubble message={message} onOpen={openMedia} t={t} />
+            <MediaImageBubble message={message} onOpen={openMedia} sticker={extras && isStickerMessage(message)} t={t} />
           ) : (
-            <MediaUnavailable label={t('photo')} t={t} />
+            <MediaUnavailable label={t(extras && isStickerMessage(message) ? 'sticker' : 'photo')} t={t} />
           )}
           {message.content_text && (
             <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
@@ -552,6 +572,8 @@ function MessageBody({
       );
 
     case 'interactive': {
+      // Contact cards, sent or received (A02); before the button preview, which reads any other payload.
+      if (isContactCards(message.interactive_payload)) return <ContactCardsBubble contacts={message.interactive_payload.contacts} />;
       // Three cases share content_type='interactive':
       //  - OUTBOUND with payload (composer / automation / Flow send after
       //    migration 035): render the buttons/list as they appear on the phone.
@@ -622,6 +644,8 @@ export function MessageBubble({
   onRetry,
   resent,
   starred,
+  extras,
+  showSentAs,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
@@ -676,6 +700,9 @@ export function MessageBubble({
   const stepTimes = { sent: stepTime(message.sent_at) ?? fullTime, delivered: stepTime(message.delivered_at), read: stepTime(message.read_at) };
   const STEPS = ['sent', 'delivered', 'read'] as const;
   const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
+  const played = !!extras && !!message.played_at;
+  // A sticker stands on the chat itself, without a bubble.
+  const bare = !!extras && !reply && !!message.media_url && isStickerMessage(message) && !isDeletedMessage(message);
   type InfoRow = { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean };
   const baseInfoRows: InfoRow[] = !isAgent
     ? [{ key: 'received', icon: <CheckCheck className="h-3 w-3" />, label: t('info.received'), time: fullTime, lit: true }]
@@ -689,6 +716,7 @@ export function MessageBubble({
             time: stepTimes[step],
             lit: index <= reached,
           })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          ...(played ? [{ key: 'played', icon: <Mic className="h-3 w-3 text-blue-500" />, label: t('info.played'), time: stepTime(message.played_at), lit: true }] : []),
           ...(message.status === 'failed'
             ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
             : []),
@@ -727,7 +755,7 @@ export function MessageBubble({
             ))}
           </ul>
         )}
-        {(message.ai_generated || state || starred) && (
+        {(message.ai_generated || state || starred || message.edited_by_customer_at) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
               <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
@@ -737,6 +765,7 @@ export function MessageBubble({
               </span>
             )}
             {starred && <StarMark />}
+            <EditedMark message={message} label={t('edited')} />
             {state && <span className="text-muted-foreground text-[11px]" data-receipt={state}>{t(`igReceipt.${state}`)}</span>}
           </div>
         )}
@@ -758,11 +787,12 @@ export function MessageBubble({
       <div
         onClick={toggleInfo}
         className={cn(
-          'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
+          'relative cursor-pointer rounded-[18px] leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
           infoOpen && 'scale-[1.02]',
-          isAgent
+          !bare && 'studio-message px-3 py-2',
+          !bare && (isAgent
             ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-ee-md'
-            : 'bg-muted text-foreground rounded-es-md'
+            : 'bg-muted text-foreground rounded-es-md')
         )}
       >
         {reply && (
@@ -776,6 +806,7 @@ export function MessageBubble({
           isAgent={isAgent}
           onOpenMedia={onOpenMedia}
           channel={channel}
+          extras={extras}
         />
         {/* Identify replies generated by the auto-reply bot. */}
         {message.ai_generated && (
@@ -794,10 +825,13 @@ export function MessageBubble({
       </div>
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         {starred && <StarMark />}
+        {showSentAs && <SentAs message={message} />}
+        <EditedMark message={message} label={t('edited')} />
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
           <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />
         )}
+        {isAgent && played && <Mic role="img" aria-label={t('info.played')} data-message-played className="h-3 w-3 text-blue-400" />}
         <div
           data-message-info
           role="status"

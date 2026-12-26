@@ -70,9 +70,9 @@ it('still answers no while the profile loads', () => {
 });
 
 it('reads my-access, tries twice, and gives null when it cannot', async () => {
-  const body = { name: 'Marketing', base_role: 'agent', role: 'viewer', levels: { shop: 'none', campaigns: 'agent' }, features: [], custom_roles_enabled: true };
+  const body = { name: 'Marketing', base_role: 'agent', role: 'viewer', levels: { shop: 'none', campaigns: 'agent' }, features: ['campaigns.send', 7], time_zone: 'Asia/Dubai', custom_roles_enabled: true };
   h.authFetch.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json(body));
-  expect(await fetchAccess()).toEqual({ name: 'Marketing', role: 'viewer', levels: { shop: null, campaigns: 'agent' } });
+  expect(await fetchAccess()).toEqual({ name: 'Marketing', role: 'viewer', levels: { shop: null, campaigns: 'agent' }, features: ['campaigns.send'], timeZone: 'Asia/Dubai' });
   h.authFetch.mockReset().mockImplementation(async () => Response.json({}, { status: 500 }));
   expect(await fetchAccess()).toBeNull();
   expect(h.authFetch).toHaveBeenCalledTimes(2);

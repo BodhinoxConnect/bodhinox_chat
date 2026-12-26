@@ -231,6 +231,19 @@ describe('instagram graph client', () => {
     expect(call(3).headers.Authorization).toBe('Bearer long');
   });
 
+  it('subscribes without message_edit when Meta does not take that field, and for no other refusal (A04)', async () => {
+    const refusal = (code: number) => json({ error: { message: 'x', code } }, 400);
+    fetchMock.mockResolvedValueOnce(refusal(100)).mockResolvedValueOnce(json({ success: true }));
+    await subscribe('111', TOKEN, ['messages', 'message_edit']);
+    expect(call(1).url.searchParams.get('subscribed_fields')).toBe('messages');
+    fetchMock.mockReset().mockResolvedValue(refusal(100));
+    await expect(subscribe('111', TOKEN, ['messages'])).rejects.toMatchObject({ code: 100 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockReset().mockResolvedValue(refusal(190));
+    await expect(subscribe('111', TOKEN, ['messages', 'message_edit'])).rejects.toMatchObject({ code: 190 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('subscribes the chosen fields and builds the authorize URL with the DM (and comment) scopes', async () => {
     fetchMock.mockResolvedValueOnce(json({ success: true }));
     await subscribe('111', TOKEN, ['messages', 'messaging_postbacks', 'comments']);

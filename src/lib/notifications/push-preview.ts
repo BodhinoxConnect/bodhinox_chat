@@ -8,6 +8,8 @@
  * a device whose signed-in session is still live (push_subscriptions.session_id).
  * Anything else stays the generic alert.
  *
+ * Assignments (A03 236) are one push with their number only: never a name, a phone number or a message.
+ *
  * The payload is encrypted to the device (web-push.ts). Phone numbers never go into the title, and are
  * masked in the message for members whose numbers are masked. Nothing built here is ever logged.
  */
@@ -60,6 +62,7 @@ export interface PreviewEntry {
   conversationId: string | null;
   event: string;
   createdAt: Date;
+  chatCount?: number | null;
 }
 
 export interface PreviewGroup {
@@ -71,7 +74,7 @@ export interface PreviewGroup {
 }
 
 /** One group per chat, newest first, and the entries left for one last push: never over the cap together. */
-export function groupForPreview(entries: PreviewEntry[]): { previews: PreviewGroup[]; rest: string[] } {
+export function groupForPreview(entries: PreviewEntry[], max = PUSH_PREVIEW_MAX_PER_RUN): { previews: PreviewGroup[]; rest: string[] } {
   const groups = new Map<string, PreviewGroup>();
   const rest: string[] = [];
   const newestFirst = [...entries].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -89,7 +92,7 @@ export function groupForPreview(entries: PreviewEntry[]): { previews: PreviewGro
     }
   }
   const all = [...groups.values()];
-  const keep = all.length > PUSH_PREVIEW_MAX_PER_RUN || rest.length ? PUSH_PREVIEW_MAX_PER_RUN - 1 : PUSH_PREVIEW_MAX_PER_RUN;
+  const keep = all.length > max || rest.length ? max - 1 : max;
   return { previews: all.slice(0, keep), rest: [...rest, ...all.slice(keep).flatMap((group) => group.entryIds)] };
 }
 
@@ -139,6 +142,14 @@ export function buildPayload(input: { conversationId: string; title: string; bod
 
 export function summaryPayload(count: number, t: Translate): PushPayload {
   return { v: 1, title: '', body: t('summary', { count }), link: '/notifications', tag: GENERIC_TAG, count };
+}
+
+/** "12 chats were assigned to you", with the chat's link when it is one. The empty title is the service worker's own. */
+export function assignmentPayload(entries: PreviewEntry[], tEvents: Translate): PushPayload {
+  const chats = [...new Set(entries.flatMap((entry) => entry.conversationId ?? []))];
+  const count = chats.length + entries.reduce((sum, entry) => sum + (entry.conversationId ? 0 : entry.chatCount ?? 1), 0);
+  return { v: 1, title: '', body: tEvents('conversation_assigned.alert', { count }), tag: 'bodhinox-assigned', count: 1,
+    link: count === 1 && chats.length === 1 ? conversationLink(chats[0]) : '/inbox' };
 }
 
 /** The payload as sent, or null (send the generic alert) when its link leaves the app or it is too large. */
@@ -218,13 +229,14 @@ export interface MemberPush {
 
 /**
  * The pushes for one member's claimed entries, or null when they get the single generic alert. At most
- * PUSH_PREVIEW_MAX_PER_RUN: the rest first, then one per visible chat, oldest first, so the newest chat
+ * PUSH_PREVIEW_MAX_PER_RUN: assignments and the rest first, then one per visible chat, oldest first, so the newest chat
  * ends on top.
  */
 export async function buildMemberPushes(accountId: string, userId: string, entries: PreviewEntry[]): Promise<MemberPush[] | null> {
   const member = await withTenant({ accountId, role: 'owner' }, (tx) => loadPreviewMember(tx, accountId, userId), getWorkerPrisma());
   if (!member) return null;
-  const { previews, rest } = groupForPreview(entries);
+  const assigned = entries.filter((entry) => entry.event === 'conversation_assigned');
+  const { previews, rest } = groupForPreview(entries.filter((entry) => entry.event !== 'conversation_assigned'), PUSH_PREVIEW_MAX_PER_RUN - (assigned.length ? 1 : 0));
   const chats = await loadVisibleChats(accountId, userId, member.role, previews.map((group) => group.conversationId));
   const pushes: MemberPush[] = [];
   for (const group of previews) {
@@ -246,6 +258,8 @@ export async function buildMemberPushes(accountId: string, userId: string, entri
   }
   if (rest.length)
     pushes.unshift({ entryIds: rest, payload: rest.length > 1 ? serializePayload(summaryPayload(rest.length, member.t)) ?? undefined : undefined });
+  if (assigned.length)
+    pushes.unshift({ entryIds: assigned.map((entry) => entry.id), payload: serializePayload(assignmentPayload(assigned, member.tEvents)) ?? undefined });
   return pushes;
 }
 

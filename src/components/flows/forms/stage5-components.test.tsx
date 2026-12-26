@@ -154,9 +154,11 @@ describe("Ask Question form", () => {
     expect(html).not.toContain("Flows.nodes.actions.empty");
   });
 
-  it("WhatsApp flows keep the form they had", () => {
-    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
-    expect(html).not.toContain("Flows.saveTo.label");
+  it("WhatsApp flows keep the form they had, and show where the answer is saved once it is set", () => {
+    const html = (step: BuilderNode) => renderToStaticMarkup(<QuestionForm node={step} allNodes={[step]} onUpdateConfig={noop} t={t} />);
+    expect(html(node("collect_input", { ...ask.config, save_to: undefined }))).not.toContain("Flows.saveTo.label");
+    expect(html(ask)).toContain("Flows.saveTo.label");
+    expect(html(ask)).not.toContain("Flows.nodes.actions.onSuccess");
   });
 });
 

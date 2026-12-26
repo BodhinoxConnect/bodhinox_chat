@@ -13,6 +13,7 @@ import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
+import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
 import { createClient } from "@/lib/data/client";
 import { isEventRunTrigger, type FlowTriggerType } from "@/lib/flows/types";
@@ -134,8 +135,11 @@ function useDateFields(): DateField[] | null {
 
 /** The workspace time zone (Settings › Workspace), which date flows run in; null until known. */
 function useWorkspaceTimeZone(): string | null {
+  // A custom role has it from my-access: the inbox settings may be closed to it.
+  const known = useAuth().access?.timeZone;
   const [zone, setZone] = useState<string | null>(null);
   useEffect(() => {
+    if (known) return;
     let live = true;
     authFetch("/api/inbox/settings", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -144,8 +148,8 @@ function useWorkspaceTimeZone(): string | null {
       })
       .catch(() => {});
     return () => { live = false; };
-  }, []);
-  return zone;
+  }, [known]);
+  return known ?? zone;
 }
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);

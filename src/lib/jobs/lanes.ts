@@ -7,7 +7,7 @@
  *   (rules, flows, away messages and AI replies started by a message), instagram.webhook,
  *   instagram.private_reply, meta.page_webhook, meta.leadgen_fetch, meta.capi_event, events.dispatch
  *   (rules, flows and webhooks fired by a domain event), webhook.delivery, api.start_flow,
- *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
+ *   flow.member_start, flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.voice_followup, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
  * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
@@ -67,6 +67,10 @@ export const BULK_JOB_TYPES = [
   'crm.sync',
   // v2.4-g: one lead to Mailchimp: one call of up to 10 s to someone else's server, after a form or a flow step.
   'email_tools.push',
+  // v2.3-a: one SMS (a call of up to 15 s to the provider), and one delivery report (a campaign brings thousands).
+  'sms.send', 'sms.report',
+  // v2.3-d: one backup SMS (a wait for the provider's pace, then a call of up to 15 s); a campaign can bring a thousand.
+  'fallback.run',
   // ie-g: new IndiaMART enquiries of one workspace: one call of up to 10 s to someone else's server, then up to thousands of rows.
   'indiamart.pull',
   // v2.2-g: one appointment to Google Calendar: a few calls of up to 10 s each to someone else's server.
@@ -81,6 +85,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.template_delete',
   // v3.1-b: one frozen segment copied into a list in a single statement (up to hundreds of thousands of rows).
   'audience.freeze_segment',
+  // v3.2-e: a bulk contact update from the public API: up to 500 contacts, 50 per pass, one transaction each.
+  'api.contacts_bulk',
   // v3.1-f: an unconfirmed cash on delivery order cancelled in WooCommerce; it waits up to 10 s on a merchant's own server.
   'commerce.store_cod_cancel',
 ] as const;
@@ -94,7 +100,9 @@ export const TIMER_JOB_TYPES = [
   'flow.schedule_start',
   // Inbox and notification sweeps.
   'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.handoff_reminder', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
-  'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',
+  // A04 237: the holding reply to a customer who waits, due after the workspace's minutes.
+  'inbox.wait_reply',
+  'inbox.notification_digest', 'inbox.notification_push', 'inbox.assignment_alert', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
   'commerce.abandoned_cart', 'commerce.browse_reminder', 'web_forms.reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
@@ -126,11 +134,11 @@ export const TIMER_JOB_TYPES = [
 
 /**
  * The key whose advisory lock a run holds, null for none. The lock pins a second connection for the whole run, which workerConnections counts for
- * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push) waits on someone else's server and an inbox.chat_delete
+ * the inbound slots only. A crm.sync job (and v2.4-g's email_tools.push, v2.3-a's sms.send, v2.3-d's fallback.run) waits on someone else's server and an inbox.chat_delete
  * pass (A01 225) takes about 20 s in the bulk lane, so they run without one: the claim still takes one job per connection at a
  * time, and should a run outlive its lease, its create goes through dispatchOnce and its token renewal holds its own lock.
  */
-const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete']);
+const NO_RUN_LOCK = new Set(['crm.sync', 'email_tools.push', 'inbox.chat_delete', 'sms.send', 'fallback.run']);
 export const runLockKey = (job: { type: string; lane_key?: string | null }): string | null =>
   (NO_RUN_LOCK.has(job.type) ? null : job.lane_key ?? null);
 

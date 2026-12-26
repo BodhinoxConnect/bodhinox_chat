@@ -3,19 +3,19 @@
 /**
  * Settings → Shopify: connect a store (OAuth install by its myshopify domain),
  * see its status, choose whether marketing goes only to subscribed customers,
- * and set one WhatsApp template message per store event (order placed, paid,
+ * and set one WhatsApp or SMS template message per store event (order placed, paid,
  * fulfilled, cancelled, abandoned checkout) with a delay and variable mapping.
  * Members see everything read-only; admins edit. The token never reaches here.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
+import { AreaLink } from "@/components/auth/area-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -26,6 +26,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
 import { storeOrderTriggersOn } from "@/lib/commerce/store-order";
 import { CommerceFollowupsEditor } from "./commerce-followups-editor";
+import { smsCampaignsUiEnabled } from "@/lib/sms/config";
+import { fallbackProblem, fallbackRefusalOf, FallbackRuleForm, type FallbackRefusal } from "@/components/sms/fallback-rule";
+import { fallbackPart, PARENT_KINDS, shownFallback, type EditedFallback } from "@/components/sms/parent-backup";
+import { countsAsMarketing, sendFallbackUiEnabled, type SavedFallback } from "@/lib/fallback/flag";
+import { RuleChannel, SmsRuleFields } from "./sms/sms-rule-fields";
 import { NumberSelect } from "./numbers/number-select";
 import { useWhatsAppNumbers } from "./numbers/use-whatsapp-numbers";
 import { GroupedListRow } from "@/components/ui/grouped-list";
@@ -42,6 +47,7 @@ const OUTCOMES = new Set([
 const ERRORS = new Set([
   "not_configured", "invalid_shop", "invalid_request", "invalid_rule", "not_connected", "shopify_unreachable",
   "template_not_found", "template_not_on_number", "number_not_found",
+  "sms_off", "sms_template_invalid", "sms_variables_invalid", "sms_stop_link_host",
 ]);
 
 interface StoreDto {
@@ -59,6 +65,10 @@ interface RuleDto {
   whatsapp_config_id: string | null;
   delay_minutes: number;
   variable_map: Record<string, string>;
+  /** null: by WhatsApp; "": by SMS, no template chosen yet. */
+  sms_template_id: string | null;
+  /** The backup SMS (v2.3-d). */
+  fallback?: SavedFallback | null;
 }
 interface TemplateDto {
   name: string;
@@ -81,7 +91,7 @@ const templateLabel = (t: { name: string; language: string | null }) => (t.langu
 const NONE = "__none__";
 const emptyRule = (event: EventName): RuleDto => ({
   event, enabled: false, template_name: "", template_language: null, whatsapp_config_id: null,
-  delay_minutes: event === "checkout_abandoned" ? 60 : 0, variable_map: {},
+  delay_minutes: event === "checkout_abandoned" ? 60 : 0, variable_map: {}, sms_template_id: null,
 });
 
 export function ShopifyCard() {
@@ -219,7 +229,7 @@ export function ShopifyCard() {
             {installed && storeOrderTriggersOn() && (
               <SettingsBlock>
                 <p className="text-xs text-muted-foreground">
-                  {t("ordersSaved")} <Link href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</Link>
+                  {t("ordersSaved")} <AreaLink hide href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</AreaLink>
                 </p>
               </SettingsBlock>
             )}
@@ -262,27 +272,41 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
   const { numbers } = useWhatsAppNumbers();
   const [rule, setRule] = useState<RuleDto>(initial);
   const [saving, setSaving] = useState(false);
+  // The backup SMS as edited; undefined while it is as saved.
+  const [backup, setBackup] = useState<EditedFallback>(undefined);
+  const [refusal, setRefusal] = useState<FallbackRefusal | null>(null);
   const id = `shopify-rule-${rule.event}`;
 
   // Templates on the chosen number's WhatsApp Business account (all when no number is chosen).
   const wabaId = numbers.find((n) => n.id === rule.whatsapp_config_id)?.waba_id ?? null;
   const options = useMemo(() => templates.filter((tpl) => !wabaId || !tpl.waba_id || tpl.waba_id === wabaId), [templates, wabaId]);
-  const selected = templates.find((tpl) => tpl.name === rule.template_name && (tpl.language ?? null) === (rule.template_language ?? null))
-    ?? templates.find((tpl) => tpl.name === rule.template_name);
-  const variableCount = selected?.variable_count ?? 0;
+  const templateOf = (r: RuleDto) => templates.find((tpl) => tpl.name === r.template_name && (tpl.language ?? null) === (r.template_language ?? null))
+    ?? templates.find((tpl) => tpl.name === r.template_name);
+  const selected = templateOf(rule);
+  // As the server decides it for the backup SMS (ruleBackupIsMarketing).
+  const marketing = (r: RuleDto) => r.event === "checkout_abandoned" || countsAsMarketing(templateOf(r)?.category);
+  const bySms = rule.sms_template_id !== null;
+  const variableCount = bySms ? 20 : selected?.variable_count ?? 0;
+  const ready = bySms ? !!rule.sms_template_id : !!rule.template_name;
 
   const save = async () => {
+    const problem = bySms ? null : fallbackProblem(backup ?? null);
+    if (problem) return setRefusal(problem);
     setSaving(true);
     try {
       const map = Object.fromEntries(Object.entries(rule.variable_map).filter(([k, v]) => Number(k) <= variableCount && v));
       const res = await authFetch("/api/integrations/shopify/rules", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...rule, variable_map: map }),
+        // The backup is left out while nobody changed it: the stored one stays.
+        body: JSON.stringify({ ...rule, variable_map: map, fallback: undefined, ...(bySms ? {} : fallbackPart(backup, initial.fallback, marketing(rule) && !marketing(initial))) }),
       });
       const json = await res.json().catch(() => ({}));
+      const refused = res.ok ? null : fallbackRefusalOf(json);
+      if (refused) return setRefusal(refused);
       if (!res.ok) throw new Error(errorText(json.error));
       setRule(json.rule);
+      setBackup(undefined);
       onSaved(json.rule);
       toast.success(t("ruleSaved"));
     } catch (err) {
@@ -299,17 +323,34 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
       actionAt="row"
       title={<span className="inline-flex items-center gap-2">{eventName}{rule.event === "checkout_abandoned" && <Badge variant="outline" className="normal-case">{t("marketingBadge")}</Badge>}</span>}
       action={canEdit ? (
-        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !rule.template_name}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving || !ready}>
           {saving && <Loader2 className="size-3.5 animate-spin" />} {t("saveRule")}
         </Button>
       ) : undefined}
     >
       <SettingsSwitchRow
         title={t("sendThisMessage")}
-        control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
+        control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !ready}
           aria-label={t("enableEvent", { event: eventName })} />}
       />
-      <SettingsRow label={t("number")} htmlFor={`${id}-number`}>
+      {(smsCampaignsUiEnabled() || bySms) && (
+        <SettingsBlock>
+          <RuleChannel value={bySms ? "sms" : "whatsapp"} disabled={disabled} onChange={(channel) => {
+            const same = (initial.sms_template_id !== null) === (channel === "sms");
+            const { template_name, template_language, sms_template_id, variable_map } = initial;
+            setRule(same ? { ...rule, template_name, template_language, sms_template_id, variable_map }
+              : { ...rule, enabled: false, template_name: "", template_language: null, sms_template_id: channel === "sms" ? "" : null, variable_map: {} });
+          }} />
+        </SettingsBlock>
+      )}
+      {bySms && (
+        <SettingsBlock>
+          <SmsRuleFields id={id} fields={fields} fieldLabel={(f) => t(`fields.${f}`)} disabled={disabled} reminders={rule.event === "checkout_abandoned"}
+            value={{ smsTemplateId: rule.sms_template_id, variableMap: rule.variable_map }}
+            onChange={(next) => setRule({ ...rule, sms_template_id: next.smsTemplateId, variable_map: next.variableMap })} />
+        </SettingsBlock>
+      )}
+      {!bySms && <><SettingsRow label={t("number")} htmlFor={`${id}-number`}>
         <NumberSelect id={`${id}-number`} numbers={numbers} value={rule.whatsapp_config_id} disabled={disabled}
           onChange={(v) => setRule({ ...rule, whatsapp_config_id: v })} emptyLabel={t("defaultNumber")} />
       </SettingsRow>
@@ -333,12 +374,12 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
             ))}
           </SelectContent>
         </Select>
-      </SettingsRow>
+      </SettingsRow></>}
       <SettingsRow label={t("delay")} htmlFor={`${id}-delay`}>
         <Input id={`${id}-delay`} type="number" min={0} max={10080} step={1} value={rule.delay_minutes} disabled={disabled}
           onChange={(e) => setRule({ ...rule, delay_minutes: Math.min(10080, Math.max(0, Math.trunc(Number(e.target.value) || 0))) })} />
       </SettingsRow>
-      {variableCount > 0 && Array.from({ length: Math.min(variableCount, 20) }, (_, i) => String(i + 1)).map((n) => (
+      {!bySms && variableCount > 0 && Array.from({ length: Math.min(variableCount, 20) }, (_, i) => String(i + 1)).map((n) => (
         <SettingsRow key={n} label={t("variable", { n })} htmlFor={`${id}-var-${n}`}>
           <Select disabled={disabled} value={rule.variable_map[n] || NONE}
             onValueChange={(v) => setRule({ ...rule, variable_map: { ...rule.variable_map, [n]: !v || v === NONE ? "" : String(v) } })}>
@@ -352,6 +393,12 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
           </Select>
         </SettingsRow>
       ))}
+      {!bySms && sendFallbackUiEnabled() && (
+        <SettingsBlock>
+          <FallbackRuleForm value={shownFallback(backup, initial.fallback)} onChange={(next) => { setBackup(next); setRefusal(null); }} marketing={marketing(rule)}
+            kinds={PARENT_KINDS} fields={fields.map((f) => ({ value: f, label: t(`fields.${f}`) }))} refusal={refusal} disabled={disabled} />
+        </SettingsBlock>
+      )}
     </SettingsGroup>
   );
 }

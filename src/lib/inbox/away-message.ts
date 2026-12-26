@@ -14,6 +14,7 @@ import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { scheduleFor, workingHoursV2Enabled } from './hours';
 import { readInboxSettings } from './inbox-settings';
 import { NOTE_BODY_MAX } from './notes';
+import { WAIT_CLAIM } from './wait-reply-queue';
 import { closedSince, isValidTimeZone, nextWindowKey } from './working-hours';
 
 /**
@@ -93,7 +94,7 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
     const since = closedSince(schedule, receivedAt);
     const zone = isValidTimeZone(schedule.timezone) ? schedule.timezone : DEFAULT_TIME_ZONE;
     const prior = since ? await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM away_message_sends
-      WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
+      WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND window_key NOT LIKE ${`${WAIT_CLAIM}%`}
         AND (sent_at AT TIME ZONE ${zone}) >= ${since}::text::timestamp LIMIT 1` : [];
     if (prior.length) return { outcome: 'already_sent' as const };
     // Before the number and Instagram checks: a note sends nothing.

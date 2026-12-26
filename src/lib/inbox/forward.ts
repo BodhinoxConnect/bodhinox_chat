@@ -4,6 +4,7 @@
 import type { Message } from '@/types';
 import { isDeletedMessage } from './deleted-message';
 import { isHiddenMessage } from './hidden-message';
+import { isStickerMessage } from './whatsapp-extras';
 
 export const MAX_FORWARD_MESSAGES = 10;
 export const MAX_FORWARD_CHATS = 5;
@@ -11,7 +12,7 @@ export const MAX_FORWARD_CHATS = 5;
 export type ForwardRefusal = 'hidden' | 'deleted' | 'unsupported' | 'file_not_stored';
 
 const MEDIA = new Set(['image', 'video', 'audio', 'document']);
-/** What WhatsApp accepts per kind (a sticker is stored as a webp image and cannot go out as a photo). A document can be any type. */
+/** What WhatsApp accepts per kind (a sticker is stored as a webp image and goes out as a sticker only). A document can be any type. */
 const SENDABLE: Record<string, RegExp> = {
   image: /^image\/(jpeg|png)$/,
   video: /^video\/(mp4|3gpp)$/,
@@ -32,14 +33,19 @@ export function storedObject(mediaUrl: string | null | undefined): { bucket: str
 }
 
 type Source = Pick<Message, 'content_type'> & {
+  sender_type?: string; interactive_payload?: unknown;
   content_text?: string | null; media_url?: string | null; media_type?: string | null;
   hidden_at?: string | Date | null; deleted_by_customer_at?: string | Date | null; deleted_in_phone_app_at?: string | Date | null;
 };
-/** Why this message cannot be forwarded, or null when it can. The server decides again on every send. */
-export function forwardRefusal(message: Source): ForwardRefusal | null {
+/**
+ * Why this message cannot be forwarded, or null when it can. The server decides again on every send. Contact cards never can.
+ * `stickers`: a WhatsApp chat with INBOX_WHATSAPP_EXTRAS_ENABLED on (A02).
+ */
+export function forwardRefusal(message: Source, stickers = false): ForwardRefusal | null {
   if (isHiddenMessage(message)) return 'hidden';
   if (isDeletedMessage(message)) return 'deleted';
   if (message.content_type === 'text') return message.content_text?.trim() ? null : 'unsupported';
+  if (isStickerMessage(message)) return !stickers ? 'unsupported' : storedObject(message.media_url) ? null : 'file_not_stored';
   if (!MEDIA.has(message.content_type) || !sendableFile(message.content_type, message.media_type)) return 'unsupported';
   return storedObject(message.media_url) ? null : 'file_not_stored';
 }
@@ -90,7 +96,8 @@ export async function runForward(options: {
         const body = ((await answer.json().catch(() => null)) ?? {}) as { code?: unknown; meta_code?: unknown };
         const code = typeof body.code === 'string' ? body.code : undefined;
         // As new-number.tsx: Meta's own code means a definite refusal; without one a server error may hide a sent message.
-        const unclear = typeof body.meta_code !== 'number' && (answer.status >= 500 || code === 'send_uncertain');
+        // 'internal' is refused before the call to Meta (message-failure.ts).
+        const unclear = typeof body.meta_code !== 'number' && code !== 'internal' && (answer.status >= 500 || code === 'send_uncertain');
         update(i, { state: unclear ? 'unclear' : 'failed', ...(code ? { code } : {}) });
         stop = [401, 403, 429].includes(answer.status);
         if (stop) i++;

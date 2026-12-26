@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { COMMERCE_EVENTS, isVariableMap, type CommerceEventName } from '@/lib/commerce/event-rules';
+import { STOP_LINK_FIELD } from '@/lib/commerce/variable-map';
+import { parseParentFallback, publicFallback } from '@/lib/fallback/save';
+import { checkRuleSms, ruleFallbackToStore } from '@/lib/integrations/commerce-rules';
 import { SHOPIFY_TEMPLATE_FIELDS } from './webhooks';
 
 /**
@@ -17,6 +20,10 @@ export interface ShopifyRuleDto {
   whatsapp_config_id: string | null;
   delay_minutes: number;
   variable_map: Record<string, string>;
+  /** Set: by SMS with this DLT template instead of WhatsApp (v2.3-b). */
+  sms_template_id: string | null;
+  /** The backup SMS of a WhatsApp notice (v2.3-d). */
+  fallback: ReturnType<typeof publicFallback>;
 }
 
 export interface RuleTemplateDto {
@@ -32,12 +39,14 @@ const FIELDS = new Set<string>(SHOPIFY_TEMPLATE_FIELDS);
 export const RuleBody = z.object({
   event: z.enum(COMMERCE_EVENTS),
   enabled: z.boolean(),
-  template_name: z.string().trim().min(1).max(512),
+  template_name: z.string().trim().max(512),
+  sms_template_id: z.string().uuid().nullable().optional(),
   template_language: z.string().trim().max(15).nullable().optional(),
   whatsapp_config_id: z.string().uuid().nullable().optional(),
   delay_minutes: z.number().int().min(0).max(10080),
-  variable_map: z.record(z.string(), z.string()).refine((m) => isVariableMap(m) && Object.values(m).every((f) => FIELDS.has(f))),
-});
+  fallback: z.unknown().optional(),
+  variable_map: z.record(z.string(), z.string()).refine((m) => isVariableMap(m) && Object.values(m).every((f) => FIELDS.has(f) || f === STOP_LINK_FIELD)),
+}).refine((b) => b.sms_template_id || (b.template_name && !Object.values(b.variable_map).includes(STOP_LINK_FIELD)));
 export type RuleInput = z.infer<typeof RuleBody>;
 
 export class ShopifyRuleError extends Error {
@@ -48,10 +57,10 @@ export class ShopifyRuleError extends Error {
 }
 
 export async function listShopifyRules(tx: TenantTransaction, accountId: string): Promise<ShopifyRuleDto[]> {
-  const rows = await tx.$queryRaw<(Omit<ShopifyRuleDto, 'variable_map'> & { variable_map: unknown })[]>`
-    SELECT event,enabled,template_name,template_language,whatsapp_config_id,delay_minutes,variable_map
+  const rows = await tx.$queryRaw<(Omit<ShopifyRuleDto, 'variable_map' | 'fallback'> & { variable_map: unknown; fallback_rule: unknown })[]>`
+    SELECT event,enabled,template_name,template_language,whatsapp_config_id,delay_minutes,variable_map,sms_template_id,fallback_rule
     FROM commerce_event_rules WHERE account_id=${accountId}::uuid AND source='shopify'`;
-  return rows.map((r) => ({ ...r, variable_map: isVariableMap(r.variable_map) ? r.variable_map : {} }));
+  return rows.map(({ fallback_rule, ...r }) => ({ ...r, variable_map: isVariableMap(r.variable_map) ? r.variable_map : {}, fallback: publicFallback(fallback_rule) }));
 }
 
 /** Approved templates a rule can send, with how many body variables each has. */
@@ -68,27 +77,32 @@ export async function listRuleTemplates(tx: TenantTransaction, accountId: string
 
 /** Creates or replaces the rule for one event. Admin only (RLS). */
 export async function saveShopifyRule(tx: TenantTransaction, accountId: string, input: RuleInput): Promise<ShopifyRuleDto> {
-  const language = input.template_language || null;
+  const smsId = input.sms_template_id || null;
+  const smsName = smsId ? await checkRuleSms(tx, accountId, 'shopify', { event: input.event, enabled: input.enabled, smsTemplateId: smsId, variableMap: input.variable_map }) : null;
+  const language = smsName === null ? input.template_language || null : null;
   const configId = input.whatsapp_config_id || null;
-  const templates = await tx.$queryRaw<{ waba_id: string | null }[]>`
+  const templates = smsName !== null ? [] : await tx.$queryRaw<{ waba_id: string | null }[]>`
     SELECT waba_id FROM message_templates
     WHERE account_id=${accountId}::uuid AND name=${input.template_name} AND upper(status)='APPROVED'
       AND (${language}::text IS NULL OR lower(language)=lower(${language}::text))`;
-  if (!templates.length) throw new ShopifyRuleError('template_not_found');
+  if (smsName === null && !templates.length) throw new ShopifyRuleError('template_not_found');
   if (configId) {
     const [number] = await tx.$queryRaw<{ waba_id: string | null }[]>`
       SELECT waba_id FROM whatsapp_config WHERE account_id=${accountId}::uuid AND id=${configId}::uuid`;
     if (!number) throw new ShopifyRuleError('number_not_found');
-    if (number.waba_id && !templates.some((t) => !t.waba_id || t.waba_id === number.waba_id))
+    if (smsName === null && number.waba_id && !templates.some((t) => !t.waba_id || t.waba_id === number.waba_id))
       throw new ShopifyRuleError('template_not_on_number');
   }
+  const fallback = await ruleFallbackToStore(tx, accountId, 'shopify', { event: input.event, enabled: input.enabled,
+    template: smsName === null ? { name: input.template_name, language } : null, fallback: parseParentFallback(input.fallback, 'store_rule', (field) => FIELDS.has(field)) });
   const map = JSON.stringify(input.variable_map);
   await tx.$executeRaw`
-    INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,whatsapp_config_id,delay_minutes,variable_map)
-    VALUES(${accountId}::uuid,'shopify',${input.event},${input.enabled},${input.template_name},${language},${configId}::uuid,${input.delay_minutes},${map}::jsonb)
+    INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,whatsapp_config_id,delay_minutes,variable_map,sms_template_id,fallback_rule)
+    VALUES(${accountId}::uuid,'shopify',${input.event},${input.enabled},${smsName ?? input.template_name},${language},${configId}::uuid,${input.delay_minutes},${map}::jsonb,${smsId}::uuid,${fallback ? JSON.stringify(fallback) : null}::jsonb)
     ON CONFLICT(account_id,source,event) DO UPDATE SET enabled=EXCLUDED.enabled, template_name=EXCLUDED.template_name,
       template_language=EXCLUDED.template_language, whatsapp_config_id=EXCLUDED.whatsapp_config_id,
-      delay_minutes=EXCLUDED.delay_minutes, variable_map=EXCLUDED.variable_map`;
+      delay_minutes=EXCLUDED.delay_minutes, variable_map=EXCLUDED.variable_map, sms_template_id=EXCLUDED.sms_template_id,
+      fallback_rule=CASE WHEN ${fallback === undefined} THEN commerce_event_rules.fallback_rule ELSE EXCLUDED.fallback_rule END`;
   const rules = await listShopifyRules(tx, accountId);
   const saved = rules.find((r) => r.event === input.event);
   if (!saved) throw new Error('Rule was not saved');

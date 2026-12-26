@@ -95,6 +95,7 @@ import { PHONE_H, PHONE_W, PhoneThread, useFitScale } from './flow-preview';
 import { PHONE_SKIN, PhoneFrame, phoneSubtitleKey } from './phone-frame';
 import { useAuth } from '@/hooks/use-auth';
 import { startPreview } from '@/lib/flows/preview';
+import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 import { useTagNames } from './forms/use-pickers';
 
 // ============================================================
@@ -119,6 +120,7 @@ export function FlowBuilder() {
     dirty,
     section,
     nodeTypes,
+    extraSteps,
     triggerTypes,
     flashKey,
     flashSeq,
@@ -259,7 +261,8 @@ export function FlowBuilder() {
               canMoveDown={moves.down}
               onMoveUp={() => move(selected.node_key, 'up')}
               onMoveDown={() => move(selected.node_key, 'down')}
-              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' ? undefined : () => duplicate(selected.node_key)}
+              // The server refuses a new map pin or SMS step while its switch is off (step_not_enabled), and with it the whole draft.
+              onDuplicate={selected.node_type === 'start' || selected.node_type === 'ig_private_reply' || (selected.node_type === 'send_location' && !extraSteps) || (selected.node_type === 'send_sms' && !smsCampaignsUiEnabled()) ? undefined : () => duplicate(selected.node_key)}
               t={t}
             />
           ) : (
@@ -721,7 +724,7 @@ function StepEditor({
   canMoveDown: boolean;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  /** Absent for a step a flow has only one of (start, private reply). */
+  /** Absent for a step a flow has only one of (start, private reply), and for a map pin while its switch is off. */
   onDuplicate?: () => void;
   t: ReturnType<typeof useTranslations>;
 }) {
@@ -730,7 +733,7 @@ function StepEditor({
   const tool = 'text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-40';
   const label = t(`nodes.${node.node_type}.label`);
   // A button or list option without a next step says so on its own row ("Choose what happens next").
-  const listed = issues.filter((i) => !shownInPlace(i));
+  const listed = issues.filter((i) => !shownInPlace(i, node.node_type));
   return (
     <section
       aria-label={t(`nodes.${node.node_type}.label`)}

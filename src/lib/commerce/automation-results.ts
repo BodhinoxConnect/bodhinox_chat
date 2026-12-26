@@ -194,7 +194,9 @@ async function loadFigures(tx: TenantTransaction, accountId: string, range: Anal
       UNION ALL
       -- Store event rules: no send time is stored, so the planned time stands in when no chat message matches.
       SELECT 'store:' || e.source || ':' || e.event || CASE e.event WHEN 'checkout_abandoned' THEN ':1' ELSE '' END, 'ce:' || e.id, e.contact_id, NULL::uuid,
-        CASE e.status WHEN 'scheduled' THEN 'unclear' ELSE e.status END, ${eventAt}, ${eventAt}, ${eventAt} + interval '30 minutes', ${none},
+        CASE e.status WHEN 'scheduled' THEN 'unclear' ELSE e.status END, ${eventAt}, ${eventAt},
+        -- A rule that sends by SMS (v2.3-b) has no chat message: an empty period, so none is taken for it.
+        ${eventAt} + CASE WHEN u.sms_template_id IS NULL THEN interval '30 minutes' ELSE interval '-1 second' END, ${none},
         true, e.event='checkout_abandoned', e.source, u.template_name
       FROM commerce_events e
       LEFT JOIN commerce_event_rules u ON u.account_id=e.account_id AND u.source=e.source AND u.event=e.event

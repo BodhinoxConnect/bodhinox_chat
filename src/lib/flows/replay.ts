@@ -8,7 +8,9 @@
 // - the flow is not archived and the run is pinned to a version;
 // - no send of the failed step has an ambiguous outcome (pending, dispatching
 //   or unknown: that needs reconciliation, never a blind re-send) and none was
-//   accepted (the failure came after the message went out);
+//   accepted (the failure came after the message went out); the SMS of a Send
+//   SMS step (v2.3-b) counts too, since its own job may still send it, and so does
+//   the backup SMS of a refused template (v2.3-d);
 // - no other run is active on the same conversation.
 // The run row is locked FOR UPDATE, reactivated with transition_seq + 1 (so
 // the step's sends get new outbound-intent keys) and the `flow.replay` job is
@@ -19,9 +21,10 @@
 // `:storefront_link`); `flow-ai` and `flow-fallback` carry an inbound message
 // id. Only fixed fields are exposed: never a payload, result or message id.
 import { Prisma } from '@prisma/client';
-import type { TenantTransaction } from '@/lib/db/tenant';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { flowRunVisibleSql } from '@/lib/inbox/inbox-scope';
-import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR_REASON } from './send-failure-port';
+import { BACKUP_SMS_REASON, SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR_REASON } from './send-failure-port';
 import type { FlowRow } from './types';
 
 export const REPLAY_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
@@ -31,6 +34,8 @@ export const MAX_INSPECTED_INTENTS = 200;
 export const REPLAYABLE_END_REASONS: ReadonlySet<string> = new Set([
   'send_text_failed',
   'send_media_failed',
+  'send_location_failed',
+  'send_sms_failed',
   'send_buttons_failed',
   'send_list_failed',
   'send_template_failed',
@@ -183,16 +188,31 @@ export async function readNodeIntents(tx: TenantTransaction, accountId: string, 
 }
 
 /**
+ * The SMS of one step at one transition, as intent statuses. After "Send again" its intent is retired while the SMS waits for its own job, and
+ * an error of our own can come before there is an intent: only the row knows. Read as the worker, because an agent may not read SMS rows.
+ */
+const readNodeSms = (accountId: string, runId: string, nodeKey: string, seq: number): Promise<Array<{ status: string }>> =>
+  withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`SELECT CASE
+      WHEN status IN ('accepted','delivered') THEN 'accepted' WHEN status IN ('failed','skipped') THEN 'failed' ELSE 'unknown' END AS status
+    FROM sms_messages WHERE account_id=${accountId}::uuid AND source='flow' AND source_ref=${runId}::uuid
+      AND intent_key LIKE ${likePrefix(`flow:${runId}:${nodeKey}:${seq}:`)}`), getWorkerPrisma());
+
+/** The backup SMS of one step at one transition (v2.3-d), whatever became of it: it stands in for the refused template, so neither goes again. */
+const readNodeBackups = (tx: TenantTransaction, accountId: string, runId: string, nodeKey: string, seq: number): Promise<Array<{ status: string }>> =>
+  tx.$queryRaw<Array<{ status: string }>>(Prisma.sql`SELECT 'accepted' AS status FROM message_fallbacks
+    WHERE account_id=${accountId}::uuid AND source_key LIKE ${likePrefix(`flow:${runId}:${nodeKey}:${seq}:`)}`);
+
+/**
  * The step a run failed on, and that error event's reason: the newest
  * `error` event with a node, preferring one whose reason is the run's end
- * reason. A step whose Failed path was taken (v1.3-f) is not where the run failed.
+ * reason. A step whose Failed path was taken (v1.3-f), or whose backup SMS stood in (v2.3-d), is not where the run failed.
  */
 export async function readFailedNode(tx: TenantTransaction, accountId: string, runId: string, endReason: string | null):
   Promise<{ node_key: string; reason: string | null } | null> {
   const rows = await tx.$queryRaw<Array<{ node_key: string; reason: string | null }>>(Prisma.sql`SELECT node_key, payload->>'reason' AS reason
     FROM flow_run_events WHERE account_id=${accountId}::uuid AND flow_run_id=${runId}::uuid
       AND event_type='error' AND node_key IS NOT NULL
-      AND COALESCE(payload->>'reason','') NOT IN (${SEND_FAILURE_PATH_REASON},${SEND_FAILURE_VAR_REASON})
+      AND COALESCE(payload->>'reason','') NOT IN (${SEND_FAILURE_PATH_REASON},${SEND_FAILURE_VAR_REASON},${BACKUP_SMS_REASON})
     ORDER BY created_at DESC, id DESC LIMIT 20`);
   const row = rows.find((r) => r.reason === endReason) ?? rows[0];
   return row ? { node_key: row.node_key, reason: row.reason } : null;
@@ -245,6 +265,8 @@ async function evaluate(tx: TenantTransaction, accountId: string, flowId: string
   const failed = await readFailedNode(tx, accountId, run.id, run.end_reason);
   const failedNode = failed?.node_key ?? null;
   const nodeIntents = failedNode ? await readNodeIntents(tx, accountId, run.id, failedNode, run.transition_seq) : [];
+  if (failedNode && run.end_reason === 'send_sms_failed') nodeIntents.push(...await readNodeSms(accountId, run.id, failedNode, run.transition_seq));
+  if (failedNode && run.end_reason === 'send_template_failed') nodeIntents.push(...await readNodeBackups(tx, accountId, run.id, failedNode, run.transition_seq));
   const busy = await conversationBusy(tx, accountId, run);
   const optedOut = run.contact_id ? await tx.$queryRaw<unknown[]>(Prisma.sql`SELECT 1 FROM contacts
     WHERE account_id=${accountId}::uuid AND id=${run.contact_id}::uuid AND opted_out_at IS NOT NULL`) : [];

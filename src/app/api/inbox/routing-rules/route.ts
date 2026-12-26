@@ -4,6 +4,8 @@
 // POST /api/inbox/routing-rules (admins and owners) — { name, enabled?, conditions,
 //   assign_to, reassign_after_minutes? }; added last. 201 { rule }; 400 { error, code };
 //   409 { code: 'limit' } at MAX_ROUTING_RULES.
+// A member whose phone numbers are masked (a custom role) reads phone conditions masked, in every answer of these routes, and
+//   gets 403 { code: 'conditions_masked' } for setting or changing one; what they read may be sent back unchanged.
 
 import { NextResponse } from 'next/server';
 
