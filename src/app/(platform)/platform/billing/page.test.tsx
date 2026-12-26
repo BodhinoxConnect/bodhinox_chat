@@ -59,6 +59,11 @@ describe('items about phone numbers (ca3-b)', () => {
     expect(page('wallet_left', left())).not.toContain(CHECK_FIRST);
   });
 
+  it('after an erasure names every place where the number was seen before', () => {
+    expect(page('line_left', left({ reason: 'purged', place: 'not_read', seen_before: ['SAOTHER001', 'main_account'] })))
+      .toMatch(/>Seen before<\/dt><dd[^>]*>SAOTHER001, In our main account</);
+  });
+
   it('beside "Mark resolved" says what resolving means, only where it confirms that the number is gone', () => {
     const gone = left({ reason: 'not_found', place: 'not_found' }), html = page('line_left', gone);
     expect(html).toContain(GONE);

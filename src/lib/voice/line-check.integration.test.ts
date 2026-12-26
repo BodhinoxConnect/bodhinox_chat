@@ -274,7 +274,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     await closing(a);
     await check(a);
     expect(await places()).toEqual(['expected']);
-    expect((await items(a, 'line_left'))[0].detail.to_do).toMatch(/can still cancel\. Ask the customer first/);
+    expect((await items(a, 'line_left'))[0].detail.to_do).toMatch(/^The workspace is being deleted, but this can still be cancelled\. Ask the customer first\./);
     await q("UPDATE account_lifecycle SET status = 'active', deletion_requested_at = NULL, purge_after = NULL WHERE account_id = $1", [a.accountId]);
     await check(a);
     expect(await places()).toEqual(['deletion_cancelled']);
@@ -307,6 +307,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     await newLine(b, null, line.number);
     await check(a);
     expect(await of(line.id)).toMatchObject({ place: 'expected', used_by_another_workspace: true, to_do: expect.stringMatching(/^Do NOT/) });
+    for (const { id } of [held, line]) expect((await of(id))!.to_do).not.toContain('Ask the customer');
   });
 
   it('leaves an ended item alone, and writes an open one only when it changes', async () => {
@@ -441,7 +442,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the voice.line_check job on PostgreSQL 
     await check(a); await check(a);
     const every = [live.id, removed.id, gone.id].sort();
     expect(await keys()).toEqual(every);
-    expect((await left(a))[Object.keys(await left(a)).find((key) => key.startsWith(`${live.id}:`))!]).toMatchObject({ reason: 'closing', place: 'not_read' });
+    expect((await left(a))[Object.keys(await left(a)).find((key) => key.startsWith(`${live.id}:`))!]).toMatchObject({ reason: 'closing', place: 'not_read',
+      to_do: expect.stringMatching(/^Plivo was not read\..*Ask the customer first/) });
     // Without a sub-account there is no place a live number should be in.
     expect(plivo.asked).not.toContain(live.number);
     expect(await items(a, 'line_provider_mismatch')).toEqual([]);

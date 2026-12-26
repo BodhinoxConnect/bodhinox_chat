@@ -162,6 +162,7 @@ function ReconciliationRow({ item, onDone, onError }: {
   const canRefetch = !!item.accountId && !NO_REFETCH_KINDS.includes(item.kind);
   const line = LINE_KINDS.includes(item.kind);
   // Where the number is, in words; anything else about it stays as stored.
+  const words = (v: unknown) => (v === 'main_account' ? t('lineItems.places.main_account') : v);
   const placeKey = (k: string, v: unknown) => (line && (k === 'place' || k === 'found') && typeof v === 'string' && t.has(`lineItems.places.${v}`) ? `lineItems.places.${v}` : null);
   // The only item whose resolution changes something: staff confirm that the number is gone (voice/line-check.ts).
   const confirmsGone = item.kind === 'line_left' && item.detail.reason === 'not_found' && item.detail.place === 'not_found' && !item.detail.ended_at;
@@ -186,7 +187,7 @@ function ReconciliationRow({ item, onDone, onError }: {
           {pairs.filter(([k]) => !line || k !== 'to_do').map(([k, v]) => (
             <div key={k} className="flex min-w-0 gap-2">
               <dt className="text-muted-foreground shrink-0" title={k}>{keyLabel(k)}</dt>
-              <dd className="text-foreground min-w-0 break-all">{placeKey(k, v) ? t(placeKey(k, v)!) : detailValue(k, v, all)}</dd>
+              <dd className="text-foreground min-w-0 break-all">{placeKey(k, v) ? t(placeKey(k, v)!) : detailValue(k, line && k === 'seen_before' && Array.isArray(v) ? v.map(words) : v, all)}</dd>
             </div>
           ))}
         </dl>

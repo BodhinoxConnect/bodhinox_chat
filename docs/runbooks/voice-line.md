@@ -174,10 +174,10 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 |---|---|---|
 | `removed` | A removed line's number. When it was closed and the number is still rented 3 days after the removal, a second one comes | Give it back |
 | `not_found` | Plivo does not show the number | Look in Plivo. **Resolving this item means "I looked in Plivo, this number is not rented any more".** It is the only item whose closing changes something: with the next check the number counts as given back |
-| `closing` | The workspace is being deleted. One item for each number, while there is still time to ask the customer | Ask the customer first: a number given back is lost, also when the deletion is cancelled later. Then `pause`, `remove` and give it back before the erasure |
+| `closing` | The workspace is being deleted. One item for each number, while there is still time to ask the customer | Ask the customer first: a number given back is lost, also when the deletion is cancelled later. Then give it back before the erasure; a line that is still in use needs `pause` and `remove` before that |
 | `purged` | The workspace was erased. See below | |
 
-**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only. Every item about these lines that was still open is resolved by the erasure (by `system`), so each number has one open item.
+**After an erasure** one `purged` item stays for each number that may still be rented, and one for the linked sub-account. Nobody checks these numbers any more, and Plivo was not asked: look in Plivo yourself. The items hold ids and the last 4 digits only. Every item about these lines that was still open is resolved by the erasure (by `system`), so each number has one open item. "Seen before" in it names the other places where a check saw the number, newest first: a sub-account whose link was undone or changed, one that was not linked, or our main account. **Look there too, and give a number back in such a place only when you know that nobody else uses it.**
 
 1. Look on the Lines page that no live line uses the number and that no other workspace is linked to the sub-account.
 2. Give back every number in the sub-account, also one that was rented but never added here.

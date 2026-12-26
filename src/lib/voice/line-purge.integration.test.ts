@@ -70,6 +70,7 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
   const closing = (t: TenantFixture, due: boolean) => q(`INSERT INTO account_lifecycle(account_id, status, deletion_requested_at, purge_after)
     VALUES($1, 'closing', now() - interval '1 hour', now() + make_interval(days => $2))`, [t.accountId, due ? -1 : 30]);
   const suspended = (t: TenantFixture) => q("INSERT INTO account_lifecycle(account_id, status, suspended_at, suspend_reason) VALUES($1, 'admin_suspended', now(), 'test reason')", [t.accountId]);
+  const staffClose = (lineId: string) => q("UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = $2, resolution_note = 'x' WHERE detail->>'line_id' = $1", [lineId, STAFF]);
   const purge = async (t: TenantFixture) => {
     // For the clean-up: items about the rent do not say whose they were.
     lineIds.push(...(await q<{ id: string }>('SELECT id::text FROM voice_lines WHERE account_id = $1', [t.accountId])).map((line) => line.id));
@@ -261,6 +262,43 @@ describe.skipIf(!fixtureDatabaseUrls())('deleting a workspace that has phone lin
     await purge(a);
     const items = await left(a);
     expect([items[early].status, items[`${a.lineId}:purged`].status]).toEqual(['resolved', 'open']);
+    // Who closed it, and why, stays.
+    expect(await q('SELECT resolved_by_email AS by, resolution_note AS note FROM billing_reconciliation_items WHERE source_ref = $1', [early])).toEqual([{ by: STAFF, note: 'x' }]);
+  });
+
+  it('says where a number was seen before the erasure, when that is not the sub-account linked now', async () => {
+    const { sub } = await link(a), { sub: theirs } = await link(b), elsewhere = newId('SA');
+    const removed = await newLine(a, 'paused', { removedDaysAgo: 4 }), moved = await newLine(a, 'paused'), ours = await newLine(a, 'paused', { removedDaysAgo: 4 }), back = await newLine(a, 'paused');
+    // Removed and added again: what was said about the old line is about the same number.
+    const again = await newLine(a, 'paused', { number: removed.number });
+    const seen = async () => { const items = await left(a); return Object.fromEntries([a.lineId, again.id, moved.id, ours.id, back.id].map((id) => [id, items[`${id}:purged`].detail.seen_before])); };
+    for (const number of [a.number, removed.number]) plivo.numbers.set(number, sub);
+    plivo.numbers.set(moved.number, theirs); plivo.numbers.set(ours.number, null); plivo.numbers.set(back.number, elsewhere);
+    await check(a);
+    // One number is right again. Staff closed the item that names the first place of another one, which then moved on.
+    plivo.numbers.set(back.number, sub);
+    await closing(a, false);
+    await check(a);
+    await staffClose(moved.id);
+    plivo.numbers.set(moved.number, elsewhere);
+    await check(a);
+    await q("UPDATE account_lifecycle SET purge_after = now() - interval '1 minute' WHERE account_id = $1", [a.accountId]);
+    await purge(a);
+    // Newest first. The link is still there, so what is in it needs no second word.
+    expect(await seen()).toEqual({ [a.lineId]: undefined, [again.id]: undefined, [moved.id]: [elsewhere, theirs], [ours.id]: ['main_account'], [back.id]: undefined });
+  });
+
+  it.each([['open', false], ['closed by staff', true]])('says in which sub-account a number was when its link was undone before the erasure, its item %s', async (_state, closed) => {
+    const { sub } = await link(a), line = await newLine(a, 'paused', { removedDaysAgo: 4 });
+    plivo.numbers.set(line.number, sub);
+    await check(a);
+    if (closed) await staffClose(line.id);
+    await q('SELECT crm_platform_voice_provider_link($1, NULL, NULL, $2, $3)', [a.accountId, STAFF, REASON]);
+    await closing(a, true);
+    await purge(a);
+    const items = await left(a);
+    expect(items[`${line.id}:purged`]).toMatchObject({ status: 'open', detail: { subaccount_id: null, seen_before: [sub] } });
+    expect(items).not.toHaveProperty([`${a.accountId}:purged`]);
   });
 
   it('an erasure that breaks off leaves everything as it was, and can be done again, once', async () => {

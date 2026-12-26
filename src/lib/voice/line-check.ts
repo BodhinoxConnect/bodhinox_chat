@@ -83,28 +83,29 @@ const TO_DO = {
   not_read: 'Plivo was not read. Check in the Plivo console whether the number is still rented, and by whom.',
   in_use_here: 'Do NOT give this number back: it is in use again as a new line of this workspace. Resolve this item.',
   given_back: 'Already given back. Nothing to do: resolve this item.',
-  closing: 'The workspace is being deleted, but the owner can still cancel. Ask the customer first, then pause, remove and give it back.',
+  closing: 'The workspace is being deleted, but this can still be cancelled. Ask the customer first. Then give the number back; a line that is still in use needs pause and remove before that.',
   deletion_cancelled: 'The deletion of the workspace this item was opened for was cancelled. Do NOT give the number back because of this item: resolve it.',
 };
 
 /**
  * The staff item for a number that may have to be given back at the phone company. `key` begins with the reason and makes the item unique: an
  * early one must not swallow the last. While the item is open, a later answer replaces the place in it, but an unreadable one never replaces a
- * place that is known. An ended item stays as it is.
+ * place that is known. An ended item stays as it is. `seenBefore`: other places staff should look in too, sub-account ids or 'main_account'.
  */
 export async function openLineLeft(tx: TenantTransaction, accountId: string, line: Pick<CheckedLine, 'id' | 'phone_number' | 'sip_trunk_id' | 'used_elsewhere'>,
-  subaccountId: string | null, key: 'removed' | 'removed:at_once' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}`, answer?: Answer): Promise<boolean> {
+  subaccountId: string | null, key: 'removed' | 'removed:at_once' | 'removed:unreadable' | 'purged' | `closing:${string}` | `not_found${string}`, answer?: Answer,
+  seenBefore: string[] = []): Promise<boolean> {
   const held = typeof answer === 'object' ? answer.subaccountId : null;
   const place = !answer ? 'not_read' : answer === 'unreadable' ? answer : answer === 'not_ours' ? 'not_found'
     : held === subaccountId ? 'expected' : held === null ? 'main_account' : 'other_subaccount';
   const toDo = place === 'other_subaccount' || place === 'main_account' || (line.used_elsewhere && place !== 'not_found') ? 'elsewhere' : place;
-  // While the owner can still cancel, nobody gives a number back without asking. A warning stays the only thing an item says.
+  // While the deletion can still be cancelled, nobody gives a number back without asking. A warning stays the only thing an item says.
   const askFirst = key.startsWith('closing:') && toDo !== 'elsewhere' && toDo !== 'not_found';
   const text = !askFirst ? TO_DO[toDo] : toDo === 'expected' ? TO_DO.closing : `${TO_DO[toDo]} ${TO_DO.closing}`;
   // The workspace id is in the detail too: account_id of the item is cleared with the workspace.
   const sourceRef = `${line.id}:${key}`, detail = { reason: key.split(':')[0], to_do: text, place, found_subaccount_id: held,
     used_by_another_workspace: line.used_elsewhere, workspace_id: accountId, line_id: line.id, subaccount_id: subaccountId, trunk_id: line.sip_trunk_id,
-    last4: line.phone_number.slice(-4) };
+    last4: line.phone_number.slice(-4), ...(seenBefore.length ? { seen_before: seenBefore } : {}) };
   if (await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef, detail })) return true;
   if (answer) await tx.$executeRaw`UPDATE billing_reconciliation_items SET detail = detail || ${JSON.stringify(detail)}::jsonb
     WHERE account_id = ${accountId}::uuid AND kind = 'line_left' AND source_ref = ${sourceRef} AND status = 'open'
@@ -120,6 +121,14 @@ export async function openLineLeft(tx: TenantTransaction, accountId: string, lin
  * and two about one number could contradict each other.
  */
 export async function recordLinesLeft(tx: TenantTransaction, accountId: string): Promise<void> {
+  // Where the older items say each number was, newest first, also those that staff have closed: they are hidden from now on, and the link may have been
+  // undone since. An ended one says nothing any more.
+  const places = await tx.$queryRaw<{ phone_number: string; place: string }[]>`SELECT l.phone_number, seen.place FROM billing_reconciliation_items i
+    CROSS JOIN LATERAL (SELECT CASE WHEN i.kind = 'line_provider_mismatch' THEN NULLIF(i.detail->>'found', 'not_ours')
+      WHEN i.detail->>'place' = 'main_account' THEN 'main_account' ELSE COALESCE(i.detail->>'found_subaccount_id', i.detail->>'subaccount_id') END AS place) seen
+    JOIN voice_lines l ON l.account_id = i.account_id AND l.id::text = i.detail->>'line_id' AND l.provider_released_at IS NULL
+    WHERE i.account_id = ${accountId}::uuid AND i.kind IN ('line_left', 'line_provider_mismatch') AND i.detail->>'ended_at' IS NULL AND seen.place IS NOT NULL
+    GROUP BY 1, 2 ORDER BY max(i.opened_at) DESC, 2`;
   await tx.$executeRaw`UPDATE billing_reconciliation_items SET status = 'resolved', resolved_at = now(), resolved_by_email = 'system',
       resolution_note = 'The workspace was erased. An item with the reason purged replaces this one for each number that may still be rented.'
     WHERE account_id = ${accountId}::uuid AND status = 'open' AND kind IN ('line_left', 'line_rent_unpaid', 'line_provider_mismatch')`;
@@ -131,7 +140,8 @@ export async function recordLinesLeft(tx: TenantTransaction, accountId: string):
   for (const line of newestFirst) {
     if (numbers.has(line.phone_number)) continue;
     numbers.add(line.phone_number);
-    await openLineLeft(tx, accountId, line, subaccountId, 'purged');
+    await openLineLeft(tx, accountId, line, subaccountId, 'purged', undefined,
+      places.filter((seen) => seen.phone_number === line.phone_number && seen.place !== subaccountId).map((seen) => seen.place));
   }
   if (subaccountId) await openReconciliationItem(tx, { accountId, kind: 'line_left', sourceRef: `${accountId}:purged`, detail: { reason: 'purged',
     to_do: TO_DO.subaccount, workspace_id: accountId, subaccount_id: subaccountId, compliance_id: linked?.compliance_id ?? null } });
