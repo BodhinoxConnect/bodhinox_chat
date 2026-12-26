@@ -34,6 +34,7 @@ import {
   API_SCOPES,
   CALL_SCOPES,
   EXTRA_SCOPES,
+  isApiScope,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
@@ -83,6 +84,8 @@ export function ApiKeysSettings() {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [logsEnabled, setLogsEnabled] = useState(false);
   const [expiryEnabled, setExpiryEnabled] = useState(false);
+  /** v3.2-e: the scopes the server offers for a new key; null while it sends none, then the built-in list is used. */
+  const [offeredScopes, setOfferedScopes] = useState<ApiScope[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   // The key as it was when Renew was pressed: the list reloads behind the open sheet.
@@ -98,10 +101,12 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean; api_key_expiry_enabled?: boolean };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean; api_key_expiry_enabled?: boolean; offered_scopes?: string[] };
       setKeys(data.keys);
       setLogsEnabled(data.api_logs_enabled === true);
       setExpiryEnabled(data.api_key_expiry_enabled === true);
+      // A scope this page has no text for (a newer server) is left out.
+      setOfferedScopes(data.offered_scopes?.filter(isApiScope) ?? null);
     } catch (err) {
       console.error('[ApiKeysSettings] load error:', err);
       toast.error(t('networkError'));
@@ -284,6 +289,7 @@ export function ApiKeysSettings() {
         onOpenChange={setCreateOpen}
         onCreated={load}
         expiryEnabled={expiryEnabled}
+        scopeOptions={offeredScopes ?? apiScopeOptions()}
       />
       {renewKey && (
         <RenewKeyDialog
@@ -299,7 +305,7 @@ export function ApiKeysSettings() {
   );
 }
 
-/** The scopes a new key can be given here: the calling ones only while calling is on, never those of v3.2-e (the server offers them). */
+/** The scopes a new key can be given here: the calling ones only while calling is on, never those of v3.2-e (the server offers them, see offered_scopes). */
 export function apiScopeOptions(): ApiScope[] {
   return API_SCOPES.filter((scope) => !EXTRA_SCOPES.includes(scope) && (callingPublicEnabled() || !CALL_SCOPES.includes(scope)));
 }
@@ -489,11 +495,13 @@ function CreateKeyDialog({
   onOpenChange,
   onCreated,
   expiryEnabled,
+  scopeOptions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
   expiryEnabled: boolean;
+  scopeOptions: ApiScope[];
 }) {
   const t = useTranslations('Settings.apiKeys');
   const [name, setName] = useState('');
@@ -590,7 +598,7 @@ function CreateKeyDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {apiScopeOptions().map((scope) => (
+                  {scopeOptions.map((scope) => (
                     <label
                       key={scope}
                       className="flex cursor-pointer items-start gap-2.5"
