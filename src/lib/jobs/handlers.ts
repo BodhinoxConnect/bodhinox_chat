@@ -1,3 +1,5 @@
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
+import { campaignProductsNow } from '@/lib/broadcasts/campaign-products';
 import { payloadRange, scheduledSlotsBetween, scheduleRange } from './schedule';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { createAdminClient } from '@/lib/data/admin';
@@ -49,6 +51,7 @@ import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
+import { campaignControl, dayWaitUntil, markWaiting } from '@/lib/broadcasts/daily-limit';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -193,6 +196,12 @@ export async function scheduleWork() {
   // fix-g: subscribe Shopify stores connected earlier to refunds/create, once per store; nothing while EXTERNAL_ORDERS_ENABLED is off.
   await import('@/lib/integrations/shopify/resubscribe').then((m) => m.scheduleShopifyResubscribe())
     .catch(() => console.error('[worker] shopify resubscribe scheduling failed'));
+  // B02: renew the access of quiet Shopify stores before it ends, and (SHOPIFY_EXPIRING_TOKENS_ENABLED) exchange lasting tokens.
+  await import('@/lib/integrations/shopify/token-upkeep').then((m) => m.scheduleShopifyTokenUpkeep())
+    .catch(() => console.error('[worker] shopify token upkeep scheduling failed'));
+  // Backlog 333: hourly product reads per store with the sync on; while PRODUCT_SYNC_ENABLED is off it only ends dead ones.
+  await import('@/lib/commerce/catalogue/product-sync-schedule').then((m) => m.scheduleProductSyncs())
+    .catch(() => console.error('[worker] product sync scheduling failed'));
   // Instagram AI comment replies: every 5 minutes per workspace with AI comment work; nothing while Instagram or AI is off.
   await import('@/lib/instagram/ai-comments').then((m) => m.scheduleAiCommentSweeps())
     .catch(() => console.error('[worker] instagram ai comment scheduling failed'));
@@ -405,11 +414,28 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           if (ended.left && pending) await queuePendingPass();
           return;
         }
+        // Backlog 75: every product must still be shown in the catalogue of the campaign's number, or nothing of this batch goes out.
+        const chosen = plan.sendExtras?.products;
+        const kinds = (plan.versions ? [...plan.versions.values()] : [plan]).map((content) => content.templateRow?.template_kind);
+        if (chosen || kinds.some(isProductTemplateKind)) {
+          const { products, problem } = await withTenant({ accountId, role: 'owner' },
+            (tx) => campaignProductsNow(tx, accountId, { kinds, products: chosen, whatsappConfigId: plan.whatsappConfigId }), getWorkerPrisma());
+          if (problem) {
+            await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId,
+              { broadcastId, reason: 'products_unavailable', productsMissing: problem === 'products_missing' }), getWorkerPrisma());
+            console.warn('[worker] broadcast paused', { broadcastId, reason: problem });
+            return;
+          }
+          plan.sendExtras = { ...plan.sendExtras, products };
+        }
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()
           ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
               (versionId ? plan.versions?.get(versionId)?.templateRow?.category : undefined) ?? plan.templateRow?.category)
           : undefined;
+        // Backlog 79: the check before each send and the number's own daily limit; null (switch off, no limit) changes nothing.
+        const control = plan.whatsappConfigId ? await campaignControl({ accountId, broadcastId, whatsappConfigId: plan.whatsappConfigId,
+          retrying: scope === 'pending' ? 0 : plan.planned.length }) : null;
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -428,6 +454,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
+          ...(control ? { control } : {}),
         });
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
@@ -448,6 +475,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
           await requeueForSendWindow(accountId, broadcastId, rest, job.id);
+          return;
+        }
+        // Backlog 79: the campaign goes on tomorrow. The job comes first, so a crash in between never leaves it waiting without one.
+        if (result.dayFull) {
+          const until = await dayWaitUntil(accountId, broadcastId);
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held: result.dayFull });
+          await markWaiting(accountId, broadcastId, until);
           return;
         }
         if (result.throttled) {
@@ -740,11 +774,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.platform_import')
       // A queued import from a connected Shopify or WooCommerce store, a page at a time with a saved checkpoint (resumable by SKU).
       await (await import('@/lib/commerce/catalogue/platform-import-job')).handlePlatformImportJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
+    else if (job.type === 'shopify.cancel_check')
+      // Reads whether Shopify cancelled an order an admin asked it to cancel. Never cancels.
+      await (await import('@/lib/integrations/shopify/order-cancel')).runShopifyCancelCheck(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'shopify.refund_sync')
       // fix-g: the refunded total of one saved store order, asked from Shopify; safe to repeat, sends nothing to the buyer.
       await (await import('@/lib/integrations/shopify/refunds')).runShopifyRefundSync(accountId, job.payload);
     else if (job.type === 'shopify.resubscribe')
       await (await import('@/lib/integrations/shopify/resubscribe')).runShopifyResubscribe(accountId, job.payload);
+    else if (job.type === 'shopify.token_upkeep')
+      await (await import('@/lib/integrations/shopify/token-upkeep')).runShopifyTokenUpkeep(accountId);
     else if (job.type === 'commerce.catalog_push')
       // Price and availability of linked variants to the Meta catalogue (queued by stock / price triggers and after each sync).
       await (await import('@/lib/commerce/catalog-push')).handleCatalogPushJob(accountId);
@@ -775,6 +814,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'payments.payu_event')
       // v1.5-h: one verified PayU delivery; the link is re-read from PayU and a paid one settled only after that fetch.
       await (await import('@/lib/payments/payu-events')).handlePayuEventJob(accountId, job.payload);
+    else if (job.type === 'payments.failed_check')
+      // Backlog 348: a failed payment attempt, ten minutes later: payment.failed only when the link is still unpaid, once per link.
+      await (await import('@/lib/payments/payment-failed')).handleFailedPaymentJob(accountId, job.payload);
     else if (job.type === 'payments.cancel_link')
       // Cancels the Razorpay link a flow run left unpaid when it ended (queued by the flow_runs trigger).
       await (await import('@/lib/payments/links')).handleCancelLinkJob(accountId, job.payload);
@@ -801,8 +843,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Due report schedules: rechecks the creator, inserts one run per period (idempotent) and queues its build.
       await (await import('@/lib/analytics/report-schedules')).runReportSchedules(accountId);
     else if (job.type === 'commerce.prepare_whatsapp_order')
-      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once.
-      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) });
+      // Reprice a WhatsApp cart from the Bodhinox catalogue and send its checkout link once, or (340) a link to the same cart in Shopify.
+      await (await import('@/lib/commerce/checkout')).prepareWhatsAppOrderJob(accountId, { orderId: uuid(job.payload.orderId) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,
@@ -916,9 +959,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
     }
     else if (job.type === 'commerce.review_request')
-      // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
+      // Ask the buyer to rate the order's main product some days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,
-        { orderId: uuid(job.payload.orderId) }, { attempts: job.attempts, maxAttempts: job.max_attempts });
+        { orderId: uuid(job.payload.orderId), ...(typeof job.payload.shippedAt === 'string' && { shippedAt: job.payload.shippedAt }) },
+        { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'appointments.meeting_sync')
       // Zoom meeting create/update/delete for one appointment version; claimed, an ambiguous create is reconciled, never repeated.
       await (await import('@/lib/meetings/sync')).handleMeetingSyncJob(accountId,
@@ -928,8 +972,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The Google Calendar event of one appointment: its id is fixed in advance, so a repeat never makes a second event.
       await (await import('@/lib/integrations/google-calendar/sync')).handleCalendarSyncJob(accountId,
         { appointmentId: uuid(job.payload.appointmentId), version: positive(job.payload.version), unchecked: job.payload.unchecked === true,
-          sweep: job.payload.sweep === true, late: Number(job.payload.late) || 0 },
+          sweep: job.payload.sweep === true, late: Number(job.payload.late) || 0,
+          ...(job.payload.reassigned === true && { reassigned: true }) },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type === 'appointments.service_links')
+      // A service changed between Google Meet and its own link: coming bookings without a link get one; a repeat finds only what is missing.
+      await (await import('@/lib/integrations/google-calendar/meet')).handleServiceLinksJob(accountId,
+        { serviceId: uuid(job.payload.serviceId), change: uuid(job.payload.change) });
     else if (job.type === 'meetings.zoom_event')
       // One verified, minimised Zoom event: attendance evidence only, never an appointment status.
       await (await import('@/lib/meetings/attendance')).handleZoomEventJob(accountId, job.payload);

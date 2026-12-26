@@ -1,5 +1,7 @@
 // GET  /api/public/booking/<slug>  services, locations and practitioners on an active booking page.
-// POST /api/public/booking/<slug>  hold a slot: { serviceId, locationId, staffId?, startAt, requestId, intake? }.
+// POST /api/public/booking/<slug>  hold a slot: { serviceId, locationId, staffId?, startAt, requestId, intake?, timeZone? }.
+//   timeZone: the visitor's own zone (backlog 330 b), kept for online services; an unknown name is refused, and while
+//   that is off the field is ignored.
 //   The hold has no contact and no phone (design D7); it is confirmed when the
 //   customer sends "BOOK <code>" on WhatsApp. Replaying a requestId returns
 //   the same hold. Anonymous: the proxy exempts this path, so Origin is
@@ -7,6 +9,8 @@
 
 import { assertOrigin } from '@/lib/auth/csrf';
 import { bookAppointment } from '@/lib/appointments/booking';
+import { customerTimeZoneName } from '@/lib/appointments/config';
+import { visitorTimezoneEnabled } from '@/lib/appointments/customer-zone';
 import { sourceRefs } from '@/lib/appointments/keys';
 import type { BookingIntake } from '@/lib/appointments/types';
 import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
@@ -56,6 +60,7 @@ export async function POST(request: Request, { params }: Params) {
     if (!body || !isId(body.serviceId) || !isId(body.locationId) || !isId(body.requestId)
       || (body.staffId !== undefined && body.staffId !== null && !isId(body.staffId))
       || !startAt || Number.isNaN(startAt.getTime()) || intake === undefined) return json({ code: 'invalid' }, 400);
+    const customerTimezone = visitorTimezoneEnabled() && body.timeZone != null ? customerTimeZoneName(body.timeZone) : null;
     const page = await resolvePage((await params).slug);
     if (!page) return notFound();
     await enforceCreateLimit(request);
@@ -66,7 +71,7 @@ export async function POST(request: Request, { params }: Params) {
       const { appointment } = await bookAppointment(tx, {
         accountId: page.accountId, source: 'public', serviceId: body.serviceId as string, locationId: body.locationId as string,
         staffId, startAt, bookingPageId: page.pageId, clientHash: holdClientHash(request),
-        sourceRef: sourceRefs.public(page.pageId, (body.requestId as string).toLowerCase()), intake,
+        sourceRef: sourceRefs.public(page.pageId, (body.requestId as string).toLowerCase()), intake, customerTimezone,
         calendarUnchecked: calendar.unchecked,
       });
       // A replayed request whose hold has moved on gets no code back.

@@ -356,6 +356,14 @@ export async function cancelPlatformImport(id: string): Promise<ApiResult<null>>
   return result(await send(`/api/commerce/shop/platform-import/${encodeURIComponent(id)}/cancel`, "POST"), () => null);
 }
 
+/** Turn the sync of a store on, change it, or turn it off. A WooCommerce key goes only with keep_key. */
+export async function saveProductSyncSettings(body: { platform: "shopify" | "woocommerce"; store_id?: string } & (
+  | { on: false }
+  | { on: true; mode: "prices" | "everything"; stock: boolean; consumer_key?: string; consumer_secret?: string; keep_key?: boolean }
+)): Promise<ApiResult<PlatformStatus>> {
+  return result(await send("/api/commerce/shop/product-sync", "PUT", body), (j) => j.status as PlatformStatus);
+}
+
 // ------------------------------------------------------------ full Meta catalogue sync
 
 const asSync = (j: Record<string, unknown>) => j.sync as MetaSyncView;

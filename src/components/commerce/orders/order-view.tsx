@@ -44,7 +44,7 @@ import {
 import { formatShipDate } from "@/lib/commerce/selling-rules";
 import { cn } from "@/lib/utils";
 import {
-  cancelAndRefundOrder, deliverOrder, discountRows, dispatchOrder, getOrder, getOrderTimeline, listOrderReturns, tenderRows, updateOrder,
+  cancelAndRefundOrder, cancelOrderInShopify, deliverOrder, discountRows, dispatchOrder, getOrder, getOrderTimeline, listOrderReturns, tenderRows, updateOrder,
   type ApiResult, type OrderDetail, type OrderReturn, type OrderTimeline,
 } from "./order-api";
 import { sendOrderPaymentLink, sendOrderUpdate } from "./order-actions";
@@ -54,6 +54,7 @@ import { OrderReturnsPanel } from "./order-returns-panel";
 import { OrderRiskBadge } from "./order-risk-badge";
 import { OrderTags } from "./order-tags";
 import { OrderTaxInvoicePanel } from "./order-tax-invoice-panel";
+import { FinishedBadge } from "./finished-badge";
 import { OrderTimelinePanel } from "./order-timeline";
 import { StateBadge } from "./state-badge";
 
@@ -105,6 +106,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const tLife = useTranslations("Commerce.orders.lifecycle");
   const tStatus = useTranslations(STATE_LABELS.status);
   const tPay = useTranslations(STATE_LABELS.payment);
+  const tTimeline = useTranslations("Commerce.orders.timeline");
   const tSource = useTranslations("Commerce.orders.sources");
   const format = useFormatter();
   const locale = useLocale();
@@ -275,6 +277,38 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
     if (ok) await run("cancel", () => updateOrder(o.id, { status: "cancelled" }), tSales("cancelled"));
   }
 
+  async function confirmShopifyCancel(o: OrderDetail) {
+    let email = false;
+    const ok = await confirm({
+      title: tOrders("shopifyCancel.title", { ref: orderRef(o) }),
+      body: (
+        <>
+          <p>{tOrders("shopifyCancel.body")}</p>
+          <label className="mt-3 flex min-h-11 items-start gap-2 text-foreground sm:min-h-0">
+            <Checkbox onCheckedChange={(on) => { email = on === true; }} />
+            <span>{tOrders("shopifyCancel.email")}</span>
+          </label>
+        </>
+      ),
+      confirmLabel: tSales("cancelOrder"),
+      cancelLabel: tSales("keep"),
+      destructive: true,
+    });
+    if (!ok) return;
+    setBusy("shopify_cancel");
+    try {
+      const r = await cancelOrderInShopify(o.id, email);
+      if (r.ok) toast[r.value === "unclear" ? "warning" : "success"](tOrders(`shopifyCancel.${r.value === "unclear" ? "unclear" : "requested"}`));
+      else toast.error(r.code && tTimeline.has(`shopifyCancelReasons.${r.code}`)
+        ? tOrders("shopifyCancel.failed", { reason: tTimeline(`shopifyCancelReasons.${r.code}`) }) : errorText(r));
+    } catch {
+      // Our own answer was lost: the reloaded order says whether the request is open.
+      toast.error(tSales("stepFailed"));
+    }
+    await reload();
+    setBusy(null);
+  }
+
   function openSheet(kind: Exclude<SheetKind, null>) {
     setSheetError(null);
     setDialog(kind);
@@ -352,6 +386,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
   const units = order.items.reduce((n, i) => n + i.quantity, 0);
   const meta = `${tSource(order.source)} · ${tSales("placed", { date: format.dateTime(new Date(order.created_at), { dateStyle: "medium", timeStyle: "short" }), count: units })}`;
   const readOnly = order.read_only === true;
+  // A cart finished in the Shopify store: nothing is paid, shipped or returned here either.
+  const finished = !!order.finished_at && !order.paid_at;
   const breakdown: Array<[string, number | null]> = order.priced_at || readOnly ? [
     [tLife("subtotal"), order.subtotal_minor],
     ...discountRows(order, tLife),
@@ -424,7 +460,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
 
   const badges = (
     <div className="flex flex-wrap items-center gap-1.5">
-      <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>
+      {order.finished_at ? <FinishedBadge order={order} link /> : <StateBadge tone={STATUS_TONE[order.status]}>{tStatus(order.status)}</StateBadge>}
       {/* A paid order that is not shipped yet has "Paid" for both: said once. */}
       {tPay(pay) !== tStatus(order.status) && !closedUnpaid(order) && <StateBadge tone={PAYMENT_TONE[pay]}>{tPay(pay)}</StateBadge>}
       {order.cod_confirmation && (
@@ -435,6 +471,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       )}
       {order.preorder_ship_date && <StateBadge tone="neutral">{tOrders("preorder.badge", { date: formatShipDate(order.preorder_ship_date, locale) })}</StateBadge>}
       <OrderRiskBadge risk={order.risk} />
+      {order.possible_duplicate && <StateBadge tone="warn">{tOrders("duplicate.badge")}</StateBadge>}
     </div>
   );
 
@@ -498,11 +535,12 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           )}
         </div>
       )}
-      {!readOnly && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
+      {/* A finished cart shows it only when money still arrived for it, so an admin can return it. */}
+      {!readOnly && (!finished || timeline?.events.some((e) => e.kind === "payment_exception")) && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
     </Section>
   );
   const shipState = fulfilmentState(order.status);
-  const shipmentPart = !readOnly && (
+  const shipmentPart = !readOnly && !finished && (
     <Section title={t("shipment")}>
       <p className="text-sm text-foreground">{shipState === "new" || shipState === "confirmed" ? t("notShipped") : tSales(`ful.${shipState}`)}</p>
       <OrderFulfilmentPanel order={order} canAct={canAct} onChanged={reload} />
@@ -513,7 +551,7 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       <OrderReturnsPanel order={order} returns={returns} canAct={canAct} canAdmin={canAdmin} onChanged={reload} />
     </Section>
   );
-  const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} /></Section>;
+  const historyPart = <Section title={t("history")}><OrderTimelinePanel timeline={timeline} items={order.items} /></Section>;
   const where = address ? addressLines(address, order.contact?.name, locale) : [];
   const customerPart = (
     <Section title={t("customer")}>
@@ -619,6 +657,23 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
       {timeline?.events.some((e) => e.kind === "cod_late_answer" && e.detail === "yes") && (
         <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">{tOrders("cod.lateYes")}</p>
       )}
+
+      {order.possible_duplicate && (
+        <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+          <p className="text-sm text-foreground wrap-break-word">{tOrders(order.possible_duplicate.names_only ? "duplicate.textNames" : "duplicate.text", { ref: orderRef(order.possible_duplicate) })}</p>
+          <div className="flex flex-wrap gap-2">
+            <Link href={`/commerce/orders/${order.possible_duplicate.id}`} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-auto min-h-11 whitespace-normal sm:min-h-8")}>
+              {tOrders("duplicate.open", { ref: orderRef(order.possible_duplicate) })}
+            </Link>
+            {order.shopify_cancel === "available" && !order.possible_duplicate.names_only && (
+              <Button variant="destructive" size="sm" className="h-auto min-h-11 whitespace-normal sm:min-h-8" disabled={busy !== null} onClick={() => void confirmShopifyCancel(order)}>
+                {busy === "shopify_cancel" && <Loader2 className="h-4 w-4 animate-spin" />} {tOrders("shopifyCancel.button")}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+      {order.shopify_cancel === "requested" && <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">{tOrders("shopifyCancel.requested")}</p>}
 
       {variant === "sheet" ? (
         <div className="space-y-4">{customerPart}{itemsPart}{paymentPart}{shipmentPart}{returnsPart}{sidePart}{historyPart}</div>

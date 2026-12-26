@@ -35,6 +35,7 @@ import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error'
 import { sendGuardEnabled } from '@/lib/send-guard/flag'
 import { checkSendGuard, releaseUntried, type SendGuardVerdict } from '@/lib/send-guard/guard'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
+import { storeOrderMarketingRefused, storeOrderVars } from '@/lib/commerce/store-order-marketing'
 import { sendOnChannel as sendCustomerMessage, sendTemplateOnce, templateConsentRefusal } from '@/lib/actions/send'
 import { ApiCallOutcomeUnknown, callApiOnce, type ApiCallOutcome } from '@/lib/actions/webhook'
 import { buildApiRequest, type RequestValues } from '@/lib/flows/api-request'
@@ -729,6 +730,7 @@ async function templateGuard(step: AutomationStep, args: ExecuteArgs): Promise<S
   const cfg = step.step_config as SendTemplateStepConfig
   // Nothing is sent to an opted-out contact, so the step neither waits nor takes a slot (runStep records why).
   if (!cfg.template_name || (await templateConsentRefusal(db, accountId, args.contactId))) return null
+  if (await storeOrderMarketingRefused(accountId, args.contactId, args.context.vars, cfg)) return null
   const { row } = await resolveTemplateRow(db, accountId, cfg.template_name, cfg.language)
   return checkSendGuard({
     accountId, contactId: args.contactId, category: row?.category, key: templateIntentKey(step, args), source: 'automation',
@@ -1124,6 +1126,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
       // Templates are business-initiated, so an opted-out contact is skipped (the shared consent gate).
       const suppressed = await templateConsentRefusal(db, args.automation.account_id, args.contactId)
       if (suppressed) return `template skipped: ${suppressed.toLowerCase()}`
+      if (await storeOrderMarketingRefused(args.automation.account_id, args.contactId, args.context.vars, cfg)) return 'template skipped: no_marketing_consent'
       const conversationId = await resolveConversationId(args)
       // Meta templates use positional {{1}}, {{2}}, … placeholders, so
       // we MUST emit params in strict numeric order. Lexicographic sort
@@ -1203,6 +1206,7 @@ async function runStep(step: AutomationStep, args: ExecuteArgs): Promise<string>
         userId: args.automation.user_id,
         contactId: args.contactId,
         conversationId,
+        vars: storeOrderVars(args.context.vars),
         message: { kind: 'text', text: String(args.context.message_text ?? ''), meta_message_id: `automation:${args.logId}:${step.id}` },
       })
       return `flow ${cfg.flow_id} ${result.outcome}`

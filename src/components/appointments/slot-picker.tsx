@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import type { FullDay } from '@/lib/appointments/daily-limit';
 import type { Slot } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
 
@@ -17,7 +18,7 @@ export interface SlotPickerProps {
   /** The chosen slot's startAt (ISO), if any. */
   selectedStartAt?: string | null;
   onSelect: (slot: Slot) => void;
-  /** The location's IANA zone: every time is shown in it, never the viewer's. */
+  /** The IANA zone every time is shown in: the location's, or the visitor's own on the booking pages (backlog 330 b). */
   timeZone: string;
   loading?: boolean;
   /** Show "N places left" for group sessions. */
@@ -28,6 +29,10 @@ export interface SlotPickerProps {
   disabled?: boolean;
   /** Why availability could not be loaded; shown instead of "no free dates". */
   errorText?: string | null;
+  /** Write the zone at each time on a day where it changes: the same clock time can then come twice (backlog 330 b). */
+  zonePerTime?: boolean;
+  /** For the team: days customers can no longer book (backlog 330 a). */
+  fullDays?: FullDay[];
 }
 
 /** A local date string formatted as a calendar day (zone-independent: read at UTC noon). */
@@ -43,6 +48,7 @@ function dayLabel(date: string, locale: string): string {
 export function SlotPicker({
   dates, selectedDate, onDateChange, slots, selectedStartAt, onSelect, timeZone,
   loading = false, showRemaining = false, onPreviousDates, onNextDates, disabled = false, errorText = null,
+  zonePerTime = false, fullDays = [],
 }: SlotPickerProps) {
   const t = useTranslations('Appointments.slotPicker');
   const tPublic = useTranslations('BookingPublic');
@@ -50,7 +56,9 @@ export function SlotPicker({
   const timeFormat = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit', timeZone });
   // The zone's label on the shown day (it can differ across a DST change).
   const labelDay = slots[0]?.startAt ?? (selectedDate ? `${selectedDate}T12:00:00Z` : null);
-  const zone = labelDay ? zoneLabel(new Date(labelDay), timeZone, locale) : timeZone;
+  const dayZones = zonePerTime ? [...new Set(slots.map((s) => zoneLabel(new Date(s.startAt), timeZone, locale)))] : [];
+  const zone = dayZones.length > 1 ? dayZones.join(', ') : labelDay ? zoneLabel(new Date(labelDay), timeZone, locale) : timeZone;
+  const full = fullDays.find((d) => d.date === selectedDate);
 
   return (
     <div className="space-y-3">
@@ -75,7 +83,7 @@ export function SlotPicker({
                 disabled={disabled}
                 onClick={() => onDateChange(date)}
               >
-                {dayLabel(date, locale)}
+                {dayLabel(date, locale)}{fullDays.some((d) => d.date === date) ? ` · ${t('full')}` : ''}
               </Button>
             ))}
           </div>
@@ -105,6 +113,7 @@ export function SlotPicker({
             <span>{t('chooseTime')}</span>
             <span>{t('timesIn', { zone })}</span>
           </div>
+          {full && <p className="mb-2 text-sm" role="status">{t('dayFull', { booked: full.booked, limit: full.limit })}</p>}
           {loading ? (
             <div className="text-muted-foreground flex items-center gap-2 text-sm">
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -129,6 +138,7 @@ export function SlotPicker({
                     className={cn('flex h-auto flex-col py-1.5')}
                   >
                     <span>{timeFormat.format(new Date(slot.startAt))}</span>
+                    {dayZones.length > 1 && <span className="text-[10px]">{zoneLabel(new Date(slot.startAt), timeZone, locale)}</span>}
                     {showRemaining && (
                       <span className="text-[10px] opacity-70">{t('remaining', { count: slot.remaining })}</span>
                     )}

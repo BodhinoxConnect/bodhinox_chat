@@ -9,21 +9,27 @@
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { AudienceFilterError, AudienceNotFoundError } from '@/lib/audience/filter';
 import { createSegment, type Segment } from '@/lib/audience/segments';
-import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
+import { isPaymentGroup, SEGMENT_RESULTS, type PaymentGroup, type SegmentResult } from '@/lib/audience/outcomes';
+import { campaignPaymentResultsEnabled } from './payment-results-flag';
 
-const LABELS: Record<SegmentResult, string> = {
+const LABELS: Record<SegmentResult | PaymentGroup, string> = {
   read_not_replied: 'Read, no reply',
   delivered_not_read: 'Delivered, not read',
   failed: 'Failed',
   clicked: 'Clicked',
+  paid: 'Paid',
+  payment_pending: 'Payment pending',
+  payment_failed: 'Payment failed',
+  did_not_buy: 'Did not buy',
 };
 
-export function isSegmentResult(value: unknown): value is SegmentResult {
-  return typeof value === 'string' && (SEGMENT_RESULTS as readonly string[]).includes(value);
+/** The payment groups (backlog 347) are results only while their switch is on. */
+export function isSegmentResult(value: unknown): value is SegmentResult | PaymentGroup {
+  return typeof value === 'string' && ((SEGMENT_RESULTS as readonly string[]).includes(value) || (campaignPaymentResultsEnabled() && isPaymentGroup(value)));
 }
 
 /** "<campaign> – <result>", cut to the 100-character segment name limit (pure; unit-tested). */
-export function resultSegmentName(campaign: string, result: SegmentResult, attempt = 0): string {
+export function resultSegmentName(campaign: string, result: SegmentResult | PaymentGroup, attempt = 0): string {
   const suffix = ` – ${LABELS[result]}${attempt ? ` (${attempt + 1})` : ''}`;
   return `${campaign.trim().slice(0, 100 - suffix.length)}${suffix}`;
 }

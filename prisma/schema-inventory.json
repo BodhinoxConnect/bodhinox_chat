@@ -2588,12 +2588,68 @@
         "definition": "person_media_kind text"
       },
       {
+        "name": "reply_assign_to",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_assign_to jsonb"
+      },
+      {
+        "name": "reply_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_mode text"
+      },
+      {
+        "name": "reply_last_user_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_last_user_id uuid"
+      },
+      {
+        "name": "quiet_until_reply",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "quiet_until_reply boolean NOT NULL DEFAULT false"
+      },
+      {
         "name": "archived_at",
         "type": "timestamptz",
         "nullable": true,
         "default": null,
         "reference": null,
         "definition": "archived_at timestamptz"
+      },
+      {
+        "name": "waiting_until",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "waiting_until timestamptz"
+      },
+      {
+        "name": "waiting_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "waiting_reason text"
+      },
+      {
+        "name": "plan_month",
+        "type": "date",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "plan_month date"
       }
     ],
     "broadcast_recipients": [
@@ -2790,12 +2846,36 @@
         "definition": "header_media_checked_at timestamptz"
       },
       {
+        "name": "reply_message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_message_id uuid"
+      },
+      {
+        "name": "reply_handled_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reply_handled_at timestamptz"
+      },
+      {
         "name": "header_media_tries",
         "type": "smallint",
         "nullable": false,
         "default": "0",
         "reference": null,
         "definition": "header_media_tries smallint NOT NULL DEFAULT 0"
+      },
+      {
+        "name": "coupon_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "coupon_code text CHECK (coupon_code IS NULL OR coupon_code ~ '^[A-Z0-9_-]{3,32}$')"
       }
     ],
     "automations": [
@@ -3367,7 +3447,7 @@
         "nullable": false,
         "default": null,
         "reference": null,
-        "definition": "trigger_type TEXT NOT NULL\n    CHECK (trigger_type IN ('keyword', 'first_inbound_message', 'manual', 'template_reply', 'order_received', 'ad_click', 'default_reply', 'ig_comment', 'ig_story_reply', 'ig_story_mention', 'ig_live_comment', 'ig_ref', 'ig_share_to_story', 'contact_created', 'tag_added', 'outside_hours', 'order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'form_submitted', 'deal_stage_changed', 'cart_abandoned', 'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show', 'tag_removed', 'field_changed', 'conversation_assigned', 'contact_date', 'message_received', 'button_reply', 'schedule', 'ig_shared_post'))"
+        "definition": "trigger_type TEXT NOT NULL\n    CHECK (trigger_type IN ('keyword', 'first_inbound_message', 'manual', 'template_reply', 'order_received', 'ad_click', 'default_reply', 'ig_comment', 'ig_story_reply', 'ig_story_mention', 'ig_live_comment', 'ig_ref', 'ig_share_to_story', 'contact_created', 'tag_added', 'outside_hours', 'order_created', 'order_paid', 'order_shipped', 'order_delivered', 'order_returned', 'payment_received', 'form_submitted', 'deal_stage_changed', 'cart_abandoned', 'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'appointment_completed', 'appointment_no_show', 'tag_removed', 'field_changed', 'conversation_assigned', 'contact_date', 'message_received', 'button_reply', 'schedule', 'ig_shared_post', 'payment_failed', 'refund_completed'))"
       },
       {
         "name": "trigger_config",
@@ -7050,6 +7130,14 @@
         "default": null,
         "reference": null,
         "definition": "provider_key_id text CHECK (provider_key_id IS NULL OR char_length(provider_key_id) BETWEEN 1 AND 100)"
+      },
+      {
+        "name": "last_failed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_failed_at timestamptz"
       }
     ],
     "commerce_event_rules": [

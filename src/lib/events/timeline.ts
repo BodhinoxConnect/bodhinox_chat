@@ -1,6 +1,7 @@
 import { hasMinRole } from '@/lib/auth/roles';
 import { listContactCallsBetween, type CallListItem } from '@/lib/calls/call-list';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { paymentEventTriggersEnabled } from './payment-events-flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { decodeTimelineCursor, listContactEvents } from './store';
 import { CALL_SUBJECT_KINDS, type DomainEventData, type DomainEventType, type DomainSubjectKind } from './types';
@@ -32,7 +33,9 @@ export interface TimelinePage {
 }
 
 /** Subjects a viewer may not read (orders, returns, payments and carts are agent-and-above). */
-const COMMERCE_KINDS: readonly DomainSubjectKind[] = ['order', 'order_return', 'payment', 'cart', 'commerce_event'];
+const COMMERCE_KINDS: readonly DomainSubjectKind[] = ['order', 'order_return', 'payment', 'payment_link', 'refund', 'cart', 'commerce_event'];
+/** The subjects of payment.failed and refund.completed, and of no other event: hidden while their switch is off. */
+const PAYMENT_SWITCH_KINDS: readonly DomainSubjectKind[] = ['payment_link', 'refund'];
 
 export class TimelineCursorError extends Error {
   constructor() { super('invalid_cursor'); this.name = 'TimelineCursorError'; }
@@ -42,7 +45,10 @@ export class TimelineCursorError extends Error {
 export async function contactTimeline(ctx: TenantContext, contactId: string, rawCursor: string | null): Promise<TimelinePage | null> {
   const cursor = decodeTimelineCursor(rawCursor);
   if (rawCursor && !cursor) throw new TimelineCursorError();
-  const excludeKinds = ctx.role && hasMinRole(ctx.role, 'agent') ? CALL_SUBJECT_KINDS : [...COMMERCE_KINDS, ...CALL_SUBJECT_KINDS];
+  const excludeKinds = [
+    ...(ctx.role && hasMinRole(ctx.role, 'agent') ? [] : COMMERCE_KINDS), ...CALL_SUBJECT_KINDS,
+    ...(paymentEventTriggersEnabled() ? [] : PAYMENT_SWITCH_KINDS),
+  ];
   return withTenant(ctx, async (tx) => {
     const found = await tx.$queryRaw<{ ok: number }[]>`
       SELECT 1 AS ok FROM contacts WHERE account_id=${ctx.accountId}::uuid AND id=${contactId}::uuid`;

@@ -2,6 +2,7 @@
 // may not read token_hash, the mapped values or the dedupe key. Every change writes one audit row (ids only).
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
+import { NOT_PRODUCT_TEMPLATE } from '@/lib/whatsapp/not-product-template';
 
 import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
 import {
@@ -108,7 +109,7 @@ export async function validateHookConfig(tx: TenantTransaction, accountId: strin
     const valid = typeof wanted === 'string' && /^[a-z0-9_]{1,512}$/.test(wanted)
       && (language === null || (typeof language === 'string' && /^[A-Za-z]{2,3}(_[A-Za-z0-9]{2,8})?$/.test(language)));
     const rows = valid ? await tx.$queryRaw<{ name: string }[]>`SELECT name FROM message_templates
-      WHERE account_id=${accountId}::uuid AND name=${wanted}
+      WHERE account_id=${accountId}::uuid AND name=${wanted} AND ${NOT_PRODUCT_TEMPLATE}
         AND (${language as string | null}::text IS NULL OR language=${language as string | null}::text) LIMIT 1` : [];
     if (!rows[0]) throw new HookInputError('template_not_found');
     templateName = rows[0].name;

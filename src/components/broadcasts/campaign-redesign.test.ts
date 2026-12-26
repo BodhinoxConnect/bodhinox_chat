@@ -92,6 +92,9 @@ describe('campaign row display', () => {
     expect(pauseReasonKey({ pause_reason: 'awaiting_template' })).toBe('awaiting_template');
     vi.unstubAllEnvs();
     expect(pauseReasonKey({ pause_reason: 'spam_limit' })).toBe('spam_limit');
+    // Backlog 75: showing a product again helps only a campaign that has products.
+    expect(pauseReasonKey({ pause_reason: 'products_unavailable' })).toBe('products_missing');
+    expect(pauseReasonKey({ pause_reason: 'products_unavailable', template_variables: { _send: { products: { sections: [{ title: '', productRetailerIds: ['TEE'] }] } } } })).toBe('products_unavailable');
     for (const hit of ['campaign', 'month', 'unpriced'] as const) expect(pauseReasonKey({ pause_reason: 'cost_cap', cost_cap_hit: hit })).toBe(`cost_cap_${hit}`);
   });
 
