@@ -96,6 +96,10 @@ process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
 process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
+// Backlog 330 a, b: the daily limit of a service and the visitor's own zone are off by default; e2e/booking-zone-limit.spec.ts
+// needs them on. A service without a limit and a visit to a place are as before.
+process.env.BOOKING_DAILY_LIMIT_ENABLED = 'true';
+process.env.BOOKING_VISITOR_TIMEZONE_ENABLED = 'true';
 // v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
 process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;
