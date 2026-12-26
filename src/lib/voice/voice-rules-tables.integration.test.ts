@@ -63,6 +63,9 @@ const asOwner = (sql: string, params: unknown[]) => run('table_owner', '', sql, 
 const planted = async (table: string, row: Row) => (await asOwner(`${insert(table, row)[0]} RETURNING id`, Object.values(row))).rows[0].id as string;
 const remove = (id: string, member: Member = 'admin', account = A, by = userOf(account, member)) =>
   outcome(run('app', account, 'UPDATE voice_dnc_entries SET removed_at=now(), removed_by=$2 WHERE id=$1', [id, by], member));
+/** Without a WHERE no row has to be read first: only the policy for the change itself stands in the way. */
+const REMOVE_ALL = 'UPDATE voice_dnc_entries SET removed_at=now(), removed_by=app_user_id()', CLOSE_ALL = "UPDATE voice_complaints SET closed_at=now(), result='solved'";
+const STRANGERS = [['agent', A], ['viewer', A], ['owner', B]] as const;
 const erase = (account: string, number = NUMBER) => outcome(run('worker', account, 'UPDATE voice_dnc_entries SET erased_at=now() WHERE phone_number=$1', [number]));
 const entry = (id: string) => one('SELECT phone_number, source, call_id, created_by, removed_at, removed_by, erased_at FROM voice_dnc_entries WHERE id=$1', [id]);
 /** What the check before a call out will ask, as the worker. */
@@ -138,7 +141,7 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
       for (const [index, written] of [NUMBER, '9109000012345', '00919000012345'].entries()) expect(await add(callerSpellings(written)[0]), written).toBe(index ? UNIQUE : 1);
       // Only India has the second spelling: in Italy the zero makes another number.
       for (const italian of ['393461234567', '3903461234567']) expect(await add(italian), italian).toBe(1);
-      for (const source of ['sms', '', null]) expect(await outcome(run('worker', A, ...insert('voice_dnc_entries', { phone_number: OTHER, source })))).toBe(source === null ? MISSING : CHECK);
+      for (const source of ['sms', '', null]) expect(await outcome(pool.query(...insert('voice_dnc_entries', { account_id: A, phone_number: OTHER, source })))).toBe(source === null ? MISSING : CHECK);
       expect(await outcome(pool.query(...insert('voice_dnc_entries', { account_id: A, phone_number: OTHER, source: 'voice', created_by: agentA })))).toBe(CHECK);
     });
 
@@ -165,6 +168,7 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
     it('an admin takes an entry out once, in their own name, at the time of the database', async () => {
       const id = await heard(A);
       for (const member of ['agent', 'viewer'] as const) expect(await remove(id, member), member).toBe(0);
+      for (const [member, account] of STRANGERS) expect(await outcome(run('app', account, REMOVE_ALL, [], member)), member).toBe(0);
       expect(await remove(id, 'admin', A, ownerA)).toBe(DENIED);
       expect(await outcome(run('app', A, 'UPDATE voice_dnc_entries SET removed_at=now() WHERE id=$1', [id]))).toBe(DENIED);
       expect(await outcome(run('app', A, 'UPDATE voice_dnc_entries SET removed_by=$2 WHERE id=$1', [id, adminA]))).toBe(DENIED);
@@ -208,7 +212,7 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
       expect(await listed(A)).toBe(true);
       expect(await remove(id, 'owner')).toBe(0);
       // Without reading it, too.
-      expect(await outcome(run('app', A, 'UPDATE voice_dnc_entries SET removed_at=now(), removed_by=app_user_id()', [], 'owner'))).toBe(0);
+      expect(await outcome(run('app', A, REMOVE_ALL, [], 'owner'))).toBe(0);
       const [sql, values] = insert('voice_dnc_entries', { phone_number: NUMBER, source: 'staff', created_by: adminA });
       expect(await outcome(run('app', A, `${sql} ON CONFLICT DO NOTHING`, values))).toBe(0);
       // Twice is no error, and the first time stands.
@@ -223,6 +227,7 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
       for (const set of ['removed_at=now()', "source='key'", `phone_number='${OTHER}'`, 'call_id=NULL']) expect(await outcome(run('worker', A, `UPDATE voice_dnc_entries SET ${set}`)), set).toBe(DENIED);
       for (const over of [{ created_by: adminA }, { removed_at: new Date() }, { erased_at: new Date() }, { created_at: new Date() }])
         expect(await outcome(run('worker', A, ...insert('voice_dnc_entries', { phone_number: OTHER, source: 'voice', ...over }))), JSON.stringify(over)).toBe(DENIED);
+      for (const source of ['staff', 'complaint', 'sms']) expect(await outcome(run('worker', A, ...insert('voice_dnc_entries', { phone_number: OTHER, source }))), source).toBe(DENIED);
       const clean = () => outcome(run('worker', A, 'DELETE FROM voice_dnc_entries'));
       expect(await clean()).toBe(0);
       await erase(A);
@@ -258,6 +263,7 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
         expect((await run('app', A, 'SELECT id FROM voice_complaints', [], member)).rows, member).toEqual([]);
         expect(await close(id, member), member).toBe(0);
       }
+      for (const [member, account] of STRANGERS) expect(await outcome(run('app', account, CLOSE_ALL, [], member)), member).toBe(0);
       expect(await close(id, 'admin', A, 'closed_at=now()')).toBe(CHECK);
       expect(await close(id, 'admin', A, "result='solved'")).toBe(DENIED);
       expect(await close(id, 'admin', A, "closed_at=now(), result='paid'")).toBe(CHECK);
@@ -402,10 +408,12 @@ describe.skipIf(!connectionString)('Do-not-call list, complaints and terms on Po
     await all('DELETE FROM workspace_purges WHERE account_id=$1', [account]);
   });
 
-  it('the two triggers are on, run for nobody else, and every check covers every row', async () => {
+  it('the two triggers are on, run for nobody else, every check covers every row, and deleting a call finds its entries by an index', async () => {
     expect(await all(`SELECT p.proname AS name, t.tgenabled AS on, p.prosecdef AS definer, p.proconfig AS config, has_function_privilege('public', p.oid, 'EXECUTE') AS everyone
       FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgrelid = ANY($1::regclass[]) ORDER BY 1`, [TABLES])).toEqual(
       ['voice_complaints_guard', 'voice_dnc_entries_guard'].map((name) => ({ name, on: 'O', definer: false, config: ['search_path=public, pg_temp'], everyone: false })));
     expect(await all("SELECT conname FROM pg_constraint WHERE NOT convalidated AND conrelid = ANY($1::regclass[])", [[...TABLES, 'voice_line_requests']])).toEqual([]);
+    expect(await all("SELECT pg_get_indexdef(indexrelid) AS def FROM pg_index WHERE indisvalid AND indexrelid = to_regclass('voice_dnc_entries_call_idx')"))
+      .toEqual([{ def: expect.stringContaining('(account_id, call_id) WHERE (call_id IS NOT NULL)') }]);
   });
 });

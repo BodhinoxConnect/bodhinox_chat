@@ -5,7 +5,7 @@
 --   under it would never be found.
 -- An admin reads, adds and removes. An agent adds from a call only. An entry with source 'complaint' is made and removed by our staff only.
 -- erased_at: the contact was erased. The bare number goes on counting, without its call, and the workspace sees it no more.
--- The worker cannot delete an entry that still counts; it goes with its workspace only.
+-- The worker adds only what a caller asked for, by voice or key. It cannot delete an entry that still counts; that goes with its workspace only.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270421100500_voice_dnc.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -45,6 +45,8 @@ CREATE POLICY admin_remove ON voice_dnc_entries FOR UPDATE TO bodhinox_app
   WITH CHECK (account_id = app_account_id() AND app_write_allowed('admin') AND removed_at IS NOT NULL AND removed_by = app_user_id());
 CREATE POLICY worker_rows ON voice_dnc_entries FOR ALL TO bodhinox_worker
   USING (account_id = app_account_id()) WITH CHECK (account_id = app_account_id());
+CREATE POLICY worker_insert_heard ON voice_dnc_entries AS RESTRICTIVE FOR INSERT TO bodhinox_worker
+  WITH CHECK (account_id = app_account_id() AND source IN ('voice', 'key'));
 CREATE POLICY worker_delete_removed ON voice_dnc_entries AS RESTRICTIVE FOR DELETE TO bodhinox_worker
   USING (account_id = app_account_id() AND removed_at IS NOT NULL);
 GRANT SELECT, INSERT (phone_number, source, call_id, created_by), UPDATE (removed_at, removed_by) ON voice_dnc_entries TO bodhinox_app;
