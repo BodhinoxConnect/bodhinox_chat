@@ -30,9 +30,14 @@ import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { campaignAbTestEnabled } from './ab-test-flag';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
+import { ownDailyLimit } from './daily-limit';
+import { campaignDailyLimitEnabled, campaignDays, MAX_CAMPAIGN_DAYS } from './daily-limit-flag';
+import { nextDayStart, type SendWindow } from './send-window';
 import { inrPriceExists } from './cost-cap';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
+import { assertReplyTarget } from './reply-routing';
+import { campaignReplyRoutingEnabled, REPLY_MODES } from './reply-routing-flag';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { MEDIA_LINK_SKIP_CODE, MISSING_VALUE_SKIP_CODE, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
@@ -48,6 +53,14 @@ export const MAX_SKIP_RECENT_DAYS=365;
 export const costCapSchema=z.object({capMinor:z.number().int().min(COST_CAP_LIMITS.minMinor).max(COST_CAP_LIMITS.maxMinor)}).strict();
 /** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
 export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
+/** Who gets the chats of people who reply (lib/broadcasts/reply-routing); refused while its switch is off. */
+export const repliesSchema=z.object({
+  mode:z.enum(REPLY_MODES),
+  assignTo:z.union([
+    z.object({mode:z.literal('member'),user_id:z.string().uuid()}).strict(),
+    z.object({mode:z.literal('team'),team_id:z.string().uuid()}).strict(),
+  ]),
+}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 /** Used when a person has no value of their own (CAMPAIGN_FALLBACK_VALUES_ENABLED); refused while it is off. */
@@ -117,6 +130,9 @@ const inputSchema=z.object({
   failedTag:failedTagSchema.nullish(),
   /** Pause the campaign before its estimated cost passes this (CAMPAIGN_COST_CAP_ENABLED). */
   costCap:costCapSchema.nullish(),
+  /** Who gets the replies, and whether chats stay down in the list until then (CAMPAIGN_REPLY_ROUTING_ENABLED). */
+  replies:repliesSchema.nullish(),
+  quietUntilReply:z.boolean().optional(),
   /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
   whenApproved:z.boolean().optional(),
   /** A second message version: half of the people get it instead (lib/broadcasts/ab-test-flag). */
@@ -277,7 +293,7 @@ export function csvSendRows(audience:CampaignInput['audience'],mediaColumn?:stri
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null;ownLimit?:OwnLimit}>{
   const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience}=parsed.data;
@@ -297,7 +313,9 @@ export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{co
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
       count=n;
     }
-    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
+    const configId=parsed.data.whatsappConfigId??null;
+    const own=await sendingOwnLimit(tx,scope.accountId,configId,new Date());
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,configId),...(own?{ownLimit:own}:{})};
   },getWorkerPrisma());
 }
 
@@ -316,10 +334,35 @@ export async function numberDailyLimit(tx:TenantTransaction,accountId:string,con
     ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
   const limit=parseMessagingLimit(number?.messaging_limit_tier);
   if(!number||limit?.kind!=='tier')return null;
+  // Meta counts all numbers of a WhatsApp account together (backlog 79, with its switch).
   const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
     FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
-    WHERE r.account_id=${accountId}::uuid AND b.whatsapp_config_id=${number.id}::uuid AND r.sent_at > now() - interval '24 hours'`;
+    WHERE r.account_id=${accountId}::uuid AND r.sent_at > now() - interval '24 hours' AND (b.whatsapp_config_id=${number.id}::uuid
+      OR (${campaignDailyLimitEnabled()} AND b.whatsapp_config_id IN (SELECT o.id FROM whatsapp_config o JOIN whatsapp_config w ON w.account_id=o.account_id AND w.waba_id=o.waba_id
+        WHERE o.account_id=${accountId}::uuid AND w.id=${number.id}::uuid)))`;
   return {perDay:limit.perDay,sentLast24h:n};
+}
+
+/** The own daily limit of the number a campaign goes out from, and what is used of it on the day of `at` (backlog 79). */
+export type OwnLimit={perDay:number;usedToday:number};
+async function sendingOwnLimit(tx:TenantTransaction,accountId:string,configId:string|null,at:Date):Promise<OwnLimit|null>{
+  const [number]=await tx.$queryRaw<{id:string}[]>`SELECT id::text AS id FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND (id=${configId}::uuid OR (${configId}::uuid IS NULL AND is_default))`;
+  return number?ownDailyLimit(tx,accountId,number.id,at):null;
+}
+
+/** Refuses a campaign that its number's own limit would spread over more than 30 days, or past the end of its offer. */
+async function assertFitsDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null,people:number,start:Date,
+  window:SendWindow|null,offerEnds:number[]):Promise<void>{
+  const own=await sendingOwnLimit(tx,accountId,configId,start);
+  if(!own)return;
+  const days=campaignDays(people,own.perDay,own.usedToday);
+  if(days>MAX_CAMPAIGN_DAYS)invalid(`This campaign would need about ${days} days with your daily limit of ${own.perDay} campaign messages for this number; the most is ${MAX_CAMPAIGN_DAYS}. Raise the limit or choose a smaller audience`);
+  if(days===1||!offerEnds.length)return;
+  const timeZone=await workspaceTimezone(tx,accountId);
+  let last=start;
+  for(let day=1;day<days;day++)last=nextDayStart(last,timeZone,window);
+  if(offerEnds.some(end=>end<=last.getTime()))invalid(`The offer ends before the last day of this campaign: with your daily limit it needs about ${days} days. Choose a later end, raise the limit or choose a smaller audience`);
 }
 
 type PersonMapping=Exclude<CampaignInput['variables'][string],{type:'static'}>;
@@ -443,6 +486,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
   if(input.utm&&Object.values(input.utm).some(Boolean)&&!campaignListToolsEnabled())invalid('Link tags are not available');
   // Refused, never ignored: ignoring it would send without the cap the member set.
   if(input.costCap&&!campaignCostCapEnabled())invalid('Cost caps are not available');
+  // Refused, never ignored: the replies would go to the bots or somebody else.
+  if((input.replies||input.quietUntilReply)&&!campaignReplyRoutingEnabled())invalid('Choosing who gets the replies is not available');
   const mappings=[...Object.values(input.variables),...Object.values(abTest?.variables??{})];
   // Refused, never ignored: ignoring them would send people an empty value or everyone the same file.
   const fallbackOn=campaignFallbackValuesEnabled();
@@ -584,17 +629,21 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
       if(!tags[0])invalid('Choose a tag from this workspace');
     }
+    if(input.replies&&!(await assertReplyTarget(tx,scope.accountId,input.replies.assignTo)))invalid('Choose a teammate or team of this workspace for the replies');
     // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
+    await assertFitsDailyLimit(tx,scope.accountId,numberId??input.whatsappConfigId??null,matched,scheduledAt??now,window,
+      [extras.value,versionB?.extras].flatMap(e=>typeof e?.offerExpirationTimeMs==='number'?[e.offerExpirationTimeMs-(holdout?holdout.waitHours*3_600_000:0)]:[]));
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
         skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
-        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind)
+        failed_tag_id,failed_tag_invalid_only,utm_source,utm_medium,utm_campaign,cost_cap_minor,missing_value_mode,person_media_kind,reply_assign_to,reply_mode,quiet_until_reply)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${storedVariables(input.variables,extras.value)}::jsonb,${JSON.stringify({...audienceFilter,...frozen})}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
         ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
-        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind})
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true},${utm?.source??null},${utm?.medium??null},${utm?.campaign??null},${input.costCap?.capMinor??null}::bigint,${missingMode},${personMediaKind},
+        ${input.replies?JSON.stringify(input.replies.assignTo):null}::jsonb,${input.replies?.mode??null},${input.quietUntilReply===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);

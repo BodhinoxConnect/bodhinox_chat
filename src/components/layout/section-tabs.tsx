@@ -39,7 +39,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const fadeRef = useEdgeFade<HTMLElement>();
   const rulesIntoFlows = useRulesIntoFlows();
   const { isOpen } = useAreaAccess();
-  const found = sectionFor(pathname, openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, spend: channels?.spendReport === true }), isOpen));
+  const found = sectionFor(pathname, openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, tickets: channels?.tickets === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen));
   // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
   const section = found && rulesTabHidden(rulesIntoFlows)
     ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }

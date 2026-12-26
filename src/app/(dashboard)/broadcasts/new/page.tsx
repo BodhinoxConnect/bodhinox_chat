@@ -12,6 +12,7 @@ import { AiCampaignAssistant } from '@/components/broadcasts/ai-campaign-assista
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
+import { repliesBody, repliesChoice, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
 import { InstagramMessageStep, InstagramReviewStep } from '@/components/broadcasts/instagram-steps';
 import { defaultCampaignName, otherVersion, prefillFromBroadcast, prefillVersionB } from '@/components/broadcasts/wizard-prefill';
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
@@ -134,6 +135,10 @@ function NewBroadcastWizard() {
   const [sendWindow, setSendWindow] = useState<{ start: number; end: number } | null>(null);
   // The tag for contacts whose message fails; on with no tag chosen yet is tagId ''.
   const [failedTag, setFailedTag] = useState<{ tagId: string; onlyNotOnWhatsapp?: boolean } | null>(null);
+  // Who gets the replies, and whether chats stay down until then (backlog 71). A reopened draft has them only while the switch is on.
+  const [replies, setReplies] = useState<RepliesChoice | null>(null);
+  const [quietUntilReply, setQuietUntilReply] = useState(false);
+  const chosenReplies = repliesBody(replies);
   // The cost cap (ie-e); the workspace's figures are null while the server has it switched off.
   const [workspaceCost, setWorkspaceCost] = useState<WorkspaceCost | null>(null);
   useEffect(() => { void fetchWorkspaceCost().then(setWorkspaceCost); }, []);
@@ -261,6 +266,8 @@ function NewBroadcastWizard() {
       setSendWindow(draft.sendWindow ?? null);
       setFailedTag(draft.failedTag ?? null);
       setCostCap(draft.costCap ?? null);
+      setReplies(repliesChoice(draft.replies));
+      setQuietUntilReply(draft.quietUntilReply === true);
       setMissingValues(draft.missingValues ?? 'skip');
       setHeaderMediaColumn(draft.headerMediaColumn ?? '');
       if (draft.channel === 'whatsapp' && draft.templateId) {
@@ -414,6 +421,8 @@ function NewBroadcastWizard() {
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
+        ...(chosenReplies ? { replies: chosenReplies } : {}),
+        ...(quietUntilReply ? { quietUntilReply: true } : {}),
         ...(abTest && templateB ? { abTest: {
           templateId: templateB.id, variables: sentMappings(variablesB, fallbackEnabled), headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
@@ -471,6 +480,8 @@ function NewBroadcastWizard() {
         sendWindow,
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(chosenCap ? { costCap: chosenCap } : {}),
+        ...(chosenReplies ? { replies: chosenReplies } : {}),
+        ...(quietUntilReply ? { quietUntilReply: true } : {}),
         ...(abTest ? { abTest: {
           templateId: templateB?.id ?? null, variables: sentMappings(variablesB, true), headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
           // As chosen: version B's template may still be missing here.
@@ -716,6 +727,8 @@ function NewBroadcastWizard() {
               onSendWindowChange={setSendWindow}
               failedTag={failedTag}
               onFailedTagChange={setFailedTag}
+              replies={personalise?.replyRouting || replies || quietUntilReply
+                ? { value: replies, onChange: setReplies, quiet: quietUntilReply, onQuietChange: setQuietUntilReply } : undefined}
               costCapInfo={workspaceCost}
               costCap={costCap}
               onCostCapChange={setCostCap}

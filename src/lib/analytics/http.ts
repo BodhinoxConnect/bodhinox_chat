@@ -116,7 +116,7 @@ export async function analyticsReport<T extends object>(
     return NextResponse.json(body, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     if (error instanceof AnalyticsRangeError)
-      return NextResponse.json({ error: t('invalidRange'), ...(error.code && { code: error.code }) }, { status: 400 });
+      return NextResponse.json({ error: t('invalidRange'), ...(error.code && { ...error.details, code: error.code }) }, { status: 400 });
     if (error instanceof AnalyticsInputError)
       return NextResponse.json({ error: t('invalidFilter') }, { status: 400 });
     return toErrorResponse(error);

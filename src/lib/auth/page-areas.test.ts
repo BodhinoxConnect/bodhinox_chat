@@ -32,6 +32,7 @@ describe('page areas', () => {
   });
 
   it('needs both areas for a page with data of a second one', () => {
+    expect(areasOfPage('/analytics/sales?x=1')).toEqual(['reports', 'deals']);
     expect(areasOfPage('/analytics/spend?x=1')).toEqual(['reports', 'billing']);
     expect(areasOfPage('/analytics/team')).toEqual(['reports']);
   });

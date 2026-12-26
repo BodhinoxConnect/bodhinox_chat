@@ -83,6 +83,7 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
     expect(tabOf('/analytics/webchat')).toBe('webchat');
+    expect(tabOf('/analytics/sales')).toBe('sales');
     expect(tabOf('/analytics/spend')).toBe('spend');
   });
 
@@ -94,10 +95,10 @@ describe('analytics redesign helpers', () => {
     expect(html).not.toContain('data-number-filter');
   });
 
-  it('leaves only the period on the Spend tab (backlog 321)', () => {
-    nav.path = '/analytics/spend';
+  it.each(['sales', 'spend'])('leaves only the period on the %s tab (backlog 319, 321)', (tab) => {
+    nav.path = `/analytics/${tab}`;
     const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
-    expect(html).toContain('Analytics.insights.tabs.spend.title');
+    expect(html).toContain(`Analytics.insights.tabs.${tab}.title`);
     expect(html).toContain('aria-label="Analytics.range.label"');
     for (const gone of ['aria-label="Analytics.channel.label"', 'data-number-filter', 'Analytics.kit.compare']) expect(html).not.toContain(gone);
   });

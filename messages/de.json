@@ -2910,7 +2910,9 @@
       "pauseReason": {
         "products_missing": "Pausiert, weil keine Produkte gewählt wurden, die zur Vorlage dieser Kampagne passen. Duplizieren Sie die Kampagne und wählen Sie die Produkte, oder verwenden Sie eine andere Vorlage.",
         "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten.",
-        "max_price": "Pausiert, weil Meta die Vorlage abgelehnt hat: Für sie ist bei Meta ein Höchstpreis festgelegt (131061). Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für diese Nummer unter Einstellungen, WhatsApp ein, falls sie dort angezeigt wird. Klicken Sie dann auf Fortsetzen, oder duplizieren Sie die Kampagne mit einer anderen Vorlage."
+        "max_price": "Pausiert, weil Meta die Vorlage abgelehnt hat: Für sie ist bei Meta ein Höchstpreis festgelegt (131061). Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für diese Nummer unter Einstellungen, WhatsApp ein, falls sie dort angezeigt wird. Klicken Sie dann auf Fortsetzen, oder duplizieren Sie die Kampagne mit einer anderen Vorlage.",
+        "offer_ended": "Pausiert, weil das befristete Angebot endete, bevor alle die Nachricht erhalten haben. Duplizieren Sie die Kampagne mit einem neuen Angebotsende für die noch wartenden Personen, oder brechen Sie den Rest ab.",
+        "plan_limit": "Pausiert, weil ein neuer Monat begonnen hat und der Tarif keinen Platz für die noch wartenden Personen hat. Führen Sie ein Upgrade durch und klicken Sie auf Fortsetzen, oder brechen Sie den Rest ab."
       }
     },
     "wizard": {

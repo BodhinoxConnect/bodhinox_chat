@@ -40,6 +40,18 @@ export async function orderCreatedEvent(tx: TenantTransaction, accountId: string
   return row ?? null;
 }
 
+export interface DealStageMove { deal_id: string; from_stage_id: string | null; to_stage_id: string | null; at: Date }
+
+/** Every recorded stage move of these deals, oldest first per deal (index domain_events_subject_idx); at most `limit` rows. */
+export async function dealStageMoves(tx: TenantTransaction, accountId: string, dealIds: string[], limit: number): Promise<DealStageMove[]> {
+  if (!dealIds.length) return [];
+  return tx.$queryRaw<DealStageMove[]>`
+    SELECT e.subject_id::text AS deal_id, e.data->>'from_stage_id' AS from_stage_id, e.data->>'to_stage_id' AS to_stage_id, e.occurred_at AS at
+    FROM domain_events e
+    WHERE e.account_id=${accountId}::uuid AND e.subject_kind='deal' AND e.subject_id = ANY(${dealIds}::uuid[]) AND e.type='deal.stage_changed'
+    ORDER BY e.subject_id, e.occurred_at, e.id LIMIT ${limit}`;
+}
+
 export function isCallEvent(event: DomainEventRow | CallEventRow): event is CallEventRow {
   return isCallEventType(event.type);
 }

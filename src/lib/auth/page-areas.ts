@@ -83,7 +83,7 @@ const SETTINGS_AREAS: Readonly<Record<string, PageArea>> = {
 export const settingsArea = (section: string): PageArea => (Object.hasOwn(SETTINGS_AREAS, section) ? SETTINGS_AREAS[section] : 'own');
 
 /** Pages that also show data of a second area: a custom role needs both. */
-const ALSO_NEEDS: Readonly<Record<string, PageArea>> = { '/analytics/spend': 'billing' };
+const ALSO_NEEDS: Readonly<Record<string, PageArea>> = { '/analytics/sales': 'deals', '/analytics/spend': 'billing' };
 
 /** Every area a page or a link to one needs. */
 export function areasOfPage(href: string): PageArea[] {

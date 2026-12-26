@@ -51,6 +51,7 @@ import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
 import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { makeCostClaimer } from '@/lib/broadcasts/cost-cap';
 import { campaignCostCapEnabled } from '@/lib/broadcasts/cost-cap-flag';
+import { campaignControl, dayWaitUntil, markWaiting } from '@/lib/broadcasts/daily-limit';
 import { whatsappSpendReportEnabled } from '@/lib/analytics/spend-config';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
@@ -433,6 +434,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           ? await makeCostClaimer(accountId, broadcastId, (versionId) =>
               (versionId ? plan.versions?.get(versionId)?.templateRow?.category : undefined) ?? plan.templateRow?.category)
           : undefined;
+        // Backlog 79: the check before each send and the number's own daily limit; null (switch off, no limit) changes nothing.
+        const control = plan.whatsappConfigId ? await campaignControl({ accountId, broadcastId, whatsappConfigId: plan.whatsappConfigId,
+          retrying: scope === 'pending' ? 0 : plan.planned.length }) : null;
         const result = await deliverBroadcast(db, plan, {
           accountId,
           assertLease,
@@ -451,6 +455,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           // One shared rate per sending number, whichever campaign, automation or worker sends.
           pace: () => paceBulkSend(accountId, plan.phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
+          ...(control ? { control } : {}),
         });
         // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
         // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
@@ -471,6 +476,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           const { retryId: _retryApplied, ...rest } = job.payload;
           void _retryApplied;
           await requeueForSendWindow(accountId, broadcastId, rest, job.id);
+          return;
+        }
+        // Backlog 79: the campaign goes on tomorrow. The job comes first, so a crash in between never leaves it waiting without one.
+        if (result.dayFull) {
+          const until = await dayWaitUntil(accountId, broadcastId);
+          await queueCampaignWakeUp({ accountId, broadcastId, scope, payload: job.payload, jobId: job.id, until, held: result.dayFull });
+          await markWaiting(accountId, broadcastId, until);
           return;
         }
         if (result.throttled) {

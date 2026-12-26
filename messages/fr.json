@@ -2910,7 +2910,9 @@
       "pauseReason": {
         "products_missing": "En pause, car aucun produit adapté au modèle de cette campagne n’a été choisi. Dupliquez la campagne et choisissez les produits, ou utilisez un autre modèle.",
         "products_unavailable": "En pause, car un produit de cette campagne est masqué ou n’est plus dans le catalogue de son numéro. Affichez-le de nouveau et cliquez sur Reprendre, ou dupliquez la campagne avec d’autres produits.",
-        "max_price": "En pause, car Meta a refusé le modèle : il a un prix maximum défini chez Meta (131061). Supprimez le prix maximum dans WhatsApp Manager, ou activez la diffusion marketing optimisée pour ce numéro dans Paramètres, WhatsApp, si vous la voyez. Reprenez ensuite, ou dupliquez la campagne avec un autre modèle."
+        "max_price": "En pause, car Meta a refusé le modèle : il a un prix maximum défini chez Meta (131061). Supprimez le prix maximum dans WhatsApp Manager, ou activez la diffusion marketing optimisée pour ce numéro dans Paramètres, WhatsApp, si vous la voyez. Reprenez ensuite, ou dupliquez la campagne avec un autre modèle.",
+        "offer_ended": "En pause, car l'offre limitée a pris fin avant que tout le monde ait reçu le message. Dupliquez la campagne avec une nouvelle fin d'offre pour les personnes encore en attente, ou annulez le reste.",
+        "plan_limit": "En pause, car un nouveau mois a commencé et le forfait n'a plus de place pour les personnes encore en attente. Passez à un forfait supérieur et reprenez, ou annulez le reste."
       }
     },
     "wizard": {

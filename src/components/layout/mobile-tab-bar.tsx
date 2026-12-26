@@ -31,7 +31,7 @@ export function MobileTabBar({ menuOpen, onOpenMenu }: { menuOpen: boolean; onOp
   const unread = useTotalUnread();
   const { data: channels } = useWorkspaceChannels();
   const { isOpen } = useAreaAccess();
-  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, spend: channels?.spendReport === true }), isOpen);
+  const sections = openSections(buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true, tasks: channels?.tasks === true, sales: channels?.salesReports === true, spend: channels?.spendReport === true }), isOpen);
   const tabs = PLACES.flatMap((id) => sections.filter((s) => s.id === id)).slice(0, 4);
   const open = tabs.findIndex((s) => s.id === sectionFor(pathname, sections)?.id);
   // Everything that has no tab of its own lives under More.

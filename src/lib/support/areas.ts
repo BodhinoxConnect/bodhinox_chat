@@ -369,6 +369,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "analytics.conversations": { crumbs: ["Conversations"], files: ["src/components/analytics/insights/conversations-tab.tsx", "src/app/(dashboard)/analytics/conversations/page.tsx"] },
   "analytics.message-volume": { crumbs: ["Conversations", "Messages over time"], files: ["src/components/analytics/insights/workspace-widgets.tsx"] },
   "analytics.team": { crumbs: ["Team"], files: ["src/components/analytics/insights/team-tab.tsx", "src/app/(dashboard)/analytics/team/page.tsx"] },
+  "analytics.sales": { crumbs: ["Sales"], files: ["src/components/analytics/insights/sales-tab.tsx", "src/app/(dashboard)/analytics/sales/page.tsx"] },
   "analytics.spend": { crumbs: ["Spend"], files: ["src/components/analytics/insights/spend-tab.tsx", "src/app/(dashboard)/analytics/spend/page.tsx"] },
   "analytics.campaigns": { crumbs: ["Campaigns"], files: ["src/components/analytics/insights/campaigns-tab.tsx", "src/app/(dashboard)/analytics/campaigns/page.tsx"] },
   "analytics.failures": { crumbs: ["Failed messages"], files: ["src/components/analytics/insights/failures-tab.tsx", "src/app/(dashboard)/analytics/failures/page.tsx"] },
