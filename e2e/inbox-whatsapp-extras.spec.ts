@@ -101,6 +101,8 @@ test('contact cards, a sticker, "played" and typing', async ({ page }) => {
   await expect(dialog.getByRole('alert')).toHaveText(t.phoneError);
   await expect(dialog.getByRole('textbox', { name: 'Phone number' })).toBeFocused();
   await dialog.getByRole('textbox', { name: 'Phone number' }).fill('+91 98765 43210');
+  // Twice, as fast as the browser takes it: the cards still go once (the sticker below is the second send).
+  await page.keyboard.press('Enter');
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
   await expect.poll(() => seen.sends.length).toBe(1);
