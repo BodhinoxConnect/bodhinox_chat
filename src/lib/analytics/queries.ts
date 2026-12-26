@@ -46,6 +46,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
 import { replyOpenTimesEnabled } from './reply-time-config';
+import { campaignUsableSql } from './usable-channels';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
@@ -338,12 +339,12 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
   let match: Prisma.Sql;
   if ('broadcastId' in scope) {
     assertUuid(scope.broadcastId, 'campaign');
-    match = Prisma.sql`id=${scope.broadcastId}::uuid`;
+    match = Prisma.sql`id=${scope.broadcastId}::uuid AND ${campaignUsableSql(accountId)}`;
   } else if ('ids' in scope) {
     const ids = [...new Set(scope.ids.map((id) => id.toLowerCase()))];
     if (ids.length < COMPARE_CAMPAIGNS_MIN || ids.length > COMPARE_CAMPAIGNS_MAX) throw new AnalyticsInputError('Invalid campaigns');
     for (const id of ids) assertUuid(id, 'campaign');
-    match = Prisma.sql`id = ANY(${ids}::uuid[])`;
+    match = Prisma.sql`id = ANY(${ids}::uuid[]) AND ${campaignUsableSql(accountId)}`;
   } else {
     match = Prisma.sql`COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
   }

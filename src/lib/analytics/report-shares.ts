@@ -15,11 +15,12 @@
 // A message log export (v1.3-n) is never shared: its download checks contacts.export.
 
 import { Prisma } from '@prisma/client';
-import { hasMinRole, roleRank, type AccountRole } from '@/lib/auth/roles';
+import type { RoleHolder } from '@/lib/auth/custom-roles';
+import { hasMinRole, roleRank } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { isRunKind, isShareableKind, KIND_MIN_ROLE, SHARE_ROLES, storedFormat, type ReportFormat, type RunKind, type ShareRole } from './report-kinds';
 import { runKindAvailable } from './report-switches';
-import { reportFilename, validParams } from './reports';
+import { kindRoleAllows, reportFilename, requireKindRole, validParams } from './reports';
 
 export { SHARE_ROLES, type ShareRole };
 export const MAX_SHARE_HOURS = 168;
@@ -33,10 +34,9 @@ export class ShareError extends Error {
   }
 }
 
-export interface ShareActor {
+export interface ShareActor extends RoleHolder {
   accountId: string;
   userId: string;
-  role: AccountRole;
 }
 
 export interface ReportShare {
@@ -59,8 +59,9 @@ export function shareRoleAllowed(kind: RunKind, minRole: ShareRole): boolean {
   return roleRank(minRole) >= roleRank(KIND_MIN_ROLE[kind]);
 }
 
-/** A stored share's kind opens for this session: it can be shared, its feature switch is on and the live role meets the kind's minimum. */
-const kindOpens = (kind: RunKind, role: AccountRole) => isShareableKind(kind) && runKindAvailable(kind) && hasMinRole(role, KIND_MIN_ROLE[kind]);
+/** A stored share's kind opens for this session: it can be shared, its feature switch is on, the live role meets the kind's minimum and a custom role may have this kind. */
+const kindOpens = (kind: RunKind, member: RoleHolder) => isShareableKind(kind) && runKindAvailable(kind) && hasMinRole(member.role, KIND_MIN_ROLE[kind])
+  && kindRoleAllows(member, kind);
 
 /** The in-app path of a share; the URL adds APP_URL when it is configured. */
 export const sharePath = (shareId: string) => `/reports/shared/${shareId}`;
@@ -112,6 +113,7 @@ export async function createShare(actor: ShareActor, reportId: string, input: { 
       FROM report_runs WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const run = runs[0];
     if (!run || !isRunKind(run.kind) || !isShareableKind(run.kind) || !runKindAvailable(run.kind)) throw new ShareError('not_found', 404);
+    requireKindRole(actor, run.kind);
     if (run.status !== 'ready' || !run.live) throw new ShareError('not_ready', 409);
     if (!shareRoleAllowed(run.kind, minRole)) throw new ShareError('role_too_low', 400);
     const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO report_shares(account_id,report_run_id,min_role,created_by,expires_at)
@@ -161,7 +163,7 @@ export async function openShare(session: ShareActor, shareId: string): Promise<{
     const row = rows[0];
     const params = row ? validParams(row.params) : null;
     // Throwing here rolls back the open count crm_open_report_share just added.
-    if (!row || !isRunKind(row.kind) || !params || !kindOpens(row.kind, session.role)) throw new ShareError('not_found', 404);
+    if (!row || !isRunKind(row.kind) || !params || !kindOpens(row.kind, session)) throw new ShareError('not_found', 404);
     const format = storedFormat(row.format);
     await audit(tx, session, 'analytics.report_share_opened', row.run_id, { share_id: shareId, kind: row.kind, format });
     return { objectKey: row.object_key, filename: reportFilename(row.kind, params, format), format };
@@ -187,7 +189,7 @@ export async function peekShare(session: ShareActor, shareId: string): Promise<S
     const rows = await tx.$queryRaw<{ kind: string; format: string; expires_at: Date }[]>`
       SELECT kind, format, expires_at FROM crm_peek_report_share(${shareId}::uuid)`;
     const row = rows[0];
-    if (!row || !isRunKind(row.kind) || !kindOpens(row.kind, session.role)) throw new ShareError('not_found', 404);
+    if (!row || !isRunKind(row.kind) || !kindOpens(row.kind, session)) throw new ShareError('not_found', 404);
     return { kind: row.kind, format: storedFormat(row.format), expiresAt: new Date(row.expires_at).toISOString() };
   });
 }

@@ -27,6 +27,10 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => (h.limited ? { success: false, reset: Date.now() + 1000 } : { success: true }),
   rateLimitResponse: () => new Response(JSON.stringify({ error: 'slow down' }), { status: 429 }),
 }));
+// The check of the filter itself: usable-channels.integration.test.ts.
+vi.mock('@/lib/analytics/usable-channels', async (original) => ({
+  ...(await original<typeof import('@/lib/analytics/usable-channels')>()), assertReportChannels: async () => {},
+}));
 vi.mock('@/lib/analytics/queries', async (original) => {
   const actual = await original<typeof import('@/lib/analytics/queries')>();
   const record = (name: string, result: unknown) => async (...args: unknown[]) => {
@@ -110,7 +114,7 @@ describe('analytics report routes', () => {
     expect(stats.every((c) => (c.args[2] as { whatsappConfigId: string }).whatsappConfigId === number)).toBe(true);
     // The number filter lists ids and display names only, never phone numbers or tokens.
     const numberSql = h.sql.find((s) => s.includes('whatsapp_config'))!;
-    expect(numberSql).toMatch(/SELECT id, display_name AS label, is_default/);
+    expect(numberSql).toMatch(/SELECT n.id, n.display_name AS label, n.is_default/);
     expect(numberSql).not.toMatch(/phone|token/);
   });
 

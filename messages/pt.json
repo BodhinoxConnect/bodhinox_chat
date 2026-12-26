@@ -27980,6 +27980,7 @@
           "title": "Exibido a partir de 100 seguidores",
           "body": "A Meta só mostra o público e os números de seguidores para contas com 100 seguidores ou mais."
         },
+        "noAccess": "Você não tem acesso a nenhuma conta do Instagram. Peça a um administrador.",
         "noPermission": {
           "title": "Reconecte e permita os insights",
           "body": "Esta conta foi conectada sem a permissão de insights. Reconecte-a nas configurações do Instagram e permita os insights."

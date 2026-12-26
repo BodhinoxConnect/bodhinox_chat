@@ -28,6 +28,9 @@ it('says when there are no figures yet, or the permission is missing', () => {
   expect(accountNotice({ ...base, status: 'no_permission' })).toBe('noPermission');
   expect(accountNotice(base)).toBeNull();
   expect(view({ ...base, status: 'none', series: [] })).toContain(t.noData.title);
+  const refused = view({ ...base, account: null, status: 'no_access' });
+  expect(refused).toContain(t.noAccess);
+  expect(refused).not.toContain(t.noData.body);
   const denied = view({ ...base, status: 'no_permission' });
   expect(denied).toContain(t.noPermission.title);
   expect(denied).not.toContain(t.reach);

@@ -1,5 +1,6 @@
 // GET  /api/whatsapp/health[?number=<id>] — live Meta health of one number (any member).
 //      Without ?number it is the workspace default, as before multi-number support.
+//      A number the member may not use is a 404; as the default it comes without its phone number.
 // POST /api/whatsapp/health[?number=<id>] — refresh that number's stored health now and
 //      alert admins about changes, exactly as the six-hourly worker sync does (admin).
 // Access tokens never leave the server; Meta errors come back as a fixed state.
@@ -8,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse, type AccountContext } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { withTenant } from '@/lib/db/tenant';
+import { allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access';
 import { getPrisma } from '@/lib/db/prisma';
 import { getT } from '@/lib/i18n/translate';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -42,6 +44,10 @@ export async function GET(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const config = await resolveNumber(ctx, request);
     if (config instanceof NextResponse) return config;
+    // As in the list of numbers: the number's own phone only for a member who may work on it.
+    const usable = !config || allowsNumber(await channelAccessFor(tenantOf(ctx)), config.id);
+    if (!usable && new URL(request.url).searchParams.get('number'))
+      return NextResponse.json({ error: t('whatsappHealth.numberNotFound') }, { status: 404 });
     if (!config?.phone_number_id || !config.access_token || config.status !== 'connected')
       return reply({ state: 'disconnected', numberId: config?.id ?? null, ...empty });
     try {
@@ -49,7 +55,7 @@ export async function GET(request: Request) {
       return reply({
         state: 'connected',
         numberId: config.id,
-        displayPhoneNumber: info.display_phone_number ?? null,
+        displayPhoneNumber: usable ? info.display_phone_number ?? null : null,
         quality: parseQualityRating(info.quality_rating),
         limit: parseMessagingLimit(info.whatsapp_business_manager_messaging_limit),
       });
