@@ -221,6 +221,43 @@ describe('query compiler for a masked member', () => {
     expect(select({ filters: [{ field: 'phone', op: 'is', value: null }] }).text).toContain('t."phone" IS NULL');
   });
 
+  it.each([
+    ['messages', 'interactive_payload', 'conversations'],
+    ['broadcast_recipients', 'template_params', 'broadcasts'],
+  ])('closes filters and sorting on %s.%s, which can hold numbers', (resource, field, parent) => {
+    const run = (spec: object, context = masked, from = resource) =>
+      compileSelect({ resource: from, operation: 'select', filters: [], projection: 'id', ...spec }, context, true);
+    const value = { probe: '9876' };
+    for (const op of ['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'contains', 'in'] as const) {
+      const spec = { filters: [{ field, op, value: op === 'in' ? [value] : value }] };
+      expect(run(spec).text).toContain('AND FALSE');
+      expect(JSON.stringify(run(spec).values)).not.toContain('9876');
+      expect(JSON.stringify(run(spec, plain).values)).toContain('9876');
+    }
+    for (const or of [`${field}.gte.9876,id.is.null`, `and(${field}.gte.9876,id.is.null)`]) {
+      expect(run({ or: [or] }).text).toContain('FALSE');
+      expect(JSON.stringify(run({ or: [or] }).values)).not.toContain('9876');
+      expect(JSON.stringify(run({ or: [or] }, plain).values)).toContain('9876');
+    }
+    const related = { filters: [{ field: `${resource}.${field}`, op: 'contains', value }] };
+    expect(run(related, masked, parent).text).toContain('AND FALSE)');
+    expect(JSON.stringify(run(related, plain, parent).values)).toContain('9876');
+    expect(run({ filters: [{ field, op: 'is', value: null }] }).text).toContain(`t."${field}" IS NULL`);
+    const sorted = { orders: [{ field, ascending: true }] };
+    expect(() => run(sorted)).toThrow(ContractError);
+    expect(run(sorted, plain).text).toContain('ORDER BY');
+    // Reading is unchanged: crm.ts masks the numbers inside, not the whole value.
+    expect(run({ projection: field }).text).not.toContain(PHONE_MASK_MARKER);
+  });
+
+  it('answers only whether a message has cards through the JSON path', () => {
+    const run = (op: string, value: unknown, context = masked) =>
+      compileSelect({ resource: 'messages', operation: 'select', projection: 'id', filters: [{ field: 'interactive_payload->>contacts', op, value }] } as never, context, true);
+    expect(run('ilike', '%9876%').text).toContain('AND FALSE');
+    expect(run('ilike', '%9876%', plain).text).toContain('ILIKE');
+    expect(run('is', null).text).toContain('IS NULL');
+  });
+
   it('refuses ordering or upserting by a number', () => {
     expect(() => select({ orders: [{ field: 'phone', ascending: true }] })).toThrow(ContractError);
     expect(() =>

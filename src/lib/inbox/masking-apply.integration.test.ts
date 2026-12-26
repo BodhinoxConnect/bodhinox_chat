@@ -244,6 +244,39 @@ describe.skipIf(!ownerUrl || !appUrl)('phone masking on PostgreSQL', { timeout: 
     expect(leaks(maskRealtimePayload(projectRealtimePayload(event), false))).toBe(true);
   });
 
+  it('finds nothing by the numbers inside a card or a template variable, for a masked member only', async () => {
+    const card = { contacts: [{ name: 'Asha', phones: [{ phone }] }] };
+    const conversation = (await owner.query('SELECT id FROM conversations WHERE account_id=$1 AND contact_id=$2', [accountA, contact])).rows[0].id;
+    const message = (await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_payload,message_id,status)
+      VALUES($1,$2,'customer','interactive','Asha',$3::jsonb,$4,'delivered') RETURNING id`, [accountA, conversation, JSON.stringify(card), `mask-card-${seed}`])).rows[0].id;
+    const broadcast = (await owner.query("INSERT INTO broadcasts(account_id,user_id,name,template_name) VALUES($1,$2,'Probe campaign','hello') RETURNING id",
+      [accountA, admin])).rows[0].id;
+    await owner.query('INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,template_params) VALUES($1,$2,$3,$4::jsonb)',
+      [accountA, broadcast, contact, JSON.stringify(['Asha', phone])]);
+    const cases = [
+      { resource: 'messages', field: 'interactive_payload', value: card, own: { field: 'id', op: 'eq', value: message }, parent: 'conversations', parentId: conversation },
+      { resource: 'broadcast_recipients', field: 'template_params', value: [phone], own: { field: 'broadcast_id', op: 'eq', value: broadcast }, parent: 'broadcasts', parentId: broadcast },
+    ];
+    for (const { resource, field, value, own, parent, parentId } of cases) {
+      const count = async (context: TenantContext, spec: object, from = resource) => {
+        const result = await select(context, { resource: from, projection: 'id', ...spec } as never);
+        expect(result.error).toBeNull();
+        return result.data.length;
+      };
+      for (const [context, found] of [[asPlain, 1], [asMasked, 0]] as const) {
+        expect(await count(context, { filters: [own, { field, op: 'contains', value }] })).toBe(found);
+        expect(await count(context, { filters: [own, { field, op: 'gte', value }] })).toBe(found);
+        expect(await count(context, { filters: [own], or: [`${field}.neq.x,and(${field}.neq.x,${field}.neq.y)`] })).toBe(found);
+        expect(await count(context, { filters: [{ field: 'id', op: 'eq', value: parentId }, { field: `${resource}.${field}`, op: 'contains', value }] }, parent)).toBe(found);
+        expect(await count(context, { filters: [own] })).toBe(1);
+        expect(await count(context, { filters: [own, { field, op: 'is', value: null }] })).toBe(0);
+      }
+      const sorted = { resource, projection: 'id', filters: [own], orders: [{ field, ascending: true }] } as never;
+      expect((await select(asPlain, sorted)).error).toBeNull();
+      expect((await select(asMasked, sorted)).error).toMatchObject({ code: 'PHONE_MASKED' });
+    }
+  });
+
   it('takes effect as soon as an admin turns masking off', async () => {
     await owner.query('UPDATE account_memberships SET mask_phone_numbers=false WHERE user_id=$1', [viewer]);
     const detail = await select(asViewer, { resource: 'contacts', filters: [{ field: 'id', op: 'eq', value: contact }], cardinality: 'single' });

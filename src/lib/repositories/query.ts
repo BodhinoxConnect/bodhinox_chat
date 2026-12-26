@@ -12,6 +12,7 @@ import type { Filter, QuerySpec, TenantContext } from '@/lib/data/types';
 import {
   classifyMaskedPhoneSearch,
   isMaskedContactField,
+  isMaskedJsonColumn,
   PHONE_MASK_MARKER,
   PHONE_MASKED_MESSAGE,
   phoneSuffixPattern,
@@ -148,6 +149,13 @@ class Compiler {
       this.context.maskPhones === true &&
       resource.table === 'contacts' &&
       isMaskedContactField(name)
+    );
+  }
+  /** Whether this JSON column can hold numbers hidden from the caller. crm.ts masks them when read; here filters and sorting are closed. */
+  holdsMasked(resource: Resource, name: string): boolean {
+    return (
+      this.context.maskPhones === true &&
+      isMaskedJsonColumn(resource.table, name)
     );
   }
   parameter(value: unknown, column?: Column): string {
@@ -306,6 +314,12 @@ class Compiler {
       return `EXISTS (SELECT 1 FROM ${identifier(link.target.table)} ${related} WHERE ${related}.${identifier(link.targetField)} = ${alias}.${identifier(link.sourceField)} AND ${this.scope(link.target, related)} AND ${this.filter(link.target, related, { ...filter, field })})`;
     }
     const json = jsonTextFilter(resource, filter.field);
+    // Only "is null" says nothing about a number inside.
+    if (
+      this.holdsMasked(resource, json?.column.name ?? filter.field) &&
+      !(filter.value === null && ['is', 'eq', 'neq'].includes(filter.op))
+    )
+      return 'FALSE';
     const column = json
       ? { name: json.column.name, type: 'text' }
       : columnFor(resource, filter.field);
@@ -428,7 +442,7 @@ export function compileSelect(
     : `${c.projection(resource, 't', projections(spec.projection ?? '*'))} AS result`;
   let text = `SELECT ${object} FROM ${identifier(resource.table)} t WHERE ${c.conditions(resource, 't', spec)}`;
   if (!count) {
-    if (spec.orders?.some((o) => c.masked(resource, o.field)))
+    if (spec.orders?.some((o) => c.masked(resource, o.field) || c.holdsMasked(resource, o.field)))
       throw new ContractError(PHONE_MASKED_MESSAGE, 'PHONE_MASKED', 403);
     if (spec.orders?.length)
       text += ` ORDER BY ${spec.orders.map((o) => `${c.field(resource, 't', o.field)} ${o.ascending ? 'ASC' : 'DESC'}${o.nullsFirst === undefined ? '' : o.nullsFirst ? ' NULLS FIRST' : ' NULLS LAST'}`).join(',')}`;

@@ -27,6 +27,13 @@ export function isMaskedContactField(field: string): field is MaskedContactField
   return MASKED.has(field);
 }
 
+/** JSON columns whose numbers are masked when read (maskTemplateParams, maskContactCards): a masked member cannot filter or sort on them. */
+const MASKED_JSON_COLUMNS = new Set(['messages.interactive_payload', 'broadcast_recipients.template_params']);
+
+export function isMaskedJsonColumn(table: string, field: string): boolean {
+  return MASKED_JSON_COLUMNS.has(`${table}.${field}`);
+}
+
 /** Most digits a masked member may search a number by (its last four). */
 export const MAX_MASKED_SEARCH_DIGITS = 4;
 

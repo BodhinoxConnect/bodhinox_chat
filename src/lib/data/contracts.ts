@@ -296,6 +296,7 @@ export function columnFor(resource: Resource, name: string): Column {
 }
 const jsonTextFilters: Record<string, Record<string, readonly string[]>> = {
   flow_run_events: { payload: ['meta_message_id'] },
+  messages: { interactive_payload: ['contacts'] },
 };
 export function jsonTextFilter(
   resource: Resource,
