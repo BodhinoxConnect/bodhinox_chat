@@ -77,7 +77,7 @@ export function SpendTab() {
     { key: 'free', label: t('free'), numeric: true, sort: (r) => r.free, cell: (r) => n(r.free) },
     {
       key: 'cost', label: t('cost'), numeric: true, sort: byAmount,
-      cell: (r) => <>{amount(r)}{missing(r) && <span className="block text-xs text-muted-foreground">{missing(r)}</span>}</>,
+      cell: (r) => <span className="block text-end">{amount(r)}{missing(r) && <span className="block text-xs text-muted-foreground">{missing(r)}</span>}</span>,
     },
   ];
   type Month = SpendReport['months'][number];
@@ -138,6 +138,7 @@ export function SpendTab() {
     s.numbersUnreadDays > 0 && t('numbersUnread', { count: s.numbersUnreadDays }),
     s.ownNumbersOnly && t('ownNumbers'),
   ].filter((note): note is string => Boolean(note)) : [];
+  const credits = s?.aiCredits && (s.aiCredits.months.length > 0 || s.aiCredits.packs.length > 0) ? s.aiCredits : null;
   const nothing = <Empty title={t('empty')} text={t('emptyHint')} />;
 
   return (
@@ -170,41 +171,41 @@ export function SpendTab() {
           {lines.length ? <SortableTable caption={t('numbersTitle')} columns={numberColumns} rows={lines} rowKey={(r) => `${r.id ?? 'none'}-${r.currency ?? ''}`}
             initial={{ key: 'cost', dir: -1 }} /> : nothing}
         </Block>
-        <Block title={t('countriesTitle')} span={6} flush={!!s?.countries.length} height="h-48" {...state} tools={csvButton('countries', !!s?.countries.length)}>
+        <Block title={t('countriesTitle')} flush={!!s?.countries.length} height="h-48" {...state} tools={csvButton('countries', !!s?.countries.length)}>
           {s?.countries.length ? <SortableTable caption={t('countriesTitle')} columns={countryColumns} rows={s.countries} rowKey={(r) => `${r.country}-${r.currency ?? ''}`}
             initial={{ key: 'cost', dir: -1 }} /> : nothing}
         </Block>
-        <Block title={t('categoriesTitle')} span={6} flush={!!s?.categories.length} height="h-48" {...state}>
+        <Block title={t('categoriesTitle')} flush={!!s?.categories.length} height="h-48" {...state}>
           {s?.categories.length ? <SortableTable caption={t('categoriesTitle')} columns={categoryColumns} rows={s.categories}
             rowKey={(r) => `${r.category}-${r.currency ?? ''}`} initial={{ key: 'cost', dir: -1 }} /> : nothing}
         </Block>
         {!!s?.estimate.length && (
-          <Block title={t('estimateTitle')} sub={t('estimateSub')} flush span={s.aiCredits ? 6 : 12} refreshing={report.refreshing}>
+          <Block title={t('estimateTitle')} sub={t('estimateSub')} flush span={credits ? 6 : 12} refreshing={report.refreshing}>
             <SortableTable caption={t('estimateTitle')} rows={s.estimate} rowKey={(r) => r.month} initial={{ key: 'month', dir: -1 }} columns={[
               { key: 'month', label: t('month'), sort: (r) => r.month, cell: (r) => monthName(r.month) },
               { key: 'messages', label: t('messages'), numeric: true, sort: (r) => r.messages, cell: (r) => n(r.messages) },
               {
                 key: 'estimate', label: t('estimate'), numeric: true, sort: (r) => r.amountMinor ?? -1,
                 cell: (r) => (
-                  <>
+                  <span className="block text-end">
                     {r.amountMinor === null ? t('notKnown') : formatMajor(r.amountMinor / 100, r.currency, locale)}
                     {r.unpriced > 0 && <span className="block text-xs text-muted-foreground">{t('noListPrice', { count: r.unpriced })}</span>}
-                  </>
+                  </span>
                 ),
               },
             ]} />
           </Block>
         )}
-        {s?.aiCredits && (s.aiCredits.months.length > 0 || s.aiCredits.packs.length > 0) && (
+        {s && credits && (
           <Block title={t('aiTitle')} sub={t('aiSub')} span={s.estimate.length ? 6 : 12} refreshing={report.refreshing}>
             <dl className="space-y-2 text-sm">
-              {s.aiCredits.months.map((m) => (
+              {credits.months.map((m) => (
                 <div key={m.month} className="flex flex-wrap justify-between gap-x-4">
                   <dt className="text-muted-foreground">{t('aiUsed', { month: monthName(m.month) })}</dt>
                   <dd className="tabular-nums">{n(m.credits)}</dd>
                 </div>
               ))}
-              {s.aiCredits.packs.map((p) => (
+              {credits.packs.map((p) => (
                 <div key={p.id} className="flex flex-wrap justify-between gap-x-4">
                   <dt className="text-muted-foreground">{t('aiPack', { date: day(p.boughtAt.slice(0, 10)) })}</dt>
                   <dd className="tabular-nums">{p.left === null ? n(p.credits) : t('aiLeft', { left: n(p.left), credits: n(p.credits) })}</dd>
