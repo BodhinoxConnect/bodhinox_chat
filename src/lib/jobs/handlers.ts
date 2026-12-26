@@ -41,6 +41,7 @@ import {
   unlockBroadcastDelivery,
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
+import { CATEGORY_CHANGED_JOB, pauseForCategoryChange, pauseForMarketingOff } from '@/lib/broadcasts/workspace-pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
@@ -442,6 +443,16 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
           return;
         }
+        if (result.marketingOff) {
+          if (await pauseForMarketingOff(accountId, broadcastId)) return;
+          // Switched on again in between: nothing was paused, so the rest goes on in a next pass (this request's retry is already applied).
+          const { retryId: _applied, ...rest } = job.payload;
+          void _applied;
+          await enqueueJob('broadcast.dispatch', { ...rest, scope }, {
+            tenantId: accountId, runAt: nextPassAt(), requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:next:${job.id}`,
+          });
+          return;
+        }
         // Paused by a member or a cost cap: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
@@ -524,6 +535,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       }
     } else if (job.type === 'broadcast.ab_decide') {
       await (await import('@/lib/broadcasts/ab-winner')).decideAbWinner(accountId, uuid(job.payload.broadcastId), job.id);
+    } else if (job.type === CATEGORY_CHANGED_JOB) {
+      await pauseForCategoryChange(accountId, uuid(job.payload.templateId));
     } else if (job.type === 'automation.trigger') {
       await executeScheduledOccurrence(
         db,

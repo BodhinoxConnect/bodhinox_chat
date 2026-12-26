@@ -60,6 +60,7 @@ import {
   TemplateNumberMismatchError,
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
+import { apiKeepsOptOuts, marketingRefusal } from '@/lib/contacts/marketing-off';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
@@ -477,6 +478,12 @@ export async function sendMessageToConversation(
       assertTemplateOnNumber(templateRow, config);
     } catch (error) {
       throw senderConfigError(error);
+    }
+    // S10b: the workspace's marketing choices, before the bot is paused or Meta is called.
+    const off = await marketingRefusal(accountId, templateRow);
+    if (off) throw new SendMessageError(off.code, off.message, 409);
+    if (params.source === 'api' && contact.opted_out_at && await apiKeepsOptOuts(accountId, templateRow?.category)) {
+      throw new SendMessageError('contact_opted_out', 'The contact opted out of marketing messages', 409);
     }
     // Both callers (inbox and the public API) may send every kind,
     // authentication included. Building the components once here turns a

@@ -53,7 +53,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp consent settings (
     expect(await workerWhatsAppConsentSettings(A)).toEqual(saved);
     const audit = await q("SELECT user_id, metadata FROM audit_logs WHERE account_id=$1 AND action='consent_settings.updated'", [A]);
     expect(audit).toEqual([{ user_id: users.admin, metadata: { opt_out_keywords: 2, opt_in_keywords: 0, opt_out_reply: true, opt_in_reply: false,
-      resubscribe_button: true, all_channels: false } }]);
+      resubscribe_button: true, all_channels: false, marketing_enabled: true, api_opt_out_enabled: false } }]);
   });
 
   it('refuses an agent and a viewer, and a worker write', async () => {

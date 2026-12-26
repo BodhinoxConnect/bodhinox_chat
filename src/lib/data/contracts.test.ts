@@ -435,7 +435,8 @@ describe('fixed CRM resource authorization', () => {
       expect(() => getResource(table)).toThrow();
     }
     // ie-a: read and saved through /api/account/send-guard only; the counted sends are the worker's.
-    for (const table of ['send_guard_settings', 'send_guard_ledger']) {
+    // S11: workspace_campaign_settings through /api/account/campaign-settings only.
+    for (const table of ['send_guard_settings', 'send_guard_ledger', 'workspace_campaign_settings']) {
       expect(() => getResource(table, true)).toThrow();
       expect(() => getResource(table)).toThrow();
     }

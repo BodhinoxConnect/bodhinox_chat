@@ -30,7 +30,7 @@ import {
 import { InstagramError } from '@/lib/instagram/errors';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { getT } from '@/lib/i18n/translate';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -372,7 +372,7 @@ async function settleThrown(spec: CustomerMessageSpec, error: unknown, channel: 
     return outcome;
   }
   if (isConsentSuppressed(error)) {
-    const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
+    const outcome: Outcome = { status: 'skipped', reason: suppressedReason(error, 'opted_out') };
     await settle(spec, outcome, channel);
     return outcome;
   }

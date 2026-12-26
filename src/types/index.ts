@@ -848,9 +848,11 @@ export interface Broadcast {
   paused_at?: string | null;
   /**
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
-   * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
+   * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap), or one of the
+   * workspace's own settings (lib/broadcasts/workspace-pause); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap'
+    | 'marketing_off' | 'category_changed' | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
   cost_cap_minor?: number | string | null;
   /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */

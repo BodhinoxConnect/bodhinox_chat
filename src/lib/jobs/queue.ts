@@ -82,6 +82,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
   // v1.4-m: picks the better version of an A/B campaign (also inserted directly by lib/broadcasts/ab-winner).
   'broadcast.ab_decide',
+  // S11: pauses the campaigns of a template whose category Meta changed (queued by lib/whatsapp/template-webhook).
+  'broadcast.category_changed',
   // v1.4-f: looks for a shop address's TXT record (queued by the claim, "Check now", itself until it is found, and daily once it is proven).
   'shop.domain_verify',
   // v1.4-n: status page emails (both first inserted by the database functions that cause them).

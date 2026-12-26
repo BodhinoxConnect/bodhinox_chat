@@ -4092,6 +4092,17 @@ model consent_settings {
   /// v1.1-i: marketing | marketing_and_utility | all_automated, and the label of the current privacy wording.
   opt_out_blocks String @default("marketing")
   policy_version String?
+  /// S10b: false = no marketing template goes out; true = marketing templates sent through the public API skip opted-out contacts.
+  marketing_enabled Boolean @default(true)
+  api_opt_out_enabled Boolean @default(false)
+}
+
+/// S11: the workspace's campaign choices; no row = off.
+model workspace_campaign_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  pause_on_category_change Boolean @default(false)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
 /// ie-f: "pay now instead of cash on delivery" and payment link reminders; no row = both off.
@@ -4223,6 +4234,7 @@ model contact_consent_events {
   actor_user_id String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "contact_consent_events_contact_idx")
+  @@index([account_id, created_at], map: "contact_consent_events_created_idx")
 }
 
 /// 20261121000100: saved Instagram card / button messages sent from the inbox (lower(name) unique per workspace).

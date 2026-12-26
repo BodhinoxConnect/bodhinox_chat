@@ -17,7 +17,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -259,7 +259,7 @@ async function runReceipt(accountId: string, receiptId: string): Promise<void> {
   } catch (error) {
     if (error instanceof UncertainDispatchError) throw await uncertain();
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return done('failed', 'provider_rejected');
-    if (isConsentSuppressed(error)) return done('skipped', 'contact_opted_out');
+    if (isConsentSuppressed(error)) return done('skipped', suppressedReason(error, 'contact_opted_out'));
     if (error instanceof NoNumberError) return done('failed', 'number_unavailable');
     throw error;
   }

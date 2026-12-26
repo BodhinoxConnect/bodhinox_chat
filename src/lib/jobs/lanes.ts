@@ -118,6 +118,8 @@ export const TIMER_JOB_TYPES = [
   'deals.closing_reminders',
   // v1.4-m: picks the better version of an A/B campaign once its wait is over.
   'broadcast.ab_decide',
+  // S11: pauses campaigns after a category change; it must not wait behind the campaigns themselves in bulk.
+  'broadcast.category_changed',
   // v2.2-e: customer tickets due soon or overdue (only queued while CUSTOMER_TICKETS_ENABLED is on).
   'tickets.due_sweep',
   // v3.2-c: API keys that expire soon (only queued while API_KEY_EXPIRY_ENABLED is on).

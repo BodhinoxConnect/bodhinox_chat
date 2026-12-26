@@ -82,7 +82,8 @@ describe('/api/account/consent-settings', () => {
     const res = await put({ opt_out_keywords: [' Basta '], opt_out_reply: 'Done.', resubscribe_button: true, all_channels: true });
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    const saved = { ...DEFAULT_WHATSAPP_CONSENT_SETTINGS, opt_out_keywords: ['basta'], opt_out_reply: 'Done.', resubscribe_button: true, all_channels: true };
+    // The choices this body does not name (S10b) reach the save as undefined: it keeps the stored ones.
+    const saved = { ...DEFAULT_WHATSAPP_CONSENT_SETTINGS, marketing_enabled: undefined, api_opt_out_enabled: undefined, opt_out_keywords: ['basta'], opt_out_reply: 'Done.', resubscribe_button: true, all_channels: true };
     expect((await res.json()).settings).toEqual(saved);
     expect(h.save).toHaveBeenCalledWith(tenant('admin'), saved);
   });

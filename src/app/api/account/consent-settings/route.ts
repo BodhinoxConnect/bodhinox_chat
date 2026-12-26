@@ -1,12 +1,13 @@
 // GET /api/account/consent-settings (any member): the workspace's WhatsApp opt-out / opt-in settings:
 //   200 { settings: { opt_out_keywords, opt_in_keywords, opt_out_reply, opt_in_reply, resubscribe_button,
-//   resubscribe_label, all_channels }, built_in: { opt_out, opt_in }, limits, default_label,
+//   resubscribe_label, all_channels, marketing_enabled, api_opt_out_enabled }, built_in: { opt_out, opt_in }, limits, default_label,
 //   channels: { instagram } } (defaults when never saved). Read as the member, under RLS.
-// PUT (admins and owners): replaces them with the same shape; absent fields are empty or off. Keywords: up to
+// PUT (admins and owners): replaces them with the same shape; absent fields are empty or off, except the last two
+//   (S10b: marketing templates on or off; the public API's marketing templates skip opted-out contacts), which stay as saved. Keywords: up to
 //   20 each, 1-50 characters, stored trimmed and lowercased; a word cannot be in both lists, and a word that is a
 //   built-in opt-out cannot be an opt-in word, nor the reverse. Replies: up to 1,000 characters. The button needs an opt-out reply
 //   and its label is up to 20 characters. Writes one audit row (counts and on/off only).
-//   400 { error, code: invalid_keywords | invalid_reply | invalid_button }.
+//   400 { error, code: invalid_keywords | invalid_reply | invalid_button | invalid_setting }.
 //   CSRF/mutation origin is enforced by src/proxy.ts. Behind WHATSAPP_CONSENT_SETTINGS_ENABLED (404 when off,
 //   before the session is read).
 import { NextResponse } from 'next/server';

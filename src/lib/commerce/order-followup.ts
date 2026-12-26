@@ -53,7 +53,7 @@ import { storeOrderNumber } from './store-order';
 import { winbackRemindersEnabled } from './winback-config';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
 import { getT } from '@/lib/i18n/translate';
-import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { isConsentSuppressed, suppressedReason } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -497,7 +497,7 @@ export async function handleOrderFollowupJob(
       return outcome;
     }
     if (isConsentSuppressed(error)) {
-      const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
+      const outcome: Outcome = { status: 'skipped', reason: suppressedReason(error, 'opted_out') };
       await settle(outcome);
       return outcome;
     }

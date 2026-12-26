@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   mediaPhase: { done: true, worked: false } as { done: boolean; worked: boolean; stopped?: boolean; waiting?: boolean },
   mediaCalls: [] as unknown[][],
   linksLeft: undefined as undefined | string[],
+  marketingOff: null as null | { stillOff: boolean },
   planOnly: [] as unknown[],
   remaining: 0,
   claimOk: true,
@@ -53,6 +54,7 @@ vi.mock('@/lib/broadcasts/schedule', () => ({
   failDeletedTemplatePeople: async (...args: unknown[]) => { h.deletedCalls.push(args); return h.deletedTemplate; },
   prepareFailedRetry: async (_account: string, _broadcast: string, retryId: string) => { h.steps.push(`prepare:${retryId}`); return 1; },
 }));
+vi.mock('@/lib/broadcasts/workspace-pause', () => ({ CATEGORY_CHANGED_JOB: 'broadcast.category_changed', pauseForCategoryChange: vi.fn(), pauseForMarketingOff: async () => h.marketingOff!.stillOff }));
 vi.mock('@/lib/broadcasts/pause', () => ({ broadcastHalted: async () => false }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({ tx: true }) }));
 vi.mock('@/lib/whatsapp/send-refusals', () => ({ haltCampaigns: async (...args: unknown[]) => { h.halts.push(args); return []; } }));
@@ -90,6 +92,7 @@ vi.mock('@/lib/whatsapp/broadcast-core', () => {
       h.delivered += 1;
       h.deliverOptions = options;
       if (h.halted) return { sent: 1, throttled: false, halted: h.halted, haltedTemplate: h.haltedTemplate };
+      if (h.marketingOff) return { sent: 1, throttled: false, marketingOff: true };
       if (h.timedOut) return { sent: 3, throttled: false, timedOut: true };
       if (h.stopped) return { sent: 0, throttled: false, stopped: true };
       return h.throttled ? { sent: 0, throttled: true } : { sent: 1, throttled: false, ...(h.linksLeft ? { linksLeft: h.linksLeft } : {}) };
@@ -110,11 +113,26 @@ function reset() {
     planError: null, claimed: 0, delivered: 0, finalized: 0, unlocked: 0, enqueued: [], steps: [], throttled: false, stopped: false,
     channel: 'whatsapp', igPass: { sent: 1, failed: 0, remaining: 0, stopped: false }, igCalls: [], timedOut: false, deliverOptions: null,
     windowWaits: [], outsideWindow: false, halted: null, haltedTemplate: undefined, halts: [], paced: [], claimers: [],
-    mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, planOnly: [],
+    mediaKind: null, mediaPhase: { done: true, worked: false }, mediaCalls: [], linksLeft: undefined, marketingOff: null, planOnly: [],
     remaining: 0, claimOk: true, deletedTemplate: null, deletedCalls: [],
   });
 }
 const job = { id: 'job-1', type: 'broadcast.dispatch', tenant_id: ACCOUNT, payload: { broadcastId: BROADCAST, scope: 'pending' } } as unknown as Job;
+
+describe('broadcast.dispatch while marketing messages are off (S10b)', () => {
+  beforeEach(reset);
+
+  it('queues nothing once the campaign is paused, and the rest when marketing was switched on again before the pause', async () => {
+    h.marketingOff = { stillOff: true };
+    await handleJob(job);
+    expect(h.enqueued).toEqual([]);
+    h.marketingOff = { stillOff: false };
+    await handleJob({ ...job, payload: { ...job.payload, headerMediaUrl: 'https://cdn.example.test/own.jpg' } });
+    expect(h.enqueued).toEqual([['broadcast.dispatch', { broadcastId: BROADCAST, scope: 'pending', headerMediaUrl: 'https://cdn.example.test/own.jpg' },
+      expect.objectContaining({ tenantId: ACCOUNT, runAt: expect.any(Date), requeueCompleted: true })]]);
+    expect(h.finalized).toBe(0);
+  });
+});
 
 describe('broadcast.dispatch on a disconnected number', () => {
   beforeEach(reset);
