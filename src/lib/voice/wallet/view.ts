@@ -8,7 +8,7 @@ import { GST_RATE_BPS, sellerStateCode } from '@/lib/billing/gst';
 import { billingConfig } from '@/lib/billing/razorpay-billing';
 import { TOPUP_RUPEES } from '@/lib/billing/voice-topups';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { walletLevel, walletMoney } from './hold';
+import { walletLevel, walletLimit, walletMoney } from './hold';
 import { affordableSeconds, walletMinutePrice } from './price';
 
 type Member = TenantContext & { userId: string };
@@ -25,6 +25,8 @@ export interface WalletView {
   /** What the free money pays for, in whole minutes. */
   minutes: number | null;
   level: 'ok' | 'low' | 'empty' | null;
+  /** The spending limit that is reached now. */
+  limit: 'day' | 'month' | null;
   daily_cap_rupees: number | null;
   monthly_cap_rupees: number | null;
   /** The newest top-up that arrived. After a payment the screen waits until it changes. */
@@ -52,7 +54,8 @@ export interface WalletEntriesPage {
   next: string | null;
 }
 
-export interface WalletCaps { daily_cap_rupees: number | null; monthly_cap_rupees: number | null }
+/** Null: no limit. A limit that is not named stays as it is. */
+export interface WalletCaps { daily_cap_rupees?: number | null; monthly_cap_rupees?: number | null }
 
 const ENTRIES_PAGE = 50;
 
@@ -69,6 +72,7 @@ async function readWallet(tx: TenantTransaction, accountId: string): Promise<Wal
     paise_per_minute: price,
     minutes: price === null ? null : Math.max(0, Math.floor(affordableSeconds(money.free, price) / 60)),
     level: price === null ? null : walletLevel(money, price),
+    limit: price === null ? null : walletLimit(money, price),
     daily_cap_rupees: rupees(money.dayCap), monthly_cap_rupees: rupees(money.monthCap),
     last_topup: topup?.seq ?? null,
     topup: price !== null && billingConfig() && sellerStateCode()
@@ -90,17 +94,19 @@ export const walletEntries = (ctx: Member, before: string | null): Promise<Walle
   return { entries, next: rows.length > ENTRIES_PAGE ? entries[ENTRIES_PAGE - 1].id : null };
 });
 
-/** Sets both limits, null for none. Null while calls are not charged: there is nothing to limit. */
+/** Sets the limits that are named. Null while calls are not charged: there is nothing to limit. */
 export const saveWalletCaps = (ctx: Member, caps: WalletCaps): Promise<WalletView | null> => withTenant(ctx, async (tx) => {
   const { accountId, userId } = ctx;
   if ((await walletMinutePrice(tx)) === null) return null;
   // Before the wallet: the audit row locks the workspace, and a purge takes the two in that order.
   await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, metadata)
     VALUES(${accountId}::uuid, ${userId}::uuid, 'voice.wallet.limits_updated', ${JSON.stringify(caps)}::jsonb)`;
-  const paise = (rupees: number | null) => (rupees === null ? null : rupees * 100);
+  const paise = (rupees: number | null | undefined) => (rupees == null ? null : rupees * 100);
   await tx.$executeRaw`INSERT INTO voice_wallets(account_id, daily_cap_paise, monthly_cap_paise, updated_by)
     VALUES(${accountId}::uuid, ${paise(caps.daily_cap_rupees)}::bigint, ${paise(caps.monthly_cap_rupees)}::bigint, ${userId}::uuid)
-    ON CONFLICT (account_id) DO UPDATE SET daily_cap_paise = EXCLUDED.daily_cap_paise, monthly_cap_paise = EXCLUDED.monthly_cap_paise,
+    ON CONFLICT (account_id) DO UPDATE SET
+      daily_cap_paise = CASE WHEN ${caps.daily_cap_rupees !== undefined}::boolean THEN EXCLUDED.daily_cap_paise ELSE voice_wallets.daily_cap_paise END,
+      monthly_cap_paise = CASE WHEN ${caps.monthly_cap_rupees !== undefined}::boolean THEN EXCLUDED.monthly_cap_paise ELSE voice_wallets.monthly_cap_paise END,
       updated_by = EXCLUDED.updated_by`;
   return readWallet(tx, accountId);
 });

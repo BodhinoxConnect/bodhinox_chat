@@ -24,6 +24,7 @@ describe('audit log search, categories and export', () => {
     expect(categoryOf('whatsapp_number.disconnected')).toBe('channels');
     expect(categoryOf('webchat.widget_created')).toBe('channels');
     expect(categoryOf('settings.billing')).toBe('billing');
+    expect(categoryOf('voice.wallet.limits_updated')).toBe('billing');
     expect(categoryOf('voice_wallet.credit')).toBe('billing');
     expect(categoryOf('voice_topup.check_result')).toBe('billing');
     expect(categoryOf('auth.google_linked')).toBe('security');

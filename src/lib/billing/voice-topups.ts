@@ -38,7 +38,7 @@ const LOOKS_AFTER_MS = [HOUR_MS, 24 * HOUR_MS, 96 * HOUR_MS];
 const NOTE_KIND = 'bodhinox_voice_topup';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export type TopupErrorCode = 'not_found' | 'not_configured' | 'invalid_amount' | 'workspace_suspended' | 'profile_required' | 'outside_india'
+export type TopupErrorCode = 'not_found' | 'not_configured' | 'invalid_amount' | 'workspace_suspended' | 'workspace_closing' | 'demo_workspace' | 'profile_required' | 'outside_india'
   | 'unknown_topup' | 'provider_rejected' | 'provider_unavailable';
 
 export class TopupError extends Error {
@@ -83,7 +83,8 @@ export async function startTopup(member: { accountId: string; userId: string }, 
   const { profile, charge } = await worker(accountId, async (tx) => {
     // Switched off, or no price yet: nothing would ever use the money.
     if ((await walletMinutePrice(tx)) === null) throw new TopupError('not_found', 404);
-    if (await suspensionReason(tx, accountId)) throw new TopupError('workspace_suspended', 409);
+    const stopped = await suspensionReason(tx, accountId);
+    if (stopped) throw new TopupError(stopped === 'closing' ? 'workspace_closing' : stopped === 'demo' ? 'demo_workspace' : 'workspace_suspended', 409);
     const profile = await getBillingProfile(tx, accountId);
     if (!profile) throw new TopupError('profile_required', 409);
     if (profile.country !== 'IN') throw new TopupError('outside_india', 409);

@@ -33,7 +33,7 @@ export const AUDIT_EXPORT_MAX = 5000;
 export const AUDIT_CATEGORIES = {
   team: ['team.%', 'member.%', 'membership.%', 'invitation.%', 'invite.%', 'role.%', 'permission%'],
   channels: ['channels.%', 'whatsapp%', 'instagram.%', 'webchat.%', 'templates.%', 'template.%'],
-  billing: ['billing.%', 'plan.%', 'settings.billing%', 'subscription.%', 'voice_wallet.%', 'voice_topup.%'],
+  billing: ['billing.%', 'plan.%', 'settings.billing%', 'subscription.%', 'voice.wallet.%', 'voice_wallet.%', 'voice_topup.%'],
   security: ['auth.%', 'support.%', 'mfa.%', 'session%', 'api_key%', 'security.%'],
   integrations: ['integrations.%', 'webhook%', 'shopify%', 'woocommerce%', 'razorpay%', 'payments.%', 'zoom%', 'meta_ads%', 'ads.%', 'google%'],
   settings: ['settings.%', 'workspace.%', 'account.%', 'inbox.%', 'quick_repl%', 'tags.%', 'custom_fields.%', 'audit_log.%', 'voice.%'],
@@ -45,7 +45,7 @@ export const isAuditCategory = (value: unknown): value is AuditCategory =>
 
 /** The category an action belongs to, or null (pure; mirrors the SQL patterns, first match wins). */
 export function categoryOf(action: string): AuditCategory | null {
-  // settings.billing is Billing, not Settings: check the more specific categories first.
+  // settings.billing and voice.wallet are Billing, not Settings: check the more specific categories first.
   for (const category of ['billing', 'team', 'channels', 'security', 'integrations', 'settings'] as AuditCategory[])
     if (AUDIT_CATEGORIES[category].some((pattern) => action.startsWith(pattern.replace(/%$/, '')))) return category;
   return null;
@@ -164,8 +164,8 @@ function auditRowsSql(tenant: TenantContext, query: AuditQuery, limit: number): 
   const exact = query.action && !prefix ? query.action : null;
   const search = query.q ? containsPattern(query.q) : null;
   const patterns = query.category ? AUDIT_CATEGORIES[query.category].map((p) => likePrefix(p.slice(0, -1))) : null;
-  // A category leaves actions to a more specific one, as categoryOf does (settings.billing is Billing).
-  const excludes = query.category === 'settings' ? ['settings.billing%'] : null;
+  // A category leaves actions to a more specific one, as categoryOf does (settings.billing and voice.wallet are Billing).
+  const excludes = query.category === 'settings' ? ['settings.billing%', 'voice.wallet.%'] : null;
   return Prisma.sql`SELECT a.id::text AS id,a.created_at::text AS at_key,a.action,a.user_id::text AS user_id,a.resource_id,a.metadata,a.created_at,host(a.ip) AS ip,
         pn.name
       FROM audit_logs a

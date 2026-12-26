@@ -322,7 +322,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
 /** Mirrors the server's categoryOf for the row badge (pure). */
 export function categoryFor(action: string): (typeof AUDIT_CHIPS)[number] {
   const rules: [Exclude<(typeof AUDIT_CHIPS)[number], "">, string[]][] = [
-    ["billing", ["billing.", "plan.", "settings.billing", "subscription."]],
+    ["billing", ["billing.", "plan.", "settings.billing", "subscription.", "voice.wallet.", "voice_wallet.", "voice_topup."]],
     ["team", ["team.", "member.", "membership.", "invitation.", "invite.", "role.", "permission"]],
     ["channels", ["channels.", "whatsapp", "instagram.", "webchat.", "templates.", "template."]],
     ["security", ["auth.", "support.", "mfa.", "session", "api_key", "security."]],

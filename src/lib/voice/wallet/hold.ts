@@ -37,19 +37,24 @@ export interface WalletMoney {
   monthLeft: number;
 }
 
-/** The balance, what is held and what the limits still allow. `lock` keeps the wallet until the transaction ends. */
-export async function walletMoney(tx: TenantTransaction, accountId: string, lock = false): Promise<WalletMoney> {
+/**
+ * The balance, what is held and what the limits still allow. `lock` keeps the wallet until the transaction ends. With `at` the limits are
+ * those of its India-time day and month, up to the end of that day; the balance is always today's.
+ */
+export async function walletMoney(tx: TenantTransaction, accountId: string, lock = false, at: Date | null = null): Promise<WalletMoney> {
+  const moment = at ? Prisma.sql`${at}::timestamptz` : Prisma.sql`now()`;
   const [wallet] = await tx.$queryRaw<{ balance_paise: bigint; daily_cap_paise: bigint | null; monthly_cap_paise: bigint | null }[]>`
     SELECT balance_paise, daily_cap_paise, monthly_cap_paise FROM voice_wallets WHERE account_id = ${accountId}::uuid ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
   // A statement of its own: it must see what the last holder of the lock committed. Day and month are India's, by the start of a call.
   const [used] = await tx.$queryRaw<{ held: bigint; day: bigint; month: bigint }[]>`
     SELECT COALESCE(sum(amount_paise) FILTER (WHERE state = 'open'), 0)::bigint AS held,
       COALESCE(sum(CASE state WHEN 'open' THEN amount_paise ELSE charged_paise END)
-        FILTER (WHERE created_at >= date_trunc('day', now(), 'Asia/Kolkata')), 0)::bigint AS day,
+        FILTER (WHERE created_at >= date_trunc('day', ${moment}, 'Asia/Kolkata')), 0)::bigint AS day,
       COALESCE(sum(CASE state WHEN 'open' THEN amount_paise ELSE charged_paise END)
-        FILTER (WHERE created_at >= date_trunc('month', now(), 'Asia/Kolkata')), 0)::bigint AS month
+        FILTER (WHERE created_at >= date_trunc('month', ${moment}, 'Asia/Kolkata')), 0)::bigint AS month
     FROM voice_wallet_holds
-    WHERE account_id = ${accountId}::uuid AND (state = 'open' OR created_at >= date_trunc('month', now(), 'Asia/Kolkata'))`;
+    WHERE account_id = ${accountId}::uuid AND (state = 'open' OR created_at >= date_trunc('month', ${moment}, 'Asia/Kolkata'))
+      ${at ? Prisma.sql`AND created_at < date_trunc('day', ${moment}, 'Asia/Kolkata') + interval '1 day'` : Prisma.empty}`;
   const paise = (value: bigint | null | undefined) => (value == null ? null : Number(value));
   const balance = Number(wallet?.balance_paise ?? 0), held = Number(used.held);
   const dayCap = paise(wallet?.daily_cap_paise), monthCap = paise(wallet?.monthly_cap_paise);
@@ -64,12 +69,18 @@ export async function walletMoney(tx: TenantTransaction, accountId: string, lock
 const LOW_SECONDS = 1_800;
 
 /**
- * 'empty': not even the shortest call is left. That counts the whole balance, because held money may come back when its call ends.
- * 'low': the free money covers less than 30 minutes.
+ * 'low': less than 30 minutes are left. 'empty': less than MIN_SHORT_CALL_SECONDS; an agent whose own limit is lower may still be let in by
+ * reserveCheck, so no text says that every call is refused. Both count the whole balance: money held by running calls may come back.
  */
-export function walletLevel({ balance, free }: Pick<WalletMoney, 'balance' | 'free'>, paisePerMinute: number): 'ok' | 'low' | 'empty' {
-  if (affordableSeconds(balance, paisePerMinute) < MIN_SHORT_CALL_SECONDS) return 'empty';
-  return affordableSeconds(free, paisePerMinute) < LOW_SECONDS ? 'low' : 'ok';
+export function walletLevel({ balance }: Pick<WalletMoney, 'balance'>, paisePerMinute: number): 'ok' | 'low' | 'empty' {
+  const seconds = affordableSeconds(balance, paisePerMinute);
+  return seconds < MIN_SHORT_CALL_SECONDS ? 'empty' : seconds < LOW_SECONDS ? 'low' : 'ok';
+}
+
+/** The spending limit that is reached, by the same measure as 'empty'. The month's first: when both are, midnight does not help. */
+export function walletLimit({ dayLeft, monthLeft }: Pick<WalletMoney, 'dayLeft' | 'monthLeft'>, paisePerMinute: number): 'day' | 'month' | null {
+  const reached = (left: number) => affordableSeconds(left, paisePerMinute) < MIN_SHORT_CALL_SECONDS;
+  return reached(monthLeft) ? 'month' : reached(dayLeft) ? 'day' : null;
 }
 
 /** How long the call may be and what is held for it, or why it may not start. Null: calls are not charged now. Writes nothing. */

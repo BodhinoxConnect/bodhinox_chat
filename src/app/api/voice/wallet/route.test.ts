@@ -76,11 +76,14 @@ it('answers 404 when the library has nothing to show; while AI calling is off re
   expect(h.saveWalletCaps).not.toHaveBeenCalled();
 });
 
-it('takes whole rupees or null for both limits, and only the cursor it gave', async () => {
+it('takes whole rupees or null for one or both limits, and only the cursor it gave', async () => {
   expect((await put(CAPS)).status).toBe(200);
   expect(h.saveWalletCaps).toHaveBeenCalledWith(expect.objectContaining({ userId: USER }), CAPS);
-  for (const body of [{}, { daily_cap_rupees: 5 }, { ...CAPS, daily_cap_rupees: 0 }, { ...CAPS, daily_cap_rupees: 1.5 }, { ...CAPS, daily_cap_rupees: '5' }, { ...CAPS, balance_paise: 1 }, null])
+  // One limit alone goes on alone: nothing puts the other one back.
+  expect((await put({ daily_cap_rupees: 5 })).status).toBe(200);
+  expect(h.saveWalletCaps).toHaveBeenLastCalledWith(expect.anything(), { daily_cap_rupees: 5 });
+  for (const body of [{}, { ...CAPS, daily_cap_rupees: 0 }, { ...CAPS, daily_cap_rupees: 1.5 }, { ...CAPS, daily_cap_rupees: '5' }, { ...CAPS, balance_paise: 1 }, null])
     expect((await put(body)).status, JSON.stringify(body)).toBe(400);
-  expect(h.saveWalletCaps).toHaveBeenCalledTimes(1);
+  expect(h.saveWalletCaps).toHaveBeenCalledTimes(2);
   for (const before of ['0', '-1', 'x', '', '1'.repeat(19)]) expect((await entries(`?before=${before}`)).status, before).toBe(400);
 });

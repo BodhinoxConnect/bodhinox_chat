@@ -63,7 +63,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the calling balance on the screens, on 
     await q('INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds) VALUES($1, $2, 3000, 600, 300)', [a.accountId, call]);
     const seen = await ask(a.users.admin);
     expect(JSON.parse(seen.text)).toEqual({
-      on: true, balance_paise: 110_000, held_paise: 3_000, free_paise: 107_000, paise_per_minute: PRICE, minutes: 178, level: 'ok',
+      on: true, balance_paise: 110_000, held_paise: 3_000, free_paise: 107_000, paise_per_minute: PRICE, minutes: 178, level: 'ok', limit: null,
       daily_cap_rupees: null, monthly_cap_rupees: null, last_topup: seq, topup: null,
     });
     const history = await ask(a.users.admin, '/entries');
@@ -111,9 +111,34 @@ describe.skipIf(!fixtureDatabaseUrls())('the calling balance on the screens, on 
       .toEqual([{ day: 50_000, month: 900_000, by: a.users.admin.userId }]);
     await ask(a.users.admin, '', 'PUT', { daily_cap_rupees: null, monthly_cap_rupees: null });
     expect(await wallet(a.users.admin)).toEqual({ ...before, daily_cap_rupees: null, monthly_cap_rupees: null });
+    // One limit alone leaves the other as somebody else may have set it.
+    await ask(a.users.owner, '', 'PUT', { monthly_cap_rupees: 80 });
+    await ask(a.users.owner, '', 'PUT', { daily_cap_rupees: 40 });
+    expect(await wallet(a.users.owner)).toMatchObject({ daily_cap_rupees: 40, monthly_cap_rupees: 80 });
+    await ask(a.users.owner, '', 'PUT', { daily_cap_rupees: null });
+    expect(await wallet(a.users.owner)).toMatchObject({ daily_cap_rupees: null, monthly_cap_rupees: 80 });
+    await ask(a.users.owner, '', 'PUT', { monthly_cap_rupees: null });
     const audits = await q<{ metadata: unknown }>("SELECT metadata FROM audit_logs WHERE account_id = $1 AND user_id = $2 AND action = 'voice.wallet.limits_updated' ORDER BY created_at DESC LIMIT 2",
       [a.accountId, a.users.admin.userId]);
     expect(audits.map((row) => row.metadata)).toEqual([{ daily_cap_rupees: null, monthly_cap_rupees: null }, { daily_cap_rupees: 500, monthly_cap_rupees: 9_000 }]);
+  });
+
+  it('names the limit that leaves less than 2 minutes: the day\'s, or the month\'s when both do; held money is no low balance', async () => {
+    const level = async () => { const { level, limit } = await wallet(a.users.admin); return [level, limit]; };
+    const save = (daily_cap_rupees: number | null, monthly_cap_rupees: number | null) => ask(a.users.admin, '', 'PUT', { daily_cap_rupees, monthly_cap_rupees });
+    await save(12, 12);
+    expect(await level()).toEqual(['ok', null]);
+    await save(11, 12);
+    expect(await level()).toEqual(['ok', 'day']);
+    await save(null, 11);
+    expect(await level()).toEqual(['ok', 'month']);
+    await save(11, 11);
+    expect(await level()).toEqual(['ok', 'month']);
+    await save(null, null);
+    const { balance_paise } = await wallet(a.users.admin);
+    await q('INSERT INTO voice_wallet_holds(account_id, call_id, amount_paise, paise_per_minute, max_seconds) VALUES($1, $2, $3, 600, 300)', [a.accountId, randomUUID(), balance_paise]);
+    expect(await wallet(a.users.admin)).toMatchObject({ free_paise: 0, minutes: 0, level: 'ok', limit: null });
+    await q('DELETE FROM voice_wallet_holds WHERE account_id = $1', [a.accountId]);
   });
 
   it('the history comes newest first, 50 at a time, each entry once, also when money moves in between', async () => {

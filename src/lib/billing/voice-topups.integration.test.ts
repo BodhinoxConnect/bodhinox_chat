@@ -135,12 +135,16 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
 
     it('is refused, with nothing stored and Razorpay not asked, when the money could not be used or invoiced', async () => {
       const member = await workspace(), none = await workspace(null), abroad = await workspace({ country: 'US', stateCode: null as unknown as string });
-      const closing = await workspace();
+      const closing = await workspace(), demo = await workspace(), suspended = await workspace();
+      await all('UPDATE accounts SET is_demo = true WHERE id = $1', [demo.accountId]);
+      await all("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason) VALUES($1,'admin_suspended',now(),'Written by a test')", [suspended.accountId]);
       await all("INSERT INTO account_lifecycle(account_id,status,deletion_requested_at,purge_after) VALUES($1,'closing',now(),now() + interval '30 days')", [closing.accountId]);
       expect(await refusal(startTopup(member, 99))).toBe('invalid_amount');
       expect(await refusal(startTopup(none, 500))).toBe('profile_required');
       expect(await refusal(startTopup(abroad, 500))).toBe('outside_india');
-      expect(await refusal(startTopup(closing, 500))).toBe('workspace_suspended');
+      expect(await refusal(startTopup(closing, 500))).toBe('workspace_closing');
+      expect(await refusal(startTopup(demo, 500))).toBe('demo_workspace');
+      expect(await refusal(startTopup(suspended, 500))).toBe('workspace_suspended');
       vi.stubEnv('VOICE_WALLET_ENABLED', '');
       expect(await refusal(startTopup(member, 500))).toBe('not_found');
       vi.stubEnv('VOICE_WALLET_ENABLED', 'true');
