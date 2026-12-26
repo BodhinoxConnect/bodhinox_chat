@@ -27,6 +27,9 @@ import { authFetch } from "@/lib/auth/client";
 import { storeOrderTriggersOn } from "@/lib/commerce/store-order";
 import { CommerceFollowupsEditor } from "./commerce-followups-editor";
 import { smsCampaignsUiEnabled } from "@/lib/sms/config";
+import { fallbackProblem, fallbackRefusalOf, FallbackRuleForm, type FallbackRefusal } from "@/components/sms/fallback-rule";
+import { fallbackPart, PARENT_KINDS, shownFallback, type EditedFallback } from "@/components/sms/parent-backup";
+import { countsAsMarketing, sendFallbackUiEnabled, type SavedFallback } from "@/lib/fallback/flag";
 import { RuleChannel, SmsRuleFields } from "./sms/sms-rule-fields";
 import { NumberSelect } from "./numbers/number-select";
 import { useWhatsAppNumbers } from "./numbers/use-whatsapp-numbers";
@@ -64,6 +67,8 @@ interface RuleDto {
   variable_map: Record<string, string>;
   /** null: by WhatsApp; "": by SMS, no template chosen yet. */
   sms_template_id: string | null;
+  /** The backup SMS (v2.3-d). */
+  fallback?: SavedFallback | null;
 }
 interface TemplateDto {
   name: string;
@@ -267,29 +272,41 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
   const { numbers } = useWhatsAppNumbers();
   const [rule, setRule] = useState<RuleDto>(initial);
   const [saving, setSaving] = useState(false);
+  // The backup SMS as edited; undefined while it is as saved.
+  const [backup, setBackup] = useState<EditedFallback>(undefined);
+  const [refusal, setRefusal] = useState<FallbackRefusal | null>(null);
   const id = `shopify-rule-${rule.event}`;
 
   // Templates on the chosen number's WhatsApp Business account (all when no number is chosen).
   const wabaId = numbers.find((n) => n.id === rule.whatsapp_config_id)?.waba_id ?? null;
   const options = useMemo(() => templates.filter((tpl) => !wabaId || !tpl.waba_id || tpl.waba_id === wabaId), [templates, wabaId]);
-  const selected = templates.find((tpl) => tpl.name === rule.template_name && (tpl.language ?? null) === (rule.template_language ?? null))
-    ?? templates.find((tpl) => tpl.name === rule.template_name);
+  const templateOf = (r: RuleDto) => templates.find((tpl) => tpl.name === r.template_name && (tpl.language ?? null) === (r.template_language ?? null))
+    ?? templates.find((tpl) => tpl.name === r.template_name);
+  const selected = templateOf(rule);
+  // As the server decides it for the backup SMS (ruleBackupIsMarketing).
+  const marketing = (r: RuleDto) => r.event === "checkout_abandoned" || countsAsMarketing(templateOf(r)?.category);
   const bySms = rule.sms_template_id !== null;
   const variableCount = bySms ? 20 : selected?.variable_count ?? 0;
   const ready = bySms ? !!rule.sms_template_id : !!rule.template_name;
 
   const save = async () => {
+    const problem = bySms ? null : fallbackProblem(backup ?? null);
+    if (problem) return setRefusal(problem);
     setSaving(true);
     try {
       const map = Object.fromEntries(Object.entries(rule.variable_map).filter(([k, v]) => Number(k) <= variableCount && v));
       const res = await authFetch("/api/integrations/shopify/rules", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...rule, variable_map: map }),
+        // The backup is left out while nobody changed it: the stored one stays.
+        body: JSON.stringify({ ...rule, variable_map: map, fallback: undefined, ...(bySms ? {} : fallbackPart(backup, initial.fallback, marketing(rule) && !marketing(initial))) }),
       });
       const json = await res.json().catch(() => ({}));
+      const refused = res.ok ? null : fallbackRefusalOf(json);
+      if (refused) return setRefusal(refused);
       if (!res.ok) throw new Error(errorText(json.error));
       setRule(json.rule);
+      setBackup(undefined);
       onSaved(json.rule);
       toast.success(t("ruleSaved"));
     } catch (err) {
@@ -376,6 +393,12 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
           </Select>
         </SettingsRow>
       ))}
+      {!bySms && sendFallbackUiEnabled() && (
+        <SettingsBlock>
+          <FallbackRuleForm value={shownFallback(backup, initial.fallback)} onChange={(next) => { setBackup(next); setRefusal(null); }} marketing={marketing(rule)}
+            kinds={PARENT_KINDS} fields={fields.map((f) => ({ value: f, label: t(`fields.${f}`) }))} refusal={refusal} disabled={disabled} />
+        </SettingsBlock>
+      )}
     </SettingsGroup>
   );
 }

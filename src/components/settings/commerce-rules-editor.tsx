@@ -27,6 +27,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
 import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsSheetFooter } from '@/components/settings/settings-row';
+import { fallbackProblem, fallbackRefusalOf, FallbackRuleForm, type FallbackRefusal } from '@/components/sms/fallback-rule';
+import { fallbackPart, PARENT_KINDS, shownFallback, type EditedFallback } from '@/components/sms/parent-backup';
 import { RuleChannel, SmsRuleFields } from '@/components/settings/sms/sms-rule-fields';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -35,6 +37,7 @@ import { authFetch } from '@/lib/auth/client';
 import { createClient } from '@/lib/data/client';
 import type { CommerceEventName, CommerceSource } from '@/lib/commerce/event-rules';
 import type { CommerceRulePublic } from '@/lib/integrations/commerce-rules';
+import { countsAsMarketing } from '@/lib/fallback/flag';
 import { smsCampaignsUiEnabled } from '@/lib/sms/config';
 
 interface TemplateOption {
@@ -53,6 +56,8 @@ interface Draft {
   variableMap: Record<string, string>;
   /** null: by WhatsApp; '': by SMS, no template chosen yet. */
   smsTemplateId: string | null;
+  /** The backup SMS (v2.3-d); undefined while it is as saved. */
+  backup?: EditedFallback;
 }
 
 /** The menu value standing for an empty choice. */
@@ -120,6 +125,7 @@ export function CommerceRulesEditor({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<CommerceEventName | null>(null);
   const [open, setOpen] = useState<CommerceEventName | null>(null);
+  const [refusal, setRefusal] = useState<FallbackRefusal | null>(null);
   const confirm = useConfirm();
 
   const load = useCallback(async () => {
@@ -158,6 +164,10 @@ export function CommerceRulesEditor({
     [templates],
   );
 
+  /** Whether a WhatsApp message with this template counts as marketing for its backup SMS, as the server decides it (ruleBackupIsMarketing). */
+  const marketing = (event: CommerceEventName, templateKey: string) =>
+    event === 'checkout_abandoned' || countsAsMarketing(templateByKey.get(templateKey)?.category);
+
   const patch = (event: CommerceEventName, change: Partial<Draft>) =>
     setDrafts((prev) => ({ ...prev, [event]: { ...(prev[event] ?? toDraft(undefined)), ...change } }));
 
@@ -170,6 +180,10 @@ export function CommerceRulesEditor({
       toast.error(t('errors.template_invalid'));
       return;
     }
+    const problem = sms ? null : fallbackProblem(draft.backup ?? null);
+    if (problem) return setRefusal(problem);
+    const saved = toDraft(rules[event]);
+    const nowMarketing = marketing(event, draft.templateKey) && !marketing(event, saved.templateKey);
     const variableMap = sms ? Object.fromEntries(Object.entries(draft.variableMap).filter(([, field]) => field)) : savedVariableMap(templateByKey.get(draft.templateKey), draft.variableMap);
     setBusy(event);
     try {
@@ -184,10 +198,14 @@ export function CommerceRulesEditor({
           whatsappConfigId: draft.whatsappConfigId,
           delayMinutes: Number(draft.delayMinutes),
           variableMap,
+          // Left out while nobody changed it: the stored one stays.
+          ...(sms ? {} : fallbackPart(draft.backup, rules[event]?.fallback, nowMarketing)),
         }),
       });
       const payload = (await res.json().catch(() => ({}))) as { rule?: CommerceRulePublic; code?: string };
       if (!res.ok || !payload.rule) {
+        const refused = fallbackRefusalOf(payload);
+        if (refused) return setRefusal(refused);
         toast.error(payload.code && t.has(`errors.${payload.code}`) ? t(`errors.${payload.code}`) : t('saveFailed'));
         return;
       }
@@ -231,6 +249,7 @@ export function CommerceRulesEditor({
   /** Closing the sheet without saving drops the unsaved changes. */
   const close = () => {
     if (open) setDrafts((prev) => ({ ...prev, [open]: toDraft(rules[open]) }));
+    setRefusal(null);
     setOpen(null);
   };
 
@@ -394,6 +413,11 @@ export function CommerceRulesEditor({
                       </div>
                     ))}
                   </div>
+                )}
+                {!bySms && (
+                  <FallbackRuleForm key={open} value={shownFallback(draft.backup, rules[open]?.fallback)} onChange={(backup) => { patch(open, { backup }); setRefusal(null); }}
+                    marketing={marketing(open, draft.templateKey)} kinds={PARENT_KINDS} fields={fields.map((f) => ({ value: f, label: fieldLabel(f) }))}
+                    refusal={refusal} disabled={disabled} />
                 )}
               </div>
               {canEditSettings && (
