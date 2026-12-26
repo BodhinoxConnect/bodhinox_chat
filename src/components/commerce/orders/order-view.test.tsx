@@ -117,4 +117,18 @@ describe('OrderView', () => {
     expect(show('cod_late_answer', 'no')).not.toContain(banner);
     expect(show('cod_unconfirmed', null)).not.toContain(banner);
   });
+
+  it('B02 329: names the order a possible duplicate repeats, and offers the cancel only when the server does', () => {
+    const possible_duplicate = { id: '44444444-4444-4444-8444-444444444444', source: 'shopify', external_id: '450789468', external_number: '#1000' };
+    const show = (over: object) => render({ source: 'shopify', read_only: true, status: 'confirmed', paid_at: null, amount_paid_minor: 0, ...over });
+    const { duplicate, shopifyCancel } = en.Commerce.orders;
+    const marked = show({ possible_duplicate, shopify_cancel: null });
+    expect(marked).toContain(duplicate.badge);
+    expect(marked).toContain(duplicate.text.replace('{ref}', '#1000'));
+    expect(marked).toContain(`href="/commerce/orders/${possible_duplicate.id}"`);
+    expect(marked).not.toContain(shopifyCancel.button);
+    expect(show({ possible_duplicate, shopify_cancel: 'available' })).toContain(shopifyCancel.button);
+    expect(show({ possible_duplicate: null, shopify_cancel: 'requested' })).toContain(shopifyCancel.requested);
+    expect(show({})).not.toContain(duplicate.badge);
+  });
 });
