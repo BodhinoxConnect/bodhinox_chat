@@ -18,7 +18,7 @@ import {
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { eventId } from './api';
 import { calendarWorker, forgetCalendarAccessToken, getCalendarConnection } from './connection';
-import { meetRequestId } from './meet';
+import { meetRequestId, meetStaffAction } from './meet';
 import { CalendarSyncRetry, handleCalendarSyncJob, type CalendarSyncPayload } from './sync';
 
 const databases = fixtureDatabaseUrls();
@@ -505,9 +505,12 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       const day = nextDay();
       const meet = await book(day), auto = await book(plus(day, HOUR), ids.auto), both = await book(plus(day, 2 * HOUR));
       expect([await zoomJobs(meet.id), await zoomJobs(auto.id)]).toEqual([0, 1]);
-      await q(`INSERT INTO appointment_meetings(account_id,appointment_id,connection_id,provider,meeting_ref,sync_state,external_meeting_id,join_url)
-        VALUES($1,$2,$3,'zoom','abcdefghij','active','81000000001','https://zoom.example/j/2')`, [a.accountId, both.id, zoom.id]);
-      await q("UPDATE appointments SET meeting_url='https://zoom.example/j/2' WHERE id=$1", [both.id]);
+      const giveZoom = async (id: string, ref: string, link: string) => {
+        await q(`INSERT INTO appointment_meetings(account_id,appointment_id,connection_id,provider,meeting_ref,sync_state,external_meeting_id,join_url)
+          VALUES($1,$2,$3,'zoom',$4,'active',$5,$6)`, [a.accountId, id, zoom.id, ref, String(81_000_000_000 + Math.floor(Math.random() * 1e8)), link]);
+        await q('UPDATE appointments SET meeting_url=$2 WHERE id=$1', [id, link]);
+      };
+      await giveZoom(both.id, 'abcdefghij', 'https://zoom.example/j/2');
       await sync(meet.id);
       await sync(both.id);
       expect(google.rooms).toHaveLength(1);
@@ -515,6 +518,11 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       expect(await sheet(both.id)).toBeUndefined();
       await backfill();
       expect(await zoomJobs(meet.id)).toBe(0);
+      // A Zoom meeting that arrives while the Meet link is being made is not overwritten.
+      const late = await book(plus(day, 4 * HOUR));
+      google.hook = async (c) => { if (c.conference) { google.hook = undefined; await giveZoom(late.id, 'klmnopqrst', 'https://zoom.example/j/3'); } return undefined; };
+      await sync(late.id);
+      expect(await state(late.id)).toMatchObject({ meeting_url: 'https://zoom.example/j/3', meet_url: null });
       // Switched off again: a booking with its Meet link still gets no Zoom meeting beside it; one without a link does.
       const unmade = await book(plus(day, 3 * HOUR));
       vi.stubEnv('GOOGLE_MEET_LINKS_ENABLED', '');
@@ -554,6 +562,8 @@ describe.skipIf(!databases)('Google Meet links for bookings (real database)', { 
       expect((await press(row.id, action, pair.b.users.admin)).status).toBe(404);
       expect((await press(row.id, action, a.users.viewer)).status).toBe(403);
     }
+    // The service itself refuses too, whatever the route checked.
+    await expect(meetStaffAction(pair.b.users.admin.context, row.id, 'recreate')).rejects.toMatchObject({ code: 'not_found' });
     expect(await state(row.id)).toEqual(before);
     // The link and its state are written by the worker only; the service setting by admins of the workspace only.
     await expect(withTenant(admin().context, (tx) => tx.$executeRaw`UPDATE appointments SET meet_url=NULL WHERE id=${row.id}::uuid`)).rejects.toThrow();

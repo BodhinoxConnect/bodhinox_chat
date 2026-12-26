@@ -10991,7 +10991,8 @@
       "not_found": "That meeting was not found in this workspace.",
       "conflict": "The meeting changed in the meantime. Reload and try again.",
       "feature_unavailable": "Online meetings are not included in your plan.",
-      "not_implemented": "This action is not available yet."
+      "not_implemented": "This action is not available yet.",
+      "calendar_not_connected": "This team member has no working Google Calendar connection, so no Meet link can be made."
     },
     "shipments": {
       "not_connected": "Connect Shiprocket in Settings → Meetings & shipping first.",
@@ -19674,6 +19675,7 @@
       "attention": "Google no longer accepts this connection. Connect again.",
       "notLinked": "No practitioner is linked to you yet, so this has no effect. Ask an admin to link you under Practitioners.",
       "readFailed": "Your busy times could not be read last time. Bookings still work, and this is tried again.",
+      "meetPermission": "Connect Google again for Meet links.",
       "unavailable": "Google Calendar is turned off on this server. You can still remove your connection.",
       "loadFailed": "Could not load your Google Calendar connection.",
       "retry": "Try again",
@@ -23890,6 +23892,12 @@
       "free": "Free",
       "meetingUrl": "Meeting link",
       "meetingUrlHelp": "An https link the customer sees only once the appointment is confirmed.",
+      "linkKind": "How the link is made",
+      "linkKinds": {
+        "auto": "Own link or Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Each team member needs a connected Google Calendar. Without one, the meeting link below is used. Be there on time to let people in.",
       "allowedWeekdays": "Bookable days",
       "allDays": "Every day",
       "mondayPreset": "Offline free consultation: Monday only",
@@ -24052,6 +24060,7 @@
       "mode_in_use": "Bookings are still open under the current setup. Move or cancel them before switching between a shared calendar and practitioners.",
       "price_required": "A service paid in advance needs a price above zero and a currency.",
       "payments_not_ready": "Connect Razorpay and make sure your plan includes the storefront before asking for payment in advance.",
+      "meet_not_possible": "Google Meet needs named practitioners (no shared calendar) and one person per time.",
       "timezone": "This time zone isn't recognised. Choose another, for example Asia/Kolkata."
     },
     "form": {
@@ -24072,6 +24081,14 @@
       "registrationUnavailable": "Zoom did not accept the registration, so the customer joins with the shared link.",
       "recreate": "Create again",
       "useLink": "Use supplied link"
+    },
+    "meet": {
+      "make": "Make a Meet link",
+      "tryAgain": "Try again",
+      "useOwnLink": "Use my own link",
+      "failed": "Google has not made the Meet link. The booking itself is fine.",
+      "permission": "Google did not allow a Meet link. The team member needs to connect Google Calendar again under Team.",
+      "noCalendar": "This team member has no working Google Calendar connection, so no Meet link can be made."
     },
     "settings": {
       "reminderButtons": {

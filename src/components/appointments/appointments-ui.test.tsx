@@ -22,6 +22,7 @@ import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 describe('failureKey', () => {
   it('maps plan, field, template and domain refusals to code-only messages', () => {
     expect(failureKey({ ok: false, status: 402 })).toBe('Appointments.errors.feature_unavailable');
+    expect(failureKey({ ok: false, status: 400, code: 'invalid', field: 'pooled', detail: 'meet_not_possible' })).toBe('Appointments.fieldErrors.meet_not_possible');
     expect(failureKey({ ok: false, status: 400, code: 'invalid', field: 'timezone', detail: 'invalid' }))
       .toBe('Appointments.fieldErrors.timezone');
     expect(failureKey({ ok: false, status: 400, code: 'invalid', field: 'reminder_template_name', detail: 'url_button_base' }))

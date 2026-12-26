@@ -10991,7 +10991,8 @@
       "not_found": "Essa reunião não foi encontrada neste espaço de trabalho.",
       "conflict": "A reunião mudou nesse meio-tempo. Recarregue e tente novamente.",
       "feature_unavailable": "Reuniões online não estão incluídas no seu plano.",
-      "not_implemented": "Esta ação ainda não está disponível."
+      "not_implemented": "Esta ação ainda não está disponível.",
+      "calendar_not_connected": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "shipments": {
       "not_connected": "Conecte o Shiprocket primeiro em Configurações → Reuniões e envios.",
@@ -19674,6 +19675,7 @@
       "attention": "O Google não aceita mais esta conexão. Conecte novamente.",
       "notLinked": "Ainda não há um profissional vinculado a você, então isto não tem efeito. Peça a um administrador para vincular você em Profissionais.",
       "readFailed": "Não foi possível ler seus horários ocupados na última vez. Os agendamentos continuam funcionando e haverá uma nova tentativa.",
+      "meetPermission": "Conecte o Google novamente para os links do Meet.",
       "unavailable": "O Google Calendar está desativado neste servidor. Você ainda pode remover sua conexão.",
       "loadFailed": "Não foi possível carregar sua conexão com o Google Calendar.",
       "retry": "Tentar novamente",
@@ -23890,6 +23892,12 @@
       "free": "Gratuito",
       "meetingUrl": "Link da reunião",
       "meetingUrlHelp": "Um link https que o cliente só vê quando o agendamento está confirmado.",
+      "linkKind": "Como o link é criado",
+      "linkKinds": {
+        "auto": "Link próprio ou Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Cada membro da equipe precisa de um Google Calendar conectado. Sem ele, o link abaixo é usado. Chegue na hora para deixar as pessoas entrarem.",
       "allowedWeekdays": "Dias disponíveis",
       "allDays": "Todos os dias",
       "mondayPreset": "Consulta gratuita presencial: só às segundas",
@@ -24052,6 +24060,7 @@
       "mode_in_use": "Ainda há agendamentos ativos na configuração atual. Mova ou cancele-os antes de alternar entre uma agenda compartilhada e profissionais.",
       "price_required": "Um serviço pago antecipadamente precisa de um preço acima de zero e de uma moeda.",
       "payments_not_ready": "Conecte o Razorpay e confirme que seu plano inclui a loja antes de pedir pagamento antecipado.",
+      "meet_not_possible": "O Google Meet precisa de profissionais definidos (sem agenda compartilhada) e uma pessoa por horário.",
       "timezone": "Este fuso horário não é reconhecido. Escolha outro, por exemplo Asia/Kolkata."
     },
     "form": {
@@ -24072,6 +24081,14 @@
       "registrationUnavailable": "O Zoom não aceitou a inscrição, então o cliente entra com o link compartilhado.",
       "recreate": "Criar novamente",
       "useLink": "Usar o link fornecido"
+    },
+    "meet": {
+      "make": "Criar um link do Meet",
+      "tryAgain": "Tentar novamente",
+      "useOwnLink": "Usar meu próprio link",
+      "failed": "O Google não criou o link do Meet. O agendamento está certo.",
+      "permission": "O Google não permitiu criar um link do Meet. O membro da equipe precisa conectar o Google Calendar novamente em Equipe.",
+      "noCalendar": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "settings": {
       "reminderButtons": {

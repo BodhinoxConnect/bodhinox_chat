@@ -26,6 +26,7 @@ import {
   type AppointmentStatus, type Slot, type TaskKind, type TaskStatus,
 } from '@/lib/appointments/types';
 import { zoneLabel } from '@/lib/appointments/time';
+import type { AppointmentMeetView } from '@/lib/integrations/google-calendar/meet';
 import type { AppointmentCalendarView } from '@/lib/integrations/google-calendar/sync';
 import { MEETING_ERROR_CODES, type AppointmentMeetingView, type MeetingSyncState } from '@/lib/meetings/types';
 import { AppointmentStatusBadge } from './appointment-status-badge';
@@ -61,6 +62,8 @@ export interface AppointmentDetailDto {
   };
   /** v2.2-g: the event in the practitioner's Google Calendar (null or absent while that is off). */
   calendar?: AppointmentCalendarView | null;
+  /** Backlog 330 c: the booking's Google Meet link (absent while that is off or not used). */
+  meet?: AppointmentMeetView;
 }
 
 /** One muted line about the practitioner's Google Calendar; nothing while the event is being written or is gone. */
@@ -68,6 +71,29 @@ export function CalendarLine({ calendar }: { calendar?: AppointmentCalendarView 
   const t = useTranslations('Appointments.googleCalendar');
   if (calendar?.state !== 'active' && calendar?.state !== 'error') return null;
   return <p className="text-xs text-muted-foreground" data-testid="calendar-state">{t(calendar.state === 'active' ? 'inCalendar' : 'notInCalendar')}</p>;
+}
+
+const MEET_CHIP = { pending: 'creating', ready: 'ready', failed: 'attention' } as const;
+
+/** What staff can do about a Google Meet link: try again, use the service's own link, or make one for an older booking. */
+export function MeetActions({ meet, canAct, busy, onAction }: {
+  meet?: AppointmentMeetView; canAct: boolean; busy: boolean; onAction: (action: 'recreate' | 'use_link') => void;
+}) {
+  const t = useTranslations('Appointments.meet');
+  if (meet?.state === 'none') return canAct
+    ? <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('recreate')}>{t('make')}</Button> : null;
+  if (meet?.state !== 'failed') return null;
+  return (
+    <div className="space-y-2 rounded-lg border border-amber-500/40 p-3" data-testid="meet-attention">
+      <p className="text-xs">{t(meet.error_code === 'meet_permission' ? 'permission' : meet.error_code === 'no_calendar' ? 'noCalendar' : 'failed')}</p>
+      {canAct && (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('recreate')}>{t('tryAgain')}</Button>
+          {meet.own_link && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => onAction('use_link')}>{t('useOwnLink')}</Button>}
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** The chip shown for each meeting sync state. */
@@ -304,6 +330,9 @@ export function AppointmentSheet({
                 {meeting && (<><dt className="text-muted-foreground">{t('meeting.title')}</dt>
                   <dd><span data-testid="meeting-state" data-state={meeting.sync_state}
                     className="rounded bg-muted px-1.5 py-0.5 text-xs">{t(`meeting.states.${MEETING_CHIP[meeting.sync_state]}`)}</span></dd></>)}
+                {detail?.meet && detail.meet.state !== 'none' && (<><dt className="text-muted-foreground">{t('meeting.title')}</dt>
+                  <dd><span data-testid="meet-state" data-state={detail.meet.state}
+                    className="rounded bg-muted px-1.5 py-0.5 text-xs">{t(`meeting.states.${MEET_CHIP[detail.meet.state]}`)}</span></dd></>)}
                 {a.cancel_reason && (<><dt className="text-muted-foreground">{t('sheet.cancelReason')}</dt><dd>{t(`cancelReasons.${a.cancel_reason as 'staff'}`)}</dd></>)}
               </dl>
 
@@ -320,6 +349,7 @@ export function AppointmentSheet({
                   )}
                 </div>
               )}
+              <MeetActions meet={detail?.meet} canAct={abilities.manage && !started} busy={busy} onAction={(action) => void meetingAction(action)} />
               <CalendarLine calendar={detail?.calendar} />
               {meeting?.sync_state === 'detached' && <p className="text-xs text-muted-foreground">{t('meeting.previousHelp')}</p>}
               {meeting?.last_error_code === 'registration_unavailable' && meeting.sync_state === 'active' && (
