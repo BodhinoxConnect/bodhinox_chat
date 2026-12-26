@@ -10879,7 +10879,8 @@
       "not_found": "Esa regla ya no existe.",
       "unknown_team": "Ese equipo ya no existe.",
       "unknown_widget": "Ese widget del sitio web ya no existe.",
-      "unknown_field": "Uno de los campos personalizados ya no existe."
+      "unknown_field": "Uno de los campos personalizados ya no existe.",
+      "conditions_masked": "Los números de teléfono están ocultos para ti, así que no puedes añadir ni cambiar la condición de teléfono de una regla."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",

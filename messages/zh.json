@@ -5881,6 +5881,9 @@
   "Validation": {
     "inboxSettings": {
       "invalid_quiet_messages": "请选择哪些 Instagram 消息不会打开聊天：快拍提及、对快拍的表情回应，或分享的帖子和 Reels。"
+    },
+    "routingRules": {
+      "conditions_masked": "电话号码对您隐藏，因此您无法设置或更改规则中的电话条件。"
     }
   }
 }

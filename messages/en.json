@@ -10879,7 +10879,8 @@
       "not_found": "That rule no longer exists.",
       "unknown_team": "That team no longer exists.",
       "unknown_widget": "That website widget no longer exists.",
-      "unknown_field": "One of the custom fields no longer exists."
+      "unknown_field": "One of the custom fields no longer exists.",
+      "conditions_masked": "Phone numbers are hidden for you, so you cannot set or change a rule's phone condition."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
