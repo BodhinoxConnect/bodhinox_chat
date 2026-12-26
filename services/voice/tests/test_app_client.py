@@ -1,4 +1,5 @@
 import asyncio
+import time
 import traceback
 from datetime import date
 
@@ -352,8 +353,27 @@ def test_unreadable_words_never_cost_the_call_and_are_not_logged(app, caplog, wr
 def test_one_bad_word_costs_only_itself(app, caplog, bad):
     good = {"word": "లైన్\u200cమార్ట్", "say": {"te-IN": "లైన్\u200cమార్ట్", "ta-IN": "5"}}
     info = _session_info({**app.session_reply, "words": [bad, *[good] * 31]})
-    assert info.words == (Word(good["word"], {"te-IN": good["say"]["te-IN"]}),) * 30
+    assert info.words == (Word(good["word"], {"te-IN": good["say"]["te-IN"]}),) * 29
     assert "code=words_unreadable" in caplog.text and "Marked" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "word",
+    ["112", "Call 112", "Dial ११२", "AI", "a.i.", "Human", "the assistant", "ROBOT", "recorded",
+     "एआई", "सहायक",
+     "रिकॉर्ड", "ఏఐ", "సహాయకుడు", "రికార్డ్", "రోబో\u200cట్"],
+)  # fmt: skip
+def test_a_word_of_the_honest_opening_or_the_emergency_number_is_dropped(app, caplog, word):
+    words = [{"word": word, "say": {"en-IN": "Marked"}}, {"word": "Airtel Humane", "say": {}}]
+    assert _session_info({**app.session_reply, "words": words}).words == (Word("Airtel Humane", {}),)
+    assert "code=words_unreadable" in caplog.text and word not in caplog.text
+
+
+def test_a_huge_list_of_words_costs_no_time(app):
+    entry = {"word": "Marked", "say": {"hi-IN": "क" * 60}}
+    start = time.perf_counter()
+    assert len(_session_info({**app.session_reply, "words": [entry] * 200_000}).words) == 30
+    assert time.perf_counter() - start < 0.5
 
 
 @fast

@@ -547,13 +547,29 @@ def _goals(data: Mapping[str, Any]) -> tuple[Goal, ...]:
     return _fitting(found[:_MAX_GOALS])
 
 
+# What the honest opening says and what would hide it. The app refuses these too (src/lib/voice/words.ts).
+# NOT CHECKED YET: a native speaker must read the Hindi and Telugu words.
+_PROTECTED = re.compile(
+    r"(?<![a-z0-9])(?:a[\s.-]{0,2}i|artificial|assistants?|humans?|robots?|record(?:ed|ings?))(?![a-z0-9])"
+    r"|(?<![\u0900-\u097f])(?:ए[\s.]{0,2}आई|सहायक|असिस्टेंट|इंसान|इन्सान|मनुष्य|रोबोट|रिकॉर्ड|रिकार्ड)"
+    r"|(?<![\u0c00-\u0c7f])(?:ఏ[\s.]{0,2}ఐ|సహాయక|అసిస్టెంట|మనిషి|మనుషు|రోబో|రికార్డ)"
+)
+
+
+def _protected(word: str) -> bool:
+    """A word of the honest opening, or the emergency number."""
+    plain = re.sub("[\u200c\u200d\u093c]", "", unicodedata.normalize("NFKD", word)).casefold()
+    digits = "".join(str(int(ch)) if ch.isdecimal() else ch for ch in plain)
+    return "112" in digits or _PROTECTED.search(plain) is not None
+
+
 def _word(value: Any) -> Word:
-    word = _get(value, "word", str).strip()
-    said = {
-        language: text.strip() for language, text in _get(value, "say", dict).items() if language in LANGUAGES
-    }
+    word, say = _get(value, "word", str).strip(), _get(value, "say", dict)
+    if len(word) > _MAX_WORD or _protected(word):
+        raise ValueError("word")
+    said = {language: _get(say, language, str).strip() for language in LANGUAGES if language in say}
     one_line = word.translate({0x200C: None, 0x200D: None}).isprintable()
-    if not (len(word) <= _MAX_WORD and one_line and any(ch.isalpha() for ch in word)):
+    if not (one_line and any(ch.isalpha() for ch in word)):
         raise ValueError("word")
     for text in said.values():
         # Letters, marks, spaces and joiners only: with a digit it could change an amount.
@@ -567,12 +583,12 @@ def _words(data: Mapping[str, Any]) -> tuple[Word, ...]:
     """The optional `words`, read as `memory` is."""
     values = data.get("words")
     found: list[Word] = []
-    for value in values if isinstance(values, list) else ():
+    for value in values[:_MAX_WORDS] if isinstance(values, list) else ():
         with contextlib.suppress(KeyError, TypeError, ValueError, AttributeError):
             found.append(_word(value))
     if values is not None and (not isinstance(values, list) or len(found) < len(values)):
         log_event("words_unreadable", level=logging.WARNING)
-    return tuple(found[:_MAX_WORDS])
+    return tuple(found)
 
 
 def _session_info(data: Mapping[str, Any]) -> SessionInfo:
