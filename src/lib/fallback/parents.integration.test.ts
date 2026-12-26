@@ -241,8 +241,9 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       expect(await backups(backed.run)).toHaveLength(1);
     });
 
-    it('a run that was cancelled while the backup waits: no SMS; one that ended by itself: the SMS goes', async () => {
-      for (const [status, texts] of [['cancelled', 0], ['completed', 1]] as const) {
+    it('a run that was cancelled, or that an agent took over, while the backup waits: no SMS; one that ended by itself: the SMS goes', async () => {
+      for (const [status, texts] of [['cancelled', 0], ['paused_by_agent', 0], ['completed', 1]] as const) {
+        sent = [];
         const { run } = await live();
         h.whatsapp.mockRejectedValueOnce(refuse());
         await fire(run);
@@ -264,20 +265,27 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       }
     });
 
-    it('a refused template with buttons waits for no tap: the timeout path runs at once, and without one the run ends as unanswered', async () => {
+    it('a refused template with buttons: with a timeout the run waits for it as always, so reminder steps stay apart; without one it ends at once as unanswered', async () => {
       const buttons = { buttons: [{ index: 0, reply_id: 'yes', next_node_key: 'done' }] };
-      for (const [extra, status, reason] of [[{ timeout_minutes: 60, after_timeout: 'done' }, 'completed', 'end'], [{}, 'timed_out', 'timed_out_on_reply']] as const) {
-        const { flowId, run } = await live({ ...buttons, ...extra });
-        h.whatsapp.mockRejectedValueOnce(refuse());
-        await fire(run);
-        expect((await runRow(run)).status).toBe(status);
-        if (reason !== 'end') expect((await runRow(run)).end_reason).toBe(reason);
-        expect(await states(run)).toEqual(['waiting']);
-        // One that Meta took still waits for the tap.
-        const taken = await start(flowId);
-        await fire(taken.run);
-        expect((await runRow(taken.run)).status).toBe('active');
-      }
+      // notify -> (after an hour without an answer) again, a second template with its own backup.
+      const id = await flow(rule(ids.service, TEXT), { ...buttons, timeout_minutes: 60, after_timeout: 'again' });
+      const again = { ...nodes(rule(ids.service, TEXT), { ...buttons, timeout_minutes: 60, after_timeout: 'done' })[1].config, delay_seconds: undefined };
+      await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, id, 'again', 'send_template', JSON.stringify(again)]);
+      expect((await publish(id)).status).toBe(200);
+      const { run } = await start(id);
+      h.whatsapp.mockRejectedValueOnce(refuse()).mockRejectedValueOnce(refuse());
+      await fire(run);
+      expect(await q('SELECT status, current_node_key AS at, last_prompt_message_id AS prompt FROM flow_runs WHERE id=$1', [run])).toEqual([{ status: 'active', at: 'notify', prompt: null }]);
+      expect(await states(run)).toEqual(['waiting']);
+      expect(h.whatsapp).toHaveBeenCalledOnce();
+      const timers = await q<{ minutes: number }>(`SELECT round(extract(epoch FROM run_at-now())/60)::int AS minutes FROM jobs WHERE type='flow.timer' AND status='pending' AND payload->>'runId'=$1 AND payload->>'kind'='timeout'`, [run]);
+      expect(timers).toEqual([{ minutes: 60 }]);
+
+      const bare = await live(buttons);
+      h.whatsapp.mockReset().mockRejectedValueOnce(refuse());
+      await fire(bare.run);
+      expect(await runRow(bare.run)).toEqual({ status: 'timed_out', end_reason: 'timed_out_on_reply' });
+      expect(await states(bare.run)).toEqual(['waiting']);
     });
 
     it('goes live only with an own, tested template that fits the message; the server decides that it is marketing', async () => {
@@ -424,6 +432,9 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       ['the cart was emptied', 'source_stopped', (e) => worker((tx) => stopFollowupsTx(tx, a.accountId, [e.id], 'cart_emptied'))],
       ['the same checkout became an order with another phone', 'ordered', async (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,status,payload) SELECT $1,'woocommerce','order_created',$2,'received',jsonb_build_object('checkout_token',payload->>'checkout_token') FROM commerce_events WHERE id=$3", [a.accountId, randomUUID(), e.id])],
       ['the person ordered', 'ordered', (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status) VALUES($1,'woocommerce','order_created',$2,$3,'received')", [a.accountId, randomUUID(), e.contactId])],
+      ['the person said no to marketing at a newer checkout', 'source_stopped', (e) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status,reason,marketing_consent,payload) VALUES($1,'shopify','checkout_abandoned',$2,$3,'skipped','no_marketing_consent',false,jsonb_build_object('consent_at',now()))", [a.accountId, randomUUID(), e.contactId])],
+      ['an agent took over the chat', 'source_stopped', (e) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [e.chat])],
+      ['a pause of the chat that is over', '', async (e) => { for (const set of ['bot_paused=true', "bot_paused_until=now() - interval '1 minute'"]) await q(`UPDATE conversations SET ${set} WHERE id=$1`, [e.chat]); }],
       ['nothing changed', '', async () => {}],
     ])('a cart backup that waits for the morning, and %s', async (_name, reason, change) => {
       const e = await cart();
@@ -588,10 +599,24 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS of flows, store rules and or
       expect(sent).toHaveLength(1);
     });
 
+    const no = (contactId: string) => q("INSERT INTO commerce_events(account_id,source,event,dedupe_key,contact_id,status,marketing_consent,payload) VALUES($1,'shopify','checkout_abandoned',$2,$3,'skipped',false,jsonb_build_object('consent_at',now()))", [a.accountId, randomUUID(), contactId]);
+    /** Makes it an order of a connected Shopify store, with the reorder reminder on. */
+    const storeOrder = async (id: string) => {
+      const shop = `v23dp-${a.accountId}.myshopify.com`;
+      await q("INSERT INTO shopify_stores(account_id,shop_domain,access_token_enc,scopes) VALUES($1,$2,'x','read_orders') ON CONFLICT DO NOTHING", [a.accountId, shop]);
+      await q('INSERT INTO shop_marketing_settings(account_id,external_reorder_after_days) VALUES($1,30) ON CONFLICT (account_id) DO UPDATE SET external_reorder_after_days=30', [a.accountId]);
+      await q("UPDATE orders SET source='shopify', external_store_id=$2, external_id=$3 WHERE id=$1", [id, shop, randomUUID()]);
+    };
     it.each<[string, OrderFollowupKind, string, (o: { id: string; chat: string; order: string }) => Promise<unknown>]>([
       ['the order was refunded', 'repeat_purchase', 'source_stopped', (o) => q("UPDATE orders SET refund_state='full' WHERE id=$1", [o.order])],
       ['the customer ordered again', 'repeat_purchase', 'ordered', (o) => insert('orders', { account_id: a.accountId, source: 'storefront', contact_id: o.id, currency: 'INR', subtotal_minor: 100, shipping_minor: 0, tax_minor: 0, tax_inclusive: true, total_minor: 100, status: 'paid', priced_at: new Date() })],
       ['the rule was removed', 'delivered', 'source_stopped', () => save({ fallback: null })],
+      ['an agent took over the chat', 'repeat_purchase', 'source_stopped', (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [o.chat])],
+      ['an agent took over the chat', 'delivered', '', (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [o.chat])],
+      ['the person said no to marketing in a store', 'repeat_purchase', 'source_stopped', (o) => no(o.id)],
+      ['a store order, still with a yes', 'repeat_purchase', '', async (o) => { await storeOrder(o.order); await q('UPDATE contacts SET opted_in_at=now() WHERE id=$1', [o.id]); }],
+      ['a store order, with a no after the yes', 'repeat_purchase', 'source_stopped', async (o) => { await storeOrder(o.order); await q("UPDATE contacts SET opted_in_at=now() - interval '1 day' WHERE id=$1", [o.id]); await no(o.id); }],
+      ['a store order, and the person stopped WhatsApp', 'repeat_purchase', 'source_stopped', async (o) => { await storeOrder(o.order); await q('UPDATE contacts SET opted_in_at=now(), opted_out_at=now() WHERE id=$1', [o.id]); }],
       ['nothing changed', 'repeat_purchase', '', async () => {}],
     ])('a backup that waits, and %s (%s)', async (_name, kind, reason, change) => {
       const marketing = kind === 'repeat_purchase';

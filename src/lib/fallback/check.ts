@@ -4,6 +4,7 @@
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
 import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { mayFallBack } from './codes';
 import { sendFallbackEnabled } from './flag';
@@ -27,13 +28,19 @@ export interface CheckedFallback {
 async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, marketing: boolean): Promise<FallbackStop | null> {
   const part = row.source_key.split(':');
   if (row.source_kind === 'flow') {
-    // Ended before its end: by a member, a stop, a chat that was taken over.
+    // Ended before its end: cancelled, or an agent wrote in the chat.
     const [run] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM flow_runs WHERE account_id=${accountId}::uuid AND id=${row.source_id}::uuid`;
-    return !run ? 'source_gone' : run.status === 'cancelled' ? 'source_stopped' : null;
+    return !run ? 'source_gone' : run.status === 'cancelled' || run.status === 'paused_by_agent' ? 'source_stopped' : null;
+  }
+  if (row.source_kind === 'campaign') return null;
+  // A marketing message is not written to a chat that an agent took over, or that is in Spam (botRepliesPaused); notices of an order still go.
+  if (marketing) {
+    const paused = await tx.$queryRaw<unknown[]>`SELECT 1 FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${row.contact_id}::uuid AND channel='whatsapp'
+      AND ((bot_paused AND (bot_paused_until IS NULL OR bot_paused_until > now())) OR (${spamProtectionEnabled()} AND spam_at IS NOT NULL)) LIMIT 1`;
+    if (paused.length) return 'source_stopped';
   }
   // order:<order>:<kind>
   if (row.source_kind === 'order_message') return (await import('@/lib/commerce/order-followup')).orderBackupStopTx(tx, accountId, row.source_id, part[2] as OrderFollowupKind);
-  if (row.source_kind !== 'store_rule') return null;
   // commerce:<event>, or commerce:<event>:step:<2 or 3>
   const stopped = await (await import('@/lib/commerce/event-rules')).ruleBackupStopTx(tx, accountId, row.source_id, Number(part[3] ?? 1), marketing);
   if (stopped || !marketing) return stopped;

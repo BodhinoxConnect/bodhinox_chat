@@ -47,7 +47,7 @@ import { appointmentTemplateRefusal } from '@/lib/appointments/template-check';
 import { isSuspended } from '@/lib/billing/suspension';
 import { backUpSend, type WhatsAppOutcome } from '@/lib/fallback/after-send';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
-import { contactMarketingRefusalTx, resolveBuyerConversation } from './contact-marketing-consent';
+import { contactMarketingRefusalTx, newestMarketingAnswerTx, resolveBuyerConversation } from './contact-marketing-consent';
 import { externalReorderDaysTx } from './external-reorder';
 import { marketingConsentRefusal } from './marketing-consent';
 import { lockContactNudgesTx, recentWinbackTx } from './marketing-gap';
@@ -282,8 +282,8 @@ async function newerOrderTx(tx: TenantTransaction, accountId: string, order: { i
   return newer;
 }
 
-/** Whether the backup SMS of a message (v2.3-d) may still go: its rule is still there, and the order would still get the message itself. What concerns
- * the person (consent, block, limits) the SMS asks itself. */
+/** Whether the backup SMS of a message (v2.3-d) may still go: its rule is still there, and the order would still get the message itself. The SMS asks
+ * its own consent, the block and the limits itself, but not the person's answer about marketing: a store order's reminder needs a yes, a shop order's had one. */
 export async function orderBackupStopTx(tx: TenantTransaction, accountId: string, orderId: string, kind: OrderFollowupKind): Promise<'source_gone' | 'source_stopped' | 'ordered' | null> {
   const [order] = await tx.$queryRaw<(Parameters<typeof externalReorderSkipTx>[2] & { has_rule: boolean })[]>`
     SELECT id::text AS id, status, refund_state, feedback_score, contact_id::text AS contact_id, created_at, source, external_store_id,
@@ -292,7 +292,13 @@ export async function orderBackupStopTx(tx: TenantTransaction, accountId: string
   if (!order) return 'source_gone';
   if (!order.has_rule) return 'source_stopped';
   if (kind === 'repeat_purchase' && (await newerOrderTx(tx, accountId, order))) return 'ordered';
-  return (isExternalOrderSource(order.source) ? await externalReorderSkipTx(tx, accountId, order) : followupApplies(order, kind)) ? 'source_stopped' : null;
+  const external = isExternalOrderSource(order.source);
+  if (external ? await externalReorderSkipTx(tx, accountId, order) : followupApplies(order, kind)) return 'source_stopped';
+  if (kind !== 'repeat_purchase' || !order.contact_id) return null;
+  if (!external) return (await newestMarketingAnswerTx(tx, accountId, order.contact_id)) === false ? 'source_stopped' : null;
+  const [contact] = await tx.$queryRaw<{ id: string; blocked_at: Date | null; opted_out_at: Date | null }[]>`
+    SELECT id::text AS id, blocked_at, opted_out_at FROM contacts WHERE account_id=${accountId}::uuid AND id=${order.contact_id}::uuid`;
+  return !contact || (await contactMarketingRefusalTx(tx, accountId, contact)) ? 'source_stopped' : null;
 }
 
 /** With the switch off a Bodhinox reorder reminder takes no lock and keeps no distance. */

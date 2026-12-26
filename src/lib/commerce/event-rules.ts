@@ -403,7 +403,7 @@ async function checkoutCompleted(tx: TenantTransaction, accountId: string, event
 
 /**
  * Whether the backup SMS of a message (v2.3-d) may still go: the same questions as before the message itself, asked again because hours can lie between.
- * What concerns the person (consent, block, limits) the SMS asks itself. A stopped series ends its backups at once (stopSeriesTx).
+ * The SMS asks its own consent, the block and the limits itself, but not the person's answer about marketing. A stopped series ends its backups at once (stopSeriesTx).
  */
 export async function ruleBackupStopTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, marketing: boolean): Promise<'source_gone' | 'source_stopped' | 'ordered' | null> {
   const [event] = await tx.$queryRaw<(EventRow & { resolved_at: Date | null })[]>`
@@ -414,7 +414,8 @@ export async function ruleBackupStopTx(tx: TenantTransaction, accountId: string,
   const [rule] = await tx.$queryRaw<{ followups: unknown }[]>`SELECT followups FROM commerce_event_rules
     WHERE account_id=${accountId}::uuid AND source=${event.source} AND event=${event.event} AND enabled AND sms_template_id IS NULL AND fallback_rule IS NOT NULL`;
   if (!rule || event.resolved_at || (marketing && event.marketing_consent === false) || (cart && event.source === 'woocommerce' && !wooCartEnabled())
-    || (step > 1 && (!commerceFollowupsEnabled() || !parseFollowups(rule.followups)[step - 2]))) return 'source_stopped';
+    || (step > 1 && (!commerceFollowupsEnabled() || !parseFollowups(rule.followups)[step - 2]))
+    || (marketing && event.contact_id && (await newestMarketingAnswerTx(tx, accountId, event.contact_id)) === false)) return 'source_stopped';
   return (cart && (await checkoutCompleted(tx, accountId, event))) || (marketing && (await orderedSince(tx, accountId, event))) ? 'ordered' : null;
 }
 
