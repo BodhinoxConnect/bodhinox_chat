@@ -60,6 +60,8 @@ model contacts {
   privacy_consent_at DateTime? @db.Timestamptz(6)
   privacy_policy_version String?
   /// 20270320100000 (v3.0-b): contacts_blocked_idx (account_id, id) WHERE blocked_at IS NOT NULL, built CONCURRENTLY by the SQL.
+  /// 20270410120500: when messages of the running month were last removed from a chat of this contact (active contacts).
+  messages_removed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -248,6 +250,7 @@ model messages {
   referred_product_retailer_id String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
+  // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -775,6 +778,7 @@ model flow_runs {
   // 20270216100100: the partial index flow_runs_account_failed_ended_idx (WHERE status='failed') is owned by the SQL.
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
+  // 20270410120100: the partial index flow_runs_prompt_message_idx (WHERE last_prompt_message_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -1299,6 +1303,9 @@ model outbound_intents {
   job_id String? @db.Uuid
   /// v2.4-i: which DM wording (0-4) this send used, so a retry sends the same text. Null for every other send.
   variant_index Int? @db.SmallInt
+  /// 20270410120600: the customer of an unclear send whose chat or messages were removed (Needs review); ca2-b: of every text sent in an AI call.
+  contact_id String? @db.Uuid
+  // 20270410120700: the partial index outbound_intents_contact_idx (WHERE contact_id IS NOT NULL) is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -1333,6 +1340,8 @@ model media_objects {
   deleted_at DateTime? @db.Timestamptz(6)
   in_library Boolean  @default(false)
   retain_until DateTime? @db.Timestamptz(6)
+  /// 20270410120800: the customer who sent the file, once a clear or delete removed their message and the file stayed.
+  contact_id String? @db.Uuid
   @@unique([account_id, bucket, object_key])
   @@unique([account_id, id])
 }
@@ -1892,6 +1901,8 @@ model member_preferences {
   sound_volume Int? @db.SmallInt
   /// v3.0-g (20270319300000): when the workspace's default alerts were looked at for this member, once.
   alert_defaults_applied_at DateTime? @db.Timestamptz(6)
+  /// A01 (20270410110300): the member's sort of the chat list (newest, oldest, waiting, open); NULL = newest.
+  inbox_sort String?
   @@id([account_id, user_id])
 }
 
@@ -2414,6 +2425,7 @@ model ad_referrals {
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "ad_referrals_contact")
   @@index([account_id, source_id, created_at], map: "ad_referrals_source")
   @@index([account_id, conversation_id], map: "ad_referrals_conversation")
+  // 20270410120200: the partial index ad_referrals_message_idx (WHERE message_id IS NOT NULL) is owned by the SQL.
 }
 
 model meta_lead_forms {
@@ -4265,6 +4277,28 @@ model conversation_pins {
   pinned_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, user_id, conversation_id])
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
+}
+
+/// A01 (20270410110000): messages a member starred (own rows only; INBOX_CHAT_TOOLS_ENABLED).
+model message_stars {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  message_id String @db.Uuid
+  starred_at DateTime @default(now()) @db.Timestamptz(3)
+  @@id([account_id, user_id, message_id])
+  @@index([account_id, user_id, starred_at(sort: Desc), message_id(sort: Desc)], map: "message_stars_list_idx")
+  @@index([account_id, message_id], map: "message_stars_message_idx")
+}
+
+/// A01 (20270410110100): what a member set on a chat for themselves: muted, marked unread (own rows only; the worker reads mutes).
+model conversation_member_state {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  conversation_id String @db.Uuid
+  muted_at DateTime? @db.Timestamptz(6)
+  unread_marked_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, user_id, conversation_id])
+  @@index([account_id, conversation_id], map: "conversation_member_state_conversation_idx")
 }
 
 /// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;

@@ -4,7 +4,9 @@
 // request is audited and queued as a contact.erase job in one transaction before it
 // is acknowledged. The job (worker role, every tenant table under withTenant/RLS):
 //   1. deletes the contact's mirrored inbound media files (chat-media, account-<id>/inbound/)
-//      and their media_objects rows; media in the workspace library is left alone;
+//      and their media_objects rows; media in the workspace library is left alone. A file forwarded to other chats
+//      (A01) goes with the customer who sent it, also when they deleted the message first, and the copies then show
+//      it as unavailable; erasing somebody who only got a copy leaves it, unless no other message has it any more;
 //   2. deletes processed raw WhatsApp webhook copies (webhook_receipts) that name the
 //      contact's number on a phone number only this workspace has ever held (receipts on a
 //      number that moved between workspaces are left to the 30-day retention sweep);
@@ -33,6 +35,7 @@ import { MESSAGE_LOG_KIND } from '@/lib/analytics/report-kinds';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { removeChatExportsOfDeletedChats } from '@/lib/inbox/chat-export-storage';
+import { mediaObjectUrl } from '@/lib/storage/client';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 import { callerSpellings } from '@/lib/voice/caller-number';
 import { noteRemovedCalls } from '@/lib/voice/removed-calls';
@@ -88,12 +91,13 @@ export const wholeTokenPattern = (value: string): string =>
 /**
  * v1.3-n: a message log export can name the contact and cannot be searched, so all the workspace's built (or being
  * built) ones expire now: a download is refused at once and the hourly report sweep deletes the files. Best effort:
- * never fails the erasure; a missed one still ends at its own 7 days.
+ * never fails the erasure; a missed one still ends at its own 7 days. With `before`, only the ones asked for earlier.
  */
-async function expireMessageLogExports(accountId: string): Promise<void> {
+export async function expireMessageLogExports(accountId: string, before: string | null = null): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE report_runs SET expires_at=now()
-      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()`, getWorkerPrisma());
+      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()
+        AND COALESCE(created_at < ${before}::timestamptz, true)`, getWorkerPrisma());
   } catch (error) {
     console.error('[contact-erasure] message log exports not expired', error instanceof Error ? error.name : 'unknown');
   }
@@ -121,10 +125,21 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       SELECT NULLIF(phone_normalized,'') AS phone, NULLIF(wa_user_id,'') AS wa FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     if (!contact[0]) return null;
+    // A01: an outbound message can be a forwarded copy of another customer's file, so its file counts only when no message
+    // outside this contact's chats has it (its sender deleted theirs).
     const media = await tx.$queryRaw<{ media_url: string }[]>`
       SELECT DISTINCT m.media_url FROM messages m
       JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
-      WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND m.media_url LIKE '/api/media/object?%'`;
+      WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND m.media_url LIKE '/api/media/object?%'
+        AND (m.sender_type='customer' OR NOT EXISTS (SELECT 1 FROM messages o
+          JOIN conversations oc ON oc.account_id=o.account_id AND oc.id=o.conversation_id
+          WHERE o.account_id=m.account_id AND o.media_url LIKE '/api/media/object?%' AND md5(o.media_url)=md5(m.media_url)
+            AND o.media_url=m.media_url AND oc.contact_id IS DISTINCT FROM ${contactId}::uuid))`;
+    // Files a forwarded copy still uses, of messages this contact deleted (message-revoke.ts put their chat on the file) or
+    // that a clear or delete of the chat removed (chat-delete-job.ts put the contact on it).
+    const revoked = await tx.$queryRaw<{ object_key: string }[]>`
+      SELECT o.object_key FROM media_objects o LEFT JOIN conversations c ON c.account_id=o.account_id AND c.id=o.conversation_id
+      WHERE o.account_id=${accountId}::uuid AND o.bucket=${MEDIA_BUCKET} AND (c.contact_id=${contactId}::uuid OR o.contact_id=${contactId}::uuid)`;
     // Only numbers no other workspace has a row for: receipts carry no workspace id and a
     // number can move between workspaces (crm_erasure_phone_number_ids reads the tenant setting).
     const numbers = await tx.$queryRaw<{ phone_number_id: string }[]>`
@@ -137,7 +152,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
         ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
         WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
-    return { contact: contact[0], media: media.map((r) => r.media_url), phoneNumberIds: numbers.map((r) => r.phone_number_id),
+    const urls = new Set([...media.map((r) => r.media_url), ...revoked.map((r) => mediaObjectUrl(MEDIA_BUCKET, r.object_key))]);
+    return { contact: contact[0], media: [...urls], phoneNumberIds: numbers.map((r) => r.phone_number_id),
       commenterIds: commenters.map((r) => r.id) };
   }, worker);
   if (!found) {
@@ -153,6 +169,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     SELECT object_key FROM media_objects WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_BUCKET}
       AND object_key = ANY(${refs.map((r) => r.key)}::text[]) AND in_library`, worker) : [];
   const keep = new Set(library.map((r) => r.object_key));
+  // The copies in other chats first, so a retry after a storage error still finds the files. A message without a file link
+  // shows as unavailable and is left out of the files list.
+  const gone = refs.filter((r) => !keep.has(r.key)).map((r) => mediaObjectUrl(r.bucket, r.key));
+  const forwardedCopies = gone.length ? await withTenant(scope, (tx) => tx.$executeRaw`UPDATE messages m SET media_url=NULL, media_type=NULL
+    FROM conversations c WHERE m.account_id=${accountId}::uuid AND m.media_url LIKE '/api/media/object?%'
+      AND md5(m.media_url) = ANY(SELECT md5(u) FROM unnest(${gone}::text[]) u) AND m.media_url = ANY(${gone}::text[])
+      AND c.account_id=m.account_id AND c.id=m.conversation_id AND c.contact_id IS DISTINCT FROM ${contactId}::uuid`, worker) : 0;
   let mediaFiles = 0;
   const stored = storageConfigured();
   for (const ref of refs) {
@@ -204,7 +227,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const where = Prisma.sql`account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
     const c: ErasureCounts = { mediaFiles, webhookReceipts, jobPayloads: jobPayloads + pendingDeliveries + commentDeliveries };
-    // Send records whose key or result names the contact or one of its rows. Only the result goes: the key and the state still
+    // Send records whose key or result names the contact or one of its rows, or that have the contact noted on them. Only the result goes: the key and the state still
     // refuse a second send. An open one is emptied too, so a send that finishes after this stores nothing (dispatch.ts).
     c.sendRecords = await tx.$executeRaw`WITH refs AS MATERIALIZED (
         SELECT ${contactId}::text AS ref UNION SELECT id::text FROM conversations WHERE ${where}
@@ -215,12 +238,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
         UNION SELECT id::text FROM voice_calls WHERE ${where})
       UPDATE outbound_intents i SET result='{}'::jsonb
       WHERE i.account_id=${accountId}::uuid AND i.result IS DISTINCT FROM '{}'::jsonb AND (i.result IS NOT NULL OR i.status='dispatching')
-        AND EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
-          WHERE t.part IN (SELECT ref FROM refs WHERE ref IS NOT NULL))`;
+        AND (i.contact_id=${contactId}::uuid OR EXISTS (SELECT 1 FROM unnest(string_to_array(i.idempotency_key, ':') || string_to_array(i.result::text, '"')) AS t(part)
+          WHERE t.part IN (SELECT ref FROM refs WHERE ref IS NOT NULL)))`;
     c.campaignRecipients = await tx.$executeRaw`UPDATE broadcast_recipients SET template_params=NULL, error_message=NULL,
       header_media_url=NULL WHERE ${where}`;
     c.flowRuns = await tx.$executeRaw`UPDATE flow_runs SET vars='{}'::jsonb WHERE ${where} AND vars<>'{}'::jsonb`;
     c.automationLogs = await tx.$executeRaw`UPDATE automation_logs SET steps_executed='[]'::jsonb, error_message=NULL WHERE ${where}`;
+    c.forwardedCopies = forwardedCopies;
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
     c.adLeads = await tx.$executeRaw`UPDATE meta_leads SET status='erased', field_data='[]'::jsonb, contact_id=NULL, ad_name=NULL,
       campaign_name=NULL, lead_created_at=NULL, fetched_at=NULL, fetch_error_code=NULL WHERE ${where}`;

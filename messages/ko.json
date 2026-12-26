@@ -1784,6 +1784,20 @@
       "shown": "메시지가 다시 팀에 표시됩니다",
       "failed": "이 메시지를 변경할 수 없습니다. 다시 시도하세요."
     },
+    "chatDelete": {
+      "clear": "메시지 비우기",
+      "delete": "채팅 삭제",
+      "clearTitle": "모든 메시지를 비울까요?",
+      "clearBody": "이 채팅의 모든 메시지와 파일이 팀 전체에서 삭제됩니다. 영구적으로 삭제되며 되돌릴 수 없습니다. 연락처, 메모, 라벨, 주문, 티켓, 작업, 결제는 그대로 남습니다. WhatsApp과 Instagram에서는 고객이 사본을 계속 보관합니다. 고객이 새 메시지를 보내면 다시 자유롭게 작성할 수 있습니다. AI 요약도 삭제되고, 이 채팅에서 실행 중인 챗봇과 대기 중인 자동화가 종료되며, 환영 메시지가 다시 전송될 수 있습니다.",
+      "deleteTitle": "이 채팅을 삭제할까요?",
+      "deleteBody": "채팅이 메시지, 파일, 메모, 라벨, 알림, 예약된 답장과 함께 팀 전체에서 삭제됩니다. 영구적으로 삭제되며 되돌릴 수 없습니다. 연락처, 주문, 티켓, 작업, 결제는 그대로 남습니다. WhatsApp과 Instagram에서는 고객이 사본을 계속 보관합니다. 고객이 새 메시지를 보내면 새 채팅이 열립니다. AI 요약도 삭제되고, 이 채팅에서 실행 중인 챗봇과 대기 중인 자동화가 종료되며, 환영 메시지가 다시 전송될 수 있습니다.",
+      "clearStarted": "몇 분 안에 메시지가 삭제됩니다.",
+      "deleteStarted": "몇 분 안에 채팅이 삭제됩니다.",
+      "failed": "처리하지 못했습니다. 다시 시도하세요.",
+      "clearFailedTitle": "채팅의 메시지를 모두 지우지 못했습니다",
+      "deleteFailedTitle": "채팅을 완전히 삭제하지 못했습니다",
+      "failedBody": "일부 메시지나 파일이 아직 남아 있습니다. 채팅 메뉴에서 다시 한번 요청하세요."
+    },
     "chatExport": {
       "title": "채팅 내보내기",
       "description": "이 채팅을 파일로 저장합니다.",
@@ -2832,7 +2846,7 @@
       "refused": {
         "phone_conflict": "두 연락처의 WhatsApp 번호가 다릅니다. 연락처에는 번호를 하나만 둘 수 있습니다.",
         "identity_conflict": "두 연락처가 같은 Instagram 계정에 있습니다. 먼저 ID 하나를 연결 해제하세요.",
-        "contact_busy": "이 연락처에 진행 중인 자동화나 메시지가 있습니다. 잠시 후 다시 시도하세요.",
+        "contact_busy": "이 연락처에 진행 중인 자동화나 메시지가 있거나 채팅 중 하나를 삭제하고 있습니다. 몇 분 후 다시 시도하세요.",
         "not_found": "연락처 중 하나가 더 이상 없습니다.",
         "forbidden": "관리자와 소유자만 연락처를 병합할 수 있습니다."
       },
@@ -33682,6 +33696,94 @@
     "time": "시간",
     "done": "완료",
     "anyDate": "모든 날짜"
+  },
+  "ChatTools": {
+    "messageOptions": "메시지 옵션",
+    "star": "별표 표시",
+    "unstar": "별표 해제",
+    "starredMark": "별표 표시됨",
+    "starred": "별표 표시한 메시지",
+    "starredEmpty": "이 채팅에 별표 표시한 메시지가 없습니다",
+    "starredHint": "내 별표는 나만 볼 수 있습니다.",
+    "starFailed": "별표를 변경하지 못했습니다. 다시 시도하세요.",
+    "copyLink": "링크 복사",
+    "linkCopied": "링크를 복사했습니다",
+    "linkCopyFailed": "링크를 복사하지 못했습니다",
+    "chatUnavailable": "이 채팅을 사용할 수 없습니다. 삭제되었거나 접근 권한이 없을 수 있습니다.",
+    "messageUnavailable": "이 메시지를 사용할 수 없습니다. 삭제되었거나 숨겨졌을 수 있습니다.",
+    "finding": "메시지를 찾는 중…",
+    "stop": "중지",
+    "search": {
+      "open": "이 채팅에서 검색",
+      "count": "{total}개 중 {index}번째",
+      "countCapped": "{total}개 이상 중 {index}번째",
+      "none": "결과가 없습니다. 단어 전체를 입력하세요.",
+      "next": "이전 결과",
+      "previous": "최신 결과",
+      "close": "검색 닫기"
+    },
+    "files": {
+      "title": "파일",
+      "kinds": "파일 종류",
+      "image": "사진",
+      "video": "동영상",
+      "document": "문서",
+      "audio": "음성 메시지",
+      "search": "파일 이름으로 검색",
+      "empty": "아직 아무것도 없습니다",
+      "noMatch": "해당 이름의 파일이 없습니다",
+      "showInChat": "채팅에서 보기"
+    },
+    "forward": {
+      "action": "전달",
+      "title": "메시지 전달",
+      "hint": "답장 가능 시간이 열려 있는 WhatsApp 채팅만 표시됩니다.",
+      "effect": "전달은 답장으로 처리됩니다. 봇이 일시 중지되고 담당자가 없는 채팅은 나에게 배정됩니다.",
+      "search": "채팅 검색",
+      "noChats": "채팅을 찾을 수 없습니다",
+      "chosen": "채팅 {max}개 중 {count}개",
+      "selected": "{max}개 중 {count}개 선택됨",
+      "select": "선택: {text}",
+      "remove": "{name} 제거",
+      "send": "보내기",
+      "progress": "{total}개 중 {sent}개 보냄",
+      "done": "완료",
+      "unclearAdvice": "일부 메시지가 전송되었을 수 있습니다. 다시 전달하기 전에 해당 채팅을 확인하세요.",
+      "gone": "메시지 또는 채팅을 더 이상 사용할 수 없습니다",
+      "targetUnsupported": "이 채팅은 전달된 메시지를 받을 수 없습니다",
+      "state": {
+        "waiting": "대기 중",
+        "sending": "보내는 중…",
+        "sent": "보냄",
+        "failed": "보내지 않음",
+        "unclear": "전송되었을 수 있음",
+        "not_sent": "시도하지 않음"
+      },
+      "refusal": {
+        "hidden": "숨긴 메시지는 전달할 수 없습니다",
+        "deleted": "삭제된 메시지는 전달할 수 없습니다",
+        "unsupported": "이 종류의 메시지는 전달할 수 없습니다",
+        "file_not_stored": "파일이 더 이상 저장되어 있지 않아 전달할 수 없습니다",
+        "sending": "아직 보내는 중"
+      }
+    },
+    "list": {
+      "sort": "정렬",
+      "sortedBy": "정렬: {order}",
+      "newest": "최신순",
+      "oldest": "오래된순",
+      "waiting": "답장을 가장 오래 기다린 순",
+      "open": "가장 오래 열려 있는 순",
+      "sortFailed": "정렬을 저장하지 못했습니다. 다시 시도하세요.",
+      "mute": "알림 끄기",
+      "unmute": "알림 켜기",
+      "muted": "알림 꺼짐",
+      "mutedDone": "나에게만 알림을 껐습니다. 멘션, 배정, 통화 알림은 계속 옵니다.",
+      "unmutedDone": "알림을 켰습니다",
+      "unreadForMe": "나만 읽지 않음으로 표시",
+      "unreadMark": "나에게 읽지 않음으로 표시됨",
+      "starredEmpty": "아직 별표 표시한 메시지가 없습니다"
+    }
   },
   "Voice": {
     "home": {

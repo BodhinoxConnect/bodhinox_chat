@@ -1784,6 +1784,20 @@
       "shown": "El mensaje vuelve a ser visible para el equipo",
       "failed": "No se pudo cambiar este mensaje. Inténtalo de nuevo."
     },
+    "chatDelete": {
+      "clear": "Vaciar mensajes",
+      "delete": "Eliminar chat",
+      "clearTitle": "¿Vaciar todos los mensajes?",
+      "clearBody": "Se eliminan todos los mensajes y archivos de este chat para todo tu equipo. Es permanente y no se puede deshacer. El contacto, las notas, las etiquetas, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Podrás volver a escribir libremente cuando el cliente envíe un mensaje nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
+      "deleteTitle": "¿Eliminar este chat?",
+      "deleteBody": "El chat se elimina para todo tu equipo con sus mensajes, archivos, notas, etiquetas, recordatorios y respuestas programadas. Es permanente y no se puede deshacer. El contacto, los pedidos, los tickets, las tareas y los pagos se conservan. En WhatsApp e Instagram el cliente conserva su copia. Un mensaje nuevo del cliente abre un chat nuevo. También se eliminan los resúmenes de IA, terminan los chatbots en curso y las automatizaciones en espera de este chat, y puede que se envíe de nuevo un mensaje de bienvenida.",
+      "clearStarted": "Los mensajes se eliminarán en unos minutos.",
+      "deleteStarted": "El chat se eliminará en unos minutos.",
+      "failed": "No ha funcionado. Inténtalo de nuevo.",
+      "clearFailedTitle": "No se pudo vaciar un chat por completo",
+      "deleteFailedTitle": "No se pudo eliminar un chat por completo",
+      "failedBody": "Aún quedan algunos mensajes o archivos. Vuelve a pedirlo en el menú del chat."
+    },
     "chatExport": {
       "title": "Exportar chat",
       "description": "Guarda este chat como archivo.",
@@ -2832,7 +2846,7 @@
       "refused": {
         "phone_conflict": "Estos contactos tienen números de WhatsApp distintos. Un contacto solo puede tener un número.",
         "identity_conflict": "Ambos contactos están en la misma cuenta de Instagram. Desvincula primero una identidad.",
-        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto. Inténtalo en un minuto.",
+        "contact_busy": "Hay una automatización o un mensaje en curso para este contacto, o se está eliminando uno de sus chats. Inténtalo de nuevo en unos minutos.",
         "not_found": "Uno de estos contactos ya no existe.",
         "forbidden": "Solo los administradores y propietarios pueden combinar contactos."
       },
@@ -33682,6 +33696,94 @@
     "time": "Hora",
     "done": "Listo",
     "anyDate": "Cualquier fecha"
+  },
+  "ChatTools": {
+    "messageOptions": "Opciones del mensaje",
+    "star": "Destacar",
+    "unstar": "Quitar destacado",
+    "starredMark": "Destacado",
+    "starred": "Mensajes destacados",
+    "starredEmpty": "No hay mensajes destacados en este chat",
+    "starredHint": "Solo tú ves tus destacados.",
+    "starFailed": "No se pudo actualizar el destacado. Inténtalo de nuevo.",
+    "copyLink": "Copiar enlace",
+    "linkCopied": "Enlace copiado",
+    "linkCopyFailed": "No se pudo copiar el enlace",
+    "chatUnavailable": "Este chat no está disponible. Puede que se haya eliminado o que no tengas acceso.",
+    "messageUnavailable": "Este mensaje no está disponible. Puede que se haya eliminado u ocultado.",
+    "finding": "Buscando el mensaje…",
+    "stop": "Detener",
+    "search": {
+      "open": "Buscar en este chat",
+      "count": "{index} de {total}",
+      "countCapped": "{index} de {total}+",
+      "none": "Sin resultados. Escribe palabras completas.",
+      "next": "Resultado anterior en el tiempo",
+      "previous": "Resultado más reciente",
+      "close": "Cerrar búsqueda"
+    },
+    "files": {
+      "title": "Archivos",
+      "kinds": "Tipo de archivo",
+      "image": "Fotos",
+      "video": "Vídeos",
+      "document": "Documentos",
+      "audio": "Notas de voz",
+      "search": "Buscar por nombre de archivo",
+      "empty": "Aún no hay nada aquí",
+      "noMatch": "Ningún archivo tiene ese nombre",
+      "showInChat": "Mostrar en el chat"
+    },
+    "forward": {
+      "action": "Reenviar",
+      "title": "Reenviar mensajes",
+      "hint": "Solo aparecen los chats de WhatsApp con la ventana de respuesta abierta.",
+      "effect": "Reenviar cuenta como responder: pausa el bot y te asigna los chats sin responsable.",
+      "search": "Buscar chats",
+      "noChats": "No se encontró ningún chat",
+      "chosen": "{count} de {max} chats",
+      "selected": "{count} de {max} seleccionados",
+      "select": "Seleccionar: {text}",
+      "remove": "Quitar a {name}",
+      "send": "Enviar",
+      "progress": "{sent} de {total} enviados",
+      "done": "Listo",
+      "unclearAdvice": "Puede que algunos mensajes se hayan enviado. Revisa esos chats antes de reenviar otra vez.",
+      "gone": "El mensaje o el chat ya no está disponible",
+      "targetUnsupported": "Este chat no puede recibir mensajes reenviados",
+      "state": {
+        "waiting": "En espera",
+        "sending": "Enviando…",
+        "sent": "Enviado",
+        "failed": "No enviado",
+        "unclear": "Puede que se haya enviado",
+        "not_sent": "Sin intentar"
+      },
+      "refusal": {
+        "hidden": "Los mensajes ocultos no se pueden reenviar",
+        "deleted": "Los mensajes eliminados no se pueden reenviar",
+        "unsupported": "Este tipo de mensaje no se puede reenviar",
+        "file_not_stored": "El archivo ya no está guardado y no se puede reenviar",
+        "sending": "Aún se está enviando"
+      }
+    },
+    "list": {
+      "sort": "Ordenar",
+      "sortedBy": "Orden: {order}",
+      "newest": "Más recientes primero",
+      "oldest": "Más antiguas primero",
+      "waiting": "Más tiempo esperando respuesta",
+      "open": "Más tiempo abiertas",
+      "sortFailed": "No se pudo guardar el orden. Inténtalo de nuevo.",
+      "mute": "Silenciar",
+      "unmute": "Activar sonido",
+      "muted": "Silenciada",
+      "mutedDone": "Silenciada para ti. Las menciones, asignaciones y llamadas te seguirán avisando.",
+      "unmutedDone": "Sonido activado",
+      "unreadForMe": "Marcar como no leída para mí",
+      "unreadMark": "Marcada como no leída para ti",
+      "starredEmpty": "Aún no hay mensajes destacados"
+    }
   },
   "Voice": {
     "home": {

@@ -68,7 +68,13 @@ export async function sendCallText(ctx: ActionContext, text: string, send: typeo
   let asked = false, sent = false;
   const attempt = async (): Promise<{ sent: true } | { refused: string }> => {
     try {
-      const { clean, plan } = await inWorkspace(async (tx) => ({ clean: await checkedText(tx, ctx, text), plan: await planText(tx, ctx) }));
+      const { clean, plan } = await inWorkspace(async (tx) => {
+        const checked = { clean: await checkedText(tx, ctx, text), plan: await planText(tx, ctx) };
+        // The key names only the call. With the customer on the intent, Needs review and an erasure still find it when the chat or the call is gone.
+        await tx.$executeRaw`UPDATE outbound_intents SET conversation_id=${checked.plan.conversationId}::uuid, contact_id=${checked.plan.contactId}::uuid
+          WHERE account_id=${ctx.accountId}::uuid AND idempotency_key=${`${ctx.accountId}:${voiceActionIntentKey(ctx.callId, ctx.step)}`}`;
+        return checked;
+      });
       const stopped = await automatedSendStopReason(ctx.accountId, plan.conversationId);
       if (stopped) throw new ActionRefused(STOPPED[stopped] ?? 'not_sent');
       await withJobScope(context, () => send({

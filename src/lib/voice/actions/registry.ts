@@ -309,7 +309,8 @@ export const VOICE_CALL_ACTIONS = {
     after: async (ctx) => {
       if (ctx.conversationId !== null && ctx.contactId !== null) {
         // Clears a timed pause that is over: the pause below leaves a paused chat alone.
-        await botRepliesPaused(ctx.accountId, ctx.conversationId);
+        // The chat may have been deleted since the step began; the task, or the check below, then decides.
+        await botRepliesPaused(ctx.accountId, ctx.conversationId).catch(() => undefined);
         await pauseConversationForStaff(createAdminClient({ accountId: ctx.accountId, role: 'owner' }),
           { accountId: ctx.accountId, conversationId: ctx.conversationId, contactId: ctx.contactId, summary: HANDOFF_SUMMARY });
       }

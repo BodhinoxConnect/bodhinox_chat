@@ -1,6 +1,7 @@
 // ca2-b on PostgreSQL, through the signed route and the real roles; only Meta is replaced. Once per step, the call's own contact
 // and workspace, the agent's list, the limits, WhatsApp's rules, and that the rows go with the call.
 import { createHash, randomUUID } from 'node:crypto';
+import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const meta = vi.hoisted(() => ({ sendText: vi.fn() }));
@@ -513,6 +514,50 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect((await say(second, text)).body).toMatchObject({ state: 'refused', code: 'earlier_unclear' });
       expect(meta.sendText).toHaveBeenCalledTimes(1);
       expect((await listNeedsReview(a.users.admin.context)).items).toMatchObject([{ kind: 'other', reason: 'stuck_sending', contact: { id: a.contactId } }]);
+    });
+    /** A caller with a chat of their own inside the 24-hour window. */
+    async function ownChat(): Promise<{ contact: string; chat: string }> {
+      const contact = await newContact(a);
+      const [{ id: chat }] = await q<{ id: string }>(`INSERT INTO conversations(account_id, user_id, contact_id, channel, whatsapp_config_id, last_message_at)
+        SELECT account_id, user_id, $2, 'whatsapp', whatsapp_config_id, now() FROM conversations WHERE id = $1 RETURNING id::text`, [a.conversationId, contact]);
+      await q("INSERT INTO messages(account_id, conversation_id, sender_type, content_type, content_text) VALUES($1, $2, 'customer', 'text', 'Hello')", [a.accountId, chat]);
+      return { contact, chat };
+    }
+    it('goes on without a chat that was deleted during the call', async () => {
+      const { contact, chat } = await ownChat(), call = await live(a, { contact }), [start_at] = await slots(a, call);
+      await q('UPDATE voice_calls SET conversation_id = $2 WHERE id = $1', [call.callId, chat]);
+      // The delete holds the chat while the action arrives, and then unties the call: no deadlock, and a booking without a chat.
+      const client = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+      await client.connect();
+      let made: ReturnType<typeof act>;
+      try {
+        await client.query('BEGIN');
+        await client.query('SELECT 1 FROM conversations WHERE id = $1 FOR UPDATE', [chat]);
+        made = act(call, 'book_appointment', { ...offer(a), start_at });
+        await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).not.toEqual([]), { timeout: 10_000, interval: 50 });
+        await client.query('DELETE FROM conversations WHERE id = $1', [chat]);
+        await client.query('COMMIT');
+      } finally {
+        await client.end();
+      }
+      const { body } = await made;
+      expect(body).toMatchObject({ state: 'done', code: 'booked' });
+      expect(await q('SELECT conversation_id FROM appointments WHERE id = $1', [body.id])).toEqual([{ conversation_id: null }]);
+      expect((await say(call)).body).toMatchObject({ state: 'refused', code: 'no_chat' });
+      expect((await act(call, 'hand_off', { reason: 'Wants a person' })).body).toMatchObject({ state: 'done', code: 'handed_off', data: { staff_can_reply: true } });
+      expect(meta.sendText).not.toHaveBeenCalled();
+    });
+    it('an unclear text keeps its customer when the chat and the call are deleted, and an erasure still finds it', async () => {
+      const { contact, chat } = await ownChat(), call = await live(a, { contact });
+      meta.sendText.mockRejectedValueOnce(new Error('socket hang up'));
+      expect((await say(call, undefined, 'lost')).body.state).toBe('uncertain');
+      expect((await listNeedsReview(a.users.admin.context)).items).toMatchObject([{ contact: { id: contact }, conversation_id: chat }]);
+      await q('DELETE FROM conversations WHERE id = $1', [chat]);
+      await q('DELETE FROM voice_calls WHERE id = $1', [call.callId]);
+      expect((await listNeedsReview(a.users.admin.context)).items).toMatchObject([{ contact: { id: contact }, conversation_id: null }]);
+      await q(`UPDATE outbound_intents SET result = '{"text":"private"}' WHERE account_id = $1`, [a.accountId]);
+      await runContactErasure(a.accountId, { contactId: contact, requestedBy: a.users.admin.userId }, randomUUID());
+      expect(await q('SELECT status, result FROM outbound_intents WHERE account_id = $1', [a.accountId])).toEqual([{ status: 'unknown', result: {} }]);
     });
     it('a contact without a chat, and a claim the AI may never make', async () => {
       expect((await say(await live(a, { contact: await newContact(a) }))).body).toMatchObject({ state: 'refused', code: 'no_chat' });

@@ -190,7 +190,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
   const ref = (n: 2 | 3) => Prisma.sql`CASE WHEN split_part(b.k, ':', ${Prisma.raw(String(n))}) ~* ${UUID_SQL} THEN split_part(b.k, ':', ${Prisma.raw(String(n))})::uuid END`;
   return Prisma.sql`
     WITH b AS (
-      SELECT i.id, i.status, i.created_at, i.job_id, substr(i.idempotency_key, 38) AS k
+      SELECT i.id, i.status, i.created_at, i.job_id, i.conversation_id AS chat_id, i.contact_id AS customer_id, substr(i.idempotency_key, 38) AS k
       FROM outbound_intents i WHERE ${openIntent(accountId)}
     ), t AS (
       SELECT b.*, split_part(b.k, ':', 1) AS head, ${ref(2)} AS ref1, ${ref(3)} AS ref2,
@@ -201,7 +201,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, av.id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, xv.id, av.id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -232,13 +232,15 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     -- v2.2-e: the "ticket solved" message's key holds the ticket and its history row; the chat may be gone.
     LEFT JOIN ticket_customer_notices tn ON r.head = 'ticket-solved' AND tn.account_id = ${accountId}::uuid AND tn.ticket_id = r.ref1 AND tn.event_id = r.ref2
     LEFT JOIN conversations tv ON tv.account_id = tn.account_id AND tv.id = tn.conversation_id
+    -- A01 225: the messages (or the chat) the key names were removed; the job noted the chat and the contact on the intent.
+    LEFT JOIN conversations xv ON xv.account_id = ${accountId}::uuid AND xv.id = r.chat_id
     LEFT JOIN tickets tk ON tk.account_id = tn.account_id AND tk.id = tn.ticket_id
     -- ca2-b: a text sent during an AI call. The chat is the call's own, else the contact's latest on WhatsApp, as voice/actions/run.ts chooses it.
     LEFT JOIN voice_calls ac ON r.head = 'voice-action' AND ac.account_id = ${accountId}::uuid AND ac.id = r.ref1
     LEFT JOIN LATERAL (SELECT v.id FROM conversations v WHERE v.account_id = ${accountId}::uuid AND v.contact_id = ac.contact_id AND v.channel = 'whatsapp'
       ORDER BY (v.id = ac.conversation_id) DESC NULLS LAST, v.last_message_at DESC NULLS LAST, v.id LIMIT 1) av ON true
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid

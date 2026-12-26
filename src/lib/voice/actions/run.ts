@@ -1,7 +1,7 @@
 /**
  * Runs one action of a live call, once per call and step (ca2-b).
  *
- * Locks: the contact, then the call, then the token, as a merge, an erasure and the other routes take them; the action's own
+ * Locks: the contact, then its chat, then the call, then the token, as a merge, an erasure and the other routes take them; the action's own
  * locks come last. The call's lock makes two requests with the same step wait for each other, and the row in
  * voice_action_runs is saved with what the action did, in one transaction: a repeat finds the first result.
  *
@@ -118,9 +118,13 @@ interface Admitted { ctx: ActionContext; test: boolean; features: Features; exis
 /** Every check that does not depend on the input, with the contact, the call and the token locked. */
 async function admit(tx: TenantTransaction, ref: TokenRef, name: VoiceActionName, step: string): Promise<Admitted> {
   const { accountId } = ref;
-  const [before] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT c.contact_id::text FROM voice_call_tokens t
+  const [before] = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null }[]>`SELECT c.contact_id::text, c.conversation_id::text FROM voice_call_tokens t
     JOIN voice_calls c ON c.account_id=t.account_id AND c.id=t.call_id WHERE t.id=${ref.tokenId}::uuid`;
   if (before?.contact_id) await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${before.contact_id}::uuid FOR KEY SHARE`;
+  // The chat goes before the call too: deleting a chat (A01 225) locks it and then unties its calls. A chat that is gone is no chat.
+  const [chat] = !before?.contact_id ? [] : await tx.$queryRaw<{ id: string }[]>`SELECT v.id::text FROM conversations v
+    WHERE v.account_id=${accountId}::uuid AND v.contact_id=${before.contact_id}::uuid AND v.channel='whatsapp'
+    ORDER BY (v.id = ${before.conversation_id}::uuid) DESC NULLS LAST, v.last_message_at DESC NULLS LAST, v.id LIMIT 1 FOR KEY SHARE OF v`;
   const { call, token } = await lockOrRefuse(tx, ref, 'actions');
   // Merged or erased while we waited: the caller asks again and gets the contact that is there now.
   if (call.contact_id !== (before?.contact_id ?? null)) throw new VoiceRefusal(503, 'busy');
@@ -146,10 +150,6 @@ async function admit(tx: TenantTransaction, ref: TokenRef, name: VoiceActionName
     }
   }
   const features = await featuresOf(tx, accountId);
-  const [chat] = call.contact_id === null ? [] : await tx.$queryRaw<{ id: string }[]>`SELECT v.id::text FROM conversations v
-    LEFT JOIN voice_calls c ON c.account_id=v.account_id AND c.id=${call.id}::uuid AND c.conversation_id=v.id
-    WHERE v.account_id=${accountId}::uuid AND v.contact_id=${call.contact_id}::uuid AND v.channel='whatsapp'
-    ORDER BY (c.id IS NOT NULL) DESC, v.last_message_at DESC NULLS LAST, v.id LIMIT 1`;
   return {
     ctx: { accountId, callId: call.id, step, contactId: call.contact_id, conversationId: chat?.id ?? null, tasks: tasksAvailable(features) },
     test: call.channel === 'web_test', features, existing,
