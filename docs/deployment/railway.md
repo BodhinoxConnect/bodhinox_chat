@@ -894,6 +894,17 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Before any outside caller:** the table "Lists that need a native reader" in `docs/testing/voice-live-line.md` is filled for each language in use.
 - **Rollback:** go back to the older release and leave the column: older code ignores it, and the list is used again after going forward. It holds no customer data and goes with the workspace.
 
+### AI calling: calls in the chat, webhooks, CRM and the emergency alert (ca2-e), off by default
+
+- **What ships:** AI phone calls in the chat, the contact timeline and the contact panel; the numbers of the last 30 days on the Calling agent page; three webhook events (`voice_call.completed`, `voice_call.missed`, `voice_field.proposed`); AI phone calls in the outside CRM's call log; an alert to owners and admins about a call that names self-harm or an emergency; a version check on three settings lists. Nothing is new in the schema, jobs (`events.dispatch`, `crm.sync` and `voice.postcall` are used), secrets, variables or schedule.
+- **Migrations:** none of its own. Those of ca2-a to ca2-d must have run.
+- **Order:** deploy Bodhinox-Worker before Bodhinox-Web is used with voice on, or both together: the worker sends the new events. An older worker does not know them. A browser tab opened before the deploy sends no version, so its save of the three lists is refused with 400 until the page is loaded again.
+- **Switches:** `VOICE_AGENT_ENABLED` on both services, `NEXT_PUBLIC_VOICE_AGENT_ENABLED` at the web build for the screens; `voice_field.proposed` and "From calls" also need `VOICE_CAPTURE_ENABLED`. While voice is off nothing is written, sent, asked for or shown.
+- **Before turning voice on for a workspace with an outside CRM:** a connection that already logs WhatsApp calls will log AI phone calls too. Tell the admin.
+- **Check after the first real call of the internal workspace:** the card in the chat, one `voice_call.completed` at a test endpoint, one entry in the CRM about 2 minutes later, and the time all of this took: it waits for the phone company's confirmation. None of it has been checked with a real call yet.
+- **The alert is a help, not a promise:** it comes after the call and the word lists are not complete. It uses the notification "handoff_unassigned", so a person who switched that off gets none.
+- **Rollback:** turn off `VOICE_AGENT_ENABLED`, or go back to the older release. Stored events stay in `domain_events` until they are 400 days old or their call or contact is erased.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.
