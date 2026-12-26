@@ -884,6 +884,16 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Watch:** the web log line `voice_memory` with `timeout` or `failed`: that call was answered without its earlier calls. It holds no words of a call.
 - **Rollback:** unset the switch, or go back to the older release: nothing is stored.
 
+### AI calling: Hindi and Telugu, names and safety words (ca2-d), off by default
+
+- **What ships:** the list "Names to hear and say correctly" in Settings > AI phone calls (`/api/voice/words`), sent to the voice service as `words` in the reply of `session`; more Hindi and Telugu words in the checks after a call; the line "Health or safety topic" on the call page. No job, provider, secret, variable or schedule entry is new.
+- **Migrations (additive, after the ca2-b ones):** `20270411212000_voice_words` adds `voice_settings.words` (a list, empty by default) with a check NOT VALID; `20270411212100_voice_words_validate` validates it. Both locks are brief with `lock_timeout = '5s'`. **They must run before the code:** the new `session` reads the column on every call, and without it no call is answered.
+- **Order of app and voice service:** none. An older service ignores `words`, and a newer one works without them. The new speaking rules need a deploy of the voice service.
+- **Switches:** `VOICE_AGENT_ENABLED` for the names; the checks after a call and the line on the call page also need `VOICE_CAPTURE_ENABLED`.
+- **Check:** in the internal workspace add one name with a way to say it, start a browser test and listen for it; the opening must sound as before.
+- **Before any outside caller:** the table "Lists that need a native reader" in `docs/testing/voice-live-line.md` is filled for each language in use.
+- **Rollback:** go back to the older release and leave the column: older code ignores it, and the list is used again after going forward. It holds no customer data and goes with the workspace.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.

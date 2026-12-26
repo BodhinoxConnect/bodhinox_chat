@@ -35,5 +35,34 @@ the outside tests before activation. Write no phone number, name or spoken words
 
 A load test with ten calls comes later, only after Sarvam's plan and both limits have been raised on purpose.
 
+## Lists that need a native reader
+
+Machine-written, and read by no native speaker yet. In the code "NOT CHECKED YET" stands above each list. After reading, fill in the date and
+**the commit that was read** (`git rev-parse --short HEAD`). Empty means unread. When a file changed after that commit
+(`git log <commit>.. -- <file>` shows something), its row counts as unread again. Write no reader's name into this file. **No outside caller before every row of a language
+is filled.**
+
+| List | File | Hindi: date | Hindi: commit | Telugu: date | Telugu: commit |
+|---|---|---|---|---|---|
+| Notices of the opening | `src/lib/voice/session.ts` | | | | |
+| Fixed sentences | `services/voice/voice_service/phrases.py` | | | | |
+| Read-back forms | `services/voice/voice_service/prompt.py`, `docs/voice-internal/read-back.json` | | | | |
+| Speaking rules, "let me check", respect forms, the emergency sentence | `services/voice/voice_service/language_pack.py`, `services/voice/voice_service/prompt.py` | | | | |
+| Words around numbers: units, prices, codes | `services/voice/voice_service/spoken.py` | | | | |
+| Yes, no, correction and label words, also in Latin letters | `src/lib/voice/capture-rules.ts` | | | | |
+| Health and emergency words | `src/lib/voice/safety/sensitive.ts` | | | | |
+| Tries to instruct the AI | `src/lib/voice/safety/instructs.ts` | | | | |
+| Digit words | `src/lib/voice/safety/spoken-numbers.ts` | | | | |
+| Words no listed name may hold | `src/lib/voice/words.ts`, `services/voice/voice_service/app_client.py` | | | | |
+| Screen texts: `Voice.words` and `Voice.capture.healthTopic` | `messages/hi.json`, `messages/te.json` | | | | |
+
+By ear: 200 spoken numbers, dates, times, amounts and codes per language, each heard from the real voice.
+
+| List | File | Language | Date | Commit |
+|---|---|---|---|---|
+| 200 spoken items | `services/voice/tests/spoken_table.json` | English | | |
+| 200 spoken items | `services/voice/tests/spoken_table.json` | Hindi | | |
+| 200 spoken items | `services/voice/tests/spoken_table.json` | Telugu | | |
+
 Also check, with no number of its own: every fixed sentence in `services/voice/voice_service/phrases.py`
 and every voice in `voices.py` has been heard and accepted by a native speaker.

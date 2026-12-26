@@ -46,7 +46,7 @@ export const VOICE_CHAT_MODEL = 'sarvam-105b-conversations';
 /** Assumed, owner to confirm: the agent asks "are you there?" after this much silence. */
 export const SILENCE_SECONDS = 6;
 
-/** Assumed wording, owner to confirm. Fixed in code, so no workspace can leave the notice out. */
+/** Assumed wording, owner to confirm. NOT CHECKED YET: a native speaker must read the Hindi and Telugu. Fixed in code, so no workspace can leave the notice out. */
 const NOTICES: Record<VoiceLanguage, { named: (name: string) => string; ai_text: string; recording_text: string }> = {
   'en-IN': { named: (name) => `You are speaking with the AI assistant of ${name}.`, ai_text: 'You are speaking with an AI assistant.', recording_text: 'This call is being recorded.' },
   'hi-IN': { named: (name) => `आप ${name} के एआई सहायक से बात कर रहे हैं।`, ai_text: 'आप एक एआई सहायक से बात कर रहे हैं।', recording_text: 'यह कॉल रिकॉर्ड की जा रही है।' },
