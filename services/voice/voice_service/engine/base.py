@@ -185,6 +185,9 @@ class CallRoom(Protocol):
     def subscribe_caller(self) -> None: ...  # with the engine's start, this answers the call
     async def delete(self) -> None: ...  # one try of DeleteRoom; may raise RoomNotFound
     async def remove_caller(self) -> None: ...  # one try of RemoveParticipant
+    def can_transfer(self) -> bool: ...  # the domain of the trunk is set
+    # Sends the caller's own phone call to a number, once. Returns when it was taken; raises when it was not.
+    async def transfer_caller(self, number: str, ring_seconds: float) -> None: ...
     async def sip_header_names(self) -> list[str]: ...  # names only, never a value (design 8.3)
     def shutdown(self) -> None: ...  # leaves the room and ends the job; saving starts after it
 
@@ -215,6 +218,10 @@ class Engine(Protocol):
     # Waits until the reply that asked for the end, and the result of every action, was said. False: one of
     # them left something open, such as a refusal or a result that could not be said.
     async def told(self) -> bool: ...
+    # For a caller whom no agent answers (ca3-b). Both work without prepare() and start(): no hearing, no
+    # model, no turns. make_line() gives the seconds of sound and may raise EngineNotReady; nothing is heard.
+    async def make_line(self, line: FixedLine, voice_name: str) -> float: ...
+    async def play_line(self, room: CallRoom, line: FixedLine) -> None: ...  # publishes: answers the call
     def wrap_up(self) -> None: ...  # finish the sentence, start no new subject (3.13)
     def remove_actions(self, names: Set[str]) -> None: ...  # the model loses these tools
     # Silent within 200 ms. The last turns may still be reported until its session has closed.

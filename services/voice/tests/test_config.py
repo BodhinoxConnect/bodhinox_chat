@@ -59,3 +59,23 @@ def test_the_app_accepts_the_version():
     import re
 
     assert re.fullmatch(r"[A-Za-z0-9._-]{1,40}", VERSION)
+
+
+@pytest.mark.parametrize(
+    "value, domain",
+    [
+        (None, None),
+        (" ", None),
+        ("Trunk-1.zt.plivo.com", "trunk-1.zt.plivo.com"),
+        *[
+            (wrong, None)
+            for wrong in ("marked", "sip:marked.test", "marked.test:5060", "a@marked.test", "marked.test;x=1",
+                          "marked..test", "-marked.test", "marked.test/", "10.0.0.1", "marked.test\nb.test")
+        ],
+    ],
+)  # fmt: skip
+def test_a_wrong_transfer_domain_only_turns_forwarding_off(value, domain, caplog):
+    config = load_config(GOOD if value is None else {**GOOD, "VOICE_SIP_TRANSFER_DOMAIN": value})
+    assert config.sip_transfer_domain == domain
+    assert ("transfer_domain_wrong" in caplog.text) is bool(value and value.strip() and domain is None)
+    assert "marked" not in caplog.text

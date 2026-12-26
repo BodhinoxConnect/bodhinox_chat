@@ -117,6 +117,9 @@ class FakeRoom:
         self.header_names: list[str] = []
         self.delete_errors: list[Exception] = []  # one for each try; empty: it works
         self.remove_errors: list[Exception] = []
+        self.transfer_domain = True  # the setting is there
+        self.transfer_seconds = 5.0  # until the staff phone answers, or transfer_error comes
+        self.transfer_error: Exception | None = None
         self._joined = asyncio.Event()
         self._gone = asyncio.Event()
         self._why = "left"
@@ -179,6 +182,15 @@ class FakeRoom:
             raise self.remove_errors.pop(0)
         self._gone.set()
 
+    def can_transfer(self) -> bool:
+        return self.transfer_domain
+
+    async def transfer_caller(self, number: str, ring_seconds: float) -> None:
+        self.journal.append(("transfer", number, ring_seconds))
+        await asyncio.sleep(self.transfer_seconds)
+        if self.transfer_error:
+            raise self.transfer_error
+
     async def sip_header_names(self) -> list[str]:
         self.journal.append("sip_header_names")
         return list(self.header_names)
@@ -201,6 +213,10 @@ class FakeEngine:
         self.say_seconds = 1.0
         self.unheard: set[str] = set()  # keys of lines that do not play to the end
         self.stuck = False  # say() never returns
+        self.line_seconds = 10.0  # of sound in every line of make_line()
+        self.make_seconds = 0.5
+        self.line_errors: dict[str, Exception] = {}  # by key: make_line() fails
+        self.play_error: Exception | None = None
         self.tell_seconds = 0.0  # how long told() takes
         self.left_open = False  # a result was no success
 
@@ -220,6 +236,22 @@ class FakeEngine:
             await asyncio.Event().wait()
         await asyncio.sleep(self.say_seconds)
         return line.key not in self.unheard
+
+    async def make_line(self, line: Any, voice_name: str) -> float:
+        self.journal.append(("make", line.key, line.text, line.language, voice_name))
+        await asyncio.sleep(self.make_seconds)
+        if error := self.line_errors.get(line.key):
+            raise error
+        return self.line_seconds
+
+    async def play_line(self, room: Any, line: Any) -> None:
+        self.journal.append("publish")
+        self.journal.append(("play", line.key, line.text))
+        if self.play_error:
+            raise self.play_error
+        if self.stuck:
+            await asyncio.Event().wait()
+        await asyncio.sleep(self.line_seconds)
 
     async def told(self) -> bool:
         await asyncio.sleep(self.tell_seconds)

@@ -5,13 +5,22 @@ import os
 from pathlib import Path
 
 import pytest
-from fakes_app import verify
+from fakes import fast
+from fakes_app import FakeApp, Say, verify
 
 from voice_service import signing
+from voice_service.app_client import Refused
 
 DOCS = Path(
     os.environ.get("VOICE_INTERNAL_DOCS") or Path(__file__).resolve().parents[3] / "docs" / "voice-internal"
 )
+SIP = {
+    "livekit_call_id": "SCL_1",
+    "provider_call_id": None,
+    "trunk_id": "ST_1",
+    "dialled_number": "+918000000001",
+    "caller_number": None,
+}
 VECTORS = json.loads((DOCS / "test-vectors.json").read_text(encoding="utf-8"))
 
 
@@ -58,3 +67,18 @@ def test_a_nonce_is_22_characters_and_new_each_time():
         len(n) == 22 and set(n) <= set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
         for n in nonces
     )
+
+
+@pytest.mark.parametrize("case", VECTORS["inbound_fallback"], ids=named)
+@fast
+async def test_reads_a_refusal_as_the_app_means_it(case):
+    app = FakeApp()
+    app.always["inbound"] = Say(case["status"], case["reply"])
+    with pytest.raises(Refused) as caught:
+        await app.client().inbound(SIP, signing.new_nonce())
+    assert caught.value.code == case["reply"]["error"] and len(app.requests) == 1
+    found, sent = caught.value.fallback, case["reply"].get("fallback")
+    assert case["service"] == ("nothing" if found is None else "forward" if found.transfer_to else "message")
+    if found:
+        assert vars(found) == {key: sent[key] for key in vars(found)}
+        assert sent["text"] not in repr(found) and "transfer_to" not in repr(found)

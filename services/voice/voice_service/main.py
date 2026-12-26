@@ -2,8 +2,9 @@
 
 python -m voice_service.main start     run the worker; LiveKit Cloud does this
 
-It only answers. Nothing here can start a call. Settings come from the environment (config.py); a missing
-or wrong one stops the process, so a bad deployment fails its health check.
+It only answers. Nothing here can start a call; one that no agent may take can be forwarded (ca3-b).
+Settings come from the environment (config.py); a missing or wrong one stops the process, so a bad deployment
+fails its health check.
 """
 
 import asyncio
@@ -43,8 +44,10 @@ class _NoSound:
 class LiveKitCallRoom:
     """The CallRoom of engine/base.py on a LiveKit job. `rtc_room` is for the engine only."""
 
-    def __init__(self, ctx: JobContext) -> None:
+    def __init__(self, ctx: JobContext, transfer_domain: str | None = None) -> None:
         self._ctx = ctx
+        self._transfer_domain = transfer_domain
+        self._transferred = False
         self.rtc_room: rtc.Room = ctx.room
         self.sound: SoundSink = _NoSound()
         self._caller: rtc.RemoteParticipant | None = None
@@ -144,6 +147,35 @@ class LiveKitCallRoom:
             if error.code != api.TwirpErrorCode.NOT_FOUND:
                 raise
 
+    def can_transfer(self) -> bool:
+        return self._transfer_domain is not None
+
+    async def transfer_caller(self, number: str, ring_seconds: float) -> None:
+        if self._caller is None or not self._transfer_domain or self._transferred:
+            raise RuntimeError("no transfer")
+        self._transferred = True
+        request = api.TransferSIPParticipantRequest(
+            room_name=self.rtc_room.name,
+            participant_identity=self._caller.identity,
+            transfer_to=f"sip:+{number}@{self._transfer_domain}",
+            play_dialtone=True,  # the caller hears it ring instead of silence
+        )
+        request.ringing_timeout.FromMilliseconds(round(ring_seconds * 1000))
+        # Not ctx.api: after an error that one sends the request again through another region, and the staff
+        # phone could ring twice.
+        client = api.LiveKitAPI(
+            api_key=os.environ.get("LIVEKIT_API_KEY"),
+            api_secret=os.environ.get("LIVEKIT_API_SECRET"),
+            failover=False,
+        )
+        try:
+            reply = await client.sip.transfer_sip_participant(request)
+        finally:
+            await client.aclose()
+        # LiveKit can report a transfer that was not taken without raising.
+        if reply.status != api.SIPTransferStatus.STS_TRANSFER_SUCCESSFUL:
+            raise RuntimeError("not taken")
+
     async def sip_header_names(self) -> list[str]:
         """The names only. The values never leave this function."""
         if self._caller is None:
@@ -172,7 +204,7 @@ async def entry(ctx: JobContext) -> None:
     # Nothing is subscribed and nothing published, so the phone keeps ringing until the app has granted.
     await ctx.connect(auto_subscribe=AutoSubscribe.SUBSCRIBE_NONE)
     call = Call(
-        LiveKitCallRoom(ctx),
+        LiveKitCallRoom(ctx, config.sip_transfer_domain),
         AppClient(config.app_url, config.secret),
         make_engine(config),
         metadata=ctx.job.metadata or None,  # never logged: it may hold the claim of a browser test

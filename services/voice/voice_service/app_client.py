@@ -19,7 +19,7 @@ from typing import Any, Protocol
 import aiohttp
 
 from . import signing
-from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Word
+from .engine.base import LANGUAGES, Action, EarlierCall, Goal, Language, Word
 from .quiet_logs import log_event
 from .version import VERSION
 
@@ -37,6 +37,9 @@ _MAX_EARLIER, _MAX_SUMMARY = 2, 500
 _MAX_GOALS, _MAX_LABEL, _MAX_CHOICES, _MAX_CHOICE = 20, 60, 50, 100
 _MAX_GOAL_BYTES = 8192  # all goals together
 _MAX_WORDS, _MAX_WORD, _MAX_SAY = 30, 40, 60
+_MAX_FALLBACK = 400
+_MOBILE = re.compile(r"91[6-9][0-9]{9}")  # Indian, without a plus
+_NO_FALLBACK = ("line_unknown", "call_closed", "stale_attempt")  # the contract: never one after these
 
 
 class AppError(Exception):
@@ -54,8 +57,21 @@ class NoReply(AppError):
     tried again."""
 
 
+@dataclass(frozen=True)
+class Fallback:
+    """What the caller gets when no agent may answer (ca3-b): a message, or with `transfer_to` a forward."""
+
+    language: Language
+    voice: str | None
+    text: str = field(repr=False)
+    transfer_to: str | None = field(default=None, repr=False)
+    failed_text: str | None = field(default=None, repr=False)  # always there with `transfer_to`
+
+
 class Refused(AppError):
     """The app said no. Never send the same again."""
+
+    fallback: Fallback | None = None  # only on a 409 of `inbound`, and only a usable one
 
 
 @dataclass(frozen=True)
@@ -204,7 +220,7 @@ class AppClient:
         except (TimeoutError, aiohttp.ClientError, OSError):
             # "from None": the error of the library can hold the address.
             raise NoReply("no_reply") from None
-        return self._read(reply, had_token=token is not None)
+        return self._read(reply, route, had_token=token is not None)
 
     async def _send(self, path: str, headers: Mapping[str, str], body: bytes) -> Reply:
         if self._transport is None:
@@ -212,7 +228,7 @@ class AppClient:
             self._transport = _http_transport(self._base_url, self._session)
         return await self._transport(path, headers, body)
 
-    def _read(self, reply: Reply, *, had_token: bool) -> dict[str, Any]:
+    def _read(self, reply: Reply, route: str, *, had_token: bool) -> dict[str, Any]:
         try:
             data = json.loads(reply.body)
         except ValueError:
@@ -232,7 +248,10 @@ class AppClient:
             self.dead = code
             if self.on_dead:
                 self.on_dead(code)
-        raise Refused(code, reply.status)
+        refused = Refused(code, reply.status)
+        if route == "inbound" and reply.status == 409 and code not in _NO_FALLBACK and isinstance(data, dict):
+            refused.fallback = _fallback(data)
+        raise refused
 
     # ---- more tries ----
 
@@ -438,6 +457,31 @@ def _grant(data: Mapping[str, Any]) -> Grant:
     if grant.max_call_seconds <= 0 or grant.next_seq < 0:
         raise ValueError("limits")
     return grant
+
+
+def _fallback(data: Mapping[str, Any]) -> Fallback | None:
+    """The optional `fallback` of a refusal. Anything not usable is none: the call then ends as without it."""
+    value = data.get("fallback")
+    if value is None:
+        return None
+
+    def words(name: str) -> str:
+        text: str = _get(value, name, str)
+        if len(text) > _MAX_FALLBACK or not text.strip():
+            raise ValueError(name)
+        return text
+
+    with contextlib.suppress(KeyError, TypeError, ValueError):
+        mode, language = _get(value, "mode", str), _get(value, "language", str)
+        voice = value.get("voice")
+        if mode in ("message", "forward") and language in LANGUAGES:
+            made = Fallback(language, voice if isinstance(voice, str) else None, words("text"))
+            if mode == "message":
+                return made
+            if _MOBILE.fullmatch(number := _get(value, "transfer_to", str)):
+                return replace(made, transfer_to=number, failed_text=words("failed_text"))
+    log_event("fallback_unusable", level=logging.WARNING)
+    return None
 
 
 def _texts(data: Mapping[str, Any], name: str) -> tuple[str, ...]:

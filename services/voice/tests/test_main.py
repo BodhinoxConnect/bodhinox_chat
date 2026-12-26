@@ -5,6 +5,7 @@ import json
 from types import SimpleNamespace
 from typing import Any
 
+import aiohttp
 import pytest
 from fakes_app import SECRET
 
@@ -81,8 +82,18 @@ def test_nothing_here_can_start_a_call():
 
     for module in (service, call, sarvam_livekit):
         source = inspect.getsource(module)
-        for word in ("create_sip_participant", "CreateSIPParticipant", "create_dispatch", "transfer_sip"):
+        for word in ("create_sip_participant", "CreateSIPParticipant", "create_dispatch"):
             assert word not in source, f"{module.__name__} holds {word}"
+        # The forward of a refused call (ca3-b) is the one way to another phone.
+        places = 1 if module is service else 0
+        for word in ("transfer_sip", "TransferSIPParticipant"):
+            assert source.count(word) == places, f"{module.__name__}: {word}"
+        # Asked for in one place of call.py, the fallback; main.py only defines it.
+        asked = 0 if module is sarvam_livekit else 1
+        assert source.count("transfer_caller") == asked, f"{module.__name__} transfers"
+    assert "self._room.transfer_caller(" in inspect.getsource(call.Call._transfer)
+    assert inspect.getsource(call).count("self._transfer(") == 1
+    assert "self._transfer(" in inspect.getsource(call.Call._fallback_steps)
 
 
 # ---- the job ----
@@ -365,4 +376,108 @@ async def test_a_phone_call_has_no_metadata(monkeypatch):
     FakeCall.made = []
     await service.entry(FakeJob())
     assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False}
+    await FakeCall.made[0].app.aclose()
+
+
+# ---- the forward of a refused call (ca3-b) ----
+
+
+class FakeLiveKitAPI:
+    made: list["FakeLiveKitAPI"] = []
+    reply: Any = None  # a status, or an error
+
+    def __init__(self, **options: Any) -> None:
+        self.options, self.requests, self.closed = options, [], False
+        self.sip = SimpleNamespace(transfer_sip_participant=self._transfer)
+        FakeLiveKitAPI.made.append(self)
+
+    async def _transfer(self, request: Any) -> Any:
+        self.requests.append(request)
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return api.TransferSIPParticipantResponse(status=self.reply)
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+@pytest.fixture
+def livekit_api(monkeypatch):
+    FakeLiveKitAPI.made = []
+    FakeLiveKitAPI.reply = api.SIPTransferStatus.STS_TRANSFER_SUCCESSFUL
+    monkeypatch.setattr(service.api, "LiveKitAPI", FakeLiveKitAPI)
+    return FakeLiveKitAPI
+
+
+async def test_the_caller_is_transferred_once_and_without_a_repeat_by_livekit(livekit_api):
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job, "trunk-1.zt.plivo.com")
+    with pytest.raises(RuntimeError):
+        await room.transfer_caller("919812345678", 25.0)  # nobody is there yet
+    await room.wait_for_caller("sip")
+    assert room.can_transfer()
+    await room.transfer_caller("919812345678", 21.5)
+    [made] = livekit_api.made
+    [request] = made.requests
+    assert made.options["failover"] is False and made.closed
+    assert request.transfer_to == "sip:+919812345678@trunk-1.zt.plivo.com"
+    assert (request.room_name, request.participant_identity) == (job.room.name, f"sip_{MARKED}")
+    assert request.ringing_timeout.ToMilliseconds() == 21_500 and request.play_dialtone
+    with pytest.raises(RuntimeError):
+        await room.transfer_caller("919812345678", 21.5)
+    assert len(livekit_api.made) == 1
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        api.SIPTransferStatus.STS_TRANSFER_FAILED,
+        api.SIPTransferStatus.STS_TRANSFER_ONGOING,
+        api.TwirpError(api.TwirpErrorCode.UNAVAILABLE, "busy", status=503),
+    ],
+)
+async def test_a_transfer_that_was_not_taken_raises(livekit_api, reply):
+    livekit_api.reply = reply
+    room = service.LiveKitCallRoom(FakeJob(), "trunk-1.zt.plivo.com")
+    await room.wait_for_caller("sip")
+    with pytest.raises((RuntimeError, api.TwirpError)):
+        await room.transfer_caller("919812345678", 25.0)
+    assert livekit_api.made[0].closed
+
+
+async def test_without_the_domain_nothing_is_transferred(livekit_api):
+    room = service.LiveKitCallRoom(FakeJob())
+    await room.wait_for_caller("sip")
+    assert not room.can_transfer()
+    with pytest.raises(RuntimeError):
+        await room.transfer_caller("919812345678", 25.0)
+    assert livekit_api.made == []
+
+
+async def test_livekits_own_client_sends_a_failed_transfer_only_once(monkeypatch):
+    """The real client against a project address of LiveKit Cloud, where it would try other regions."""
+    posts: list[str] = []
+
+    def post(self: Any, url: str, **_: Any) -> Any:
+        posts.append(url)
+        raise aiohttp.ClientConnectionError("down")
+
+    monkeypatch.setattr(aiohttp.ClientSession, "post", post)
+    monkeypatch.setenv("LIVEKIT_URL", "wss://test.livekit.cloud")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "secret-" + "0" * 32)
+    room = service.LiveKitCallRoom(FakeJob(), "trunk-1.zt.plivo.com")
+    await room.wait_for_caller("sip")
+    with pytest.raises(aiohttp.ClientConnectionError):
+        await room.transfer_caller("919812345678", 25.0)
+    assert len(posts) == 1 and posts[0].endswith("/livekit.SIP/TransferSIPParticipant")
+
+
+async def test_the_job_hands_the_domain_to_the_room(monkeypatch):
+    for name, value in {**ENV, "VOICE_SIP_TRANSFER_DOMAIN": "trunk-1.zt.plivo.com"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(service, "Call", FakeCall)
+    FakeCall.made = []
+    await service.entry(FakeJob())
+    assert FakeCall.made[0].room.can_transfer()
     await FakeCall.made[0].app.aclose()
