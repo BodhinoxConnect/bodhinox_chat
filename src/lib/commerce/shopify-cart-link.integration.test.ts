@@ -6,14 +6,23 @@ import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { processShopifyWebhook, redactShopifyCustomer, redactShopifyShop } from '@/lib/integrations/shopify/webhooks';
+import { withJobScope } from '@/lib/jobs/scope';
 import { resolveNeedsReview } from '@/lib/needs-review/review';
+import { flowOrderDue } from '@/lib/flows/engine/commerce';
+import { handleLinkReminderJob, schedulePaymentReminders } from '@/lib/payments/link-reminders';
 import { createPaymentLinkRecord } from '@/lib/payments/links';
+import { settlePaymentTx } from '@/lib/payments/settle';
+import { createWhatsAppPayRequest } from '@/lib/payments/whatsapp-pay/requests';
+import { contactCommerceSummary } from '@/lib/contacts/commerce-summary';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { prepareWhatsAppOrderJob } from './checkout';
+import { exportOrdersCsv } from './order-export';
 import { getOrder, listOrders, recordWhatsAppOrder, updateOrder } from './orders';
+import { listOrdersTx, loadOrderDetailTx } from './shop-customer';
 import { listShopCustomers, parseCustomerQuery } from './shop-customers';
 import { getStoreSettings, parseStoreSettings, saveStoreSettings } from './store-settings';
+import { latestOrderId } from './storefront';
 
 // Backlog 340 on PostgreSQL, WhatsApp and Shopify mocked: a WhatsApp cart gets one link, to the Bodhinox checkout or to the same cart in the
 // store, never both; all products or no link; and the store order that comes back closes that cart and nothing else.
@@ -43,7 +52,7 @@ const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = [
 const worker = <T,>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
 
 /** The store's answer per variant id; a variant that is not here does not exist there. */
-const variant = (over: Record<string, unknown> = {}, product: Record<string, unknown> = {}) => ({ availableForSale: true, inventoryPolicy: 'DENY', inventoryQuantity: 5,
+const variant = (over: Record<string, unknown> = {}, product: Record<string, unknown> = {}) => ({ availableForSale: true, inventoryPolicy: 'DENY', sellableOnlineQuantity: 5,
   inventoryItem: { tracked: true }, product: { status: 'ACTIVE', requiresSellingPlan: false, onlineStoreUrl: 'https://shop.example.test/p', ...product }, ...over });
 let stock: Record<string, ReturnType<typeof variant>> = {};
 let shopify: 'up' | 'down' | 'denied' = 'up';
@@ -84,6 +93,44 @@ async function linkedCart(over: Parameters<typeof cart>[1] = {}) {
   await run(orderId, 1, over.s);
   expect(await row(orderId)).toMatchObject({ cart_checkout: 'shopify', finished_at: null });
   return orderId;
+}
+
+const KEY = 'rzp_test_SHOP';
+/** A payment link of the cart that the customer can pay (100 paise, what the cart says it costs). */
+async function payLink(orderId: string, status = 'created') {
+  const id = randomUUID();
+  await q(`INSERT INTO payment_links(provider,id,account_id,reference_id,provider_link_id,provider_key_id,short_url,amount_minor,currency,status,order_id,contact_id,conversation_id,created_at)
+    VALUES('razorpay',$1,$2,$3,$4,$5,$6,100,'INR',$7,$8,$9,$10,now()-interval '3 hours')`,
+  [id, A.account, `ct_${id.replaceAll('-', '')}`, `plink_${id.slice(0, 8)}`, KEY, `https://rzp.io/i/${id.slice(0, 8)}`, status, orderId, A.contact, A.chat]);
+  return id;
+}
+async function payRequest(orderId: string, status = 'sent') {
+  const id = randomUUID();
+  await q(`INSERT INTO whatsapp_pay_requests(id,account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,subtotal_minor,items,body_text,status,sent_at,order_id,contact_id,conversation_id)
+    VALUES($1,$2,$3,$4,'razorpay','physical-goods','INR',100,100,'[{"name":"x","amount_minor":100,"quantity":1}]','x',$5,now(),$6,$7,$8)`,
+  [id, A.account, `wp_${id.replaceAll('-', '')}`, A.config, status, orderId, A.contact, A.chat]);
+  return id;
+}
+/** The provider's proven payment of a link or request, settled. */
+const settle = (of: { link?: string; request?: string }) => worker(A.account, (tx) => settlePaymentTx(tx, { accountId: A.account, paymentLinkId: of.link ?? null, whatsappPayRequestId: of.request ?? null,
+  providerPaymentId: `pay_${randomUUID().replaceAll('-', '').slice(0, 14)}`, providerKeyId: KEY, providerAccountId: null, amountMinor: 100, currency: 'INR', status: 'captured', method: 'upi', capturedAt: new Date() }));
+const makeLink = (orderId: string) => createPaymentLinkRecord({ accountId: A.account, actor: { kind: 'bot' }, amountMinor: 100, currency: 'INR', orderId, referenceId: `cart-test-${randomUUID().slice(0, 20)}` });
+const linksOf = (orderId: string) => q('SELECT id FROM payment_links WHERE order_id=$1', [orderId]);
+/** Runs `other` while an open transaction holds the cart, and commits that once `other` waits for it. */
+async function whileHeld<T>(hold: (client: pg.Client) => Promise<unknown>, other: () => Promise<T>): Promise<PromiseSettledResult<T>> {
+  const client = new pg.Client({ connectionString: ownerUrl });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await hold(client);
+    const pid = (await client.query('SELECT pg_backend_pid() AS pid')).rows[0].pid as number;
+    const result = Promise.allSettled([other()]);
+    await vi.waitFor(async () => { if (!(await q('SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid))', [pid])).length) throw new Error('nobody waits'); }, { timeout: 20_000, interval: 50 });
+    await client.query('COMMIT');
+    return (await result)[0];
+  } finally {
+    await client.end();
+  }
 }
 
 async function addSpace(s: Space) {
@@ -137,7 +184,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
     vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
     vi.stubGlobal('fetch', graphql);
     shopify = 'up';
-    stock = { 4001: variant(), 4002: variant({ inventoryPolicy: 'CONTINUE', inventoryQuantity: 0 }), 4003: variant() };
+    stock = { 4001: variant(), 4002: variant({ inventoryPolicy: 'CONTINUE', sellableOnlineQuantity: 0 }), 4003: variant() };
     vi.mocked(sendTextMessage).mockReset().mockImplementation(async () => ({ messageId: `wamid.out.${randomUUID()}` }));
     vi.mocked(engineSendTemplate).mockReset().mockImplementation(async () => ({ whatsapp_message_id: `wamid.out.${randomUUID()}` }));
     graphql.mockClear();
@@ -280,7 +327,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
 
     it.each([
       ['not for sale', variant({ availableForSale: false })],
-      ['too few left', variant({ inventoryQuantity: 1 })],
+      ['too few left', variant({ sellableOnlineQuantity: 1 })],
       ['a draft', variant({}, { status: 'DRAFT' })],
       ['by subscription only', variant({}, { requiresSellingPlan: true })],
       ['not in the online store', variant({}, { onlineStoreUrl: null })],
@@ -293,6 +340,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
       await refused([['TEA', 3], ['TEA', 3]], 'shopify_item_unavailable', 'Green tea');
       delete stock[4001];
       await refused([['TEA', 1]], 'shopify_item_unavailable', 'Green tea');
+    });
+
+    it('says that the sync is paused or off, or no store is connected, and blames no product', async () => {
+      try {
+        for (const status of ['paused', 'off']) {
+          await q('UPDATE shop_product_sync SET status=$2 WHERE id=$1', [sync, status]);
+          await refused([['TEA', 1]], 'shopify_sync_off', null);
+        }
+        await q('UPDATE shopify_stores SET uninstalled_at=now() WHERE id=$1', [store]);
+        await refused([['TEA', 1]], 'shopify_not_connected', null);
+      } finally {
+        await q('UPDATE shopify_stores SET uninstalled_at=NULL WHERE id=$1', [store]);
+        await q("UPDATE shop_product_sync SET status='on' WHERE id=$1", [sync]);
+      }
     });
 
     it('tells the team when the store refuses us or stays silent to the last attempt', async () => {
@@ -428,6 +489,148 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp carts finished in 
         expect(await getOrder(admin, id)).toMatchObject({ finished_order: null, finished_at: expect.any(String) });
       }
     });
+  });
+
+  describe('never two ways to pay for one cart', () => {
+    const cancels = async (id: string) => (await q('SELECT id FROM jobs WHERE dedupe_key = ANY($1)', [[`payment-link-cancel:${id}`, `wapay-cancel:${id}`]])).length;
+    const exceptions = (orderId: string) => q('SELECT e.kind, e.status, p.status AS payment, p.settlement, p.amount_minor::int AS amount FROM payment_exceptions e JOIN customer_payments p ON p.id=e.payment_id WHERE e.order_id=$1', [orderId]);
+    const kept = { kind: 'payment_on_closed_order', status: 'open', payment: 'captured', settlement: 'exception', amount: 100 };
+
+    it('a finished cart: its open link and request are cancelled, and money that still arrives goes to the team', async () => {
+      const orderId = await linkedCart();
+      const link = await payLink(orderId), request = await payRequest(orderId);
+      await storeOrder(6001, ref(orderId));
+      expect([await cancels(link), await cancels(request)]).toEqual([1, 1]);
+      expect(await settle({ link })).toMatchObject({ kind: 'exception', exception: 'payment_on_closed_order' });
+      expect(await settle({ request })).toMatchObject({ kind: 'exception', exception: 'payment_on_closed_order' });
+      expect(await exceptions(orderId)).toEqual([kept, kept]);
+      expect(await row(orderId)).toMatchObject({ status: 'new', paid_at: null, finished_order_id: expect.any(String) });
+      expect(await q("SELECT id FROM order_events WHERE order_id=$1 AND kind='payment_exception'", [orderId])).toHaveLength(2);
+    });
+
+    it('a payment and the store order at the same moment: the cart is paid or finished, never both', async () => {
+      // The payment holds the cart, the store order waits: paid, and not finished.
+      const paidFirst = await linkedCart();
+      await whileHeld((c) => c.query("UPDATE orders SET status='paid', paid_at=now(), amount_paid_minor=100 WHERE id=$1", [paidFirst]), () => storeOrder(6101, ref(paidFirst)));
+      expect(await row(paidFirst)).toMatchObject({ status: 'paid', finished_at: null });
+      // The store order holds it, the payment waits: finished, and the money is an exception.
+      const finishedFirst = await linkedCart();
+      const link = await payLink(finishedFirst);
+      const outcome = await whileHeld((c) => c.query('UPDATE orders SET finished_at=now() WHERE id=$1', [finishedFirst]), () => settle({ link }));
+      expect(outcome).toMatchObject({ status: 'fulfilled', value: { kind: 'exception', exception: 'payment_on_closed_order' } });
+      expect(await row(finishedFirst)).toMatchObject({ status: 'new', paid_at: null });
+      expect(await exceptions(finishedFirst)).toEqual([kept]);
+      // Both for real, whoever is first.
+      const both = await linkedCart(), other = await payLink(both);
+      await Promise.all([settle({ link: other }), storeOrder(6102, ref(both))]);
+      const { paid_at, finished_at } = await row(both);
+      expect([paid_at, finished_at].filter(Boolean)).toHaveLength(1);
+    });
+
+    it('a finished cart gets no reminder, and an open one still does', async () => {
+      vi.stubEnv('PAYMENT_REMINDERS_ENABLED', 'true');
+      await q("INSERT INTO payment_nudge_settings(account_id,reminders_enabled,reminders_enabled_at) VALUES($1,true,now()-interval '10 days') ON CONFLICT (account_id) DO NOTHING", [A.account]);
+      const finished = await linkedCart(), open = await linkedCart();
+      const reminders: Record<string, string> = {};
+      for (const orderId of [finished, open]) {
+        const link = await payLink(orderId);
+        await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at) SELECT account_id,conversation_id,'bot','text','Pay '||short_url,$2,created_at FROM payment_links WHERE id=$1", [link, `wamid.pay.${link}`]);
+        reminders[orderId] = link;
+      }
+      await storeOrder(6201, ref(finished));
+      await schedulePaymentReminders(A.account);
+      vi.mocked(sendTextMessage).mockClear();
+      const remind = async (orderId: string) => {
+        const [{ id }] = await q<{ id: string }>('SELECT id::text AS id FROM payment_link_reminders WHERE payment_link_id=$1', [reminders[orderId]]);
+        return withJobScope({ accountId: A.account, role: 'owner' }, () => handleLinkReminderJob(A.account, { reminderId: id }, { jobId: randomUUID(), attempts: 1, maxAttempts: 3 }));
+      };
+      expect(await remind(finished)).toBe('order_closed');
+      expect(sendTextMessage).not.toHaveBeenCalled();
+      expect(await remind(open)).toBe('sent');
+      expect(sendTextMessage).toHaveBeenCalledTimes(1);
+    });
+
+    it('a cart with a Shopify link, or about to get one, gets no payment link or request', async () => {
+      const given = await linkedCart(), next = await cart();
+      await q('UPDATE commerce_settings SET checkout_enabled=false WHERE account_id=$1', [A.account]);
+      for (const orderId of [given, next]) {
+        expect(await flowOrderDue(A.account, A.contact, orderId)).toEqual({ kind: 'refused', reason: 'shopify_cart' });
+        await expect(makeLink(orderId)).rejects.toMatchObject({ code: 'shopify_cart' });
+        await expect(createPaymentLinkRecord({ accountId: A.account, actor: { kind: 'agent', userId: A.agent, role: 'agent' }, amountMinor: 100, currency: 'INR', orderId,
+          referenceId: `cart-test-${randomUUID().slice(0, 20)}` })).rejects.toMatchObject({ code: 'shopify_cart' });
+        expect(await linksOf(orderId)).toHaveLength(0);
+      }
+      // The link stays open in the store after the switch is off, so the refusal stays too; a cart that never got one is as before.
+      vi.stubEnv('SHOPIFY_CART_LINK_ENABLED', '');
+      expect(await flowOrderDue(A.account, A.contact, given)).toEqual({ kind: 'refused', reason: 'shopify_cart' });
+      expect(await flowOrderDue(A.account, A.contact, next)).toMatchObject({ kind: 'due', amountMinor: 100 });
+      // With another setting too.
+      vi.stubEnv('SHOPIFY_CART_LINK_ENABLED', 'true');
+      await setCheckout('none');
+      expect(await flowOrderDue(A.account, A.contact, next)).toMatchObject({ kind: 'due' });
+    });
+
+    it('no request in the chat either', async () => {
+      vi.stubEnv('WHATSAPP_PAY_ENABLED', 'true');
+      await q("INSERT INTO whatsapp_pay_configs(account_id,whatsapp_config_id,enabled,configuration_name,goods_type,importer_name,importer_address,verified_status) VALUES($1,$2,true,'razorpay','digital-goods','A','{}','active')", [A.account, A.config]);
+      const ask = (orderId: string) => createWhatsAppPayRequest({ manual: false, accountId: A.account, conversationId: A.chat, amountMinor: 100, message: 'Pay',
+        system: { referenceId: `wp_${randomUUID().replaceAll('-', '')}`, orderId } });
+      for (const orderId of [await linkedCart(), await cart()]) await expect(ask(orderId)).rejects.toMatchObject({ code: 'shopify_cart' });
+    });
+
+    it('a cart that can already be paid here gets no Shopify link', async () => {
+      for (const ask of [(id: string) => payLink(id), (id: string) => payLink(id, 'unknown'), (id: string) => payLink(id, 'paid'), (id: string) => payRequest(id)]) {
+        const orderId = await cart();
+        await ask(orderId);
+        await run(orderId);
+        await run(orderId, 2);
+        expect(await message(orderId)).toEqual({ status: 'skipped', reason: 'payment_open' });
+        expect(await row(orderId)).toMatchObject({ cart_checkout: null });
+      }
+      expect(sendTextMessage).not.toHaveBeenCalled();
+      // A link that can no longer be paid does not count.
+      const free = await cart();
+      await payLink(free, 'cancelled');
+      await run(free);
+      expect(texts()).toHaveLength(1);
+    });
+
+    it('a link and the Shopify link at the same moment: the later one sees the first, under the lock', async () => {
+      await setCheckout('bodhinox');
+      const given = await cart();
+      const refused = await whileHeld((c) => c.query("UPDATE orders SET cart_checkout='shopify' WHERE id=$1", [given]), () => makeLink(given));
+      expect(refused).toMatchObject({ status: 'rejected', reason: { code: 'shopify_cart' } });
+      const finished = await cart();
+      const late = await whileHeld((c) => c.query('UPDATE orders SET finished_at=now() WHERE id=$1', [finished]), () => makeLink(finished));
+      expect(late).toMatchObject({ status: 'rejected', reason: { code: 'external_readonly' } });
+      expect([...await linksOf(given), ...await linksOf(finished)]).toHaveLength(0);
+      await setCheckout('shopify');
+      const asked = await cart();
+      await whileHeld((c) => c.query(`INSERT INTO payment_links(provider,account_id,reference_id,amount_minor,currency,status,order_id) SELECT 'razorpay',account_id,$2,100,'INR','creating',id FROM orders WHERE id=$1 FOR UPDATE`,
+        [asked, `ct_${randomUUID().replaceAll('-', '')}`]), () => run(asked));
+      expect(await message(asked)).toEqual({ status: 'skipped', reason: 'payment_open' });
+    });
+  });
+
+  it('a finished cart is not listed or counted beside its store order, and the file says what it is', async () => {
+    const contact = randomUUID(), chat = randomUUID(), phone = `${A.phone}88`;
+    await q("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Once',$4)", [contact, A.account, A.owner, phone]);
+    await addChat(A, chat, contact);
+    const carts: string[] = [];
+    for (let i = 0; i < 2; i++) carts.push(await linkedCart({ contact, chat }));
+    const buyer = { accountId: A.account, contactId: contact } as Parameters<typeof listOrdersTx>[1];
+    const seen = () => worker(A.account, async (tx) => ({ list: (await listOrdersTx(tx, buyer, 1)).orders.length, latest: await latestOrderId(tx, A.account, contact) }));
+    expect(await seen()).toEqual({ list: 2, latest: carts[1] });
+    let last = '';
+    for (const [i, id] of carts.entries()) last = (await storeOrder(7001 + i, ref(id), {}, phone))!;
+    expect(await seen()).toEqual({ list: 0, latest: null });
+    expect(await worker(A.account, (tx) => loadOrderDetailTx(tx, buyer, carts[0]))).toBeNull();
+    const summary = await contactCommerceSummary(admin, contact);
+    expect(summary!.orders).toMatchObject({ count: 2, items: [{ source: 'shopify' }, { source: 'shopify' }] });
+    // Two purchases, not four.
+    expect((await getOrder(admin, last)).risk.reasons).not.toContain('order_burst');
+    const { csv } = await exportOrdersCsv(admin, { ids: carts });
+    expect(csv.match(/finished_in_store/g)).toHaveLength(2);
   });
 
   describe('who may change what', () => {

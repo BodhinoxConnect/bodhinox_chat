@@ -5485,9 +5485,11 @@
         "messageReasons": {
           "shopify_item_missing": "Ein Produkt ist nicht im verbundenen Shopify-Shop",
           "shopify_item_unavailable": "Ein Produkt ist in Shopify derzeit nicht oder nicht in dieser Menge verkäuflich",
+          "shopify_sync_off": "Der Produktabgleich mit Shopify ist pausiert oder aus",
           "shopify_not_connected": "Der Shopify-Shop ist nicht verbunden",
           "shopify_unreachable": "Shopify hat nicht geantwortet",
           "shopify_cart_too_long": "Der Warenkorb enthält zu viele Produkte für einen Link",
+          "payment_open": "Der Kunde kann diesen Warenkorb bereits hier bezahlen",
           "no_cart_link": "WhatsApp-Warenkörbe erhalten keinen Link (Shop-Einstellungen)",
           "shopify_link_off": "Links zu Shopify sind ausgeschaltet"
         }

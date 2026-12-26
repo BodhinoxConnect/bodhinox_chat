@@ -126,7 +126,7 @@ type ReminderStatus = 'sent' | 'skipped' | 'blocked' | 'failed' | 'outcome_unkno
 interface LinkRow {
   id: string; status: string; short_url: string | null; amount_minor: bigint; currency: string; description: string | null; expires_at: Date | null; created_at: Date;
   contact_id: string | null; conversation_id: string | null; channel: string | null; order_id: string | null; order_external_id: string | null;
-  /** The order or appointment it pays was paid another way, or is off. A paid order that still owes money (after an edit) stays open. */
+  /** The order or appointment it pays was paid another way, is off, or is a cart finished in the Shopify store (340). A paid order that still owes money (after an edit) stays open. */
   subject_closed: boolean;
 }
 type Plan =
@@ -138,7 +138,7 @@ export async function readLinkTx(tx: TenantTransaction, accountId: string, linkI
   const [row] = await tx.$queryRaw<LinkRow[]>`
     SELECT l.id::text AS id, l.status, l.short_url, l.amount_minor, l.currency, l.description, l.expires_at, l.created_at, l.contact_id::text AS contact_id,
       l.conversation_id::text AS conversation_id, c.channel, l.order_id::text AS order_id, o.external_id AS order_external_id,
-      COALESCE(o.status='cancelled' OR (o.paid_at IS NOT NULL AND (o.amount_paid_minor=0 OR COALESCE(o.total_minor,o.subtotal_minor) - o.amount_paid_minor
+      COALESCE(o.status='cancelled' OR (o.finished_at IS NOT NULL AND o.paid_at IS NULL) OR (o.paid_at IS NOT NULL AND (o.amount_paid_minor=0 OR COALESCE(o.total_minor,o.subtotal_minor) - o.amount_paid_minor
         - COALESCE((SELECT p.discount_minor FROM cod_prepaid_offers p WHERE p.account_id=o.account_id AND p.order_id=o.id AND p.settled_at IS NOT NULL),0) <= 0)), false) OR COALESCE(a.payment_status='paid' OR a.status='cancelled', false) AS subject_closed
     FROM payment_links l
     LEFT JOIN conversations c ON c.account_id=l.account_id AND c.id=l.conversation_id

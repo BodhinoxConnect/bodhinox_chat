@@ -535,7 +535,8 @@ export function OrderView({ orderId, onChanged, variant = "page", intent = null 
           )}
         </div>
       )}
-      {!readOnly && !finished && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
+      {/* A finished cart shows it only when money still arrived for it, so an admin can return it. */}
+      {!readOnly && (!finished || timeline?.events.some((e) => e.kind === "payment_exception")) && <OrderPaymentsPanel orderId={order.id} dispatched={order.status === "dispatched" || order.status === "fulfilled"} paidMinor={order.amount_paid_minor} />}
     </Section>
   );
   const shipState = fulfilmentState(order.status);

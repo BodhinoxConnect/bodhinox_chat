@@ -36,6 +36,7 @@ import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
+import { cartGoesToStoreSql } from '@/lib/commerce/cart-to-store';
 import { isManagedInStore } from '@/lib/commerce/store-order';
 import { formatMoney } from '@/lib/format/money';
 import { checkInstagramButtonTemplate, checkInstagramText, loadInstagramTarget, sendInstagramButtonTemplate, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
@@ -114,6 +115,7 @@ export type PaymentLinkErrorCode =
   | 'link_exists'
   | 'cash_on_delivery'
   | 'external_readonly'
+  | 'shopify_cart'
   | 'workspace_manual_blocked'
   | 'demo_workspace';
 
@@ -142,6 +144,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   link_exists: 409,
   cash_on_delivery: 409,
   external_readonly: 409,
+  shopify_cart: 409,
   workspace_manual_blocked: 403,
   demo_workspace: 403,
 };
@@ -468,11 +471,13 @@ async function resolveTargets(tx: TenantTransaction, input: CreateLinkInput): Pr
     contactId ??= appointments[0].contact_id;
   }
   if (orderId) {
-    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string; finished_at: Date | null; paid_at: Date | null }[]>`
-      SELECT contact_id,conversation_id,source,finished_at,paid_at FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
+    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string; finished_at: Date | null; paid_at: Date | null; to_store: boolean }[]>`
+      SELECT o.contact_id,o.conversation_id,o.source,o.finished_at,o.paid_at,${cartGoesToStoreSql()} AS to_store
+      FROM orders o WHERE o.account_id=${input.accountId}::uuid AND o.id=${orderId}::uuid`;
     if (!orders[0]) throw new PaymentLinkError('target_not_found');
     // A connected store's order is paid in that store, and so is a cart finished there.
     if (isManagedInStore(orders[0])) throw new PaymentLinkError('external_readonly');
+    if (orders[0].to_store) throw new PaymentLinkError('shopify_cart');
     // Never bind one customer's link to another customer's order.
     if (contactId && orders[0].contact_id && orders[0].contact_id !== contactId) throw new PaymentLinkError('target_not_found');
     conversationId ??= orders[0].conversation_id;
@@ -502,10 +507,13 @@ export const LIVE_LINK_STATUSES = ['creating', 'created', 'unknown', 'partially_
 async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target: { orderId: string | null; appointmentId: string | null },
   referenceId: string, amount: { minor: number; currency: string }): Promise<void> {
   if (target.orderId) {
-    const [order] = await tx.$queryRaw<{ cod: boolean; status: string; priced_at: Date | null; due_minor: bigint }[]>`
-      SELECT (payment_method='cod' AND paid_at IS NULL) AS cod, status, priced_at,
-        COALESCE(total_minor, subtotal_minor) - amount_paid_minor AS due_minor FROM orders
-      WHERE account_id=${accountId}::uuid AND id=${target.orderId}::uuid FOR UPDATE`;
+    const [order] = await tx.$queryRaw<{ cod: boolean; status: string; priced_at: Date | null; due_minor: bigint; source: string; finished_at: Date | null; paid_at: Date | null; to_store: boolean }[]>`
+      SELECT (o.payment_method='cod' AND o.paid_at IS NULL) AS cod, o.status, o.priced_at,
+        COALESCE(o.total_minor, o.subtotal_minor) - o.amount_paid_minor AS due_minor, o.source, o.finished_at, o.paid_at, ${cartGoesToStoreSql()} AS to_store
+      FROM orders o WHERE o.account_id=${accountId}::uuid AND o.id=${target.orderId}::uuid FOR UPDATE`;
+    // Again under the lock (resolveTargets read it without): the cart may have been finished in the store, or given its Shopify link, meanwhile.
+    if (order && isManagedInStore(order)) throw new PaymentLinkError('external_readonly');
+    if (order?.to_store) throw new PaymentLinkError('shopify_cart');
     // A cash-on-delivery order is paid to the courier or recorded as cash: an online link could collect twice.
     // The one exception (ie-f) is the link of the worker's own pay-now offer, for exactly its amount, while no courier was booked.
     if (order?.cod) {

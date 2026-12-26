@@ -715,6 +715,7 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     if (!order.contact_id) return { kind: 'settle', outcome: { status: 'skipped', reason: 'contact_missing' } };
     const target = await cartTargetTx(tx, accountId, orderId);
     if (target === 'finished') return { kind: 'settle', outcome: { status: 'skipped', reason: 'order_not_open' } };
+    if (target === 'asked') return { kind: 'settle', outcome: { status: 'skipped', reason: 'payment_open' } };
     if (target === 'none' || target === 'off') return { kind: 'settle', outcome: { status: 'skipped', reason: target === 'none' ? 'no_cart_link' : 'shopify_link_off' } };
     const inStore = target === 'shopify';
     if (!inStore) try {

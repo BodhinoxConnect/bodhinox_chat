@@ -197,10 +197,12 @@ const COD_SHIPPED = new Set(['partially_shipped', 'dispatched', 'fulfilled']);
  * 'credit' and 'late' credit it; anything else is an exception kind.
  */
 export function orderSettlementPlan(
-  order: Pick<OrderLockRow, 'status' | 'currency' | 'total_minor' | 'subtotal_minor' | 'amount_paid_minor' | 'payment_method' | 'paid_at'>,
+  order: Pick<OrderLockRow, 'status' | 'currency' | 'total_minor' | 'subtotal_minor' | 'amount_paid_minor' | 'payment_method' | 'paid_at' | 'finished_at'>,
   payment: { amountMinor: number; currency: string },
 ): 'credit' | 'late' | ExceptionKind {
   if (order.status === 'cancelled') return 'payment_on_closed_order';
+  // A cart finished in the Shopify store (340) was ordered there: money that still arrives here is for the team to return, not a second order.
+  if (order.finished_at && !order.paid_at) return 'payment_on_closed_order';
   const unpaidCodShipped = order.payment_method === 'cod' && !order.paid_at && COD_SHIPPED.has(order.status);
   if (ALREADY_PAID.has(order.status) && !unpaidCodShipped) return 'duplicate_payment';
   if (!PAYABLE.has(order.status) && order.status !== 'expired' && !unpaidCodShipped) return 'payment_on_closed_order';

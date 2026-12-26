@@ -3,10 +3,11 @@ import { isShopDomain } from './oauth';
 
 /**
  * Whether variants can be bought in the store right now (backlog 340). Every field needs read_products, which the product sync has:
- * https://shopify.dev/docs/api/admin-graphql/2026-10/objects/ProductVariant and .../Product, .../InventoryItem.
+ * https://shopify.dev/docs/api/admin-graphql/2026-10/objects/ProductVariant and .../Product, .../InventoryItem. The quantity is what the online
+ * channels can sell (never null), not the stock of every location.
  */
 export const SHOPIFY_VARIANTS_QUERY =
-  'query VariantsForSale($ids: [ID!]!) { nodes(ids: $ids) { ... on ProductVariant { id availableForSale inventoryPolicy inventoryQuantity '
+  'query VariantsForSale($ids: [ID!]!) { nodes(ids: $ids) { ... on ProductVariant { id availableForSale inventoryPolicy sellableOnlineQuantity '
   + 'inventoryItem { tracked } product { status requiresSellingPlan onlineStoreUrl } } } }';
 
 type Json = Record<string, unknown>;
@@ -32,10 +33,11 @@ export async function fetchVariantsForSale(
   for (const [i, node] of nodes.entries()) {
     if (node === null) continue;
     const variant = obj(node), product = obj(variant.product);
-    if (variant.id !== ids[i] || typeof variant.availableForSale !== 'boolean' || typeof product.status !== 'string') return { kind: 'retry' };
+    if (variant.id !== ids[i] || typeof variant.availableForSale !== 'boolean' || typeof variant.sellableOnlineQuantity !== 'number'
+      || typeof product.status !== 'string') return { kind: 'retry' };
     if (!variant.availableForSale || !['ACTIVE', 'UNLISTED'].includes(product.status) || product.requiresSellingPlan !== false || !product.onlineStoreUrl) continue;
-    const counted = obj(variant.inventoryItem).tracked !== false && variant.inventoryPolicy !== 'CONTINUE' && typeof variant.inventoryQuantity === 'number';
-    forSale.set(input.variantIds[i], counted ? (variant.inventoryQuantity as number) : Infinity);
+    const counted = obj(variant.inventoryItem).tracked !== false && variant.inventoryPolicy !== 'CONTINUE';
+    forSale.set(input.variantIds[i], counted ? variant.sellableOnlineQuantity : Infinity);
   }
   return { kind: 'ok', forSale };
 }

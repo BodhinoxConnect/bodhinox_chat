@@ -148,11 +148,16 @@ async function closeOrderTx(tx: TenantTransaction, accountId: string, order: Loc
   // or when they already went back), and loyalty points it earned are taken back.
   await reverseOrderTenderTx(tx, accountId, order.id);
   await reverseEarnTx(tx, accountId, order.id, null);
+  await queueCancelOpenPaymentsTx(tx, accountId, order.id);
+}
+
+/** Queues the cancel of the order's open payment link and pay-in-chat request, in the transaction that closes the order. */
+export async function queueCancelOpenPaymentsTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
-    FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${order.id}::uuid AND l.status='created'
+    FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${orderId}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
-  await queueCancelLivePayRequestsTx(tx, accountId, { orderId: order.id });
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId });
 }
 
 function expectStatus(order: LockedOrder, from: OrderStatus | undefined) {

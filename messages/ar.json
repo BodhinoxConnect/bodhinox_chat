@@ -5456,9 +5456,11 @@
         "messageReasons": {
           "shopify_item_missing": "أحد المنتجات غير موجود في متجر Shopify المتصل",
           "shopify_item_unavailable": "أحد المنتجات غير معروض للبيع في Shopify الآن، أو ليس بهذه الكمية",
+          "shopify_sync_off": "مزامنة المنتجات مع Shopify متوقفة مؤقتًا أو معطلة",
           "shopify_not_connected": "متجر Shopify غير متصل",
           "shopify_unreachable": "لم يستجب Shopify",
           "shopify_cart_too_long": "في السلة منتجات أكثر مما يتسع له رابط واحد",
+          "payment_open": "يستطيع العميل بالفعل الدفع لهذه السلة هنا",
           "no_cart_link": "لا تتلقى سلال WhatsApp أي رابط (إعدادات المتجر)",
           "shopify_link_off": "روابط Shopify متوقفة"
         }

@@ -18,6 +18,9 @@ import { getT } from '@/lib/i18n/translate';
 import { isShopDomain } from '@/lib/integrations/shopify/oauth';
 import { loadShopifyToken, ShopifyTokenUnavailableError } from '@/lib/integrations/shopify/store';
 import { fetchVariantsForSale } from '@/lib/integrations/shopify/variants-for-sale';
+import { LIVE_LINK_STATUSES } from '@/lib/payments/links';
+import { LIVE_PAY_REQUEST_STATUSES } from '@/lib/payments/whatsapp-pay/requests';
+import { queueCancelOpenPaymentsTx } from './order-lifecycle';
 import { shopifyCartLinkEnabled, type CartCheckout } from './shopify-cart-flag';
 import { orderReference } from './storefront';
 
@@ -26,42 +29,57 @@ const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>)
 
 // ------------------------------------------------------------ where the cart's link leads
 
-/** `off`: it already leads to Shopify and the switch is off now. `finished`: the customer already ordered in the store. */
-export type CartTarget = CartCheckout | 'off' | 'finished';
+/**
+ * `off`: it already leads to Shopify and the switch is off now. `finished`: the customer already ordered in the store, or paid here.
+ * `asked`: it would lead to Shopify, but the customer can pay for it here already (a payment link or a request in the chat).
+ */
+export type CartTarget = CartCheckout | 'off' | 'finished' | 'asked';
 
 /**
  * Where this cart's one link leads. The first answer stays: whatever the setting says later (a retry, "send again" by the team), a cart
  * that was given one kind of link never gets the other. The order row lock makes two workers agree. A cart that already has a checkout
- * session here was given the Bodhinox link, also before the switch was on.
+ * session here was given the Bodhinox link, also before the switch was on. A payment for the cart is made under the same lock and refuses a
+ * cart that leads to Shopify (cart-to-store.ts), so it never has both.
  */
 export async function cartTargetTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<CartTarget> {
   const enabled = shopifyCartLinkEnabled();
   const [cart] = enabled
-    ? await tx.$queryRaw<{ target: CartCheckout | null; finished: boolean }[]>`SELECT cart_checkout AS target, finished_at IS NOT NULL AS finished FROM orders
+    ? await tx.$queryRaw<{ target: CartCheckout | null; finished: boolean }[]>`SELECT cart_checkout AS target, (finished_at IS NOT NULL OR paid_at IS NOT NULL) AS finished FROM orders
         WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`
     : await tx.$queryRaw<{ target: CartCheckout | null; finished: boolean }[]>`SELECT cart_checkout AS target, finished_at IS NOT NULL AS finished FROM orders
         WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
   if (cart?.finished) return 'finished';
   if (!enabled) return cart?.target === 'shopify' ? 'off' : 'bodhinox';
-  if (cart?.target) return cart.target;
+  if (cart?.target) return cart.target === 'shopify' && await payableHereTx(tx, accountId, orderId) ? 'asked' : cart.target;
   const [found] = await tx.$queryRaw<{ session: boolean; setting: CartCheckout | null }[]>`SELECT
     EXISTS (SELECT 1 FROM storefront_sessions WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND purpose='order') AS session,
     (SELECT whatsapp_cart_checkout FROM commerce_settings WHERE account_id=${accountId}::uuid) AS setting`;
   const target = found.session ? 'bodhinox' : found.setting ?? 'bodhinox';
+  if (target === 'shopify' && await payableHereTx(tx, accountId, orderId)) return 'asked';
   if (target !== 'none') await tx.$executeRaw`UPDATE orders SET cart_checkout=${target} WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
   return target;
 }
 
+/** The customer can pay for the cart here, or did and it is not settled yet. The caller holds the order's row lock. */
+async function payableHereTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ asked: boolean }[]>`SELECT
+    EXISTS (SELECT 1 FROM payment_links WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status = ANY(${[...LIVE_LINK_STATUSES, 'paid']}::text[]))
+    OR EXISTS (SELECT 1 FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid
+      AND (status='paid' OR (status = ANY(${[...LIVE_PAY_REQUEST_STATUSES]}::text[]) AND (expires_at IS NULL OR expires_at>now())))) AS asked`;
+  return row.asked;
+}
+
 // ------------------------------------------------------------ the link
 
-export type LinkFailure = 'shopify_item_missing' | 'shopify_item_unavailable' | 'shopify_not_connected' | 'shopify_unreachable' | 'shopify_cart_too_long';
+export type LinkFailure = 'shopify_item_missing' | 'shopify_item_unavailable' | 'shopify_not_connected' | 'shopify_sync_off' | 'shopify_unreachable' | 'shopify_cart_too_long';
 interface FailedLine { itemId: string; name: string }
 export interface CartLine extends FailedLine { variantId: string; quantity: number }
 export type CartLines = { ok: true; shop: string; lines: CartLine[] } | { ok: false; reason: LinkFailure; line: FailedLine | null };
 
 /**
  * The cart's lines as variants of the connected store: our variant by the SKU of the line (unique in a workspace), then the store's variant
- * the product sync knows for it. Runs as the worker: agents cannot read the sync.
+ * the product sync knows for it. Without a connected store, or while its sync is paused or off, no product is to blame and the reason says
+ * that. Runs as the worker: agents cannot read the sync.
  */
 export async function shopifyCartLinesTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<CartLines> {
   const rows = await tx.$queryRaw<{ item_id: string; name: string; quantity: number; variant_id: string | null; shop: string | null }[]>`
@@ -78,7 +96,13 @@ export async function shopifyCartLinesTx(tx: TenantTransaction, accountId: strin
     WHERE i.account_id=${accountId}::uuid AND i.order_id=${orderId}::uuid ORDER BY i.id`;
   const shop = rows.find((r) => r.shop)?.shop ?? null;
   const lost = rows.find((r) => !r.variant_id || r.shop !== shop);
-  if (lost || !shop) return { ok: false, reason: 'shopify_item_missing', line: lost ? { itemId: lost.item_id, name: lost.name } : null };
+  if (lost || !shop) {
+    const [store] = await tx.$queryRaw<{ connected: boolean; syncing: boolean }[]>`SELECT count(*) > 0 AS connected, COALESCE(bool_or(EXISTS (
+        SELECT 1 FROM shop_product_sync y WHERE y.account_id=st.account_id AND y.shopify_store_id=st.id AND y.status='on')), false) AS syncing
+      FROM shopify_stores st WHERE st.account_id=${accountId}::uuid AND st.uninstalled_at IS NULL`;
+    if (!store.syncing) return { ok: false, reason: store.connected ? 'shopify_sync_off' : 'shopify_not_connected', line: null };
+    return { ok: false, reason: 'shopify_item_missing', line: lost ? { itemId: lost.item_id, name: lost.name } : null };
+  }
   return { ok: true, shop, lines: rows.map((r) => ({ itemId: r.item_id, name: r.name, variantId: r.variant_id!, quantity: r.quantity })) };
 }
 
@@ -167,7 +191,8 @@ export function cartReference(body: Record<string, unknown>): string | null {
 /**
  * Closes the chat cart that store order `storeOrderId` finished, in the transaction that saved that order (which holds its row). Only an
  * open, unpriced cart of the same workspace and the same customer that was given a Shopify link, once; one store order closes one cart. A
- * store order that is already cancelled closes nothing.
+ * store order that is already cancelled closes nothing. A payment link or request that is still open for the cart is cancelled as for a
+ * cancelled order; one paid meanwhile becomes a payment exception (settle.ts), never a paid cart.
  */
 export async function finishChatCartTx(tx: TenantTransaction, accountId: string, storeOrderId: string, reference: string): Promise<boolean> {
   const closed = await tx.$queryRaw<{ id: string }[]>`
@@ -179,5 +204,6 @@ export async function finishChatCartTx(tx: TenantTransaction, accountId: string,
     RETURNING c.id::text AS id`;
   if (!closed.length) return false;
   await tx.$executeRaw`INSERT INTO order_events(account_id,order_id,kind,actor) VALUES(${accountId}::uuid,${reference}::uuid,'finished_in_store','customer')`;
+  await queueCancelOpenPaymentsTx(tx, accountId, reference);
   return true;
 }

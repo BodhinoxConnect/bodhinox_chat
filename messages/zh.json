@@ -5485,9 +5485,11 @@
         "messageReasons": {
           "shopify_item_missing": "有商品不在已连接的 Shopify 商店中",
           "shopify_item_unavailable": "有商品目前未在 Shopify 销售，或数量不足",
+          "shopify_sync_off": "与 Shopify 的商品同步已暂停或关闭",
           "shopify_not_connected": "Shopify 商店未连接",
           "shopify_unreachable": "Shopify 没有响应",
           "shopify_cart_too_long": "购物车中的商品过多，无法放入一个链接",
+          "payment_open": "客户已经可以在这里为此购物车付款",
           "no_cart_link": "WhatsApp 购物车不会收到链接（商店设置）",
           "shopify_link_off": "Shopify 链接已关闭"
         }

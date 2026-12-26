@@ -5485,9 +5485,11 @@
         "messageReasons": {
           "shopify_item_missing": "Un produit n’est pas dans la boutique Shopify connectée",
           "shopify_item_unavailable": "Un produit n’est pas en vente dans Shopify actuellement, ou pas dans cette quantité",
+          "shopify_sync_off": "La synchronisation des produits avec Shopify est en pause ou désactivée",
           "shopify_not_connected": "La boutique Shopify n’est pas connectée",
           "shopify_unreachable": "Shopify n’a pas répondu",
           "shopify_cart_too_long": "Le panier contient trop de produits pour un seul lien",
+          "payment_open": "Le client peut déjà payer ce panier ici",
           "no_cart_link": "Les paniers WhatsApp ne reçoivent pas de lien (paramètres de la boutique)",
           "shopify_link_off": "Les liens vers Shopify sont désactivés"
         }
