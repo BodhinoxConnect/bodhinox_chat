@@ -2,22 +2,27 @@
  * What the voice agent may know (ca1-b, design 4.6 and 4.7): its setup and start pack, read once while the phone rings,
  * and one background knowledge lookup. Server only.
  *
- * Only customer knowledge, fixed in code. Never sent: a key, the caller's name, past chats or any contact field. An agent that
- * may change bookings also gets the caller's upcoming ones (ca2-b), only on a call that confirmation.ts accepts.
+ * Only customer knowledge, fixed in code. Never sent: a key, the caller's name, past chats or any contact field. Only on a call that
+ * confirmation.ts accepts: the caller's upcoming bookings, for an agent that may change them (ca2-b), and short summaries of the
+ * caller's earlier AI calls, for an agent that may look up the caller (memory.ts, ca2-c).
  */
 import { z } from 'zod';
 import { loadEmbeddingsKey } from '@/lib/ai/config';
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { localParts } from '@/lib/appointments/time';
 import { retrieveKnowledge } from '@/lib/ai/knowledge';
 import { detectInjectionMarkers } from '@/lib/ai/safety/untrusted';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { DEFAULT_VOICE_LANGUAGE, isVoiceLanguage, voiceSettingsOrDefault, type VoiceLanguage, type VoiceSettings } from '@/lib/voice/config';
-import { voiceActionsEnabled, voiceAgentEnabled } from '@/lib/voice/flag';
+import { voiceActionsEnabled, voiceAgentEnabled, voiceCaptureEnabled } from '@/lib/voice/flag';
 import type { SessionAction } from './actions/run';
 import type { TokenRef } from './call-tokens';
+import { captureGoals, clip, wantedFields, type CaptureGoal } from './capture-fields';
 import { leaveVoiceGate, VoiceRefusal } from './internal-http';
+import { readCallMemory, type CallMemory } from './memory';
 import { lockOrRefuse, RECORDING_MAX_BYTES } from './recording-upload';
 
 export const sessionSchema = z.strictObject({});
@@ -59,10 +64,13 @@ export interface VoiceSession {
   knowledge_cut: boolean;
   /** ca2-b: what this agent may do in this call. Empty while VOICE_ACTIONS_ENABLED is off. */
   actions: SessionAction[];
+  /** ca2-c: null unless this agent may look up this caller and an earlier call was found in time. */
+  memory: CallMemory | null;
+  /** ca2-c: what the agent asks the caller for. Empty while VOICE_CAPTURE_ENABLED is off. */
+  capture_goals: CaptureGoal[];
+  /** ca2-c: the workspace's own date, YYYY-MM-DD, as the dated actions tell it. A phone call has no actions, and the model knows no date. */
+  today: string;
 }
-
-/** At most `max` characters, never half of one. */
-const clip = (text: string, max: number) => (text.length <= max ? text : [...text].slice(0, max).join(''));
 
 /** What the caller hears first, word for word. Without a letter or digit in the workspace's name: the sentence without a name. */
 export function voiceNotice(language: VoiceLanguage, workspaceName: string | null | undefined): { ai_text: string; recording_text: string } {
@@ -98,12 +106,12 @@ export function buildKnowledgePack(rows: readonly string[], total: number): { pa
 
 interface AgentRow {
   name: string; instructions: string | null; greeting: string | null; language: string; switch_languages: string[];
-  voice_name: string | null; speed: number; formality: string;
+  voice_name: string | null; speed: number; formality: string; capture_fields: string[];
 }
 
 /** The setup of the token's call. A read: safe to repeat. The token is checked first, so a dead one never hears a 409. */
 export async function readSession(ref: TokenRef): Promise<VoiceSession> {
-  return inWorkspace(ref, async (tx) => {
+  const { setup, remembered } = await inWorkspace(ref, async (tx): Promise<{ setup: Omit<VoiceSession, 'memory'>; remembered: string | null }> => {
     const { call, token } = await lockOrRefuse(tx, ref, 'session');
     if (!voiceOn()) throw new VoiceRefusal(409, 'voice_off');
     if (call.status !== 'ringing' && call.status !== 'dialing' && call.status !== 'in_progress') throw new VoiceRefusal(409, 'call_closed');
@@ -113,7 +121,7 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
     if (!settings.enabled) throw new VoiceRefusal(409, 'line_off');
     // The agent's own switch counts too: off, it answers nowhere.
     const [agent] = token.agent_id === null ? [] : await tx.$queryRaw<AgentRow[]>`SELECT a.name, a.instructions, p.greeting, p.language, p.switch_languages,
-        p.voice_name, p.speed::float8 AS speed, p.formality
+        p.voice_name, p.speed::float8 AS speed, p.formality, p.capture_fields
       FROM voice_agent_profiles p JOIN ai_agents a ON a.account_id=p.account_id AND a.id=p.agent_id
       WHERE p.account_id=${ref.accountId}::uuid AND p.agent_id=${token.agent_id}::uuid AND p.enabled AND a.enabled`;
     if (!agent) throw new VoiceRefusal(409, 'no_agent');
@@ -123,10 +131,14 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
 
     // Loaded only when it is on: the actions bring the booking, deal and send code with them.
     const actions = voiceActionsEnabled() ? await (await import('./actions/run')).sessionActions(tx, call, token.agent_id as string) : [];
+    // The phone company may confirm the call later, and only then is an answer stored (postcall.ts): the agent asks either way.
+    const goals = voiceCaptureEnabled() ? captureGoals(await wantedFields(tx, ref.accountId, agent.capture_fields)) : [];
+    // The list above holds it only for a proven call, an agent it was switched on for and a plan with it. A browser test has no caller.
+    const known = call.channel !== 'web_test' && call.contact_id !== null && actions.some((action) => action.name === 'customer_facts');
 
     // A language that failed its test leaves the list in code, while the profile still names it.
     const language = isVoiceLanguage(agent.language) ? agent.language : DEFAULT_VOICE_LANGUAGE;
-    return {
+    const setup = {
       agent: {
         name: clip(agent.name, 60), instructions: clip(agent.instructions ?? '', 8_000), greeting: agent.greeting === null ? null : clip(agent.greeting, 300),
         language, switch_languages: [...new Set(agent.switch_languages)].filter(isVoiceLanguage).filter((other) => other !== language).slice(0, 4),
@@ -135,9 +147,13 @@ export async function readSession(ref: TokenRef): Promise<VoiceSession> {
       notice: voiceNotice(language, workspace?.name),
       recording: { enabled: settings.recording_mode === 'on', max_bytes: RECORDING_MAX_BYTES },
       limits: { max_call_seconds: call.max_call_seconds, silence_seconds: SILENCE_SECONDS },
-      knowledge_pack: pack, knowledge_cut: cut, actions,
+      knowledge_pack: pack, knowledge_cut: cut, actions, capture_goals: goals,
+      today: localParts(new Date(), await workspaceTimezone(tx, ref.accountId)).date,
     };
+    return { setup, remembered: known ? call.id : null };
   });
+  // After the commit: the call is not locked while it reads.
+  return { ...setup, memory: remembered === null ? null : await readCallMemory(ref.accountId, remembered) };
 }
 
 /** A background lookup in customer knowledge. No transaction stays open while the embeddings provider works. */

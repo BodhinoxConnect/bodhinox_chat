@@ -670,6 +670,10 @@ describe.skipIf(!fixtureDatabaseUrls())('in-call actions on PostgreSQL (ca2-b)',
       expect((await settings(a, 'GET', undefined, 'agent')).body.options.filter((o: { can_turn_on: boolean }) => o.can_turn_on).map((o: { name: string }) => o.name))
         .toEqual(['customer_facts', 'list_slots', 'create_task']);
       expect(await save()).toBe(200);
+      // Looking up the caller, which also brings the earlier calls, needs View on contacts.
+      await q('UPDATE account_roles SET access = $2 WHERE id = $1', [role, JSON.stringify({ ...access, contacts: 'none' })]);
+      clearSessionCacheForTests();
+      expect([await save('customer_facts'), await save('create_task')]).toEqual([403, 200]);
     } finally {
       await as('agent', null);
       clearSessionCacheForTests();

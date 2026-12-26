@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { createDealTx, DEAL_TITLE_MAX, moveDealStageTx } from '@/lib/actions/deals';
 import { buildCustomerContext } from '@/lib/ai/customer-context';
 import { pauseConversationForStaff } from '@/lib/ai/handoff';
+import { redactForProvider } from '@/lib/ai/safety/redact';
 import { stripUnlistedUrls } from '@/lib/ai/safety/untrusted';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { listSlots } from '@/lib/appointments/availability';
@@ -30,6 +31,7 @@ import { refreshCalendarBusy } from '@/lib/integrations/google-calendar/busy';
 import { createTask } from '@/lib/tasks/core';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { asciiDigits } from '../capture-rules';
 import { checkedText, sendCallText } from './whatsapp';
 import { ActionRefused, type ActionContext, type ActionEnd } from './types';
 
@@ -162,7 +164,8 @@ export const VOICE_CALL_ACTIONS = {
     area: 'contacts', write: false, contact: true, available: always,
     act: async (tx, ctx, { question }) => {
       const facts = await buildCustomerContext(tx, ctx.accountId, ctx.contactId as string, question ?? '');
-      return { code: facts ? 'found' : 'nothing_found', data: { facts: facts ? stripUnlistedUrls(facts, {}).text.slice(0, FACTS_CHARACTERS) : null } };
+      // Masked as in every other text for a provider, and cut last, so no half of a number is left.
+      return { code: facts ? 'found' : 'nothing_found', data: { facts: facts ? redactForProvider(asciiDigits(stripUnlistedUrls(facts, {}).text)).text.slice(0, FACTS_CHARACTERS) : null } };
     },
   }),
   list_slots: define({

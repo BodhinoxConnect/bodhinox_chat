@@ -25,10 +25,10 @@ import { delimitUntrusted, stripUnlistedUrls } from '@/lib/ai/safety/untrusted';
 import { parseJsonObject } from '@/lib/ai/task';
 import { usageLog } from '@/lib/ai/usage';
 import { PlanLimitError } from '@/lib/billing/entitlements';
-import { fieldChoices, fieldType, type TypedField } from '@/lib/contacts/custom-field-types';
-import { CAPTURABLE_CONTACT_FIELDS, lockContactField, sameFieldValue, writeContactFieldTx } from '@/lib/contacts/field-write';
+import { lockContactField, sameFieldValue, writeContactFieldTx } from '@/lib/contacts/field-write';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { oneLine, wantedFields, type Wanted } from './capture-fields';
 import { callbackAt, heardSchema, holdsMask, postcallSchema, provenTurns, quoteSupports, readBackAgreed, typedValue, VOICE_OUTCOMES, VOICE_SENTIMENTS, type Turn } from './capture-rules';
 import { voiceConfirmation } from './confirmation';
 import { voiceCaptureEnabled } from './flag';
@@ -44,12 +44,8 @@ interface CallRow {
   channel: string; started_at: Date; answered_at: Date | null; ended_at: Date | null; provider_confirmed_at: Date | null; contact_id: string | null;
   conversation_id: string | null; capture_fields: string[] | null; capture_auto_write: boolean | null; done: boolean;
 }
-/** One field to listen for: its name for the model and, for a custom field, its type. */
-interface Wanted { label: string; type?: TypedField; name?: string }
 interface Heard { field: string; value: string; confidence: number; turns: number[]; quote: string }
 export type PostcallResult = 'off' | 'skipped' | 'already_done' | 'no_words' | 'not_configured' | 'quota' | 'stored';
-
-const LABELS: Record<(typeof CAPTURABLE_CONTACT_FIELDS)[number], string> = { name: 'full name', email: 'email address', company: 'company name', city: 'city' };
 
 const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
@@ -66,25 +62,6 @@ async function readCall(tx: TenantTransaction, accountId: string, callId: string
 /** May the call be read at all? The rule of confirmation.ts, asked again: the job may run long after it was queued. */
 const readable = (call: CallRow): boolean => call.ended_at !== null && call.answered_at !== null
   && ['confirmed', 'not_needed'].includes(voiceConfirmation(call, new Date(), null));
-
-async function wantedFields(tx: TenantTransaction, accountId: string, fields: readonly string[]): Promise<Map<string, Wanted>> {
-  const wanted = new Map<string, Wanted>();
-  for (const field of CAPTURABLE_CONTACT_FIELDS) if (fields.includes(field)) wanted.set(field, { label: LABELS[field] });
-  const ids = fields.filter((field) => field.startsWith('custom:')).map((field) => field.slice('custom:'.length));
-  if (!ids.length) return wanted;
-  const rows = await tx.$queryRaw<(TypedField & { id: string; name: string })[]>`SELECT id::text AS id, field_name AS name, field_type, field_options
-    FROM custom_fields WHERE account_id = ${accountId}::uuid AND id = ANY(${ids}::uuid[])`;
-  for (const { id, name, ...type } of rows) {
-    const kind = fieldType(type);
-    const shape = kind === 'number' ? ' (a number, digits only)' : kind === 'date' ? ' (a date as YYYY-MM-DD)'
-      : kind === 'choice' ? ` (exactly one of: ${fieldChoices(type).map(oneLine).join(' | ')})` : '';
-    wanted.set(`custom:${id}`, { label: oneLine(name) + shape, type, name });
-  }
-  return wanted;
-}
-
-/** So that no words of a turn can look like another turn. */
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 function prompt(call: CallRow, wanted: Map<string, Wanted>, untrustedNote: string): string {
   const india = new Date(call.started_at.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 16);

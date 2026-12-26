@@ -1,7 +1,9 @@
 // ca1-b, what the voice agent is told, without a database: the start pack, the refusals of `session` and the background lookup.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ leave: vi.fn(), lock: vi.fn(), retrieve: vi.fn(), key: vi.fn(), query: vi.fn(), open: 0 }));
+const h = vi.hoisted(() => ({ leave: vi.fn(), lock: vi.fn(), retrieve: vi.fn(), key: vi.fn(), query: vi.fn(), open: 0, actions: vi.fn(), memory: vi.fn() }));
+vi.mock('./actions/run', () => ({ sessionActions: h.actions }));
+vi.mock('./memory', () => ({ readCallMemory: h.memory }));
 vi.mock('./internal-http', () => ({
   VoiceRefusal: class extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }, leaveVoiceGate: h.leave,
 }));
@@ -92,12 +94,42 @@ describe('session', () => {
     const reply = await readSession(ref);
     expect(reply).toMatchObject({
       agent: { name: 'Asha', instructions: '', greeting: 'Namaste', language: 'te-IN', switch_languages: ['en-IN'], voice_name: null },
-      recording: { enabled: true, max_bytes: 777 }, limits: { max_call_seconds: 300 }, knowledge_pack: ['fact'], knowledge_cut: false, actions: [],
+      recording: { enabled: true, max_bytes: 777 }, limits: { max_call_seconds: 300 }, knowledge_pack: ['fact'], knowledge_cut: false, actions: [], memory: null, capture_goals: [],
     });
     expect(reply.notice).toEqual(voiceNotice('te-IN', 'Asha Sarees'));
     expect(JSON.stringify(reply)).not.toMatch(/api_?key|secret|password|token|contact|phone/i);
     tables.agent = { ...agent, language: 'ta-IN' };
     expect((await readSession(ref)).agent.language).toBe('en-IN');
+  });
+  it('asks for the agent\'s fields only with the capture switch, also on a call nobody has confirmed', async () => {
+    tables.agent = { ...agent, capture_fields: ['city', 'name'] };
+    expect((await readSession(ref)).capture_goals).toEqual([]);
+    vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true');
+    h.lock.mockResolvedValue({ call: { id: 'c', status: 'ringing', max_call_seconds: 300, channel: 'pstn', contact_id: null }, token: { agent_id: 'a' } });
+    expect((await readSession(ref)).capture_goals).toEqual([{ kind: 'name', label: 'full name', choices: null }, { kind: 'city', label: 'city', choices: null }]);
+    expect(h.memory).not.toHaveBeenCalled();
+  });
+  it('remembers only a known caller whom the agent may look up, and reads it with no transaction open', async () => {
+    const earlier = { earlier_calls: [{ date: '2027-01-02', outcome: 'answered', summary: 'Asked for prices.' }] };
+    const memory = async (call: object = {}, names = ['customer_facts', 'create_task']) => {
+      h.lock.mockResolvedValue({ call: { id: 'c', status: 'ringing', max_call_seconds: 300, channel: 'whatsapp', contact_id: 'p', ...call }, token: { agent_id: 'a' } });
+      h.actions.mockResolvedValue(names.map((name) => ({ name })));
+      return (await readSession(ref)).memory;
+    };
+    h.memory.mockImplementation(async () => (h.open ? 'a transaction is open' : earlier));
+    // The switch of the actions is off.
+    expect(await memory()).toBeNull();
+    vi.stubEnv('VOICE_ACTIONS_ENABLED', 'true');
+    expect(await memory()).toEqual(earlier);
+    expect(h.memory).toHaveBeenCalledExactlyOnceWith(ref.accountId, 'c');
+    for (const [call, names] of [[{}, ['create_task']], [{ contact_id: null }], [{ channel: 'web_test' }], [{ channel: 'pstn' }, []]] as [object, string[]?][]) expect(await memory(call, names)).toBeNull();
+    expect(h.memory).toHaveBeenCalledTimes(1);
+  });
+  it.each([['Asia/Kolkata', '2027-01-02'], ['America/New_York', '2027-01-01'], [null, '2027-01-02']])('tells the date of the workspace: %s', async (timezone, today) => {
+    vi.useFakeTimers({ now: new Date('2027-01-01T18:45:00Z'), toFake: ['Date'] });
+    const others = h.query.getMockImplementation()!;
+    h.query.mockImplementation(async (sql: string) => (sql.includes('workspace_inbox_settings') ? timezone ? [{ timezone }] : [] : others(sql)));
+    expect((await readSession(ref)).today).toBe(today);
   });
   it('refuses with the codes of the design', async () => {
     // The agent's own switch and its voice switch.

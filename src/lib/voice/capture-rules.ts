@@ -77,10 +77,11 @@ const FILLER = set('that', 'thats', 'this', 'is', 's', 'it', 'ok', 'okay', 'sir'
 /** Says nothing about any value. */
 const EMPTY = new Set([...YES, ...NO, ...FILLER, ...set('i', 'me', 'my', 'am', 'a', 'an', 'the', 'to', 'and', 'hello', 'hi', 'main', 'mera', 'मैं', 'मेरा', 'నేను', 'నా')]);
 
-/** Hindi and Telugu digits as 0 to 9, without the commas inside a number. */
-const digits = (text: string): string => text.normalize('NFKC')
-  .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966)).replace(/[\u0c66-\u0c6f]/g, (d) => String(d.charCodeAt(0) - 0x0c66))
-  .replace(/(?<=\d),(?=\d)/g, '');
+/** Hindi and Telugu digits as 0 to 9. */
+export const asciiDigits = (text: string): string => text.normalize('NFKC')
+  .replace(/[\u0966-\u096f]/g, (d) => String(d.charCodeAt(0) - 0x0966)).replace(/[\u0c66-\u0c6f]/g, (d) => String(d.charCodeAt(0) - 0x0c66));
+/** The same, without the commas inside a number. */
+const digits = (text: string): string => asciiDigits(text).replace(/(?<=\d),(?=\d)/g, '');
 
 /**
  * May the quote be about the value at all? Staff read the quote, so only an empty one is refused: nothing but yes, no and small
