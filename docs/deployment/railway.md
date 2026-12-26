@@ -2737,9 +2737,9 @@ Agent name for the customer, server side (A03 235): four additive migrations, un
 
 - **Migrations:** `20270413221000_show_agent_name` (one column with a constant default on `workspace_inbox_settings`), `20270413221100_member_customer_name` (one nullable column and its check, `NOT VALID`, on `member_preferences`), `20270413221200_message_sender_name` (one nullable column without a default on `messages`: metadata only, no rewrite, no scan) and `20270413221300_member_customer_name_validate`. Each locks one table and waits at most 5 seconds. If one fails, its header has the command. The new code needs them also while the switch is off.
 - **Off (default):** WhatsApp gets the same text and the same message rows are stored as before.
-- **Turning it on:** the variable is the one above; only web uses it for this part. Nothing changes until an admin turns on the workspace setting.
+- **Turning it on:** the variable is the one above, on the worker (scheduled replies) and on web. Nothing changes until an admin turns on the workspace setting.
 - **Check:** in a test workspace turn the setting on, set a name and send a text to a real phone: it starts with the bold name, the inbox shows the text without it. Send the same text from the chat again: the name is there once.
-- **Rollback:** unset it on web, or turn the setting off. The next text has no name; stored names stay. No migration rollback.
+- **Rollback:** unset it on web, then on the worker, or turn the setting off. The next text has no name; stored names stay. No migration rollback.
 
 Invite by email, server side (A03 202): no migration and one new variable, `INVITE_EMAIL_ENABLED`, default off.
 
