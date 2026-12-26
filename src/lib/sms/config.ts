@@ -1,0 +1,27 @@
+// v2.3-a: the SMS switches and limits (no node imports, the browser reads this too).
+// While SMS_ENABLED is anything but exactly 'true': every /api/sms route and the report address answer 404 (removing the connection still
+// works) and a queued sms.send job sends nothing. NEXT_PUBLIC_SMS_ENABLED (a build variable) only shows Settings > SMS.
+
+type Env = Record<string, string | undefined>;
+
+export function smsEnabled(env: Env = process.env): boolean {
+  return env.SMS_ENABLED === 'true';
+}
+
+/** The settings section: NEXT_PUBLIC_SMS_ENABLED, inlined at build time. */
+export function smsUiEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_SMS_ENABLED === 'true';
+}
+
+export const SMS_SEND_JOB = 'sms.send';
+export const SMS_REPORT_JOB = 'sms.report';
+export const SMS_SEND_ATTEMPTS = 5;
+export const smsLaneKey = (accountId: string) => `sms:${accountId}`;
+/** The dispatchOnce key of a test (without the workspace); Needs review reads the row's id from any key that starts with sms:. */
+export const smsIntentKey = (messageId: string) => `sms:${messageId}`;
+
+export const SMS_BODY_MAX = 2000;
+export const SMS_DAILY_LIMIT_DEFAULT = 1000;
+export const SMS_DAILY_LIMIT_MAX = 100_000;
+/** DLT switches a header or template off after 90 days without use; the screen warns from here. */
+export const SMS_UNUSED_WARNING_DAYS = 75;

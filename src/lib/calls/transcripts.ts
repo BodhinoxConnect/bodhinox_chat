@@ -13,7 +13,7 @@ import { Prisma } from '@prisma/client';
 import { logAiEvent } from '@/lib/ai/log';
 import { transcribeAudio, TranscribeError, type Transcript, type TranscribeErrorCode } from '@/lib/ai/transcribe';
 import { MAX_AUDIO_BYTES } from '@/lib/ai/transcribe/audio';
-import { readCapped } from '@/lib/ai/transcribe/fetch-audio';
+import { readCapped } from '@/lib/media/load-message-media';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { callRecordingKey } from '@/lib/storage/policy';
