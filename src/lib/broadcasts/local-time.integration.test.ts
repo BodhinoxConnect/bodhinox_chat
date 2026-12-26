@@ -442,6 +442,30 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     expect(accepted).toHaveLength(1);
   });
 
+  it('a short slowdown keeps its own quick tries; one send in between starts the day without sends again', async () => {
+    const { id } = await create([IN(), GB()], '2027-06-01T00:00:00Z');
+    await work(id, '2027-06-01T00:00:00Z');
+    answer = () => refuse(130429, 429);
+    await work(id, '2027-06-01T04:30:30Z');
+    // Below the cap: tried again within minutes, not in an hour, and no day is counted.
+    const [quick, ...others] = await jobs(id);
+    expect(others).toEqual([]);
+    expect(quick.run_at.getTime()).toBeLessThan(Date.parse('2027-06-01T04:50:00Z'));
+    expect(quick.payload).not.toHaveProperty('heldSince');
+    expect((await campaign(id)).waiting_reason).not.toBe('retry');
+    // It had failed for 23 hours when India got it; London's failure is a new one.
+    await q("UPDATE jobs SET payload=payload || $2::jsonb WHERE payload->>'broadcastId'=$1 AND status='pending'", [id, JSON.stringify({ heldSince: Date.parse('2027-05-31T05:30:00Z') })]);
+    answer = accept;
+    await work(id, '2027-06-01T04:50:00Z');
+    expect(accepted).toHaveLength(1);
+    const [next] = await jobs(id);
+    expect(next.payload).not.toHaveProperty('heldSince');
+    answer = () => refuse(130429, 429);
+    await q("UPDATE jobs SET payload=payload || '{\"throttles\":1000}' WHERE payload->>'broadcastId'=$1 AND status='pending'", [id]);
+    await work(id, '2027-06-01T09:00:30Z');
+    expect(await campaign(id)).toMatchObject({ status: 'sending', waiting_reason: 'retry' });
+  });
+
   it.each([
     ['its number is disconnected', () => connected(false), () => connected(true)],
     ['the workspace is on hold', () => q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason) VALUES($1,'admin_suspended',now(),'test')", [pair.a.accountId]),

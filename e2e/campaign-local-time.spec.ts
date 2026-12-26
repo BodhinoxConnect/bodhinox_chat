@@ -81,7 +81,18 @@ test('the wizard: a time where each person is, what it means for whom, and the c
   await next.click();
   await page.getByPlaceholder('e.g., Summer Promo').fill(nameOf('wizard'));
 
+  // Without a daily limit first: the whole step fits a small phone, nothing is cut off.
+  await pickOption(page, page.locator('#broadcast-send-from'), NUMBER);
+  const later = page.getByRole('radio', { name: 'Schedule for later' });
+  await look(page, info, 'time-no-limit', later, true);
+  await page.setViewportSize({ width: 320, height: 2400 });
+  expect(await page.evaluate(() => [...document.querySelectorAll('main [data-slot=segmented-control], main [data-slot=segmented-item], main [data-slot=input], main [data-slot=button]')].filter((el) => {
+    const box = el.closest('.rounded-xl.border')?.getBoundingClientRect() ?? document.querySelector('main')!.getBoundingClientRect(), own = el.getBoundingClientRect();
+    return own.width > 0 && (el.scrollWidth > el.clientWidth + 1 && el.tagName !== 'INPUT' || own.right > box.right || own.left < box.left);
+  }).map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
+
   // With the number's own daily limit, whose note stands in the same step.
+  await pickOption(page, page.locator('#broadcast-send-from'), 'Other time shop');
   await db('INSERT INTO campaign_number_limits(account_id,whatsapp_config_id,per_day) VALUES($1,$2,2)', [fixtures().accountA, numberId]);
   await pickOption(page, page.locator('#broadcast-send-from'), NUMBER);
   const field = page.getByTestId('campaign-send-time');
@@ -125,8 +136,9 @@ test('a campaign that waits for its people says when it goes on and cannot be hu
       whatsapp_config_id,send_time_mode,local_start,local_latest,${extra.split('=')[0]}) VALUES($1,$2,$3,$4,'en_US',$5,3,0,$6,'local',600,1200,${extra.split('=')[1]}) RETURNING id`,
   [accountA, users.owner.id, nameOf(name), TEMPLATE, status, numberId]))[0].id as string;
   const waits = await add('waits', 'sending', "waiting_until,waiting_reason=(((now() AT TIME ZONE 'Asia/Kolkata')::date + 1) + time '10:00') AT TIME ZONE 'Asia/Kolkata','local_time'");
+  const retries = await add('retries', 'sending', "waiting_until,waiting_reason=now() + interval '1 hour','retry'");
   const planned = await add('planned', 'scheduled', "scheduled_at=((now() AT TIME ZONE 'Asia/Kolkata')::date + 3)::timestamp AT TIME ZONE 'Asia/Kolkata'");
-  for (const contact of people) for (const id of [waits, planned])
+  for (const contact of people) for (const id of [waits, retries, planned])
     await db("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,send_after) VALUES($1,$2,$3,'pending',now() + interval '1 day')", [accountA, id, contact]);
 
   await login(page, users.agent);
@@ -150,6 +162,13 @@ test('a campaign that waits for its people says when it goes on and cannot be hu
   await expect(page.getByText('This campaign stopped part-way')).toHaveCount(0);
   await look(page, info, 'campaign-waits', card);
   expect(bodies.join('')).not.toContain('send_after');
+
+  // One that could not send says when it tries again instead of "stopped part-way", and can be hurried.
+  await page.goto(`/broadcasts/${retries}`);
+  await expect(card.getByText(/^Next try: /)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Go on now' })).toBeVisible();
+  await expect(page.getByText('This campaign stopped part-way')).toHaveCount(0);
+  await look(page, info, 'campaign-retries', card);
 
   await page.goto(`/broadcasts/${planned}`);
   const when = page.getByText('Each person gets it at 10:00 where they are, never at or after 20:00.');
