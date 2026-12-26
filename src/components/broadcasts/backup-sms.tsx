@@ -48,7 +48,8 @@ export function BackupSmsLine({ broadcastId, loaded }: { broadcastId: string; lo
 export function BackupSmsCounts({ counts }: { counts: CampaignFallbackView['counts'] }) {
   const t = useTranslations('Sms.backup');
   const format = useFormatter();
-  const parts = COUNTS.filter((key) => counts[key] > 0).map((key) => t(`counts.${key}`, { count: counts[key] }));
+  // A number stays on one line with its word.
+  const parts = COUNTS.filter((key) => counts[key] > 0).map((key) => t(`counts.${key}`, { count: counts[key] }).replaceAll(' ', '\u00a0'));
   return (
     <p data-testid="backup-sms-line" className="text-sm break-words text-muted-foreground tabular-nums">
       {t('line', { parts: parts.length ? format.list(parts, { type: 'unit' }) : t('none') })}

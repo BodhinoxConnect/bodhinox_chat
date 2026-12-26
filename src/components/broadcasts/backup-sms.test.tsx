@@ -185,8 +185,8 @@ describe('the campaign page', () => {
   const html = (node: ReactNode) => { h.query = 'html'; return renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={en}>{node}</NextIntlClientProvider>); };
   const counts = { waiting: 12, sent: 1230, delivered: 214, failed: 4, needs_review: 1, not_sent: 0 };
   it('names the parts above 0', () => {
-    expect(html(<BackupSmsCounts counts={counts} />)).toContain('>Backup SMS: 12 waiting, 1,230 sent, 214 delivered, 4 failed, 1 needs review<');
-    expect(html(<BackupSmsCounts counts={{ waiting: 0, sent: 0, delivered: 0, failed: 0, needs_review: 2, not_sent: 3 }} />)).toContain('>Backup SMS: 2 need review, 3 not sent<');
+    expect(html(<BackupSmsCounts counts={counts} />)).toContain('>Backup SMS: 12\u00a0waiting, 1,230\u00a0sent, 214\u00a0delivered, 4\u00a0failed, 1\u00a0needs\u00a0review<');
+    expect(html(<BackupSmsCounts counts={{ waiting: 0, sent: 0, delivered: 0, failed: 0, needs_review: 2, not_sent: 3 }} />)).toContain('>Backup SMS: 2\u00a0need\u00a0review, 3\u00a0not\u00a0sent<');
     expect(html(<BackupSmsCounts counts={{ waiting: 0, sent: 0, delivered: 0, failed: 0, needs_review: 0, not_sent: 0 }} />)).toContain('>Backup SMS: none yet<');
   });
   it('is there only for a campaign with a rule, and asks nothing while the switch is off', async () => {

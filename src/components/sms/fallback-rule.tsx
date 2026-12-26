@@ -287,7 +287,7 @@ function Fields({ value, onChange, marketing, kinds, fields = [], withMax, refus
         <div data-backup-field="max">
           <FormField id={maxField} label={t('max')} hint={t('maxHint')} error={maxError}>
             <Input id={maxField} value={value.max ?? ''} inputMode="numeric" maxLength={6} autoComplete="off" disabled={disabled} aria-invalid={!!maxError || undefined} aria-describedby={fieldNotes(maxField)}
-              onChange={(e) => onChange({ ...value, max: e.target.value })} className="max-w-40 bg-muted" />
+              onChange={(e) => onChange({ ...value, max: e.target.value })} className="min-h-11 max-w-40 bg-muted sm:min-h-9" />
           </FormField>
         </div>
       )}
@@ -328,7 +328,7 @@ function ValueRow({ id, template, variable, value, onChange, said, sources, cust
           {renderText ? renderText({ id: text, label, value: value.value, onChange: (next) => onChange({ type: 'static', value: next }), ...(textError ? { error: textError } : {}) }) : (
             <FormField id={text} label={label} hint={hint} error={textError}>
               <Input id={text} value={value.value} maxLength={500} autoComplete="off" disabled={disabled} aria-invalid={!!textError || undefined} aria-describedby={fieldNotes(text)}
-                onChange={(e) => onChange({ type: 'static', value: e.target.value })} className="bg-muted" />
+                onChange={(e) => onChange({ type: 'static', value: e.target.value })} className="min-h-11 bg-muted sm:min-h-9" />
             </FormField>
           )}
         </div>
