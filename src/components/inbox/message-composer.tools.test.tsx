@@ -62,6 +62,7 @@ vi.mock('opus-recorder', () => ({ default: class { start = async () => {}; stop 
 vi.mock('./ai-assist/ai-translate', () => ({ TranslationPanel: () => null, useAiTranslate: () => ({ available: false }) }));
 vi.mock('./ai-assist/ai-rewrite', () => ({ DictateButton: () => null, RewriteMenuItems: () => null, useAiRewrite: () => ({ available: false }) }));
 vi.mock('./follow-up-bar', () => ({ useFollowUps: () => ({ list: null, dialogs: null, menuItems: null }) }));
+vi.mock('./voice-player', () => ({ useVoicePlayer: () => null }));
 
 import type { QuickReplyFile } from '@/types';
 import { ComposerDrafts, pastedFiles, type MediaDraft } from './composer-drafts';

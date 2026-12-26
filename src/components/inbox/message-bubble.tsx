@@ -38,6 +38,7 @@ import {
 } from './message-media';
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { VoiceTranscript } from './transcripts/voice-transcript';
+import { useVoicePlayer, VoiceNotePlayer, voiceNoteOf } from './voice-player';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
 import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquiry-card';
@@ -228,6 +229,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
   onOpen?: () => void;
 }) {
   const [broken, setBroken] = useState(false);
+  const player = useVoicePlayer();
   const url = message.media_url!;
   if (broken) {
     return (
@@ -261,6 +263,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
         <video src={url} controls preload="metadata" className="max-h-64 max-w-60 rounded-lg" onError={() => setBroken(true)} />
       );
     case 'audio':
+      if (player) return <VoiceNotePlayer player={player} note={voiceNoteOf(message)} />;
       return <audio src={url} controls preload="metadata" className="max-w-60" onError={() => setBroken(true)} />;
     default:
       return (

@@ -46,13 +46,14 @@ import { useMutedChats } from '@/components/inbox/chat-tools/muted-chats';
 import { ForwardDialog } from '@/components/inbox/chat-tools/forward-dialog';
 import { onOwnUnread, ownMarksSoFar, readsOwnOnly, saveOwnUnread, withNewerMarks, withOwnUnread } from '@/components/inbox/chat-tools/own-unread';
 import { StarredDialog } from '@/components/inbox/chat-tools/starred-dialog';
-import { ConversationList, type ListTools, type RowAction } from '@/components/inbox/conversation-list';
+import { ConversationList, rowName, type ListTools, type RowAction } from '@/components/inbox/conversation-list';
 import { NewMessageDialog } from '@/components/inbox/new-message-dialog';
 import { composeStore, composeTarget } from '@/components/inbox/open-by-phone';
 import { useAuth } from '@/hooks/use-auth';
 import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import { isHiddenMessage } from '@/lib/inbox/hidden-message';
 import { MessageThread } from '@/components/inbox/message-thread';
+import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider, type VoiceRow } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
@@ -83,6 +84,16 @@ import { cn } from '@/lib/utils';
 // across reloads and sessions (device-scoped, like the theme prefs).
 const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
 
+/** Whether the member may still hear a voice note (A02): the read leaves out what is hidden from them or in a chat they no longer see. */
+const readVoiceRow = async (id: string): Promise<VoiceRow> => {
+  const { data, error } = await createClient()
+    .from('messages')
+    .select('id,hidden_at,deleted_by_customer_at,deleted_in_phone_app_at,media_url')
+    .eq('id', id)
+    .maybeSingle();
+  return error ? undefined : (data as VoiceRow);
+};
+
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
 // wrapper supplies it; the inner component holds all the inbox state.
@@ -102,6 +113,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tSearch = useTranslations('InboxSearch');
   const tTools = useTranslations('ChatTools');
   const tRow = useTranslations('Inbox.rowMenu');
+  const tList = useTranslations('Inbox.conversationList');
   const tResolve = useTranslations('InboxResolve');
   const { user, canSendMessages, accountRole } = useAuth();
   const tNew = useTranslations('Inbox.newMessage');
@@ -478,11 +490,20 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // it may be updated again, and the member's own hiding reaches the thread before its event does.
   const goneMessagesRef = useRef<Set<string>>(new Set());
   const [goneRevision, setGoneRevision] = useState(0);
+  // A02 (201): one voice note player for the whole inbox; null while the switch is off. It stops when the inbox closes.
+  const [voicePlayer] = useState(() => new VoicePlayer());
+  const voice = workspaceChannels?.composerTools === true ? voicePlayer : null;
+  useEffect(() => voice?.attach(), [voice]);
+  // What no event tells: an erased chat, access taken away, an event missed while offline. Resyncs come every 30 seconds.
+  useEffect(() => {
+    void voice?.check(readVoiceRow);
+  }, [voice, resyncToken]);
 
   // Handle realtime message events
   const handleMessageEvent = useCallback(
     (event: { eventType: string; new: Message; old: Partial<Message> }) => {
       const newMsg = event.new;
+      if (event.eventType === 'DELETE') voice?.messageGone(event.old.id);
       // A message of a conversation on another channel has no place in this inbox.
       if (otherChannelConvIdsRef.current.has(newMsg.conversation_id)) return;
       // Reply timestamps are computed by the tenant-scoped read model, not in realtime row payloads.
@@ -532,9 +553,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
       if (event.eventType === 'UPDATE') {
         if (!isHiddenMessage(newMsg) && !isDeletedMessage(newMsg)) goneMessagesRef.current.delete(newMsg.id);
-        else if (newMsg.conversation_id === activeConversation?.id && !goneMessagesRef.current.has(newMsg.id)) {
+        else if (!goneMessagesRef.current.has(newMsg.id)) {
           goneMessagesRef.current.add(newMsg.id);
-          setGoneRevision((n) => n + 1);
+          voice?.messageGone(newMsg.id);
+          if (newMsg.conversation_id === activeConversation?.id) setGoneRevision((n) => n + 1);
         }
         // v2.4-j: a message hidden from the team leaves an agent's or viewer's thread; owners and admins keep
         // their copy (the event no longer carries its content, so the merge keeps what they already have).
@@ -548,7 +570,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         );
       }
     },
-    [activeConversation, hydrateConversation, accountRole]
+    [activeConversation, hydrateConversation, accountRole, voice]
   );
 
   // Handle realtime conversation events
@@ -559,6 +581,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
       old: Partial<Conversation>;
     }) => {
       const conv = event.new;
+      if (event.eventType === 'DELETE') voice?.chatGone(event.old.id);
       // Rows carry their channel (null is WhatsApp); another channel's
       // conversation is remembered and skipped. A payload without the field
       // is settled by the hydrate below, which reads the row.
@@ -601,7 +624,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         }
       }
     },
-    [activeConversation, hydrateConversation, belongsHere, features]
+    [activeConversation, hydrateConversation, belongsHere, features, voice]
   );
 
   // Subscribe to realtime. The `isConnected` flag below feeds the
@@ -898,9 +921,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 
   const handleUpdateMessage = useCallback(
     (id: string, updates: Partial<Message>) => {
+      // The member's own hiding is here before its event.
+      if (updates.hidden_at) voice?.messageGone(id);
       setMessages((prev) => applyMessageUpdate(prev, id, updates));
     },
-    []
+    [voice]
   );
 
   const handleStatusChange = useCallback(
@@ -1199,6 +1224,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   ];
 
   return (
+    <VoicePlayerProvider value={voice}>
     <div
       data-inbox-scope={scope}
       data-support-area="inbox.page"
@@ -1212,6 +1238,15 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* One toolbar across the list and the chat (lg+), filled by the list. */}
         <div ref={setToolbarSlot} data-inbox-toolbar-slot className="hidden shrink-0 lg:block" />
+        {voice && (
+          <VoicePlayerBar
+            player={voice}
+            conversations={conversations}
+            activeConversation={activeConversation}
+            nameOf={(conversation) => rowName(conversation, tList)}
+            onOpen={(conversationId, messageId) => void handleOpenSearchResult(conversationId, messageId)}
+          />
+        )}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {/* Left panel: Conversation list.
             Hidden on mobile when a conversation is selected so the
@@ -1408,6 +1443,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         </DialogContent>
       </Dialog>
     </div>
+    </VoicePlayerProvider>
   );
 }
 
