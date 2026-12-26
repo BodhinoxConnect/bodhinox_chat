@@ -14,7 +14,8 @@ Operational procedures for the pilot and the release. Each runbook names its det
 | [custom-role-lockout.md](custom-role-lockout.md) | A member lost a page or button because of a custom role | member or owner request | SEC-03 |
 | [delayed-payments.md](delayed-payments.md) | Paid but unsettled orders, `unknown` intents, billing items | Payments → Exceptions, deep `intents.unknown`, console reconciliation | PAY-01..03, BIL-02 |
 | [refunds.md](refunds.md) | Refund questions, partial refunds, chargebacks | Payments → Exceptions | PAY-03, COM-05 |
-| [voice-wallet.md](voice-wallet.md) | The prepaid balance of AI phone calls: price, free credit, refunds, missing top-ups, chargebacks | console Billing reconciliation (`topup_*`, `wallet_*`); customer request | BIL-02 |
+| [voice-line.md](voice-line.md) | AI calling lines, our own and those of customers: connect, test, pause, give a number back, calls not confirmed | Voice health; console Billing reconciliation (`line_*`); customer request | - |
+| [voice-wallet.md](voice-wallet.md) | The prepaid balance of AI phone calls: price, monthly price of a number, free credit, refunds, missing top-ups, chargebacks | console Billing reconciliation (`topup_*`, `wallet_*`, `line_rent_unpaid`); customer request | BIL-02 |
 | [oversell.md](oversell.md) | A paid order has no stock | `late_payment_no_stock` exception | COM-02, PAY-02 |
 | [data-requests.md](data-requests.md) | Export, deletion or end-customer privacy requests | owner or customer request | SEC-01, SEC-04 |
 | [backup-restore.md](backup-restore.md) | Backups, restore drills, restore to production | owner schedule | OPS-01 |

@@ -934,6 +934,35 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 
 **Rollback to an older release:** switch off first and wait until no workspace has money held. An older web ignores the three events, so a payment made just before is not credited: after going forward again use "Check with Razorpay". Leave the tables: they hold money records.
 
+### AI calling: phone numbers for customers (ca3-b), off by default
+
+- **What ships:** customers ask for a phone number and see its progress; staff steps in the console (Voice health > Lines) and by operator command; a monthly price taken from the calling balance; a message or a tested staff phone when the AI cannot answer; giving a number back; staff items about numbers when a line is removed or a workspace is deleted. The app only reads from Plivo: renting and giving back is done by a person. Steps: [voice-line](../runbooks/voice-line.md), [voice-wallet](../runbooks/voice-wallet.md). **Nothing of it has been checked with a real call or a real Plivo account.**
+- **Migrations (additive, in this order):** `20270421100000_voice_line_onboarding` (three tables, columns on `voice_lines`), `20270421100100_voice_call_fallback`, `20270421100200_voice_wallet_rent`, `20270421100300_voice_line_items`, `20270421100400_voice_line_onboarding_functions`. Each takes short locks (`lock_timeout = '5s'`). **A workspace that is erased while `20270421100000` runs can make it abort.** Nothing is lost: `prisma migrate resolve --rolled-back 20270421100000_voice_line_onboarding`, then run the job again.
+- **Jobs:** `voice.line_check` (every hour while a request is open, else once a day from 00:00 UTC) and `voice.rent` (hourly for lines with a price that is due, and after new money). An older worker does not know them. The existing `workspace.purge` now also writes the items about numbers.
+- **Order:** migrations, then Bodhinox-Worker, then Bodhinox-Web. The voice service can be deployed before or after: an older one ignores the message and ends the call as before.
+
+**State before switch-on (owner):**
+
+1. Our own line works and its calls are confirmed (ca1-d), and the calling balance has been checked (ca3-a).
+2. Both lists "To prove before `VOICE_LINES_ENABLED` goes on" in [voice-line](../runbooks/voice-line.md) are ticked. Until then the switch may be on only for tests with our own numbers.
+3. `media_timeout` of every inbound trunk, and one room for each call ("Voice service" below, points 4 and 5).
+4. The Hindi and Telugu messages are read by a native speaker.
+
+**Switch on, in this order. Each one stays off until the one before it is checked:**
+
+| # | Switch | Where | Check |
+|---|---|---|---|
+| 1 | `PLIVO_AUTH_ID`, `PLIVO_AUTH_TOKEN` | Worker | Voice health: "Records complete up to" is fresh |
+| 2 | `VOICE_AGENT_ENABLED` | Worker, then web (with the build variables of ca1-e) | A call to our own line |
+| 3 | Price per minute, then price per number | Console, Voice health | Both are shown |
+| 4 | `VOICE_WALLET_ENABLED` | Worker, then web | The list of ca3-a. **From here a workspace without money gets no calls answered** |
+| 5 | New version of the voice service, with `VOICE_SIP_TRANSFER_DOMAIN` | LiveKit Cloud | The process starts; no `transfer_domain_wrong` in the log |
+| 6 | `VOICE_LINES_ENABLED` | Worker, then web | Call our own paused line: the message is heard, a missed call and one task are in the app. Then a forward |
+
+**Switch off:** `VOICE_LINES_ENABLED` on web, then on the worker. Refused calls are again not answered; active lines go on. No month is charged from then on. Numbers stay rented: Plivo goes on asking for its money, and the daily check does not remind anybody. Only the forwards: remove `VOICE_SIP_TRANSFER_DOMAIN` and restart the voice service.
+
+**Rollback to an older release:** switch off first. Leave the tables and columns: older code ignores them. **An older worker erases a workspace without leaving items about its numbers:** stop `WORKSPACE_PURGE_ENABLED` and order no deletion for as long as it runs, or note the numbers and sub-accounts first.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.
@@ -1063,8 +1092,9 @@ The program that answers AI phone calls lives in `services/voice/` and runs in *
 1. Sarvam: set its own data retention to 0 days **before** the first call (it does not work backwards). Make a key for production, not the one used for tests.
 2. LiveKit: switch project-wide observability off. Do not add `SENTRY_DSN` or any log-drain secret; LiveKit would send logs to that company by itself.
 3. Secrets in LiveKit (typed in by the owner; never in the repository, a chat, GitHub or an image): `VOICE_APP_URL` (https and the host only), `VOICE_INTERNAL_SECRET` (the same value as on Bodhinox-Web), `SARVAM_API_KEY`, `VOICE_LIVEKIT_AGENT_NAME` (the same on Bodhinox-Web and in the dispatch rule), and only when needed `VOICE_ENGINE` and `VOICE_LOG_SIP_HEADERS`. Never set `LIVEKIT_*`: LiveKit Cloud sets them. See `services/voice/.env.example`.
-4. Dispatch rule of the kind **callee** with `randomize: true`, with the agent name in its `room_config`. An "individual" rule puts the caller's number into room names, and so into LiveKit's logs.
-5. Inbound trunk: the India SIP address, Plivo's sign-in only, `ringing_timeout` 20 s, `max_call_duration` 960 s.
+4. Dispatch rule of the kind **callee** with `randomize: true`, with the agent name in its `room_config`. `randomize` gives **each call its own room**; the service ends the room after a message, so two calls must never share one. An "individual" rule puts the caller's number into room names, and so into LiveKit's logs.
+5. Inbound trunk: the India SIP address, Plivo's sign-in only, `ringing_timeout` 20 s, `max_call_duration` 960 s. Before the first forward to a staff phone (ca3-b) also `media_timeout` 40 s, in any case above 25 s: LiveKit's default ends the call after 15 s without sound, and while the staff phone rings there can be none.
+6. Only for forwards (ca3-b): the secret `VOICE_SIP_TRANSFER_DOMAIN`, the domain of the Plivo trunk (host name only), and call transfer allowed on that trunk. Without it callers hear the message.
 
 **First deploy** (from `services/voice`, by the owner or on the owner's word): put the project subdomain into `livekit.toml`, then `lk agent create --region ap-south --secrets-file=<file outside the repository>`. The region cannot be changed later.
 
