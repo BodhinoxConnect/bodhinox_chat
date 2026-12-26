@@ -46,6 +46,23 @@ const menuItem = async (page: Page, id: string, name: string) => {
 const box = (page: Page) => page.locator('[data-support-area="inbox.thread"] textarea');
 const tab = (page: Page, id: string) => page.locator(`[data-chat-tab="${id}"]`);
 const preview = (page: Page) => page.locator('[data-chat-preview]');
+const header = (page: Page, name: string) => page.locator('[data-thread-channel]').getByRole('button', { name, exact: true });
+const { resolve, reopen } = en.Inbox.messageThread;
+/** Keeps the saves of chats waiting until `release`; `count` says how many were asked. */
+const holdSaves = async (page: Page) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  const saves: string[] = [];
+  await page.route('**/api/crm/conversations?**', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    saves.push(route.request().postData() ?? '');
+    // Done on the server at once; only the answer waits.
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  return { saves, release, stop: () => page.unroute('**/api/crm/conversations?**') };
+};
 /** The focus on nothing: where a key press goes after a click on empty space. */
 const letGo = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
@@ -105,10 +122,12 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await page.keyboard.press('e');
     await expect(page.locator('[data-thread-channel]').getByRole('button', { name: en.Inbox.messageThread.reopen, exact: true })).toBeVisible();
     await expect.poll(async () => (await chatRow(chat)).status).toBe('closed');
-    await page.keyboard.press('e');
-    await expect.poll(async () => (await chatRow(chat)).status).toBe('open');
+    // Said aloud: the button only changes its name.
+    await expect(page.getByText(en.Inbox.rowMenu.closed, { exact: true })).toBeVisible();
     await page.keyboard.press('m');
     await expect.poll(async () => (await chatRow(chat)).assigned_agent_id).toBe(users.agent.id);
+    await page.keyboard.press('e');
+    await expect.poll(async () => (await chatRow(chat)).status).toBe('open');
     // P: the row with the focus, and the focus goes back to it.
     await row(page, other).focus();
     await page.keyboard.press('p');
@@ -117,6 +136,133 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await page.keyboard.press('Escape');
     await expect(preview(page)).toHaveCount(0);
     await expect(row(page, other)).toBeFocused();
+  });
+
+  test('a save that ends late touches only its own chat, and a second E waits for the first', async ({ page }, info) => {
+    test.slow();
+    await setShortcuts(true);
+    const { users } = fixtures();
+    const [first, second] = await seedChats(['Slow', 'Next'], info.retry);
+    await login(page, users.agent);
+    await openInbox(page, `?c=${first}`);
+    await expect(header(page, resolve)).toBeVisible({ timeout: 60_000 });
+    await letGo(page);
+    let hold = await holdSaves(page);
+    await page.keyboard.press('e');
+    await expect.poll(() => hold.saves.length).toBe(1);
+    await row(page, second).click();
+    await expect(page).toHaveURL(new RegExp(`c=${second}`));
+    await expect(header(page, resolve)).toBeEnabled();
+    hold.release();
+    await expect(page.getByText(en.Inbox.rowMenu.closed, { exact: true })).toBeVisible();
+    await expect(header(page, resolve)).toBeVisible();
+    await expect(header(page, reopen)).toHaveCount(0);
+    await hold.stop();
+    // The same with M.
+    hold = await holdSaves(page);
+    await letGo(page);
+    await page.keyboard.press('m');
+    await expect.poll(() => hold.saves.length).toBe(1);
+    await row(page, first).click();
+    await expect(header(page, reopen)).toBeVisible();
+    hold.release();
+    await expect(page.getByText(en.Inbox.rowMenu.assignedToYou, { exact: true })).toBeVisible();
+    await expect(page.locator('[data-thread-channel]').getByText(en.Inbox.messageThread.unassigned)).toBeVisible();
+    await hold.stop();
+    expect(await chatRow(first)).toMatchObject({ status: 'closed', assigned_agent_id: null });
+    expect(await chatRow(second)).toMatchObject({ status: 'open', assigned_agent_id: users.agent.id });
+
+    // E twice while the first is on its way: reopened, then resolved again.
+    hold = await holdSaves(page);
+    await letGo(page);
+    await page.keyboard.press('e');
+    await expect.poll(() => hold.saves.length).toBe(1);
+    await page.keyboard.press('e');
+    hold.release();
+    await expect.poll(() => hold.saves.length).toBe(2);
+    await expect.poll(async () => (await chatRow(first)).status).toBe('closed');
+    await expect(header(page, reopen)).toBeEnabled();
+    expect(hold.saves.map((body) => JSON.parse(body).status ?? JSON.parse(body).values?.status)).toEqual(['open', 'closed']);
+  });
+
+  for (const custom of [false, true])
+    test(`limited to assigned chats, ${custom ? 'with a custom role' : 'as an agent'}: a chat given to a colleague closes its preview and takes no save`, async ({ page }, info) => {
+      test.slow();
+      await setShortcuts(true);
+      const { users, accountA, runId } = fixtures();
+      const [chat, other] = await seedChats(['Mine', 'Handed'], info.retry);
+      const give = (id: string, to: string) => withDb((db) => db.query('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [id, to]));
+      await give(chat, users.agent.id);
+      await give(other, users.agent.id);
+      const before = await withDb(async (db) => (await db.query('SELECT agent_visibility FROM workspace_inbox_settings WHERE account_id=$1', [accountA])).rows[0]?.agent_visibility ?? 'all');
+      const seen = (value: string) => withDb((db) => db.query(`INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,$2)
+        ON CONFLICT (account_id) DO UPDATE SET agent_visibility=EXCLUDED.agent_visibility`, [accountA, value]));
+      const roleOf = (roleId: string | null) => withDb((db) => db.query('UPDATE account_memberships SET custom_role_id=$3 WHERE account_id=$1 AND user_id=$2', [accountA, users.agent.id, roleId]));
+      let roleId: string | null = null;
+      try {
+        await seen('assigned');
+        if (custom) {
+          roleId = await withDb(async (db) => (await db.query(`INSERT INTO account_roles(account_id,name,base_role,access) VALUES($1,$2,'agent','{"chats":"agent","deals":"none"}'::jsonb) RETURNING id`, [accountA, `Chats ${runId} ${info.retry}`])).rows[0].id);
+          await roleOf(roleId);
+        }
+        await login(page, users.agent);
+        await openInbox(page, `?c=${other}`);
+        await expect(header(page, resolve)).toBeVisible({ timeout: 60_000 });
+        await menuItem(page, chat, t.preview.action);
+        await expect(preview(page).locator('[data-preview-message]')).toHaveCount(10);
+        await give(chat, users.owner.id);
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await expect(preview(page)).toHaveCount(0, { timeout: 45_000 });
+        // The open chat is a colleague's by now, and this page does not know it yet.
+        await letGo(page);
+        await give(other, users.owner.id);
+        await page.keyboard.press('e');
+        await expect(page.getByText(en.Inbox.messageThread.resolveFailed, { exact: true })).toBeVisible();
+        await expect(page.getByText(en.Inbox.rowMenu.closed, { exact: true })).toHaveCount(0);
+        expect(await chatRow(other)).toMatchObject({ status: 'open', assigned_agent_id: users.owner.id });
+      } finally {
+        await seen(before);
+        if (roleId) {
+          await roleOf(null);
+          await withDb((db) => db.query('DELETE FROM account_roles WHERE id=$1', [roleId]));
+        }
+      }
+    });
+
+  test('a note on its way does not wait in its tab, and a refused one comes back as a note', async ({ page }, info) => {
+    test.slow();
+    const [one, two] = await seedChats(['Noted', 'Aside'], info.retry);
+    await login(page, fixtures().users.agent);
+    await openInbox(page);
+    await menuItem(page, two, t.tabs.open);
+    await menuItem(page, one, t.tabs.open);
+    const open = (id: string) => tab(page, id).locator('[data-chat-tab-open]').click();
+    const note = page.getByRole('textbox', { name: en.Inbox.composer.noteLabel, exact: true });
+    for (const refused of [false, true]) {
+      let release = () => {};
+      const held = new Promise<void>((done) => { release = done; });
+      let asked = 0;
+      await page.route(`**/api/conversations/${one}/notes`, async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        asked += 1;
+        await held;
+        await (refused ? route.fulfill({ status: 500, json: {} }) : route.continue());
+      });
+      if (!(await note.isVisible())) await page.getByRole('radio', { name: en.Inbox.composer.tabNote }).click();
+      await note.fill('Call back at five');
+      await page.keyboard.press('Enter');
+      await expect.poll(() => asked).toBe(1);
+      await open(two);
+      await expect(tab(page, two).locator('[aria-current="true"]')).toBeVisible();
+      await open(one);
+      await expect(note).toHaveValue('');
+      release();
+      await expect(note).toHaveValue(refused ? 'Call back at five' : '');
+      await expect(page.getByText(en.Inbox.notes[refused ? 'saveFailed' : 'added'], { exact: true })).toBeVisible();
+      expect(asked).toBe(1);
+      await page.unroute(`**/api/conversations/${one}/notes`);
+    }
+    expect(await withDb(async (db) => (await db.query('SELECT 1 FROM conversation_notes WHERE conversation_id=$1', [one])).rowCount)).toBe(1);
   });
 
   test('tabs keep typed text, stay after a reload, work by keyboard and close with their chat', async ({ page }, info) => {
@@ -211,7 +357,10 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await expect(row(page, chat)).toBeVisible();
     const told: string[] = [];
     page.on('request', (request) => {
-      if (request.method() !== 'GET' && /mark_conversation_read|unread|typing|presence/.test(request.url() + (request.postData() ?? ''))) told.push(request.url());
+      const body = request.postData() ?? '';
+      // The inbox's own beat (every 8 seconds) names the open chat, and none is open.
+      if (request.url().endsWith('/api/presence/conversation') && JSON.parse(body).conversation_id === null) return;
+      if (request.method() !== 'GET' && /mark_conversation_read|unread|typing|presence/.test(request.url() + body)) told.push(request.url());
     });
     await menuItem(page, chat, t.preview.action);
     await expect(preview(page).locator('[data-preview-message]')).toHaveCount(10);
@@ -252,6 +401,19 @@ test.describe('shortcuts, chat tabs and preview', () => {
       })).toEqual({ top: 0, inside: true });
     }
     await page.setViewportSize(wide);
+    // On its way: the preview waits, so a refused reply can put its words back.
+    let release = () => {};
+    const held = new Promise<void>((done) => { release = done; });
+    await page.route('**/api/whatsapp/send', async (route) => { await held; await route.fulfill({ status: 400, json: { error: 'Refused again', code: 'test' } }); });
+    await text.fill('Third');
+    await preview(page).locator('[data-preview-send]').click();
+    await page.keyboard.press('Escape');
+    await expect(preview(page).locator('[data-preview-open]')).toBeDisabled();
+    // A hanging request holds it for 10 seconds at most.
+    await expect(preview(page).locator('[data-preview-open]')).toBeEnabled({ timeout: 15_000 });
+    release();
+    await expect(text).toHaveValue('Third');
+    await text.fill('');
     await page.keyboard.press('Escape');
     await expect(preview(page)).toHaveCount(0);
     expect(told).toEqual([]);
@@ -266,12 +428,26 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await preview(page).locator('[data-preview-open]').click();
     await expect(page).toHaveURL(new RegExp(`c=${old}`));
     await expect(preview(page)).toHaveCount(0);
+    const inThread = () => page.evaluate(() => !!document.activeElement?.closest('[data-support-area="inbox.thread"]'));
+    await expect.poll(inThread).toBe(true);
+
+    // What was typed goes along to the chat, also on a phone, where the list and its row are hidden then.
+    for (const size of [wide, { width: 375, height: 760 }]) {
+      const [next] = await seedChats([`Words${size.width}`], info.retry);
+      await page.setViewportSize(size);
+      await openInbox(page);
+      await menuItem(page, next, t.preview.action);
+      await text.fill('Typed in the preview');
+      await preview(page).locator('[data-preview-open]').click();
+      await expect(box(page)).toHaveValue('Typed in the preview');
+      await expect.poll(inThread).toBe(true);
+    }
   });
 
   test('with the switch off none of it shows, also with shortcuts turned on before', async ({ page }, info) => {
     test.slow();
     await setShortcuts(true);
-    const [chat] = await seedChats(['Plain'], info.retry);
+    const [chat, next] = await seedChats(['Plain', 'Beside'], info.retry);
     await page.route('**/api/account/channels', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       const response = await route.fetch();
@@ -290,5 +466,18 @@ test.describe('shortcuts, chat tabs and preview', () => {
     await expect(page.getByRole('menuitem', { name: en.Inbox.rowMenu.pin })).toBeVisible();
     for (const name of [t.preview.action, t.tabs.open]) await expect(page.getByRole('menuitem', { name, exact: true })).toHaveCount(0);
     expect((await chatRow(chat)).status).toBe('open');
+    // A late save touches only its own chat here too.
+    await page.keyboard.press('Escape');
+    const hold = await holdSaves(page);
+    await header(page, resolve).click();
+    await expect.poll(() => hold.saves.length).toBe(1);
+    await row(page, next).click();
+    await expect(page).toHaveURL(new RegExp(`c=${next}`));
+    const answered = page.waitForResponse((r) => r.request().method() === 'PATCH');
+    hold.release();
+    await answered;
+    await page.waitForTimeout(500);
+    await expect(header(page, resolve)).toBeEnabled();
+    await expect(header(page, reopen)).toHaveCount(0);
   });
 });

@@ -96,15 +96,15 @@ export function ChatPreview({ conversation, onClose, onOpenChat, ...rest }: Omit
   const tChannel = useTranslations('Inbox.channel');
   const channel = conversationChannel(conversation);
   const id = conversation?.id;
-  const held = useRef(false);
+  const heldRef = useRef(false);
   const opened = useRef(false);
   useEffect(() => {
     if (!id) return;
-    held.current = false;
+    heldRef.current = false;
     opened.current = false;
   }, [id]);
   return (
-    <Dialog open={conversation !== null} onOpenChange={(open) => { if (!open && !held.current) onClose(); }}>
+    <Dialog open={conversation !== null} onOpenChange={(open) => { if (!open && !heldRef.current) onClose(); }}>
       <DialogContent
         data-chat-preview
         // The opened chat, or the row it was asked from; its menu is gone.
@@ -118,7 +118,7 @@ export function ChatPreview({ conversation, onClose, onOpenChat, ...rest }: Omit
           </DialogTitle>
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
-        {conversation && <PreviewBody key={conversation.id} conversation={conversation} held={held} {...rest}
+        {conversation && <PreviewBody key={conversation.id} conversation={conversation} heldRef={heldRef} {...rest}
           onOpenChat={(text) => {
             opened.current = true;
             onOpenChat(text);
@@ -128,7 +128,7 @@ export function ChatPreview({ conversation, onClose, onOpenChat, ...rest }: Omit
   );
 }
 
-function PreviewBody({ conversation, name, revision, humanAgent, canReply, held, onOpenChat }: PreviewProps & { held: RefObject<boolean> }) {
+function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldRef, onOpenChat }: PreviewProps & { heldRef: RefObject<boolean> }) {
   const t = useTranslations('FindTools.preview');
   const tThread = useTranslations('Inbox.messageThread');
   const tComposer = useTranslations('Inbox.composer');
@@ -183,9 +183,9 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, held,
     if (!content || tooLong || busy.current) return;
     busy.current = true;
     setSending(true);
-    held.current = true;
+    heldRef.current = true;
     const limit = setTimeout(() => {
-      held.current = false;
+      heldRef.current = false;
       setOverdue(true);
     }, PREVIEW_HOLD_MS);
     const temp: Message = {
@@ -206,7 +206,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, held,
       if (!unclear) setText((typed) => typed || content);
     }
     clearTimeout(limit);
-    held.current = false;
+    heldRef.current = false;
     busy.current = false;
     setOverdue(false);
     setSending(false);
