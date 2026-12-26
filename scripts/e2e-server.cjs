@@ -126,6 +126,8 @@ process.env.FLOW_EXTRA_STEPS_ENABLED = 'true';
 process.env.FLOW_ENTRY_LIMIT_ENABLED = 'true';
 // A06 the switch for keyword replies, the order of flows and starred flows are off by default.
 process.env.FLOW_MANAGE_TOOLS_ENABLED = 'true';
+// A06 up to 12 paths in a random split and the contact's own time zone are off by default.
+process.env.FLOW_STEP_OPTIONS_ENABLED = 'true';
 // v3.2-b custom roles are off by default; e2e/custom-role-access.spec.ts makes a billing admin. A member without one is as before.
 process.env.CUSTOM_ROLES_ENABLED = 'true';
 // v2.3-a and v2.3-b SMS is off by default; e2e/sms-campaign.spec.ts needs it on. No worker runs here and its connection holds a made-up

@@ -2805,6 +2805,13 @@ One switch for keyword replies, own order of flows and favourite flows, server s
 - **Watch:** the log line `[flows] automation settings lookup failed` (workspace id only) means the settings could not be read; the message's job tries again and nothing was sent.
 - **Rollback:** unset it on web first, then on the worker. **Keyword replies that an admin had stopped answer again**, and so they do with an older worker: `SELECT count(*) FROM automation_settings WHERE keyword_replies_off;` says how many workspaces that would be. Settings stay stored. No migration rollback.
 
+Up to 12 paths and the contact's own time zone in flow steps (A06 115 and 146): no migration, no new worker job, one new variable, `FLOW_STEP_OPTIONS_ENABLED`, default off.
+
+- **Off (default):** a random split has 2 to 6 paths and every step uses its own or the workspace's time zone, as before.
+- **Turning it on:** `FLOW_STEP_OPTIONS_ENABLED=true` (exactly) on Bodhinox-Worker first, restart, then on Bodhinox-Web. The other way round a flow could go live with the tick while the worker still uses the workspace's time.
+- **Check:** in a test workspace publish a flow with a pause that only goes on from 09:00 to 18:00, with the tick, and start it at night for a contact with a number from Dubai: the next message comes at 09:00 in Dubai.
+- **Rollback:** unset it on web first, then on the worker. Live flows with 7 to 12 paths go on, also on an older worker, but cannot be published again with more than 6. The tick is ignored from then on, and the step's or the workspace's time counts; a pause that already waits keeps its time. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
