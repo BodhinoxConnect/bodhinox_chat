@@ -404,6 +404,12 @@ describe.skipIf(!db)('possible duplicates and cancelling them in Shopify', { tim
     const jobs = async () => (await q('SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1', [A]))[0].n, before = await jobs();
     expect(await resolveNeedsReview(asA, row.id, 'send_again')).toMatchObject({ requeued: false });
     expect([await intents(second.id), await jobs()]).toEqual([['failed'], before]);
+    // The same for "it was cancelled".
+    const other = (await pair()).second;
+    await cancel(other.id, shopify({}, 'timeout'));
+    const open = (await listNeedsReview(asA, { kind: 'shopify_cancel' })).items.find((item) => item.order_id === other.id)!, queued = await jobs();
+    expect(await resolveNeedsReview(asA, open.id, 'was_sent')).toMatchObject({ requeued: false });
+    expect([await intents(other.id), await jobs()]).toEqual([['accepted'], queued]);
   });
 
   it('the newest event counts, also when its transaction began first and waited for the lock', async () => {

@@ -75,8 +75,8 @@ export interface NeedsReviewItem {
   reason: 'outcome_unknown' | 'stuck_sending';
   contact: { id: string; name: string | null } | null;
   conversation_id: string | null;
-  /** The order of a cancel in Shopify; null for every other kind. */
-  order_id: string | null;
+  /** The order of a cancel in Shopify; no other kind has it. */
+  order_id?: string;
   created_at: string;
   /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). */
   can_send_again: boolean;
@@ -269,7 +269,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         reason: row.status === 'unknown' ? 'outcome_unknown' : 'stuck_sending',
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
-        order_id: row.order_id,
+        ...(row.order_id && { order_id: row.order_id }),
         created_at: new Date(row.created_at).toISOString(),
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
