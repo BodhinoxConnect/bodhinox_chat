@@ -5,13 +5,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 
-import { disconnectDatabases } from '@/lib/db/prisma';
+import { Prisma } from '@prisma/client';
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { applyProviderStatus } from '@/lib/whatsapp/ingest';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantPair } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { createCampaign } from './create-campaign';
+import { priceRefusedBefore } from './price-refusals';
 
 const seed = String(Date.now()).slice(-6);
 let phones = 0;
@@ -229,6 +232,28 @@ describe.skipIf(!fixtureDatabaseUrls())("Meta's answers about a maximum price on
     await pressAndRun(id, 'pending');
     await pressAndRun(id, 'failed');
     expect([...accepted].sort()).toEqual([...targets].sort());
+  });
+
+  // Measured without the index search: seconds per refused person on a large table, only with the worker's rights, never as the owner.
+  it('the question "refused before?" searches the index on send intents under row-level security', async () => {
+    answer = () => refuse(131061);
+    const { id } = await create(['phone', 'phone', 'phone']);
+    await pass(id);
+    const [first, second] = await people(id);
+    let plan = '';
+    const before = await withTenant({ accountId: pair.a.accountId, role: 'owner' }, async (tx) => {
+      const [who] = await tx.$queryRaw<{ bypass: boolean }[]>`SELECT rolbypassrls OR rolsuper AS bypass FROM pg_roles WHERE rolname=current_user`;
+      expect(who.bypass, 'not the owner').toBe(false);
+      await tx.$executeRaw`SET LOCAL enable_seqscan=off`;
+      const explaining = { $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+        plan = JSON.stringify(await tx.$queryRaw(Prisma.sql([`EXPLAIN (FORMAT JSON) ${strings[0]}`, ...strings.slice(1)], ...values)));
+        return tx.$queryRaw(strings, ...values);
+      } } as unknown as TenantTransaction;
+      return priceRefusedBefore(explaining, pair.a.accountId, { broadcastId: id, recipientId: second.id, late: false });
+    }, getWorkerPrisma());
+    expect(first.error_code).toBe(-131061);
+    expect(before).toBe(true);
+    expect(plan).toMatch(/"Index Cond":"[^"]*idempotency_key ~>=~ o[_0-9]*\.lo[^"]*idempotency_key ~<~ o[_0-9]*\.hi/);
   });
 
   it('two in a row also counts across passes, for an API campaign that adds one person per request; Resume starts anew', async () => {

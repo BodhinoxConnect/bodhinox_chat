@@ -63,16 +63,18 @@ export async function priceRefusedBefore(tx: TenantTransaction, accountId: strin
   const [row] = await tx.$queryRaw<{ before: boolean }[]>`
     WITH refused AS MATERIALIZED (
       -- The newest 100 are enough: people are sent to in this order. A miss only means no pause yet.
-      SELECT o.id, o.variant_id, o.whatsapp_message_id, o.sent_at FROM broadcast_recipients r
+      -- The key range is worked out here (broadcastIntentKey; ';' follows ':'): under row-level security PostgreSQL searches the
+      -- index only for a plain column, and otherwise reads all send intents for every person.
+      SELECT o.id, o.variant_id, o.whatsapp_message_id, o.sent_at, ${key}::text || o.id::text || ':' AS lo, ${key}::text || o.id::text || ';' AS hi FROM broadcast_recipients r
       JOIN broadcast_recipients o ON o.account_id=r.account_id AND o.broadcast_id=r.broadcast_id AND o.variant_id IS NOT DISTINCT FROM r.variant_id
         AND o.id<>r.id AND o.status='failed' AND o.error_code=${PRICE_ROUTE_CODE}::int
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${ref.broadcastId}::uuid AND r.id=${ref.recipientId}::uuid
       ORDER BY o.created_at DESC, o.id DESC LIMIT 100
     ), last AS MATERIALIZED (
-      -- Accepted and refused later: when it was sent. Refused at once: its last send intent (broadcastIntentKey; ';' follows ':').
+      -- Accepted and refused later: when it was sent. Refused at once: its last send intent.
       SELECT o.variant_id, CASE WHEN o.whatsapp_message_id IS NOT NULL THEN o.sent_at ELSE (
         SELECT i.updated_at FROM outbound_intents i WHERE i.account_id=${accountId}::uuid AND i.status='failed'
-          AND i.idempotency_key ~>=~ (${key}::text || o.id::text || ':') AND i.idempotency_key ~<~ (${key}::text || o.id::text || ';')
+          AND i.idempotency_key ~>=~ o.lo AND i.idempotency_key ~<~ o.hi
         ORDER BY i.idempotency_key USING ~>~ LIMIT 1) END AS at
       FROM refused o ORDER BY at DESC NULLS LAST LIMIT 1
     )
