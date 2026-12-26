@@ -7,6 +7,8 @@
  *   131042  payment problem on the WhatsApp Business Account: every campaign sending from a number of
  *           that WABA pauses, and the numbers show the problem in Settings for a day (PAYMENT_ISSUE).
  *   132015, 132016 and a template stored as PAUSED, DISABLED or REJECTED: the campaign pauses.
+ *   131061  the template has a maximum price and cannot go out on the normal route (backlog 95, only with its switch on):
+ *           this campaign pauses as 'max_price'. When it means one person instead: lib/broadcasts/price-refusals.
  *
  * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, or that has none for its template,
  * before a batch (jobs/handlers).
@@ -60,6 +62,13 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
       title: 'Campaign paused: product not available',
       body: `A product of ${campaigns} is hidden or no longer in the catalogue of its number. ${pending} ` +
         'Show the product again and press Resume, or duplicate the campaign with other products.',
+    };
+  if (reason === 'max_price')
+    return {
+      title: 'Campaign paused: maximum price at Meta',
+      body: `The template of ${campaigns} has a maximum price set at Meta, and Meta refuses it on the normal route (code 131061). ${pending} ` +
+        'Before that, remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. ' +
+        'You can also duplicate the campaign with another template.',
     };
   return {
     title: 'Campaign paused: template unavailable',
@@ -132,16 +141,17 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
   const { title, body } = describeHalt(reason, paused.map((row) => row.name?.trim().slice(0, 120) || 'Your campaign'),
     origin?.display_name?.trim() || 'your WhatsApp number', target.productsMissing);
   const first = paused[0];
+  const aboutTemplate = reason === 'template_unavailable' || reason === 'products_unavailable' || reason === 'max_price';
   await createNotification(tx, {
     accountId,
     userIds: await workspaceAdmins(tx, accountId),
-    event: reason === 'template_unavailable' || reason === 'products_unavailable' ? 'template_rejected' : 'number_quality',
+    event: aboutTemplate ? 'template_rejected' : 'number_quality',
     title,
     body,
     link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
     // One alert per real transition: a pause happens once per campaign until it is resumed.
     dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
-    whatsappConfigId: reason === 'template_unavailable' || reason === 'products_unavailable' ? null : origin?.whatsapp_config_id ?? null,
+    whatsappConfigId: aboutTemplate ? null : origin?.whatsapp_config_id ?? null,
   });
   return paused.map((row) => row.id);
 }

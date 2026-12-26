@@ -2909,7 +2909,8 @@
       },
       "pauseReason": {
         "products_missing": "已暂停：未选择适合此营销活动模板的商品。请复制此活动并选择商品，或使用其他模板。",
-        "products_unavailable": "已暂停：此营销活动中有商品被隐藏，或已不在其号码的目录中。请重新显示该商品并点击“继续”，或用其他商品复制此活动。"
+        "products_unavailable": "已暂停：此营销活动中有商品被隐藏，或已不在其号码的目录中。请重新显示该商品并点击“继续”，或用其他商品复制此活动。",
+        "max_price": "已暂停：Meta 拒绝了该模板，因为它在 Meta 设置了最高价格 (131061)。请在 WhatsApp Manager 中移除最高价格，或在“设置”的 WhatsApp 中为此号码开启优化营销投递（如果您能看到该选项）。然后继续，或用其他模板复制此活动。"
       }
     },
     "wizard": {
@@ -4527,6 +4528,22 @@
   },
   "FailureReasons": {
     "reasons": {
+      "campaign_price_route": {
+        "title": "模板在 Meta 设置了最高价格",
+        "advice": "Meta 在普通通道上会拒绝此类模板。请在 WhatsApp Manager 中移除最高价格，或为该号码开启优化营销投递（如果您在设置中能看到）。然后重试失败的联系人。"
+      },
+      "campaign_price_no_phone": {
+        "title": "未分享电话号码",
+        "advice": "Meta 不会把此模板发送给未分享电话号码的人。如果该模板在 Meta 设置了最高价格，请移除后重试失败的联系人。或为他们使用其他模板。"
+      },
+      "campaign_price_country": {
+        "title": "该国家/地区不支持最高价格",
+        "advice": "Meta 不会向此人所在的国家/地区发送设有最高价格的模板。请为其使用没有最高价格的模板。"
+      },
+      "campaign_price_not_delivered": {
+        "title": "因价格或质量未送达",
+        "advice": "由于价格或模板质量，Meta 没有送达此消息。下次提高最高价格或改进模板可能会有帮助。"
+      },
       "window_closed": {
         "title": "24 小时回复窗口已关闭",
         "advice": "客户上次发消息已超过 24 小时。请发送已批准的模板，或等待客户回复。"

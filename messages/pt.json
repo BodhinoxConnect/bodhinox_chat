@@ -3195,6 +3195,7 @@
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
+        "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -5502,6 +5503,7 @@
         },
         "contactDate": {
           "help": "Começa no dia em que chega a data deste campo do contato, a partir da hora escolhida.",
+          "helpBefore": "Começa os dias escolhidos antes da data deste campo do contato, a partir da hora escolhida.",
           "field": "Campo de data",
           "pick": "Escolha um campo de data",
           "none": "Ainda não há campos personalizados de data",
@@ -5509,6 +5511,12 @@
           "missing": "Campo excluído",
           "yearly": "Todo ano",
           "yearlyHint": "Aniversários e datas comemorativas. Desligado: só na data exata.",
+          "when": "Quando",
+          "onTheDay": "No dia",
+          "daysBefore": "Dias antes",
+          "days": "Número de dias",
+          "daysHint": "De 1 a {max} dias corridos. No máximo uma vez por data para cada contato. Datas que já estão mais próximas são ignoradas.",
+          "daysOff": "Começar antes da data está desligado por enquanto, então este fluxo não começa. Você pode escolher \"No dia\".",
           "hour": "Começar a partir de",
           "timezone": "Roda no fuso horário do espaço de trabalho: {zone}",
           "timezoneUnknown": "Roda no fuso horário do espaço de trabalho (Configurações › Espaço de trabalho).",
@@ -10522,6 +10530,8 @@
       "triggerAgentInvalid": "Escolha um membro da equipe ou deixe Qualquer um.",
       "triggerDateFieldRequired": "Escolha o campo de data que inicia este fluxo.",
       "triggerDateHourInvalid": "Escolha uma hora de 0 a 23.",
+      "triggerDaysBeforeInvalid": "Escolha de 1 a 365 dias antes da data.",
+      "triggerDaysBeforeOff": "Começar dias antes de uma data está desligado por enquanto. Escolha \"No dia\" no gatilho.",
       "eventFlowWaits": "A etapa {key} espera o cliente. Um fluxo iniciado por um evento do contato só pode enviar e terminar.",
       "eventFlowNeedsTemplate": "Um fluxo de data escreve fora da janela de 24 horas, então precisa de uma etapa de modelo.",
       "eventFlowTemplateHint": "Fora da janela de 24 horas só um modelo é entregue. Adicione uma etapa de modelo para alcançar quem não escreveu recentemente.",
@@ -11066,7 +11076,8 @@
       "not_found": "Essa reunião não foi encontrada neste espaço de trabalho.",
       "conflict": "A reunião mudou nesse meio-tempo. Recarregue e tente novamente.",
       "feature_unavailable": "Reuniões online não estão incluídas no seu plano.",
-      "not_implemented": "Esta ação ainda não está disponível."
+      "not_implemented": "Esta ação ainda não está disponível.",
+      "calendar_not_connected": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "shipments": {
       "not_connected": "Conecte o Shiprocket primeiro em Configurações → Reuniões e envios.",
@@ -19859,6 +19870,7 @@
       "attention": "O Google não aceita mais esta conexão. Conecte novamente.",
       "notLinked": "Ainda não há um profissional vinculado a você, então isto não tem efeito. Peça a um administrador para vincular você em Profissionais.",
       "readFailed": "Não foi possível ler seus horários ocupados na última vez. Os agendamentos continuam funcionando e haverá uma nova tentativa.",
+      "meetPermission": "Conecte o Google novamente para os links do Meet.",
       "unavailable": "O Google Calendar está desativado neste servidor. Você ainda pode remover sua conexão.",
       "loadFailed": "Não foi possível carregar sua conexão com o Google Calendar.",
       "retry": "Tentar novamente",
@@ -24075,6 +24087,12 @@
       "free": "Gratuito",
       "meetingUrl": "Link da reunião",
       "meetingUrlHelp": "Um link https que o cliente só vê quando o agendamento está confirmado.",
+      "linkKind": "Como o link é criado",
+      "linkKinds": {
+        "auto": "Link próprio ou Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Cada membro da equipe precisa de um Google Calendar conectado. Sem ele, o link abaixo é usado. Chegue na hora para deixar as pessoas entrarem.",
       "allowedWeekdays": "Dias disponíveis",
       "allDays": "Todos os dias",
       "mondayPreset": "Consulta gratuita presencial: só às segundas",
@@ -24237,6 +24255,7 @@
       "mode_in_use": "Ainda há agendamentos ativos na configuração atual. Mova ou cancele-os antes de alternar entre uma agenda compartilhada e profissionais.",
       "price_required": "Um serviço pago antecipadamente precisa de um preço acima de zero e de uma moeda.",
       "payments_not_ready": "Conecte o Razorpay e confirme que seu plano inclui a loja antes de pedir pagamento antecipado.",
+      "meet_not_possible": "O Google Meet precisa de profissionais definidos (sem agenda compartilhada) e uma pessoa por horário.",
       "timezone": "Este fuso horário não é reconhecido. Escolha outro, por exemplo Asia/Kolkata."
     },
     "form": {
@@ -24257,6 +24276,14 @@
       "registrationUnavailable": "O Zoom não aceitou a inscrição, então o cliente entra com o link compartilhado.",
       "recreate": "Criar novamente",
       "useLink": "Usar o link fornecido"
+    },
+    "meet": {
+      "make": "Criar um link do Meet",
+      "tryAgain": "Tentar novamente",
+      "useOwnLink": "Usar meu próprio link",
+      "failed": "O Google não criou o link do Meet. O agendamento está certo.",
+      "permission": "O Google não permitiu criar um link do Meet. O membro da equipe precisa conectar o Google Calendar novamente em Equipe.",
+      "noCalendar": "Este membro da equipe não tem uma conexão do Google Calendar funcionando, então não é possível criar um link do Meet."
     },
     "settings": {
       "reminderButtons": {
@@ -28256,6 +28283,7 @@
       "fieldChanged": "Um campo do contato muda",
       "conversationAssigned": "Um chat é atribuído",
       "contactDate": "Chega uma data de um campo do contato",
+      "daysBefore": "{count, plural, one {# dia antes} other {# dias antes}}",
       "messageReceived": "Chega qualquer mensagem",
       "buttonReply": "Alguém toca",
       "schedule": "Em um agendamento"
@@ -31708,6 +31736,22 @@
       "unknown": "Sem motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "O modelo tem um preço máximo na Meta",
+        "advice": "A Meta recusa esse tipo de modelo na rota normal. Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para o número, se ela aparecer em Configurações. Depois tente os que falharam de novo."
+      },
+      "campaign_price_no_phone": {
+        "title": "Não compartilhou o número de telefone",
+        "advice": "A Meta não envia este modelo a pessoas que não compartilharam o número de telefone. Se ele tem um preço máximo na Meta, remova-o e tente os que falharam de novo. Ou use outro modelo para elas."
+      },
+      "campaign_price_country": {
+        "title": "Preço máximo indisponível neste país",
+        "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Não entregue por preço ou qualidade",
+        "advice": "A Meta não entregou esta mensagem por causa do preço ou da qualidade do modelo. Um preço máximo maior ou um modelo melhor pode ajudar na próxima vez."
+      },
       "app_rate_limit": {
         "title": "Limite de envio do app",
         "advice": "A Meta pausou os envios do app por pouco tempo. Aguarde alguns minutos e envie de novo."

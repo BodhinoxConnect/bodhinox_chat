@@ -1301,9 +1301,10 @@ export interface ConversationAssignedTriggerConfig { agent_id?: string }
  * The date in a contact's date custom field (`field_id`) is today in the
  * workspace time zone; `yearly` matches the day and month every year
  * (birthdays), else the exact date once. `hour` (0-23, default 9) is the local
- * hour from which the day's runs start. WhatsApp only.
+ * hour from which the day's runs start. `days_before` (1-365, backlog 73) starts
+ * that many calendar days before the date instead. WhatsApp only.
  */
-export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number }
+export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number; days_before?: number }
 
 /**
  * Every inbound message (as the rule trigger new_message_received): an event run

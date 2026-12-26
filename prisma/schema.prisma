@@ -2647,6 +2647,8 @@ model appointment_services {
   intake_form_id String? @db.Uuid
   /// Backlog 330 a: most bookings per day of a location; null = no limit.
   daily_limit Int? @db.SmallInt
+  /// Backlog 330 c: auto (own link or Zoom) | google_meet.
+  meeting_link_kind String @default("auto")
   @@unique([account_id, id])
 }
 
@@ -2759,6 +2761,8 @@ model appointments {
   attendance_confirmed_at DateTime? @db.Timestamptz(6)
   /// Backlog 330 b: the zone the customer booked in (online services); null = the location's zone.
   customer_timezone String?
+  /// Backlog 330 c: the Google Meet link we made (worker only); only a meeting_url equal to it is ever replaced.
+  meet_url String?
   @@unique([account_id, id])
   @@unique([account_id, source_ref])
   @@index([account_id, contact_id, start_at], map: "appointments_contact_idx")
@@ -7262,6 +7266,11 @@ model appointment_calendar_events {
   busy_unchecked_at DateTime? @db.Timestamptz(6)
   /// The appointment version whose unread-calendar warning was given.
   warned_version Int?
+  /// Backlog 330 c: the event's Google Meet link: pending | ready | failed; null = none asked for.
+  meet_state String?
+  /// Part of the request id: up only when staff ask for a new try.
+  meet_attempt Int @default(0)
+  meet_error_code String?
   claim_id String? @db.Uuid
   claimed_until DateTime? @db.Timestamptz(6)
   last_error_code String?

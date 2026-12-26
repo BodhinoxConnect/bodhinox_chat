@@ -3195,6 +3195,7 @@
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
         "products_missing": "Paused because no products that fit this campaign's template were chosen. Duplicate the campaign and choose the products, or use another template.",
         "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
+        "max_price": "Paused because Meta refused the template: it has a maximum price set at Meta (131061). Remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for this number in Settings, WhatsApp, if you see it there. Then resume, or duplicate the campaign with another template.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -5502,6 +5503,7 @@
         },
         "contactDate": {
           "help": "Starts on the day the date in this contact field comes round, from the hour you pick.",
+          "helpBefore": "Starts the chosen number of days before the date in this contact field, from the hour you pick.",
           "field": "Date field",
           "pick": "Choose a date field",
           "none": "No date custom fields yet",
@@ -5509,6 +5511,12 @@
           "missing": "Deleted field",
           "yearly": "Every year",
           "yearlyHint": "Birthdays and anniversaries. Off: only on the exact date.",
+          "when": "When",
+          "onTheDay": "On the day",
+          "daysBefore": "Days before",
+          "days": "Number of days",
+          "daysHint": "1 to {max} calendar days. At most once per date for each contact. Dates that are already nearer are skipped.",
+          "daysOff": "Starting before the date is switched off for now, so this flow does not start. You can choose \"On the day\".",
           "hour": "Start from",
           "timezone": "Runs in the workspace time zone: {zone}",
           "timezoneUnknown": "Runs in the workspace time zone (Settings › Workspace).",
@@ -10522,6 +10530,8 @@
       "triggerAgentInvalid": "Choose a team member, or leave it on Anyone.",
       "triggerDateFieldRequired": "Choose the date field that starts this flow.",
       "triggerDateHourInvalid": "Choose an hour from 0 to 23.",
+      "triggerDaysBeforeInvalid": "Choose 1 to 365 days before the date.",
+      "triggerDaysBeforeOff": "Starting days before a date is switched off for now. Choose \"On the day\" in the trigger.",
       "eventFlowWaits": "Step {key} waits for the customer. A flow started by a contact event can only send and end.",
       "eventFlowNeedsTemplate": "A date flow messages people outside the 24-hour window, so it needs a template step.",
       "eventFlowTemplateHint": "Outside the 24-hour window only a template is delivered. Add a template step to reach people who have not written in lately.",
@@ -11066,7 +11076,8 @@
       "not_found": "That meeting was not found in this workspace.",
       "conflict": "The meeting changed in the meantime. Reload and try again.",
       "feature_unavailable": "Online meetings are not included in your plan.",
-      "not_implemented": "This action is not available yet."
+      "not_implemented": "This action is not available yet.",
+      "calendar_not_connected": "This team member has no working Google Calendar connection, so no Meet link can be made."
     },
     "shipments": {
       "not_connected": "Connect Shiprocket in Settings → Meetings & shipping first.",
@@ -19859,6 +19870,7 @@
       "attention": "Google no longer accepts this connection. Connect again.",
       "notLinked": "No practitioner is linked to you yet, so this has no effect. Ask an admin to link you under Practitioners.",
       "readFailed": "Your busy times could not be read last time. Bookings still work, and this is tried again.",
+      "meetPermission": "Connect Google again for Meet links.",
       "unavailable": "Google Calendar is turned off on this server. You can still remove your connection.",
       "loadFailed": "Could not load your Google Calendar connection.",
       "retry": "Try again",
@@ -24075,6 +24087,12 @@
       "free": "Free",
       "meetingUrl": "Meeting link",
       "meetingUrlHelp": "An https link the customer sees only once the appointment is confirmed.",
+      "linkKind": "How the link is made",
+      "linkKinds": {
+        "auto": "Own link or Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Each team member needs a connected Google Calendar. Without one, the meeting link below is used. Be there on time to let people in.",
       "allowedWeekdays": "Bookable days",
       "allDays": "Every day",
       "mondayPreset": "Offline free consultation: Monday only",
@@ -24237,6 +24255,7 @@
       "mode_in_use": "Bookings are still open under the current setup. Move or cancel them before switching between a shared calendar and practitioners.",
       "price_required": "A service paid in advance needs a price above zero and a currency.",
       "payments_not_ready": "Connect Razorpay and make sure your plan includes the storefront before asking for payment in advance.",
+      "meet_not_possible": "Google Meet needs named practitioners (no shared calendar) and one person per time.",
       "timezone": "This time zone isn't recognised. Choose another, for example Asia/Kolkata."
     },
     "form": {
@@ -24257,6 +24276,14 @@
       "registrationUnavailable": "Zoom did not accept the registration, so the customer joins with the shared link.",
       "recreate": "Create again",
       "useLink": "Use supplied link"
+    },
+    "meet": {
+      "make": "Make a Meet link",
+      "tryAgain": "Try again",
+      "useOwnLink": "Use my own link",
+      "failed": "Google has not made the Meet link. The booking itself is fine.",
+      "permission": "Google did not allow a Meet link. The team member needs to connect Google Calendar again under Team.",
+      "noCalendar": "This team member has no working Google Calendar connection, so no Meet link can be made."
     },
     "settings": {
       "reminderButtons": {
@@ -28256,6 +28283,7 @@
       "fieldChanged": "A contact field changes",
       "conversationAssigned": "A chat is assigned",
       "contactDate": "A date in a contact field comes round",
+      "daysBefore": "{count, plural, one {# day before} other {# days before}}",
       "messageReceived": "Any message arrives",
       "buttonReply": "Someone taps",
       "schedule": "On a schedule"
@@ -31708,6 +31736,22 @@
       "unknown": "No clear reason"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "Template has a maximum price at Meta",
+        "advice": "Meta refuses such a template on the normal route. Remove the maximum price in WhatsApp Manager, or turn on Optimised marketing delivery for the number if you see it in Settings. Then use Retry failed."
+      },
+      "campaign_price_no_phone": {
+        "title": "No phone number shared",
+        "advice": "Meta does not send this template to people who have not shared their phone number. If it has a maximum price at Meta, remove that and use Retry failed. Or use another template for them."
+      },
+      "campaign_price_country": {
+        "title": "Maximum price not possible in this country",
+        "advice": "Meta does not send templates with a maximum price to this person's country. Use a template without a maximum price for them."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Not delivered because of price or quality",
+        "advice": "Meta did not deliver this message because of its price or the quality of the template. A higher maximum price or a better template can help next time."
+      },
       "app_rate_limit": {
         "title": "App sending limit reached",
         "advice": "Meta paused sends from the app for a short time. Wait a few minutes and send again."

@@ -214,7 +214,8 @@ export interface AvailabilityConfig {
 }
 
 const SERVICE_COLUMNS = `id, name, mode, duration_minutes, buffer_minutes, slot_step_minutes, capacity, price_minor, currency,
-  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, daily_limit, archived_at`;
+  payment_required, allowed_weekdays, meeting_url, feedback_delay_minutes, rebook_after_days, daily_limit,
+  meeting_link_kind, archived_at`;
 
 export async function loadSettings(tx: TenantTransaction, accountId: string): Promise<AppointmentSettingsRow> {
   const [row] = await tx.$queryRawUnsafe<AppointmentSettingsRow[]>(

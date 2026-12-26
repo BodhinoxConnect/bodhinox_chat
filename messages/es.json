@@ -3195,6 +3195,7 @@
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
         "products_missing": "Pausada porque no se eligieron productos adecuados para la plantilla de esta campaña. Duplica la campaña y elige los productos, o usa otra plantilla.",
         "products_unavailable": "Pausada porque un producto de esta campaña está oculto o ya no está en el catálogo de su número. Muéstralo de nuevo y pulsa Reanudar, o duplica la campaña con otros productos.",
+        "max_price": "Pausada porque Meta rechazó la plantilla: tiene un precio máximo configurado en Meta (131061). Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para este número en Ajustes, WhatsApp, si aparece ahí. Luego reanuda, o duplica la campaña con otra plantilla.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
         "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
@@ -5502,6 +5503,7 @@
         },
         "contactDate": {
           "help": "Empieza el día en que llega la fecha de este campo del contacto, desde la hora que elijas.",
+          "helpBefore": "Empieza los días elegidos antes de la fecha de este campo del contacto, desde la hora que elijas.",
           "field": "Campo de fecha",
           "pick": "Elige un campo de fecha",
           "none": "Aún no hay campos personalizados de fecha",
@@ -5509,6 +5511,12 @@
           "missing": "Campo eliminado",
           "yearly": "Cada año",
           "yearlyHint": "Cumpleaños y aniversarios. Desactivado: solo en la fecha exacta.",
+          "when": "Cuándo",
+          "onTheDay": "El mismo día",
+          "daysBefore": "Días antes",
+          "days": "Número de días",
+          "daysHint": "De 1 a {max} días naturales. Como mucho una vez por fecha para cada contacto. Las fechas que ya están más cerca se omiten.",
+          "daysOff": "Empezar antes de la fecha está desactivado por ahora, así que este flujo no empieza. Puedes elegir \"El mismo día\".",
           "hour": "Empezar desde",
           "timezone": "Se ejecuta en la zona horaria del espacio de trabajo: {zone}",
           "timezoneUnknown": "Se ejecuta en la zona horaria del espacio de trabajo (Ajustes › Espacio de trabajo).",
@@ -10522,6 +10530,8 @@
       "triggerAgentInvalid": "Elige un miembro del equipo o deja Cualquiera.",
       "triggerDateFieldRequired": "Elige el campo de fecha que inicia este flujo.",
       "triggerDateHourInvalid": "Elige una hora de 0 a 23.",
+      "triggerDaysBeforeInvalid": "Elige de 1 a 365 días antes de la fecha.",
+      "triggerDaysBeforeOff": "Empezar días antes de una fecha está desactivado por ahora. Elige \"El mismo día\" en el disparador.",
       "eventFlowWaits": "El paso {key} espera al cliente. Un flujo iniciado por un evento del contacto solo puede enviar y terminar.",
       "eventFlowNeedsTemplate": "Un flujo de fecha escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
       "eventFlowTemplateHint": "Fuera de la ventana de 24 horas solo se entrega una plantilla. Añade un paso de plantilla para llegar a quien no ha escrito últimamente.",
@@ -11066,7 +11076,8 @@
       "not_found": "No se encontró esa reunión en este espacio de trabajo.",
       "conflict": "La reunión cambió mientras tanto. Recarga e inténtalo de nuevo.",
       "feature_unavailable": "Las reuniones en línea no están incluidas en tu plan.",
-      "not_implemented": "Esta acción aún no está disponible."
+      "not_implemented": "Esta acción aún no está disponible.",
+      "calendar_not_connected": "Este miembro del equipo no tiene una conexión de Google Calendar que funcione, así que no se puede crear un enlace de Meet."
     },
     "shipments": {
       "not_connected": "Conecta Shiprocket primero en Ajustes → Reuniones y envíos.",
@@ -19859,6 +19870,7 @@
       "attention": "Google ya no acepta esta conexión. Vuelve a conectar.",
       "notLinked": "Aún no hay ningún profesional vinculado a ti, así que esto no tiene efecto. Pide a un administrador que te vincule en Profesionales.",
       "readFailed": "La última vez no se pudieron leer tus horas ocupadas. Las reservas siguen funcionando y se volverá a intentar.",
+      "meetPermission": "Vuelve a conectar Google para los enlaces de Meet.",
       "unavailable": "Google Calendar está desactivado en este servidor. Aún puedes quitar tu conexión.",
       "loadFailed": "No se pudo cargar tu conexión con Google Calendar.",
       "retry": "Reintentar",
@@ -24075,6 +24087,12 @@
       "free": "Gratis",
       "meetingUrl": "Enlace de la reunión",
       "meetingUrlHelp": "Un enlace https que el cliente solo ve cuando la cita está confirmada.",
+      "linkKind": "Cómo se crea el enlace",
+      "linkKinds": {
+        "auto": "Enlace propio o Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Cada miembro del equipo necesita un Google Calendar conectado. Si no lo tiene, se usa el enlace de abajo. Llega a tiempo para dejar entrar a la gente.",
       "allowedWeekdays": "Días reservables",
       "allDays": "Todos los días",
       "mondayPreset": "Consulta gratuita presencial: solo lunes",
@@ -24237,6 +24255,7 @@
       "mode_in_use": "Todavía hay reservas activas con la configuración actual. Muévelas o cancélalas antes de cambiar entre un calendario compartido y profesionales.",
       "price_required": "Un servicio de pago por adelantado necesita un precio mayor que cero y una moneda.",
       "payments_not_ready": "Conecta Razorpay y asegúrate de que tu plan incluya la tienda antes de pedir el pago por adelantado.",
+      "meet_not_possible": "Google Meet necesita profesionales concretos (sin calendario compartido) y una persona por hora.",
       "timezone": "No se reconoce esta zona horaria. Elige otra, por ejemplo Asia/Kolkata."
     },
     "form": {
@@ -24257,6 +24276,14 @@
       "registrationUnavailable": "Zoom no aceptó el registro, así que el cliente se une con el enlace compartido.",
       "recreate": "Crear de nuevo",
       "useLink": "Usar el enlace proporcionado"
+    },
+    "meet": {
+      "make": "Crear un enlace de Meet",
+      "tryAgain": "Reintentar",
+      "useOwnLink": "Usar mi propio enlace",
+      "failed": "Google no ha creado el enlace de Meet. La reserva está bien.",
+      "permission": "Google no permitió crear un enlace de Meet. El miembro del equipo debe volver a conectar Google Calendar en Equipo.",
+      "noCalendar": "Este miembro del equipo no tiene una conexión de Google Calendar que funcione, así que no se puede crear un enlace de Meet."
     },
     "settings": {
       "reminderButtons": {
@@ -28256,6 +28283,7 @@
       "fieldChanged": "Cambia un campo del contacto",
       "conversationAssigned": "Se asigna un chat",
       "contactDate": "Llega una fecha de un campo del contacto",
+      "daysBefore": "{count, plural, one {# día antes} other {# días antes}}",
       "messageReceived": "Llega cualquier mensaje",
       "buttonReply": "Alguien pulsa",
       "schedule": "Según una programación"
@@ -31708,6 +31736,22 @@
       "unknown": "Sin motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "La plantilla tiene un precio máximo en Meta",
+        "advice": "Meta rechaza este tipo de plantilla en la ruta normal. Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para el número si aparece en Ajustes. Luego reintenta los fallidos."
+      },
+      "campaign_price_no_phone": {
+        "title": "No compartió su número de teléfono",
+        "advice": "Meta no envía esta plantilla a personas que no han compartido su número de teléfono. Si tiene un precio máximo en Meta, quítalo y reintenta los fallidos. O usa otra plantilla para ellas."
+      },
+      "campaign_price_country": {
+        "title": "Precio máximo no disponible en este país",
+        "advice": "Meta no envía plantillas con precio máximo al país de esta persona. Usa para ella una plantilla sin precio máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "No entregado por precio o calidad",
+        "advice": "Meta no entregó este mensaje por su precio o por la calidad de la plantilla. Un precio máximo más alto o una plantilla mejor puede ayudar la próxima vez."
+      },
       "app_rate_limit": {
         "title": "Límite de envío de la app",
         "advice": "Meta pausó los envíos de la app por poco tiempo. Espera unos minutos y vuelve a enviar."

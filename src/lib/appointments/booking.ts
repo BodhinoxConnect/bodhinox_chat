@@ -28,6 +28,7 @@ import { applyAttribution, resolveAttribution, whatsappConversationFor } from '.
 import { lockKeys, lockOrder } from './keys';
 import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, scheduleReminders } from './schedule-jobs';
 import { loadExternalBusy } from '@/lib/integrations/google-calendar/busy';
+import { usesMeet } from '@/lib/integrations/google-calendar/config';
 import { enqueueCalendarSync } from '@/lib/integrations/google-calendar/sync';
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
@@ -389,7 +390,8 @@ export async function bookAppointment(tx: TenantTransaction, input: BookInput): 
     id, input.contactId ?? null, s.id, staffId, config.location.id, startAt, endAt, config.location.timezone,
     held ? 'held' : 'confirmed', source, input.sourceRef ?? null, input.bookingPageId ?? null, holdExpiresAt, holdCode,
     intake ? JSON.stringify(intake) : null, held ? null : now, s.price_minor ?? null, s.currency ?? null,
-    s.mode === 'online' ? s.meeting_url : null, s.name, tokenHash, input.actorUserId ?? null, publicHold ? input.clientHash ?? null : null,
+    // With Google Meet the link follows (google-calendar/sync.ts), or the service's own one when none can be made.
+    s.mode === 'online' && !usesMeet(s) ? s.meeting_url : null, s.name, tokenHash, input.actorUserId ?? null, publicHold ? input.clientHash ?? null : null,
     paidHold ? 'pending' : 'none', input.conversationId ?? null, attribution.broadcastId, attribution.adReferralId,
     customerTimezone);
 
@@ -745,7 +747,7 @@ export async function rescheduleAppointment(tx: TenantTransaction, input: Resche
   await scheduleReminders(tx, accountId, { id: row.id, version, start_at: startAt }, now);
   // A new time or practitioner moves (or re-hosts) the Zoom meeting.
   await enqueueMeetingSync(tx, accountId, updated, version);
-  await enqueueCalendarSync(tx, accountId, updated, version, !!staffId && !!input.calendarUnchecked?.includes(staffId));
+  await enqueueCalendarSync(tx, accountId, updated, version, !!staffId && !!input.calendarUnchecked?.includes(staffId), staffId !== row.staff_id);
   return updated;
 }
 

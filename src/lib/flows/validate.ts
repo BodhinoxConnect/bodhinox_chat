@@ -45,6 +45,7 @@ import { nodeAvailableOn, scopeChannels, triggerAvailableOn, type FlowTriggerOpt
 import { webchatIssues, webchatStepIssue } from "./webchat-validation";
 import { isEventTriggerType } from "@/lib/events/types";
 import { dormantOrderSource, eventFilterProblems, eventTriggerVars } from "@/lib/events/trigger-filters";
+import { daysBeforeOf } from "./date-days-before";
 import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CONDITION_SUBJECTS, discountCodeVars, isCombinableTrigger, isEventRunTrigger, type ConditionNodeConfig, type ConditionRule, type FlowChannelScope, type FlowNodeType, type FlowTriggerType, type NodeTiming } from "./types";
 import { buyButtonIssues, consentStepIssues, discountCodeIssues, emailConsentIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { wordingIssues } from "./wording-rules";
@@ -146,6 +147,8 @@ export interface FlowValidationContext {
   adComments?: boolean;
   /** Backlog 339: INSTAGRAM_ORDER_FLOWS_ENABLED, given by the server and the builder. Without it an order or payment trigger on Instagram is an error. */
   instagramOrders?: boolean;
+  /** Backlog 73: FLOW_DATE_DAYS_BEFORE_ENABLED, given by the server and the builder. Without it a date trigger with days before is an error: it would never start. */
+  dateDaysBefore?: boolean;
   /** Backlog 329 a, given by the builder: the Shopify events whose message in Settings is on; a flow on the same event gets a warning. */
   shopifyMessages?: readonly string[];
 }
@@ -176,7 +179,7 @@ export function validateFlowForActivation(
   }
 
   // ---- trigger ----
-  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured),
+  issues.push(...validateTrigger(flow.trigger_type, flow.trigger_config, context.aiConfigured, "trigger_config", context.dateDaysBefore),
     ...igTriggerIssues(flow.trigger_type, flow.trigger_config ?? {}, context.adComments));
   issues.push(...extraTriggerIssues(flow, context.aiConfigured, context.adComments));
 
@@ -650,6 +653,7 @@ function validateTrigger(
   aiConfigured?: boolean,
   /** Where the trigger is stored: "trigger_config" (the primary) or "extra_triggers.<i>.config". */
   base = "trigger_config",
+  dateDaysBefore?: boolean,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   const trigger_config = rawConfig ?? {};
@@ -693,6 +697,9 @@ function validateTrigger(
       at("trigger_config.hour", "triggerDateHourInvalid");
     }
     if (trigger_config.yearly !== undefined && typeof trigger_config.yearly !== "boolean") at("trigger_config.yearly", "triggerDateFieldRequired");
+    const daysBefore = daysBeforeOf(trigger_config);
+    if (daysBefore === null) at("trigger_config.days_before", "triggerDaysBeforeInvalid");
+    else if (daysBefore && dateDaysBefore !== true) at("trigger_config.days_before", "triggerDaysBeforeOff");
   } else if (trigger_type === "button_reply") {
     // The tapped button or list row ids, exact, as the rule trigger interactive_reply.
     const ids = trigger_config.reply_ids;
