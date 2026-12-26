@@ -15,6 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { defaultMaxAttempts } from '@/lib/jobs/retry';
 import { walletMinutePrice } from '@/lib/voice/wallet/price';
 import type { ReconciliationKind } from '@/types/platform';
 import { packChargeMinor } from './addons';
@@ -90,9 +91,9 @@ export async function startTopup(member: { accountId: string; userId: string }, 
     await tx.$executeRaw`INSERT INTO voice_topups(id,account_id,credit_paise,charge_paise,created_by)
       VALUES(${topupId}::uuid,${accountId}::uuid,${credit},${charge},${userId}::uuid)`;
     for (const [i, after] of LOOKS_AFTER_MS.entries())
-      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at,max_attempts)
         VALUES(${VOICE_TOPUP_JOB},${accountId}::uuid,${JSON.stringify({ topupId, last: i === LOOKS_AFTER_MS.length - 1 })}::jsonb,
-          ${`voice-topup-look:${topupId}:${i + 1}`},${new Date(Date.now() + after)}) ON CONFLICT(dedupe_key) DO NOTHING`;
+          ${`voice-topup-look:${topupId}:${i + 1}`},${new Date(Date.now() + after)},${defaultMaxAttempts(VOICE_TOPUP_JOB)}) ON CONFLICT(dedupe_key) DO NOTHING`;
     return { profile, charge };
   }, userId);
 
@@ -166,8 +167,8 @@ export async function recordTopupEvent(eventId: string, body: unknown): Promise<
       ON CONFLICT (event_id) DO NOTHING RETURNING id::text`;
     if (!row) return false;
     if (topup)
-      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
-        VALUES(${VOICE_TOPUP_JOB},${topup.account_id}::uuid,${JSON.stringify({ eventId: row.id })}::jsonb,${`voice-topup-event:${row.id}`})
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+        VALUES(${VOICE_TOPUP_JOB},${topup.account_id}::uuid,${JSON.stringify({ eventId: row.id })}::jsonb,${`voice-topup-event:${row.id}`},${defaultMaxAttempts(VOICE_TOPUP_JOB)})
         ON CONFLICT(dedupe_key) DO NOTHING`;
     else await openForGoneWorkspace(tx, event);
     return true;
@@ -209,10 +210,16 @@ const openItem = (tx: TenantTransaction, accountId: string, kind: Reconciliation
 export type TopupResult = 'credited' | 'already_credited' | 'topup_amount' | 'topup_second_payment' | 'unknown_topup';
 
 /** Adds a captured payment to the calling balance, once. `payment` comes from the signed webhook or from Razorpay itself, never from a browser. */
-export async function creditTopup(accountId: string, topupId: string, payment: CapturedPayment): Promise<TopupResult> {
+export async function creditTopup(accountId: string, topupId: string, captured: CapturedPayment): Promise<TopupResult> {
   return worker(accountId, async (tx) => {
     const topup = await lockTopup(tx, accountId, topupId);
     if (!topup) return 'unknown_topup';
+    // Razorpay sends a missed event again as it first was, without a refund made since. The refund has an event of its own, stored before
+    // its job: read after the lock, either it is seen here, or its job waits for the lock and finds the credit (checkRefund). One without a
+    // total counts as a full refund.
+    const [known] = await tx.$queryRaw<{ paise: bigint | null }[]>`SELECT max(COALESCE((payload->>'refundedMinor')::bigint, ${topup.charge}::bigint)) AS paise
+      FROM billing_events WHERE account_id=${accountId}::uuid AND type='refund.processed' AND payload->>'paymentId'=${captured.id}`;
+    const payment = { ...captured, refundedMinor: Math.max(captured.refundedMinor ?? 0, Number(known.paise ?? 0)) };
     const verdict = judge(topup, payment);
     if (verdict === 'already_credited') return verdict;
     if (verdict !== 'credit') {

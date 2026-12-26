@@ -124,6 +124,9 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
         .toEqual([{ credit: CREDIT, charge: CHARGE, status: 'created', order: o.orderId, created_by: o.userId }]);
       expect(await all("SELECT round(extract(epoch FROM run_at - now()) / 3600)::int AS hours, (payload->>'last')::boolean AS last FROM jobs WHERE tenant_id=$1 AND type=$2 ORDER BY run_at", [o.accountId, VOICE_TOPUP_JOB]))
         .toEqual([{ hours: 1, last: false }, { hours: 24, last: false }, { hours: 96, last: true }]);
+      await deliver('payment.captured', o.orderId, paid());
+      // Losing one of these jobs is money that never arrives: the looks and the event all get the long budget.
+      expect(await all('SELECT DISTINCT max_attempts FROM jobs WHERE tenant_id=$1 AND type=$2', [o.accountId, VOICE_TOPUP_JOB])).toEqual([{ max_attempts: 8 }]);
       expect(await balance(o.accountId)).toBe(0);
     });
 
@@ -197,6 +200,58 @@ describe.skipIf(!db)('Top-ups of the calling balance on PostgreSQL (ca3-a)', { t
       expect(await items(o.accountId)).toEqual(wrong.map((p) => `topup_amount ${p.id}`).sort());
       await pay(o, paid());
       expect(await balance(o.accountId)).toBe(CREDIT);
+    });
+
+    it('is not given when the refund was reported before a late or repeated event of the payment, whichever job runs first', async () => {
+      const o = await ordered(), payment = paid(), p = await ordered(), both = paid(), partly = await ordered(), some = paid();
+      const refunded = (order: { orderId: string }, of: Payment, total: number, n: string) =>
+        deliver('refund.processed', order.orderId, { ...of, amount_refunded: total }, { refund: { entity: { id: `rfnd_T${tag}${n}`, amount: total } } });
+      expect(await refunded(o, payment, CHARGE, 'a')).toBe(200);
+      await work(o.accountId);
+      // Sent for the first time long ago, so it still says that nothing was refunded.
+      await pay(o, payment);
+      expect([await status(o.topupId), await balance(o.accountId)]).toEqual(['created', 0]);
+      expect(await items(o.accountId)).toContain(`topup_amount ${payment.id}`);
+      expect((await all("SELECT (detail->>'refunded_minor')::int AS paise FROM billing_reconciliation_items WHERE kind='topup_amount' AND source_ref=$1", [payment.id]))[0].paise).toBe(CHARGE);
+      // Both events are stored before either job runs.
+      await deliver('payment.captured', p.orderId, both);
+      await refunded(p, both, CHARGE, 'b');
+      expect(await work(p.accountId, 2)).toBe(2);
+      expect(await balance(p.accountId)).toBe(0);
+      expect(await invoices(p.accountId)).toEqual([]);
+      // The highest total counts, also when a smaller one is reported last. A refund of another payment changes nothing.
+      await refunded(partly, some, 300, 'c');
+      await refunded(partly, some, 100, 'd');
+      await pay(partly, some);
+      expect((await all("SELECT (detail->>'refunded_minor')::int AS paise FROM billing_reconciliation_items WHERE kind='topup_amount' AND source_ref=$1", [some.id]))[0].paise).toBe(300);
+      await pay(partly, paid());
+      expect(await balance(partly.accountId)).toBe(CREDIT);
+    });
+
+    it('and a refund reported while the credit is being written ends with no credit or with an item for staff', async () => {
+      const o = await ordered(), payment = paid(), db2 = await owner.connect();
+      const refund = () => deliver('refund.processed', o.orderId, { ...payment, amount_refunded: CHARGE }, { refund: { entity: { id: `rfnd_T${tag}e`, amount: CHARGE } } });
+      try {
+        await deliver('payment.captured', o.orderId, payment);
+        await db2.query('BEGIN');
+        await db2.query('SELECT 1 FROM voice_topups WHERE id=$1 FOR UPDATE', [o.topupId]);
+        const crediting = work(o.accountId);
+        await vi.waitFor(async () => expect((await all("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")).length).toBeGreaterThan(0), { timeout: 4_000, interval: 20 });
+        // Stored while the credit waits for the top-up: it is seen after the wait.
+        expect(await refund()).toBe(200);
+        await db2.query('COMMIT');
+        await crediting;
+      } finally {
+        await db2.query('ROLLBACK');
+        db2.release();
+      }
+      expect(await balance(o.accountId)).toBe(0);
+      // The other order: the credit is there first, and the refund's own job tells staff.
+      const later = await ordered(), first = paid();
+      await pay(later, first);
+      await deliver('refund.processed', later.orderId, { ...first, amount_refunded: CHARGE }, { refund: { entity: { id: `rfnd_T${tag}f`, amount: CHARGE } } });
+      await work(later.accountId);
+      expect([await balance(later.accountId), await items(later.accountId)]).toEqual([CREDIT, [`topup_refund_unrecorded rfnd_T${tag}f`]]);
     });
 
     it('is not given for a second payment of the same order', async () => {
