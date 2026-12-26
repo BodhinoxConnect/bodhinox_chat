@@ -1,5 +1,5 @@
 // /api/analytics/options — what the analytics screens may show (v3.0-e).
-//   GET  (viewer and above) { xlsx, replyTime }. xlsx: Excel files and chart pictures are on
+//   GET  (viewer and above) { xlsx, replyTime[, flowReports] }. flowReports: true only while FLOW_REPORTS_ENABLED is on. xlsx: Excel files and chart pictures are on
 //        (REPORT_XLSX_ENABLED). replyTime: null while REPORT_BUSINESS_HOURS_ENABLED is off, else
 //        { since, defaultMeasure, canEdit }; since is the workspace-local day the business-hours
 //        reply time is measured from, null until an admin starts it.
@@ -17,7 +17,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { ANALYTICS_RATE_LIMIT } from '@/lib/analytics/http';
 import { readReplyTimeInfo, saveReplyTimeDefault } from '@/lib/analytics/reply-open-times';
 import { REPLY_MEASURES, replyOpenTimesEnabled } from '@/lib/analytics/reply-time-config';
-import { reportXlsxEnabled } from '@/lib/analytics/report-switches';
+import { flowReportsEnabled, reportXlsxEnabled } from '@/lib/analytics/report-switches';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
@@ -34,7 +34,7 @@ export async function GET(request: Request) {
     const replyTime = replyOpenTimesEnabled()
       ? { ...(await withTenant(session, (tx) => readReplyTimeInfo(tx, session.accountId))), canEdit: hasMinRole(session.role, 'admin') }
       : null;
-    return NextResponse.json({ xlsx: reportXlsxEnabled(), replyTime }, { headers });
+    return NextResponse.json({ xlsx: reportXlsxEnabled(), replyTime, ...(flowReportsEnabled() && { flowReports: true }) }, { headers });
   } catch (error) {
     return toErrorResponse(error);
   }
