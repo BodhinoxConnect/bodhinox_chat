@@ -114,7 +114,7 @@ export function HandlingHistory({ conversationId, refreshToken, className }: {
                     <p className="text-foreground text-[12.5px] leading-[18px] font-medium break-words">{handlingSentence(event, t)}</p>
                     {event.close_reason && (
                       <p className="text-muted-foreground text-[12px] leading-[17px] [overflow-wrap:anywhere]" data-close-reason-shown>
-                        {t.rich("reason", { name: event.close_reason.name, bdi: (words) => <Bdi>{words}</Bdi> })}
+                        {t.rich("reason", { name: event.close_reason.name, bdi: () => <Bdi>{event.close_reason!.name}</Bdi> })}
                       </p>
                     )}
                     <time dateTime={event.at} className="text-muted-foreground text-[11px] tabular-nums">

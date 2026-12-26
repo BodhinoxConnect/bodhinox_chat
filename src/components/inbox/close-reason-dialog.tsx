@@ -199,6 +199,7 @@ function CloseReasonAsk({ ask, onPick, onRetry, onCancel }: { ask: Ask; onPick: 
   const tSettings = useTranslations('inboxSettings.closeReasons');
   const tKit = useTranslations('UiPrimitives');
   const tNewMessage = useTranslations('Inbox.newMessage');
+  const tTranscripts = useTranslations('InboxTranscripts');
   const { target, list, saving } = ask;
   const many = target.count !== undefined && target.count !== 1;
   const reasons = list?.reasons ?? [];
@@ -221,7 +222,7 @@ function CloseReasonAsk({ ask, onPick, onRetry, onCancel }: { ask: Ask; onPick: 
           <div className="px-4 pb-4">
             <Button type="button" variant="outline" className="pointer-coarse:min-h-11" aria-disabled={busy} onClick={onRetry} data-close-reason-retry>
               {ask.loading && <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden />}
-              {tKit('retry')}
+              {tTranscripts('tryAgain')}
             </Button>
           </div>
         )}
@@ -256,10 +257,10 @@ function ReasonList({ reasons, saving, busy, onPick }: { reasons: CloseReason[];
   };
   const t = useTranslations('Inbox.closeReason');
   return (
-    <div ref={box} role="group" aria-label={t('choose')} aria-busy={busy} onKeyDown={onKeyDown} className="border-border min-h-0 flex-1 overflow-y-auto overscroll-contain border-t py-1">
+    <div ref={box} role="group" aria-label={t('choose')} aria-busy={busy} onKeyDown={onKeyDown} className="border-border min-h-0 flex-1 overflow-y-auto overscroll-contain border-t p-1.5">
       {reasons.map((reason, i) => (
         <button key={reason.id} type="button" tabIndex={i === at ? 0 : -1} aria-disabled={busy} onFocus={() => setAt(i)} onClick={() => onPick(reason.id)} data-close-reason={reason.id}
-          className={cn('hover:bg-muted focus-visible:bg-muted flex min-h-11 w-full items-center gap-3 px-4 py-2 text-start text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2', busy && saving !== reason.id && 'opacity-60')}>
+          className={cn('hover:bg-muted focus-visible:bg-muted flex min-h-11 w-full items-center gap-3 rounded-xl px-2.5 py-2 text-start text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-2', busy && saving !== reason.id && 'opacity-60')}>
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><Bdi>{reason.name}</Bdi></span>
           {saving === reason.id && <Loader2 className="text-muted-foreground size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />}
         </button>

@@ -72,15 +72,23 @@ const rowClose = async (page: Page, id: string) => {
   await row(page, id).click({ button: 'right' });
   await page.getByRole('menuitem', { name: en.Inbox.rowMenu.close, exact: true }).click();
 };
-/** Every try to close a chat: what was sent, and the plain saves that must not happen. */
-const watchCloses = (page: Page) => {
-  const sent: unknown[] = [];
-  page.on('request', (request) => {
-    if (request.method() === 'GET') return;
-    if (/\/conversations\/[^/]+\/resolve$/.test(request.url())) sent.push(request.postDataJSON());
-    else if (/"status":"closed"/.test(request.postData() ?? '')) sent.push('plain save');
+/** Every try to close a chat: what was sent, and the plain saves that must not happen. Read in the page, because the browser does not report the body of a Request object. */
+const watchCloses = async (page: Page) => {
+  await page.addInitScript(() => {
+    const sent: unknown[] = [];
+    Object.assign(window, { closesSent: sent });
+    const send = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const request = new Request(input, init);
+      if (request.method !== 'GET') {
+        const text = await request.clone().text();
+        if (/\/conversations\/[^/]+\/resolve$/.test(request.url)) sent.push(text ? JSON.parse(text) : null);
+        else if (/"status":"closed"/.test(text)) sent.push('plain save');
+      }
+      return send(request);
+    };
   });
-  return sent;
+  return () => page.evaluate(() => (window as unknown as { closesSent: unknown[] }).closesSent);
 };
 
 test.describe('closing with a reason', () => {
@@ -94,7 +102,7 @@ test.describe('closing with a reason', () => {
     await setShortcuts(true);
     const [chat] = await seed(['Keyboard'], info.retry);
     await login(page, fixtures().users.agent);
-    const sent = watchCloses(page);
+    const sent = await watchCloses(page);
     await openInbox(page, chat);
 
     await resolveButton(page).focus();
@@ -115,7 +123,7 @@ test.describe('closing with a reason', () => {
     await page.keyboard.press('Escape');
     await expect(ask(page)).toHaveCount(0);
     await expect(resolveButton(page)).toBeFocused();
-    expect(sent).toEqual([]);
+    expect(await sent()).toEqual([]);
     expect((await stored(chat)).status).toBe('open');
 
     await page.keyboard.press('Enter');
@@ -124,7 +132,7 @@ test.describe('closing with a reason', () => {
     await page.keyboard.press('Enter');
     await expect(resolveButton(page, thread.reopen)).toBeFocused();
     await expect(ask(page)).toHaveCount(0);
-    expect(sent).toEqual([{ close_reason_id: noAnswer }]);
+    expect(await sent()).toEqual([{ close_reason_id: noAnswer }]);
     expect(await stored(chat)).toEqual({ status: 'closed', close_reason_id: noAnswer });
     const history = page.locator('[data-support-area="inbox.contact-sidebar.handling-history"]');
     await history.locator('summary').click();
@@ -146,7 +154,7 @@ test.describe('closing with a reason', () => {
     await expect.poll(() => stored(chat)).toEqual({ status: 'closed', close_reason_id: sold });
     await page.waitForTimeout(1000);
     expect((await stored(chat)).status).toBe('closed');
-    expect(sent).toEqual([{ close_reason_id: noAnswer }, { close_reason_id: sold }]);
+    expect(await sent()).toEqual([{ close_reason_id: noAnswer }, { close_reason_id: sold }]);
     // The reasons were read again only after a window, never while closing.
     await expect(history.locator('[data-close-reason-shown]').first()).toHaveText('Reason: Sold');
   });
@@ -156,14 +164,14 @@ test.describe('closing with a reason', () => {
     const [sold] = await setUp('ask');
     const [chat, other] = await seed(['Row menu', 'Open one'], info.retry);
     await login(page, fixtures().users.agent);
-    const sent = watchCloses(page);
+    const sent = await watchCloses(page);
     await openInbox(page, other);
     await rowClose(page, chat);
     await expect(ask(page)).toContainText('Row menu');
     await ask(page).locator('[data-close-reason-cancel]').click();
     await expect(ask(page)).toHaveCount(0);
     await expect(row(page, chat)).toBeFocused();
-    expect(sent).toEqual([]);
+    expect(await sent()).toEqual([]);
 
     // A slow save marks the chat it was for, not the open one.
     await page.route(`**/api/conversations/${chat}/resolve`, async (route) => {
@@ -178,7 +186,7 @@ test.describe('closing with a reason', () => {
     expect(await stored(chat)).toEqual({ status: 'closed', close_reason_id: null });
     expect((await stored(other)).status).toBe('open');
     await expect(resolveButton(page)).toBeVisible();
-    expect(sent).toEqual([null]);
+    expect(await sent()).toEqual([null]);
 
     // Saving fails: the window stays with the choice, and a second try works.
     await page.route(`**/api/conversations/${other}/resolve`, (route) => route.fulfill({ status: 500, json: {} }), { times: 1 });
@@ -196,9 +204,15 @@ test.describe('closing with a reason', () => {
     const [sold, noAnswer] = await setUp('ask');
     const chats = await seed(['Many one', 'Many two', 'Many three'], info.retry);
     await login(page, fixtures().users.agent);
+    // Ticks are for one search: they start again when its answer changes the list.
+    const search = async (text: string, chat: string) => {
+      const found = page.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes('/api/inbox/conversations?') && r.url().includes(text));
+      await page.locator('[data-list-search]').first().fill(text);
+      await found;
+      await expect(row(page, chat)).toBeVisible();
+    };
     await openInbox(page);
-    await page.locator('[data-list-search]').first().fill(`Many`);
-    await expect(row(page, chats[0])).toBeVisible();
+    await search('Many', chats[0]);
     const tick = async (ids: string[]) => {
       await page.locator('[data-select-mode]').click();
       for (const id of ids) await row(page, id).click();
@@ -222,8 +236,7 @@ test.describe('closing with a reason', () => {
     // Known as "off" here, required on the server by now.
     await setMode('off');
     await openInbox(page);
-    await page.locator('[data-list-search]').first().fill(`Many`);
-    await expect(row(page, chats[2])).toBeVisible();
+    await search('Many', chats[2]);
     await setMode('compulsory');
     await tick([chats[2]]);
     const reloaded = page.waitForResponse((r) => r.request().method() === 'GET' && /\/api\/inbox\/conversations\?/.test(r.url()));
@@ -304,7 +317,7 @@ test.describe('closing with a reason', () => {
     await setUp('off');
     const [chat, other] = await seed(['Plain one', 'Plain two'], info.retry);
     await login(page, fixtures().users.agent);
-    const sent = watchCloses(page);
+    const sent = await watchCloses(page);
     await openInbox(page, chat);
     let reads = 0;
     page.on('request', (request) => { if (request.url().endsWith('/api/inbox/close-reasons')) reads += 1; });
@@ -314,7 +327,7 @@ test.describe('closing with a reason', () => {
     await expect.poll(async () => (await stored(other)).status).toBe('closed');
     expect((await stored(chat)).status).toBe('closed');
     await expect(ask(page)).toHaveCount(0);
-    expect(sent).toEqual([null, null]);
+    expect(await sent()).toEqual([null, null]);
     expect(reads).toBe(0);
 
     await setMode('compulsory');
@@ -355,6 +368,7 @@ test.describe('closing with a reason', () => {
     await expect.poll(async () => (await stored(chat)).status).toBe('closed');
     expect(reads).toBe(0);
     await expect(ask(page)).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
   });
 
   test('an admin makes a new label a topic from the side rail; an agent is not offered it', async ({ page, browser }) => {
