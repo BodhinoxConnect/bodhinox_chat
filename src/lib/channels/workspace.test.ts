@@ -308,3 +308,11 @@ describe('comment catch-up switch (v2.4-a)', () => {
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true', IG_COMMENT_CATCHUP_ENABLED: 'true' })).toMatchObject({ commentCatchup: true });
   });
 });
+
+describe('WhatsApp extras and customer typing switches (A02)', () => {
+  it.each([['INBOX_WHATSAPP_EXTRAS_ENABLED', 'whatsappExtras'], ['INBOX_CUSTOMER_TYPING_ENABLED', 'customerTyping']])('%s adds %s only while it is exactly true', async (name, key) => {
+    const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
+    for (const value of ['', '1', 'TRUE', ' true']) expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: value })).toEqual(off);
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' })).toEqual({ ...off, [key]: true });
+  });
+});

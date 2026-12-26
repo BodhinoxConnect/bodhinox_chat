@@ -20,6 +20,7 @@ import { automationDoctorEnabled } from '@/lib/automations/doctor/flag';
 import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { composerToolsEnabled } from '@/lib/inbox/composer-tools';
+import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
@@ -73,6 +74,10 @@ export interface WorkspaceChannels {
   hideMessages?: true;
   /** A02: present only while INBOX_COMPOSER_TOOLS_ENABLED is on; the composer then offers its new tools (link preview). */
   composerTools?: true;
+  /** A02: present only while INBOX_WHATSAPP_EXTRAS_ENABLED is on; WhatsApp chats then offer contact cards and stickers, and recordings go as voice messages. */
+  whatsappExtras?: true;
+  /** A02: present only while INBOX_CUSTOMER_TYPING_ENABLED is on; the composer then tells the server that a reply is being written. */
+  customerTyping?: true;
   /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
   commentCatchup?: true;
 }
@@ -175,7 +180,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}),
     ...(customerTicketsEnabled(env) ? { tickets: true } : {}),
     ...(automationDoctorEnabled(env) ? { automationHealth: true } : {}), ...(anyCrmAvailable(env) ? { crm: true } : {}),
-    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
+    ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}),
+    ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

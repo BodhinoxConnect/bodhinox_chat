@@ -562,6 +562,8 @@ export interface Message {
   sent_at?: string | null;
   delivered_at?: string | null;
   read_at?: string | null;
+  /** A02 (226): when the customer first played a voice message (WhatsApp only; read counts from then too). */
+  played_at?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of

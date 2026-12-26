@@ -193,6 +193,8 @@ const immutable = new Set([
   'hidden_by',
   // Written only by lib/whatsapp/ingest (v3.0-h); readable, never set through the data client.
   'referred_product_retailer_id',
+  // Written only by lib/whatsapp/ingest (A02, 226): when the customer first played a voice message.
+  'played_at',
   // quick_replies (A02): written only by the quick reply routes, from library file ids they check. owner_user_id, above, is theirs too.
   'files',
 ]);

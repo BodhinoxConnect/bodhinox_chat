@@ -1334,6 +1334,14 @@
         "default": null,
         "reference": null,
         "definition": "referred_product_retailer_id text"
+      },
+      {
+        "name": "played_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "played_at timestamptz"
       }
     ],
     "whatsapp_config": [
