@@ -16,7 +16,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
-import { webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
+import { voiceWebhookEventOn, webhookCrmEventsEnabled, webhookSourceEnabled } from '@/lib/webhooks/events';
 import { createWebhook, listWebhooks, webhookDeliveryStats, WebhookInputError } from '@/lib/webhooks/manage';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
@@ -30,6 +30,8 @@ export async function GET() {
       crm_events_enabled: webhookCrmEventsEnabled(),
       // v3.2-d: the same for the Instagram comment event.
       source_events_enabled: webhookSourceEnabled(),
+      // ca2-e: captured fields have their own switch; no key while it is off.
+      ...(voiceWebhookEventOn('voice_field.proposed') ? { voice_field_events_enabled: true } : {}),
       // v1.3-o: the success rate, for the admins who can read the delivery log.
       api_logs_enabled: logs,
       ...(logs && hasMinRole(ctx.role, 'admin') ? { delivery_stats: await webhookDeliveryStats(tenantOf(ctx)) } : {}),

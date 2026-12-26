@@ -37,7 +37,10 @@ describe('call events and scopes in Settings', () => {
   it('the events of AI phone calls (ca2-e) are offered only in a workspace with AI calls', () => {
     const voice = (events: readonly string[]) => events.filter((event) => event.startsWith('voice_'));
     expect(voice(webhookEventOptions(true, true, true))).toEqual([]);
-    expect(voice(webhookEventOptions(false, false, false, true))).toEqual([...VOICE_WEBHOOK_EVENTS]);
+    // The captured field event has its own switch on the server, which would refuse the whole save.
+    expect(voice(webhookEventOptions(false, false, false, true))).toEqual(['voice_call.completed', 'voice_call.missed']);
+    expect(voice(webhookEventOptions(false, false, false, false, true))).toEqual([]);
+    expect(voice(webhookEventOptions(false, false, false, true, true))).toEqual([...VOICE_WEBHOOK_EVENTS]);
     expect(VOICE_WEBHOOK_EVENTS).toHaveLength(3);
   });
 

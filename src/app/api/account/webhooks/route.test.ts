@@ -52,6 +52,14 @@ describe('/api/account/webhooks and the CRM events', () => {
     expect(await (await GET()).json()).toMatchObject({ crm_events_enabled: false, source_events_enabled: true });
   });
 
+  it('GET says whether the captured field event can be chosen only while it can (ca2-e)', async () => {
+    vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true');
+    vi.stubEnv('VOICE_AGENT_ENABLED', '');
+    expect(await (await GET()).json()).not.toHaveProperty('voice_field_events_enabled');
+    vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+    expect(await (await GET()).json()).toMatchObject({ voice_field_events_enabled: true });
+  });
+
   it('GET carries the success rate for admins, only while API_LOGS_ENABLED is on (v1.3-o)', async () => {
     vi.stubEnv('API_LOGS_ENABLED', 'true');
     expect(await (await GET()).json()).toMatchObject({ api_logs_enabled: true, delivery_stats: { w1: { delivered: 3, total: 4 } } });
