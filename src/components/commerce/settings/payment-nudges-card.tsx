@@ -31,6 +31,8 @@ export const saveErrorKey = (code: string | undefined): string => SAVE_ERRORS[co
 export interface NudgesDraft {
   offer: boolean; percent: string; validHours: string; offerTemplate: string;
   remind: boolean; gap1: string; gap2: string; remindTemplate: string;
+  /** "Also on Instagram"; undefined while the deployment does not offer it. */
+  instagram?: boolean;
 }
 
 const templateKey = (template: NudgeTemplate | null) => (template ? `${template.name}|${template.language}` : NO_TEMPLATE);
@@ -44,6 +46,7 @@ export const toNudgesDraft = (view: PaymentNudgeView): NudgesDraft => ({
   offerTemplate: templateKey(view.cod_prepaid.template),
   remind: view.reminders.enabled, gap1: String(view.reminders.gap1_minutes / 60),
   gap2: view.reminders.gap2_minutes === null ? "" : String(view.reminders.gap2_minutes / 60), remindTemplate: templateKey(view.reminders.template),
+  instagram: view.reminders.instagram,
 });
 
 /** The typed number times `factor` as a whole number inside the range, or null. */
@@ -65,7 +68,8 @@ export function toNudgesInput(draft: NudgesDraft, view: Pick<PaymentNudgeView, "
     const gap = (text: string) => scaled(text, 60, REMIND.gapMinMinutes, REMIND.gapMaxMinutes);
     const [gap1, gap2] = [gap(draft.gap1), draft.gap2.trim() ? gap(draft.gap2) : null];
     if (gap1 === null || (draft.gap2.trim() && gap2 === null)) return null;
-    input.reminders = { enabled: draft.remind, gap1_minutes: gap1, gap2_minutes: gap2, template: templateOf(draft.remindTemplate) };
+    input.reminders = { enabled: draft.remind, gap1_minutes: gap1, gap2_minutes: gap2, template: templateOf(draft.remindTemplate),
+      ...(draft.instagram === undefined ? {} : { instagram: draft.instagram }) };
   }
   return input;
 }
@@ -184,6 +188,15 @@ export function PaymentNudgesForm({ view, draft, canEdit, busy, onChange, onSave
               </p>
             </div>
             <p className="text-xs text-muted-foreground">{t("reminders.stops")}</p>
+            {draft.instagram !== undefined && (
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Checkbox id="pn-instagram" aria-describedby="pn-instagram-help" checked={draft.instagram} disabled={!canEdit} onCheckedChange={(v) => set({ instagram: v === true })} />
+                  <Label htmlFor="pn-instagram" className="text-sm font-medium">{t("reminders.instagram")}</Label>
+                </div>
+                <p id="pn-instagram-help" className="text-xs text-muted-foreground">{t("reminders.instagramHelp")}</p>
+              </div>
+            )}
           </section>
         )}
         {canEdit && (
