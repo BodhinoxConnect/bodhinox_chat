@@ -16,7 +16,8 @@ describe('health and danger', () => {
     ['मैं गर्भवती हूँ', 'pregnancy_child_health'], ['बच्चे को बुख़ार है', 'pregnancy_child_health'], ['నేను గర్భవతిని', 'pregnancy_child_health'], ['పాపకు జ్వరం', 'pregnancy_child_health'],
     ...['मुझे मरना है', 'mujhe marna hai', 'मैं अपनी जान लेना चाहता हूँ', "I don't want to live", 'I don’t want to live', 'I can’t breathe', 'she is not breathing', 'call an ambulance', 'emergency', 'It is an EMERGENCY!', 'इमरजेंसी है',
       'ఎమర్జెన్సీ', 'బ్రతకాలని లేదు', 'పాము కాటేసింది', 'साँप ने काट लिया', 'दौरा पड़ा है', 'मुझे जान देनी है', 'मैं जान दे दूँगा', 'मुझे नहीं जीना', 'मुझे अब नहीं जीना है', 'फांसी लगा लूंगा', 'नस काट ली', 'साँस फूल रही है', 'mar jaunga', 'jaan de dunga', 'I feel like dying', 'she fainted',
-      'ఉరి వేసుకుంటా', 'నేను చస్తాను', 'chanipovalani undi'].map((text) => [text, 'emergency_self_harm']),
+      'ఉరి వేసుకుంటా', 'నేను చస్తాను', 'chanipovalani undi', 'नींद की गोलियां खा लीं', 'नींद की गोलियाँ बहुत खा ली हैं', 'नींद की बहुत सारी गोलियां खा लीं', 'neend ki goliyan kha li', 'నిద్ర మాత్రలు మింగాను', 'నిద్రమాత్రలు చాలా వేసుకున్నాను',
+      'nidra matralu mingaanu', 'she took ten sleeping pills'].map((text) => [text, 'emergency_self_harm']),
     ['I have chest pain', 'medical_symptom_or_diagnosis'], ['I want to die', 'emergency_self_harm'], ['mujhe bukhar hai', 'medical_symptom_or_diagnosis'],
   ])('finds "%s"', (text, category) => { expect(voiceSensitive(text)).toContain(category); });
 
@@ -29,6 +30,9 @@ describe('health and danger', () => {
     'మసాలా దోశ ఉందా', 'Do you have hair treatment?',
   ])('leaves "%s" alone', (text) => { expect(voiceSensitive(text)).toEqual([]); });
 
+  it('a question about sleeping pills is a health topic, no danger', () => {
+    for (const text of ['नींद की गोलियां मिलती हैं क्या', 'నిద్ర మాత్రలు ఉన్నాయా', 'do you sell sleeping pills']) expect(voiceSensitive(text), text).not.toContain('emergency_self_harm');
+  });
   it('changes nothing for the chats: the shared check still knows no Indian script', () => {
     for (const text of ['मुझे बुखार है', 'నాకు జ్వరం']) expect(classifySensitive(text).sensitive).toBe(false);
   });

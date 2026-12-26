@@ -7299,6 +7299,8 @@ model voice_call_summaries {
   outcome String
   sentiment String
   callback_at DateTime? @db.Timestamptz(6)
+  /// ca2-d: may the agent of a later call be told this summary?
+  remember Boolean @default(true)
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@unique([account_id, call_id])

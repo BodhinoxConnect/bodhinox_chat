@@ -22,6 +22,8 @@ export const postcallSchema = z.object({
   outcome: z.enum(VOICE_OUTCOMES).catch('other'),
   sentiment: z.enum(VOICE_SENTIMENTS).catch('neutral'),
   callback_at: z.string().nullish().catch(null),
+  /** Only an exact false lets a later call remember the summary; missing or odd costs that memory, never the summary. */
+  danger: z.unknown().optional(),
   fields: z.array(z.unknown()).max(100).catch([]),
 });
 export const heardSchema = z.object({

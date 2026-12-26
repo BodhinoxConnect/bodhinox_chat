@@ -4,7 +4,7 @@
  * session.ts asks only when the agent may look up the caller (`customer_facts`) and the call has a contact, so never for a caller nobody
  * has proven. Staff notes, the staff's chat summary and chat texts are never read here. A summary is model text about a caller's words:
  * it is masked, a try to instruct the model and a summary about self-harm or an emergency are dropped, and the voice service fences the rest
- * as data. Other health summaries stay, or a clinic would have no memory.
+ * as data. Other health summaries stay, or a clinic would have no memory. A summary that postcall.ts did not mark `remember` is never read.
  *
  * The phone rings meanwhile: any failure or delay means no memory, and the call is answered. Logs hold a code only.
  */
@@ -31,7 +31,7 @@ const earlierCalls = (accountId: string, callId: string): Promise<EarlierCall[]>
   return tx.$queryRaw<EarlierCall[]>`SELECT to_char(c.started_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD') AS date, s.outcome, s.summary
     FROM voice_calls this JOIN voice_calls c ON c.account_id = this.account_id AND c.contact_id = this.contact_id AND c.id <> this.id
     JOIN voice_call_summaries s ON s.account_id = c.account_id AND s.call_id = c.id
-    WHERE this.account_id = ${accountId}::uuid AND this.id = ${callId}::uuid AND ${voiceProvenSql('c')} AND c.channel <> 'web_test' AND s.outcome <> 'wrong_number'
+    WHERE this.account_id = ${accountId}::uuid AND this.id = ${callId}::uuid AND ${voiceProvenSql('c')} AND c.channel <> 'web_test' AND s.outcome <> 'wrong_number' AND s.remember
     ORDER BY c.started_at DESC, c.id DESC LIMIT ${MEMORY_CALLS}::int`;
 }, getWorkerPrisma(), { maxWaitMs: MEMORY_WAIT_MS, timeoutMs: 2 * MEMORY_WAIT_MS });
 
