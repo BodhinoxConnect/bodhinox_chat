@@ -166,7 +166,12 @@ export async function applySyncPage(ctx: Actor, syncId: string, platform: Platfo
   // Open orders here hold units the store has sold already: the count stops at those, and is set again on the next read.
   const again = new Set<number>();
   const stockErrors = await applyStock(ctx.accountId, ctx.userId, out.stock,
-    { ready: async (tx) => (await readChoice(tx, ctx.accountId, syncId)).stock, held: (row) => again.add(row) });
+    { ready: async (tx) => {
+      const { stock } = await readChoice(tx, ctx.accountId, syncId);
+      // Turned off since the prices were written: these counts are still to be written if it is turned on again.
+      if (!stock) for (const t of out.stock) again.add(t.row);
+      return stock;
+    }, held: (row) => again.add(row) });
   const errors = [...out.errors, ...stockErrors];
   // Remembered only now: a product with a problem, or one whose stock was not written, is written again on the next read.
   for (const e of errors) if (e.code !== 'variants_truncated') again.add(e.row);

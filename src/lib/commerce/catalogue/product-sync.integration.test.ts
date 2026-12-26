@@ -353,6 +353,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     const spy = vi.spyOn(csv, 'applyStock').mockImplementationOnce(async (...args) => { await save(on({ stock: false })); return original(...args); });
     try { await run(shopify([oil(1, { price: '120.00', stock: 2 })]).deps); } finally { spy.mockRestore(); }
     expect(await here(1)).toMatchObject({ price: 12000, stock: 5 });
+    // Turned on again: the count that was left out is written, although nothing changed in the store.
+    await save(on({ stock: true }));
+    await run(shopify([oil(1, { price: '120.00', stock: 2 })]).deps);
+    expect((await here(1)).stock).toBe(2);
   });
 
   // ---------------------------------------------------------------- a run in passes
@@ -749,7 +753,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
 
   const wooProduct = (id: number, over = {}) => ({ id, type: 'simple', name: `Woo ${id}`, sku: sku(id), regular_price: '40', manage_stock: true, stock_quantity: 3, tags: [], categories: [], images: [], ...over });
   /** `most`: a plugin that shortens every list to so many. */
-  function woo(products: ReturnType<typeof wooProduct>[], { most = 100, unlisted = [] as number[], currency = ok({ code: 'INR', name: 'Indian rupee' }) } = {}) {
+  function woo(products: ReturnType<typeof wooProduct>[], { most = 100, unlisted = [] as number[], drafts = [] as number[], currency = ok({ code: 'INR', name: 'Indian rupee' }) } = {}) {
     const urls: string[] = [];
     const fetch = vi.fn(async (url: string, init: { method: string; headers: Record<string, string> }) => {
       expect(init.method).toBe('GET');
@@ -758,8 +762,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
       urls.push(url);
       if (url.endsWith('/wp-json/wc/v3/data/currencies/current')) return currency;
       const at = new URL(url).searchParams;
-      expect(at.get('status')).toBe('publish');
-      if (at.has('include')) return ok(products.filter((p) => at.get('include')!.split(',').includes(String(p.id))).slice(0, most).map((p) => ({ id: p.id })));
+      expect(at.get('status')).toBe(at.has('include') ? 'any' : 'publish');
+      if (at.has('include')) return ok(products.filter((p) => at.get('include')!.split(',').includes(String(p.id))).slice(0, most).map((p) => ({ id: p.id, status: drafts.includes(p.id) ? 'draft' : 'publish' })));
       return ok(at.get('page') === '1' ? products.filter((p) => !unlisted.includes(p.id)) : []);
     });
     return { deps: { fetch, sleep: async () => {} } as unknown as PlatformDeps, fetch, urls };
@@ -826,6 +830,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('backlog 333: products stay 
     // 2 and 3 were not on the page although the store has them, 4 is gone, and an answer holds one product at a time.
     await run(woo([1, 2, 3].map((n) => wooProduct(n)), { unlisted: [2, 3], most: 1 }).deps);
     expect(await statuses(1, 2, 3, 4)).toEqual(['published', 'published', 'published', 'draft']);
+  });
+
+  it('WooCommerce: a product set to draft in the store is hidden, also when the one asked about with it became a draft', async () => {
+    for (const n of [1, 2, 3]) await owned(n);
+    await save(wooOn());
+    await run(woo([1, 2, 3].map((n) => wooProduct(n))).deps);
+    // 2 is a draft since before the read; 1 and 3 were read for sale and are drafts by the time the store is asked.
+    expect(await run(woo([1, 2, 3].map((n) => wooProduct(n)), { unlisted: [2], drafts: [1, 2, 3] }).deps)).toMatchObject({ status: 'done' });
+    expect(await statuses(1, 2, 3)).toEqual(['published', 'draft', 'published']);
   });
 
   it('WooCommerce: disconnected between two passes, the run is gone with the store and the next job does nothing', async () => {

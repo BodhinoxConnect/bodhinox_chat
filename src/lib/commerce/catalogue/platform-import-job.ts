@@ -238,14 +238,17 @@ async function shopifyStillThere(deps: PlatformDeps, assertLease: () => void, sh
 /** A shop's plugin may shorten a list, and then an id that is missing says nothing. So the missing ones are asked for alone until none of them comes. */
 async function wooStillThere(deps: PlatformDeps, assertLease: () => void, storeUrl: string, auth: string, ids: string[]): Promise<StoreAnswer> {
   const there = new Set<string>();
+  const forSale = new Set<string>();
   for (let missing = ids; missing.length;) {
     const list = parseWooList(await ask(deps, assertLease, wooExistsUrl(storeUrl, missing), { method: 'GET', headers: { accept: 'application/json', authorization: auth } }));
     const came = new Set(list.map((p) => String(p.id)));
+    // Drafts and private products are in the store but not for sale there.
+    for (const p of list) if (p.status === undefined || p.status === 'publish') forSale.add(String(p.id));
     if (!missing.some((id) => came.has(id))) break;
     for (const id of missing) if (came.has(id)) there.add(id);
     missing = missing.filter((id) => !came.has(id));
   }
-  return { found: there, forSale: there };
+  return { found: there, forSale };
 }
 
 /** Reading a shop's settings takes a key whose person manages WooCommerce. A key without that reads products only: then nothing is written. */
@@ -423,7 +426,7 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
       let theirs: string | undefined;
       fetchPage = async (cursor) => {
         const login = await auth();
-        if (syncId) theirs ??= await wooCurrency(deps, assertLease, job.source_url, login);
+        if (syncId || currency) theirs ??= await wooCurrency(deps, assertLease, job.source_url, login);
         return { ...await wooPage(deps, assertLease, job.source_url, login, cursor, since), currency: theirs };
       };
       stillThere = async (ids) => wooStillThere(deps, assertLease, job.source_url, await auth(), ids);
@@ -473,7 +476,8 @@ export async function handlePlatformImportJob(accountId: string, payload: Record
         return void (await done());
       }
       const page = await fetchPage(cursor);
-      if (syncId && page.currency !== currency) throw new PlatformError('currency_mismatch');
+      // Without a currency here, an import by hand refuses each product with a price itself.
+      if ((syncId || currency) && page.currency !== currency) throw new PlatformError('currency_mismatch');
       const room = most - seen;
       const products = page.products.slice(0, Math.max(room, 0));
       const applied = syncId ? await syncPage(ctx, syncId, job.platform, products, seen + 1, currency, stillThere)

@@ -14025,7 +14025,9 @@
           "import_failed": "The import stopped after several attempts. Products already imported stay; start it again to finish.",
           "queue_failed": "The import could not be queued. Try again.",
           "plan_limit": "Stopped at your plan's products limit. Products already imported stay; upgrade or archive products, then import the rest.",
-          "product_limit": "Stopped at 5,000 products, the most one import reads."
+          "product_limit": "Stopped at 5,000 products, the most one import reads.",
+          "currency_mismatch": "This store sells in a different currency than your shop here, so its prices cannot be used. Both need the same currency.",
+          "currency_unreadable": "The store did not say which currency it uses, so nothing was changed. For WooCommerce, use a key of an administrator or shop manager."
         }
       },
       "sync": {

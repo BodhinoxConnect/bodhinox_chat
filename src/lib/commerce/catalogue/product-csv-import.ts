@@ -261,7 +261,8 @@ export async function applyStock(accountId: string, userId: string, targets: rea
   if (!targets.length) return errors;
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     if (sync && !(await sync.ready(tx))) return;
-    for (const t of targets) {
+    // By variant id, as orders lock them (stock.ts): the other way round this and a checkout could wait for each other.
+    for (const t of [...targets].sort((a, b) => (a.variantId < b.variantId ? -1 : a.variantId > b.variantId ? 1 : 0))) {
       const failed = await attempt(tx, async () => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`stock-adjust:${accountId}:${t.variantId}`}, 0))`;
         const level = await tx.$queryRaw<{ on_hand: number; reserved: number }[]>`SELECT on_hand, reserved FROM inventory_levels

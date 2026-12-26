@@ -110,18 +110,17 @@ describe('syncHash', () => {
 
 describe('what the sync asks and believes', () => {
   const since = new Date('2026-12-26T10:00:00.123Z');
-  it('asks for changes only when it has read everything before; an import by hand sends the same request as before', () => {
+  it('asks for changes only when it has read everything before, and for the currency always', () => {
     expect(JSON.parse(shopifyRequestBody(null)).variables).toEqual({ first: 10, after: null, variants: 30 });
-    expect(JSON.parse(shopifyRequestBody(null)).query).not.toContain('currencyCode');
-    expect(JSON.parse(shopifyRequestBody(null, 'x')).query).toContain('shop { currencyCode }');
+    for (const filter of [undefined, 'x']) expect(JSON.parse(shopifyRequestBody(null, filter)).query).toContain('shop { currencyCode }');
     expect(shopifySyncQuery(null)).toBe('status:active,unlisted');
     expect(shopifySyncQuery(since)).toBe("status:active,unlisted updated_at:>'2026-12-26T10:00:00Z'");
     expect(wooProductsUrl('https://s.example/', 2)).toBe('https://s.example/wp-json/wc/v3/products?per_page=25&page=2&orderby=id&order=asc&status=any');
     expect(wooProductsUrl('https://s.example', 1, since)).toContain('&modified_after=2026-12-26T10%3A00%3A00&dates_are_gmt=true');
-    // The sync reads what is for sale, and asks about missing products in the same way.
+    // The sync reads what is for sale, and asks about missing products whatever their status is.
     expect(wooProductsUrl('https://s.example', 1, null)).toMatch(/&status=publish$/);
     expect(wooProductsUrl('https://s.example', 1, since)).toContain('&status=publish&');
-    expect(wooExistsUrl('https://s.example', ['1', '2'])).toMatch(/&status=publish&_fields=id&include=1,2$/);
+    expect(wooExistsUrl('https://s.example', ['1', '2'])).toMatch(/&status=any&_fields=id,status&include=1,2$/);
   });
 
   it('refuses a Shopify page that does not say for certain what it holds', () => {
@@ -129,6 +128,7 @@ describe('what the sync asks and believes', () => {
     const good = { pageInfo: { hasNextPage: false }, nodes: [] };
     expect(parseShopifyPage(page(good), true)).toEqual({ products: [], next: null, throttled: false, currency: 'INR' });
     for (const shop of [null, {}, { currencyCode: '' }]) expect(() => parseShopifyPage(page(good, shop), true)).toThrow('currency_unreadable');
+    expect(() => parseShopifyPage(page(good, null))).toThrow('currency_unreadable');
     for (const bad of [null, { nodes: [] }, { pageInfo: { hasNextPage: false } }, { ...good, nodes: [null] }, { ...good, pageInfo: { hasNextPage: true, endCursor: null } }]) {
       expect(() => parseShopifyPage(page(bad), true)).toThrow('bad_response');
       expect(parseShopifyPage(page(bad)).next).toBeNull();

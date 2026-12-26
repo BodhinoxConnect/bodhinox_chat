@@ -14025,7 +14025,9 @@
           "import_failed": "La importación se detuvo tras varios intentos. Los productos ya importados se quedan; inicia de nuevo para terminar.",
           "queue_failed": "No se pudo poner la importación en cola. Inténtalo de nuevo.",
           "plan_limit": "Se detuvo en el límite de productos de tu plan. Los productos ya importados se quedan; mejora el plan o archiva productos y luego importa el resto.",
-          "product_limit": "Se detuvo en 5.000 productos, el máximo que lee una importación."
+          "product_limit": "Se detuvo en 5.000 productos, el máximo que lee una importación.",
+          "currency_mismatch": "Esta tienda vende en una moneda distinta a la de tu tienda aquí, por lo que no se pueden usar sus precios. Ambas necesitan la misma moneda.",
+          "currency_unreadable": "La tienda no indicó qué moneda usa, así que no se cambió nada. En WooCommerce, usa una clave de un administrador o gestor de la tienda."
         }
       },
       "sync": {

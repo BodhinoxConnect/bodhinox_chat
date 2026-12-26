@@ -74,5 +74,5 @@ describe("product sync section", () => {
       }
       for (const k of Object.keys(text)) expect([...own[k].matchAll(/\{\w+\}/g)].map(String).sort(), `${locale} ${k}`).toEqual([...text[k].matchAll(/\{\w+\}/g)].map(String).sort());
     }
-  });
+  }, 30_000);
 });

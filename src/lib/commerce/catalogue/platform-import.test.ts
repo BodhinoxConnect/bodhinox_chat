@@ -64,7 +64,7 @@ describe('Shopify mapping', () => {
 
 describe('Shopify pages and cursors', () => {
   it('reads the next cursor only while there is a next page', () => {
-    const body = (hasNextPage: boolean) => JSON.stringify({ data: { products: { pageInfo: { hasNextPage, endCursor: 'abc==' }, nodes: [shopifyNode] } } });
+    const body = (hasNextPage: boolean) => JSON.stringify({ data: { shop: { currencyCode: 'INR' }, products: { pageInfo: { hasNextPage, endCursor: 'abc==' }, nodes: [shopifyNode] } } });
     expect(parseShopifyPage(body(true))).toMatchObject({ next: 'abc==', throttled: false, products: [{ sourceId: '9001' }] });
     expect(parseShopifyPage(body(false)).next).toBeNull();
   });

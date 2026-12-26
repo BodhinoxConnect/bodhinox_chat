@@ -113,8 +113,10 @@ function cleanOptions(pairs: [string, string][]): Record<string, string> {
 
 // ------------------------------------------------------------ Shopify
 
-const shopifyQuery = (also: string) => `query ProductsPage($first: Int!, $after: String, $variants: Int!, $query: String) {
-  ${also}products(first: $first, after: $after, sortKey: ID, query: $query) {
+/** The store's currency comes with every page, so no page is written in another one. */
+export const SHOPIFY_QUERY = `query ProductsPage($first: Int!, $after: String, $variants: Int!, $query: String) {
+  shop { currencyCode }
+  products(first: $first, after: $after, sortKey: ID, query: $query) {
     pageInfo { hasNextPage endCursor }
     nodes {
       id title descriptionHtml vendor productType tags
@@ -126,13 +128,10 @@ const shopifyQuery = (also: string) => `query ProductsPage($first: Int!, $after:
     }
   }
 }`;
-export const SHOPIFY_QUERY = shopifyQuery('');
-/** The sync asks for the store's currency with every page, so no page is written in another one. */
-const SHOPIFY_SYNC_QUERY = shopifyQuery('shop { currencyCode }\n  ');
 
 /** `query`: the filter of the sync. An import by hand has none. */
 export function shopifyRequestBody(cursor: string | null, query?: string): string {
-  return JSON.stringify({ query: query ? SHOPIFY_SYNC_QUERY : SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS, ...(query ? { query } : {}) } });
+  return JSON.stringify({ query: SHOPIFY_QUERY, variables: { first: SHOPIFY_PAGE, after: cursor, variants: SHOPIFY_VARIANTS, ...(query ? { query } : {}) } });
 }
 
 /** What the sync reads: products for sale in the store (unlisted ones are, by link), or of those only what changed after `since`. */
@@ -171,7 +170,7 @@ function currencyCode(value: unknown): string {
   return value;
 }
 
-export interface ShopifyPage { products: SourceProduct[]; next: string | null; throttled: boolean; /** The store's currency, for the sync only. */ currency?: string }
+export interface ShopifyPage { products: SourceProduct[]; next: string | null; throttled: boolean; /** The store's currency. */ currency?: string }
 
 /** A GraphQL answer without errors; null when Shopify throttled. Throws PlatformError for a refusal that no retry fixes. */
 function shopifyJson(body: string): Record<string, unknown> | null {
@@ -200,7 +199,7 @@ export function parseShopifyPage(body: string, whole = false): ShopifyPage {
     || (info.hasNextPage && !str(info.endCursor)))) throw new PlatformError('bad_response');
   const next = info.hasNextPage === true && typeof info.endCursor === 'string' && info.endCursor ? info.endCursor : null;
   return { products: arr(products.nodes).map(mapShopifyProduct).filter((p): p is SourceProduct => p !== null), next, throttled: false,
-    ...(whole ? { currency: currencyCode(rec(rec(json.data).shop).currencyCode) } : {}) };
+    currency: currencyCode(rec(rec(json.data).shop).currencyCode) };
 }
 
 export function mapShopifyProduct(node: unknown): SourceProduct | null {
@@ -246,7 +245,7 @@ export function wooProductsUrl(storeUrl: string, page: number, since?: Date | nu
 }
 /** Are these products still for sale in the store? The same status as in the list, so a draft or one in the bin is not. */
 export function wooExistsUrl(storeUrl: string, ids: readonly string[]): string {
-  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=100&status=publish&_fields=id&include=${ids.join(',')}`;
+  return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products?per_page=100&status=any&_fields=id,status&include=${ids.join(',')}`;
 }
 export function wooVariationsUrl(storeUrl: string, productId: string, page: number): string {
   return `${storeUrl.replace(/\/+$/, '')}/wp-json/wc/v3/products/${encodeURIComponent(productId)}/variations?per_page=${WOO_VARIATIONS_PAGE}&page=${page}`;
