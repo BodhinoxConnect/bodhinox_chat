@@ -642,7 +642,8 @@ describe('clear messages and delete chat (A01 225)', { timeout: 120_000 }, () =>
       const c = await chat();
       const m = await message(c.id);
       const reply = await one("INSERT INTO scheduled_replies(account_id,conversation_id,channel,created_by_user_id,content,send_at,status,claimed_at) VALUES($1,$2,'whatsapp',$3,'Later',now(),'unknown',now()) RETURNING id", [A, c.id, adminA]);
-      const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`, `scheduled-reply:${reply.id}`];
+      const keys = [`ai-reply:${m.message_id}`, `ai-handoff:${m.message_id}`, `crm:${randomUUID()}:${m.id}:chat_log`, `inbox-template:${c.id}:${randomUUID()}`,
+        `inbox:${c.id}:${adminA}:${randomUUID()}`, `scheduled-reply:${reply.id}`];
       const ids: string[] = [];
       for (const key of keys) ids.push((await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown') RETURNING id", [A, `${A}:${key}`])).id);
       const listed = async () => {

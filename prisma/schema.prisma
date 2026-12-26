@@ -3684,6 +3684,9 @@ model scheduled_replies {
   message_id String? @db.Uuid
   sent_at DateTime? @db.Timestamptz(6)
   reason_code String?
+  /// The app's own id of the request and a hash of its body (20270411100001): a repeat gets this row. The SQL owns the partial unique index.
+  client_request_id String? @db.Uuid
+  client_request_hash String?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
@@ -7315,4 +7318,22 @@ model cod_followup_settings {
   auto_cancel Boolean @default(false)
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Safe resend (20270411100000_send_requests): one row per client_request_id on POST /api/whatsapp/send, kept 31 days.
+/// Worker role only. status: claimed | sent | refused | uncertain. Checks, forced RLS and grants are owned by the SQL.
+model send_requests {
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  client_request_id String @db.Uuid
+  conversation_id String? @db.Uuid
+  body_hash String
+  status String @default("claimed")
+  message_id String? @db.Uuid
+  http_status Int?
+  error_code String?
+  meta_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, user_id, client_request_id])
+  @@index([account_id, created_at], map: "send_requests_created_idx")
 }

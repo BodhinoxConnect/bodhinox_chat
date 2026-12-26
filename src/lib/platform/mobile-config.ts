@@ -55,6 +55,8 @@ interface Rule {
 }
 
 const always = (role: AccountRole, area: Rule['area']): Rule => ({ role, area });
+/** The phone app may send a client_request_id. The routes take one at any time; the switch waits until no older copy, which ignores it, runs. */
+const keyed: Rule = { role: 'agent', area: 'chats', on: () => process.env.KEYED_SENDS_ENABLED === 'true' };
 /** The server cannot do this yet. The change that adds it replaces the rule with the real checks. */
 const notYet: Rule = { role: 'viewer', area: 'own', on: () => false };
 
@@ -111,8 +113,9 @@ const RULES = {
   ai_rewrite: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => aiRewriteEnabled() && ai.rewrite },
   ai_assist: { role: 'agent', area: 'chats', plan: 'ai_assistant', permission: 'ai.assist', on: ({ ai }) => ai.assist },
   push: notYet,
-  keyed_sends: notYet,
-  keyed_schedule: notYet,
+  // A client_request_id on POST /api/whatsapp/send and on POST /api/inbox/scheduled-replies: a repeat never makes a second one.
+  keyed_sends: keyed,
+  keyed_schedule: keyed,
   bulk_consent: notYet,
   contact_source: notYet,
   import_history: notYet,

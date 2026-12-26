@@ -11156,7 +11156,11 @@
       "idsRequired": "Either conversation_id or contact_id, plus message_type, are required",
       "contactNotFound": "Contact not found",
       "openConversationFailed": "Failed to open a conversation for this contact",
-      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details."
+      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
+      "requestIdInvalid": "client_request_id must be a UUID.",
+      "requestIdReused": "This request id was already used for a different message. Send again as a new message.",
+      "refusedBefore": "This message was refused the first time, so nothing was sent.",
+      "uncertain": "We could not confirm whether the message was sent. Check the chat, or ask an admin to look under Needs review, before sending again."
     },
     "templates": {
       "invalidId": "Invalid template id.",

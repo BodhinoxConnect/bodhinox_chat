@@ -6,7 +6,7 @@
 //      the conversation row, check the window and the content (refusals throw
 //      InstagramError / ChannelUnavailableError before anything is stored),
 //      pause the bot, insert the message row with status 'sending';
-//   2. dispatchOnce(accountId, 'ig_send:<messageRowId>') -> graph.ts;
+//   2. dispatchOnce(accountId, 'ig_send:<messageRowId>', or 'inbox:<conversation>:<requestKey>') -> graph.ts;
 //   3. the row becomes 'sent' (+ Meta's mid), 'failed' (Meta rejected it) or
 //      'unknown' (ambiguous outcome). An 'unknown' row is never retried or
 //      cleared automatically: staff check Instagram before resending.
@@ -16,7 +16,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
-import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { dispatchOnce, dispatchOnceOrUncertain, refusedBeforeProvider, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
@@ -56,6 +56,8 @@ export interface InstagramComposerInput {
   templateId?: unknown;
   /** Text or media only: an earlier message of this conversation to quote (Meta's reply_to). */
   replyToMessageId?: unknown;
+  /** The inbox's safe resend (`<member id>:<client_request_id>`): the key of the outbound intent, instead of the row id. */
+  requestKey?: string;
 }
 
 export interface InstagramComposerResult {
@@ -73,10 +75,10 @@ export class InstagramDeliveryUncertainError extends Error {
   }
 }
 
-/** Meta refused the message: the row is 'failed'. */
+/** The message was refused, by Meta or (with a requestKey) before it: the row is 'failed'. `reason` says why. */
 export class InstagramSendRejectedError extends Error {
   readonly code = 'meta_error';
-  constructor(readonly messageId: string) {
+  constructor(readonly messageId: string, readonly reason: unknown) {
     super('Instagram rejected the message');
     this.name = 'InstagramSendRejectedError';
   }
@@ -140,6 +142,17 @@ const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T
 async function settle(accountId: string, messageId: string, status: 'sent' | 'failed' | 'unknown', mid: string | null): Promise<void> {
   await tenant(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status=${status}, message_id=COALESCE(${mid}, message_id)
     WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid AND status='sending'`);
+}
+
+/** Meta accepted the message: its row becomes 'sent' with Meta's mid. Also run by the safe resend when the first try stopped before it. */
+export async function markInstagramSent(tx: TenantTransaction, at: { accountId: string; conversationId: string; messageId: string; mid: string }): Promise<void> {
+  // If the echo of this send was processed first it stored the same mid as an
+  // external-echo row; this send's own row is the one to keep.
+  await tx.$executeRaw`DELETE FROM messages WHERE account_id=${at.accountId}::uuid
+    AND conversation_id=${at.conversationId}::uuid AND message_id=${at.mid} AND id<>${at.messageId}::uuid
+    AND sender_type='agent' AND interactive_payload->'ig'->>'external_echo'='true'`;
+  await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${at.mid}
+    WHERE account_id=${at.accountId}::uuid AND id=${at.messageId}::uuid AND status='sending'`;
 }
 
 /** What one composer send stores and delivers, once the target is known. */
@@ -249,12 +262,18 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'agent',${input.userId}::uuid,${plan.row.contentType},
         ${plan.row.text},${plan.row.mediaUrl},${payload}::jsonb,'sending',${replyTo}::uuid)
       RETURNING id::text AS id`;
+    // A repeat of this request finds its row, also when this process stops before the outcome is recorded.
+    if (input.requestKey) await tx.$executeRaw`UPDATE send_requests SET message_id=${row.id}::uuid WHERE account_id=${input.accountId}::uuid
+      AND user_id=${input.userId}::uuid AND client_request_id=${input.requestKey.split(':')[1]}::uuid AND status='claimed'`;
     return { target, messageId: row.id, plan };
   });
 
   let mid: string;
   try {
-    const sent = await dispatchOnce(input.accountId, `ig_send:${messageId}`, () => plan.deliver(target));
+    // With a requestKey a failure to record the intent is uncertain too: the message may have gone out.
+    const sent = input.requestKey
+      ? await dispatchOnceOrUncertain(input.accountId, `inbox:${input.conversationId}:${input.requestKey}`, () => plan.deliver(target))
+      : await dispatchOnce(input.accountId, `ig_send:${messageId}`, () => plan.deliver(target));
     mid = sent.messageId;
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
@@ -262,18 +281,12 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       throw new InstagramDeliveryUncertainError(messageId);
     }
     await settle(input.accountId, messageId, 'failed', null);
-    if (error instanceof MetaApiError) throw new InstagramSendRejectedError(messageId);
+    if (error instanceof MetaApiError || (input.requestKey && refusedBeforeProvider(error))) throw new InstagramSendRejectedError(messageId, error);
     throw error;
   }
 
   await tenant(input.accountId, async (tx) => {
-    // If the echo of this send was processed first it stored the same mid as an
-    // external-echo row; this send's own row is the one to keep.
-    await tx.$executeRaw`DELETE FROM messages WHERE account_id=${input.accountId}::uuid
-      AND conversation_id=${input.conversationId}::uuid AND message_id=${mid} AND id<>${messageId}::uuid
-      AND sender_type='agent' AND interactive_payload->'ig'->>'external_echo'='true'`;
-    await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid}
-      WHERE account_id=${input.accountId}::uuid AND id=${messageId}::uuid AND status='sending'`;
+    await markInstagramSent(tx, { accountId: input.accountId, conversationId: input.conversationId, messageId, mid });
     await tx.$executeRaw`UPDATE conversations SET last_message_text=${plan.preview}, last_message_at=now(), updated_at=now()
       WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
     // The active flow run on this conversation yields to the agent, as on WhatsApp.

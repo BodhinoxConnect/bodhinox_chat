@@ -42,9 +42,10 @@ const SWITCHES: [Record<string, string>, MobileFeature[]][] = [
   [{ INBOX_COLLISION_ENABLED: 'true' }, ['collision']],
   [{ AI_REWRITE_ENABLED: 'true' }, ['ai_rewrite']],
   [{ AI_MEMBER_IMAGES_ENABLED: 'true' }, ['create_image']],
+  [{ KEYED_SENDS_ENABLED: 'true' }, ['keyed_schedule', 'keyed_sends']],
 ];
 /** Names this server cannot do yet: false whatever is set. */
-const NOT_YET: MobileFeature[] = ['push', 'keyed_sends', 'keyed_schedule', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
+const NOT_YET: MobileFeature[] = ['push', 'bulk_consent', 'contact_source', 'import_history', 'quick_reply_media',
   'display_name', 'usage_by_day', 'badge_apply', 'handoff_meta_ads', 'handoff_whatsapp_signup', 'handoff_integration',
   'ad_request_key', 'support_actions', 'sign_up', 'google_sign_in'];
 
@@ -75,7 +76,7 @@ describe('mobileConfig', () => {
       'campaigns', 'templates', 'analytics', 'team', 'tags', 'attributes', 'chat_settings', 'campaign_settings', 'opt_ins', 'chat_links', 'plan_usage',
       'billing_details', 'allowed_addresses',
       'automations', 'ai_agent', 'assistant', 'create_image', 'payments', 'ads', 'ad_leads', 'integrations', 'connect_number', 'support', 'feedback', 'language',
-      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', ...NOT_YET,
+      'spam', 'whatsapp_block', 'hide_message', 'transcripts', 'collision', 'ai_rewrite', 'ai_assist', 'keyed_sends', 'keyed_schedule', ...NOT_YET,
     ].sort());
     expect(Object.values(body.features).every((v) => typeof v === 'boolean')).toBe(true);
     expect(NOT_YET.filter((name) => body.features[name])).toEqual([]);
@@ -103,10 +104,20 @@ describe('mobileConfig', () => {
 
   it('follows the member\'s role', async () => {
     const adminOnly = ['billing_details', 'campaign_settings', 'connect_number', 'needs_review'];
-    const agentOnly = ['ai_assist', 'ai_rewrite', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'payments', 'whatsapp_block'];
+    const agentOnly = ['ai_assist', 'ai_rewrite', 'chat_links', 'create_image', 'hide_message', 'import_contacts', 'keyed_schedule', 'keyed_sends', 'payments', 'whatsapp_block'];
     expect(await off('admin')).toEqual(['allowed_addresses']);
     expect(await off('agent')).toEqual([...adminOnly, 'allowed_addresses'].sort());
     expect(await off('viewer')).toEqual([...adminOnly, ...agentOnly, 'allowed_addresses'].sort());
+  });
+
+  it('judges sending with a request id by the custom role\'s level in chats', async () => {
+    const keyed = async (access: Record<string, 'viewer' | 'agent' | 'admin' | 'none'>) => {
+      const { features } = await mobileConfig({ accountId: ACCOUNT, userId: USER, role: 'viewer',
+        customRole: { id: 'r', name: 'R', baseRole: 'admin', access, restricted: [] } });
+      return [features.keyed_sends, features.keyed_schedule];
+    };
+    expect(await keyed({ chats: 'agent' })).toEqual([true, true]);
+    for (const level of ['viewer', 'none'] as const) expect(await keyed({ chats: level, channels: 'admin' })).toEqual([false, false]);
   });
 
   it('follows a permission taken away from the role, and only that role', async () => {

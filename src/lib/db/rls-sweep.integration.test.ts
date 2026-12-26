@@ -753,6 +753,17 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ name: table, forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_inserts: true }]);
   });
 
+  it("[TEN-01] covers send_requests: forced RLS, worker role only", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts,
+        (SELECT bool_or(has_any_column_privilege(role, c.oid, 'SELECT') OR has_any_column_privilege(role, c.oid, 'UPDATE') OR has_table_privilege(role, c.oid, 'INSERT'))
+          FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform']) AS role) AS others
+      FROM pg_class c WHERE c.oid = 'send_requests'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["worker_all"], worker_inserts: true, others: false }]);
+  });
+
   it("[TEN-01] covers the booking app tables (v2.2-h): forced RLS, no hash or signing key for the app role, only the worker writes refs and looks up an address", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
