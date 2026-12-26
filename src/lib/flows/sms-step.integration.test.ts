@@ -106,6 +106,8 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     ({ a, b } = await createTenantPair({ label: 'v23bf' }));
   }, 120_000);
   beforeEach(async () => {
+    // Fixed here: a stop link with a port, as in CI's APP_URL, is refused.
+    vi.stubEnv('APP_URL', 'https://app.test');
     vi.stubEnv('SMS_ENABLED', 'true');
     vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
     vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');

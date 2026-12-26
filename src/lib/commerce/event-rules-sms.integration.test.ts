@@ -79,6 +79,8 @@ describe.skipIf(!fixtureDatabaseUrls())('store rules by SMS (v2.3-b, real databa
     ({ a, b } = await createTenantPair({ label: 'v23bs' }));
   }, 120_000);
   beforeEach(async () => {
+    // Fixed here: a stop link with a port, as in CI's APP_URL, is refused.
+    vi.stubEnv('APP_URL', 'https://app.test');
     vi.stubEnv('SMS_ENABLED', 'true');
     vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
     vi.stubEnv('WOOCOMMERCE_CART_ENABLED', 'true');
