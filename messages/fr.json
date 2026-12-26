@@ -5948,6 +5948,7 @@
       "noneHeard": "Aucune information de contact n’a été entendue dans cet appel.",
       "callback": "À rappeler : {date}",
       "byAi": "Écrit par l’IA. Elle peut se tromper.",
+      "healthTopic": "Sujet de santé ou de sécurité. Veuillez lire cet appel.",
       "failed": "Impossible de charger les informations relevées.",
       "loading": "Chargement des informations relevées",
       "forbidden": "Vous n’avez pas l’autorisation de voir les informations relevées",

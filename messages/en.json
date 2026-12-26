@@ -34074,6 +34074,7 @@
       "noneHeard": "No contact details were heard in this call.",
       "callback": "Call back: {date}",
       "byAi": "Written by AI. It can be wrong.",
+      "healthTopic": "Health or safety topic. Please read this call.",
       "failed": "The captured details could not be loaded.",
       "loading": "Loading the captured details",
       "forbidden": "You do not have permission to see captured details",

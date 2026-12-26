@@ -5948,6 +5948,7 @@
       "noneHeard": "In diesem Anruf wurden keine Kontaktdaten gehört.",
       "callback": "Rückruf: {date}",
       "byAi": "Von der KI geschrieben. Sie kann sich irren.",
+      "healthTopic": "Gesundheits- oder Sicherheitsthema. Bitte lesen Sie diesen Anruf.",
       "failed": "Die erfassten Angaben konnten nicht geladen werden.",
       "loading": "Erfasste Angaben werden geladen",
       "forbidden": "Sie haben keine Berechtigung, erfasste Angaben zu sehen",

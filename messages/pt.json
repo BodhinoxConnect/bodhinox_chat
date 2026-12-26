@@ -34074,6 +34074,7 @@
       "noneHeard": "Nenhum dado de contato foi ouvido nesta chamada.",
       "callback": "Retornar a chamada: {date}",
       "byAi": "Escrito pela IA. Ela pode errar.",
+      "healthTopic": "Tema de saúde ou segurança. Leia esta chamada.",
       "failed": "Não foi possível carregar os dados captados.",
       "loading": "Carregando os dados captados",
       "forbidden": "Você não tem permissão para ver os dados captados",
