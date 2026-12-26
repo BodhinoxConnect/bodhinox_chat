@@ -292,6 +292,8 @@ interface MessageComposerProps {
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): lets the R shortcut start a reply. */
   actionsRef?: React.Ref<ComposerActions>;
+  /** A03 (235): the box is for a reply now, at the start and after a note, so a refused text can come back. Must be stable. */
+  onReplyMode?: (conversationId: string) => void;
 }
 
 /** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
@@ -305,7 +307,7 @@ export interface TypedText {
 export interface ComposerActions {
   /** `text`: put in the box, for a chat whose box is empty. */
   writeReply: (text?: string) => void;
-  /** A refused text comes back as a reply; false when something else was typed meanwhile. */
+  /** A refused text comes back into the reply box; false while that has other words or a note is being written. */
   takeBack: (text: string) => boolean;
 }
 
@@ -347,6 +349,7 @@ export function MessageComposer({
   contact = null,
   typedTexts,
   actionsRef,
+  onReplyMode,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -568,13 +571,15 @@ export function MessageComposer({
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
     },
     takeBack: (words) => {
-      if (textareaRef.current?.value) return false;
-      setMode("reply");
+      if (mode === "note" || textareaRef.current?.value) return false;
       setText(words);
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
       return true;
     },
-  }), [adjustHeight]);
+  }), [adjustHeight, mode]);
+  useEffect(() => {
+    if (mode === "reply") onReplyMode?.(conversationId);
+  }, [mode, conversationId, onReplyMode]);
 
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
