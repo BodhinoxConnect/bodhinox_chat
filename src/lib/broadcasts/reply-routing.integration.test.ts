@@ -11,6 +11,7 @@ import { createRoutingRule } from '@/lib/inbox/routing';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
+import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { createCampaign } from './create-campaign';
 import { loadCampaignDraft, saveCampaignDraft } from './drafts';
@@ -416,6 +417,12 @@ describe.skipIf(!fixtureDatabaseUrls())('replies to a campaign on PostgreSQL', {
       expect(await place(c)).toEqual(before);
       const [message] = await q<{ interactive_payload: unknown }>("SELECT interactive_payload FROM messages WHERE conversation_id=$1 AND content_text='Our offer'", [c.conversationId]);
       expect(isQuietCampaignMessage(message.interactive_payload)).toBe(true);
+      // The answer brings the chat up.
+      await ingestInboundMessage({ accountId: a.accountId, userId: id('owner'), contactId: c.contactId, conversationId: c.conversationId, metaMessageId: `wamid.${randomUUID()}`,
+        contentType: 'text', contentText: 'Yes please', mediaUrl: null, mediaType: null, interactiveReplyId: null, replyToMessageId: null, createdAt: new Date(), wasContactCreated: false, wasConversationCreated: false });
+      const up = await place(c);
+      expect(up).toMatchObject({ text: 'Yes please', unread: 1 });
+      expect((up.at as Date).getTime()).toBeGreaterThan((before.at as Date).getTime());
       vi.stubEnv('CAMPAIGN_REPLY_ROUTING_ENABLED', '');
       await deliver(c, quiet.broadcastId);
       expect(await place(c)).toMatchObject({ text: 'Our offer' });
