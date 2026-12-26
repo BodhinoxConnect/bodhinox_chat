@@ -18,7 +18,7 @@ import { lockBroadcastDelivery, unlockBroadcastDelivery } from './schedule';
 const seed = String(Date.now()).slice(-6);
 let phones = 0;
 /** The runbook's question for campaigns that stand still (docs/deployment/railway.md). */
-const STANDING_STILL = `SELECT b.account_id, b.id FROM broadcasts b WHERE b.status = 'sending' AND b.waiting_until IS NULL AND b.updated_at < now() - interval '1 hour'
+const STANDING_STILL = `SELECT b.account_id, b.id FROM broadcasts b WHERE b.status = 'sending' AND (b.waiting_until IS NULL OR b.waiting_until < now() - interval '1 hour') AND b.updated_at < now() - interval '1 hour'
   AND EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'pending')
   AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = b.account_id AND j.type = 'broadcast.dispatch' AND j.status IN ('pending','running') AND j.payload->>'broadcastId' = b.id::text)`;
 
