@@ -30,7 +30,7 @@ import { createHmac, hkdfSync, randomInt, randomUUID, timingSafeEqual } from 'no
 import { cache } from 'react';
 import { AuthError } from '@/lib/auth/errors';
 import { hashToken } from '@/lib/auth/csrf';
-import { enforceAuthRateLimit, takeAuthRateLimits } from '@/lib/auth/service';
+import { enforceAuthRateLimit, giveBackAuthRateLimits, takeAuthRateLimits, type AuthRateLimit } from '@/lib/auth/service';
 import { findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -998,11 +998,14 @@ export function enforceShopLimit(kind: keyof typeof PUBLIC_SHOP_LIMITS, identity
   return enforceAuthRateLimit(action, identity, maximum, windowSeconds);
 }
 
-/** The code limits of one number at this shop; a refused try counts towards none. */
+/** The code limits of one number at this shop. */
+const otpPhoneLimits = (accountId: string, phone: string) => [PUBLIC_SHOP_LIMITS.otpStartPhoneDay, PUBLIC_SHOP_LIMITS.otpStartPhone]
+  .map(({ action, maximum, windowSeconds }): AuthRateLimit => [action, `${accountId}:${phone}`, maximum, windowSeconds]);
+
+/** Counts a try towards them; a refused one counts towards none. The day's limit has its own code, as waiting a few minutes does not help there. */
 async function limitOtpPhone(accountId: string, phone: string): Promise<void> {
-  const limits = [PUBLIC_SHOP_LIMITS.otpStartPhone, PUBLIC_SHOP_LIMITS.otpStartPhoneDay];
-  if (await takeAuthRateLimits(limits.map(({ action, maximum, windowSeconds }) => [action, `${accountId}:${phone}`, maximum, windowSeconds])))
-    throw new AuthError('Too many attempts. Try again later.', 429, 'rate_limited');
+  const refused = await takeAuthRateLimits(otpPhoneLimits(accountId, phone));
+  if (refused) throw new AuthError('Too many attempts. Try again later.', 429, refused[0] === PUBLIC_SHOP_LIMITS.otpStartPhoneDay.action ? 'otp_day_limit' : 'rate_limited');
 }
 
 // ---------------------------------------------------------------------------
@@ -1101,7 +1104,7 @@ export type OtpPurpose = 'checkout' | 'sign_in';
  * Send a one-time code to the buyer's phone for this cart. Returns the
  * challenge id the page sends back with the code (bySms: it went by SMS). Refusals: invalid
  * (phone), invalid_cart, variant_unavailable, otp_unavailable, checkout_disabled,
- * store_not_configured, too_many (AuthError 429), send_failed, send_uncertain.
+ * store_not_configured, too_many or otp_day_limit (AuthError 429), send_failed, send_uncertain.
  */
 export async function startOtp(handle: string, input: OtpStartInput): Promise<OtpStarted | null> {
   const phone = normaliseBuyerPhone(input.phone);
@@ -1152,7 +1155,11 @@ export async function sendOtp(handle: string, input: { phone: string; lines: Car
   if (sms) {
     const refused = await sendOtpSms(accountId, prepared.smsId!, phone, { [sms.variable]: code });
     if (!refused) return { ...started, bySms: true };
-    if (!whatsapp) throw new StoreError(refused);
+    if (!whatsapp) {
+      // The shop itself cannot send now, so nobody was asked to send: the try does not count for the number.
+      if (refused === 'otp_unavailable') await giveBackAuthRateLimits(otpPhoneLimits(accountId, phone)).catch(() => undefined);
+      throw new StoreError(refused);
+    }
   }
   if (!whatsapp) throw new StoreError('otp_unavailable');
   try {

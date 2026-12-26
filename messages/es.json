@@ -30312,6 +30312,7 @@
       "otp_invalid": "Ese código no es correcto. Revísalo e inténtalo de nuevo.",
       "otp_expired": "Ese código ha caducado. Pide uno nuevo.",
       "otp_locked": "Demasiados intentos fallidos. Pide un código nuevo.",
+      "otp_day_limit": "Se alcanzó el límite de códigos para este número. Inténtalo de nuevo en 24 horas.",
       "too_many": "Demasiados intentos. Espera unos minutos.",
       "send_failed": "WhatsApp no pudo entregar el código a este número. Revisa el número.",
       "send_failed_sms": "No se pudo enviar el SMS a este número. Revisa el número.",

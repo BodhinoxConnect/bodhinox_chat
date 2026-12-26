@@ -14,7 +14,7 @@ export async function shopPostJson<T>(url: string, body: unknown): Promise<{ ok:
 }
 
 const KNOWN_ERRORS = new Set(['invalid', 'invalid_cart', 'variant_unavailable', 'otp_unavailable', 'otp_invalid', 'otp_expired',
-  'otp_locked', 'too_many', 'send_failed', 'send_uncertain', 'checkout_disabled', 'store_not_configured', 'contact_blocked',
+  'otp_locked', 'otp_day_limit', 'too_many', 'send_failed', 'send_uncertain', 'checkout_disabled', 'store_not_configured', 'contact_blocked',
   'whatsapp_order_unavailable', 'not_found', 'invalid_phone', 'network', 'signed_out', 'address_limit']);
 
 /** Refusals that read differently where the shop sends its codes by SMS (v2.3-c). */

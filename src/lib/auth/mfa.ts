@@ -29,7 +29,6 @@ import { forgetCachedSessions } from './session-cache';
 import { verifyPassword } from './password';
 import { setAuditIp } from './request-ip';
 import { contactIndianMobile } from '@/lib/sms/render';
-import { alertSmsCodeLimit, sendSmsCode } from './sms-otp';
 import { userEmailLocale } from './user-email-locale';
 import { sendWhatsAppCode } from './whatsapp-otp';
 
@@ -249,6 +248,9 @@ export async function startEmailChallenge(userId: string, accountId?: string, no
     return false;
   }
 }
+/** Loaded only when a code goes by SMS: sign-in is part of most of the app, and the SMS provider's code would come along. Not loaded: nothing was sent. */
+const sendSmsCode = (phone: string, code: string) => import('./sms-otp').then((sms) => sms.sendSmsCode(phone, code), () => 'refused' as const);
+const alertSmsCodeLimit = (maximum: number, newNumbers: boolean) => import('./sms-otp').then((sms) => sms.alertSmsCodeLimit(maximum, newNumbers), () => undefined);
 /** The ways a code reaches the person's login phone: one challenge flow, each with its own sender and limits. */
 type PhoneChannel = 'whatsapp' | 'sms';
 const isPhoneChannel = (kind: MfaMethod | null | undefined): kind is PhoneChannel => kind === 'whatsapp' || kind === 'sms';
