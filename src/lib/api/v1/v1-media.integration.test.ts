@@ -318,7 +318,9 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
       objects.set(`${t.accountId}/${more.bucket ?? 'chat-media'}/account-${t.accountId}/${path}`, PDF());
       return object(t, path, more);
     };
-    const at = hours(25), stopped = [await place(a, `api/${randomUUID()}`, { at }), await place(a, `api/${hex}`, { at })];
+    const at = hours(25), stopped = [await place(a, `api/${randomUUID()}`, { at }), await place(a, `api/${hex}`, { at }),
+      // The first and the last name there can be.
+      await place(a, `api/${'0'.repeat(80)}`, { at }), await place(a, `api/${'f'.repeat(80)}`, { at })];
     await place(a, `api/${randomUUID()}`, { at: hours(23) });
     await place(a, `api/${randomUUID()}`, { at, name: 'finished.pdf' });
     await place(a, `api/${randomUUID()}`, { at, library: true });
@@ -328,9 +330,9 @@ describe.skipIf(!databases)('[TEN-01] files through the public API (v3.2-e)', { 
     await place(b, `api/${randomUUID()}`, { at });
     const rows = async () => (await q<{ id: string }>('SELECT id::text AS id FROM media_objects WHERE account_id = ANY($1::uuid[]) ORDER BY id', [[a.accountId, b.accountId]])).map((row) => row.id);
     const before = await rows(), kept = objects.size;
-    expect(await sweepUnfinishedUploads(a.accountId)).toBe(2);
+    expect(await sweepUnfinishedUploads(a.accountId)).toBe(4);
     expect(await rows()).toEqual(before.filter((id) => !stopped.includes(id)));
-    expect(objects.size).toBe(kept - 2);
+    expect(objects.size).toBe(kept - 4);
     expect(await sweepUnfinishedUploads(a.accountId)).toBe(0);
   });
 

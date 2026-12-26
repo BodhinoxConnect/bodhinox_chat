@@ -156,11 +156,13 @@ async function discard(accountId: string, path: string, mine: boolean, db = getP
  */
 export async function sweepUnfinishedUploads(accountId: string): Promise<number> {
   if (!storageConfigured()) return 0;
-  const db = getWorkerPrisma();
+  const db = getWorkerPrisma(), prefix = folder(accountId);
+  // The range is for the index, as in findUpload.
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ object_key: string }[]>`
     SELECT object_key FROM media_objects
     WHERE account_id=${accountId}::uuid AND bucket=${MEDIA_LIBRARY_BUCKET} AND uploaded_by IS NULL AND NOT in_library
-      AND starts_with(object_key, ${folder(accountId)}) AND substr(object_key, ${folder(accountId).length + 1}::int) ~ '^([0-9a-f]{80}|[0-9a-f-]{36})$'
+      AND object_key >= ${prefix} AND object_key < ${`${prefix}g`}
+      AND starts_with(object_key, ${prefix}) AND substr(object_key, ${prefix.length + 1}::int) ~ '^([0-9a-f]{80}|[0-9a-f-]{36})$'
       AND (deleted_at IS NOT NULL OR (original_name IS NULL AND created_at < now() - make_interval(hours => ${UNFINISHED_HOURS}::int)))
     ORDER BY created_at LIMIT ${SWEEP_BATCH}`, db);
   let removed = 0;
