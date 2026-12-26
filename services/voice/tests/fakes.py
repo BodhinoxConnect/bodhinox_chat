@@ -222,5 +222,8 @@ class FakeEngine:
     def wrap_up(self) -> None:
         self.journal.append("wrap_up")
 
+    def remove_actions(self, names: Any) -> None:
+        self.journal.append(("remove_actions", sorted(names)))
+
     async def stop(self) -> None:
         self.journal.append("stop")

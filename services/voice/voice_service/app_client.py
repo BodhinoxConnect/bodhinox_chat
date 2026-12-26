@@ -1,4 +1,4 @@
-"""Talks to the app: the eight routes of voice-internal/v1 (docs/voice-internal/voice-internal-v1.md).
+"""Talks to the app: the nine routes of voice-internal/v1 (docs/voice-internal/voice-internal-v1.md).
 
 Nothing here puts a token, a body or an address into an error or a log line. An AppError holds a code and a
 status.
@@ -16,12 +16,19 @@ from typing import Any, Protocol
 import aiohttp
 
 from . import signing
+from .engine.base import Action
 from .quiet_logs import log_event
 from .version import VERSION
 
 RETRY_DELAYS = (1.0, 2.0, 4.0, 8.0, 15.0)  # the last one repeats
 TOKEN_CODES = ("token_invalid", "token_revoked", "token_expired")
 _MAX_QUERY = 500
+ACTION_TRY_SECONDS = 15.0
+ACTION_SECONDS = 30.0  # then nobody knows whether it was done
+ACTION_DELAYS = (2.0, 4.0, 8.0)  # the last one repeats
+_ACTION_STATES = ("done", "refused", "uncertain", "simulated")
+_ACTION_NAME = re.compile(r"[a-z][a-z0-9_]{0,59}")  # it becomes a part of the path
+_OWN_TOOLS = ("look_up", "end_call")
 
 
 class AppError(Exception):
@@ -91,6 +98,17 @@ class SessionInfo:
     silence_seconds: float
     knowledge_pack: tuple[str, ...] = field(repr=False)
     knowledge_cut: bool
+    actions: tuple[Action, ...] = ()
+
+
+@dataclass(frozen=True)
+class ActionReply:
+    """How an action ended. `error`: the app's code when it said no to the request itself, else None."""
+
+    state: str  # one of _ACTION_STATES, or not_done: it was certainly not done
+    code: str
+    data: dict[str, Any] | None = field(default=None, repr=False)
+    error: str | None = None
 
 
 @dataclass(frozen=True)
@@ -301,6 +319,48 @@ class AppClient:
             return []
         return [chunk for chunk in chunks if isinstance(chunk, str)]
 
+    async def act(
+        self,
+        name: str,
+        step: str,
+        values: Mapping[str, Any],
+        post_answered: Callable[[], Awaitable[None]],
+    ) -> ActionReply:
+        """One action, for up to 30 s. Every try carries the same step, so the app does it at most once.
+
+        A no after a try whose end is unknown is `uncertain`: that try may have done it.
+        """
+        try:
+            body = encode({"step": step, "input": values})
+        except (TypeError, ValueError):  # a lone surrogate or NaN from the model
+            return ActionReply("not_done", "invalid", error="invalid")
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + ACTION_SECONDS
+        unsure, failures = False, 0
+        while True:
+            began = loop.time()
+            wait = ACTION_DELAYS[min(failures, len(ACTION_DELAYS) - 1)]
+            try:
+                return _action_reply(
+                    await self.post(f"actions/{name}", body, min(ACTION_TRY_SECONDS, deadline - began))
+                )
+            except NoReply as error:
+                code = error.code
+                unsure = unsure or error.status != 429  # 429 comes before any work
+                if error.status is None:
+                    wait = max(0.25, began + wait - loop.time())  # after a slow try almost at once
+                wait = max(wait, error.retry_after)
+            except Refused as error:
+                code = error.code
+                if code != "not_answered":
+                    return ActionReply("uncertain" if unsure else "not_done", code, error=code)
+                await post_answered()
+                wait = wait if failures else 0.0
+            if loop.time() + wait >= deadline:
+                return ActionReply("uncertain" if unsure else "not_done", code)
+            await asyncio.sleep(wait)
+            failures += 1
+
     async def finish(self, payload: Mapping[str, object], deadline: float) -> FinishResult:
         data = await self.post_until(deadline, "finish", payload)
         missing = data.get("missing_turns")
@@ -374,6 +434,39 @@ def _texts(data: Mapping[str, Any], name: str) -> tuple[str, ...]:
     return tuple(values)
 
 
+def _action_reply(data: Mapping[str, Any]) -> ActionReply:
+    state, code, found = data.get("state"), data.get("code"), data.get("data")
+    if state not in _ACTION_STATES or not isinstance(code, str) or not re.fullmatch(r"[a-z0-9_]{1,60}", code):
+        raise NoReply("bad_reply", 200)
+    return ActionReply(state, code, found if isinstance(found, dict) else None)
+
+
+def _actions(data: Mapping[str, Any]) -> tuple[Action, ...]:
+    """What cannot be read costs that action, never the call. An app without the field has none."""
+    values = data.get("actions")
+    found: dict[str, Action] = {}
+    unreadable = 0
+    for value in values if isinstance(values, list) else ():
+        try:
+            choices = _get(value, "choices", list, type(None))
+            action = Action(
+                _get(value, "name", str),
+                _get(value, "description", str),
+                _get(value, "input_schema", dict),
+                None if choices is None else tuple(choices),
+            )
+        except (KeyError, TypeError):
+            unreadable += 1
+            continue
+        if _ACTION_NAME.fullmatch(action.name) and action.name not in _OWN_TOOLS:
+            found[action.name] = action
+        else:
+            unreadable += 1
+    if unreadable:
+        log_event("action_unreadable", level=logging.WARNING, count=unreadable)
+    return tuple(found.values())
+
+
 def _session_info(data: Mapping[str, Any]) -> SessionInfo:
     agent, notice = _get(data, "agent", dict), _get(data, "notice", dict)
     recording, limits = _get(data, "recording", dict), _get(data, "limits", dict)
@@ -395,4 +488,5 @@ def _session_info(data: Mapping[str, Any]) -> SessionInfo:
         silence_seconds=float(_get(limits, "silence_seconds", int, float)),
         knowledge_pack=_texts(data, "knowledge_pack"),
         knowledge_cut=_get(data, "knowledge_cut", bool),
+        actions=_actions(data),
     )

@@ -4,9 +4,10 @@ Nothing here imports LiveKit or Sarvam. Everything outside the engine stays the 
 grant, opener rule, silence, time limit, queue, recording, finish.
 """
 
-from collections.abc import Mapping
-from dataclasses import dataclass
-from typing import Literal, Protocol
+import asyncio
+from collections.abc import Mapping, Set
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
 
 Speaker = Literal["caller", "agent"]
 Part = Literal["stt", "llm", "tts"]
@@ -66,6 +67,28 @@ class Usage:
     stop_ms: tuple[int, ...] = ()  # every delay between the caller's first sound and the agent's silence
 
 
+READS = frozenset({"customer_facts", "list_slots"})  # every other action changes something
+UNSPOKEN = frozenset({"add_tag", "create_deal", "move_deal"})  # for the business: never told to the caller
+
+
+@dataclass(frozen=True)
+class Action:
+    """One thing the model may do during this call, as `session` listed it (ca2-b)."""
+
+    name: str
+    description: str
+    input_schema: Mapping[str, Any]
+    choices: tuple[Any, ...] | None = field(default=None, repr=False)  # it may hold the caller's bookings
+
+
+@dataclass(frozen=True)
+class Acted:
+    """What the model is told about an action, and the tools it may use at once in its answer."""
+
+    text: str = field(repr=False)
+    tools: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class CallSettings:
     """The `session` reply after the checks of design 3.4. Made only by call.read_session()."""
@@ -89,6 +112,7 @@ class CallSettings:
     knowledge_cut: bool
     opener: tuple[FixedLine, ...]  # must be sound before the call is answered
     saved: tuple[FixedLine, ...]  # turned into sound early, so the agent can end politely without speech
+    actions: tuple[Action, ...] = ()  # often none: then the model has no such tool
 
     @property
     def recording_enabled(self) -> bool:
@@ -144,6 +168,9 @@ class EngineEvents(Protocol):
     # final: this part gave up for this reply. Not final: it was started again.
     def problem(self, part: Part, final: bool) -> None: ...
     async def look_up(self, question: str) -> tuple[str, ...]: ...  # (): nothing is known (3.10)
+    # An action of the model (ca2-b). A task: it was sent, and cancelling who waits for it changes nothing.
+    # Acted: nothing was sent now.
+    def act(self, name: str, values: Mapping[str, Any]) -> asyncio.Task[Acted] | Acted: ...
 
 
 class Engine(Protocol):
@@ -153,6 +180,7 @@ class Engine(Protocol):
     async def start(self, room: CallRoom, events: EngineEvents) -> None: ...  # publishes: answers the call
     async def say(self, line: FixedLine, interruptible: bool) -> bool: ...  # True: played to the end
     def wrap_up(self) -> None: ...  # finish the sentence, start no new subject (3.13)
+    def remove_actions(self, names: Set[str]) -> None: ...  # the model loses these tools
     # Silent within 200 ms. The last turns may still be reported until its session has closed.
     async def stop(self) -> None: ...
 

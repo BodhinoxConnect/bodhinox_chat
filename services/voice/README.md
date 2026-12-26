@@ -7,6 +7,20 @@ It holds no database, storage, Plivo or Meta key: one shared secret for the app
 (`docs/voice-internal/voice-internal-v1.md`) and one Sarvam key. It never answers a call the app has not
 granted. There is no outbound calling.
 
+## Actions during a call
+
+The model gets one tool for each action that `session` lists, and none when the list is empty: then
+prompt, tools and requests are those of a call without actions. This service has no switch of its own.
+
+- `app_client.act()` sends one action: 15 s a try, 30 s in all, one `step` for every try. `call.act()`
+  decides what may start and which tools go after an error; `prompt.py` holds the words for each result.
+- The tool answers at once, as `look_up` does, and the result comes later as a note in the conversation. So
+  an interruption cannot cancel an action. While it runs the agent says every 6 s that it takes longer.
+- One change at a time. The same request again while it runs, or right after it was done, sends nothing.
+  After `uncertain` that action is taken away for the rest of the call.
+- A change that still runs when the call ends is finished before `finish` is sent, for at most 45 s.
+- That the agent repeats the details and gets a yes is a rule in the prompt. Code does not check it.
+
 ## Tests
 
 From the repository root (the tests also read `docs/voice-internal/`). Git Bash on Windows needs

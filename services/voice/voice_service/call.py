@@ -17,16 +17,19 @@ import logging
 import re
 import time
 from collections import deque
-from collections.abc import Callable, Coroutine
+from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from . import phrases, signing
-from .app_client import AppClient, AppError, Grant, NoReply, Refused, SessionInfo
+from . import phrases, prompt, signing
+from .app_client import TOKEN_CODES, ActionReply, AppClient, AppError, Grant, NoReply, Refused, SessionInfo
 from .ending import EndCallRule as _EndCallRule
 from .ending import end_room, keep_hanging_up
 from .engine.base import (
     LANGUAGES,
+    READS,
+    UNSPOKEN,
+    Acted,
     Caller,
     CallRoom,
     CallSettings,
@@ -58,7 +61,7 @@ from .queue import CallQueue
 from .quiet_logs import log_event, log_header_names, set_call
 from .recorder import Recorder
 from .sip import SipFieldsMissing, already_active, inbound_fields
-from .upload import CallEnd, Put, http_put, save_call
+from .upload import SAVE_SECONDS, CallEnd, Put, http_put, save_call
 from .voices import clamp_speed, pick_chat_model, pick_voice
 
 SORRY_SECONDS = 2.0  # after a takeover that cannot go on: the "sorry" sentence, or no words
@@ -69,6 +72,14 @@ ASK_SECONDS = 2.0  # is the call still ours? Asked only when that is in doubt
 FAILURES_IN_A_ROW = 3  # of the model, or breaks in the hearing; then a goodbye
 HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing gets this long to return
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
+ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
+LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
+# After these codes no action works in this call any more, or only the one that was asked for.
+NO_ACTIONS = frozenset(
+    ("not_found", "not_confirmed", "call_closed", "voice_off", "line_off", "no_agent", "plan_off")
+    + ("workspace_suspended", *TOKEN_CODES)
+)
+NO_SUCH_ACTION = frozenset(("action_not_allowed", "action_limit"))
 MIN_SILENCE_SECONDS = 2.0
 MAX_DURATION_SECONDS = 1200
 
@@ -168,6 +179,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         silence_seconds=max(MIN_SILENCE_SECONDS, info.silence_seconds),
         knowledge_pack=info.knowledge_pack,
         knowledge_cut=info.knowledge_cut,
+        actions=info.actions,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),
         saved=(
             phrases.phrase(phrases.GOODBYE, language, voice.gender),
@@ -228,6 +240,11 @@ class Call:
         self._hearing_lost = False
         self._looking = False
         self._look_ups: deque[float] = deque()
+        self._actions: set[str] = set()  # the names that may still be used
+        self._acting: dict[tuple[str, str], asyncio.Task[Acted]] = {}  # by name and input
+        self._last_change: tuple[tuple[str, str], Acted] | None = None  # the newest change that was done
+        self._input_was_wrong = False
+        self._answered_known = False
         self._room_closed = False
         self._hangup: asyncio.Task[None] | None = None
 
@@ -411,6 +428,7 @@ class Call:
             log_event("session_invalid", level=logging.ERROR, status=code)
             return self._start_failure("session_invalid", "service_error", "failed")
         self._settings = settings
+        self._actions = {action.name for action in settings.actions}
         self._language = settings.language
         try:
             async with asyncio.timeout(ENGINE_SECONDS):
@@ -783,6 +801,85 @@ class Call:
         finally:
             self._looking = False
 
+    # ---- actions during the call (ca2-b) ----
+
+    def act(self, name: str, values: Mapping[str, Any]) -> asyncio.Task[Acted] | Acted:
+        """Starts an action the model asked for, once. The task is not one of the call's own, so neither an
+        interruption nor the end of the call stops it: save() waits for it."""
+        if name not in self._actions or self._decision:
+            return Acted(prompt.action_note(name, "not_done", "not_available"))
+        key = (name, json.dumps(values, sort_keys=True))
+        if key in self._acting:
+            return Acted(prompt.SAME_RUNNING)
+        if name not in READS:
+            if any(other not in READS for other, _ in self._acting):
+                return Acted(prompt.OTHER_RUNNING)
+            if self._last_change and self._last_change[0] == key:
+                # An interrupted model asks for the same thing twice.
+                return Acted(prompt.DONE_BEFORE + self._last_change[1].text)
+        task = self._acting[key] = asyncio.create_task(self._act(key, name, values))
+        if self._silence and name not in UNSPOKEN:
+            self._silence.busy("action", True)
+        task.add_done_callback(lambda _: self._action_over(key))
+        return task
+
+    def _action_over(self, key: tuple[str, str]) -> None:
+        self._acting.pop(key, None)
+        if self._silence and all(name in UNSPOKEN for name, _ in self._acting):
+            self._silence.busy("action", False)
+
+    async def _act(self, key: tuple[str, str], name: str, values: Mapping[str, Any]) -> Acted:
+        step = signing.new_nonce()  # one wish, one step: every retry of act() carries it
+        try:
+            if self._queue and not self._answered_known:
+                self._answered_known = await self._queue.flush(ANSWERED_SECONDS)
+            reply = await self._app.act(name, step, values, self._post_answered)
+        except Exception as error:
+            log_event("action_failed", level=logging.ERROR, error=error)
+            reply = ActionReply("uncertain", "service_error")
+        # Only fixed words: never the input, the result or what was asked for.
+        level = logging.WARNING if reply.error else logging.INFO
+        log_event("action_over", level=level, status=reply.error or reply.state)
+        gone: set[str] = set()
+        if reply.error in NO_ACTIONS:
+            gone = set(self._actions)
+        elif reply.error in NO_SUCH_ACTION or (reply.state == "uncertain" and name not in READS):
+            gone = {name}  # a change that may have been done is never tried again, also not as a new wish
+        if gone:
+            self._actions -= gone
+            self._engine.remove_actions(gone)
+        wrong = reply.state == "not_done" and reply.error in ("invalid", "too_large")
+        acted = Acted(
+            prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data),
+            self._tools_after(name, reply, wrong),
+        )
+        if name not in READS and reply.state in ("done", "simulated"):
+            self._last_change = (key, acted)
+        return acted
+
+    def _tools_after(self, name: str, reply: ActionReply, wrong: bool) -> tuple[str, ...]:
+        """What the model may do before the caller speaks again: look for other times, or once correct its
+        input. Never more, so it cannot go in circles or change something without a yes."""
+        again, self._input_was_wrong = wrong and not self._input_was_wrong, wrong
+        if again:
+            return (name,)
+        not_free = reply.state == "refused" and reply.code in ("slot_unavailable", "day_not_allowed")
+        return ("list_slots",) if not_free and "list_slots" in self._actions else ()
+
+    async def _post_answered(self) -> None:
+        """The app does not know yet that the call was answered. The same key again does no harm."""
+        if self._queue and self._answered_at_ms is not None:
+            self._queue.answered(self._answered_at_ms)
+            await self._queue.flush(ANSWERED_SECONDS)
+
+    async def _last_actions(self) -> None:
+        """Before `finish`, because the app takes no action after it. A look-up helps nobody any more."""
+        for (name, _), task in self._acting.items():
+            if name in READS:
+                task.cancel()
+        if self._acting:
+            await asyncio.wait(list(self._acting.values()), timeout=LAST_ACTION_SECONDS)
+
     # ---- the app says the token is dead (4.2) ----
 
     def _token_dead(self, code: str) -> None:
@@ -843,7 +940,10 @@ class Call:
 
     async def save(self) -> None:
         """Everything after the call: finish, missing turns, the recording, finish again. Never raises."""
+        loop = asyncio.get_running_loop()
+        began = loop.time()
         try:
+            await self._last_actions()
             recording = None
             keep = self.end is not None and self._queue is not None and not self._app.dead
             if self._recorder:
@@ -852,7 +952,15 @@ class Call:
                 else:
                     self._recorder.discard()
             if keep and self.end and self._queue:
-                await save_call(self._app, self._queue, self.end, recording, put=self._put, clock=self._clock)
+                await save_call(
+                    self._app,
+                    self._queue,
+                    self.end,
+                    recording,
+                    seconds=SAVE_SECONDS - (loop.time() - began),
+                    put=self._put,
+                    clock=self._clock,
+                )
             elif self._queue:
                 await self._queue.close()
         except Exception as error:

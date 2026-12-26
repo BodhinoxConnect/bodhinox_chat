@@ -9,7 +9,7 @@ Nothing here writes spoken text, a number or a provider's error text to a log.
 
 import asyncio
 import logging
-from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Coroutine, Set
 from contextlib import suppress
 from typing import Any, Protocol
 
@@ -29,11 +29,24 @@ from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.plugins import krisp, sarvam
 
 from ..language import language_of, look_ahead
-from ..prompt import FOUND, NOTHING_FOUND, WRAP_UP, build_prompt, information
+from ..prompt import (
+    ACTION_STARTED,
+    ACTION_TELL,
+    FOUND,
+    NOTHING_FOUND,
+    STILL_WORKING,
+    UNSPOKEN_STARTED,
+    WRAP_UP,
+    build_prompt,
+    information,
+)
 from ..quiet_logs import log_event
 from ..voices import HEARING_MODEL, VOICE_MODEL, Voice, default_voice, pick_voice
 from .base import (
     LANGUAGES,
+    UNSPOKEN,
+    Acted,
+    Action,
     CallRoom,
     CallSettings,
     EngineEvents,
@@ -58,6 +71,7 @@ REFUSED = (401, 402, 403)  # key refused or credit empty: trying again cannot he
 OPENER_TRY = APIConnectOptions(max_retry=0, timeout=3.5)  # inside the 4 s the call gives the engine
 LINE_TRY = APIConnectOptions(max_retry=1, retry_interval=0.2, timeout=4.0)
 CHECKING = "checking"
+STILL_WORKING_EVERY = 6.0  # a caller never waits longer for an action without a word
 
 _PARTS: dict[str, Part] = {"stt_error": "stt", "llm_error": "llm", "tts_error": "tts"}
 
@@ -209,7 +223,9 @@ class SarvamLiveKitEngine:
         try:
             self._line_tts = self.make_tts(voice, call.speed)
             self._session = self.make_session(call, voice)
-            self._agent = CallAgent(self, self._prompt, self._tools())
+            self._agent = CallAgent(
+                self, self._prompt, [*self._tools(), *map(self._action_tool, call.actions)]
+            )
             sounds = await asyncio.gather(*(self._sound(line, OPENER_TRY) for line in call.opener))
         except EngineNotReady:
             raise
@@ -474,6 +490,49 @@ class SarvamLiveKitEngine:
         found = f"{FOUND}\n{information('looked_up', '\n---\n'.join(chunks))}" if chunks else NOTHING_FOUND
         with suppress(RuntimeError):  # the session is closing
             session.generate_reply(instructions=found, tool_choice="none")  # said at the next pause
+
+    # ---- actions during the call (ca2-b) ----
+
+    def _action_tool(self, action: Action) -> Any:
+        async def run(raw_arguments: dict[str, object]) -> str:
+            if self._events is None:
+                raise StopResponse()  # the call is over
+            work = self._events.act(action.name, raw_arguments)
+            if isinstance(work, Acted):
+                return work.text
+            # At once, so an interruption finds no running tool that it could cancel.
+            self._spawn(self._acted(action.name, work))
+            return UNSPOKEN_STARTED if action.name in UNSPOKEN else ACTION_STARTED
+
+        schema = {key: value for key, value in action.input_schema.items() if key != "$schema"}
+        return function_tool(
+            run, raw_schema={"name": action.name, "description": action.description, "parameters": schema}
+        )
+
+    async def _acted(self, name: str, work: asyncio.Task[Acted]) -> None:
+        # wait() does not cancel the work when this task is cancelled.
+        while not (await asyncio.wait({work}, timeout=STILL_WORKING_EVERY))[0]:
+            if name not in UNSPOKEN and not self._speaking:
+                self._reply(STILL_WORKING)
+        acted, agent = work.result(), self._agent
+        if self._events is None or agent is None:
+            return  # the call is over
+        # Kept in the conversation: a later step needs it, also when the caller cuts the answer off.
+        history = agent.chat_ctx.copy()
+        history.add_message(role="system", content=acted.text)
+        await agent.update_chat_ctx(history)
+        if name not in UNSPOKEN:
+            self._reply(ACTION_TELL, acted.tools)
+
+    def _reply(self, instructions: str, tools: tuple[str, ...] = ()) -> None:
+        options: dict[str, Any] = {"tools": list(tools)} if tools else {"tool_choice": "none"}
+        if self._session:
+            with suppress(RuntimeError):  # the session is closing
+                self._session.generate_reply(instructions=instructions, **options)
+
+    def remove_actions(self, names: Set[str]) -> None:
+        if self._agent:
+            self._spawn(self._agent.update_tools([t for t in self._agent.tools if t.id not in names]))
 
     # ---- what the session reports ----
 

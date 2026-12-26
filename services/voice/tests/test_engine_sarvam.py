@@ -6,29 +6,39 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fakes_app import SESSION, TOKEN
+from fakes_app import ACTIONS, SESSION, TOKEN
 
 pytest.importorskip("livekit.agents")
 
 from livekit import rtc  # noqa: E402
 from livekit.agents import APIConnectionError, APIStatusError, StopResponse  # noqa: E402
+from livekit.agents.llm import ToolContext  # noqa: E402
 from livekit.agents.voice import io  # noqa: E402
 
 from voice_service import phrases, voices  # noqa: E402
 from voice_service.app_client import _grant, _session_info  # noqa: E402
 from voice_service.call import read_session  # noqa: E402
 from voice_service.engine import sarvam_livekit  # noqa: E402
-from voice_service.engine.base import EngineNotReady, FixedLine  # noqa: E402
+from voice_service.engine.base import Acted, EngineNotReady, FixedLine  # noqa: E402
 from voice_service.engine.sarvam_livekit import RATE, PlayedTap, SarvamLiveKitEngine, heard_language, pieces  # noqa: E402
-from voice_service.prompt import FOUND, NOTHING_FOUND, WRAP_UP  # noqa: E402
+from voice_service.prompt import (  # noqa: E402
+    ACTION_STARTED,
+    ACTION_TELL,
+    FOUND,
+    NOTHING_FOUND,
+    STILL_WORKING,
+    UNSPOKEN_STARTED,
+    WRAP_UP,
+)
 
 NOW = 1_800_000_000.0
 MARKED = "marked-words"
 
 
-def settings(channel: str = "pstn", **agent: Any):
+def settings(channel: str = "pstn", actions: Any = (), **agent: Any):
     data = {key: dict(value) if isinstance(value, dict) else value for key, value in SESSION.items()}
     data["agent"].update(agent)
+    data["actions"] = list(actions)
     grant = _grant(
         {"token": TOKEN, "expires_at_ms": 2, "started_at_ms": 1, "max_call_seconds": 300, "channel": channel,
          "direction": "inbound", "purpose": "support"}
@@ -168,6 +178,7 @@ class FakeEvents:
     def __init__(self) -> None:
         self.journal: list[Any] = []
         self.found: tuple[str, ...] = ()
+        self.action: Any = None  # what act() gives
 
     def turn(self, turn: Any) -> None:
         self.journal.append(turn)
@@ -190,6 +201,10 @@ class FakeEvents:
     async def look_up(self, question: str) -> tuple[str, ...]:
         self.journal.append(("look_up", question))
         return self.found
+
+    def act(self, name: str, values: Any) -> Any:
+        self.journal.append(("act", name, values))
+        return self.action
 
     def turns(self) -> list[Any]:
         return [entry for entry in self.journal if hasattr(entry, "speaker")]
@@ -735,6 +750,105 @@ async def test_a_look_up_without_a_result_never_means_there_is_none():
     assert engine.session.journal == [
         ("generate_reply", {"instructions": NOTHING_FOUND, "tool_choice": "none"})
     ]
+
+
+# ---- actions during the call ----
+
+
+def notes(engine: Engine) -> list[str]:
+    items = engine.session.started["agent"].chat_ctx.items
+    return [item.text_content for item in items if item.type == "message"]
+
+
+def running(result: Acted, seconds: float = 0.02) -> asyncio.Task[Acted]:
+    async def work() -> Acted:
+        await asyncio.sleep(seconds)
+        return result
+
+    return asyncio.create_task(work())
+
+
+async def test_each_action_of_the_session_is_a_tool_with_the_schema_of_the_app():
+    engine, _, _ = await started(settings(actions=ACTIONS))
+    agent = engine.session.started["agent"]
+    assert [tool.id for tool in agent.tools] == [
+        "look_up", "end_call", "list_slots", "book_appointment", "add_tag", "send_whatsapp"
+    ]  # fmt: skip
+    parsed = ToolContext(agent.tools).parse_function_tools("openai")
+    schemas = {tool["function"]["name"]: tool["function"] for tool in parsed}
+    sent = next(action for action in ACTIONS if action["name"] == "book_appointment")
+    schema = {key: value for key, value in sent["input_schema"].items() if key != "$schema"}
+    assert schemas["book_appointment"] == {
+        "name": "book_appointment", "description": sent["description"], "parameters": schema
+    }  # fmt: skip
+
+
+async def test_an_action_answers_at_once_and_its_result_stays_in_the_conversation():
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note", ("list_slots",)))
+    assert await tool(engine, "book_appointment")(raw_arguments={"start_at": "x"}) == ACTION_STARTED
+    assert events.journal == [("act", "book_appointment", {"start_at": "x"})]
+    assert engine.session.journal == [] and notes(engine) == [], "nothing is said before the result"
+    await asyncio.sleep(0.08)
+    assert notes(engine) == ["the note"]
+    assert engine.session.journal == [
+        ("generate_reply", {"instructions": ACTION_TELL, "tools": ["list_slots"]})
+    ]
+    events.action = running(Acted("no tools"))
+    await tool(engine, "book_appointment")(raw_arguments={})
+    await asyncio.sleep(0.08)
+    assert engine.session.journal[1:] == [
+        ("generate_reply", {"instructions": ACTION_TELL, "tool_choice": "none"})
+    ]
+
+
+async def test_an_action_that_was_not_started_is_answered_directly():
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = Acted("not started")
+    assert await tool(engine, "send_whatsapp")(raw_arguments={"text": "x"}) == "not started"
+    await asyncio.sleep(0.02)
+    assert engine.session.journal == []
+
+
+async def test_a_slow_action_is_never_silent(monkeypatch):
+    monkeypatch.setattr(sarvam_livekit, "STILL_WORKING_EVERY", 0.05)
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.12)
+    await tool(engine, "book_appointment")(raw_arguments={})
+    await asyncio.sleep(0.2)
+    said = [options["instructions"] for _, options in engine.session.journal]
+    assert said == [STILL_WORKING, STILL_WORKING, ACTION_TELL]
+
+
+async def test_an_internal_action_is_never_spoken_about(monkeypatch):
+    monkeypatch.setattr(sarvam_livekit, "STILL_WORKING_EVERY", 0.02)
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = running(Acted("the note"), 0.05)
+    assert await tool(engine, "add_tag")(raw_arguments={}) == UNSPOKEN_STARTED
+    await asyncio.sleep(0.1)
+    assert engine.session.journal == [] and notes(engine) == ["the note"]
+
+
+async def test_the_end_of_the_engine_does_not_cancel_an_action():
+    engine, events, _ = await started(settings(actions=ACTIONS))
+    events.action = work = running(Acted("the note"), 0.1)
+    await tool(engine, "book_appointment")(raw_arguments={})
+    await asyncio.sleep(0.02)
+    await engine.stop()
+    assert await work == Acted("the note")
+    await asyncio.sleep(0.02)
+    assert notes(engine) == [] and engine.session.journal == [("interrupt", True)]
+    with pytest.raises(StopResponse):
+        await tool(engine, "book_appointment")(raw_arguments={})
+    assert len(events.journal) == 1
+
+
+async def test_a_removed_action_is_no_tool_any_more():
+    engine, _, _ = await started(settings(actions=ACTIONS))
+    engine.remove_actions({"book_appointment", "add_tag"})
+    await asyncio.sleep(0.02)
+    agent = engine.session.started["agent"]
+    assert [tool.id for tool in agent.tools] == ["look_up", "end_call", "list_slots", "send_whatsapp"]
 
 
 # ---- the end ----
