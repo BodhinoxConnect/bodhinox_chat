@@ -10,7 +10,7 @@
 --
 -- Additive: one new table and one function. The links to the membership and to the session are in the next two
 -- files, so each file locks one table that is in use.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270401101400_push_devices, then deploy again.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270411120000_push_devices, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 

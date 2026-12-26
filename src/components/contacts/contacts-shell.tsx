@@ -12,6 +12,7 @@ import { ChevronsLeft, ChevronsRight, Hash, Layers, ListChecks, Phone, SlidersHo
 import { cn } from '@/lib/utils';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useCan } from '@/hooks/use-can';
+import { useAreaAccess } from '@/hooks/use-area';
 import { ShopStatsSwitch } from '@/components/contacts/contact-shop-stats';
 import { RailTip } from '@/components/ui/rail-tip';
 
@@ -30,7 +31,8 @@ export function ContactsShell({ children, shopStats = false }: { children: React
   const pathname = usePathname();
   const ts = useTranslations('Sidebar');
   const td = useTranslations('Contacts.duplicates');
-  const canEditSettings = useCan('edit-settings');
+  const canEditSettings = useCan('edit-settings', 'contacts');
+  const { isOpen } = useAreaAccess();
   const people = pathname === '/contacts';
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
@@ -53,7 +55,7 @@ export function ContactsShell({ children, shopStats = false }: { children: React
     { href: '/contacts/tags', label: ts('tags'), icon: Hash },
     { href: '/contacts/fields', label: ts('customFields'), icon: SlidersHorizontal },
     ...(callingPublicEnabled() ? [{ href: '/contacts/calls', label: ts('callHistory'), icon: Phone }] : []),
-  ];
+  ].filter((item) => isOpen(item.href));
   const more = [
     ...(canEditSettings ? [{ href: '/contacts/duplicates', label: td('findDuplicates'), icon: UsersRound }] : []),
   ];

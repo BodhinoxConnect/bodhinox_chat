@@ -2,7 +2,7 @@
 -- device list, a password change or reset, a role change, removal from the workspace) sets auth_sessions.revoked_at, so
 -- one trigger there covers them all; the daily clean-up deletes expired sessions, which the foreign key follows.
 -- Additive: a foreign key on the new table, one function and one trigger that does nothing for a session without a phone.
--- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270401101402_push_devices_session, then deploy again.
+-- If this fails (lock timeout), nothing is applied: prisma migrate resolve --rolled-back 20270411120002_push_devices_session, then deploy again.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE push_devices ADD CONSTRAINT push_devices_session_fkey FOREIGN KEY (session_id)

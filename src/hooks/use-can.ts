@@ -1,6 +1,8 @@
 "use client";
 
 import { useAuth } from "@/hooks/use-auth";
+import { roleIn } from "@/lib/auth/member-access";
+import type { PageArea } from "@/lib/auth/page-areas";
 import {
   canDeleteAccount,
   canEditSettings,
@@ -36,9 +38,14 @@ export type CanAction =
  * Example:
  *   const canEdit = useCan("edit-settings");
  *   <Button disabled={!canEdit} title={canEdit ? "Save" : "Read-only"} />
+ *
+ * With a custom role (v3.2-a) the answer is for the area of the screen; `area` asks about another one, for a button
+ * whose action belongs elsewhere (a tag in the inbox belongs to contacts).
  */
-export function useCan(action: CanAction): boolean {
-  const { profileLoading, accountRole } = useAuth();
+export function useCan(action: CanAction, area?: PageArea): boolean {
+  const auth = useAuth();
+  const { profileLoading } = auth;
+  const accountRole = area ? roleIn(auth, area) : auth.accountRole;
   if (profileLoading || !accountRole) return false;
 
   switch (action) {

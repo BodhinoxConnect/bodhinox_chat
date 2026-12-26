@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const ADMIN = '22222222-2222-4222-8222-222222222222';
@@ -6,6 +6,7 @@ const MEMBER = '33333333-3333-4333-8333-333333333333';
 const h = vi.hoisted(() => ({
   role: 'admin',
   target: 'agent' as string | null,
+  adminBased: false,
   updates: [] as unknown[][],
   rpc: vi.fn(),
 }));
@@ -24,7 +25,11 @@ vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), 
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, op: (tx: unknown) => unknown) =>
     op({
-      $queryRaw: async () => (h.target ? [{ role: h.target }] : []),
+      $queryRaw: async (sql: TemplateStringsArray) => {
+        const text = sql.join('?');
+        if (text.includes("base_role='admin'")) return h.adminBased ? [{}] : [];
+        return h.target ? [{ role: h.target, keys: 2 }] : [];
+      },
       $executeRaw: async (...args: unknown[]) => {
         h.updates.push(args);
         return 1;
@@ -40,6 +45,7 @@ const patch = (body: unknown, id = MEMBER) =>
 beforeEach(() => {
   h.role = 'admin';
   h.target = 'agent';
+  h.adminBased = false;
   h.updates = [];
   h.rpc.mockReset().mockResolvedValue({ data: null, error: null });
 });
@@ -83,5 +89,38 @@ describe('PATCH mask_phone_numbers', () => {
     expect((await patch({ role: 'viewer' })).status).toBe(404);
     h.rpc.mockResolvedValueOnce({ data: null, error: { code: '22023', message: 'The owner cannot be removed or demoted' } });
     expect((await patch({ role: 'viewer' })).status).toBe(400);
+  });
+});
+
+describe('PATCH custom_role_id (v3.2-a)', () => {
+  const ROLE = '44444444-4444-4444-8444-444444444444';
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('gives the role through the RPC and counts the keys', async () => {
+    vi.stubEnv('CUSTOM_ROLES_ENABLED', 'true');
+    const res = await patch({ custom_role_id: ROLE });
+    expect(await res.json()).toEqual({ ok: true, custom_role_id: ROLE, role: 'agent', active_api_keys: 2 });
+    expect(h.rpc).toHaveBeenCalledWith('set_member_role', { p_user_id: MEMBER, p_custom_role_id: ROLE });
+    for (const other of [{ role: 'agent' }, { mask_phone_numbers: true }])
+      expect((await patch({ custom_role_id: ROLE, ...other })).status).toBe(400);
+  });
+
+  it('is 404 while the switch is off, and tells the refusals apart', async () => {
+    expect((await patch({ custom_role_id: ROLE })).status).toBe(404);
+    expect(h.rpc).not.toHaveBeenCalled();
+    vi.stubEnv('CUSTOM_ROLES_ENABLED', 'true');
+    for (const [code, status] of [['owner_only', 403], ['role_not_found', 404]] as const) {
+      h.rpc.mockResolvedValueOnce({ data: null, error: { code, message: 'x' } });
+      const res = await patch({ custom_role_id: ROLE });
+      expect([res.status, (await res.json()).code]).toEqual([status, code]);
+    }
+  });
+
+  it('lets only the owner mask a member whose role is based on admin', async () => {
+    h.adminBased = true;
+    expect((await patch({ mask_phone_numbers: true })).status).toBe(403);
+    expect(h.updates).toHaveLength(0);
+    h.role = 'owner';
+    expect((await patch({ mask_phone_numbers: true })).status).toBe(200);
   });
 });

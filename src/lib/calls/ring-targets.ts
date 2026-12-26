@@ -29,7 +29,7 @@ export function ringsFor(input: {
  * SQL boolean: the member (a SQL expression for the user id) may take calls on the call's number: agent and up, calls.use
  * not restricted for the role, access to the number; with `online` also online now, and with `ackSince` (a timestamptz
  * expression: when the call began ringing only for them) also acknowledged by their browser once the grace is over.
- * The alias is a code constant, never input, and the expressions must not use the aliases el_am, el_mp or el_r.
+ * The alias is a code constant, never input, and the expressions must not use the aliases el_am or el_mp.
  */
 export function eligibleMemberSql(userIdSql: Prisma.Sql, callAlias: string, opts: { online: boolean; ackSince?: Prisma.Sql }): Prisma.Sql {
   const call = Prisma.raw(callAlias);
@@ -42,8 +42,7 @@ export function eligibleMemberSql(userIdSql: Prisma.Sql, callAlias: string, opts
       AND el_mp.status = 'online' AND el_mp.last_seen_at > now() - make_interval(secs => ${PRESENCE_FRESH_SECONDS}::int)${acknowledged}` : Prisma.empty}
     WHERE el_am.account_id = ${call}.account_id AND el_am.user_id = ${userIdSql}
       AND el_am.role IN ('owner', 'admin', 'agent')
-      AND (el_am.role = 'owner' OR NOT EXISTS (SELECT 1 FROM role_permission_restrictions el_r
-        WHERE el_r.account_id = el_am.account_id AND el_r.role = el_am.role AND el_r.permission = 'calls.use'))
+      AND NOT member_feature_blocked(el_am.account_id, el_am.user_id, el_am.role, 'calls.use')
       AND member_channel_allows(el_am.account_id, el_am.user_id, el_am.role, 'whatsapp', ${call}.whatsapp_config_id, NULL))`;
 }
 
