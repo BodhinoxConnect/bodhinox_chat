@@ -345,7 +345,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
           OR (state IN ('done','stopped') AND created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int))) LIMIT ${batchSize})`, db)));
     smsMessages += await step('sms_messages', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM sms_messages WHERE id IN (
       SELECT m.id FROM sms_messages m WHERE m.account_id=${accountId}::uuid
-        AND (m.status NOT IN ('queued','unclear') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
+        -- A buyer's code (v2.3-c) keeps its row while its send record is open: that row is what keeps it out of Needs review.
+        AND ((m.status NOT IN ('queued','unclear') AND m.source<>'shop_code') OR NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id
           AND i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status IN ('dispatching','unknown')))
         AND m.created_at < now() - make_interval(days => ${DATA_RETENTION.smsMessageDays}::int) LIMIT ${batchSize})`, db)));
     apiContactJobs += await step('api_contact_jobs', failed, () => inBatches(() => withTenant(scope, async (tx) => {
@@ -371,9 +372,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   // Identity tables: the auth role. A session past expires_at can never be used or refreshed again.
   const authSessions = await step('auth_sessions', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_sessions WHERE id IN (
     SELECT id FROM auth_sessions WHERE expires_at < now() LIMIT ${batchSize})`));
-  // Login and request limit rows past their window (a new request starts a fresh window anyway).
+  // Login and request limit rows past their window (a new request starts a fresh window anyway). One in use is skipped: a try holds several at once
+  // (takeAuthRateLimits), so waiting for it here could stop both.
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
-    SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
+    SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize} FOR UPDATE SKIP LOCKED)`));
   // v1.4-p: browsers not seen for 180 days count as new again. Sessions live 7 days, so none points at one.
   const knownDevices = await step('auth_known_devices', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_known_devices WHERE id IN (
     SELECT id FROM auth_known_devices WHERE last_seen_at < now() - make_interval(days => ${KNOWN_DEVICE_RETENTION_DAYS}::int) LIMIT ${batchSize})`));

@@ -1193,6 +1193,15 @@ describe('burst wait', () => {
     } finally { vi.unstubAllEnvs() }
   })
 
+  it("A03: with the team tools on, a turn without an answer lets the contact's owner decide too", async () => {
+    h.generateReply.mockResolvedValue({ text: '', handoff: true })
+    vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true')
+    try {
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.applyInboundLifecycle.mock.calls).toEqual([[expect.objectContaining({ messageId: ROW_ID, aiTurn: 'ended' })]])
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('v1.3-k: a send with an unclear result is routed and the error goes on, with no second message', async () => {
     const ended = { accountId: 'acct-1', conversationId: ids.conversationId, contactId: ids.contactId, messageId: ROW_ID, text: '', aiTurn: 'ended' }
     const unclear = new UncertainDispatchError()

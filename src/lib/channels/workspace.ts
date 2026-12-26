@@ -21,6 +21,7 @@ import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { customerTicketsEnabled } from '@/lib/customer-tickets/flag';
 import { composerToolsEnabled } from '@/lib/inbox/composer-tools';
 import { findToolsEnabled } from '@/lib/inbox/find-tools';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsapp-extras';
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
@@ -89,6 +90,8 @@ export interface WorkspaceChannels {
   forwardMessages?: true;
   /** A03: present only while INBOX_FIND_TOOLS_ENABLED is on; shared views, "Arrange inbox" and archived alerts then work. */
   findTools?: true;
+  /** A03 (235): present only while INBOX_TEAM_TOOLS_ENABLED is on; /api/account/preferences/customer-name then answers. */
+  teamTools?: true;
   /** v2.4-a: present only while IG_COMMENT_CATCHUP_ENABLED (and INSTAGRAM_ENABLED) is on; the automation menu then offers "Run on recent comments". */
   commentCatchup?: true;
 }
@@ -194,7 +197,7 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
     ...(hideMessagesEnabled(env) ? { hideMessages: true } : {}), ...(chatDeleteEnabled(env) ? { chatDelete: true } : {}), ...(composerToolsEnabled(env) ? { composerTools: true } : {}),
     ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),
-    ...(findToolsEnabled(env) ? { findTools: true } : {}) };
+    ...(findToolsEnabled(env) ? { findTools: true } : {}), ...(teamToolsEnabled(env) ? { teamTools: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

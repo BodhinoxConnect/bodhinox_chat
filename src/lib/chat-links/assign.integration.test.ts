@@ -8,8 +8,11 @@ import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from '@/lib/ai/auto-
 import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { runHandoffReminder } from '@/lib/inbox/handoff-reminder';
 import { applyInboundLifecycle } from '@/lib/inbox/lifecycle';
 import { createRoutingRule, deleteRoutingRule } from '@/lib/inbox/routing';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
@@ -260,6 +263,103 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
         expect(await owner(c)).toEqual(given('agent'));
       }
       expect(meta).not.toHaveBeenCalled();
+    });
+
+    describe("while new chats go to the contact's owner (A03)", () => {
+      const routeToOwner = (on: boolean) => q(`INSERT INTO workspace_inbox_settings(account_id,route_to_contact_owner,auto_assign_mode) VALUES($1,$2,'rules')
+        ON CONFLICT (account_id) DO UPDATE SET route_to_contact_owner=EXCLUDED.route_to_contact_owner,auto_assign_mode=EXCLUDED.auto_assign_mode`, [a.accountId, on]);
+      beforeEach(async () => { vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', 'true'); await routeToOwner(true); });
+      afterEach(() => routeToOwner(false));
+      const ownedChat = async () => {
+        const c = await chat();
+        await q('UPDATE contacts SET owner_id=$2 WHERE id=$1', [c.contactId, id('agent')]);
+        return c;
+      };
+      const alerts = async (c: Chat) => (await q<{ n: number }>("SELECT count(*)::int AS n FROM notifications WHERE conversation_id=$1 AND type='handoff_unassigned'", [c.conversationId]))[0].n;
+      const handoffJobs = (c: Chat) => q<{ payload: Record<string, unknown>; wait: number }>(`SELECT payload, extract(epoch FROM run_at - created_at)::float AS wait FROM jobs
+        WHERE tenant_id=$1 AND type='inbox.handoff_reminder' AND payload->>'conversationId'=$2 ORDER BY run_at`, [a.accountId, c.conversationId]);
+
+      it('an AI hand-off gives the chat to the owner without telling the team that nobody has it', async () => {
+        const c = await ownedChat(), asked = await say(c, 'Hello [[fake:handoff]]');
+        expect(await owner(c)).toEqual(nobody('requesting'));
+        await asked.finish();
+        expect(await owner(c)).toEqual(given('agent'));
+        const waiting = await handoffJobs(c);
+        expect(waiting).toEqual([{ payload: expect.objectContaining({ alert: true, contactId: c.contactId }), wait: expect.closeTo(30, 0) }]);
+        expect(await runHandoffReminder(a.accountId, waiting[0].payload)).toBe('skipped');
+        expect(await alerts(c)).toBe(0);
+      });
+
+      it('the team is still told, once, when neither the owner nor a rule takes the chat', async () => {
+        const c = await ownedChat();
+        await q("INSERT INTO member_presence(account_id,user_id,status,manual_away) VALUES($1,$2,'away',true)", [a.accountId, id('agent')]);
+        await q('UPDATE routing_rules SET enabled=false WHERE id=$1', [ruleId]);
+        try {
+          await (await say(c, 'Hello [[fake:handoff]]')).finish();
+          expect(await owner(c)).toEqual(nobody('requesting'));
+          expect(await alerts(c)).toBe(0);
+          const [{ payload }] = await handoffJobs(c);
+          // Not for a chat closed in between.
+          await q("UPDATE conversations SET status='closed' WHERE id=$1", [c.conversationId]);
+          expect(await runHandoffReminder(a.accountId, payload)).toBe('skipped');
+          await q("UPDATE conversations SET status='open' WHERE id=$1", [c.conversationId]);
+          await q('UPDATE conversations SET ai_handoff_at=$2, bot_paused=true, ai_autoreply_disabled=true WHERE id=$1', [c.conversationId, payload.handoffAt]);
+          expect(await runHandoffReminder(a.accountId, payload)).toBe('alerted');
+          const told = await alerts(c);
+          expect(told).toBeGreaterThan(0);
+          expect(await runHandoffReminder(a.accountId, payload)).toBe('alerted');
+          expect(await alerts(c)).toBe(told);
+        } finally {
+          await q('UPDATE routing_rules SET enabled=true WHERE id=$1', [ruleId]);
+          await q('DELETE FROM member_presence WHERE account_id=$1', [a.accountId]);
+        }
+      });
+
+      const jobOf = async (messageId: string) => (await q<Job>('SELECT * FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>\'messageId\'=$3', [a.accountId, AI_AUTO_REPLY_BURST_JOB, messageId]))[0];
+      /** Fails past the check of the job itself, at the AI's own step, before anything is claimed or sent. */
+      const failing = (job: Job, attempts: number) => { let checks = 0; return handleJob({ ...job, attempts }, () => { if (checks++) throw new Error('database down'); }); };
+
+      it('an AI job that fails on every attempt gives the chat to the owner on the last one, and nothing is sent', async () => {
+        const c = await ownedChat(), { messageId } = await say(c, 'When do you open?');
+        const job = await jobOf(messageId), attempt = (attempts: number) => failing(job, attempts);
+        for (let attempts = 1; attempts <= job.max_attempts; attempts++) {
+          expect(await owner(c), `before attempt ${attempts}`).toEqual(nobody('requesting'));
+          await expect(attempt(attempts)).rejects.toThrow('database down');
+        }
+        expect(await owner(c)).toEqual(given('agent'));
+        // Run again by hand from the review page: a person has the chat, so the AI stays silent.
+        await handleJob({ ...job, attempts: 1 });
+        expect(await owner(c)).toEqual(given('agent'));
+        expect(meta).not.toHaveBeenCalled();
+      });
+
+      it('nobody gets the chat on the last attempt when the AI answered in an earlier one', async () => {
+        const c = await ownedChat(), { messageId } = await say(c, 'When do you open?'), job = await jobOf(messageId);
+        await handleJob({ ...job, attempts: 1 });
+        expect(meta).toHaveBeenCalled();
+        // As if the step after the answer had failed.
+        await q("UPDATE conversations SET lifecycle_state='requesting' WHERE id=$1", [c.conversationId]);
+        await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+        expect(await owner(c)).toEqual(nobody('requesting'));
+      });
+
+      it('nor when an earlier attempt left the answer to a retry; an AI that stood down does give it away', async () => {
+        for (const [reason, after] of [['rate_limited_retry', nobody('requesting')], ['no_agent', given('agent')]] as const) {
+          const c = await ownedChat(), { messageId } = await say(c, 'When do you open?'), job = await jobOf(messageId);
+          await q("INSERT INTO inbound_action_steps(account_id,message_id,stage,status,context) VALUES($1,$2,'ai_reply_burst','completed',$3)",
+            [a.accountId, messageId, JSON.stringify({ result: { outcome: 'skipped', reason } })]);
+          await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+          expect(await owner(c), reason).toEqual(after);
+        }
+      });
+
+      it('with the switch off the last attempt gives the chat of a tracked link to nobody, as before', async () => {
+        vi.stubEnv('INBOX_TEAM_TOOLS_ENABLED', '');
+        const link = await makeLink({ assignTo: member('agent') });
+        const c = await chat(), { messageId } = await say(c, 'When do you open?', link.code), job = await jobOf(messageId);
+        await expect(failing(job, job.max_attempts)).rejects.toThrow('database down');
+        expect(await owner(c)).toEqual(nobody('requesting'));
+      });
     });
 
     it('a STOP or START while the AI waits does not count as a newer message', async () => {

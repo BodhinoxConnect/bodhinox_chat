@@ -267,6 +267,8 @@ model messages {
   referred_product_retailer_id String?
   /// 20270412120000 (A02): when the customer first played a voice message; set only by src/lib/whatsapp/ingest.ts.
   played_at DateTime? @db.Timestamptz(6)
+  /// 20270413221200 (A03): the member's name the customer saw above this WhatsApp text (content_text is without it); set only by src/lib/whatsapp/send-message.ts.
+  sender_name String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
@@ -1259,11 +1261,11 @@ model auth_mfa_factors {
   last_used_step BigInt?
   recovery_hashes String[]  @default([])
   created_at DateTime @db.Timestamptz(6) @default(now())
-  /// v1.4-q: 'totp' or 'email' (empty secret).
+  /// 'totp', or a sent code (empty secret): 'email', 'whatsapp' (v1.4-r) or 'sms' (v2.3-c).
   kind String @default("totp")
   pending_secret_encrypted String?
   pending_created_at DateTime? @db.Timestamptz(6)
-  /// v1.4-r: the confirmed number of a 'whatsapp' factor, and the workspace it was confirmed through.
+  /// v1.4-r: the person's confirmed login phone, of a 'whatsapp' and (v2.3-c) an 'sms' factor, and the workspace it was confirmed through.
   whatsapp_phone String?
   whatsapp_account_id String? @db.Uuid
 }
@@ -1885,6 +1887,10 @@ model workspace_inbox_settings {
   close_reason_mode String @default("off")
   /// A04 (20270413211200): 'story_mention' | 'story_emoji' | 'shared_post', Instagram messages without words that open no chat (read only while INBOX_RULES_ENABLED is on).
   instagram_quiet_messages String[] @default([])
+  /// A03 (20270413220000): new chats, and calls in a chat nobody has, go to the contact's owner first (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  route_to_contact_owner Boolean @default(false)
+  /// A03 (20270413221000): WhatsApp text replies written by a member start with that member's customer_name (acts only while INBOX_TEAM_TOOLS_ENABLED is on).
+  show_agent_name Boolean @default(false)
 }
 
 model routing_rules {
@@ -1987,6 +1993,8 @@ model member_preferences {
   inbox_sort String?
   /// A03 (20270413200300): how the member arranged the inbox (src/lib/inbox/inbox-layout.ts), at most 4 KB; NULL = never chose.
   inbox_layout Json? @db.JsonB
+  /// A03 (20270413221100): the name customers see for this member, 1 to 40 characters (src/lib/inbox/customer-name.ts); NULL = the first word of the profile name.
+  customer_name String?
   @@id([account_id, user_id])
 }
 
@@ -2018,6 +2026,8 @@ model notification_push_queue {
   outcome String?
   /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
   conversation_id String? @db.Uuid
+  /// A03 (20270413220300): how many chats one assignment alert is about; NULL = one chat, or another alert.
+  chat_count Int?
   @@unique([account_id, id])
 }
 
@@ -4875,6 +4885,8 @@ model shop_storefronts {
   coming_soon_message String?
   /// v1.4-g: the admin hides the Bodhinox name; counts only with the plan feature shop_unbranded.
   hide_branding Boolean @default(false)
+  /// v2.3-c: the sms_templates row of buyers' codes by SMS; null: on WhatsApp (otp_template_id).
+  otp_sms_template_id String? @db.Uuid
 }
 
 /// v1.4-f a shop's own web address. Two partial unique indexes exist only in SQL: one live row per account (status <> 'removing')
@@ -6433,6 +6445,8 @@ model account_security_settings {
   require_mfa Boolean @default(false)
   require_mfa_from DateTime? @db.Timestamptz(6)
   mfa_allow_email Boolean @default(true)
+  /// v2.3-c: codes by SMS; counts only while mfa_allow_email is true.
+  mfa_allow_sms Boolean @default(true)
 }
 
 /// v1.4-s: the addresses a workspace's members may sign in from, written by its owner. entries: [{ range, label }].
@@ -6469,9 +6483,9 @@ model auth_mfa_challenges {
   attempts Int @default(0)
   expires_at DateTime @db.Timestamptz(6)
   consumed_at DateTime? @db.Timestamptz(6)
-  /// v1.4-r: keyed hash of the number a WhatsApp code went to.
+  /// v1.4-r: keyed hash of the number a WhatsApp or SMS code went to.
   target_hash String?
-  /// NULL while a WhatsApp code is being sent.
+  /// NULL while a WhatsApp or SMS code is being sent.
   delivery_unclear Boolean? @default(false)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@index([user_id, created_at(sort: Desc)], map: "auth_mfa_challenges_user_idx")

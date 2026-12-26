@@ -76,6 +76,7 @@ describe('worker lanes', () => {
 
   it('runs the closing-date tasks on the timers lane (v1.3-i)', () => {
     expect(jobLane('deals.closing_reminders')).toBe('timers');
+    expect(jobLane('inbox.assignment_alert')).toBe('timers');
     expect(jobLane('api_keys.expiry_reminders')).toBe('timers');
   });
 

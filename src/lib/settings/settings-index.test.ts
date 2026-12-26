@@ -62,6 +62,8 @@ describe('settings index', () => {
       ['src', 'components', 'settings', 'inbox', 'inbox-rules-card.tsx'],
       ['src', 'components', 'settings', 'inbox', 'close-reasons-card.tsx'],
       ['src', 'components', 'settings', 'inbox', 'quiet-messages-card.tsx'],
+      ['src', 'components', 'settings', 'inbox', 'agent-name-card.tsx'],
+      ['src', 'components', 'settings', 'customer-name-group.tsx'],
       ['src', 'components', 'settings', 'consent-keywords-card.tsx'],
       ['src', 'components', 'settings', 'consent-policy-section.tsx'],
       ['src', 'components', 'settings', 'send-guard-card.tsx'],

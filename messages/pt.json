@@ -56,7 +56,9 @@
     "sendNewCode": "Enviar um novo código",
     "ipNotAllowed": "Este espaço de trabalho só pode ser aberto a partir de endereços IP aprovados. Conecte-se a partir de uma rede aprovada ou fale com o proprietário do espaço de trabalho.",
     "whatsappCodeSent": "Enviamos um código de 6 dígitos para o seu WhatsApp. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
+    "smsCodeSent": "Enviamos um código de 6 dígitos para o seu telefone por SMS. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
     "codeNotDelivered": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+    "codeLimited": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde.",
     "scene": {
       "headline": "Transforme conversas do WhatsApp e do Instagram em vendas",
       "business": "Blossom Studio",
@@ -916,7 +918,8 @@
       "windowOpen": "{time} restantes na janela de 24 horas",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Respostas rápidas (ou digite /)",
-      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar."
+      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar.",
+      "nameShown": "Os clientes veem seu nome: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Foto",
@@ -965,7 +968,8 @@
         "seen": "Vista"
       },
       "deletedByCustomerKept": "Apagada pelo cliente",
-      "sticker": "Figurinha"
+      "sticker": "Figurinha",
+      "sentAs": "Enviado como <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} de {total}",
@@ -6339,8 +6343,11 @@
         "menu": "Telefone de login",
         "title": "Telefone de login de {name}",
         "description": "Permite que {name} receba códigos de login pelo WhatsApp. Nada muda até que a própria pessoa confirme o número.",
+        "descriptionSms": "Permite que {name} receba códigos de login por SMS. Nada muda até que a própria pessoa confirme o número.",
+        "descriptionBoth": "Permite que {name} receba códigos de login pelo WhatsApp ou por SMS. Nada muda até que a própria pessoa confirme o número.",
         "phone": "Número de telefone",
         "hint": "Inclua o código do país, por exemplo +91…",
+        "hintSms": "Inclua o código do país, por exemplo +91…. Os códigos por SMS só funcionam com números de celular da Índia.",
         "codeCovers": "Um código vale para os telefones de login de outros membros que você definir nos próximos 5 minutos. Deixe o código vazio para eles.",
         "status": "Status",
         "status_none": "Não definido",
@@ -6396,7 +6403,14 @@
       "copied": "Link do convite copiado",
       "clipboardBlocked": "Área de transferência bloqueada. Copie o link manualmente",
       "whatsappMessage": "Entre em {accountName} no Bodhinox Connect usando este link (válido por {expiresInDays} dias): {url}",
-      "createFailed": "Falha ao criar o convite"
+      "createFailed": "Falha ao criar o convite",
+      "emailLabel": "Endereço de e-mail",
+      "emailHint": "Também enviamos o link para este endereço.",
+      "dialogDescEmail": "Crie um link que funciona uma única vez. Compartilhe você mesmo ou envie por e-mail.",
+      "emailInvalid": "Digite um único endereço de e-mail correto.",
+      "emailSent": "O convite foi enviado para <bdi>{email}</bdi>.",
+      "emailNotSent": "O e-mail não foi enviado. Copie o link e compartilhe você mesmo.",
+      "emailLimit": "O e-mail não foi enviado porque o limite de e-mails de convite foi atingido. Copie o link e compartilhe você mesmo."
     },
     "tagsAndFields": {
       "title": "Campos e tags",
@@ -7030,7 +7044,11 @@
       "twoStepCode": "Código de verificação em duas etapas",
       "twoStepCodeHint": "Do seu app autenticador ou um código de recuperação.",
       "changePassword": "Alterar senha",
-      "emailPending": "Procure em {email} um link de confirmação. Seu e-mail atual continua ativo até você confirmar. Ao confirmar, todos os dispositivos são desconectados."
+      "emailPending": "Procure em {email} um link de confirmação. Seu e-mail atual continua ativo até você confirmar. Ao confirmar, todos os dispositivos são desconectados.",
+      "customerName": "Nome que os clientes veem",
+      "customerNameHint": "Aparece acima das respostas de texto do WhatsApp que você escreve. Deixe vazio para usar seu primeiro nome.",
+      "customerNameOff": "Os nomes não são mostrados aos clientes agora. Um administrador pode ativar isso em Atribuição de chats.",
+      "customerNameInvalid": "Use no máximo {max} caracteres: letras, espaços, pontos, hifens e apóstrofos. Comece com uma letra e não escreva um endereço da web."
     },
     "appearance": {
       "title": "Aparência",
@@ -7112,11 +7130,13 @@
         "title": "Login em duas etapas para a equipe",
         "require": "Exigir o login em duas etapas de todos",
         "description": "Todos precisam de uma segunda etapa para entrar: um app autenticador ou um código por e-mail. Há 7 dias para configurar. Depois disso, só é possível abrir a página de configuração até concluí-la.",
+        "descriptionSent": "Todos precisam de uma segunda etapa para entrar: um app autenticador ou um código por e-mail ou no telefone. Há 7 dias para configurar. Depois disso, só é possível abrir a página de configuração até concluí-la.",
         "readOnly": "Só o proprietário pode mudar isso.",
         "graceUntil": "Todos têm até {date} para configurar.",
         "inForceSince": "Em vigor desde {date}.",
         "appOnly": "Somente app autenticador",
         "appOnlyHint": "Códigos por e-mail não contam: quem os usa precisa mudar para um app. Ativar durante os primeiros 7 dias inicia outros 7 dias.",
+        "appOnlyHintSent": "Códigos por e-mail ou no telefone não contam: quem os usa precisa mudar para um app. Ativar durante os primeiros 7 dias inicia outros 7 dias.",
         "enrolFirst": "Primeiro configure o seu próprio login em duas etapas, de um jeito que esta regra aceite.",
         "setUp": "Configurar",
         "codeLabel": "Seu código do autenticador, do e-mail ou de recuperação",
@@ -7130,7 +7150,11 @@
         "methodEmail": "Códigos por e-mail",
         "methodNone": "Não configurado",
         "badgeWhatsApp": "WhatsApp",
-        "appOnlyNoCodes": "Somente app autenticador (sem códigos por e-mail ou WhatsApp)"
+        "methodSms": "Códigos por SMS",
+        "appOnlyNoCodes": "Somente app autenticador (sem códigos por e-mail ou WhatsApp)",
+        "appOnlyNoSentCodes": "Somente app autenticador (sem códigos por e-mail ou no telefone)",
+        "allowSms": "Permitir códigos por SMS",
+        "allowSmsHint": "SMS é a opção mais fraca: quem tomar o chip SIM de uma pessoa recebe os códigos. Quando está desativado, ninguém novo pode escolher SMS. Se o login em duas etapas for obrigatório, quem usa SMS precisa mudar para um app."
       },
       "emailCode": {
         "send": "Enviar um código por e-mail",
@@ -7139,6 +7163,8 @@
         "whatsappSend": "Enviar um código pelo WhatsApp",
         "whatsappSent": "Enviamos um código para o seu WhatsApp. Ele funciona por 10 minutos.",
         "whatsappFailed": "O código não foi entregue. Use um código de recuperação ou tente novamente em um minuto.",
+        "smsSend": "Enviar um código por SMS",
+        "smsSent": "Enviamos um código para o seu telefone por SMS. Ele funciona por 10 minutos.",
         "limited": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde."
       },
       "twoStepDue": {
@@ -8598,6 +8624,7 @@
         "owner_must_transfer": "Transfira a propriedade para outro membro antes de sair deste espaço de trabalho.",
         "last_workspace": "Este é seu único espaço de trabalho. Exclua sua conta em vez disso.",
         "mfa_required": "Digite seu código do autenticador ou de recuperação.",
+        "mfa_required_sms": "Digite o código do SMS ou um código de recuperação.",
         "mfa_invalid": "Esse código não é válido ou já foi usado.",
         "code_limit": "Nenhum código foi enviado: o limite de códigos foi atingido. Use um código de recuperação ou tente mais tarde.",
         "current_password_invalid": "Sua senha atual está incorreta.",
@@ -9050,7 +9077,9 @@
     "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
     "unknownDetail": "Desconhecido",
     "mfaCodeSubject": "Seu código de login do Bodhinox",
-    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
+    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora.",
+    "inviteSubject": "Convite para entrar em \"{workspace}\" no Bodhinox Connect",
+    "inviteBody": "Você foi convidado para entrar no espaço de trabalho \"{workspace}\" no Bodhinox Connect.\nFunção: {role}\n\nAbra este link para entrar: {link}\nO link funciona uma única vez, até {until}. Qualquer pessoa que o tenha pode usá-lo, por isso não encaminhe este e-mail.\n\nSe você não esperava este convite, ignore este e-mail."
   },
   "Notifications": {
     "archive": {
@@ -11030,7 +11059,9 @@
       "invalid_auto_resolve_minutes": "A resolução automática deve ser um número inteiro de minutos entre 10 e 43200.",
       "invalid_close_reason_mode": "Escolha se um motivo é pedido ao fechar uma conversa: nunca, opcional ou obrigatório.",
       "close_reason_needed": "Adicione pelo menos um motivo de fechamento antes de torná-lo obrigatório.",
-      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados."
+      "invalid_quiet_messages": "Escolha quais mensagens do Instagram não abrem uma conversa: menções em stories, um emoji em um story, ou posts e reels compartilhados.",
+      "invalid_route_to_contact_owner": "O envio de novos chats ao dono do contato deve estar ativado ou desativado.",
+      "invalid_show_agent_name": "Mostrar aos clientes o nome do membro da equipe deve estar ativado ou desativado."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -11233,7 +11264,8 @@
         "loadFailed": "Falha ao carregar os convites",
         "roleInvalid": "A função deve ser admin, agent ou viewer",
         "labelTooLong": "O rótulo deve ter no máximo {max} caracteres",
-        "createFailed": "Falha ao criar o convite"
+        "createFailed": "Falha ao criar o convite",
+        "emailInvalid": "Digite um único endereço de e-mail válido"
       },
       "members": {
         "loadFailed": "Falha ao carregar os membros",
@@ -11410,7 +11442,8 @@
       "idsRequired": "É necessário informar conversation_id ou contact_id, além de message_type",
       "contactNotFound": "Contato não encontrado",
       "openConversationFailed": "Falha ao abrir uma conversa com este contato",
-      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes."
+      "manualBlocked": "O suporte da Bodhinox pausou as respostas deste espaço de trabalho. Fale com o suporte da Bodhinox para mais detalhes.",
+      "tooLongWithName": "Os clientes veem seu nome acima desta mensagem, por isso ela pode ter no máximo {max} caracteres. Encurte-a e envie de novo."
     },
     "templates": {
       "invalidId": "ID de modelo inválido.",
@@ -11781,7 +11814,9 @@
       "method_round_robin": "Em rodízio",
       "method_fewest_open": "O agente com menos conversas abertas",
       "ownerAuto": "Tornar o responsável dono do contato",
-      "ownerAutoHint": "Somente quando o contato ainda não tem dono. Um dono que você definiu nunca é substituído."
+      "ownerAutoHint": "Somente quando o contato ainda não tem dono. Um dono que você definiu nunca é substituído.",
+      "routeToOwner": "Enviar novos chats ao dono do contato",
+      "routeToOwnerHint": "A IA e os bots continuam respondendo primeiro. Se o dono estiver ausente ou com chats demais, suas outras configurações decidem. Com a atribuição automática desativada, só as chamadas vão primeiro ao dono."
     },
     "visibility": {
       "title": "O que os agentes podem ver",
@@ -11913,6 +11948,11 @@
         "invalid_label": "Esta etiqueta não existe mais. Escolha outra."
       },
       "more": "Mais ações para {name}"
+    },
+    "agentName": {
+      "title": "Nome do agente",
+      "label": "Mostrar aos clientes o nome do agente",
+      "description": "As respostas de texto do WhatsApp começam com o nome do membro que as escreve. Cada membro pode escolher o nome no perfil. Modelos, arquivos, bots e respostas da IA não levam nome."
     }
   },
   "Plan": {
@@ -15525,6 +15565,7 @@
         "shipping": "Adicione uma tarifa de frete",
         "checkout": "Ative o checkout nas configurações da loja",
         "ordering": "Escolha como os compradores pedem (código ou conversa no WhatsApp)",
+        "orderingSms": "Escolha como os compradores pedem (código por WhatsApp ou SMS, ou conversa no WhatsApp)",
         "published": "Publique a loja"
       },
       "done": "Concluído",
@@ -15594,15 +15635,27 @@
       },
       "orderingTitle": "Como os compradores pedem",
       "orderingHint": "Os compradores navegam à vontade. Para pedir, confirmam o número do WhatsApp com um código ou enviam o carrinho para você no WhatsApp. Os dois abrem o checkout de sempre.",
+      "orderingHintSms": "Os compradores navegam à vontade. Para pedir, confirmam o número de telefone com um código por WhatsApp ou SMS, ou enviam o carrinho para você no WhatsApp. Os dois abrem o checkout de sempre.",
       "number": "Número de WhatsApp",
       "noNumber": "Sem número (pedidos desativados)",
+      "noNumberSms": "Sem número (sem pedidos por conversa)",
       "disconnected": "desconectado",
       "whatsappPhone": "Número exibido aos compradores",
       "whatsappPhoneHint": "Dígitos com código do país, para o botão de conversa e Pedir pelo WhatsApp.",
       "otpTemplate": "Modelo do código",
+      "otpTemplateWhatsApp": "Modelo do código do WhatsApp",
       "noOtp": "Sem código (desativado)",
       "otpHint": "Um modelo de autenticação aprovado neste número envia o código.",
       "otpNoneHint": "Crie um modelo de autenticação em Modelos e aguarde a aprovação para ativar os códigos.",
+      "otpUnusedHint": "Usado quando um código não pode ir por SMS e para números fora da Índia.",
+      "smsTemplate": "Códigos por SMS",
+      "noSms": "Desativado (os códigos vão pelo WhatsApp)",
+      "smsTemplateGone": "Modelo escolhido (não pode enviar agora)",
+      "smsHint": "O código sai com este modelo, somente para números de celular da Índia. Quando o SMS não pode ir, ou o número é de fora da Índia, o código vai pelo WhatsApp se um modelo de código estiver escolhido acima. Se o modelo de SMS for alterado ou arquivado, teste-o de novo ou escolha outro. Os códigos têm um limite diário próprio.",
+      "smsNoneHint": "Nenhum modelo de SMS serve ainda. Ele precisa estar marcado como de código, ter uma variável e ter sido testado com um SMS.",
+      "smsStoppedHint": "Nenhum código vai por SMS agora: este modelo foi alterado ou arquivado. Envie um SMS de teste com ele ou escolha outro. Até lá, os códigos vão pelo WhatsApp se um modelo de código estiver escolhido acima; sem ele, os compradores não recebem código.",
+      "smsSettings": "Abrir configurações de SMS",
+      "smsInvalid": "Este modelo de SMS não pode mais enviar códigos. Escolha outro ou envie antes um SMS de teste com ele.",
       "save": "Salvar",
       "imageOnly": "Escolha uma imagem.",
       "templates": {
@@ -15781,6 +15834,9 @@
       "orderingOff": "Desligado",
       "withCode": "Código e chat",
       "codeOnly": "Código do WhatsApp",
+      "smsOnly": "Código por SMS",
+      "smsAndChat": "Código por SMS e conversa no WhatsApp",
+      "smsStopped": "Códigos por SMS parados: o modelo precisa de um novo teste, ou escolha outro",
       "chatOnly": "Chat do WhatsApp",
       "redirectCount": "{count, plural, =0 {Nenhum} one {# redirecionamento} other {# redirecionamentos}}",
       "setAddress": "Adicionar endereço",
@@ -20002,6 +20058,11 @@
       "label": "Chamadas do WhatsApp perdidas",
       "description": "A chamada do WhatsApp de um cliente terminou antes de alguém atender."
     },
+    "conversation_assigned": {
+      "label": "Chats atribuídos a mim",
+      "description": "Outra pessoa, uma regra ou uma automação atribui um chat a você.",
+      "alert": "{count, plural, one {Um chat foi atribuído a você} other {# chats foram atribuídos a você}}"
+    },
     "new_message_any": {
       "label": "Todas as novas mensagens",
       "description": "Um cliente escreve em um chat sem responsável ou atribuído a você. No máximo um alerta por chat a cada 5 minutos."
@@ -20095,7 +20156,8 @@
     "inAppFor": "Notificações no app para {event}",
     "emailFor": "Resumo por e-mail para {event}",
     "emailUnavailable": "Os resumos por e-mail não estão disponíveis porque este espaço de trabalho não tem envio de e-mail configurado.",
-    "digestHint": "O resumo por e-mail chega no máximo a cada 30 minutos e traz apenas títulos e links das notificações, nunca o conteúdo das mensagens."
+    "digestHint": "O resumo por e-mail chega no máximo a cada 30 minutos e traz apenas títulos e links das notificações, nunca o conteúdo das mensagens.",
+    "inAppAlways": "O alerta no app fica sempre ativado."
   },
   "InboxSearch": {
     "placeholder": "Pesquisar mensagens",
@@ -30382,9 +30444,16 @@
     "taxExtraNote": "Impostos, frete e cupons entram no checkout.",
     "orderingClosed": "Esta loja não está aceitando pedidos online agora. Fale conosco no WhatsApp.",
     "otpHeading": "Finalizar com um código do WhatsApp",
+    "otpHeadingSms": "Finalizar com um código por SMS",
+    "otpHeadingAny": "Finalizar com um código",
     "phoneLabel": "Seu número de WhatsApp com código do país",
+    "phoneLabelSms": "Seu número de celular da Índia, com +91",
+    "phoneLabelAny": "Seu número de celular com código do país",
     "sendCode": "Enviar código pelo WhatsApp",
+    "sendCodeSms": "Enviar código por SMS",
+    "sendCodeAny": "Enviar código",
     "codeLabel": "Digite o código de 6 dígitos que enviamos pelo WhatsApp",
+    "codeLabelSms": "Digite o código de 6 dígitos que enviamos por SMS",
     "verifyAndCheckout": "Verificar e finalizar",
     "changeNumber": "Usar outro número",
     "or": "ou",
@@ -30395,11 +30464,16 @@
       "invalid_cart": "Não foi possível ler seu carrinho. Adicione os itens de novo.",
       "variant_unavailable": "Um item do seu carrinho não está mais à venda. Atualize a página.",
       "otp_unavailable": "Pedidos com código do WhatsApp não estão disponíveis. Tente Pedir pelo WhatsApp.",
+      "otp_unavailable_sms": "Não podemos enviar códigos por SMS agora. Tente novamente mais tarde.",
+      "otp_unavailable_any": "Não podemos enviar códigos agora. Tente novamente mais tarde.",
       "otp_invalid": "Esse código não está certo. Confira e tente de novo.",
       "otp_expired": "Esse código expirou. Peça um novo.",
       "otp_locked": "Muitas tentativas erradas. Peça um novo código.",
+      "otp_day_limit": "O limite de códigos para este número foi atingido. Tente novamente em 24 horas.",
       "too_many": "Muitas tentativas. Aguarde alguns minutos.",
       "send_failed": "O WhatsApp não conseguiu entregar o código a este número. Confira o número.",
+      "send_failed_sms": "Não foi possível enviar o SMS para este número. Confira o número.",
+      "send_failed_any": "Não foi possível enviar o código para este número. Confira o número.",
       "send_uncertain": "Não conseguimos confirmar o envio do código. Se não chegar em um minuto, peça de novo.",
       "checkout_disabled": "Esta loja não está aceitando pedidos online agora.",
       "store_not_configured": "Esta loja não está aceitando pedidos online agora.",
@@ -30407,6 +30481,7 @@
       "whatsapp_order_unavailable": "Pedidos pelo WhatsApp não estão disponíveis.",
       "not_found": "Esta loja não está disponível.",
       "invalid_phone": "Digite seu número com + e o código do país, por exemplo +55 11 91234 5678.",
+      "invalid_phone_sms": "Aqui só funcionam números de celular da Índia. Digite o seu com +91, por exemplo +91 98765 43210.",
       "network": "Sem conexão. Tente de novo.",
       "generic": "Algo deu errado. Tente de novo.",
       "in_stock": "Este item já está em estoque. Atualize a página.",
@@ -30620,6 +30695,8 @@
       "title": "Minha conta",
       "signIn": "Entrar",
       "signInIntro": "Digite seu número do WhatsApp. Vamos enviar um código para você entrar.",
+      "signInIntroSms": "Digite seu número de celular. Vamos enviar um código por SMS para você entrar.",
+      "signInIntroAny": "Digite seu número de celular. Vamos enviar um código por SMS ou pelo WhatsApp para você entrar.",
       "signInUnavailable": "O acesso não está disponível nesta loja no momento.",
       "signedInAs": "Conectado como {phone}",
       "signOut": "Sair",
@@ -31017,7 +31094,10 @@
       "roles": "Funções",
       "inbox-rules": "Regras da caixa de entrada",
       "close-reasons": "Motivos de encerramento",
-      "quiet-messages": "Mensagens silenciosas do Instagram"
+      "quiet-messages": "Mensagens silenciosas do Instagram",
+      "route-to-owner": "Enviar novos chats ao dono do contato",
+      "agent-name": "Nome do agente",
+      "customer-name": "Nome que os clientes veem"
     }
   },
   "Workspaces": {
@@ -32984,6 +33064,27 @@
         "login_phone_missing": "Peça primeiro ao proprietário do espaço de trabalho para adicionar seu número de telefone.",
         "login_phone_changed": "Seu número de telefone foi alterado nesse meio-tempo. Comece de novo.",
         "whatsapp_unavailable": "Os códigos pelo WhatsApp não estão disponíveis agora. Use outro método."
+      }
+    },
+    "sms": {
+      "status": "Ativada (códigos por SMS)",
+      "setUp": "Código por SMS",
+      "weakest": "SMS é a opção mais fraca: quem tomar seu chip SIM recebe seus códigos. Recomendamos um app autenticador.",
+      "notIndian": "Seu número com final {digits} não é um celular da Índia. Os códigos por SMS não chegam a ele.",
+      "refused": "Seu espaço de trabalho não aceita mais códigos por SMS. Mude para um app autenticador para continuar.",
+      "code": "Código de seis dígitos do SMS",
+      "codeOrRecovery": "Código do SMS ou de recuperação",
+      "send": "Enviar um código por SMS",
+      "sent": "Enviamos um código de 6 dígitos para o seu telefone por SMS. Ele funciona por 10 minutos.",
+      "back": "Voltar",
+      "other": "Usar outro método",
+      "notSent": "O código não foi entregue. Tente novamente em um minuto ou use outro método.",
+      "limited": "Nenhum código foi enviado: o limite de códigos foi atingido. Tente mais tarde ou use um código de recuperação.",
+      "limitedSetup": "Nenhum código foi enviado: o limite de códigos foi atingido. Tente mais tarde ou use outro método.",
+      "errors": {
+        "sms_unavailable": "Os códigos por SMS não estão disponíveis agora. Use outro método.",
+        "mfa_sms_not_allowed": "Seu espaço de trabalho não aceita códigos por SMS. Use outro método.",
+        "login_phone_not_indian": "Os códigos por SMS só funcionam com números de celular da Índia. Use um app autenticador ou outro método."
       }
     }
   },

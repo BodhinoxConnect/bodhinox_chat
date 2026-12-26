@@ -235,6 +235,8 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null): Prisma.Sql
       -- v2.3-b: the same for an SMS a flow sent.
       AND NOT (r.head = 'flow' AND EXISTS (SELECT 1 FROM sms_messages fm WHERE fm.account_id = ${accountId}::uuid AND fm.intent_key = r.k
         AND fm.status IN ('accepted','delivered','failed')))
+      -- v2.3-c: a buyer's code by SMS. Nobody can act on it: it is worthless after ten minutes, the buyer asked for a new one, and the SMS log keeps the outcome.
+      AND NOT (r.head = 'shop-otp' AND EXISTS (SELECT 1 FROM sms_messages om WHERE om.account_id = ${accountId}::uuid AND om.intent_key = r.k))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))

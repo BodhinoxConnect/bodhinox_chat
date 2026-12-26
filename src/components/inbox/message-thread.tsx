@@ -121,6 +121,7 @@ function windowTimeLeft(ms: number): string {
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
+import { useCustomerName } from '@/hooks/use-customer-name';
 import { useOpenCounts } from '@/components/inbox/use-open-counts';
 import { ChatTasksChip } from '@/components/tasks/chat-tasks-chip';
 import { TaskDialog } from '@/components/tasks/task-dialog';
@@ -477,6 +478,10 @@ export function MessageThread({
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const workspaceChannels = useWorkspaceChannels().data;
+  // A03 (235): the name customers see above this member's texts; asked for in WhatsApp chats only.
+  const customerName = useCustomerName(canSendMessages && !!conversation && conversationChannel(conversation) === 'whatsapp', conversation?.id);
+  const reloadCustomerName = customerName.reload;
+  const tApi = useTranslations('Api');
   const openCounts = useOpenCounts(workspaceChannels?.findTools === true && canSendMessages);
   const { isOpen } = useAreaAccess();
   const canCall = useCan('send-messages', 'calls');
@@ -1075,13 +1080,25 @@ export function MessageThread({
 
   // The chat on the screen now: a group of files goes on to its own chat after the agent opens another one.
   const openChatRef = useRef(conversationId);
+  const composerActions = useRef<ComposerActions>(null);
+  // A03 (235): a text the server refused for its length waits here for its chat, in memory only, until the reply box of that chat
+  // is empty: at once, after a note, or when the chat is opened again.
+  const refusedRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }>());
+  const giveBack = useCallback((id: string) => {
+    const refused = refusedRef.current.get(id);
+    if (!refused || openChatRef.current !== id || !composerActions.current?.takeBack(refused.text)) return;
+    refusedRef.current.delete(id);
+    setReplyTo(refused.quote);
+  }, []);
+  // After the effect above that drops the quote of the chat before.
   useEffect(() => {
     openChatRef.current = conversationId;
-  }, [conversationId]);
+    if (conversationId) giveBack(conversationId);
+  }, [conversationId, giveBack]);
 
   // handleSend and handleSendMedia resolve true only when the send worked (A02: the composer stops a group there).
   const handleSend = useCallback(
-    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean): Promise<boolean> => {
+    async (text: string, replyToId?: string, aiSuggestionId?: string, linkPreview?: boolean, quote: ReplyDraft | null = replyTo): Promise<boolean> => {
       if (!conversation) return false;
 
       const tempId = newTempMessageId();
@@ -1115,7 +1132,15 @@ export function MessageThread({
           }),
         });
 
-        const payload = await res.json().catch(() => ({}));
+        const answer = await res.json().catch(() => ({}));
+        // A03 (235): with the name above it the text is too long. In the member's language, and the text is not lost.
+        const withName = !res.ok && answer?.code === 'text_too_long_with_name';
+        const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
+        if (withName) {
+          reloadCustomerName();
+          refusedRef.current.set(conversation.id, { text, quote });
+          giveBack(conversation.id);
+        }
 
         if (!res.ok) {
           const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
@@ -1132,6 +1157,8 @@ export function MessageThread({
         // with the real DB row. If realtime hasn't arrived yet, at least
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
+        // Sent after all ("Send again"): it must not come back to be sent twice.
+        if (refusedRef.current.get(conversation.id)?.text === text) refusedRef.current.delete(conversation.id);
         return true;
       } catch (err) {
         console.error('Failed to send message:', err);
@@ -1141,7 +1168,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, giveBack, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi]
   );
 
   const handleSendMedia = useCallback(
@@ -1338,7 +1365,6 @@ export function MessageThread({
     setAssignOpen(open);
     loadOpenCounts(open);
   }, [loadOpenCounts]);
-  const composerActions = useRef<ComposerActions>(null);
   const shown = !!conversation && !!contact;
   useImperativeHandle(actionsRef, () => ({
     toggleResolved: () => void handleResolveToggle(true),
@@ -1530,16 +1556,11 @@ export function MessageThread({
     [contactDisplayName, t]
   );
 
-  const handleStartReply = useCallback(
-    (msg: Message) => {
-      setReplyTo({
-        id: msg.id,
-        authorLabel: authorLabelFor(msg),
-        preview: buildReplyPreview(msg, tQuote, extrasOn),
-      });
-    },
+  const quoteOf = useCallback(
+    (msg: Message): ReplyDraft => ({ id: msg.id, authorLabel: authorLabelFor(msg), preview: buildReplyPreview(msg, tQuote, extrasOn) }),
     [authorLabelFor, extrasOn, tQuote]
   );
+  const handleStartReply = useCallback((msg: Message) => setReplyTo(quoteOf(msg)), [quoteOf]);
 
   // Single reaction-set primitive. emoji === "" removes; otherwise adds/swaps.
   // The "toggle" semantic (pill click) is computed at the call site where the
@@ -1851,7 +1872,11 @@ export function MessageThread({
   const contactBlocked = !!contact.blocked_at;
   // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
   const handleRetry = (message: Message) => {
-    void handleSend(message.content_text ?? '', message.reply_to_message_id ?? undefined);
+    const quotedId = message.reply_to_message_id ?? undefined;
+    const quoted = quotedId ? messagesById.get(quotedId) : undefined;
+    // The quote of this text, not the one in the composer, comes back with it when it is refused.
+    void handleSend(message.content_text ?? '', quotedId, undefined, undefined,
+      quoted ? quoteOf(quoted) : quotedId ? { id: quotedId, authorLabel: t('unknown'), preview: tQuote('message') } : null);
     setReplyTo(replyTo);
   };
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
@@ -2731,6 +2756,7 @@ export function MessageThread({
                             channel={threadChannel}
                             starred={stars.ids.has(msg.id)}
                             extras={extrasOn}
+                            showSentAs={workspaceChannels?.teamTools === true}
                             onSendTemplate={canSendMessages && !contactBlocked ? handleOpenTemplates : undefined}
                             onRetry={canSendMessages && !contactBlocked ? handleRetry : undefined}
                             resent={msg.status === 'failed' && hasNewerCopy(msg, messages, threadChannel)}
@@ -2816,12 +2842,14 @@ export function MessageThread({
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        customerName={customerName.data?.sent_name ?? null}
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
         customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
         remindersInBanner
         contact={contact}
         typedTexts={typedTexts}
         actionsRef={composerActions}
+        onReplyMode={giveBack}
       />}
       </div>
       {notesOpen && (

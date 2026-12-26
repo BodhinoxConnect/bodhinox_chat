@@ -64,6 +64,10 @@ process.env.INBOX_FIND_TOOLS_ENABLED = 'true';
 // A04 closing tools and inbox rules are off by default; e2e/inbox-rules-settings.spec.ts needs them on.
 process.env.INBOX_CLOSE_TOOLS_ENABLED = 'true';
 process.env.INBOX_RULES_ENABLED = 'true';
+// A03 (233, 235): the settings "Send new chats to the contact's owner" and the member's name for customers; off in every workspace until a test turns them on.
+process.env.INBOX_TEAM_TOOLS_ENABLED = 'true';
+// A03 (202): the invite window offers "Send by email"; it goes to this run's own mail stub (SMTP_URL above).
+process.env.INVITE_EMAIL_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
 // v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts, e2e/indian-languages.spec.ts, e2e/arabic.spec.ts and e2e/region-format.spec.ts need them offered.
@@ -124,6 +128,11 @@ process.env.SMS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_ENABLED = 'true';
 process.env.SMS_CAMPAIGNS_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SMS_CAMPAIGNS_ENABLED = 'true';
+// v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
+process.env.MFA_SMS_CODE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';
+process.env.SHOP_SMS_CODE_ENABLED = 'true';
+for (const name of ['ACCOUNT_SID', 'API_KEY', 'API_TOKEN']) process.env[`SYSTEM_SMS_${name}`] = '';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

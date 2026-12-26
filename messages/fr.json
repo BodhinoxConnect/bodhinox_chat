@@ -916,7 +916,8 @@
       "windowOpen": "{time} restant dans la fenêtre de 24 heures",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Réponses rapides (ou tapez /)",
-      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi."
+      "quickReplyVariablesError": "Impossible de charger les champs personnalisés de ce contact. Vérifiez le texte avant l’envoi.",
+      "nameShown": "Les clients voient votre nom : <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
@@ -965,7 +966,8 @@
         "seen": "Vu"
       },
       "deletedByCustomerKept": "Supprimé par le client",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Envoyé en tant que <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} sur {total}",
@@ -3061,7 +3063,11 @@
       "twoStepCode": "Code de validation en deux étapes",
       "twoStepCodeHint": "Depuis votre application d’authentification, ou un code de récupération.",
       "changePassword": "Changer le mot de passe",
-      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils."
+      "emailPending": "Cherchez un lien de confirmation dans {email}. Votre e-mail actuel reste actif jusqu’à la confirmation. Confirmer déconnecte tous les appareils.",
+      "customerName": "Nom vu par les clients",
+      "customerNameHint": "Affiché au-dessus des réponses texte WhatsApp que vous écrivez. Laissez vide pour utiliser votre prénom.",
+      "customerNameOff": "Les noms ne sont pas montrés aux clients pour le moment. Un administrateur peut l’activer dans l’attribution des discussions.",
+      "customerNameInvalid": "Utilisez au maximum {max} caractères : lettres, espaces, points, traits d’union et apostrophes. Commencez par une lettre et n’écrivez pas d’adresse web."
     },
     "appearance": {
       "title": "Apparence",
@@ -3308,6 +3314,15 @@
       "sumWithin": "pendant les heures d’ouverture",
       "sumOutside": "en dehors des heures d’ouverture",
       "unnamedNumber": "Numéro {phoneNumberId}"
+    },
+    "invite": {
+      "emailLabel": "Adresse e-mail",
+      "emailHint": "Nous envoyons aussi le lien à cette adresse.",
+      "dialogDescEmail": "Créez un lien qui fonctionne une seule fois. Partagez-le vous-même ou envoyez-le par e-mail.",
+      "emailInvalid": "Saisissez une seule adresse e-mail correcte.",
+      "emailSent": "L’invitation a été envoyée à <bdi>{email}</bdi>.",
+      "emailNotSent": "L’e-mail n’a pas été envoyé. Copiez le lien et partagez-le vous-même.",
+      "emailLimit": "L’e-mail n’a pas été envoyé, car la limite d’e-mails d’invitation est atteinte. Copiez le lien et partagez-le vous-même."
     }
   },
   "SignupPage": {
@@ -3620,14 +3635,15 @@
       "method_round_robin": "À tour de rôle",
       "method_fewest_open": "L’agent qui a le moins de discussions ouvertes",
       "ownerAuto": "Faire de la personne attribuée le responsable du contact",
-      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé."
+      "ownerAutoHint": "Seulement si le contact n’a pas encore de responsable. Un responsable que vous avez choisi n’est jamais remplacé.",
+      "routeToOwner": "Envoyer les nouvelles discussions au responsable du contact",
+      "routeToOwnerHint": "L’IA et les bots répondent toujours en premier. Si le responsable est absent ou a trop de discussions, vos autres réglages décident. Quand l’attribution automatique est désactivée, seuls les appels vont d’abord au responsable."
     },
     "visibility": {
       "title": "Ce que les agents peuvent voir",
       "description": "Les admins et les propriétaires voient toujours toutes les conversations.",
       "all": "Toutes les conversations",
       "assignedOrTeam": "Uniquement les leurs, celles de leur équipe et celles non attribuées",
-
       "assigned": "Uniquement les leurs et celles non attribuées",
       "save": "Enregistrer",
       "saved": "Visibilité enregistrée.",
@@ -3752,6 +3768,11 @@
         "invalid_label": "Ce libellé n’existe plus. Choisissez-en un autre."
       },
       "more": "Plus d’actions pour {name}"
+    },
+    "agentName": {
+      "title": "Nom de l’agent",
+      "label": "Montrer aux clients le nom de l’agent",
+      "description": "Les réponses texte WhatsApp commencent par le nom du membre qui les écrit. Chaque membre peut choisir ce nom dans son profil. Les modèles, les fichiers, les bots et les réponses de l’IA n’ont pas de nom."
     }
   },
   "FormMessages": {
@@ -3844,6 +3865,11 @@
       "label": "Appels WhatsApp manqués",
       "description": "L’appel WhatsApp d’un client s’est terminé avant que quelqu’un réponde."
     },
+    "conversation_assigned": {
+      "label": "Discussions qui me sont attribuées",
+      "description": "Une autre personne, une règle ou une automatisation vous attribue une discussion.",
+      "alert": "{count, plural, one {Une discussion vous a été attribuée} other {# discussions vous ont été attribuées}}"
+    },
     "new_message_any": {
       "label": "Chaque nouveau message",
       "description": "Un client écrit dans une discussion non attribuée ou qui vous est attribuée. Au plus une alerte par discussion toutes les 5 minutes."
@@ -3896,7 +3922,8 @@
     "inAppFor": "Notifications dans l’application pour {event}",
     "emailFor": "Récapitulatif par e-mail pour {event}",
     "emailUnavailable": "Les récapitulatifs par e-mail ne sont pas disponibles, car l’envoi d’e-mails n’est pas configuré pour cet espace de travail.",
-    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages."
+    "digestHint": "Le récapitulatif arrive au plus toutes les 30 minutes et ne contient que les titres et liens des notifications, jamais le contenu des messages.",
+    "inAppAlways": "L’alerte dans l’application est toujours activée."
   },
   "InboxSearch": {
     "placeholder": "Rechercher des messages",
@@ -4436,7 +4463,10 @@
       "sms": "SMS",
       "inbox-rules": "Règles de la boîte de réception",
       "close-reasons": "Motifs de clôture",
-      "quiet-messages": "Messages Instagram discrets"
+      "quiet-messages": "Messages Instagram discrets",
+      "route-to-owner": "Envoyer les nouvelles discussions au responsable du contact",
+      "agent-name": "Nom de l’agent",
+      "customer-name": "Nom vu par les clients"
     }
   },
   "Workspaces": {
@@ -4709,7 +4739,9 @@
     "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
     "unknownDetail": "Inconnu",
     "mfaCodeSubject": "Votre code de connexion Bodhinox",
-    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant."
+    "mfaCodeBody": "Votre code de connexion Bodhinox est {code}.\nIl fonctionne une seule fois, pendant 10 minutes. Ne le communiquez à personne, pas même à notre équipe.\nSi vous ne l’avez pas demandé, quelqu’un connaît peut-être votre mot de passe : changez-le maintenant.",
+    "inviteSubject": "Invitation à rejoindre « {workspace} » sur Bodhinox Connect",
+    "inviteBody": "Vous êtes invité à rejoindre l'espace de travail « {workspace} » sur Bodhinox Connect.\nRôle : {role}\n\nOuvrez ce lien pour le rejoindre : {link}\nLe lien fonctionne une seule fois, jusqu'au {until}. Toute personne qui le possède peut l'utiliser, ne transférez donc pas cet e-mail.\n\nSi vous n'attendiez pas cette invitation, ignorez cet e-mail."
   },
   "MfaPage": {
     "title": "Sécurité du compte",
@@ -5723,7 +5755,13 @@
       "members": {
         "customRoleNotFound": "Rôle introuvable",
         "ownerOnly": "Seul le propriétaire de l’espace de travail peut le faire, car le rôle est basé sur admin"
+      },
+      "invitations": {
+        "emailInvalid": "Saisissez une seule adresse e-mail valide"
       }
+    },
+    "send": {
+      "tooLongWithName": "Les clients voient votre nom au-dessus de ce message, il peut donc contenir au maximum {max} caractères. Raccourcissez-le et renvoyez-le."
     }
   },
   "Platform": {
@@ -6047,7 +6085,9 @@
   },
   "Validation": {
     "inboxSettings": {
-      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés."
+      "invalid_quiet_messages": "Choisissez les messages Instagram qui n'ouvrent pas de discussion : mentions en story, emoji sur une story, ou publications et reels partagés.",
+      "invalid_route_to_contact_owner": "L'envoi des nouvelles discussions au responsable du contact doit être activé ou désactivé.",
+      "invalid_show_agent_name": "L'affichage du nom du membre de l'équipe aux clients doit être activé ou désactivé."
     },
     "routingRules": {
       "conditions_masked": "Les numéros de téléphone vous sont masqués : vous ne pouvez pas définir ni modifier la condition de téléphone d'une règle."

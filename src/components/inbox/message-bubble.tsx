@@ -46,6 +46,7 @@ import { ProductInquiryCard } from '@/components/commerce/catalog/product-inquir
 import { ContactCardsBubble } from './contact-card-bubble';
 import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import { isStickerMessage } from '@/lib/inbox/whatsapp-extras';
+import { SentAs } from './sent-as';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useTranslations } from 'next-intl';
 import { useFormatter } from '@/lib/format/use-formatter';
@@ -113,6 +114,8 @@ interface MessageBubbleProps {
   starred?: boolean;
   /** WhatsApp with INBOX_WHATSAPP_EXTRAS_ENABLED (A02): stickers as stickers, and "played" on voice messages. */
   extras?: boolean;
+  /** INBOX_TEAM_TOOLS_ENABLED (A03, 235): the name the customer saw, beside the time. */
+  showSentAs?: boolean;
 }
 
 /** The member's own star, beside the time. */
@@ -636,6 +639,7 @@ export function MessageBubble({
   resent,
   starred,
   extras,
+  showSentAs,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
@@ -814,6 +818,7 @@ export function MessageBubble({
       </div>
       <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         {starred && <StarMark />}
+        {showSentAs && <SentAs message={message} />}
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
           <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />

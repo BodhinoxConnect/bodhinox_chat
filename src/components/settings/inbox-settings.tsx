@@ -25,6 +25,7 @@ import { AutomationPauseCard } from './inbox/automation-pause-card';
 import { HandoffReminderCard } from './inbox/handoff-reminder-card';
 import { ReadReceiptsCard } from './inbox/read-receipts-card';
 import { DeletedMessagesCard } from './inbox/deleted-messages-card';
+import { AgentNameCard } from './inbox/agent-name-card';
 import { ResolveCard } from './inbox/resolve-card';
 import { CloseReasonsCard } from './inbox/close-reasons-card';
 import { InboxRulesCard } from './inbox/inbox-rules-card';
@@ -70,6 +71,8 @@ export function InboxAssignmentPanel() {
       <ReadReceiptsCard canEdit={canEditSettings} />
       {/* left-c: the same, while WHATSAPP_MESSAGE_DELETE_ENABLED is off. */}
       <DeletedMessagesCard canEdit={canEditSettings} />
+      {/* A03: renders nothing while INBOX_TEAM_TOOLS_ENABLED is off. */}
+      <AgentNameCard canEdit={canEditSettings} />
       {/* v3.0-a: renders nothing while RESOLVE_HANDBACK_ENABLED and RESOLVE_SUMMARY_ENABLED are both off. */}
       <ResolveCard canEdit={canEditSettings} />
       {/* A04: renders nothing while INBOX_CLOSE_TOOLS_ENABLED is off. */}

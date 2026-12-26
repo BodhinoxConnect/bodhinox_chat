@@ -91,6 +91,8 @@ import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
 import { WEBCHAT_COMPOSER, WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF, webchatFileAllowed } from "@/lib/webchat/capabilities";
 import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
+import { customerNameTextLimit } from "@/lib/inbox/customer-name";
+import { Bdi } from "@/components/ui/bdi";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
@@ -276,6 +278,8 @@ interface MessageComposerProps {
   onSendLocation?: (location: SendLocationPayload, replyToId?: string) => void;
   /** WhatsApp extras (A02, 244 and 226): send contact cards; stickers and voice messages come with it. Absent: none of them. */
   onSendContacts?: (payload: SendContactsPayload, replyToId?: string) => void;
+  /** A03 (235), WhatsApp: the name customers see above the text; the text may be that much shorter. */
+  customerName?: string | null;
   /** A02 (209): tell the customer that a reply is being written. */
   customerTyping?: boolean;
   /** The thread shows reminders in its own banner; the follow-up bar keeps scheduled replies. */
@@ -288,6 +292,8 @@ interface MessageComposerProps {
   typedTexts?: Map<string, TypedText>;
   /** A03 (205): lets the R shortcut start a reply. */
   actionsRef?: React.Ref<ComposerActions>;
+  /** A03 (235): the box is for a reply now, at the start and after a note, so a refused text can come back. Must be stable. */
+  onReplyMode?: (conversationId: string) => void;
 }
 
 /** What was typed and not sent; a note stays a note, so it can never come back as a reply to the customer. */
@@ -298,11 +304,12 @@ export interface TypedText {
   saving?: Promise<string | null>;
 }
 
-/** `text`: put in the box, for a chat whose box is empty. */
-export interface ComposerActions { writeReply: (text?: string) => void }
-
-/** WhatsApp Cloud API text body limit (characters). */
-export const WHATSAPP_TEXT_MAX = 4096;
+export interface ComposerActions {
+  /** `text`: put in the box, for a chat whose box is empty. */
+  writeReply: (text?: string) => void;
+  /** A refused text comes back into the reply box; false while that has other words or a note is being written. */
+  takeBack: (text: string) => boolean;
+}
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -335,12 +342,14 @@ export function MessageComposer({
   onAddNote,
   onSendLocation,
   onSendContacts,
+  customerName = null,
   customerTyping = false,
   remindersInBanner = false,
   aiControl,
   contact = null,
   typedTexts,
   actionsRef,
+  onReplyMode,
 }: MessageComposerProps) {
   const t = useTranslations("Inbox.composer");
   const tAssist = useTranslations("AiAssist");
@@ -393,8 +402,9 @@ export function MessageComposer({
   // Instagram caps a message at 1000 UTF-8 bytes (checked again on the server).
   const textBytes = isInstagram ? utf8Bytes(text.trim()) : 0;
   const overInstagramLimit = isInstagram && textBytes > INSTAGRAM_LIMITS.textBytes;
-  // WhatsApp caps a text message at 4096 characters; website chat at 4000.
-  const textMax = isWebchat ? WEBCHAT_MAX_TEXT : WHATSAPP_TEXT_MAX;
+  // WhatsApp caps a text message at 4096 characters, the name above it included (A03, 235); website chat at 4000.
+  const sentName = isWebchat || isInstagram ? null : customerName;
+  const textMax = isWebchat ? WEBCHAT_MAX_TEXT : customerNameTextLimit(sentName);
   const textChars = isInstagram ? 0 : text.trim().length;
   const overWhatsAppLimit = textChars > textMax;
   const [sending, setSending] = useState(false);
@@ -505,6 +515,7 @@ export function MessageComposer({
   const { isOpen, limited } = useAreaAccess();
   const canPay = useCan("send-messages", "shop");
   const readOnly = !canSend;
+  const nameLine = sentName !== null && !noteMode && !windowClosed && !readOnly;
   // Translation (an assistant feature, off until an admin turns it on): on request only.
   const translate = useAiTranslate(conversationId, !readOnly);
   const tTranslate = useTranslations("AiStudio.translate");
@@ -559,7 +570,16 @@ export function MessageComposer({
       if (words) setText(words);
       requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
     },
-  }), [adjustHeight]);
+    takeBack: (words) => {
+      if (mode === "note" || textareaRef.current?.value) return false;
+      setText(words);
+      requestAnimationFrame(() => { adjustHeight(); textareaRef.current?.focus(); });
+      return true;
+    },
+  }), [adjustHeight, mode]);
+  useEffect(() => {
+    if (mode === "reply") onReplyMode?.(conversationId);
+  }, [mode, conversationId, onReplyMode]);
 
   // Polish (v1.3-g, off until an admin turns it on): the typed message rewritten in place. Never sends.
   const replaceDraft = useCallback((next: string) => {
@@ -1472,8 +1492,14 @@ export function MessageComposer({
               composerTools={composerTools}
             />
           )}
+          {nameLine && (
+            <p id={`sent-name-${conversationId}`} data-composer-name className="truncate px-0.5 pt-1 text-[11px] text-muted-foreground">
+              {t.rich("nameShown", { name: sentName, bdi: () => <Bdi>{sentName}</Bdi> })}
+            </p>
+          )}
           <textarea
             aria-label={noteMode ? t("noteLabel") : t("messageLabel")}
+            aria-describedby={nameLine ? `sent-name-${conversationId}` : undefined}
             aria-autocomplete={noteMode ? undefined : "list"}
             aria-controls={slash !== null ? `slash-${conversationId}` : undefined}
             aria-activedescendant={slash !== null && slashMatches.length > 0 ? `slash-${conversationId}-${Math.min(slashIndex, slashMatches.length - 1)}` : undefined}

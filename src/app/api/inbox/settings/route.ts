@@ -30,6 +30,10 @@
 //   A04, while INBOX_RULES_ENABLED is on (off: absent from both answers and ignored): instagram_quiet_messages, a list of
 //   story_mention | story_emoji | shared_post (absent keeps it, [] = every message opens a chat). The answers then carry
 //   inbox_rules_available: true.
+//   A03, while INBOX_TEAM_TOOLS_ENABLED is on (off: absent from both answers and ignored): route_to_contact_owner (boolean,
+//   absent keeps it; a change is audited), new chats go to the contact's owner before the assignment rules, and
+//   show_agent_name (boolean, the same way), WhatsApp text replies written by a member start with the name customers see
+//   (/api/account/preferences/customer-name). The answers then carry team_tools_available: true.
 //   v3.2-b: agent_visibility 'assigned' is ignored (the stored value stays) while TEAM_LEADS_ENABLED is off; both answers
 //   carry team_leads_available, that switch. A workspace that already saved it keeps it, and may choose another value.
 //   CSRF/mutation origin is enforced by src/proxy.ts.
@@ -39,7 +43,7 @@
 //   invalid_read_receipts | invalid_keep_deleted | invalid_assignment_method |
 //   invalid_resolve_handback | invalid_resolve_summary | invalid_away_mode | invalid_contact_owner_auto |
 //   invalid_auto_resolve_minutes | invalid_close_reason_mode | close_reason_needed |
-//   invalid_quiet_messages.
+//   invalid_quiet_messages | invalid_route_to_contact_owner | invalid_show_agent_name.
 
 import { NextResponse } from 'next/server';
 
@@ -58,6 +62,7 @@ import {
 } from '@/lib/inbox/inbox-settings';
 import { closeToolsEnabled, inboxRulesEnabled, resolveHandbackEnabled, resolveSummaryEnabled } from '@/lib/inbox/resolve-flags';
 import { workloadRoutingEnabled } from '@/lib/inbox/routing';
+import { teamToolsEnabled } from '@/lib/inbox/team-tools';
 import { teamLeadsEnabled } from '@/lib/teams/teams';
 import { readReceiptsEnabled } from '@/lib/whatsapp/read-receipts';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
@@ -67,7 +72,8 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const available = () => ({ read_receipts_available: readReceiptsEnabled(), message_delete_available: messageDeleteEnabled(), workload_routing_available: workloadRoutingEnabled(),
   resolve_handback_available: resolveHandbackEnabled(), resolve_summary_available: resolveSummaryEnabled(),
   working_hours_v2_available: workingHoursV2Enabled(), contact_owner_auto_available: contactOwnerAutoEnabled(), team_leads_available: teamLeadsEnabled(),
-  ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}) });
+  ...(closeToolsEnabled() ? { close_tools_available: true } : {}), ...(inboxRulesEnabled() ? { inbox_rules_available: true } : {}),
+  ...(teamToolsEnabled() ? { team_tools_available: true } : {}) });
 
 export async function GET() {
   try {

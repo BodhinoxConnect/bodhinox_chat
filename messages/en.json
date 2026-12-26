@@ -56,7 +56,9 @@
     "sendNewCode": "Send a new code",
     "ipNotAllowed": "This workspace can only be opened from approved IP addresses. Connect from an approved network, or ask the workspace owner.",
     "whatsappCodeSent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes. You can also use a recovery code.",
+    "smsCodeSent": "We sent a 6-digit code to your phone by SMS. It works for 10 minutes. You can also use a recovery code.",
     "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute.",
+    "codeLimited": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later.",
     "scene": {
       "headline": "Turn WhatsApp and Instagram chats into sales",
       "business": "Blossom Studio",
@@ -916,7 +918,8 @@
       "windowOpen": "{time} left in the 24-hour window",
       "charCounter": "{used}/{max}",
       "quickRepliesHint": "Quick replies (or type /)",
-      "quickReplyVariablesError": "Couldn't load this contact's custom fields. Check the text before sending."
+      "quickReplyVariablesError": "Couldn't load this contact's custom fields. Check the text before sending.",
+      "nameShown": "Customers see your name: <bdi>{name}</bdi>"
     },
     "bubble": {
       "photo": "Photo",
@@ -965,7 +968,8 @@
         "seen": "Seen"
       },
       "deletedByCustomerKept": "Deleted by the customer",
-      "sticker": "Sticker"
+      "sticker": "Sticker",
+      "sentAs": "Sent as <bdi>{name}</bdi>"
     },
     "mediaViewer": {
       "counter": "{index} of {total}",
@@ -6339,8 +6343,11 @@
         "menu": "Login phone",
         "title": "Login phone for {name}",
         "description": "Lets {name} get sign-in codes on WhatsApp. Nothing changes until they confirm the number themselves.",
+        "descriptionSms": "Lets {name} get sign-in codes by SMS. Nothing changes until they confirm the number themselves.",
+        "descriptionBoth": "Lets {name} get sign-in codes on WhatsApp or by SMS. Nothing changes until they confirm the number themselves.",
         "phone": "Phone number",
         "hint": "Include the country code, for example +91…",
+        "hintSms": "Include the country code, for example +91…. Codes by SMS work only with Indian mobile numbers.",
         "codeCovers": "One code covers the login phones of other members that you set in the next 5 minutes. Leave the code empty for them.",
         "status": "Status",
         "status_none": "Not set",
@@ -6396,7 +6403,14 @@
       "copied": "Invite link copied",
       "clipboardBlocked": "Clipboard blocked. Copy the link manually",
       "whatsappMessage": "Join {accountName} on Bodhinox Connect using this link (valid for {expiresInDays} days): {url}",
-      "createFailed": "Failed to create invitation"
+      "createFailed": "Failed to create invitation",
+      "emailLabel": "Email address",
+      "emailHint": "We also send the link to this address.",
+      "dialogDescEmail": "Create a link that works once. Share it yourself, or send it by email.",
+      "emailInvalid": "Enter one correct email address.",
+      "emailSent": "The invite was sent to <bdi>{email}</bdi>.",
+      "emailNotSent": "The email was not sent. Copy the link and share it yourself.",
+      "emailLimit": "The email was not sent because the limit for invite emails is reached. Copy the link and share it yourself."
     },
     "tagsAndFields": {
       "title": "Fields & tags",
@@ -7030,7 +7044,11 @@
       "twoStepCode": "Two-step code",
       "twoStepCodeHint": "From your authenticator app, or a recovery code.",
       "changePassword": "Change password",
-      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device."
+      "emailPending": "Check {email} for a confirmation link. Your current email stays active until you confirm. Confirming signs out every device.",
+      "customerName": "Name customers see",
+      "customerNameHint": "Shown above the WhatsApp text replies you write. Leave it empty to use your first name.",
+      "customerNameOff": "Names are not shown to customers now. An admin can turn this on in Chat assignment.",
+      "customerNameInvalid": "Use at most {max} characters: letters, spaces, dots, hyphens and apostrophes. Start with a letter, and do not write a web address."
     },
     "appearance": {
       "title": "Appearance",
@@ -7112,11 +7130,13 @@
         "title": "Two-step login for the team",
         "require": "Require two-step login for everyone",
         "description": "Everyone needs a second step to sign in: an authenticator app or a code by email. People get 7 days to set it up. After that, they can only open the setup page until it’s done.",
+        "descriptionSent": "Everyone needs a second step to sign in: an authenticator app, or a code by email or to their phone. People get 7 days to set it up. After that, they can only open the setup page until it’s done.",
         "readOnly": "Only the owner can change this.",
         "graceUntil": "Everyone has until {date} to set it up.",
         "inForceSince": "In force since {date}.",
         "appOnly": "Authenticator app only",
         "appOnlyHint": "Codes by email don’t count: people who use them must switch to an app. Turning this on during the first 7 days starts a new 7 days.",
+        "appOnlyHintSent": "Codes by email or to a phone don’t count: people who use them must switch to an app. Turning this on during the first 7 days starts a new 7 days.",
         "enrolFirst": "Set up two-step login for yourself first, in a way this rule accepts.",
         "setUp": "Set it up",
         "codeLabel": "Your authenticator, emailed or recovery code",
@@ -7130,7 +7150,11 @@
         "methodEmail": "Email codes",
         "methodNone": "Not set up",
         "badgeWhatsApp": "WhatsApp",
-        "appOnlyNoCodes": "Authenticator app only (no codes by email or WhatsApp)"
+        "methodSms": "SMS codes",
+        "appOnlyNoCodes": "Authenticator app only (no codes by email or WhatsApp)",
+        "appOnlyNoSentCodes": "Authenticator app only (no codes by email or to a phone)",
+        "allowSms": "Allow codes by SMS",
+        "allowSmsHint": "SMS is the weakest choice: anyone who takes over a person’s SIM card gets the codes. When this is off, nobody new can choose SMS. If two-step login is required, people who use SMS must switch to an app."
       },
       "emailCode": {
         "send": "Email me a code",
@@ -7139,6 +7163,8 @@
         "whatsappSend": "Send me a code on WhatsApp",
         "whatsappSent": "We sent a code to your WhatsApp. It works for 10 minutes.",
         "whatsappFailed": "The code was not delivered. Use a recovery code, or try again in a minute.",
+        "smsSend": "Send me a code by SMS",
+        "smsSent": "We sent a code to your phone by SMS. It works for 10 minutes.",
         "limited": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later."
       },
       "twoStepDue": {
@@ -8598,6 +8624,7 @@
         "owner_must_transfer": "Transfer ownership to another member before leaving this workspace.",
         "last_workspace": "This is your only workspace. Delete your account instead.",
         "mfa_required": "Enter your authenticator or recovery code.",
+        "mfa_required_sms": "Enter the code from the SMS or a recovery code.",
         "mfa_invalid": "That code is not valid or was already used.",
         "code_limit": "No code was sent: the limit for codes is reached. Use a recovery code, or try again later.",
         "current_password_invalid": "Your current password is incorrect.",
@@ -9050,7 +9077,9 @@
     "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
     "unknownDetail": "Unknown",
     "mfaCodeSubject": "Your Bodhinox sign-in code",
-    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now."
+    "mfaCodeBody": "Your Bodhinox sign-in code is {code}.\nIt works once, for 10 minutes. Never share it with anyone, not even our team.\nIf you didn’t ask for it, someone may know your password: change it now.",
+    "inviteSubject": "Invitation to join \"{workspace}\" on Bodhinox Connect",
+    "inviteBody": "You are invited to join the workspace \"{workspace}\" on Bodhinox Connect.\nRole: {role}\n\nOpen this link to join: {link}\nThe link works once, until {until}. Anyone who has it can use it, so do not forward this email.\n\nIf you did not expect this invitation, ignore this email."
   },
   "Notifications": {
     "archive": {
@@ -11030,7 +11059,9 @@
       "invalid_auto_resolve_minutes": "Auto-resolve must be a whole number of minutes between 10 and 43200.",
       "invalid_close_reason_mode": "Choose whether a reason is asked for when a chat is closed: never, optional or required.",
       "close_reason_needed": "Add at least one closing reason before you make it required.",
-      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels."
+      "invalid_quiet_messages": "Choose which Instagram messages open no chat: story mentions, an emoji on a story, or shared posts and reels.",
+      "invalid_route_to_contact_owner": "Sending new chats to the contact's owner must be on or off.",
+      "invalid_show_agent_name": "Showing customers the team member's name must be on or off."
     },
     "routingRules": {
       "invalid_name": "Give the rule a name of up to 120 characters.",
@@ -11233,7 +11264,8 @@
         "loadFailed": "Failed to load invitations",
         "roleInvalid": "'role' must be one of admin, agent, viewer",
         "labelTooLong": "Label must be {max} characters or fewer",
-        "createFailed": "Failed to create invitation"
+        "createFailed": "Failed to create invitation",
+        "emailInvalid": "Enter one valid email address"
       },
       "members": {
         "loadFailed": "Failed to load members",
@@ -11410,7 +11442,8 @@
       "idsRequired": "Either conversation_id or contact_id, plus message_type, are required",
       "contactNotFound": "Contact not found",
       "openConversationFailed": "Failed to open a conversation for this contact",
-      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details."
+      "manualBlocked": "Bodhinox support has paused replies from this workspace. Contact Bodhinox support for details.",
+      "tooLongWithName": "Customers see your name above this message, so it can have at most {max} characters. Shorten it and send it again."
     },
     "templates": {
       "invalidId": "Invalid template id.",
@@ -11781,7 +11814,9 @@
       "method_round_robin": "In turn",
       "method_fewest_open": "The agent with the fewest open chats",
       "ownerAuto": "Make the assignee the contact's owner",
-      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced."
+      "ownerAutoHint": "Only when the contact has no owner yet. An owner you set is never replaced.",
+      "routeToOwner": "Send new chats to the contact's owner",
+      "routeToOwnerHint": "AI and bots still answer first. If the owner is away or has too many chats, your other settings decide. When automatic assignment is off, only calls go to the owner first."
     },
     "visibility": {
       "title": "What agents can see",
@@ -11913,6 +11948,11 @@
         "invalid_label": "This label no longer exists. Choose another one."
       },
       "more": "More actions for {name}"
+    },
+    "agentName": {
+      "title": "Agent name",
+      "label": "Show customers the agent's name",
+      "description": "WhatsApp text replies start with the name of the member who writes them. Each member can choose the name in their profile. Templates, files, bots and AI replies have no name."
     }
   },
   "Plan": {
@@ -15525,6 +15565,7 @@
         "shipping": "Add a shipping rate",
         "checkout": "Turn on checkout in store settings",
         "ordering": "Choose how buyers order (WhatsApp code or WhatsApp chat)",
+        "orderingSms": "Choose how buyers order (code by WhatsApp or SMS, or WhatsApp chat)",
         "published": "Publish the shop"
       },
       "done": "Done",
@@ -15594,15 +15635,27 @@
       },
       "orderingTitle": "How buyers order",
       "orderingHint": "Buyers browse freely. To place an order they confirm their WhatsApp number with a code, or send their cart to you on WhatsApp. Both open the usual checkout.",
+      "orderingHintSms": "Buyers browse freely. To place an order they confirm their phone number with a code by WhatsApp or SMS, or send their cart to you on WhatsApp. Both open the usual checkout.",
       "number": "WhatsApp number",
       "noNumber": "No number (ordering off)",
+      "noNumberSms": "No number (no chat orders)",
       "disconnected": "disconnected",
       "whatsappPhone": "Number shown to buyers",
       "whatsappPhoneHint": "Digits with country code, for the chat button and Order on WhatsApp.",
       "otpTemplate": "Code template",
+      "otpTemplateWhatsApp": "WhatsApp code template",
       "noOtp": "No code (off)",
       "otpHint": "An approved authentication template on this number sends the code.",
       "otpNoneHint": "Create an authentication template in Templates and wait for approval to turn on codes.",
+      "otpUnusedHint": "Used when a code cannot go by SMS, and for numbers outside India.",
+      "smsTemplate": "Codes by SMS",
+      "noSms": "Off (codes go on WhatsApp)",
+      "smsTemplateGone": "Chosen template (cannot send now)",
+      "smsHint": "The code goes out with this template, to Indian mobile numbers only. When the SMS cannot go, or the number is outside India, the code goes on WhatsApp if a code template is chosen above. If the SMS template is changed or archived, test it again or choose another. Codes have a daily limit of their own.",
+      "smsNoneHint": "No SMS template fits yet. It must be marked as a code, have one variable, and have been tested with one SMS.",
+      "smsStoppedHint": "No codes go by SMS now: this template was changed or archived. Send a test SMS with it, or choose another. Until then codes go on WhatsApp if a code template is chosen above; without one, buyers get no code.",
+      "smsSettings": "Open SMS settings",
+      "smsInvalid": "This SMS template cannot send codes any more. Choose another one, or send a test SMS with it first.",
       "save": "Save",
       "imageOnly": "Pick an image.",
       "templates": {
@@ -15781,6 +15834,9 @@
       "orderingOff": "Off",
       "withCode": "Code and chat",
       "codeOnly": "WhatsApp code",
+      "smsOnly": "SMS code",
+      "smsAndChat": "SMS code and WhatsApp chat",
+      "smsStopped": "SMS codes stopped: the template needs a new test, or choose another",
       "chatOnly": "WhatsApp chat",
       "redirectCount": "{count, plural, =0 {None} one {# redirect} other {# redirects}}",
       "setAddress": "Add address",
@@ -20002,6 +20058,11 @@
       "label": "Missed WhatsApp calls",
       "description": "A customer's WhatsApp call ended before anyone answered."
     },
+    "conversation_assigned": {
+      "label": "Chats assigned to me",
+      "description": "Someone else, a rule or an automation assigns a chat to you.",
+      "alert": "{count, plural, one {A chat was assigned to you} other {# chats were assigned to you}}"
+    },
     "new_message_any": {
       "label": "Every new message",
       "description": "A customer writes in a chat that is unassigned or assigned to you. At most one alert per chat every 5 minutes."
@@ -20095,7 +20156,8 @@
     "inAppFor": "In-app notifications for {event}",
     "emailFor": "Email digest for {event}",
     "emailUnavailable": "Email digests are not available because this workspace has no email delivery set up.",
-    "digestHint": "The email digest arrives at most every 30 minutes and lists only notification titles and links, never message content."
+    "digestHint": "The email digest arrives at most every 30 minutes and lists only notification titles and links, never message content.",
+    "inAppAlways": "The in-app alert is always on."
   },
   "InboxSearch": {
     "placeholder": "Search messages",
@@ -30382,9 +30444,16 @@
     "taxExtraNote": "Tax, shipping and coupons are added at checkout.",
     "orderingClosed": "This shop is not taking orders online right now. Please chat with us on WhatsApp.",
     "otpHeading": "Check out with a WhatsApp code",
+    "otpHeadingSms": "Check out with a code by SMS",
+    "otpHeadingAny": "Check out with a code",
     "phoneLabel": "Your WhatsApp number with country code",
+    "phoneLabelSms": "Your Indian mobile number, with +91",
+    "phoneLabelAny": "Your mobile number with country code",
     "sendCode": "Send code on WhatsApp",
+    "sendCodeSms": "Send code by SMS",
+    "sendCodeAny": "Send code",
     "codeLabel": "Enter the 6-digit code we sent on WhatsApp",
+    "codeLabelSms": "Enter the 6-digit code we sent by SMS",
     "verifyAndCheckout": "Verify and check out",
     "changeNumber": "Use a different number",
     "or": "or",
@@ -30395,11 +30464,16 @@
       "invalid_cart": "Your cart could not be read. Please add the items again.",
       "variant_unavailable": "An item in your cart is no longer on sale. Please refresh the page.",
       "otp_unavailable": "Ordering with a WhatsApp code is not available. Try Order on WhatsApp.",
+      "otp_unavailable_sms": "We cannot send codes by SMS right now. Please try again later.",
+      "otp_unavailable_any": "We cannot send codes right now. Please try again later.",
       "otp_invalid": "That code is not right. Check it and try again.",
       "otp_expired": "That code has expired. Ask for a new one.",
       "otp_locked": "Too many wrong tries. Ask for a new code.",
+      "otp_day_limit": "The limit of codes for this number is reached. Try again in 24 hours.",
       "too_many": "Too many tries. Please wait a few minutes.",
       "send_failed": "WhatsApp could not deliver the code to this number. Check the number.",
+      "send_failed_sms": "The SMS could not be sent to this number. Check the number.",
+      "send_failed_any": "The code could not be sent to this number. Check the number.",
       "send_uncertain": "We could not confirm the code was sent. If it does not arrive in a minute, ask again.",
       "checkout_disabled": "This shop is not taking orders online right now.",
       "store_not_configured": "This shop is not taking orders online right now.",
@@ -30407,6 +30481,7 @@
       "whatsapp_order_unavailable": "Ordering on WhatsApp is not available.",
       "not_found": "This shop is not available.",
       "invalid_phone": "Enter your number with + and the country code, for example +91 98765 43210.",
+      "invalid_phone_sms": "Only Indian mobile numbers work here. Enter yours with +91, for example +91 98765 43210.",
       "network": "No connection. Please try again.",
       "generic": "Something went wrong. Please try again.",
       "in_stock": "This item is in stock now. Please refresh the page.",
@@ -30620,6 +30695,8 @@
       "title": "My account",
       "signIn": "Sign in",
       "signInIntro": "Enter your WhatsApp number. We will send you a code to sign in.",
+      "signInIntroSms": "Enter your mobile number. We will send you a code by SMS to sign in.",
+      "signInIntroAny": "Enter your mobile number. We will send you a code by SMS or on WhatsApp to sign in.",
       "signInUnavailable": "Sign-in is not available for this shop right now.",
       "signedInAs": "Signed in as {phone}",
       "signOut": "Sign out",
@@ -31017,7 +31094,10 @@
       "roles": "Roles",
       "inbox-rules": "Inbox rules",
       "close-reasons": "Closing reasons",
-      "quiet-messages": "Quiet Instagram messages"
+      "quiet-messages": "Quiet Instagram messages",
+      "route-to-owner": "Send new chats to the contact's owner",
+      "agent-name": "Agent name",
+      "customer-name": "Name customers see"
     }
   },
   "Workspaces": {
@@ -32984,6 +33064,27 @@
         "login_phone_missing": "Ask your workspace owner to add your phone number first.",
         "login_phone_changed": "Your phone number was changed meanwhile. Start again.",
         "whatsapp_unavailable": "Codes on WhatsApp are not available right now. Use another method."
+      }
+    },
+    "sms": {
+      "status": "Enabled (codes by SMS)",
+      "setUp": "Code by SMS",
+      "weakest": "SMS is the weakest choice: anyone who takes over your SIM card gets your codes. We recommend an authenticator app.",
+      "notIndian": "Your number ending in {digits} is not an Indian mobile number. Codes by SMS do not reach it.",
+      "refused": "Your workspace no longer accepts codes by SMS. Switch to an authenticator app to continue.",
+      "code": "Six-digit code from the SMS",
+      "codeOrRecovery": "SMS code or recovery code",
+      "send": "Send me a code by SMS",
+      "sent": "We sent a 6-digit code to your phone by SMS. It works for 10 minutes.",
+      "back": "Go back",
+      "other": "Use another method",
+      "notSent": "The code was not delivered. Try again in a minute, or use another method.",
+      "limited": "No code was sent: the limit for codes is reached. Try again later, or use a recovery code.",
+      "limitedSetup": "No code was sent: the limit for codes is reached. Try again later, or use another method.",
+      "errors": {
+        "sms_unavailable": "Codes by SMS are not available right now. Use another method.",
+        "mfa_sms_not_allowed": "Your workspace does not accept codes by SMS. Use another method.",
+        "login_phone_not_indian": "Codes by SMS work only with Indian mobile numbers. Use an authenticator app or another method."
       }
     }
   },
