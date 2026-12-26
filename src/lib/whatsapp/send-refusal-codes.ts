@@ -2,7 +2,7 @@
  * Meta send refusals with a meaning of their own (lib/whatsapp/send-refusals explains each). No imports,
  * so the campaign page can use the codes too.
  */
-export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'products_unavailable';
+export type CampaignHaltReason = 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'products_unavailable' | 'max_price';
 
 export const SPAM_LIMIT_CODE = 131048;
 export const PAYMENT_ISSUE_CODE = 131042;
@@ -26,8 +26,20 @@ export const MISSING_VALUE_SKIP_CODE = -4701;
 export const MEDIA_LINK_SKIP_CODE = -4702;
 export const ALREADY_PAID_SKIP_CODE = -4703;
 export const ALREADY_PAID_SKIP_MESSAGE = 'Already paid or ordered';
+/**
+ * Backlog 95 (lib/broadcasts/price-refusals): Meta's answers about a maximum price, stored on a campaign's person as the
+ * negative of Meta's code and only while CAMPAIGN_PRICE_REFUSALS_ENABLED is on. So a row written with it off, which has
+ * Meta's own code, is retried as before, and the web needs no switch. PRICE_ROUTE_CODE alone may be retried: it is
+ * about the route, not about the person.
+ */
+export const MAX_PRICE_ROUTE_CODE = 131061;
+export const PRICE_ROUTE_CODE = -131061;
+export const PRICE_NO_PHONE_CODE = -131062;
+export const PRICE_COUNTRY_CODE = -131065;
+export const PRICE_NOT_DELIVERED_CODE = -131066;
 /** Failed for good in this campaign: never picked up by "Retry failed". Bodhinox's own skips are final here too. */
-export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE]);
+export const FINAL_RECIPIENT_CODES: ReadonlySet<number> = new Set([MARKETING_LIMIT_CODE, CANNOT_RECEIVE_CODE, MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE, ALREADY_PAID_SKIP_CODE,
+  PRICE_NO_PHONE_CODE, PRICE_COUNTRY_CODE, PRICE_NOT_DELIVERED_CODE]);
 /** Data-client `.or()` filter keeping recipient rows that are not a final refusal (resume and retry). */
 export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RECIPIENT_CODES].map((code) => `error_code.neq.${code}`).join(',')})`;
 /** Template statuses a campaign must not start or go on sending with. */
@@ -41,6 +53,19 @@ export function haltReasonForCode(code: number | null | undefined): CampaignHalt
   if (code === SPAM_LIMIT_CODE) return 'spam_limit';
   if (code === PAYMENT_ISSUE_CODE) return 'payment_issue';
   if (code !== null && code !== undefined && TEMPLATE_UNAVAILABLE_CODES.has(code)) return 'template_unavailable';
+  return null;
+}
+
+/** The stored reason for one of the PRICE_ codes, or null for any other. */
+export function priceRefusalMessage(code: number): string | null {
+  if (code === PRICE_ROUTE_CODE)
+    return 'Not sent: this template has a maximum price set at Meta, and Meta refuses such a template on the normal route (131061).';
+  if (code === PRICE_NO_PHONE_CODE)
+    return 'Not sent: this person has not shared a phone number, and Meta does not send this template without one (131062). Not retried in this campaign.';
+  if (code === PRICE_COUNTRY_CODE)
+    return "Not sent: Meta does not send templates with a maximum price to this person's country (131065). Not retried in this campaign.";
+  if (code === PRICE_NOT_DELIVERED_CODE)
+    return 'Not delivered: Meta did not deliver this message because of its price or the quality of the template (131066). Not retried in this campaign.';
   return null;
 }
 

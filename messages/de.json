@@ -2909,7 +2909,8 @@
       },
       "pauseReason": {
         "products_missing": "Pausiert, weil keine Produkte gewählt wurden, die zur Vorlage dieser Kampagne passen. Duplizieren Sie die Kampagne und wählen Sie die Produkte, oder verwenden Sie eine andere Vorlage.",
-        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten."
+        "products_unavailable": "Pausiert, weil ein Produkt dieser Kampagne ausgeblendet ist oder nicht mehr im Katalog ihrer Nummer steht. Blenden Sie es wieder ein und klicken Sie auf Fortsetzen, oder duplizieren Sie die Kampagne mit anderen Produkten.",
+        "max_price": "Pausiert, weil Meta die Vorlage abgelehnt hat: Für sie ist bei Meta ein Höchstpreis festgelegt (131061). Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für diese Nummer unter Einstellungen, WhatsApp ein, falls sie dort angezeigt wird. Klicken Sie dann auf Fortsetzen, oder duplizieren Sie die Kampagne mit einer anderen Vorlage."
       }
     },
     "wizard": {
@@ -4485,6 +4486,22 @@
   },
   "FailureReasons": {
     "reasons": {
+      "campaign_price_route": {
+        "title": "Vorlage hat bei Meta einen Höchstpreis",
+        "advice": "Meta lehnt eine solche Vorlage auf dem normalen Weg ab. Entfernen Sie den Höchstpreis im WhatsApp Manager oder schalten Sie die optimierte Marketing-Zustellung für die Nummer ein, falls sie in den Einstellungen angezeigt wird. Versuchen Sie es dann für die Fehlgeschlagenen erneut."
+      },
+      "campaign_price_no_phone": {
+        "title": "Keine Telefonnummer geteilt",
+        "advice": "Meta sendet diese Vorlage nicht an Personen, die ihre Telefonnummer nicht geteilt haben. Verwenden Sie für sie eine andere Vorlage."
+      },
+      "campaign_price_country": {
+        "title": "Höchstpreis in diesem Land nicht möglich",
+        "advice": "Meta sendet Vorlagen mit Höchstpreis nicht in das Land dieser Person. Verwenden Sie für sie eine Vorlage ohne Höchstpreis."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Wegen Preis oder Qualität nicht zugestellt",
+        "advice": "Meta hat diese Nachricht wegen ihres Preises oder der Qualität der Vorlage nicht zugestellt. Ein höherer Höchstpreis oder eine bessere Vorlage kann beim nächsten Mal helfen."
+      },
       "window_closed": {
         "title": "24-Stunden-Antwortfenster geschlossen",
         "advice": "Die letzte Nachricht des Kunden ist mehr als 24 Stunden alt. Senden Sie eine genehmigte Vorlage oder warten Sie auf eine Antwort."

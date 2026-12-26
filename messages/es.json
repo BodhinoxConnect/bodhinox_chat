@@ -3195,6 +3195,7 @@
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
         "products_missing": "Pausada porque no se eligieron productos adecuados para la plantilla de esta campaña. Duplica la campaña y elige los productos, o usa otra plantilla.",
         "products_unavailable": "Pausada porque un producto de esta campaña está oculto o ya no está en el catálogo de su número. Muéstralo de nuevo y pulsa Reanudar, o duplica la campaña con otros productos.",
+        "max_price": "Pausada porque Meta rechazó la plantilla: tiene un precio máximo configurado en Meta (131061). Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para este número en Ajustes, WhatsApp, si aparece ahí. Luego reanuda, o duplica la campaña con otra plantilla.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
         "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
@@ -31619,6 +31620,22 @@
       "unknown": "Sin motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "La plantilla tiene un precio máximo en Meta",
+        "advice": "Meta rechaza este tipo de plantilla en la ruta normal. Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para el número si aparece en Ajustes. Luego reintenta los fallidos."
+      },
+      "campaign_price_no_phone": {
+        "title": "No compartió su número de teléfono",
+        "advice": "Meta no envía esta plantilla a personas que no han compartido su número de teléfono. Usa otra plantilla para ellas."
+      },
+      "campaign_price_country": {
+        "title": "Precio máximo no disponible en este país",
+        "advice": "Meta no envía plantillas con precio máximo al país de esta persona. Usa para ella una plantilla sin precio máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "No entregado por precio o calidad",
+        "advice": "Meta no entregó este mensaje por su precio o por la calidad de la plantilla. Un precio máximo más alto o una plantilla mejor puede ayudar la próxima vez."
+      },
       "app_rate_limit": {
         "title": "Límite de envío de la app",
         "advice": "Meta pausó los envíos de la app por poco tiempo. Espera unos minutos y vuelve a enviar."

@@ -34,7 +34,9 @@ export type FailureReasonId =
   | 'number_disconnected' | 'instagram_disconnected' | 'connection_lost'
   | 'no_code' | 'unlisted_code'
   // v3.1-a: people a campaign skipped (send-refusal-codes MISSING_VALUE_SKIP_CODE, MEDIA_LINK_SKIP_CODE); backlog 347: ALREADY_PAID_SKIP_CODE.
-  | 'campaign_missing_value' | 'campaign_media_link' | 'campaign_already_paid';
+  | 'campaign_missing_value' | 'campaign_media_link' | 'campaign_already_paid'
+  // Backlog 95: Meta's answers about a maximum price to a campaign (send-refusal-codes PRICE_ROUTE_CODE and the next three).
+  | 'campaign_price_route' | 'campaign_price_no_phone' | 'campaign_price_country' | 'campaign_price_not_delivered';
 
 export interface FailureReason {
   id: FailureReasonId;
@@ -104,6 +106,10 @@ export const FAILURE_REASONS: Record<FailureReasonId, FailureReason> = {
   campaign_missing_value: r('campaign_missing_value', 'our_side', 'never'),
   campaign_media_link: r('campaign_media_link', 'media', 'never'),
   campaign_already_paid: r('campaign_already_paid', 'our_side', 'never'),
+  campaign_price_route: r('campaign_price_route', 'template', 'later', 'open_whatsapp_manager'),
+  campaign_price_no_phone: r('campaign_price_no_phone', 'recipient', 'never'),
+  campaign_price_country: r('campaign_price_country', 'template', 'never'),
+  campaign_price_not_delivered: r('campaign_price_not_delivered', 'meta_limit', 'never'),
 };
 
 /** Meta error code -> reason. Codes 200..299 (permission errors) are matched by range in failureReasonFor. */
@@ -171,6 +177,11 @@ export const FAILURE_CODE_REASON: Readonly<Record<number, FailureReasonId>> = {
   [-4701]: 'campaign_missing_value',
   [-4702]: 'campaign_media_link',
   [-4703]: 'campaign_already_paid',
+  // Meta's answers about a maximum price, stored as negative codes (backlog 95).
+  [-131061]: 'campaign_price_route',
+  [-131062]: 'campaign_price_no_phone',
+  [-131065]: 'campaign_price_country',
+  [-131066]: 'campaign_price_not_delivered',
 };
 
 /**

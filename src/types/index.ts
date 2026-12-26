@@ -854,7 +854,7 @@ export interface Broadcast {
    * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
    * during it (lib/broadcasts/awaiting-template), or a cost cap (lib/broadcasts/cost-cap); null for a member's pause.
    */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | null;
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | 'cost_cap' | 'products_unavailable' | 'max_price' | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */
   cost_cap_minor?: number | string | null;
   /** v3.1-a: people with a missing value were skipped or sent the value empty; null = sent empty, as before. */
@@ -907,7 +907,7 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
-  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip. */
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). Negative: our own skip, or an answer about a maximum price (backlog 95). */
   error_code?: number | null;
   /** v3.1-a: this person's own header picture or file. */
   header_media_url?: string | null;

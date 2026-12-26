@@ -28,7 +28,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { sendSuppression } from '@/lib/contacts/consent';
 
-import { markBroadcastRoute, sendTemplateRouted, type MarketingRouteCache } from '@/lib/whatsapp/marketing-route';
+import { markBroadcastRoute, marketingRouteOpen, sendTemplateRouted, type MarketingRouteCache } from '@/lib/whatsapp/marketing-route';
 import { MetaApiError, sendTemplateMessage, type MetaSendResult, type SendTemplateMessageArgs } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { assertNumberConnected, NoNumberError } from '@/lib/whatsapp/numbers';
@@ -60,6 +60,7 @@ import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { recordFailedRecipient } from '@/lib/broadcasts/failed-tags';
 import { broadcastGuardKey, checkSendGuard, definitelyNotSent, loadActiveSendGuard, MARKETING_LIMIT_SKIP_MESSAGE, releaseSendGuard } from '@/lib/send-guard/guard';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { campaignPriceRefusalsEnabled, priceRefusal, type PriceRefusal } from '@/lib/broadcasts/price-refusals';
 import { alreadyPaid } from '@/lib/broadcasts/payment-groups';
 import { withOneTimeCode } from '@/lib/flows/one-time-code-config';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
@@ -73,6 +74,8 @@ import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notificatio
 import {
   finalRecipientMessage,
   haltReasonFor,
+  MAX_PRICE_ROUTE_CODE,
+  PRICE_ROUTE_CODE,
   templateUnavailable,
   type CampaignHaltReason,
 } from '@/lib/whatsapp/send-refusals';
@@ -542,6 +545,9 @@ export async function deliverBroadcast(
   // v1.4-e: marketing templates may take Meta's marketing route; the number's state is read once per pass.
   const marketingCache: MarketingRouteCache = {};
   let routeMarked = false;
+  // Backlog 95: the versions whose last phone number was refused with 131061 although it took the marketing route.
+  const priceRefusals = !!options && campaignPriceRefusalsEnabled();
+  const priceRefused = new Set<string | undefined>();
   const sendTemplate = (args: SendTemplateMessageArgs, category: string | null | undefined): Promise<MetaSendResult> => options
     ? sendTemplateRouted(args, { accountId: options.accountId, category, cache: marketingCache })
     : sendTemplateMessage(args);
@@ -705,6 +711,7 @@ export async function deliverBroadcast(
     let throttled = false;
     let halted: CampaignHaltReason | null = null;
     let errorCode: number | null = null;
+    let price: PriceRefusal | null = null;
     // A slot of the weekly limit was taken and the last attempt proved nothing went out (refused, or never started).
     let notSent = false;
     // A FLOW button gets this recipient's own form session. Its key is the
@@ -779,6 +786,20 @@ export async function deliverBroadcast(
         // refused too, so the campaign pauses with this recipient still pending (lib/whatsapp/send-refusals).
         halted = options ? haltReasonFor(error) : null;
         if (halted) break;
+        // Backlog 95: Meta's answers about a maximum price are about this person or about everyone. A MetaApiError here is a
+        // definite refusal: dispatchOnce turns an unclear one into UncertainDispatchError.
+        if (options && priceRefusals && error instanceof MetaApiError) {
+          const noPhone = isBusinessScopedUserId(variant);
+          price = priceRefusal(error.code, {
+            noPhone,
+            routeOpen: error.code === MAX_PRICE_ROUTE_CODE && await marketingRouteOpen({ accountId: options.accountId, phoneNumberId: plan.phoneNumberId,
+              category: templateRow?.category, templateName, language: templateLanguage, cache: marketingCache }),
+            refusedBefore: priceRefused.has(recipient.versionId),
+          });
+          if (price?.pause) halted = 'max_price';
+          else if (price?.code === PRICE_ROUTE_CODE) priceRefused.add(recipient.versionId);
+          if (price) break;
+        }
         // Only a "recipient not allowed" error is worth another variant.
         if (!isRecipientNotAllowedError(message)) break;
       }
@@ -805,6 +826,7 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
+      priceRefused.delete(recipient.versionId);
       if (options && sendRoute && !routeMarked) {
         routeMarked = true;
         await markBroadcastRoute(options.accountId, plan.broadcastId);
@@ -847,7 +869,9 @@ export async function deliverBroadcast(
       // Never downgrade a row another pass already marked sent: a pass that lost the send
       // intent to it sees the intent mid-flight (uncertain) and would otherwise overwrite it.
       // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
-      const errorMessage = (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
+      // The answers about a maximum price have codes of their own (backlog 95).
+      if (price) errorCode = price.code;
+      const errorMessage = price?.message ?? (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error');
       // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
       if (options && !uncertain && campaignFailureTagEnabled()) {
         await recordFailedRecipient({ accountId: options.accountId, recipientId: recipient.recipientRowId, errorMessage, errorCode })

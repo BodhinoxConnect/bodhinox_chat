@@ -3195,6 +3195,7 @@
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
         "products_missing": "Pausada porque não foram escolhidos produtos adequados ao modelo desta campanha. Duplique a campanha e escolha os produtos ou use outro modelo.",
         "products_unavailable": "Pausada porque um produto desta campanha está oculto ou não está mais no catálogo do seu número. Mostre-o novamente e clique em Retomar ou duplique a campanha com outros produtos.",
+        "max_price": "Pausada porque a Meta recusou o modelo: ele tem um preço máximo definido na Meta (131061). Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para este número em Configurações, WhatsApp, se ela aparecer ali. Depois retome, ou duplique a campanha com outro modelo.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
         "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
@@ -31619,6 +31620,22 @@
       "unknown": "Sem motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "O modelo tem um preço máximo na Meta",
+        "advice": "A Meta recusa esse tipo de modelo na rota normal. Remova o preço máximo no WhatsApp Manager ou ative a Entrega de marketing otimizada para o número, se ela aparecer em Configurações. Depois tente os que falharam de novo."
+      },
+      "campaign_price_no_phone": {
+        "title": "Não compartilhou o número de telefone",
+        "advice": "A Meta não envia este modelo a pessoas que não compartilharam o número de telefone. Use outro modelo para elas."
+      },
+      "campaign_price_country": {
+        "title": "Preço máximo indisponível neste país",
+        "advice": "A Meta não envia modelos com preço máximo para o país desta pessoa. Use para ela um modelo sem preço máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "Não entregue por preço ou qualidade",
+        "advice": "A Meta não entregou esta mensagem por causa do preço ou da qualidade do modelo. Um preço máximo maior ou um modelo melhor pode ajudar na próxima vez."
+      },
       "app_rate_limit": {
         "title": "Limite de envio do app",
         "advice": "A Meta pausou os envios do app por pouco tempo. Aguarde alguns minutos e envie de novo."
