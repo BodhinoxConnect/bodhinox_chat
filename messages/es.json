@@ -7832,7 +7832,8 @@
       },
       "ordersSaved": "Los pedidos nuevos de esta tienda aparecen en la página Pedidos. Allí son de solo lectura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar este mensaje"
+      "sendThisMessage": "Enviar este mensaje",
+      "flowAlsoOn": "Un flujo activo también envía un mensaje para este evento. Los clientes recibirían los dos. Desactiva uno."
     },
     "workingHours": {
       "title": "Horario de atención y mensaje de ausencia",
@@ -10149,6 +10150,39 @@
           "humanButton": "Hablar con nosotros",
           "info": "Encontrarás todo en nuestra web. Escríbenos cuando quieras si prefieres hablar con una persona.",
           "handoffNote": "Pidió hablar con una persona desde la respuesta predeterminada de WhatsApp."
+        },
+        "shopify_order_created": {
+          "name": "Pedido de Shopify recibido",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando entra un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Pedido de Shopify pagado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se paga un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido el pago de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Pedido de Shopify enviado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se envía un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha enviado artículos de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
         }
       }
     },
@@ -10454,7 +10488,8 @@
       "wordingsTooMany": "Hasta {max} redacciones (el texto y 4 más).",
       "wordingEmpty": "La redacción {n} está vacía.",
       "wordingTooLong": "La redacción {n} supera {max}.",
-      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto."
+      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto.",
+      "shopifyMessageAlsoOn": "El mensaje para este evento de Shopify también está activado en Ajustes. Los clientes recibirían los dos. Desactiva uno."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -14606,7 +14641,13 @@
       "reviewRequests": {
         "title": "Reseñas de productos",
         "enabled": "Pedir una reseña tras la entrega",
-        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción."
+        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción.",
+        "helpDays": "El cliente recibe un mensaje de WhatsApp para que valore el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a los clientes que se dieron de baja.",
+        "days": "Días después de la entrega",
+        "daysHelp": "De 1 a 60. Un número nuevo vale para los pedidos entregados después de guardarlo.",
+        "storeOrders": "Preguntar también a los compradores de mis pedidos de Shopify o WooCommerce",
+        "storeOrdersHelp": "Solo para pedidos enviados después de activarlo, y solo a compradores que aceptaron mensajes de marketing. El producto se busca por su SKU; si no coincide, no se envía nada. Shopify informa \"enviado\", no \"entregado\", así que ahí los días cuentan desde el envío.",
+        "externalOrdersOff": "Los pedidos de las tiendas conectadas no se guardan en este espacio de trabajo, así que no se pregunta a sus compradores."
       },
       "delivery": {
         "title": "Recogida y entrega local",
@@ -17973,7 +18014,37 @@
       "saveReply": "Guardar respuesta",
       "replySaved": "Respuesta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Ninguna reseña coincide."
+      "noMatch": "Ninguna reseña coincide.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar reseñas",
+        "description": "Reseñas de otra aplicación, en un archivo CSV. Esperan tu aprobación antes de que alguien las vea.",
+        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas. Si divides una exportación grande en varios archivos, dos reseñas sin texto con el mismo producto, estrellas, fecha y primera letra cuentan como una.",
+        "result": "{added} añadidas, {duplicates} ya estaban, {skipped} omitidas.",
+        "errorsTitle": "Filas omitidas",
+        "importedOn": "Importado el {date}",
+        "publish": "Publicar {count}",
+        "published": "Reseñas publicadas: {count}",
+        "fields": {
+          "date": "Fecha",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Falta.",
+          "unknown_product": "No hay ningún producto con este SKU o handle.",
+          "stars": "Usa un número entero del 1 al 5.",
+          "date": "Escribe la fecha como 2026-03-31. No puede ser futura.",
+          "too_long": "Más de 1.000 caracteres.",
+          "encoding": "Hay letras que no se pueden leer. Guarda el archivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "El archivo pesa más de 1 MB.",
+          "tooManyRows": "El archivo tiene más de 1.000 filas. Divídelo en archivos más pequeños.",
+          "empty": "El archivo no tiene reseñas.",
+          "columns": "La primera fila necesita las columnas stars y date, y sku o handle.",
+          "failed": "No se pudo importar el archivo. Inténtalo de nuevo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -30095,7 +30166,9 @@
       "count": "{count, plural, one {# reseña} other {# reseñas}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrellas",
-      "reply": "Respuesta de la tienda"
+      "reply": "Respuesta de la tienda",
+      "imported": "Reseña importada",
+      "someImported": "Incluye reseñas importadas por la tienda."
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",

@@ -5385,7 +5385,9 @@
       "askTextQty": "Bonjour, j’ai une question sur {product}, quantité {quantity} : {url}"
     },
     "reviews": {
-      "reply": "Réponse de la boutique"
+      "reply": "Réponse de la boutique",
+      "imported": "Avis importé",
+      "someImported": "Inclut des avis importés par la boutique."
     },
     "wishlist": {
       "title": "Articles enregistrés",
