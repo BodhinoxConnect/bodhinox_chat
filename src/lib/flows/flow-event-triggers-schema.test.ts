@@ -27,8 +27,8 @@ const ROW10_VALIDATE = '20270127101000_flow_rules_into_flows_more_triggers_valid
 const SHARED_POST = '20270305100000_flow_ig_shared_post_trigger';
 const SHARED_POST_VALIDATE = '20270305100100_flow_ig_shared_post_trigger_validate';
 // Backlog 348 re-adds it again with payment_failed and refund_completed.
-const LATEST = '20270410120200_flow_payment_event_triggers';
-const LATEST_VALIDATE = '20270410120300_flow_payment_event_triggers_validate';
+const LATEST = '20270410125200_flow_payment_event_triggers';
+const LATEST_VALIDATE = '20270410125300_flow_payment_event_triggers_validate';
 
 const inList = (text: string): string[] => {
   const match = /trigger_type\s+IN\s*\(([^)]*)\)/.exec(text);
