@@ -1034,12 +1034,18 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'platform.demo_seed')
       // Sample data for the demo workspace (console → Demo); re-checks is_demo under a row lock, fixed ids only.
       await (await import('@/lib/platform/demo')).runDemoSeed(accountId, job.payload);
+    else if (job.type === 'inbox.chat_delete')
+      // Messages and files of a cleared or deleted chat, in repeatable steps (A01 225); goes on whatever its switch says.
+      await (await import('@/lib/inbox/chat-delete-job')).runChatDelete(accountId, job.payload, job.id, assertLease, { lastAttempt: job.attempts >= job.max_attempts });
     else if (job.type === 'contact.erase')
       // Per-contact erasure requested by an admin; every step is idempotent.
       await (await import('@/lib/privacy/contact-erasure')).runContactErasure(accountId, job.payload, job.id);
     else if (job.type === 'api.start_flow')
       // Public API start-flow request (Stage 5): ids re-checked in the tenant; the request id makes a retry a duplicate, never a second run.
       await (await import('@/lib/api/v1/start-flow')).handleApiStartFlowJob(accountId, job.payload);
+    else if (job.type === 'api.contacts_bulk')
+      // One pass of a bulk contact update (v3.2-e, job id only); each row and its progress commit together, so a retry goes on where it stopped.
+      await (await import('@/lib/api/v1/bulk-contacts')).handleContactsBulkJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts }, assertLease);
     else if (job.type === 'hooks.incoming')
       // One post to an incoming webhook link (receipt id only); the receipt and its outbound intent make a retry a no-op.
       await (await import('@/lib/integrations/incoming-hooks/job')).handleIncomingHookJob(accountId, job.payload, job.attempts >= job.max_attempts);

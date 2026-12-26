@@ -10,6 +10,7 @@
 import { Prisma } from '@prisma/client';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { withTenant } from '@/lib/db/tenant';
+import { chatDeletePending, lockChatsForMove } from '@/lib/inbox/chat-delete-guard';
 
 export type MergeErrorCode =
   | 'forbidden' | 'not_found' | 'invalid_request' | 'phone_conflict' | 'identity_conflict' | 'contact_busy';
@@ -68,6 +69,7 @@ interface MergedConsent {
   sms_opted_out_at: Date | null;
   privacy_consent_at: Date | null;
   privacy_policy_version: string | null;
+  messages_removed_at: Date | null;
 }
 
 async function run(actor: MergeActor, keepId: string, mergedId: string, apply: boolean): Promise<MergeCounts> {
@@ -79,6 +81,14 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
   const result = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
     // v1.2-c: fields and tags moving between the two contacts are housekeeping, not webhook events.
     await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
+    // A01 225: a chat waiting to be cleared or deleted is not merged: its job would remove messages that moved into it, or
+    // miss the ones that moved away. The locks come first, so a request made while the merge runs is refused instead. Asked
+    // before the merge function locks rows the job needs too, and once more after it, for a chat that came meanwhile.
+    const chatIds = async () => (await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text AS id FROM conversations
+      WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid)`)).map((row) => row.id);
+    const chatsBefore = await chatIds();
+    if (apply) await lockChatsForMove(tx, chatsBefore);
+    if (await chatDeletePending(tx, actor.accountId, chatsBefore)) throw new MergeError('contact_busy');
     // Website chat (v1.2-w2): a visitor only ever reads the one chat it wrote, so two contacts that
     // each have a visitor or a web chat on the same widget are not merged (preview and apply).
     const [clash] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`
@@ -103,15 +113,24 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
         WHERE account_id=${actor.accountId}::uuid AND id IN (${keepId}::uuid, ${mergedId}::uuid) ORDER BY id FOR UPDATE`);
     }
     const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
-      SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version FROM contacts
+      SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
-        AND num_nonnulls(sms_opted_in_at, sms_opted_out_at, privacy_consent_at) > 0`) : [];
+        AND num_nonnulls(sms_opted_in_at, sms_opted_out_at, privacy_consent_at, messages_removed_at) > 0`) : [];
     const [row] = await tx.$queryRaw<{ result: { error?: string; counts?: unknown } }[]>(Prisma.sql`
       SELECT crm_merge_contacts(${keepId}::uuid, ${mergedId}::uuid, ${apply}) AS result`);
+    if (!row.result.error && await chatDeletePending(tx, actor.accountId, [...chatsBefore, ...await chatIds()])) throw new MergeError('contact_busy');
+    // The customer noted on an unclear send or on a file has no foreign key, so the merge function does not see it.
+    if (apply && !row.result.error) {
+      await tx.$executeRaw`UPDATE outbound_intents SET contact_id=${keepId}::uuid
+        WHERE account_id=${actor.accountId}::uuid AND contact_id=${mergedId}::uuid`;
+      await tx.$executeRaw`UPDATE media_objects SET contact_id=${keepId}::uuid
+        WHERE account_id=${actor.accountId}::uuid AND contact_id=${mergedId}::uuid`;
+    }
     if (carry && !row.result.error)
       await tx.$executeRaw(Prisma.sql`UPDATE contacts SET
           sms_opted_in_at=COALESCE(sms_opted_in_at, ${carry.sms_opted_in_at}::timestamptz),
           sms_opted_out_at=GREATEST(sms_opted_out_at, ${carry.sms_opted_out_at}::timestamptz),
+          messages_removed_at=GREATEST(messages_removed_at, ${carry.messages_removed_at}::timestamptz),
           privacy_policy_version=CASE WHEN privacy_consent_at IS NULL THEN ${carry.privacy_policy_version}::text ELSE privacy_policy_version END,
           privacy_consent_at=COALESCE(privacy_consent_at, ${carry.privacy_consent_at}::timestamptz)
         WHERE account_id=${actor.accountId}::uuid AND id=${keepId}::uuid`);

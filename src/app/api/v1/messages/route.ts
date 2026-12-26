@@ -17,6 +17,8 @@
 //                                            // ('location' is an inbox composer type only; the public API refuses it)
 //     "text": "Hello!",                      // text body, or media caption
 //     "media_url": "https://…/file.pdf",     // required for image/video/document/audio
+//     "media_id": "<uuid>",                  // instead of media_url (v3.2-e, API_V1_EXTRAS_ENABLED): the id from POST /api/v1/media
+//                                            // or of a media library file; an unknown one is 404
 //     "filename": "invoice.pdf",             // optional, document filename
 //     "template": {                          // required when type=template
 //       "name": "order_update",
@@ -34,6 +36,8 @@
 // ============================================================
 
 import { withApiLog } from '@/lib/api/request-log';
+import { apiV1ExtrasEnabled } from '@/lib/api/v1/extras-flag';
+import { canSendAs, findSendableMedia } from '@/lib/api/v1/media';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { resolveConversationByPhone } from '@/lib/whatsapp/resolve-conversation';
@@ -76,6 +80,21 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
       return fail('bad_request', `Unsupported type "${type.slice(0, 40)}"`, 400);
     }
 
+    let mediaUrl = typeof body.media_url === 'string' ? body.media_url : null;
+    let filename = typeof body.filename === 'string' ? body.filename : null;
+    // Off: an unknown field, as before.
+    if (apiV1ExtrasEnabled() && body.media_id !== undefined && body.media_id !== null) {
+      if (typeof body.media_id !== 'string') return fail('bad_request', "'media_id' must be a string", 400);
+      if (body.media_url !== undefined && body.media_url !== null)
+        return fail('bad_request', "Send either 'media_id' or 'media_url', not both", 400);
+      const media = await findSendableMedia(ctx.accountId, body.media_id);
+      if (!media) return fail('not_found', 'Media not found', 404);
+      if (!canSendAs(type, media.type))
+        return fail('bad_request', `This file is ${media.type.slice(0, 80)}, which WhatsApp does not take as type "${type}". Send it as a document.`, 400);
+      mediaUrl = media.url;
+      filename ??= media.name;
+    }
+
     // Unpack the optional `template` object into the flat params the
     // send core expects. `params` as an array → legacy positional body
     // params; as an object → structured header/body/button params.
@@ -106,7 +125,7 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
     validateSendMessageParams({
       messageType: type,
       contentText: typeof body.text === 'string' ? body.text : null,
-      mediaUrl: typeof body.media_url === 'string' ? body.media_url : null,
+      mediaUrl,
       templateName: typeof template?.name === 'string' ? template.name : null,
       interactivePayload,
       templateMessageParams,
@@ -159,8 +178,8 @@ export const POST = withApiLog('/api/v1/messages', async function POST(request: 
         conversationId: resolved.conversationId,
         messageType: type,
         contentText: typeof body.text === 'string' ? body.text : null,
-        mediaUrl: typeof body.media_url === 'string' ? body.media_url : null,
-        filename: typeof body.filename === 'string' ? body.filename : null,
+        mediaUrl,
+        filename,
         templateName: typeof template?.name === 'string' ? template.name : null,
         templateLanguage:
           typeof template?.language === 'string' ? template.language : null,

@@ -434,6 +434,11 @@ export interface Conversation {
   ad_referral_at?: string | null;
   ad_first_reply_at?: string | null;
   unread_count: number;
+  /** A01: the member's own mute and unread mark; only in inbox list rows, while INBOX_CHAT_TOOLS_ENABLED is on. */
+  muted?: boolean;
+  unread_for_me?: boolean;
+  /** A01: the row's place in the 'waiting' or 'open' sort (waiting or open since); null when it comes after those. */
+  sort_at?: string | null;
   created_at: string;
   updated_at: string;
   contact?: Contact;
