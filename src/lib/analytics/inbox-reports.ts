@@ -4,10 +4,11 @@
 // - received:    customer messages, as the daily figures count them (daily.ts). Open + closed + no hours set. The hours are TODAY'S
 //                (inbox/hours.ts decides which week applies to a chat and whether it was open): old hours are not kept.
 // - sent:        the 'msg' facts of insights.ts (member and bot messages, not failed, no notes), by kind.
-// - WhatsApp:    of those, the ones in WhatsApp chats: in the window or not, and charged + free + not reported.
-// - unanswered:  of the 'res' facts of insights.ts, the chats whose last customer message before the closing had no reply before it.
-//                A reply is that of first-reply.ts: a member or the AI, never a flow or a template. A chat without any customer
-//                message is not counted.
+// - WhatsApp:    of those, the ones in WhatsApp chats: in the window or not, and charged + free + not reported. Meta's `billable`
+//                decides, and where it is missing (Meta will drop it) the type: 'regular' is charged, 'free_...' is free.
+// - unanswered:  of the 'res' facts of insights.ts, the chats not in Spam in which the customer wrote and got no reply at all
+//                between the last opening and the closing. A reply is that of first-reply.ts: a member or the AI, never a flow or a
+//                template. So a chat that was answered and ended with "Thanks!" is not counted, nor one without a customer message.
 // Not told apart, and the page says so: away replies and sequence messages on Instagram are 'automation' (their send record goes
 // after 30 days, or names no message), and messages through the API are 'system' while the message log is off.
 //
@@ -24,8 +25,9 @@ import { chatSchedules } from '@/lib/inbox/hours';
 import { channelAccessSql } from '@/lib/inbox/inbox-scope';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
+import { notSpamSql, spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
-import { hasOpeningTimes, hoursSlotMinutes, workingHoursTest } from '@/lib/inbox/working-hours';
+import { hasOpeningTimes, hoursSlotMinutes, localClock, workingHoursTest } from '@/lib/inbox/working-hours';
 import { MESSAGE_SOURCE_SQL } from '@/lib/reports/message-log';
 import { MESSAGE_LOG_SOURCES } from '@/lib/reports/message-log-config';
 import { isFirstReplyMessage } from './first-reply';
@@ -57,6 +59,8 @@ export interface InboxReport {
   whatsapp: { total: number; inWindow: number; outside: number; charged: number; free: number; notReported: number; reasons: Record<FreeReason, number> };
   resolved: number;
   unanswered: number;
+  /** Chats in Spam are not among the unanswered (spam protection is on). */
+  spamLeftOut: boolean;
   numbers: NumberFigures[];
 }
 
@@ -80,15 +84,18 @@ const chatWhere = (accountId: string, f: InsightFilters) => Prisma.sql`c.account
 const PLACE = Prisma.sql`CASE WHEN COALESCE(c.channel, 'whatsapp')<>'whatsapp' THEN 'other' ELSE COALESCE(c.whatsapp_config_id::text, 'none') END`;
 
 /**
- * SQL boolean: chat `c`, resolved, whose last customer message before the closing got no reply before it. Two short index
- * reads per resolved chat (idx_messages_customer_arrival, messages_conversation_time_idx).
+ * SQL boolean: chat `c`, resolved and not in Spam, in which the customer wrote and got no reply at all since its last opening. Short
+ * index reads per resolved chat (messages by account, chat and time). The last opening of a chat that was reopened: reopened_at, with
+ * the five minutes of inbox/conversation-list.ts for the message that reopened it (stored a little earlier), but never before the
+ * closing it was reopened from. A first cycle has no lower limit. Nor has a chat reopened before reopened_at was kept (November
+ * 2026): it counts only if nobody ever replied in it, so it can be missing here, never listed wrongly.
  */
-const UNANSWERED = Prisma.sql`COALESCE((SELECT NOT EXISTS (SELECT 1 FROM messages r
-      WHERE r.account_id=c.account_id AND r.conversation_id=c.id AND r.created_at >= q.created_at AND r.created_at <= c.resolved_at
-        AND (r.created_at > q.created_at OR r.arrival_sequence > q.arrival_sequence) AND ${isFirstReplyMessage('r')})
-    FROM (SELECT m.created_at, m.arrival_sequence FROM messages m
-      WHERE m.account_id=c.account_id AND m.conversation_id=c.id AND m.sender_type='customer' AND m.created_at <= c.resolved_at
-      ORDER BY m.created_at DESC, m.arrival_sequence DESC LIMIT 1) q), false)`;
+const sinceOpening = (m: string) => Prisma.raw(`${m}.account_id=c.account_id AND ${m}.conversation_id=c.id AND ${m}.created_at > o.since AND ${m}.created_at <= c.resolved_at`);
+const unanswered = () => Prisma.sql`(SELECT EXISTS (SELECT 1 FROM messages m WHERE ${sinceOpening('m')} AND m.sender_type='customer')
+      AND NOT EXISTS (SELECT 1 FROM messages r WHERE ${sinceOpening('r')} AND ${isFirstReplyMessage('r')})
+    FROM (SELECT CASE WHEN c.reopened_at IS NULL THEN '-infinity'::timestamptz ELSE GREATEST(c.reopened_at - interval '5 minutes',
+      (SELECT max(e.created_at) FROM conversation_handling_events e WHERE e.account_id=c.account_id AND e.conversation_id=c.id
+        AND e.kind='resolved' AND e.created_at < c.reopened_at)) END AS since OFFSET 0) o) ${notSpamSql('c')}`;
 
 async function begin(tx: TenantTransaction, range: AnalyticsRange, filters: InsightFilters): Promise<void> {
   assertFilters(filters);
@@ -122,28 +129,32 @@ export async function inboxReport(tx: TenantTransaction, accountId: string, rang
   const { schedules, numbers, members } = await chatSchedules(tx, accountId);
   const slotMinutes = hoursSlotMinutes([...schedules.values()].map((s) => s.working_hours));
   // One read of the range and the day before it: the last customer message is carried forward in each chat.
+  // OFFSET 0: the kind is worked out before the sort, which then does not carry the message's payload.
   const messages = await tx.$queryRaw<MessageRow[]>(Prisma.sql`
     WITH seq AS (
       SELECT DISTINCT s.channel_message_id AS mid FROM sequence_message_sends s
       WHERE s.account_id=${acc} AND s.status='sent' AND s.channel_message_id IS NOT NULL AND s.updated_at >= ${at(range.from)}
-    ), m AS (
-      SELECT m.conversation_id, m.created_at, m.sender_type='customer' AS inbound,
+    ), narrow AS (
+      SELECT m.id, m.conversation_id, m.created_at, m.arrival_sequence, m.sender_type='customer' AS inbound,
         CASE WHEN m.sender_type='customer' THEN NULL WHEN seq.mid IS NOT NULL THEN 'sequence' ELSE ${Prisma.raw(MESSAGE_SOURCE_SQL)} END AS kind,
-        m.pricing_billable, m.pricing_type, m.pricing_subtype,
-        max(m.created_at) FILTER (WHERE m.sender_type='customer') OVER (PARTITION BY m.conversation_id
-          ORDER BY m.created_at, m.arrival_sequence, m.id ROWS UNBOUNDED PRECEDING) AS asked_at
+        COALESCE(m.pricing_billable, CASE WHEN m.pricing_type='regular' THEN true WHEN m.pricing_type LIKE 'free\\_%' THEN false END) AS billable,
+        m.pricing_type, m.pricing_subtype
       FROM messages m LEFT JOIN seq ON seq.mid=m.message_id AND m.sender_type='bot'
       WHERE m.account_id=${acc} AND m.created_at >= ${at(range.from)} - interval '24 hours' AND m.created_at < ${at(range.to)}
         AND (m.sender_type='customer' OR (m.sender_type IN ('agent','bot') AND m.content_type <> 'system' AND m.status <> 'failed'))
+      OFFSET 0
+    ), m AS (
+      SELECT n.*, max(n.created_at) FILTER (WHERE n.inbound) OVER (PARTITION BY n.conversation_id
+        ORDER BY n.created_at, n.arrival_sequence, n.id ROWS UNBOUNDED PRECEDING) AS asked_at FROM narrow n
     ), x AS (
       SELECT ${PLACE} AS place, m.inbound, m.kind, COALESCE(c.channel, 'whatsapp')='whatsapp' AS whatsapp,
         CASE WHEN NOT m.inbound THEN NULL WHEN c.whatsapp_config_id=ANY(${numbers}::uuid[]) THEN 'n:' || c.whatsapp_config_id::text
           WHEN tw.team_id IS NOT NULL THEN 't:' || tw.team_id::text ELSE 'workspace' END AS hours,
         CASE WHEN m.inbound THEN floor(extract(epoch FROM m.created_at) / ${slotMinutes * 60}::int)::int END AS slot,
         CASE WHEN NOT m.inbound THEN COALESCE(m.created_at < m.asked_at + interval '24 hours', false) END AS in_window,
-        CASE WHEN NOT m.inbound THEN m.pricing_billable END AS billable,
-        CASE WHEN NOT m.inbound AND NOT m.pricing_billable THEN m.pricing_type END AS type,
-        CASE WHEN NOT m.inbound AND NOT m.pricing_billable THEN m.pricing_subtype END AS subtype
+        CASE WHEN NOT m.inbound THEN m.billable END AS billable,
+        CASE WHEN NOT m.inbound AND NOT m.billable THEN m.pricing_type END AS type,
+        CASE WHEN NOT m.inbound AND NOT m.billable THEN m.pricing_subtype END AS subtype
       FROM m JOIN conversations c ON c.id=m.conversation_id
         LEFT JOIN unnest(${members.map((w) => w.userId)}::uuid[], ${members.map((w) => w.teamId)}::uuid[]) AS tw(user_id, team_id)
           ON tw.user_id=c.assigned_agent_id
@@ -151,14 +162,14 @@ export async function inboxReport(tx: TenantTransaction, accountId: string, rang
     )
     SELECT x.*, count(*)::int AS n FROM x GROUP BY place, inbound, kind, whatsapp, hours, slot, in_window, billable, type, subtype`);
   const chats = await tx.$queryRaw<{ place: string; resolved: number; unanswered: number }[]>(Prisma.sql`
-    SELECT ${PLACE} AS place, count(*)::int AS resolved, count(*) FILTER (WHERE ${UNANSWERED})::int AS unanswered
+    SELECT ${PLACE} AS place, count(*)::int AS resolved, count(*) FILTER (WHERE ${unanswered()})::int AS unanswered
     FROM conversations c WHERE ${chatWhere(accountId, filters)} AND c.resolved_at >= ${at(range.from)} AND c.resolved_at < ${at(range.to)} GROUP BY 1`);
 
   const report: InboxReport = {
     received: { total: 0, open: 0, closed: 0, noHours: 0 },
     sent: { total: 0, kinds: zeros(MESSAGE_KINDS) },
     whatsapp: { total: 0, inWindow: 0, outside: 0, charged: 0, free: 0, notReported: 0, reasons: zeros(FREE_REASONS) },
-    resolved: 0, unanswered: 0, numbers: [],
+    resolved: 0, unanswered: 0, spamLeftOut: spamProtectionEnabled(), numbers: [],
   };
   const lines = new Map<string, NumberFigures>();
   const line = (place: string) => {
@@ -167,8 +178,9 @@ export async function inboxReport(tx: TenantTransaction, accountId: string, rang
     if (!figures) lines.set(key, figures = { key, label: usable.get(key) ?? null, received: 0, closed: 0, sent: 0, resolved: 0, unanswered: 0 });
     return figures;
   };
+  const clock = localClock();
   const weeks = new Map([...schedules].map(([key, schedule]) => {
-    const isOpen = workingHoursTest(schedule), set = hasOpeningTimes(schedule.working_hours), known = new Map<number, 'open' | 'closed' | 'noHours'>();
+    const isOpen = workingHoursTest(schedule, clock), set = hasOpeningTimes(schedule.working_hours), known = new Map<number, 'open' | 'closed' | 'noHours'>();
     return [key, (slot: number) => {
       let state = known.get(slot);
       // Without opening times only a holiday closes.
@@ -217,7 +229,7 @@ export async function unansweredChats(tx: TenantTransaction, member: { accountId
     WITH hit AS (
       SELECT c.id, c.resolved_at, count(*) OVER ()::int AS visible FROM conversations c
       WHERE ${chatWhere(accountId, filters)} AND c.resolved_at >= ${at(range.from)} AND c.resolved_at < ${at(range.to)}
-        AND ${conversationVisible('c')} AND ${UNANSWERED}
+        AND ${conversationVisible('c')} AND ${unanswered()}
       ORDER BY c.resolved_at DESC, c.id LIMIT ${limit}
     ), named AS (
       SELECT hit.visible, c.id, c.resolved_at, COALESCE(c.channel, 'whatsapp') AS channel, c.whatsapp_config_id, c.contact_id,

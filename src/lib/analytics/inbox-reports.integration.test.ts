@@ -51,15 +51,16 @@ describe.skipIf(!fixtureDatabaseUrls())('inbox reports on PostgreSQL', { timeout
       client.release();
     }
   };
-  const chat = async (over: { account?: string; number?: string | null; channel?: string; assignee?: string | null; resolved?: string | null; name?: string } = {}) => {
+  const chat = async (over: { account?: string; number?: string | null; channel?: string; assignee?: string | null; resolved?: string | null; name?: string; reopened?: string; times?: number; spam?: boolean } = {}) => {
     const account = over.account ?? A, owner = account === A ? pair.a.users.owner.userId : pair.b.users.owner.userId, id = randomUUID();
     const [contact] = await raw(`INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id`,
       [account, owner, over.name ?? 'Reports customer', `9197${String(Math.floor(Math.random() * 1e8)).padStart(8, '0')}`]);
     const channel = over.channel ?? 'whatsapp';
-    await raw(`INSERT INTO conversations(id,account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id,assigned_agent_id,created_at,resolved_at,lifecycle_state,status)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'2026-10-01T00:00:00Z',$10,$11,$12)`, [id, account, owner, contact.id, channel,
+    await raw(`INSERT INTO conversations(id,account_id,user_id,contact_id,channel,whatsapp_config_id,instagram_account_id,web_widget_id,assigned_agent_id,created_at,resolved_at,lifecycle_state,status,reopened_at,reopened_count,spam_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'2026-10-01T00:00:00Z',$10,$11,$12,$13,$14,$15)`, [id, account, owner, contact.id, channel,
       channel === 'whatsapp' ? (over.number === undefined ? main : over.number) : null, channel === 'instagram' ? instagram : null, channel === 'webchat' ? instagram : null, over.assignee ?? null,
-      over.resolved ?? null, over.resolved ? 'resolved' : 'bot', over.resolved ? 'closed' : 'open']);
+      over.resolved ?? null, over.resolved ? 'resolved' : 'bot', over.resolved ? 'closed' : 'open',
+      over.reopened ?? null, over.times ?? (over.reopened ? 1 : 0), over.spam ? '2026-11-10T10:00:00Z' : null]);
     return id;
   };
   const say = async (conversation: string, sender: 'customer' | 'agent' | 'bot', at: string, over: Record<string, unknown> = {}, account = A) => {
@@ -197,7 +198,6 @@ describe.skipIf(!fixtureDatabaseUrls())('inbox reports on PostgreSQL', { timeout
       await make([['customer', asked, {}], ['agent', later, { content_type: 'template', sender_id: agent.userId }]]),
       await make([['customer', asked, {}], ['agent', later, { status: 'failed', sender_id: agent.userId }]]),
       await make([['customer', asked, {}], ['agent', '2026-11-10T10:00:01Z', { sender_id: agent.userId }]]), // after the closing
-      await make([['customer', '2026-11-10T08:00:00Z', {}], ['agent', '2026-11-10T08:30:00Z', { sender_id: agent.userId }], ['customer', asked, {}]]), // asked again
       await make([['customer', '2026-08-01T00:00:00Z', {}]]), // long before the period
       await make([['customer', asked, {}]], { channel: 'instagram' }),
     ];
@@ -205,14 +205,96 @@ describe.skipIf(!fixtureDatabaseUrls())('inbox reports on PostgreSQL', { timeout
     await make([['customer', asked, {}], ['bot', later, { ai_generated: true }]]);
     await make([['customer', asked, {}], ['agent', asked, { sender_id: agent.userId }]]); // the same second, stored after it
     await make([['agent', later, { sender_id: agent.userId }]]); // the customer never wrote
+    await make([['customer', '2026-11-10T08:00:00Z', {}], ['agent', '2026-11-10T08:30:00Z', { sender_id: agent.userId }], ['customer', asked, { content_text: 'Thanks!' }]]);
+    await make([['agent', '2026-11-10T08:30:00Z', { sender_id: agent.userId }], ['customer', asked, { content_text: 'Thanks!' }]]); // the team wrote first
     await make([['customer', asked, {}]], { resolved: null }); // open again: out of both
     await make([['customer', asked, {}]], { resolved: '2026-11-30T18:15:00Z' }); // 1 December in Kathmandu
     const r = await report();
     await fits(r);
-    expect([r.resolved, r.unanswered]).toEqual([12, open.length]);
+    expect([r.resolved, r.unanswered]).toEqual([13, open.length]);
     const rows = (await list()).rows;
     expect(rows.map((row) => row.id).sort()).toEqual([...open].sort());
-    expect(await as(admin, (tx) => unansweredChats(tx, { accountId: A, userId: admin.userId, role: 'admin' }, november(), {}, 4))).toMatchObject({ visible: 8, rows: { length: 4 } });
+    expect(await as(admin, (tx) => unansweredChats(tx, { accountId: A, userId: admin.userId, role: 'admin' }, november(), {}, 4))).toMatchObject({ visible: 7, rows: { length: 4 } });
+  });
+
+  it('looks at a chat since its last opening, and says less when that is not known', async () => {
+    await clear();
+    const by = { sender_id: '' }, resolved = '2026-11-12T10:00:00Z', reopened = '2026-11-11T09:00:00Z', before = '2026-11-10T10:00:00Z';
+    by.sender_id = agent.userId;
+    type Row = ['customer' | 'agent' | 'bot', string, Record<string, unknown>?];
+    const make = async (rows: Row[], over: Parameters<typeof chat>[0] = { reopened }, closed = before) => {
+      const id = await chat({ resolved, ...over });
+      if (over.reopened) await raw(`INSERT INTO conversation_handling_events(account_id,conversation_id,kind,created_at) VALUES($1,$2,'resolved',$3),($1,$2,'reopened',$4),($1,$2,'resolved',$5)`,
+        [A, id, closed, over.reopened, resolved]);
+      for (const row of rows) await say(id, ...row);
+      return id;
+    };
+    const answered: Row[] = [['customer', '2026-11-10T08:00:00Z'], ['agent', '2026-11-10T09:00:00Z', by]];
+    const listed = [
+      await make([...answered, ['customer', '2026-11-11T08:59:58Z']]), // the question that opened it again, stored just before
+      await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['bot', '2026-11-11T09:01:00Z'], ['customer', '2026-11-11T12:00:00Z']]),
+      await make([['customer', '2026-11-11T08:55:00Z'], ['agent', '2026-11-11T08:57:00Z', by], ['customer', '2026-11-11T08:59:58Z']], { reopened }, '2026-11-11T08:58:00Z'), // answered and closed two minutes before
+      await make([['customer', '2026-10-20T08:00:00Z']], { times: 2 }), // reopened before its time was kept, never answered
+    ];
+    await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['agent', '2026-11-11T09:30:00Z', by]]);
+    await make([...answered, ['customer', '2026-11-11T08:59:58Z'], ['agent', '2026-11-11T09:30:00Z', by], ['customer', '2026-11-12T09:00:00Z', { content_text: 'Thanks!' }]]);
+    await make(answered); // opened again by a person, nothing written since
+    await make([...answered, ['customer', '2026-11-11T08:57:00Z', { content_text: 'Thanks!' }]], { reopened }, '2026-11-11T08:58:00Z');
+    await make([...answered, ['customer', '2026-11-11T08:59:58Z']], { times: 1 }); // the opening is not known, somebody replied once
+    const r = await report();
+    await fits(r);
+    expect([r.resolved, r.unanswered]).toEqual([9, listed.length]);
+    expect((await list()).rows.map((row) => row.id).sort()).toEqual([...listed].sort());
+  });
+
+  it("works with the times the database's own triggers write", async () => {
+    await clear();
+    const today = () => parseRange({ preset: 'today' }, 'UTC', new Date()), id = await chat();
+    const set = (state: string) => q("UPDATE conversations SET status=$2 WHERE id=$1", [id, state]);
+    const write = (sender: 'customer' | 'agent') => say(id, sender, new Date().toISOString(), sender === 'agent' ? { sender_id: agent.userId } : {});
+    const count = async () => [(await report({}, admin, today())).unanswered, (await list(admin, {}, today())).rows.length];
+    await write('customer');
+    await write('agent');
+    await write('customer');
+    await set('closed');
+    expect(await count()).toEqual([0, 0]); // asks, answered, "Thanks!", closed
+    await set('open');
+    await set('closed');
+    expect(await count()).toEqual([0, 0]); // opened by hand, nothing new
+    await write('customer');
+    await set('open');
+    await set('closed');
+    expect(await count()).toEqual([1, 1]); // a new question, closed without a reply
+    await set('open');
+    await write('agent');
+    await set('closed');
+    expect(await count()).toEqual([0, 0]);
+  });
+
+  it('leaves chats in Spam out of the total and the list while spam protection is on', async () => {
+    await clear();
+    const resolved = '2026-11-10T10:00:00Z', seen = await chat({ resolved }), spam = await chat({ resolved, spam: true });
+    for (const id of [seen, spam]) await say(id, 'customer', '2026-11-10T09:00:00Z');
+    expect(await report()).toMatchObject({ unanswered: 2, spamLeftOut: false });
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+    try {
+      const r = await report();
+      expect(r).toMatchObject({ unanswered: 1, spamLeftOut: true });
+      expect(r.numbers.reduce((n, line) => n + line.unanswered, 0)).toBe(1);
+      expect(await list()).toMatchObject({ visible: 1, rows: [{ id: seen }] });
+    } finally {
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
+    }
+  });
+
+  it("goes by Meta's type where the charged mark is missing", async () => {
+    await clear();
+    const id = await chat();
+    for (const [type, billable] of [['regular', null], ['free_customer_service', null], ['free_entry_point', null], ['something_new', null], [null, null], ['regular', false], ['free_customer_service', true]])
+      await say(id, 'bot', '2026-11-02T06:00:00Z', { pricing_category: 'service', pricing_type: type, pricing_billable: billable });
+    const r = await report();
+    await fits(r);
+    expect(r.whatsapp).toMatchObject({ charged: 2, free: 3, notReported: 2, reasons: { freeTier: 0, exempt: 0, entryPoint: 1, service: 1, other: 1 } });
   });
 
   it('names who had the chat, also after the closing gave it back', async () => {
