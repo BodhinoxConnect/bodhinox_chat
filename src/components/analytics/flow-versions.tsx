@@ -119,6 +119,8 @@ function Versions({ report: r, goal, choose }: { report: FlowReport; goal: strin
   const t = useTranslations('Analytics.flowVersions');
   const tf = useTranslations('Analytics.flows');
   const tb = useTranslations('Analytics.kit.bars');
+  // The short word: the longer one would push the column out of a phone. "Started" reads 100%.
+  const share = useTranslations('Analytics.kit.funnel')('share');
   const format = useFormatter();
   const percent = usePercent();
   const duration = useDuration();
@@ -141,8 +143,11 @@ function Versions({ report: r, goal, choose }: { report: FlowReport; goal: strin
       {open ? tb('showFewer') : tb('showAll', { count })}
     </button>
   );
-  const named = (name: string, note?: string | null): ReactNode => (
-    <span className="block min-w-24 [overflow-wrap:anywhere]">{name}{note && <span className="block text-xs text-muted-foreground">{note}</span>}</span>
+  const named = (name: string, ...notes: (string | null)[]): ReactNode => (
+    <span className="block min-w-20 [overflow-wrap:anywhere]">
+      {name}
+      {notes.filter(Boolean).map((note) => <span key={note} className="block text-xs text-muted-foreground">{note}</span>)}
+    </span>
   );
   const sides = compared(r);
   return (
@@ -160,15 +165,15 @@ function Versions({ report: r, goal, choose }: { report: FlowReport; goal: strin
             <section key={i} aria-label={label(v)} className="min-w-0 space-y-3">
               <OptionSelect fit aria-label={i === 0 ? t('first') : t('second')} value={v.id} className={filterTrigger} onValueChange={pick}
                 options={r.versions.filter((x) => x.id !== other).map((x) => ({ value: x.id, label: label(x) }))} />
-              <DataTable caption={t('outcomesOf', { name: label(v) })} columns={[t('outcome'), tf('runs'), t('share')]} rows={[
+              <DataTable caption={t('outcomesOf', { name: label(v) })} columns={[t('outcome'), tf('runs'), share]} rows={[
                 ...FLOW_OUTCOMES.map((key) => [named(tf(`outcome.${key}`)), n(v[key]), percent(v[key], v.started)]),
                 ...(r.goal && goal ? [
                   [named(t('reached')), n(r.goal.reached[i]), percent(r.goal.reached[i], v.started)],
                   [named(t('middleTime')), duration(r.goal.medianSeconds[i]), ''],
                 ] : []),
               ]} />
-              <DataTable caption={t('stepsOf', { name: label(v) })} columns={[tf('node'), tf('runs'), t('share')]}
-                rows={steps.map((s) => [named(stepName(s), mark(r, s)), ...(s.has[i] || s.runs[i] ? [n(s.runs[i]), percent(s.runs[i], v.started)] : ['–', '–'])])} />
+              <DataTable caption={t('stepsOf', { name: label(v) })} columns={[tf('node'), tf('runs'), share]}
+                rows={steps.map((s) => [named(s.nodeKey, s.nodeType, mark(r, s)), ...(s.has[i] || s.runs[i] ? [n(s.runs[i]), percent(s.runs[i], v.started)] : ['–', '–'])])} />
             </section>
           );
         })}

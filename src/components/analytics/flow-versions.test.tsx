@@ -84,9 +84,9 @@ describe('flow versions', () => {
     expect(rows(html, 'Results, Version 3 · Live')[1]).toEqual(['Completed', '3', '75%']);
     expect(rows(html, 'Results, Version 2')[1]).toEqual(['Completed', '5', '50%']);
     expect(rows(html, 'Steps reached, Version 3 · Live')).toEqual([
-      ['start (start)', '4', '100%'], ['=HYPERLINK(&quot;x&quot;)', 'Only in: Version 3', '2', '50%'],
+      ['start', 'start', '4', '100%'], ['=HYPERLINK(&quot;x&quot;)', 'Only in: Version 3', '2', '50%'],
       // A moved run got there before it was moved.
-      ['old (send_message)', 'Only in: Version 2', '1', '25%'], ['gone', 'Not in the versions shown', '–', '–']]);
+      ['old', 'send_message', 'Only in: Version 2', '1', '25%'], ['gone', 'Not in the versions shown', '–', '–']]);
     expect(rows(html, 'Steps reached, Version 2')[1]).toEqual(['=HYPERLINK(&quot;x&quot;)', 'Only in: Version 3', '–', '–']);
     expect(rows(html, 'All versions').map((r) => r.slice(0, 3))).toEqual([
       ['All versions together', '15', '8'], ['Version 3 · Live', '4', '3'], ['Version 2', '10', '5'], ['Without a version', '1', '0']]);

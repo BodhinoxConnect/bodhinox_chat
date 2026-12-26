@@ -61,7 +61,7 @@ test('compares two versions at both widths, light and dark', async ({ page }, te
   test.setTimeout(300_000);
   await login(page, fixtures().users.viewer);
   for (const { width, scheme } of [{ width: 1440, scheme: 'light' }, { width: 1440, scheme: 'dark' }, { width: 320, scheme: 'light' }, { width: 320, scheme: 'dark' }] as const) {
-    await page.setViewportSize({ width, height: 1000 });
+    await page.setViewportSize({ width, height: width === 320 ? 7000 : 3600 });
     await page.evaluate((mode) => localStorage.setItem('wacrm.mode', mode), scheme);
     await page.goto('/analytics/campaigns');
     await expect(page.locator('html')).toHaveAttribute('data-mode', scheme);
@@ -73,6 +73,9 @@ test('compares two versions at both widths, light and dark', async ({ page }, te
     const [first, second] = await Promise.all(['Results, Version 2 · Live', 'Results, Version 1'].map(async (name) => (await table(page, name).boundingBox())!));
     if (width === 320) expect(second.y).toBeGreaterThan(first.y + first.height);
     else expect(second.y).toBe(first.y);
+    // Every column of the compared versions is in view; only the list of all versions may scroll in its own box.
+    for (const name of ['Results, Version 1', 'Steps reached, Version 1', 'Steps reached, Version 2 · Live'])
+      expect(await table(page, name).evaluate((e) => e.parentElement!.scrollWidth <= e.parentElement!.clientWidth), name).toBe(true);
     expect(await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('main')].every((e) => e.scrollWidth <= e.clientWidth))).toBe(true);
     await block(page).screenshot({ path: testInfo.outputPath(`flow-versions-${width}-${scheme}.png`) });
   }
