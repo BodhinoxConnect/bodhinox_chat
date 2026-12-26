@@ -32,6 +32,8 @@ describe('parseTeamInput', () => {
     expect([undefined, '', 'false', '1', 'TRUE', 'true'].map((TEAM_LEADS_ENABLED) => teamLeadsEnabled({ TEAM_LEADS_ENABLED }))).toEqual([false, false, false, false, false, true]);
     vi.stubEnv('TEAM_LEADS_ENABLED', '');
     expect(code(() => parseTeamInput({ lead_ids: [A] }, true))).toBe('invalid_name');
+    // Taking every mark away only closes chats, so it works with the switch off too.
+    expect(parseTeamInput({ lead_ids: [] }, true)).toEqual({ lead_ids: [] });
     vi.stubEnv('TEAM_LEADS_ENABLED', 'true');
     expect(parseTeamInput({ lead_ids: [A, A.toUpperCase()] }, true)).toEqual({ lead_ids: [A] });
     expect(parseTeamInput({ name: 'x' }, true)).toEqual({ name: 'x' });

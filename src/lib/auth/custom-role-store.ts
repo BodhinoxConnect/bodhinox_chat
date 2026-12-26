@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { clearLeadMarks } from '@/lib/teams/teams';
 import {
   AREA_LEVELS, CUSTOM_BASE_ROLES, customRoleOf, levelFor, permissionsAboveLevel, standingRole,
   type AreaLevel, type CustomBaseRole, type CustomRole,
@@ -136,7 +137,7 @@ export async function createRole(acting: Acting, input: z.infer<typeof newRoleSc
 
 /** Replaces the name, the levels and the list. The members who have the role get its new standing role in the same transaction. */
 export async function updateRole(acting: Acting, id: string, input: RoleEdit): Promise<RoleView> {
-  return manage(acting, async (tx, actor) => {
+  const saved = await manage(acting, async (tx, actor) => {
     const before = await editable(tx, acting, actor, id);
     const next = toStore(before.base, input);
     await assertNameFree(tx, acting.accountId, input.name, id);
@@ -151,6 +152,9 @@ export async function updateRole(acting: Acting, id: string, input: RoleEdit): P
     });
     return view((await readRoles(tx, acting.accountId, id))[0], actor);
   });
+  // A role that no longer uses chats leads no team.
+  await clearLeadMarks(acting);
+  return saved;
 }
 
 export async function deleteRole(acting: Acting, id: string): Promise<void> {

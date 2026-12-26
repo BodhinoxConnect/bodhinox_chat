@@ -11,11 +11,11 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
  *
  * Leads (v3.2-b, team_members.is_lead): agents who also see the chats and figures of the team while the workspace shows
  * agents only their own chats (agent_visibility 'assigned', src/lib/inbox/inbox-scope.ts). In the two older settings a
- * lead mark changes nothing. Only a member whose stored role is agent counts as a lead.
+ * lead mark changes nothing. Only a member whose stored role is agent counts as a lead; another role ends the mark (clearLeadMarks).
  */
 
 /**
- * Exactly `true`, web and worker, off by default. Off: a lead mark and the chat setting 'assigned' cannot be saved. What
+ * Exactly `true`, web and worker, off by default. Off: no lead can be named and the chat setting 'assigned' cannot be saved. What
  * is already saved keeps working, so turning it off never opens a chat to anyone.
  */
 export function teamLeadsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -59,11 +59,12 @@ function idList(value: unknown, code: TeamErrorCode): string[] {
   return [...new Set(value.map((id) => id.toLowerCase()))];
 }
 
-/** Validates a create (`partial=false`: name required) or update body. `lead_ids` is an unknown key while the switch is off. */
+/** Validates a create (`partial=false`: name required) or update body. While the switch is off `lead_ids` may only be empty, which takes every mark away. */
 export function parseTeamInput(body: unknown, partial: boolean): TeamInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new TeamError('invalid_name');
   const value = body as Record<string, unknown>;
-  if (Object.keys(value).some((key) => key !== 'name' && key !== 'member_ids' && !(key === 'lead_ids' && teamLeadsEnabled()))) throw new TeamError('invalid_name');
+  const leads = teamLeadsEnabled() || (Array.isArray(value.lead_ids) && !value.lead_ids.length);
+  if (Object.keys(value).some((key) => key !== 'name' && key !== 'member_ids' && !(key === 'lead_ids' && leads))) throw new TeamError('invalid_name');
   const out: TeamInput = {};
   if (value.name !== undefined || !partial) {
     const name = typeof value.name === 'string' ? value.name.trim() : '';
@@ -142,6 +143,21 @@ async function replaceLeads(tx: TenantTransaction, accountId: string, teamId: st
   if (n !== ids.length) throw new TeamError('invalid_leads');
   await tx.$executeRaw`UPDATE team_members SET is_lead = (user_id=ANY(${ids}::uuid[]))
     WHERE account_id=${accountId}::uuid AND team_id=${teamId}::uuid AND is_lead <> (user_id=ANY(${ids}::uuid[]))`;
+}
+
+/**
+ * Takes the lead mark from every member of the workspace whose stored role is not agent, after a role change (the sign-in
+ * database role, which saves that, may not write teams). The mark counts for nobody but an agent, so a failure opens no chat
+ * and is only logged; without this, a member who is made an agent again would be a lead again unseen.
+ */
+export async function clearLeadMarks(tenant: { accountId: string; userId?: string }): Promise<void> {
+  try {
+    await withTenant({ accountId: tenant.accountId, userId: tenant.userId, role: 'admin' }, (tx) => tx.$executeRaw`
+      UPDATE team_members t SET is_lead=false WHERE t.account_id=${tenant.accountId}::uuid AND t.is_lead AND NOT EXISTS (
+        SELECT 1 FROM account_memberships am WHERE am.account_id=t.account_id AND am.user_id=t.user_id AND am.role='agent')`);
+  } catch (error) {
+    console.error('[teams] lead marks not cleared', error instanceof Error ? error.name : 'unknown');
+  }
 }
 
 const audit = (tx: TenantTransaction, tenant: TenantContext, action: string, teamId: string, metadata: Record<string, unknown>) =>

@@ -132,6 +132,33 @@ describe.skipIf(!fixtureDatabaseUrls())('custom role routes on PostgreSQL', { ti
     expect(answers.find((a) => a.status === 409)!.code).toBe('role_limit');
   });
 
+  it('takes the lead mark from a member who stops being an agent, for good', async () => {
+    const [team] = await q("INSERT INTO teams(account_id,name) VALUES($1,'Desk') RETURNING id", [pair.a.accountId]);
+    const marked = async () => (await q('SELECT user_id::text AS u FROM team_members WHERE team_id=$1 AND is_lead', [team.id])).map((row) => row.u);
+    const lead = () => q('INSERT INTO team_members(account_id,team_id,user_id,is_lead) VALUES($1,$2,$3,true) ON CONFLICT (account_id,team_id,user_id) DO UPDATE SET is_lead=true', [pair.a.accountId, team.id, agent.userId]);
+    try {
+      for (const role of ['viewer', 'admin']) {
+        await lead();
+        expect((await patch(owner, agent.userId, { role })).status, role).toBe(200);
+        expect(await marked(), role).toEqual([]);
+        expect((await patch(owner, agent.userId, { role: 'agent' })).status).toBe(200);
+        expect(await marked(), role).toEqual([]);
+      }
+      // A custom role that uses chats keeps it; one without, or one that loses them in an edit, does not.
+      const desk = await made(owner, { name: 'Lead desk', access: { chats: 'agent' } });
+      await lead();
+      await assign(owner, agent, desk.id);
+      expect(await marked()).toEqual([agent.userId]);
+      expect((await edit(owner, desk.id, { name: 'Lead desk', access: { chats: 'viewer' } })).status).toBe(200);
+      expect(await marked()).toEqual([]);
+      await lead();
+      await assign(owner, agent, (await made(owner, { name: 'Looks', access: { chats: 'viewer' } })).id);
+      expect(await marked()).toEqual([]);
+    } finally {
+      await q('DELETE FROM teams WHERE id=$1', [team.id]);
+    }
+  });
+
   it('gives a role: standing role, ended sessions, the count of keys, the name in the team', async () => {
     const role = await made(admin, { name: 'Night desk', access: { chats: 'agent' } });
     await q('UPDATE api_keys SET created_by=$2 WHERE account_id=$1', [pair.a.accountId, viewer.userId]);

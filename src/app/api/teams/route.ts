@@ -1,6 +1,6 @@
 // GET /api/teams (any member) — 200 { teams: [{ id, name, member_ids, lead_ids, created_at }], team_leads_available }.
 //   Agents need it for the inbox "My team" filter; it carries no contact data.
-//   v3.2-b: team_leads_available is TEAM_LEADS_ENABLED; while it is off, a body with lead_ids is refused as an unknown key.
+//   v3.2-b: team_leads_available is TEAM_LEADS_ENABLED; while it is off, a body that names a lead is refused as an unknown key.
 // POST /api/teams (admins and owners) — { name, member_ids?, lead_ids? }. 201 { team };
 //   400 { error, code } (invalid_leads: a lead is not a member of the team, or not an agent);
 //   409 { code: 'duplicate_name' | 'limit' }.
