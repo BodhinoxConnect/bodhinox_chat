@@ -1,5 +1,5 @@
 // Voice health page: what it says with no data, without Plivo, and with problems. Green only while Plivo's records
-// are up to date; never a phone number.
+// are up to date; never a phone number. ca3-a: its price and usage parts, for billing. The price of 600 paise is invented.
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
@@ -20,9 +20,11 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import en from '../../../../../messages/en.json';
 import type { PlatformRole } from '@/lib/platform/permissions';
-import type { PlatformVoiceHealth, PlatformVoiceProblemRow, PlatformVoiceWindow } from '@/types/platform';
+import type { PlatformVoiceHealth, PlatformVoicePrice, PlatformVoiceProblemRow, PlatformVoiceUsageDay, PlatformVoiceWindow } from '@/types/platform';
 import { PlatformRoleProvider } from '../../_components/platform-role';
 import PlatformVoicePage from './page';
+import { PriceView } from './price-section';
+import { UsageView } from './usage-section';
 
 const WINDOW: PlatformVoiceWindow = { completed: 0, missed: 0, failed: 0, unknown: 0, confirmed: 0, notConfirmed: 0, cannotCheck: 0, unseenExpected: 0,
   unseenOther: 0, ambiguous: 0, settledLater: 0, disagrees: 0, durationGap: 0, busy: 0, indiaBlock: 0 };
@@ -37,9 +39,12 @@ const problem = (over: Partial<PlatformVoiceProblemRow>): PlatformVoiceProblemRo
 
 function render(data: PlatformVoiceHealth, role: PlatformRole = 'support') {
   h.data = role === 'billing' ? undefined : data;
+  return html(<PlatformRoleProvider role={role}><PlatformVoicePage /></PlatformRoleProvider>);
+}
+function html(children: React.ReactNode) {
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date('2026-12-23T10:00:00Z')} onError={(error) => { throw error; }}>
-      <PlatformRoleProvider role={role}><PlatformVoicePage /></PlatformRoleProvider>
+      {children}
     </NextIntlClientProvider>,
   );
 }
@@ -87,9 +92,55 @@ describe('Voice health page', () => {
     expect(html).toContain('No record');
   });
 
-  it('is refused for a role without the health permission', () => {
-    const html = render(health(), 'billing');
-    expect(html).toContain('data-testid="platform-forbidden"');
-    expect(html).not.toContain('voice-check');
+  it('gives each role its own part: support the checks, billing the price and the usage, a super admin both', () => {
+    const usage = 'data-testid="voice-usage"', check = 'data-testid="voice-check"';
+    const support = render(health()), billing = render(health(), 'billing'), all = render(health(), 'super_admin');
+    expect([support.includes(check), support.includes(usage)]).toEqual([true, false]);
+    expect([billing.includes(check), billing.includes(usage)]).toEqual([false, true]);
+    expect([all.includes(check), all.includes(usage)]).toEqual([true, true]);
+    expect(billing).not.toContain('platform-forbidden');
+  });
+});
+
+describe('Price (ca3-a)', () => {
+  const price = (over: Partial<PlatformVoicePrice> = {}): PlatformVoicePrice => ({ id: 'p1', paise: 600, validFrom: '2026-12-01T00:00:00.000Z',
+    createdByEmail: 'ops@example.test', createdAt: '2026-12-01T00:00:00.000Z', current: true, ...over });
+  const view = (walletOn: boolean, prices: PlatformVoicePrice[]) => html(<PriceView data={{ walletOn, prices }} onSaved={() => {}} />);
+
+  it('says that calls are not charged while the switch is on without a price that counts, or off', () => {
+    const later = price({ current: false, validFrom: '2099-01-01T00:00:00.000Z' });
+    for (const prices of [[], [later]]) expect(view(true, prices)).toContain('The switch is on, but no price is set. Calls are not charged.');
+    expect(view(false, [price()])).toContain('Calls are not charged.');
+    const on = view(true, [price()]);
+    expect(on).toContain('₹6.00 a minute, without GST');
+    expect(on).not.toContain('not charged');
+  });
+
+  it('marks what counts now, what starts later and what was replaced, also for the same start', () => {
+    const start = '2099-01-01T00:00:00.000Z';
+    const page = view(true, [price({ id: 'n', current: false, validFrom: start }), price({ id: 'o', current: false, validFrom: start }), price(),
+      price({ id: 'x', current: false, validFrom: '2026-11-01T00:00:00.000Z' })]);
+    expect([...page.matchAll(/(Counts now|Not started|Replaced)</g)].map((m) => m[1])).toEqual(['Not started', 'Replaced', 'Counts now', 'Replaced']);
+  });
+});
+
+describe('Usage (ca3-a)', () => {
+  const day = (over: Partial<PlatformVoiceUsageDay> = {}): PlatformVoiceUsageDay => ({ day: '2026-12-20', calls: 0, otherCalls: 0, ourSeconds: 0, providerCalls: 0,
+    providerSeconds: 0, providerMinutes: 0, chargeableCalls: 0, chargeableSeconds: 0, costPaise: 0, unpricedCalls: 0, notCharged: {}, chargedCalls: 0,
+    chargedSeconds: 0, chargedPaise: 0, heardSeconds: 0, characters: 0, inputTokens: 0, outputTokens: 0, takenOver: 0, ...over });
+
+  it('adds the days up, shows paise as rupees, counts the calls without a charge by reason and names what the numbers miss', () => {
+    const page = html(<UsageView days={[day({ providerMinutes: 1200, costPaise: 605, notCharged: { missed: 2, wait: 1 }, takenOver: 1 }),
+      day({ day: '2026-12-21', providerMinutes: 34, costPaise: 1, notCharged: { missed: 1, brand_new: 4 }, takenOver: 1 })]} />);
+    const row = (group: string) => page.split(`data-testid="voice-usage-${group}-total"`)[1].split('</tr>')[0];
+    expect(row('phone')).toContain('>1,234<');
+    expect(row('charge')).toContain('>₹6.06<');
+    const free = page.split('data-testid="voice-usage-not-charged"')[1];
+    expect(free).toMatch(/Not answered<\/dt><dd[^>]*>3</);
+    expect(free).toMatch(/Brand new<\/dt><dd[^>]*>4</);
+    const gaps = page.split('data-testid="voice-usage-gaps"')[1];
+    expect(gaps).toContain('2 such calls on these days');
+    expect(gaps).toContain('Deleted and erased calls are missing');
+    expect(gaps).toContain('kept for 30 days');
   });
 });

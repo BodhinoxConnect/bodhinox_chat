@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PlatformEntitlements, PlatformOwnerWorkspace } from '@/types/platform';
 import {
-  changedKeys, fromBytes, hasChanges, inCatalogueOrder, intervalMonths, limitValue, liveView, overrideBody, overrideExpired, overrideSummary, ownerStartsOpen,
-  parseStateFilter, parseTab, parseView, reasonOk, stageFrom, toBytes, toMinor, workspaceRank,
+  changedKeys, fromBytes, hasChanges, inCatalogueOrder, indiaDay, indiaMidnight, intervalMonths, limitValue, liveView, overrideBody, overrideExpired, overrideSummary, ownerStartsOpen,
+  parseStateFilter, parseTab, parseView, reasonOk, stageFrom, toBytes, toMinor, withGst, workspaceRank,
 } from './console-model';
 
 const GB = 1024 ** 3;
@@ -218,5 +218,30 @@ describe('plan summary line', () => {
   it('accepts the no-subscription state as its own filter', () => {
     expect(parseStateFilter('legacy')).toBe('legacy');
     expect(parseStateFilter('none')).toBe('');
+  });
+});
+
+describe('calling balance (ca3-a)', () => {
+  it('typed rupees become the same whole paise, for every paisa up to 1,000 rupees and for large amounts', () => {
+    for (let paise = 1; paise <= 100_000; paise++) {
+      const typed = `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
+      if (toMinor(typed) !== paise) expect([typed, toMinor(typed)]).toEqual([typed, paise]);
+    }
+    expect(toMinor('99999999.99')).toBe(9_999_999_999);
+    expect(toMinor('1,00,000')).toBe(10_000_000);
+    for (const wrong of ['', '0', '-5', '1.005', '1e3', '₹5', '5 rupees']) expect(toMinor(wrong)).toBeNull();
+  });
+
+  it('adds the GST of the top-up to a part of it, exactly, also where the product is larger than a safe number', () => {
+    const topup = { creditPaise: 10_000_000, chargePaise: 11_800_000 };
+    expect(withGst(25_000, topup)).toBe(29_500);
+    expect(withGst(9_999_900, topup)).toBe(11_799_882);
+    expect(withGst(999_999_999_900, { creditPaise: 1_000_000_000_000, chargePaise: 1_180_000_000_000 })).toBe(1_179_999_999_882);
+  });
+
+  it('a day is a day in India', () => {
+    expect(indiaDay(Date.parse('2026-12-25T18:29:59Z'))).toBe('2026-12-25');
+    expect(indiaDay(Date.parse('2026-12-25T18:30:00Z'))).toBe('2026-12-26');
+    expect(indiaMidnight('2026-12-26')).toBe('2026-12-25T18:30:00.000Z');
   });
 });

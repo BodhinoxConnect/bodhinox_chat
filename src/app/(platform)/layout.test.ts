@@ -47,8 +47,9 @@ describe('platform menu', () => {
     expect([...(await allowed('super_admin'))].sort()).toEqual(CONSOLE_NAV.flatMap(({ items }) => items.map((item) => item.key)).sort());
   });
 
-  it('shows Voice health to support, and not to billing (ca1-d)', async () => {
+  it('shows Voice health to support, and to billing for the price and the usage (ca3-a)', async () => {
     expect(await allowed('support')).toContain('voice');
-    expect(await allowed('billing')).not.toContain('voice');
+    expect(await allowed('billing')).toContain('voice');
+    expect(await allowed('billing')).not.toContain('health');
   });
 });

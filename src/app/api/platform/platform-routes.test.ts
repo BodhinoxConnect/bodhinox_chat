@@ -30,6 +30,11 @@ const h = vi.hoisted(() => ({
     platformEmbeddedSignupWeek: vi.fn(async () => 0),
     platformVoiceSummary: vi.fn(async () => ({ readTo: null, lastOkAt: null, lastError: null, lastErrorAt: null, liveNow: 0, week: {} })),
     platformVoiceProblems: vi.fn(async () => []),
+    platformVoicePrices: vi.fn(async () => []),
+    platformVoicePriceSet: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
+    platformVoiceUsage: vi.fn(async () => []),
+    platformVoiceWallet: vi.fn(async (): Promise<unknown> => ({ balancePaise: 0, entries: [], topups: [] })),
+    platformVoiceWalletEntry: vi.fn(async () => ({ changed: true, balancePaise: 600 })),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -104,6 +109,9 @@ import { POST as ipOffPOST } from './tenants/[id]/ip-allowlist/disable/route';
 import { GET as healthGET } from './health/route';
 import { GET as whatsappGET } from './whatsapp/route';
 import { GET as voiceGET } from './voice/route';
+import { GET as voicePriceGET, POST as voicePricePOST } from './voice/price/route';
+import { GET as voiceUsageGET } from './voice/usage/route';
+import { GET as voiceWalletGET, POST as voiceWalletPOST } from './tenants/[id]/voice-wallet/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
 import { GET as auditGET } from './audit/route';
 import { POST as lifecyclePOST } from './lifecycle/route';
@@ -136,12 +144,20 @@ const DELETION = { confirmName: 'Acme', reason: 'Customer asked us to erase it',
 const IP_OFF = { reason: 'Owner called back, locked out' };
 const MFA_RESET = { userId: STAFF, reason: 'Lost the phone, checked by call' };
 
+const PRICE = { paise: 600, validFrom: null, reason: 'First price for calls' };
+const CREDIT = { action: 'credit', paise: 600, requestId: GRANT, reason: 'Free minutes for a pilot' };
+
 const calls: [string, () => Promise<Response>][] = [
   ['tenants', () => tenantsGET(req('/api/platform/tenants'))],
   ['tenant', () => tenantGET(req(`/api/platform/tenants/${ACCOUNT}`), params(ACCOUNT))],
   ['health', () => healthGET(req('/api/platform/health'))],
   ['whatsapp accounts', () => whatsappGET(req('/api/platform/whatsapp?status=disconnected&problem=1&failures=1'))],
   ['voice health', () => voiceGET(req('/api/platform/voice'))],
+  ['voice price', () => voicePriceGET(req('/api/platform/voice/price'))],
+  ['set voice price', () => voicePricePOST(req('/api/platform/voice/price', PRICE))],
+  ['voice usage', () => voiceUsageGET(req('/api/platform/voice/usage?from=2026-12-01&to=2026-12-07'))],
+  ['voice wallet', () => voiceWalletGET(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`), params(ACCOUNT))],
+  ['voice wallet entry', () => voiceWalletPOST(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`, CREDIT), params(ACCOUNT))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
   ['requeue job', () => requeuePOST(req(`/api/platform/health/jobs/${JOB}/requeue`, { reason: 'Storage outage is over' }), params(JOB))],
   ['lifecycle', () => lifecyclePOST(req('/api/platform/lifecycle', { accountId: ACCOUNT, status: 'admin_suspended', blockManual: true, reason: 'Abuse report filed' }))],
@@ -171,7 +187,8 @@ const calls: [string, () => Promise<Response>][] = [
 /** The permission each route family needs (src/lib/platform/permissions.ts). */
 const NEEDS: Record<string, PlatformPermission> = {
   tenants: 'read', tenant: 'read', overview: 'read', audit: 'read',
-  health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'requeue job': 'health', lifecycle: 'lifecycle',
+  health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'voice price': 'billing', 'set voice price': 'billing', 'voice usage': 'billing',
+  'voice wallet': 'billing', 'voice wallet entry': 'billing', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
   'team list': 'team', 'team add': 'team', 'team role': 'team', 'team remove': 'team',
@@ -262,6 +279,28 @@ describe('platform console routes', () => {
       expect(refused.status).toBe(status);
       expect((await refused.json()).code).toBe(outcome);
     }
+  });
+
+  it('ca3-a: a price and a balance change pass the origin check, use the session email, and keep the refusals of the database', async () => {
+    expect((await voicePricePOST(req('/api/platform/voice/price', PRICE))).status).toBe(201);
+    expect(h.db.platformVoicePriceSet).toHaveBeenCalledWith({ paise: 600, validFrom: null, adminEmail: ADMIN, reason: PRICE.reason });
+    const wallet = (body: unknown, id = ACCOUNT) => voiceWalletPOST(req(`/api/platform/tenants/${id}/voice-wallet`, body), params(id));
+    expect((await wallet(CREDIT, ACCOUNT.toUpperCase())).status).toBe(200);
+    expect(h.db.platformVoiceWalletEntry).toHaveBeenCalledWith({ accountId: ACCOUNT, kind: 'credit', paise: 600, topupId: null, requestId: GRANT,
+      adminEmail: ADMIN, reason: CREDIT.reason });
+    expect(h.assertMutation).toHaveBeenCalledTimes(2);
+    const { PlatformDbError } = await vi.importActual<typeof import('@/lib/platform/db')>('@/lib/platform/db');
+    for (const [code, status] of [['wallet_request_reused', 409], ['wallet_balance_too_low', 409], ['unknown_topup', 404], ['unknown_account', 404]] as const) {
+      h.db.platformVoiceWalletEntry.mockRejectedValueOnce(new PlatformDbError(code));
+      const refused = await wallet(CREDIT);
+      expect([refused.status, (await refused.json()).code]).toEqual([status, code]);
+    }
+    vi.clearAllMocks();
+    h.assertMutation.mockRejectedValueOnce(new ForbiddenError()).mockRejectedValueOnce(new ForbiddenError());
+    expect((await wallet(CREDIT)).status).toBe(403);
+    expect((await voicePricePOST(req('/api/platform/voice/price', PRICE))).status).toBe(403);
+    expect((await wallet(CREDIT, 'nope')).status).toBe(404);
+    expect(reachedDatabase()).toBe(false);
   });
 
   it('sets a subscription with the session email after the origin check; the clean-up is queued in SQL, never run here', async () => {
