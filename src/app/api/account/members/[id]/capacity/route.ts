@@ -3,7 +3,8 @@
 //   200 { capacity: { user_id, max_open_conversations, open_conversations } }.
 // PUT /api/account/members/:id/capacity (admins and owners) — { max_open_conversations:
 //   1..1000 | null } (null: no limit). Automatic assignment (src/lib/inbox/routing.ts) skips a
-//   member at their limit. 200 { capacity }; 400 invalid_capacity; 404 not a member of this
+//   member at their limit. 200 { capacity }; 400 invalid_capacity; 403 owner_only (an admin, for a member whose custom role is
+//   based on admin); 404 not a member of this
 //   workspace (another workspace's member included).
 // `:id` is the member's user id (the sibling members route uses the same segment name).
 // CSRF/mutation origin is enforced by src/proxy.ts.

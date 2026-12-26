@@ -9,7 +9,7 @@ import { UnauthorizedError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { mobileHandoffEnabled } from '@/lib/mobile/config';
-import { createHandoff, HANDOFF_PURPOSES, handoffLive } from '@/lib/mobile/handoff';
+import { createHandoff, HANDOFF_PURPOSES, handoffLive, handoffRole } from '@/lib/mobile/handoff';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -26,13 +26,15 @@ export async function POST(request: Request) {
     if (!request.headers.get('authorization')?.startsWith('Bearer ')) throw new UnauthorizedError();
     const session = await requireSession(request);
     await assertMutation(request, session);
-    if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'invalid_request' }, { status: 400, headers: HEADERS });
-    if (!handoffLive(parsed.data.purpose)) return disabled();
+    const { purpose } = parsed.data;
+    if (!handoffLive(purpose)) return disabled();
+    const role = handoffRole(session, purpose);
+    if (!role || !hasMinRole(role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`mobileHandoff:${session.userId}`, MEMBER_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
-    return NextResponse.json(await createHandoff(session, parsed.data.purpose), { headers: HEADERS });
+    return NextResponse.json(await createHandoff({ ...session, role }, purpose), { headers: HEADERS });
   } catch (error) {
     return toErrorResponse(error);
   }

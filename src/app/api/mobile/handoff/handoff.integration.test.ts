@@ -258,6 +258,42 @@ describe.skipIf(!fixtureDatabaseUrls())('browser hand-off on PostgreSQL', { time
     expect(meta.tokens).toEqual([]);
   });
 
+  it('judges a custom role by its level for what is connected, at every step, as the website does', async () => {
+    const { accountId, users: { agent } } = pair.a;
+    const { clearSessionCacheForTests } = await import('@/lib/auth/session-cache');
+    const [{ id }] = await query("INSERT INTO account_roles(account_id,name,base_role) VALUES($1,'Hand-off test','admin') RETURNING id", [accountId]);
+    const access = async (levels: Record<string, string>) => {
+      await query('UPDATE account_roles SET access=$2 WHERE id=$1', [id, levels]);
+      clearSessionCacheForTests();
+    };
+    // The member's own row holds the standing role, here a viewer: the level of the area decides, not that one.
+    await query("UPDATE account_memberships SET custom_role_id=$3, role='viewer' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId, id]);
+    try {
+      for (const levels of [{}, { ads: 'none' }, { ads: 'agent', channels: 'admin', settings: 'admin' }] as Record<string, string>[]) {
+        await access(levels);
+        expect((await app(agent)).status, JSON.stringify(levels)).toBe(403);
+      }
+      await access({ ads: 'admin', chats: 'none' });
+      const code = await newCode(agent);
+      for (const level of ['agent', 'none']) {
+        await access({ ads: level });
+        expect((await complete({ step: 'start', purpose: 'meta_ads', code })).status, level).toBe(403);
+      }
+      await access({ ads: 'admin', chats: 'none' });
+      const held = await press(code);
+      await access({ ads: 'viewer' });
+      expect((await finish(held)).status).toBe(403);
+      expect(meta.tokens).toEqual([]);
+      await access({ ads: 'admin', chats: 'none' });
+      expect((await finish(held)).status).toBe(200);
+      expect(await connections(accountId)).toEqual([{ status: 'pending', connected_by: agent.userId }]);
+    } finally {
+      await query("UPDATE account_memberships SET custom_role_id=NULL, role='agent' WHERE account_id=$1 AND user_id=$2", [accountId, agent.userId]);
+      await query('DELETE FROM account_roles WHERE id=$1', [id]);
+      clearSessionCacheForTests();
+    }
+  });
+
   it('repeats the checks of the website\'s connect route: plan, practice workspace, allowed addresses', async () => {
     const { accountId, users } = pair.a;
     const code = await newCode(users.owner);

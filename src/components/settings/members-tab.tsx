@@ -85,11 +85,13 @@ interface Member {
   email: string | null;
   avatar_url: string | null;
   role: AccountRole;
-  joined_at: string;
+  joined_at: string | null;
   /** Admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
   /** Admins only: the member's channel list, null for every channel. */
   channels?: MemberChannelList;
+  /** v3.2-a: the member's custom role; `role` is then the standing role (agent or viewer). */
+  custom_role?: { id: string; name: string; base_role: 'admin' | 'agent' | 'viewer' } | null;
 }
 
 interface Invitation {
@@ -119,6 +121,15 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
   if (days >= 1) return t('expiresInDays', { days });
   const hours = Math.max(1, Math.floor(ms / (60 * 60 * 1000)));
   return t('expiresInHours', { hours });
+}
+
+/**
+ * What the roster shows for a member and whether the signed-in admin may change them (v3.2-a). Only the owner changes,
+ * limits or removes a member whose custom role is based on admin, as with an admin; the server refuses everyone else.
+ */
+export function memberRole(member: Pick<Member, 'role' | 'custom_role'>, actor: AccountRole | null) {
+  const custom = member.custom_role ?? null;
+  return { custom, base: custom?.base_role ?? member.role, ownerOnly: custom?.base_role === 'admin' && actor !== 'owner' };
 }
 
 /** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. */
@@ -192,15 +203,15 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   }, [loadEverything]);
 
   async function handleRoleChange(member: Member, nextRole: AccountRole) {
-    if (member.role === nextRole) return;
+    // A plain role also ends a custom one, so the same standing role is a change then.
+    if (member.role === nextRole && !member.custom_role) return;
     // Optimistic update — flip the dropdown immediately so the UI
     // feels snappy. If the server PATCH fails we revert below so
     // the dropdown doesn't lie about the persisted state.
-    const previousRole = member.role;
     setPendingMemberAction(member.user_id);
     setMembers((prev) =>
       prev.map((m) =>
-        m.user_id === member.user_id ? { ...m, role: nextRole } : m,
+        m.user_id === member.user_id ? { ...m, role: nextRole, custom_role: null } : m,
       ),
     );
     try {
@@ -217,7 +228,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
         // `member.role === nextRole` guard at the top).
         setMembers((prev) =>
           prev.map((m) =>
-            m.user_id === member.user_id ? { ...m, role: previousRole } : m,
+            m.user_id === member.user_id ? { ...m, role: member.role, custom_role: member.custom_role } : m,
           ),
         );
         const payload = await res.json().catch(() => ({}));
@@ -229,7 +240,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
       // Same revert on network failure.
       setMembers((prev) =>
         prev.map((m) =>
-          m.user_id === member.user_id ? { ...m, role: previousRole } : m,
+          m.user_id === member.user_id ? { ...m, role: member.role, custom_role: member.custom_role } : m,
         ),
       );
       console.error('[MembersTab] role change error:', err);
@@ -375,7 +386,9 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
       <SettingsGroup>
           <ul className={SETTINGS_ROW_HAIRLINE}>
             {members.map((member) => {
-              const roleMeta = ROLE_META[member.role];
+              const { custom, base, ownerOnly } = memberRole(member, accountRole);
+              const roleMeta = ROLE_META[base];
+              const roleName = custom?.name ?? tRoles(member.role);
               const RoleIcon = roleMeta.icon;
               const isSelf = member.user_id === user?.id;
               const isOwnerRow = member.role === 'owner';
@@ -462,7 +475,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                   {/* Joined date stays desktop-only. The mobile row's
                       vertical density makes the joined date noise. */}
                   <div className="hidden sm:block text-right text-xs text-muted-foreground">
-                    {t('joined', { date: fmtDate(member.joined_at) })}
+                    {member.joined_at && t('joined', { date: fmtDate(member.joined_at) })}
                   </div>
 
                   {/* Actions cluster. On mobile this is its own row
@@ -473,9 +486,10 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                     {/* Role display / editor. Inline Select is admin+
                         only AND not allowed on the owner row (owner
                         changes go through transfer, which lands later). */}
-                    {canManageMembers && !isOwnerRow && !isSelf ? (
+                    {canManageMembers && !isOwnerRow && !isSelf && !ownerOnly ? (
                       <Select
-                        value={member.role}
+                        // No plain role is chosen while a custom one is on: picking any of them ends it.
+                        value={custom ? null : member.role}
                         onValueChange={(v) =>
                           // Base UI Select can emit null on clear. We
                           // don't expose a clear affordance, so the
@@ -486,9 +500,10 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                       >
                         <SelectTrigger
                           className="w-32 rounded-full border-border bg-muted text-foreground"
+                          title={custom?.name}
                           disabled={isBusy}
                         >
-                          <SelectValue>{tRoles(member.role)}</SelectValue>
+                          <SelectValue><span className="truncate">{roleName}</span></SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {EDITABLE_ROLES.map((r) => (
@@ -500,10 +515,11 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                       </Select>
                     ) : (
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${roleMeta.className}`}
+                        title={custom?.name}
+                        className={`inline-flex max-w-48 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${roleMeta.className}`}
                       >
-                        <RoleIcon className="size-3.5" />
-                        {tRoles(member.role)}
+                        <RoleIcon className="size-3.5 shrink-0" />
+                        <span className="truncate">{roleName}</span>
                       </span>
                     )}
 
@@ -519,14 +535,14 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                             label: member.mask_phone_numbers ? t('maskMenuOn') : t('maskMenuOff'),
                             icon: member.mask_phone_numbers ? Eye : EyeOff,
                             disabled: isBusy,
-                            hidden: member.role !== 'agent' && member.role !== 'viewer',
+                            hidden: ownerOnly || (member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => handleMaskChange(member, member.mask_phone_numbers !== true),
                           },
                           {
                             label: tChannels('menu'),
                             icon: Radio,
                             disabled: isBusy,
-                            hidden: !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
+                            hidden: ownerOnly || !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setChannelsMember(member),
                           },
                           {
@@ -534,7 +550,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                             icon: Phone,
                             disabled: isBusy,
                             // An owner sets anyone's and their own; an admin only an agent's or a viewer's.
-                            hidden: !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
+                            hidden: ownerOnly || !whatsappCodesUiEnabled() || (accountRole !== 'owner' && member.role !== 'agent' && member.role !== 'viewer'),
                             onSelect: () => setPhoneMember(member),
                           },
                           ...([
@@ -553,7 +569,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
                             icon: Trash2,
                             destructive: true,
                             disabled: isBusy,
-                            hidden: isOwnerRow || isSelf,
+                            hidden: isOwnerRow || isSelf || ownerOnly,
                             onSelect: () => void handleRemove(member),
                           },
                         ]}

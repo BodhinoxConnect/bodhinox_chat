@@ -3,6 +3,7 @@
 //   Admins and owners only (the row-level policy refuses everyone else too). typed_phone is what a visitor typed: not
 //   verified, never messaged. 404 for another workspace's pop-up and while either switch is off.
 import { withTenant } from '@/lib/db/tenant';
+import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { webchatPopupsEnabled } from '@/lib/webchat/config';
 import { getPopup, listPopupLeads } from '@/lib/webchat/popup-store';
 import { WebchatError } from '@/lib/webchat/widgets';
@@ -21,7 +22,9 @@ export async function GET(request: Request, { params }: Params) {
     if (!isUuid(id) || !isUuid(popupId)) throw new WebchatError('not_found');
     const leads = await withTenant(tenantOf(session), async (tx) => {
       await getPopup(tx, session.accountId, id, popupId);
-      return listPopupLeads(tx, session.accountId, popupId);
+      const mask = await loadPhoneMask(tx, tenantOf(session));
+      return (await listPopupLeads(tx, session.accountId, popupId)).map((lead) =>
+        mask ? { ...lead, typed_phone: maskContactIdentifier(lead.typed_phone) } : lead);
     });
     return json({ leads });
   } catch (error) {

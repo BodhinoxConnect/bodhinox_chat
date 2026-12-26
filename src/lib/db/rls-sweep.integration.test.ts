@@ -399,6 +399,18 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ forced: true, policies: ["identity_auth", "tenant_insert", "tenant_read"], app_adds: true, app_changes: false, worker: false, auth_spends: true, auth_rebinds: false }]);
   });
 
+  it("[TEN-01] covers the custom roles (v3.2-a): forced RLS, read in their own workspace, written only by the identity service", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'account_roles_migration_owner') AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes,
+        has_column_privilege('bodhinox_app', 'account_memberships', 'custom_role_id', 'UPDATE') AS app_assigns
+      FROM pg_class c WHERE c.oid = 'account_roles'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["identity_auth", "tenant_read"], app_reads: true, app_writes: false, worker_reads: true, worker_writes: false, auth_writes: true, app_assigns: false }]);
+  });
+
   it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,

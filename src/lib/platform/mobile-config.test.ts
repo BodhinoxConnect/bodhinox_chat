@@ -117,6 +117,16 @@ describe('mobileConfig', () => {
     expect(await off()).toEqual(['handoff_meta_ads']);
   });
 
+  it('judges a hand-off by the custom role\'s level for what is connected', async () => {
+    const handoffs = async (access: Record<string, 'none' | 'agent' | 'admin'>) => {
+      const { features } = await mobileConfig({ accountId: ACCOUNT, userId: USER, role: 'viewer',
+        customRole: { id: 'r', name: 'R', baseRole: 'admin', access, restricted: [] } });
+      return MOBILE_FEATURES.filter((name) => name.startsWith('handoff_') && features[name]);
+    };
+    expect(await handoffs({})).toEqual([]);
+    expect(await handoffs({ ads: 'admin', channels: 'none' })).toEqual(['handoff_meta_ads']);
+  });
+
   it('follows a permission taken away from the role, and only that role', async () => {
     h.restrictions = [{ role: 'agent', permission: 'ai.assist' }];
     expect(await off('agent')).toEqual(expect.arrayContaining(['ai_assist', 'ai_rewrite', 'create_image']));

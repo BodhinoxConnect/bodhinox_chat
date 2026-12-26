@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
+import { AreaScope, useAreaAccess } from '@/hooks/use-area';
+import { atLeast } from '@/lib/auth/member-access';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -120,6 +122,8 @@ export function WhatsAppConfig() {
 function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  // v3.2-a: cards of this page that save in another area follow that area.
+  const { limited, roleFor } = useAreaAccess();
   const confirm = useConfirm();
   const [tab, setTab] = useWhatsAppTab();
   const { formatWith } = useWorkspaceTime();
@@ -497,7 +501,7 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
   // No tabs before a number is connected: only the list, its Add number button and the token form where it applies.
   const showTabs = !adding && (Boolean(config) || numbers.length > 0);
   // Tracked links are for admins, and only when tracking is switched on; without them the tab would be empty.
-  const showLinksTab = numbers.length > 0 && canEditSettings && chatSourceTrackingUiEnabled();
+  const showLinksTab = numbers.length > 0 && canEditSettings && (!limited || atLeast(roleFor('chats'), 'admin')) && chatSourceTrackingUiEnabled();
   const tokenForm = showTokenForm ? (
     <TokenConnectForm
       key={adding ? 'new' : config?.id ?? 'new'}
@@ -669,9 +673,9 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
             </TabsContent>
             <TabsContent value="conversations" keepMounted data-wa-tab="conversations" className="space-y-6">
               {/* STOP / START words: who stops getting marketing and who comes back. */}
-              {config && <ConsentKeywordsCard channel="whatsapp" className="" withPolicy={false} />}
+              {config && <AreaScope area="contacts"><ConsentKeywordsCard channel="whatsapp" className="" withPolicy={false} /></AreaScope>}
               {/* ie-a: quiet hours and the weekly marketing limit; renders nothing while SEND_GUARD_ENABLED is off. */}
-              <SendGuardCard className="" />
+              <AreaScope area="settings"><SendGuardCard className="" /></AreaScope>
 
               {/* Both are per number; they start on the number the page is showing. */}
               {config && <IceBreakersCard key={`ice-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
@@ -706,12 +710,12 @@ function WhatsAppConfigBody({ onPin }: { onPin: (pin: string) => void }) {
                 )}
             </TabsContent>
             <TabsContent value="calls" keepMounted data-wa-tab="calls" className="space-y-6">
-              {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
+              {numbers.length > 0 && <AreaScope area="calls"><CallRecordingCard canEdit={limited ? atLeast(roleFor('calls'), 'admin') : canEditSettings} /></AreaScope>}
             </TabsContent>
             <TabsContent value="advanced" keepMounted data-wa-tab="advanced" className="space-y-6">
               {/* Who stops getting what after an opt-out, and the privacy wording label: rarely changed. */}
-              {config && <ConsentPolicySection className="" />}
-              {config && <FormsEncryptionCard key={`forms-${config.id}`} numberId={config.id} canEdit={canEditSettings} />}
+              {config && <AreaScope area="contacts"><ConsentPolicySection className="" /></AreaScope>}
+              {config && <AreaScope key={`forms-${config.id}`} area="automation"><FormsEncryptionCard numberId={config.id} canEdit={limited ? atLeast(roleFor('automation'), 'admin') : canEditSettings} /></AreaScope>}
               {/* The access-token path: ids, token, webhook address and Meta's setup steps. */}
               {config && tokenForm}
             </TabsContent>

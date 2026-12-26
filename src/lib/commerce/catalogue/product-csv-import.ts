@@ -11,6 +11,7 @@
  * created; stock is set to the file's number, so a second pass changes nothing. Row contents are
  * never logged, and errors carry the row, the column and a code only.
  */
+import { memberAreaRole } from '@/lib/auth/custom-roles';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -371,10 +372,9 @@ export async function handleProductImportJob(accountId: string, payload: Record<
   if (!job || job.csv_text === null) return;
   try {
     // The file was queued by an admin; it applies only while that person still is one.
-    const role = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ role: string }[]>`
-      SELECT role FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${job.requested_by}::uuid`, w);
-    if (!['owner', 'admin'].includes(role[0]?.role ?? '')) return void (await finishImport(accountId, id, 'failed', 'not_allowed'));
-    const ctx = { accountId, userId: job.requested_by, role: role[0].role as 'owner' | 'admin' };
+    const role = await withTenant(worker(accountId), (tx) => memberAreaRole(tx, accountId, job.requested_by, 'shop'), w);
+    if (role !== 'owner' && role !== 'admin') return void (await finishImport(accountId, id, 'failed', 'not_allowed'));
+    const ctx = { accountId, userId: job.requested_by, role };
     const created = new Map<string, string>();
     let done = job.processed_rows;
     let first = true;
