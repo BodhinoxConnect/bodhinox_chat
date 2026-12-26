@@ -5692,5 +5692,93 @@
     "instagram": {
       "page_busy": "Une autre modification de cette Page Facebook est encore en cours ; réessayez dans une minute"
     }
+  },
+  "ChatTools": {
+    "messageOptions": "Options du message",
+    "star": "Ajouter une étoile",
+    "unstar": "Retirer l’étoile",
+    "starredMark": "Avec étoile",
+    "starred": "Messages avec étoile",
+    "starredEmpty": "Aucun message avec étoile dans cette discussion",
+    "starredHint": "Vous seul voyez vos étoiles.",
+    "starFailed": "Impossible de modifier l’étoile. Réessayez.",
+    "copyLink": "Copier le lien",
+    "linkCopied": "Lien copié",
+    "linkCopyFailed": "Impossible de copier le lien",
+    "chatUnavailable": "Cette discussion n’est pas disponible. Elle a peut-être été supprimée ou vous n’y avez pas accès.",
+    "messageUnavailable": "Ce message n’est pas disponible. Il a peut-être été supprimé ou masqué.",
+    "finding": "Recherche du message…",
+    "stop": "Arrêter",
+    "search": {
+      "open": "Rechercher dans cette discussion",
+      "count": "{index} sur {total}",
+      "countCapped": "{index} sur {total}+",
+      "none": "Aucun résultat. Saisissez des mots entiers.",
+      "next": "Résultat plus ancien",
+      "previous": "Résultat plus récent",
+      "close": "Fermer la recherche"
+    },
+    "files": {
+      "title": "Fichiers",
+      "kinds": "Type de fichier",
+      "image": "Photos",
+      "video": "Vidéos",
+      "document": "Documents",
+      "audio": "Notes vocales",
+      "search": "Rechercher par nom de fichier",
+      "empty": "Rien ici pour le moment",
+      "noMatch": "Aucun fichier ne porte ce nom",
+      "showInChat": "Afficher dans la discussion"
+    },
+    "forward": {
+      "action": "Transférer",
+      "title": "Transférer des messages",
+      "hint": "Seules les discussions WhatsApp dont la fenêtre de réponse est ouverte sont affichées.",
+      "effect": "Un transfert compte comme une réponse : il met le bot en pause et vous attribue la discussion si elle n’a pas de responsable.",
+      "search": "Rechercher des discussions",
+      "noChats": "Aucune discussion trouvée",
+      "chosen": "Discussions : {count} sur {max}",
+      "selected": "Sélection : {count} sur {max}",
+      "select": "Sélectionner : {text}",
+      "remove": "Retirer {name}",
+      "send": "Envoyer",
+      "progress": "Envoyés : {sent} sur {total}",
+      "done": "Terminé",
+      "unclearAdvice": "Certains messages ont peut-être été envoyés. Vérifiez ces discussions avant de transférer à nouveau.",
+      "gone": "Le message ou la discussion n’est plus disponible",
+      "targetUnsupported": "Cette discussion ne peut pas recevoir de messages transférés",
+      "state": {
+        "waiting": "En attente",
+        "sending": "Envoi…",
+        "sent": "Envoyé",
+        "failed": "Non envoyé",
+        "unclear": "Peut-être envoyé",
+        "not_sent": "Non tenté"
+      },
+      "refusal": {
+        "hidden": "Les messages masqués ne peuvent pas être transférés",
+        "deleted": "Les messages supprimés ne peuvent pas être transférés",
+        "unsupported": "Ce type de message ne peut pas être transféré",
+        "file_not_stored": "Le fichier n’est plus stocké et ne peut pas être transféré",
+        "sending": "Envoi encore en cours"
+      }
+    },
+    "list": {
+      "sort": "Trier",
+      "sortedBy": "Tri : {order}",
+      "newest": "Plus récentes d’abord",
+      "oldest": "Plus anciennes d’abord",
+      "waiting": "En attente de réponse depuis le plus longtemps",
+      "open": "Ouvertes depuis le plus longtemps",
+      "sortFailed": "Impossible d’enregistrer l’ordre. Réessayez.",
+      "mute": "Mettre en sourdine",
+      "unmute": "Réactiver",
+      "muted": "En sourdine",
+      "mutedDone": "En sourdine pour vous. Les mentions, attributions et appels vous alertent toujours.",
+      "unmutedDone": "Sourdine désactivée",
+      "unreadForMe": "Marquer comme non lue pour moi",
+      "unreadMark": "Marquée comme non lue pour vous",
+      "starredEmpty": "Aucun message avec étoile pour l’instant"
+    }
   }
 }

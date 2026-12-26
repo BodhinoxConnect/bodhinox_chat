@@ -416,6 +416,7 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
           const chat = await id(`INSERT INTO conversations(account_id,user_id,contact_id,channel,whatsapp_config_id) VALUES($1,$2,$3,'whatsapp',$4) RETURNING id`, [accountA, ownerA, c, config]);
           await q('INSERT INTO conversation_pins(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
           await q('INSERT INTO conversation_presence(account_id,user_id,conversation_id) VALUES($1,$2,$3)', [accountA, adminA, chat]);
+          await q('INSERT INTO conversation_member_state(account_id,user_id,conversation_id,muted_at) VALUES($1,$2,$3,now())', [accountA, adminA, chat]);
         }
         await mergeContacts(asAdmin, p.kept, p.other);
         for (const [table, n] of [['shop_product_views', 2], ['contact_nudges', 2], ['contact_purchase_stats', 1], ['conversations', 1]] as const)

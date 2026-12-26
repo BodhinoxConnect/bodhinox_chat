@@ -8,6 +8,7 @@ import {
   MapPin,
   Workflow,
 } from 'lucide-react';
+import { FormattedText } from '@/components/inbox/chat-tools/formatted-text';
 import { cn } from '@/lib/utils';
 import type {
   InteractiveListPayload,
@@ -84,7 +85,7 @@ export function InteractivePreview({
             </p>
           ) : null}
           <p className="text-sm break-words whitespace-pre-wrap">
-            {payload.body || (
+            {payload.body ? <FormattedText text={payload.body} /> : (
               <span className="text-muted-foreground">{bodyLabel}</span>
             )}
           </p>

@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   queries: [] as { sql: string; values: unknown[] }[],
   failTenant: false,
 }));
-vi.mock('@/lib/inbox/notify', () => ({ createNotification: h.create, MAX_NOTIFICATION_RECIPIENTS: 200 }));
+vi.mock('@/lib/inbox/notify', async (original) => ({ ...(await original<typeof import('@/lib/inbox/notify')>()), createNotification: h.create }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 const tx = {
   $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
