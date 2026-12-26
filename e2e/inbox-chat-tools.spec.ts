@@ -165,6 +165,67 @@ test('search, link, star, files and forward in a chat', async ({ page, context }
   await expect(page.getByText(t.chatUnavailable)).toBeVisible({ timeout: 60_000 });
 });
 
+test('a chat a colleague clears leaves the open search, files, starred list and forward', async ({ page }, info) => {
+  test.slow();
+  const { accountA, runId, users } = fixtures();
+  const key = `clear${runId}${info.retry}`;
+  const db = await testDatabase();
+  try {
+    const one = async (sql: string, values: unknown[]) => (await db.query<{ id: string }>(`${sql} RETURNING id`, values)).rows[0].id;
+    const chats: string[] = [];
+    for (const n of [0, 1]) {
+      const contact = await one('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4)',
+        [accountA, users.owner.id, `Clear${n} ${key}`, `9179${info.retry}${n}${String(parseInt(runId, 16) % 1e6).padStart(6, '0')}`]);
+      const chat = await one("INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at) VALUES($1,$2,$3,'open','hello',now())", [accountA, users.owner.id, contact]);
+      chats.push(chat);
+      const text = await one("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text',$3)", [accountA, chat, `${key} text ${n}`]);
+      await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url) VALUES($1,$2,'customer','document','Quote.pdf','/api/whatsapp/media/2')", [accountA, chat]);
+      await db.query('INSERT INTO message_stars(account_id,user_id,message_id) VALUES($1,$2,$3)', [accountA, users.owner.id, text]);
+    }
+    /** What the worker leaves (src/lib/inbox/chat-delete-job.ts): no messages, and one event without a message id. */
+    const clear = async (chat: string) => {
+      await db.query('BEGIN');
+      await db.query('DELETE FROM messages WHERE conversation_id=$1', [chat]);
+      await db.query("DELETE FROM outbox_events WHERE account_id=$1 AND created_at=now() AND event_type='messages.DELETE'", [accountA]);
+      await db.query(`INSERT INTO outbox_events(account_id,event_type,payload) VALUES($1::uuid,'messages.DELETE',
+        jsonb_build_object('table','messages','eventType','DELETE','new',NULL,'old',jsonb_build_object('conversation_id',$2::text,'account_id',$1::uuid)))`, [accountA, chat]);
+      await db.query('COMMIT');
+    };
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await login(page, users.owner);
+    await page.goto(`/whatsapp/inbox?c=${chats[0]}`);
+    const bubble = page.locator('[data-message-id]').filter({ hasText: `${key} text 0` });
+    await expect(bubble).toBeVisible({ timeout: 90_000 });
+    const tool = async (name: string) => { await page.locator('[data-thread-more]').click(); await page.locator(`[data-thread-tool="${name}"]`).click(); };
+    await tool('search');
+    await page.locator('[data-chat-search] input').fill(key);
+    await expect(page.locator('[data-chat-search-count]')).toHaveText('1 of 1', { timeout: 60_000 });
+    await tool('files');
+    const files = page.locator('[data-chat-tool="files"]');
+    await files.getByRole('radio', { name: t.files.document }).click();
+    await expect(files.getByText('Quote.pdf')).toBeVisible({ timeout: 60_000 });
+    await bubble.locator('p.customer-text').hover();
+    await bubble.locator('[data-message-more]').click();
+    await page.getByRole('menuitem', { name: t.forward.action, exact: true }).click();
+    await expect(page.locator('[data-forward-bar]')).toBeVisible();
+    await clear(chats[0]);
+    await expect(files.getByText(t.files.empty)).toBeVisible({ timeout: 30_000 });
+    await expect(bubble).toHaveCount(0);
+    await expect(page.locator('[data-chat-search]')).toHaveCount(0);
+    await expect(page.locator('[data-forward-bar]')).toHaveCount(0);
+
+    // The starred list of every chat, while another chat is cleared.
+    await page.getByRole('button', { name: t.starred }).click();
+    const starred = page.locator('[data-starred-dialog]');
+    await expect(starred.getByText(`${key} text 1`)).toBeVisible({ timeout: 60_000 });
+    await expect(starred.getByText(`${key} text 0`)).toHaveCount(0);
+    await clear(chats[1]);
+    await expect(starred.getByText(`${key} text 1`)).toHaveCount(0, { timeout: 30_000 });
+  } finally {
+    await db.end();
+  }
+});
+
 test('sort, mute, unread for me and the starred messages in the chat list', async ({ page, browser }, info) => {
   test.slow();
   const { accountA, runId, users } = fixtures();

@@ -87,12 +87,13 @@ export const wholeTokenPattern = (value: string): string =>
 /**
  * v1.3-n: a message log export can name the contact and cannot be searched, so all the workspace's built (or being
  * built) ones expire now: a download is refused at once and the hourly report sweep deletes the files. Best effort:
- * never fails the erasure; a missed one still ends at its own 7 days.
+ * never fails the erasure; a missed one still ends at its own 7 days. With `before`, only the ones asked for earlier.
  */
-async function expireMessageLogExports(accountId: string): Promise<void> {
+export async function expireMessageLogExports(accountId: string, before: string | null = null): Promise<void> {
   try {
     await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`UPDATE report_runs SET expires_at=now()
-      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()`, getWorkerPrisma());
+      WHERE account_id=${accountId}::uuid AND kind=${MESSAGE_LOG_KIND} AND status IN ('ready','running') AND expires_at > now()
+        AND COALESCE(created_at < ${before}::timestamptz, true)`, getWorkerPrisma());
   } catch (error) {
     console.error('[contact-erasure] message log exports not expired', error instanceof Error ? error.name : 'unknown');
   }
@@ -130,10 +131,11 @@ export async function runContactErasure(accountId: string, payload: Record<strin
           JOIN conversations oc ON oc.account_id=o.account_id AND oc.id=o.conversation_id
           WHERE o.account_id=m.account_id AND o.media_url LIKE '/api/media/object?%' AND md5(o.media_url)=md5(m.media_url)
             AND o.media_url=m.media_url AND oc.contact_id IS DISTINCT FROM ${contactId}::uuid))`;
-    // Files of messages this contact deleted that a forwarded copy still uses: message-revoke.ts put their chat on the file.
+    // Files a forwarded copy still uses, of messages this contact deleted (message-revoke.ts put their chat on the file) or
+    // that a clear or delete of the chat removed (chat-delete-job.ts put the contact on it).
     const revoked = await tx.$queryRaw<{ object_key: string }[]>`
-      SELECT o.object_key FROM media_objects o JOIN conversations c ON c.account_id=o.account_id AND c.id=o.conversation_id
-      WHERE o.account_id=${accountId}::uuid AND o.bucket=${MEDIA_BUCKET} AND c.contact_id=${contactId}::uuid`;
+      SELECT o.object_key FROM media_objects o LEFT JOIN conversations c ON c.account_id=o.account_id AND c.id=o.conversation_id
+      WHERE o.account_id=${accountId}::uuid AND o.bucket=${MEDIA_BUCKET} AND (c.contact_id=${contactId}::uuid OR o.contact_id=${contactId}::uuid)`;
     // Only numbers no other workspace has a row for: receipts carry no workspace id and a
     // number can move between workspaces (crm_erasure_phone_number_ids reads the tenant setting).
     const numbers = await tx.$queryRaw<{ phone_number_id: string }[]>`

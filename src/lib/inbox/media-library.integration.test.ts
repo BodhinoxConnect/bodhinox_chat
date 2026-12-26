@@ -221,6 +221,48 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcast]);
   });
 
+  it("keeps the pictures of an ordinary campaign's cards while it can still send", async () => {
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('carousel.png')));
+    // Shaped like create-campaign: the cards are only in the campaign's own variables.
+    const broadcast = (await owner.query(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,scheduled_at,template_variables)
+      VALUES($1,$2,'Cards','tpl','scheduled',now() + interval '1 day',$3) RETURNING id`,
+      [accountA, adminA, JSON.stringify({ _send: { cards: [{ headerMediaUrl: `https://app.example.invalid${mediaObjectUrl('chat-media', key('carousel.png'))}` }] } })])).rows[0].id;
+    for (const status of ['scheduled', 'sending', 'paused', 'sent']) {
+      await owner.query('UPDATE broadcasts SET status=$2 WHERE id=$1', [broadcast, status]);
+      expect(await refs(), status).toEqual(status === 'sent' ? [] : ['campaign']);
+    }
+    await owner.query('DELETE FROM broadcasts WHERE id=$1', [broadcast]);
+  });
+
+  it('finds every other record that delivers or sends a stored file', async () => {
+    const url = (name: string) => mediaObjectUrl('chat-media', key(name));
+    const refs = (name: string) => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key(name)));
+    const ebook = await media('ebook.pdf', 'application/pdf', adminA);
+    const insert = async (sql: string, params: unknown[]) => (await owner.query(`${sql} RETURNING id`, params)).rows[0].id as string;
+    const broadcast = (name: string, extra = '', value = '') => insert(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,scheduled_at${extra})
+      VALUES($1,$2,$3,'tpl','scheduled',now() + interval '1 day'${value})`, [accountA, adminA, name]);
+    await owner.query("INSERT INTO shop_products(account_id,name,slug,is_digital,digital_media_id) VALUES($1,'E-book',$2,true,$3)", [accountA, `ebook-${seed}`, ebook]);
+    const sequence = await insert("INSERT INTO sequences(account_id,name,channel) VALUES($1,'Welcome','whatsapp')", [accountA]);
+    await owner.query(`INSERT INTO sequence_messages(account_id,sequence_id,position,delay_unit,delay_amount,wa_media_type,wa_media_url) VALUES($1,$2,1,'days',1,'image',$3)`, [accountA, sequence, url('step.png')]);
+    await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,fallback_policy) VALUES($1,$2,'F','manual',$3)`,
+      [accountA, adminA, JSON.stringify({ fallback_message: { text: 'Sorry?', media_type: 'image', media_url: url('sorry.png') } })]);
+    await owner.query("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,'Card','cards',$2,$3)", [accountA, JSON.stringify({ cards: [{ imageUrl: url('ig-card.png') }] }), adminA]);
+    const waiting = await broadcast('Waiting');
+    await owner.query('UPDATE broadcasts SET awaiting_header_media_url=$2 WHERE id=$1', [waiting, url('waiting.png')]);
+    const person = await broadcast('Per person', ',person_media_kind', ",'image'");
+    const contact = (await owner.query('SELECT contact_id FROM conversations WHERE id=$1', [conversationA])).rows[0].contact_id;
+    await owner.query("INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,header_media_url) VALUES($1,$2,$3,'pending',$4)", [accountA, person, contact, `https://app.example${url('person.png')}`]);
+    const draft = await broadcast('Draft');
+    await owner.query("INSERT INTO broadcast_drafts(account_id,broadcast_id,state,updated_by) VALUES($1,$2,$3,$4)", [accountA, draft, JSON.stringify({ headerMediaUrl: url('draft.png') }), adminA]);
+    const expected = { 'ebook.pdf': ['product'], 'step.png': ['sequence'], 'sorry.png': ['flow'], 'ig-card.png': ['template'], 'waiting.png': ['campaign'], 'person.png': ['campaign'], 'draft.png': ['campaign'], 'nowhere.png': [] };
+    const found: Record<string, string[]> = {};
+    for (const name of Object.keys(expected)) found[name] = await refs(name);
+    expect(found).toEqual(expected);
+    expect(await app(asB, (tx) => findMediaReferences(tx, accountB, 'chat-media', key('ebook.pdf')))).toEqual([]);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, ebook, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
+    await owner.query('DELETE FROM broadcasts WHERE account_id=$1', [accountA]);
+  });
+
   it('keeps a file an AI agent may send until it leaves the agent, also against a direct delete', async () => {
     const file = await media('brochure.pdf', 'application/pdf', adminA);
     const agentOf = async (account: string) => (await owner.query(
@@ -306,14 +348,14 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
   });
 
   it('keeps the file a digital product delivers, also when the product is archived', async () => {
-    const file = await media('ebook.pdf', 'application/pdf', agentA);
+    const file = await media('download.pdf', 'application/pdf', agentA);
     const product = (await owner.query("INSERT INTO shop_products(account_id,name,is_digital,digital_media_id) VALUES($1,'E-book',true,$2) RETURNING id", [accountA, file])).rows[0].id;
-    expect(await uses('ebook.pdf')).toEqual([['product'], []]);
+    expect(await uses('download.pdf')).toEqual([['product'], []]);
     await owner.query("UPDATE shop_products SET status='archived' WHERE id=$1", [product]);
     expect(await app(asAgent, (tx) => prepareLibraryDelete(tx, accountA, file, viewer(asAgent)))).toEqual({ outcome: 'hidden', references: ['product'], retained: false });
     expect(await row(file)).toMatchObject({ in_library: false, deleted_at: null });
     await owner.query('DELETE FROM shop_products WHERE id=$1', [product]);
-    expect(await uses('ebook.pdf')).toEqual([[], []]);
+    expect(await uses('download.pdf')).toEqual([[], []]);
   });
 
   it('keeps media under a retention date and enforces who may delete', async () => {

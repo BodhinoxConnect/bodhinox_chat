@@ -16,7 +16,7 @@
  * (platform Health console, event REVOKE_NOT_MATCHED): if Meta's fields differ from its reference, that count grows.
  */
 import { Prisma } from '@prisma/client';
-import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { DELETED_PREVIEW, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { findMediaReferences } from '@/lib/inbox/media-library';
@@ -184,19 +184,6 @@ function unused(bucket: string, key: string): Prisma.Sql {
 }
 
 /**
- * Whether a member put the file somewhere else: a template, flow, automation, quick reply, product, form, campaign,
- * website chat, AI agent (findMediaReferences), sequence, digital product or campaign waiting for its template.
- */
-async function usedElsewhere(tx: TenantTransaction, accountId: string, bucket: string, key: string): Promise<boolean> {
-  const [other] = await tx.$queryRaw<{ used: boolean }[]>`SELECT
-    EXISTS (SELECT 1 FROM sequence_messages WHERE account_id=${accountId}::uuid AND strpos(wa_media_url, ${mediaObjectUrl(bucket, key)}) > 0)
-    OR EXISTS (SELECT 1 FROM broadcasts WHERE account_id=${accountId}::uuid AND strpos(awaiting_header_media_url, ${mediaObjectUrl(bucket, key)}) > 0)
-    OR EXISTS (SELECT 1 FROM shop_products p JOIN media_objects o ON o.account_id=p.account_id AND o.id=p.digital_media_id
-      WHERE p.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key}) AS used`;
-  return other.used || (await findMediaReferences(tx, accountId, bucket, key, new Date(), false)).length > 0;
-}
-
-/**
  * Deletes the stored copy of a file whose message the customer deleted, unless something still uses it. Safe to run
  * twice; a storage error lets the job retry. While the switch is off, or without storage, it erases nothing and
  * sweepRevokedMedia finishes the work later. Returns whether it deleted the file.
@@ -207,7 +194,8 @@ export async function handleRevokedMediaJob(accountId: string, payload: Record<s
   const free = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const found = await tx.$queryRaw<unknown[]>`SELECT 1 FROM media_objects o
       WHERE o.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key} AND ${unused(bucket, key)}`;
-    return found.length > 0 && !(await usedElsewhere(tx, accountId, bucket, key));
+    // Nor in anything a member made with it: a template, flow, product, campaign and the like.
+    return found.length > 0 && !(await findMediaReferences(tx, accountId, bucket, key, new Date(), false)).length;
   }, getWorkerPrisma());
   if (free) await removeMedia({ accountId, role: 'owner' }, bucket, key, true);
   return free;
@@ -216,7 +204,8 @@ export async function handleRevokedMediaJob(accountId: string, payload: Record<s
 /**
  * One workspace's part of the hourly data.retention_sweep: files of deleted customer messages whose job did not remove
  * them (storage was down or not set up, or the switch was off for a while), and (A01) those a forwarded copy still used
- * then (conversation_id set, no deleted_at) and no message carries now. Returns files removed.
+ * then (conversation_id set, no deleted_at; contact_id when a clear or delete removed the message) and no message carries
+ * now. Returns files removed.
  */
 export async function sweepRevokedMedia(accountId: string): Promise<number> {
   if (!messageDeleteEnabled() || !storageConfigured()) return 0;
@@ -228,7 +217,7 @@ export async function sweepRevokedMedia(accountId: string): Promise<number> {
     SELECT object_key FROM (
       SELECT o.object_key FROM media_objects o WHERE ${inbound} AND o.deleted_at < now() - interval '1 hour'
       UNION ALL
-      SELECT o.object_key FROM media_objects o WHERE ${inbound} AND o.deleted_at IS NULL AND o.conversation_id IS NOT NULL
+      SELECT o.object_key FROM media_objects o WHERE ${inbound} AND o.deleted_at IS NULL AND (o.conversation_id IS NOT NULL OR o.contact_id IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
           AND m.media_url = ${mediaObjectUrl('chat-media', '')} || replace(o.object_key, '/', '%2F'))) f
     ORDER BY random() LIMIT 200`, getWorkerPrisma());
