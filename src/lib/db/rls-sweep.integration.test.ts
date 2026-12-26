@@ -651,6 +651,23 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(key).toEqual({ app: false, worker: true, app_resolves: false, worker_resolves: true });
   });
 
+  it("[TEN-01] covers the SMS stop links (v2.3-b): forced RLS, no access for the app role, ids only from the resolver, the widened checks valid", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced, ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        ARRAY(SELECT r || ' ' || p FROM unnest(ARRAY['bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r,
+          unnest(ARRAY['SELECT','INSERT','UPDATE','REFERENCES']) p WHERE has_any_column_privilege(r, c.oid, p) ORDER BY 1) AS granted,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') OR has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS deletes,
+        ARRAY(SELECT r FROM unnest(ARRAY['public','bodhinox_app','bodhinox_auth','bodhinox_platform','bodhinox_worker']) r
+          WHERE has_function_privilege(r, 'resolve_sms_opt_out(text)', 'EXECUTE')) AS resolves,
+        (SELECT prosecdef AND proconfig = ARRAY['search_path=public, pg_temp'] AND pg_get_function_result(oid) = 'TABLE(account_id uuid, contact_id uuid)'
+          FROM pg_proc WHERE oid = 'resolve_sms_opt_out(text)'::regprocedure) AS narrow,
+        (SELECT count(*)::int FROM pg_constraint WHERE convalidated AND conname IN
+          ('broadcasts_channel_check','flow_nodes_node_type_check') AND pg_get_constraintdef(oid) ~ '''(sms|send_sms)''') AS valid
+      FROM pg_class c WHERE c.oid = 'sms_opt_out_links'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["sms_opt_out_links_migration_owner", "worker_all"],
+      granted: ["bodhinox_worker INSERT", "bodhinox_worker SELECT", "bodhinox_worker UPDATE"], deletes: false, resolves: ["bodhinox_worker"], narrow: true, valid: 2 }]);
+  });
+
   it("[TEN-01] covers the link page grid and click tables (v2.4-e2): forced RLS, admins choose, only the worker counts and fills the grid", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
