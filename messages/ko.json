@@ -34212,6 +34212,7 @@
       "staging_refused": "이 테스트 시스템은 이 번호로 보낼 수 없습니다.",
       "outcome_unknown": "Exotel의 응답이 명확하지 않습니다. SMS가 도착했을 수 있으니 확인하기 전에는 다시 보내지 마세요.",
       "number_removed": "테스트 번호는 연락처 데이터와 함께 삭제되었습니다.",
+      "waited_too_long": "너무 오래 대기하여 보내지 않았습니다.",
       "internal_error": "전송 전에 저희 쪽에서 문제가 발생했습니다.",
       "contact_blocked": "연락처가 차단되어 있습니다.",
       "no_consent": "수신자가 프로모션 SMS에 동의하지 않았습니다."

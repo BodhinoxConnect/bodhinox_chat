@@ -95,6 +95,10 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     await q('UPDATE flow_runs SET flow_version_id=$2 WHERE id=$1', [made.run, version.id]);
     return { ...made, flowId };
   };
+  const limitOfOne = async () => {
+    vi.stubEnv('SEND_GUARD_ENABLED', 'true');
+    await q('INSERT INTO send_guard_settings(account_id,quiet_hours_enabled,quiet_start,quiet_end,weekly_marketing_limit) VALUES($1,false,1260,540,1)', [a.accountId]);
+  };
   const hello = { name: { type: 'static', value: '{{contact.name}}' } };
 
   beforeAll(async () => {
@@ -114,7 +118,7 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
       return reply();
     });
     const both = [[a.accountId, b.accountId]];
-    for (const table of ['flows', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
+    for (const table of ['flows', 'sms_messages', 'outbound_intents', 'send_guard_ledger', 'send_guard_settings', 'sms_templates', 'sms_senders', 'sms_connections', 'contacts'])
       await q(`DELETE FROM ${table} WHERE account_id=ANY($1::uuid[])`, both);
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', both);
     await q("INSERT INTO sms_connections(account_id,provider,credentials_enc,account_sid,region,dlt_entity_id) VALUES($1,'exotel',$2,'acme1','in','1234567890123')",
@@ -253,6 +257,51 @@ describe.skipIf(!fixtureDatabaseUrls())('The Send SMS step of a flow (v2.3-b, re
     await runJob(run, NEXT_NOON);
     await runJob(run, NEXT_NOON);
     expect(sent).toHaveLength(1);
+  });
+
+  it('a waiting SMS that is refused later gives its place in the weekly limit back, one that may be out does not', async () => {
+    await limitOfOne();
+    const config = { sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } }, yes = { sms_opted_in_at: new Date('2027-01-01') };
+    const places = (contact: string) => q('SELECT 1 FROM send_guard_ledger WHERE account_id=$1 AND contact_id=$2', [a.accountId, contact]);
+    const held = await waiting(await flow(config), yes);
+    await fire(held.run, NIGHT);
+    expect(await places(held.contact.id)).toHaveLength(1);
+    await q('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [held.contact.id]);
+    await runJob(held.run, NEXT_NOON);
+    expect(await messages(held.run)).toMatchObject([{ status: 'skipped', reason_code: 'opted_out' }]);
+    expect(await places(held.contact.id)).toEqual([]);
+
+    const sentOne = await waiting(await flow(config), yes);
+    await fire(sentOne.run, NIGHT);
+    await runJob(sentOne.run, NEXT_NOON);
+    await runJob(sentOne.run, NEXT_NOON);
+    expect(await places(sentOne.contact.id)).toHaveLength(1);
+
+    // The first attempt was unclear; "Send again" is refused because the person pressed the stop link meanwhile.
+    reply = () => ({ ok: false, error: 'timeout' });
+    const maybe = await waiting(await flow(config), yes);
+    await fire(maybe.run);
+    const admin = { accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const };
+    await resolveNeedsReview(admin, (await listNeedsReview(admin, { kind: 'flow' })).items[0].id, 'send_again');
+    await q('UPDATE contacts SET sms_opted_out_at=now() WHERE id=$1', [maybe.contact.id]);
+    await runJob(maybe.run, NOON);
+    expect(await messages(maybe.run)).toMatchObject([{ status: 'skipped' }]);
+    expect(await places(maybe.contact.id)).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('an SMS that waited more than 48 hours is not sent any more, on or off', async () => {
+    const config = { sms_template_id: await promo(), values: { ...hello, stop: { type: 'stop_link' } } };
+    for (const on of ['true', '']) {
+      vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
+      const { run } = await waiting(await flow(config), { sms_opted_in_at: new Date('2027-01-01') });
+      await fire(run, NIGHT);
+      await q("UPDATE sms_messages SET created_at=now() - interval '49 hours' WHERE source_ref=$1", [run]);
+      vi.stubEnv('SMS_CAMPAIGNS_ENABLED', on);
+      await runJob(run, NEXT_NOON);
+      expect(await messages(run)).toMatchObject([{ status: 'skipped', reason_code: 'waited_too_long' }]);
+    }
+    expect(sent).toEqual([]);
   });
 
   it('"too many calls" leaves the SMS to its own job', async () => {

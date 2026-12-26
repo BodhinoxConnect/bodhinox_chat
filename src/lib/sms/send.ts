@@ -17,7 +17,7 @@ import { maskPhonesInText } from '@/lib/inbox/masking';
 import { loadPhoneMask } from '@/lib/inbox/masking-apply';
 import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
-import { loadActiveSendGuard } from '@/lib/send-guard/guard';
+import { loadActiveSendGuard, releaseSendGuard } from '@/lib/send-guard/guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsCampaignDailyLimit, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
 import { lockSms, smsAdapter, smsBodyObject, smsTenant, smsWorkerTx, storedSmsConnection, type SmsActor, type StoredSmsConnection } from './connection';
@@ -45,7 +45,7 @@ export interface SendSmsInput {
 
 interface MessageRow {
   status: SmsStatus; source: SmsSource; intent_key: string; contact_id: string | null; refusal: SmsRefusal | null; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
-  dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; tested: boolean; header: string; template_id: string;
+  dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; tested: boolean; header: string; template_id: string; stale: boolean;
 }
 type Intent = { status: string; result: { providerMessageId?: unknown } | null };
 type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string } | { go: false; status: SmsStatus | null; heldUntil?: Date };
@@ -87,6 +87,8 @@ async function markAccepted(tx: TenantTransaction, accountId: string, id: string
 /** Sources behind SMS_CAMPAIGNS_ENABLED. Without the switch, or with a template that waits for a new test, their SMS wait: look again after this. */
 const CAMPAIGN_SOURCES: readonly SmsSource[] = ['campaign', 'flow', 'store_rule'];
 const RECHECK_MS = 60 * 60_000;
+/** A flow's SMS that waited longer is old news and is not sent. A campaign has its own end, and a store event its own age (commerce/event-rules.ts). */
+const FLOW_MAX_WAIT_HOURS = 48;
 
 /** SMS held for the same opening come due one after the other at the connection's pace, not all in one second. */
 async function pacedHold(tx: TenantTransaction, accountId: string, until: Date, provider: SmsProvider): Promise<Date> {
@@ -102,7 +104,8 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     const [row] = await tx.$queryRaw<MessageRow[]>`
       SELECT m.status, m.source, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
         ${smsRefusalSql(Prisma.sql`t.category`)} AS refusal, t.body, t.variables, t.url_host,
-        t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, t.tested_at IS NOT NULL AS tested, s.header, t.id::text AS template_id
+        t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, t.tested_at IS NOT NULL AS tested, s.header, t.id::text AS template_id,
+        m.source='flow' AND m.status='queued' AND m.created_at < now() - make_interval(hours => ${FLOW_MAX_WAIT_HOURS}::int) AS stale
       FROM sms_messages m JOIN sms_templates t ON t.account_id=m.account_id AND t.id=m.template_id
         JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
         LEFT JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
@@ -120,6 +123,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
       await settle(tx, accountId, messageId, status, reason);
       return { go: false, status };
     };
+    if (row.stale) return stop('skipped', 'waited_too_long');
     const recheck = (): Prepared => ({ go: false, status: 'queued', heldUntil: new Date(Date.now() + RECHECK_MS) });
     if (CAMPAIGN_SOURCES.includes(row.source) && !smsCampaignsEnabled()) return recheck();
     if (!smsEnabled()) return stop('skipped', 'sms_off');
@@ -243,6 +247,16 @@ export async function settleAbandonedSms(accountId: string): Promise<number> {
   });
 }
 
+/** A flow's SMS that was refused after its wait gives its place in the weekly limit back, as sendAutomatedSms does for its own attempt. Not when
+ * an attempt may have reached the person: the provider took it, or an admin sent an unclear one again. */
+async function releaseFlowSlot(accountId: string, messageId: string): Promise<void> {
+  const [row] = await smsWorkerTx(accountId, (tx) => tx.$queryRaw<{ key: string }[]>`SELECT m.intent_key AS key FROM sms_messages m
+    WHERE m.account_id=${accountId}::uuid AND m.id=${messageId}::uuid AND m.source='flow' AND m.status IN ('failed','skipped') AND m.provider_message_id IS NULL
+      AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=m.account_id AND (i.idempotency_key=m.account_id::text || ':' || m.intent_key AND i.status<>'failed'
+        OR starts_with(i.idempotency_key, m.account_id::text || ':' || m.intent_key || '#reviewed:')))`);
+  if (row) await releaseSendGuard(accountId, row.key);
+}
+
 /** The sms.send job: the row's id, and for a test the number and values, encrypted (gone after the erasure of a contact). */
 export async function handleSmsSendJob(accountId: string, payload: Record<string, unknown>, turn: SmsTurn): Promise<void> {
   if (typeof payload.messageId !== 'string' || !UUID_RE.test(payload.messageId)) throw new Error('Invalid SMS job');
@@ -251,7 +265,8 @@ export async function handleSmsSendJob(accountId: string, payload: Record<string
     const sealed = typeof payload.sealed === 'string' ? JSON.parse(decrypt(payload.sealed)) as { to?: string; values?: Record<string, unknown>; customerValues?: string[] } : {};
     const values = sealed.values ?? {};
     // A job that does not say who chose its values gets the strict check for all of them.
-    await sendSms({ accountId, messageId, to: sealed.to, values, customerValues: sealed.customerValues ?? Object.keys(values) }, turn);
+    const status = await sendSms({ accountId, messageId, to: sealed.to, values, customerValues: sealed.customerValues ?? Object.keys(values) }, turn);
+    if (status === 'failed' || status === 'skipped') await releaseFlowSlot(accountId, messageId);
   } catch (error) {
     if (turn.attempts >= turn.maxAttempts && !(error instanceof UncertainDispatchError || error instanceof JobHeldError))
       await settleLastTurn(accountId, messageId).catch(() => console.error('[sms] last turn not settled', { messageId }));
