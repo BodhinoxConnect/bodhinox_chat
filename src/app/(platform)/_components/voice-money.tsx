@@ -33,7 +33,8 @@ export function RupeesField({ id, label, value, hint, onChange }: { id: string; 
   );
 }
 
-export function VoiceReasonField({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }) {
+/** hint: said before the rest, also while the reason is too short. */
+export function VoiceReasonField({ id, value, hint, onChange }: { id: string; value: string; hint?: string; onChange: (value: string) => void }) {
   const t = useTranslations('Platform.voice.money');
   const tt = useTranslations('Platform.tenant');
   const missing = VOICE_REASON_MIN - value.trim().length;
@@ -41,7 +42,7 @@ export function VoiceReasonField({ id, value, onChange }: { id: string; value: s
     <div className="flex min-w-0 flex-col gap-1.5">
       <Label htmlFor={id}>{t('reason')}</Label>
       <Textarea id={id} required minLength={VOICE_REASON_MIN} maxLength={500} value={value} aria-describedby={`${id}-hint`} onChange={(e) => onChange(e.target.value)} />
-      <p id={`${id}-hint`} className="text-footnote text-muted-foreground">{missing > 0 ? tt('reasonMore', { count: missing }) : t('reasonHint')}</p>
+      <p id={`${id}-hint`} className="text-footnote text-muted-foreground">{hint ? `${hint} ` : ''}{missing > 0 ? tt('reasonMore', { count: missing }) : t('reasonHint')}</p>
     </div>
   );
 }

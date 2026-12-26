@@ -902,6 +902,36 @@ export interface PlatformVoiceLine {
 /** GET /api/platform/voice/lines: open requests first (oldest first), then closed ones, 200 together; at most 500 lines. linesOn: the switch. */
 export interface PlatformVoiceLines { linesOn: boolean; requests: PlatformVoiceLineRequest[]; lines: PlatformVoiceLine[] }
 
+// ---------------------------------------------------------------- complaints about AI calls (ca3-d1)
+
+export const VOICE_COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const;
+/** Who sent it: the person called, a phone company, an authority. */
+export const VOICE_COMPLAINT_SOURCES = ['caller', 'operator', 'authority', 'other'] as const;
+export const VOICE_COMPLAINT_RESULTS = ['solved', 'not_ours', 'not_true'] as const;
+export type VoiceComplaintKind = (typeof VOICE_COMPLAINT_KINDS)[number];
+export type VoiceComplaintSource = (typeof VOICE_COMPLAINT_SOURCES)[number];
+export type VoiceComplaintResult = (typeof VOICE_COMPLAINT_RESULTS)[number];
+
+/** Codes and dates only: no phone number and no words. */
+export interface PlatformVoiceComplaint {
+  id: string;
+  accountId: string;
+  accountName: string;
+  kind: VoiceComplaintKind;
+  source: VoiceComplaintSource;
+  /** We wrote it down; else an admin of the workspace did. */
+  byStaff: boolean;
+  /** The workspace named the call. */
+  hasCall: boolean;
+  createdAt: string;
+  /** Null while open, as is result. */
+  closedAt: string | null;
+  result: VoiceComplaintResult | null;
+}
+
+/** GET /api/platform/voice/complaints: the open ones first, oldest first, then the newest closed ones. page counts from 0. linesOn: the switch. */
+export interface PlatformVoiceComplaints { linesOn: boolean; page: number; pageSize: number; total: number; items: PlatformVoiceComplaint[] }
+
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
@@ -916,5 +946,7 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'wallet_balance_too_low', 'wallet_refund_free_credit', 'wallet_free_credit_too_low', 'wallet_history_differs',
   // ca3-b: phone lines of other workspaces.
   'unknown_voice_line_request', 'invalid_voice_line_request', 'voice_line_request_move', 'invalid_provider_id', 'provider_id_in_use',
-  'unknown_voice_line', 'invalid_voice_declaration', 'voice_declaration_exists', 'unknown_voice_declaration'] as const;
+  'unknown_voice_line', 'invalid_voice_declaration', 'voice_declaration_exists', 'unknown_voice_declaration',
+  // ca3-d1: complaints about AI calls, and the do-not-call list.
+  'invalid_voice_complaint', 'unknown_voice_complaint', 'voice_complaint_closed', 'invalid_phone', 'reason_has_number'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

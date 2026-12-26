@@ -144,7 +144,7 @@ export function LinesView({ data, onAction }: { data: PlatformVoiceLines; onActi
 }
 
 /** The same button stands on many cards: what a screen reader hears says which one it is. The visible words come first. */
-const buttonName = (text: string, ...about: string[]) => stripBidi(`${text}: ${about.join(', ')}`);
+export const buttonName = (text: string, ...about: string[]) => stripBidi(`${text}: ${about.join(', ')}`);
 
 /** Words for a reason code; a code this page does not know yet is shown as it is. */
 function useReasonText() {
@@ -154,7 +154,7 @@ function useReasonText() {
 
 const CARD = 'rounded-group border-border bg-card flex min-w-0 flex-col gap-4 border p-4 sm:p-5';
 const Code = ({ children }: { children: string }) => <Ltr className="font-mono text-xs break-all">{children}</Ltr>;
-const WorkspaceLink = ({ of }: { of: Pick<Workspace, 'accountId' | 'accountName'> }) => (
+export const WorkspaceLink = ({ of }: { of: Pick<Workspace, 'accountId' | 'accountName'> }) => (
   <Link href={`/platform/tenants/${of.accountId}`} className="text-foreground font-medium break-words hover:underline"><Bdi>{of.accountName}</Bdi></Link>);
 
 /** What we know of the workspace at the phone company, as pairs for Facts. */

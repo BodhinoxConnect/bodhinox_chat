@@ -116,6 +116,20 @@ describe('Voice health page', () => {
       for (const role of ['support', 'billing', 'super_admin'] as const) expect(page(role)).not.toContain('data-testid="voice-check"');
     } finally { url.query = ''; }
   });
+
+  it('ca3-d1: the tab Complaints is for support and super admins; billing neither sees it nor opens it by its address', () => {
+    url.query = 'tab=complaints';
+    try {
+      const page = (role: PlatformRole) => html(<PlatformRoleProvider role={role}><PlatformVoicePage /></PlatformRoleProvider>);
+      const { tabs, complaints } = en.Platform.voice;
+      for (const role of ['support', 'super_admin'] as const) {
+        for (const text of ['data-testid="voice-complaints"', complaints.intro, tabs.complaints]) expect(page(role)).toContain(text);
+        expect(page(role)).not.toContain('data-testid="voice-usage"');
+      }
+      expect(page('billing')).not.toContain(tabs.complaints);
+      expect(page('billing')).toContain('data-testid="voice-usage"');
+    } finally { url.query = ''; }
+  });
 });
 
 describe('Price (ca3-a)', () => {
