@@ -2670,6 +2670,16 @@ WhatsApp extras and customer typing (A02): new switches `INBOX_WHATSAPP_EXTRAS_E
 - **Watch:** nothing new is logged. A sticker or voice message Meta refuses later shows as failed like any other message.
 - **Rollback:** unset them (web first, then worker) and restart. Cards and stickers already stored stay readable. No migration rollback.
 
+Finding and arranging the inbox (A03): new switch `INBOX_FIND_TOOLS_ENABLED`, default off.
+
+- **Migrations:** `20270412140000` to `20270412140500`, additive, applied by the normal CI `migrate` job before the code. They add `saved_filters.shared`, `folder` and `is_default` with their policies, one partial unique index built CONCURRENTLY (one default for each workspace), `member_preferences.inbox_layout` and `notifications.archived_at`. No existing row changes. Each waits at most 5 seconds for its lock; if one times out, run the `migrate resolve` line at the top of the file and deploy again.
+- **Grants:** the app role may now update only `name`, `filters`, `position`, `shared`, `folder` and `is_default` of a saved view (before: every column), and `archived_at` of an alert beside `read_at`. The previous release changes only the first three, so it keeps working.
+- **Off (default):** saved views, alerts and the inbox are as before; `/api/account/preferences/inbox-layout` answers 404.
+- **Turning it on:** `true` (exactly) on Bodhinox-Web, then restart. The worker does not read it. **Keep it off until the screens of this batch are live.**
+- **Check after deploy:** `SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;` returns no rows.
+- **Watch:** nothing new is logged.
+- **Rollback:** unset it on Bodhinox-Web. Shared views and layouts stay stored; each member sees only their own views, and archived alerts are in the list again, as read. No migration rollback.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
