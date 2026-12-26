@@ -142,6 +142,13 @@ describe('redesign sections', () => {
     expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
   });
 
+  it('lists Roles under Team, and opens General for its link while custom roles are off', () => {
+    expect(render()).toContain('Settings.sections.roles<');
+    expect(render(new Set(['roles']))).not.toContain('Settings.sections.roles<');
+    expect(visibleSection(resolveSection('roles'), new Set(['roles']))).toBe('workspace');
+    expect(visibleSection(resolveSection('roles'), new Set())).toBe('roles');
+  });
+
   it('sends a hidden AI behaviour or AI usage link to General', () => {
     for (const s of ['ai', 'ai-usage'] as const) expect(visibleSection(resolveSection(s), new Set([s]))).toBe('workspace');
   });
