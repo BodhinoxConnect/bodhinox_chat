@@ -356,7 +356,9 @@ describe.skipIf(!fixtureDatabaseUrls())('captured fields on PostgreSQL (ca2-a)',
         expect(reply.body).not.toHaveProperty('health_topic');
       }
       for (const spy of spies) spy.mockRestore();
-      const rows = await q("SELECT action, metadata FROM audit_logs WHERE account_id = $1 AND action LIKE 'voice.%'", [a.accountId]);
+      const rows = await q<{ action: string; metadata: object; resource_id: string }>("SELECT action, metadata, resource_id FROM audit_logs WHERE account_id = $1 AND action LIKE 'voice.%'", [a.accountId]);
+      // One look at the line, one row, the same as for any other look; nothing was shown of the other two calls.
+      expect(rows).toEqual([{ action: 'voice.capture.viewed', metadata: {}, resource_id: ill }]);
       expect(JSON.stringify(rows) + logged.join()).not.toMatch(/health|medical|sensitive|बुख/);
     });
     it('undo of an automatic write empties the field again, and is refused once the value changed', async () => {

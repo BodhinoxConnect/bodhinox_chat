@@ -145,7 +145,7 @@ export async function readCallCapture(ctx: CaptureMember, callId: string): Promi
       fields,
     };
   });
-  if (found.summary || found.fields?.length) await auditVoiceReview(ctx, callId, 'voice.capture.viewed');
+  if (found.summary || found.fields?.length || found.health_topic) await auditVoiceReview(ctx, callId, 'voice.capture.viewed');
   return found;
 }
 
