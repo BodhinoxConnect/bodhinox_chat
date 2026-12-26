@@ -52,8 +52,12 @@ describe('earlier calls', () => {
     expect(await read()).toBeNull();
   });
   it('drops a summary about self-harm or an emergency, and keeps other health topics', async () => {
-    for (const summary of ['The caller said they want to die.', 'Their father had a heart attack.', 'मैं मरना चाहता हूँ', 'గుండెపోటు వచ్చింది']) expect(await remembered(summary), summary).toBeUndefined();
-    expect(await remembered('Asked for a visit because of fever.')).toBe('Asked for a visit because of fever.');
+    for (const summary of ['The caller said they want to die.', 'Their father had a heart attack.', 'मैं मरना चाहता हूँ', 'గుండెపోటు వచ్చింది',
+      'The caller said he wants to die. The agent told him to call 112.', 'The caller wanted to kill himself.', 'She spoke of ending her life.', 'She said she might hurt herself.', 'He does not want to live any more.',
+      'The caller could not breathe.', 'The caller reported an emergency: his father collapsed.', 'He had chest pain and asked for an ambulance.'])
+      expect(await remembered(summary), summary).toBeUndefined();
+    for (const summary of ['Asked for a visit because of fever.', 'The caller does not want to live in Pune and asked for a flat in Mumbai.', 'Asked for the price of an emergency light.', 'He asked to be called on 1125.'])
+      expect(await remembered(summary)).toBe(summary);
     expect(logged).toEqual([]);
   });
   it('a failure is no memory, and the log holds a code only', async () => {

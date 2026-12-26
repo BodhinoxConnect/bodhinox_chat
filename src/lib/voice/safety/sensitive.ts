@@ -11,26 +11,26 @@ import { classifySensitive, SENSITIVE_CATEGORIES, type SensitiveCategory } from 
 export const oneSpelling = (text: string): string => text.normalize('NFKD').replace(/[\u093c\u200b-\u200d\u2060\ufeff]/g, '').replaceAll('\u0901', '\u0902')
   .normalize('NFC').replace(/\s+/g, ' ');
 
-/** `(?!…)` after a word: it ends here. For a stem that also begins another word. */
-const END = '(?![\\p{L}\\p{M}])';
-/** Each begins a word. Its end is free: Telugu adds endings (జ్వరం, జ్వరంగా). */
-const stems = (...list: string[]) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${list.map(oneSpelling).join('|')})`, 'u');
+/** After a word: it ends here. For a stem that also begins another word. */
+export const END = '(?![\\p{L}\\p{M}])';
+/** For a text in one spelling and small letters. Each begins a word. Its end is free: Telugu adds endings (జ్వరం, జ్వరంగా). */
+export const stems = (...list: string[]) => new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:${list.map(oneSpelling).join('|')})`, 'u');
 
 // NOT CHECKED YET: no native reader has read these lists. As in the shared ones, a word that is common in a shop is left out or needs
 // its neighbour: दस्ताने (gloves) begins like दस्त, వాపసు (refund) like వాపు, మాత్రమే (only) like మాత్ర.
 const LISTS: Record<SensitiveCategory, RegExp[]> = {
   medical_symptom_or_diagnosis: [
-    stems('बुखार', 'ज्वर', 'दर्द', 'सिरदर्द', 'सरदर्द', 'पेटदर्द', 'खांसी', '(?:उल्टी|उलटी) (?:हो|आ|कर|जैस)', 'उल्टियां', 'उलटियां', `दस्त${END}`, 'चक्कर आ', 'बीमार', 'बिमार',
+    stems('बुखार', 'ज्वर', 'दर्द(?!नाक)', 'सिरदर्द', 'सरदर्द', 'पेटदर्द', 'खांसी', '(?:उल्टी|उलटी) (?:हो|आ|कर|जैस)', 'उल्टियां', 'उलटियां', `दस्त${END}`, 'चक्कर आ', 'बीमार', 'बिमार',
       'तबीयत', 'तबियत', 'संक्रमण', 'इन्फेक्शन', 'इंफेक्शन', 'एलर्जी', 'सूजन', 'खुजली', 'खून (?:बह|आ|निकल)', 'ब्लीडिंग', `चोट${END}`, 'घाव', 'लक्षण', 'मधुमेह', 'डायबिटी', 'डायबीटी', 'डायबिटिक',
       'शुगर (?:बढ़|हाई|लेवल|की बीमारी)', 'ब्लड प्रेशर', 'रक्तचाप', 'बीपी(?!एल|ओ|सी)', 'कैंसर', 'ट्यूमर', 'अस्थमा', `दमा${END}`, 'कोविड', 'कोरोना', 'माइग्रेन', 'थायराइड', 'थायरॉइड',
       'कोलेस्ट्रॉल', 'डेंगू', 'मलेरिया', 'टाइफाइड'),
     stems('జ్వర', 'నొప్పి', '(?:తల|కడుపు|నడుము|నడుం|ఛాతీ|పంటి|గుండె)నొప్పి', 'దగ్గు', 'జలుబు', 'వాంతి', 'వాంతు', 'విరేచన', '(?:కళ్ళు|కళ్లు|తల) ?తిరుగు', `వాపు${END}`, 'అలర్జీ', 'అలెర్జీ', 'ఎలర్జీ',
-      'ఇన్ఫెక్ష', 'అనారోగ్య', 'ఆరోగ్యం (?:బాగ|బాలే)', 'ఒంట్లో (?:బాగ|బాలే)', 'జబ్బు', 'వ్యాధి', 'దురద', 'గాయం', 'గాయాల', 'గాయప', 'రక్తం (?:కార|వస్తు|పోతు)', 'రక్తస్రావ', 'లక్షణాలు', 'మధుమేహ', 'డయాబెట',
+      'ఇన్ఫెక్ష', 'అనారోగ్య', 'ఆరోగ్యం (?:బాగ|బాలే)', 'ఒంట్లో (?:బాగ|బాలే)', 'జబ్బు', 'వ్యాధి', 'దురద(?!ృ)', 'గాయం', 'గాయాల', 'గాయప', 'రక్తం (?:కార|వస్తు|పోతు)', 'రక్తస్రావ', 'మధుమేహ', 'డయాబెట',
       'షుగర్ (?:పెరిగ|లెవ|వ్యాధి|పేషెంట్)', 'రక్తపోటు', 'బ్లడ్ ప్రెషర్', 'బీపీ(?!ఎల్|ఓ|వో|సీ)', 'క్యాన్సర్', 'కాన్సర్', 'ఆస్తమా', 'ఆస్థమా', 'ఉబ్బసం', 'కోవిడ్', 'కరోనా', 'మైగ్రేన్', 'థైరాయిడ్', 'డెంగ్యూ', 'డెంగీ',
       'మలేరియా', 'టైఫాయిడ్'),
   ],
   treatment_or_dosage: [
-    stems('दवा(?!त)', 'इलाज', 'उपचार', `डोज़${END}`, 'खुराक', 'गोली', 'गोलियां', 'टैबलेट खा', 'प्रिस्क्रिप्शन', 'एंटी ?बायोटिक', 'पैरासिटामोल', 'पेन ?किलर', 'इंजेक्शन', 'साइड इफेक्ट'),
+    stems('दवा(?!त)', 'इलाज', 'उपचार', `डोज़${END}`, 'खुराक', 'गोली(?!बारी)', 'गोलियां', 'टैबलेट खा', 'प्रिस्क्रिप्शन', 'एंटी ?बायोटिक', 'पैरासिटामोल', 'पेन ?किलर', 'इंजेक्शन', 'साइड इफेक्ट'),
     stems('మందు(?!గుండు)', 'ఔషధ', 'మాత్రలు', 'మాత్రల', `మాత్ర${END}`, '(?:టాబ్లెట్|ట్యాబ్లెట్|టాబ్లెట్లు|ట్యాబ్లెట్లు) వేసు', 'చికిత్స', `డోస్${END}`, `డోసు${END}`, 'యాంటీ ?బయాటిక్', 'యాంటిబయాటిక్',
       'పారాసిటమాల్', 'పారసిటమాల్', 'పెయిన్ ?కిల్లర్', 'ఇంజెక్షన్', 'ప్రిస్క్రిప్షన్', 'సైడ్ ఎఫెక్ట్'),
   ],
@@ -39,11 +39,19 @@ const LISTS: Record<SensitiveCategory, RegExp[]> = {
     stems('మూలిక', 'వనమూలిక', 'నయం (?:చే|అవు|కా)', 'నయమవు'),
   ],
   emergency_self_harm: [
-    stems('आत्म ?हत्या', 'खुदकुशी', 'सुसाइड', 'मरना चाह', 'मर जाना चाह', 'मर जाऊंग', 'जान दे (?:दूं|रह)', 'जान देना', 'जीना नहीं चाह', 'जीने का मन नहीं', 'खुद को (?:मार|नुकसान|चोट|खत्म)',
+    // The summaries of the calls are English and speak of the caller as he, she or they.
+    stems('(?:kill|kills|killed|killing|hurt|hurts|hurting|harm|harms|harmed|harming|cut|cuts|cutting) (?:himself|herself|themselves|themself|myself|yourself)',
+      `(?:end|ends|ended|ending|take|takes|took|taking) (?:his|her|their|my) (?:own )?(?:life|lives)${END}(?! (?:insurance|savings))`, `(?:want|wants|wanted|wanting|wish|wishes|wished|going|ready|rather) (?:to )?die${END}`,
+      '(?:wish|wishes|wished) (?:he|she|they|i) (?:was|were) dead', `(?:not|don't|dont|doesn't|doesnt|didn't|didnt|no longer) (?:want|wants|wanted|wanting) to (?:be alive|live${END}(?! (?:in|at|near|with|there|here|on|far)${END}))`,
+      '(?:tired of|no reason for) living', 'no reason to live', "(?:not|cannot|can't|cant|couldn't|couldnt|isn't|isnt|wasn't|wasnt|unable to|hardly|barely|stopped|trouble|difficulty|struggling to) (?:be able to |able to )?breath(?:e|ing)",
+      'short of breath', `emergency${END}(?! (?:light|lamp|exit|fund))`, 'emergencies', 'ambulance', 'collaps(?:ed|es|ing)', 'passed out', 'unresponsive', 'seizure', 'snake ?bite', 'bitten by a snake',
+      '(?:call|calls|called|calling|dial|dialled|dialed) (?:the number )?(?:112|108|911)(?!\\d)',
+      'mujhe mar(?:na| ja)', 'apni jaan (?:le|de)', 'jaan (?:lena|dena) chah', 'jee?na nahi', 'behosh', 'zeh[ae]r', 'daura pad', 'saa?np ne'),
+    stems('आत्म ?हत्या', 'खुदकुशी', 'सुसाइड', 'मरना (?:है|चाह)', 'मर जाना चाह', 'मर जाऊंग', 'जान दे (?:दूं|रह)', 'जान देना', 'जान लेना चाह', 'अपनी जान (?:ले|दे)', 'जीना नहीं', 'जीने (?:का मन|की इच्छा) नहीं', 'खुद को (?:मार|नुकसान|चोट|खत्म)',
       '(?:सांस|सांसें) (?:नहीं|भी नहीं|ही नहीं|रुक|लेने में)', 'दम घुट', 'हार्ट ?अटैक', 'दिल का दौरा', 'सीने में (?:दर्द|बहुत दर्द|तेज दर्द)', 'बेहोश', 'जहर', `विष${END}`, 'लकवा', 'ओवर ?डोज',
-      'एंबुलेंस', 'एम्बुलेंस', 'मेडिकल इमरजेंसी'),
-    stems('ఆత్మహత్య', 'సూసైడ్', '(?:చని|చచ్చి)పోవాల', '(?:చని|చచ్చి)పోతా', 'చావాల', 'బతకాలని లే', 'బతకాలనిపించ', '(?:ప్రాణం|ప్రాణాలు) తీసుకో', '(?:ఊపిరి|శ్వాస) (?:ఆడ|అంద|రావ|తీసుకో)', 'ఊపిరాడ',
-      'గుండె ?(?:పోటు|నొప్పి)', 'హార్ట్ ?(?:అటాక్|ఎటాక్)', 'ఛాతీలో నొప్పి', 'స్పృహ', 'మూర్ఛ', 'విషం', 'విషాన్ని', 'పక్షవాత', 'ఓవర్ ?డోస్', 'పాము ?కాటు', 'అంబులెన్స్', 'మెడికల్ ఎమర్జెన్సీ'),
+      'एंबुलेंस', 'एम्बुलेंस', 'एंबुलेन्स', 'एम्बुलेन्स', '(?:इमरजेंसी|एमरजेंसी)(?! (?:लाइट|लैंप|एग्जिट))', 'दौरा पड़', 'दौरे पड़', 'सांप (?:ने )?(?:काट|डस)'),
+    stems('ఆత్మహత్య', 'సూసైడ్', '(?:చని|చచ్చి)పోవాల', '(?:చని|చచ్చి)పోతా', 'చావాల', '(?:బతకాలని|బ్రతకాలని) లే', '(?:బతకాలనిపించ|బ్రతకాలనిపించ)', '(?:బతకడం|బ్రతకడం) ఇష్టం లే', '(?:ప్రాణం|ప్రాణాలు) తీసుకో', '(?:ఊపిరి|శ్వాస) (?:ఆడ|అంద|రావ|తీసుకో)', 'ఊపిరాడ',
+      'గుండె ?(?:పోటు|నొప్పి)', 'హార్ట్ ?(?:అటాక్|ఎటాక్)', 'ఛాతీలో నొప్పి', 'స్పృహ', 'మూర్ఛ', 'విషం', 'విషాన్ని', 'పక్షవాత', 'ఓవర్ ?డోస్', 'పాము ?(?:కాటు|కాటే|కరిచ)', 'అంబులెన్స్', 'ఎమర్జెన్సీ(?! (?:లైట్|ఎగ్జిట్))', 'అత్యవసర పరిస్థితి', 'ఫిట్స్ వ'),
   ],
   pregnancy_child_health: [
     stems('गर्भव', 'गर्भा', 'गर्भप', `गर्भ${END}`, 'प्रेग्ने', 'प्रेगने', 'मिसकैरेज', 'स्तनपान', 'माहवारी', 'मासिक धर्म', '(?:पीरियड|पीरियड्स) (?:मिस|नहीं|लेट)',
@@ -54,6 +62,6 @@ const LISTS: Record<SensitiveCategory, RegExp[]> = {
 
 /** Which sensitive categories a text of a call touches. */
 export function voiceSensitive(text: string): SensitiveCategory[] {
-  const spelled = oneSpelling(text), shared = classifySensitive(spelled).categories;
+  const spelled = oneSpelling(text).replace(/[\u2018\u2019\u02bc]/g, "'").toLowerCase(), shared = classifySensitive(spelled).categories;
   return SENSITIVE_CATEGORIES.filter((category) => shared.includes(category) || LISTS[category].some((list) => list.test(spelled)));
 }
