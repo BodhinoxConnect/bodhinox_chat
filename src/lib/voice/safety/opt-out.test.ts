@@ -36,7 +36,82 @@ describe('a clear wish for no more calls', () => {
   });
 });
 
+describe('a wish that looks like none', () => {
+  it('asked politely, with a tag, or without a comma', () => {
+    expect(missed([
+      'Can you please stop calling us?', 'Could you remove my number?', 'Stop calling me, okay?', 'Remove my number, please?', 'Never call me, always message me', "I'm not interested don't call me again", 'I am not interested stop calling me',
+      'Do not call me again sir', "Don't call me again, sir.", 'डोंट कॉल मी अगेन', "Stop calling me. I don't want you to keep my number.", 'No wait, stop calling me', "Stop calling me. No wait. Yes, don't call me again.", "Stop calling me, don't use my number again",
+    ])).toEqual([]);
+  });
+  it('Hindi and Telugu, with the caller as the one not to be called', () => {
+    expect(missed([
+      'mere ko dobara call mat karna', 'is number ko dobara call mat karna', 'mere number ko dobara call mat karna', 'मेरे को दोबारा कॉल मत करना', 'मेरे नंबर को दोबारा कॉल मत करना', 'मुझे कॉल करना बंद करो', 'నా నంబర్ కి మళ్ళీ కాల్ చేయకండి', 'మాకు మళ్ళీ కాల్ చేయకండి',
+      'apni team ko bolo dobara call mat karna', 'iske baad dobara call mat karna', 'maine is se pehle bhi bola tha, dobara call mat karna', 'dobara call mat karna bhai', 'మీ టీమ్ కి చెప్పండి, నాకు మళ్ళీ కాల్ చేయకండి',
+    ])).toEqual([]);
+  });
+});
+
+it('a wish beside words that only look like a limit, another number or another phone', () => {
+  expect(missed([
+    'You call me every Monday, stop calling me', 'You called at 7, never call me again', 'roz 9 baje call aata hai, dobara call mat karna', 'रोज़ नौ बजे कॉल आता है, दोबारा कॉल मत करना', 'రోజూ తొమ్మిది గంటలకు కాల్ వస్తుంది, మళ్ళీ కాల్ చేయకండి',
+    "Stop calling me. I don't need another one.", 'I bought a different one. Stop calling me.', 'is call ke baad dobara call mat karna', 'इस कॉल के बाद दोबारा कॉल मत करना', 'ab tak bahut call aaye dobara call mat karna', 'अब तक बहुत कॉल आए दोबारा कॉल मत करना',
+    'ఇక ముందు మళ్ళీ కాల్ చేయకండి', 'ఇంతకు ముందు చెప్పాను మళ్ళీ కాల్ చేయకండి', 'ముందు కూడా చెప్పాను మళ్ళీ కాల్ చేయకండి', 'నా ఫోన్ కి మళ్ళీ కాల్ చేయకండి', 'మా మొబైల్ కి మళ్ళీ కాల్ చేయకండి', 'ఈ ఫోన్ కి మళ్ళీ కాల్ చేయకండి',
+    "Don't call me again, is that clear?", "Don't call me again, do you understand?", 'dobara call mat karna, samajh gaye?', 'दोबारा कॉल मत करना, समझ गए?', 'మళ్ళీ కాల్ చేయకండి, అర్థమైందా?',
+    'mere phone par dobara call mat karna', 'mere number pe dobara call mat karna', 'मेरे मोबाइल पर दोबारा कॉल मत करना', 'mujhe phone par dobara call mat karna', 'aap logon ko kitni baar bola dobara call mat karna', 'आप लोगों को कितनी बार बोला दोबारा कॉल मत करना',
+    'Stop calling me. I was talking to your manager about it.', 'Stop calling me. Actually, no one should call.',
+  ])).toEqual([]);
+});
+
 describe('what is no wish for good', () => {
+  it('not for some time', () => {
+    expect(taken([
+      'do ghante tak dobara call mat karna', 'एक घंटे तक दोबारा कॉल मत करना', 'is hafte dobara call mat karna', 'agle hafte dobara call mat karna', 'अगले हफ्ते दोबारा कॉल मत करना', "Next week don't call me again", 'namaz ke time dobara call mat karna', 'दुकान के टाइम दोबारा कॉल मत करना',
+      'lunch time me dobara call mat karna', 'రెండు గంటలు మళ్ళీ కాల్ చేయకండి', 'పది నిమిషాలు మళ్ళీ కాల్ చేయకండి', 'ఈ వారం మళ్ళీ కాల్ చేయకండి', 'వచ్చే వారం మళ్ళీ కాల్ చేయకండి',
+    ])).toEqual([]);
+  });
+  it('not on another phone', () => {
+    expect(taken([
+      'purane number par dobara call mat karna', 'uske phone par dobara call mat karna', 'landline par dobara call mat karna', 'मेरे पुराने नंबर पर दोबारा कॉल मत करना', 'उसके फोन पर दोबारा कॉल मत करना', 'लैंडलाइन पर दोबारा कॉल मत करना',
+    ])).toEqual([]);
+  });
+  it('meant for somebody else, or the caller is on the way', () => {
+    expect(taken([
+      'Remove my number. Actually no.', 'Remove my number. Actually leave it.', 'Stop calling me. Sorry, wrong person, not you.', 'Stop calling me! Sorry, I was talking to my son.', "Don't call me again, I'm coming to the shop", 'dobara phone mat karna, main aa raha hoon',
+      'दोबारा फोन मत करना, मैं आ रहा हूं', 'మళ్ళీ కాల్ చేయకండి, నేను వస్తున్నాను',
+    ])).toEqual([]);
+  });
+  it('not on that day or at that hour', () => {
+    expect(taken([
+      '10 baje se pehle dobara call mat karna', '10 baje se pehle, dobara call mat karna', '10 बजे से पहले दोबारा कॉल मत करना', '१० बजे से पहले दोबारा कॉल मत करना', 'रविवार को दोबारा कॉल मत करना', 'lunch ke baad dobara call mat karna', 'us time dobara call mat karna',
+      '10 గంటల ముందు మళ్ళీ కాల్ చేయకండి', '౧౦ గంటల ముందు మళ్ళీ కాల్ చేయకండి', 'ఆదివారం మళ్ళీ కాల్ చేయకండి', 'ఆ సమయంలో మళ్ళీ కాల్ చేయకండి', '10 గంటల లోపు మళ్ళీ కాల్ చేయకండి', "Before ten, don't call me again",
+      // Said beside the wish, it may be a reason for now only.
+      "Please stop calling me, I'm busy",
+    ])).toEqual([]);
+  });
+  it('no day of the week, in four forms', () => {
+    const days = {
+      "On DAYs, don't call me again": ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      'DAY dobara call mat karna': ['raviwar', 'ravivar', 'itwar', 'somwar', 'somvaar', 'mangalwar', 'budhwar', 'guruwar', 'shukrawar', 'shukravar', 'shaniwar', 'shanivar'],
+      'DAY दोबारा कॉल मत करना': ['रविवार', 'इतवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'],
+      'DAY మళ్ళీ కాల్ చేయకండి': ['ఆదివారం', 'సోమవారం', 'మంగళవారం', 'బుధవారం', 'గురువారం', 'శుక్రవారం', 'శనివారం'],
+    };
+    expect(taken(Object.entries(days).flatMap(([text, names]) => names.map((name) => text.replace('DAY', name))))).toEqual([]);
+  });
+  it('not to somebody else', () => {
+    expect(taken([
+      'usko dobara call mat karna', 'usse dobara call mat karna', 'mere bhai ko dobara call mat karna', 'mere bhai ko aap kabhi bhi dobara call mat karna', 'mere bhai ke number par dobara call mat karna', 'dobara call mat karna bhai ko', 'मेरी पत्नी को कॉल करना बंद करो', 'उसे दोबारा कॉल मत करना',
+      'నా భార్యకి మళ్ళీ కాల్ చేయకండి', 'నా భార్య కి మళ్ళీ కాల్ చేయకండి', 'నా భార్య నంబర్ కి మళ్ళీ కాల్ చేయకండి', 'Driver ko bolo dobara call mat karna', 'Driver ko bolo. Dobara call mat karna', 'ड्राइवर को बोलो दोबारा कॉल मत करना', 'డ్రైవర్ కి చెప్పండి మళ్ళీ కాల్ చేయకండి',
+    ])).toEqual([]);
+  });
+  it('a question, or taken back in the same turn', () => {
+    expect(taken([
+      'Remove my number? No, keep it', "Never call me again? No no, I didn't say that", 'Stop calling me?', 'You want to stop calling me?', 'You want to stop calling me', "Don't call me again. No wait, please do call me.", 'Remove my number. No, keep it.', "Stop calling me, no wait, I'm joking",
+      'mera number hata do?', 'dobara call mat karna? nahi nahi', 'mera number hata do. nahi, rehne do', 'दोबारा कॉल मत करना?', 'మళ్ళీ కాల్ చేయకండి?',
+    ])).toEqual([]);
+  });
+  it('another number in its place', () => {
+    expect(taken(['Delete my number, I have a new one', "Remove my number, use my wife's number", 'mera number hata do, meri wife ka number daal do', 'mera number hata do, number badal gaya hai'])).toEqual([]);
+  });
   it('not now, or another time', () => {
     expect(taken([
       "Don't call me now", "Don't call me", 'Please do not call me now, I am driving', 'Call me tomorrow', "Don't call me again today", "Don't call me again, call me tomorrow", 'Stop calling me now', 'Stop calling me at night', 'Stop calling me, I am in a meeting',
@@ -68,9 +143,15 @@ it('grows with the length of a text and no faster', () => {
     callerOptsOut(text);
     return performance.now() - start;
   };
-  for (const part of ['stop calling me at night ', 'i dont want any more any more ', 'he said ', 'a', ' ', '.', '"', 'i told you to ', 'dobara mujhe call mat ', 'मेरा नंबर अपनी लिस्ट से ', 'మళ్ళీ నాకు కాల్ ', 'తే']) {
+  for (const part of ['stop calling me? ', 'stop calling me no wait ', 'use my ', 'mere bhai ko ', 'mere bhai ko kabhi bhi dobara call mat karna ', 'నా భార్యకి ', 'కి', 'stop calling me at night ', 'i dont want any more any more ', 'he said ', 'a', ' ', '.', '"', 'i told you to ', 'dobara mujhe call mat ', 'मेरा नंबर अपनी लिस्ट से ', 'మళ్ళీ నాకు కాల్ ', 'తే']) {
     time(part, 20_000);
     // Sixteen times the text: 16 times the time when linear, 256 times when quadratic. The floor takes the noise of a busy computer.
     expect(time(part, 320_000), part).toBeLessThan(Math.max(time(part, 20_000), 10) * 80);
   }
+});
+
+it('is quick with one long turn', () => {
+  const turn = 'mere bhai ko kabhi bhi dobara call mat karna, stop calling me? use my wife number no wait '.repeat(30).slice(0, 2_000), start = performance.now();
+  expect(callerOptsOut(turn)).toBe(false);
+  expect(performance.now() - start).toBeLessThan(250);
 });
