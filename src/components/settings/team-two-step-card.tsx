@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { authFetch } from '@/lib/auth/client';
 import type { MemberMfa, MfaMethod, MfaRule, SavedMfaRule } from '@/lib/auth/mfa-policy';
+import { smsCodesUiEnabled } from '@/lib/auth/mfa-sms-config';
 import { whatsappCodesUiEnabled } from '@/lib/auth/mfa-whatsapp-config';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -24,13 +25,11 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from
 
 type State = SavedMfaRule & { emailAvailable: boolean; ownerMethod: MfaMethod | null; members: MemberMfa[] };
 const URL = '/api/account/security/mfa';
-/** 'sms' has no text of its own here yet: it takes the one of Settings.sections. */
-const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail', whatsapp: 'badgeWhatsApp' } as const;
+const METHOD_LABEL = { totp: 'methodApp', email: 'methodEmail', whatsapp: 'badgeWhatsApp', sms: 'methodSms' } as const;
 
 export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings.security.teamTwoStep');
   const tRoles = useTranslations('Settings.roles');
-  const tSections = useTranslations('Settings.sections');
   const format = useFormatter();
   const [state, setState] = useState<State | null>(null);
   const [saving, setSaving] = useState(false);
@@ -78,7 +77,8 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
   };
 
   if (!state) return null;
-  const { requireMfa, allowEmail } = state;
+  const { requireMfa, allowEmail, allowSms } = state;
+  const smsUi = smsCodesUiEnabled();
   const grace = state.graceEndsAt ? new Date(state.graceEndsAt) : null;
   const graceText = grace && t(grace.getTime() > Date.now() ? 'graceUntil' : 'inForceSince', { date: format.dateTime(grace, { dateStyle: 'medium' }) });
   return (
@@ -87,10 +87,17 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
         <Switch id="require-two-step" checked={requireMfa} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa: next, allowEmail })} />
       </SettingsRow>
-      <SettingsRow label={t(whatsappCodesUiEnabled() ? 'appOnlyNoCodes' : 'appOnly')} hint={t('appOnlyHint')} htmlFor="two-step-app-only">
+      <SettingsRow label={t(smsUi ? 'appOnlyNoSentCodes' : whatsappCodesUiEnabled() ? 'appOnlyNoCodes' : 'appOnly')} hint={t('appOnlyHint')} htmlFor="two-step-app-only">
         <Switch id="two-step-app-only" checked={!allowEmail} disabled={!canEdit || saving}
           onCheckedChange={(next) => void save({ requireMfa, allowEmail: !next })} />
       </SettingsRow>
+      {/* v2.3-c. "Authenticator app only" refuses SMS already. A change of the other two switches leaves this one as it is. */}
+      {smsUi && allowEmail && (
+        <SettingsRow label={t('allowSms')} hint={t('allowSmsHint')} htmlFor="two-step-allow-sms">
+          <Switch id="two-step-allow-sms" checked={allowSms} disabled={!canEdit || saving}
+            onCheckedChange={(next) => void save({ requireMfa, allowEmail, allowSms: next })} />
+        </SettingsRow>
+      )}
       {enrolFirst && (
         <SettingsBlock className="py-3">
           <p role="alert" className="text-sm">
@@ -115,7 +122,7 @@ export function TeamTwoStepCard({ canEdit }: { canEdit: boolean }) {
             <Bdi>{member.name || member.email}</Bdi>
             <span className="text-muted-foreground ms-2 text-xs font-normal">{tRoles(member.role)}</span>
           </p>
-          <Badge variant={member.method ? 'secondary' : 'outline'}>{member.method === 'sms' ? tSections('sms') : t(member.method ? METHOD_LABEL[member.method] : 'methodNone')}</Badge>
+          <Badge variant={member.method ? 'secondary' : 'outline'}>{t(member.method ? METHOD_LABEL[member.method] : 'methodNone')}</Badge>
         </div>
       ))}
     </SettingsGroup>

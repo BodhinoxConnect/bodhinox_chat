@@ -46,9 +46,9 @@ export function GoogleSignIn({ terms }: {
   const tLogin = useTranslations('LoginPage');
   const searchParams = useSearchParams();
   const pendingMfa = searchParams.get('google') === 'mfa';
-  // v1.4-q, v1.4-r: the second step is a code by email or on WhatsApp, which the callback sent (&sent=0: it could not).
+  // v1.4-q, v1.4-r, v2.3-c: the second step is a code by email, on WhatsApp or by SMS, which the callback sent (&sent=0: it could not).
   const method = searchParams.get('method');
-  const sentCode = pendingMfa && (method === 'email' || method === 'whatsapp');
+  const sentCode = pendingMfa && (method === 'email' || method === 'whatsapp' || method === 'sms');
   const [codeSent, setCodeSent] = useState(searchParams.get('sent') !== '0');
   const errorCode = searchParams.get('error');
   const [configured, setConfigured] = useState(false);

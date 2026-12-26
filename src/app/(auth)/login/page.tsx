@@ -59,7 +59,7 @@ function LoginPageInner() {
   // The code field appears only once the server says this account has two-step sign-in.
   const [mfaCode, setMfaCode] = useState('');
   const [needsMfa, setNeedsMfa] = useState(false);
-  // v1.4-q, v1.4-r: the second step is a code by email or on WhatsApp; the line that says whether one is on its way.
+  // v1.4-q, v1.4-r, v2.3-c: the second step is a code by email, on WhatsApp or by SMS; the line that says whether one is on its way.
   const [codeNote, setCodeNote] = useState<ReturnType<typeof codeNoteKey> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
