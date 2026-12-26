@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { applyProviderStatus } from '@/lib/whatsapp/ingest';
@@ -84,6 +84,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('message costs on PostgreSQL
     await outbound(A, vA, wamid(3));
     await applyProviderStatus(A, status(wamid(3), 'delivered'));
     expect((await pricingOf(A, wamid(3))).pricing_category).toBeNull();
+  });
+
+  it("keeps Meta's detailed reason only while INBOX_REPORTS_ENABLED is on, and an odd one never stops a status (backlog 318)", async () => {
+    const free = (subtype?: unknown) => ({ billable: false, type: 'free_customer_service', category: 'service', subtype });
+    const stored = async (id: string) => (await q('SELECT status,pricing_category,pricing_subtype FROM messages WHERE account_id=$1 AND message_id=$2', [A, id])).rows[0];
+    for (const id of [31, 32, 33]) await outbound(A, vA, wamid(id));
+    try {
+      for (const off of ['', 'TRUE', '1']) {
+        vi.stubEnv('INBOX_REPORTS_ENABLED', off);
+        await q('UPDATE messages SET pricing_category=NULL WHERE account_id=$1 AND message_id=$2', [A, wamid(31)]);
+        await applyProviderStatus(A, status(wamid(31), 'delivered', free('free_tier')));
+        expect(await stored(wamid(31))).toEqual({ status: 'delivered', pricing_category: 'service', pricing_subtype: null });
+      }
+      vi.stubEnv('INBOX_REPORTS_ENABLED', 'true');
+      await applyProviderStatus(A, status(wamid(32), 'delivered', free('free_tier')));
+      await applyProviderStatus(A, status(wamid(32), 'read', free('paid_exempt')));
+      expect(await stored(wamid(32))).toEqual({ status: 'read', pricing_category: 'service', pricing_subtype: 'free_tier' });
+      await applyProviderStatus(A, status(wamid(33), 'delivered', free({ odd: "x'; --" })));
+      expect(await stored(wamid(33))).toEqual({ status: 'delivered', pricing_category: 'service', pricing_subtype: null });
+    } finally {
+      vi.unstubAllEnvs();
+      await q('DELETE FROM messages WHERE account_id=$1 AND message_id=ANY($2)', [A, [wamid(31), wamid(32), wamid(33)]]);
+    }
   });
 
   it('upserts Meta cost rows idempotently and per workspace', async () => {

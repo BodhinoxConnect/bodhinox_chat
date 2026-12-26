@@ -17,12 +17,15 @@ import { parseDiscountDetails, type StoredDiscountDetail } from './auto-discount
 import { minorFromDb } from './money';
 import { openPrepaidOfferTx, type PrepaidOfferHold } from '@/lib/payments/cod-prepaid-rules';
 import { classifyMaskedPhoneSearch, loadPhoneMask } from '@/lib/inbox/masking-apply';
+import { duplicateOrdersEnabled, loadPossibleDuplicates, type EarlierOrder } from './order-duplicates';
 import { transitionOrder } from './order-lifecycle';
 import { loadOrderRisks, type OrderRisk } from './order-risk';
 import { readBuyerExtras, type BuyerExtras } from './checkout-extras';
 import { parseTags } from './order-tags';
-import { canChangeStatusByHand, transitionOpts } from './order-state';
+import { canChangeStatusByHand, orderRef, transitionOpts } from './order-state';
+import { shopifyCartLinkEnabled, type CartCheckout } from './shopify-cart-flag';
 import { isStoreOrderSource, storeOrderAdminUrl } from './store-order';
+import { orderCancelOn, shopifyCancelState } from '@/lib/integrations/shopify/order-cancel';
 import {
   isOrderSource,
   isOrderStatus,
@@ -86,6 +89,7 @@ export async function withProductNames(tx: TenantTransaction, accountId: string,
  * is enabled, the same transaction queues commerce.prepare_whatsapp_order,
  * which reprices the lines from the Bodhinox catalogue and sends a checkout
  * link (design E2, E6). Without checkout the order stays unpriced (legacy).
+ * With carts finished in Shopify (340) the same job sends the store's cart link instead.
  */
 export async function recordWhatsAppOrder(tx: TenantTransaction, input: {
   accountId: string; orderId: string; metaMessageId: string; contactId: string; conversationId: string;
@@ -105,9 +109,10 @@ export async function recordWhatsAppOrder(tx: TenantTransaction, input: {
       VALUES(${input.accountId}::uuid,${input.orderId}::uuid,${item.retailer_id},${item.name},${item.quantity},
         ${item.unit_price_minor},${order.currency})`;
   }
-  const [settings] = await tx.$queryRaw<{ checkout_enabled: boolean }[]>`
-    SELECT checkout_enabled FROM commerce_settings WHERE account_id=${input.accountId}::uuid`;
-  if (settings?.checkout_enabled) {
+  const [settings] = await tx.$queryRaw<{ checkout_enabled: boolean; cart: CartCheckout }[]>`
+    SELECT checkout_enabled, whatsapp_cart_checkout AS cart FROM commerce_settings WHERE account_id=${input.accountId}::uuid`;
+  const cart = shopifyCartLinkEnabled() ? settings?.cart : 'bodhinox';
+  if (cart === 'shopify' || (cart === 'bodhinox' && settings?.checkout_enabled)) {
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
       VALUES('commerce.prepare_whatsapp_order',${input.accountId}::uuid,${JSON.stringify({ orderId: input.orderId })}::jsonb,
         ${`prep:${input.orderId}`})
@@ -139,10 +144,15 @@ export interface OrderListItem {
   refund_state: RefundState;
   contact: { id: string; name: string | null; phone: string | null } | null;
   conversation_id: string | null;
+  /** A WhatsApp cart the customer finished in the Shopify store (340): when, and that order (null once it was erased). */
+  finished_at: string | null;
+  finished_order: { id: string; ref: string } | null;
   /** Staff labels (internal; never in a public API). */
   tags: string[];
   /** Rule-based risk hint, computed when read. */
   risk: OrderRisk;
+  /** The earlier order this one may repeat, or null; only with DUPLICATE_ORDERS_ENABLED. Computed when read. */
+  possible_duplicate?: EarlierOrder | null;
   /** What the buyer asked for at checkout (note, gift message, delivery date and slot, custom answers); null when nothing. */
   extras: BuyerExtras | null;
   created_at: string;
@@ -156,6 +166,8 @@ export interface OrderDetail extends OrderListItem {
   external_status: string | null;
   /** The order in the store's admin; null when the store is gone or a stored value is malformed. */
   store_url: string | null;
+  /** A Shopify order this admin may cancel, or one whose cancel was asked for; only with SHOPIFY_ORDER_CANCEL_ENABLED. */
+  shopify_cancel?: 'available' | 'requested' | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -239,7 +251,7 @@ export interface OrderFilters {
 export const PAYMENT_FILTERS = ['paid', 'waiting', 'refunded', 'partly_refunded', 'cod'] as const;
 export type PaymentFilter = (typeof PAYMENT_FILTERS)[number];
 const isPaymentFilter = (v: unknown): v is PaymentFilter => typeof v === 'string' && (PAYMENT_FILTERS as readonly string[]).includes(v);
-const OPEN_UNPAID = { paid_at: null, refund_state: 'none', status: { notIn: ['paid', 'cancelled', 'expired'] } } satisfies Prisma.ordersWhereInput;
+const OPEN_UNPAID = { paid_at: null, finished_at: null, refund_state: 'none', status: { notIn: ['paid', 'cancelled', 'expired'] } } satisfies Prisma.ordersWhereInput;
 
 /**
  * The payment filter in SQL, the same states the list badge shows (order-state.paymentState):
@@ -338,7 +350,7 @@ const EPOCH_MICROS = Prisma.sql`(extract(epoch from date_trunc('second', created
 const listSelect = {
   id: true, source: true, external_id: true, external_number: true, status: true, currency: true, subtotal_minor: true, total_minor: true,
   contact_id: true, conversation_id: true, created_at: true, updated_at: true, payment_method: true, paid_at: true, refund_state: true,
-  cod_confirmation: true, tags: true, shipping_address: true, buyer_extras: true,
+  cod_confirmation: true, tags: true, shipping_address: true, buyer_extras: true, finished_at: true, finished_order_id: true,
 } as const;
 type ListRow = Prisma.ordersGetPayload<{ select: typeof listSelect }>;
 
@@ -350,18 +362,25 @@ async function decorate(tx: TenantTransaction, accountId: string, rows: ListRow[
     contactIds.length ? tx.contacts.findMany({ where: { account_id: accountId, id: { in: contactIds } }, select: { id: true, name: true, phone: true } }) : [],
   ]);
   const risks = await loadOrderRisks(tx, accountId, rows);
+  const duplicates = duplicateOrdersEnabled() ? await loadPossibleDuplicates(tx, accountId, ids) : null;
+  const finishedIds = rows.map((r) => r.finished_order_id).filter((v): v is string => Boolean(v));
+  const finished = new Map(finishedIds.length ? (await tx.orders.findMany({
+    where: { account_id: accountId, id: { in: finishedIds } }, select: { id: true, source: true, external_id: true, external_number: true },
+  })).map((o) => [o.id, { id: o.id, ref: orderRef(o) }]) : []);
   const countOf = new Map(counts.map((c) => [c.order_id, c._sum.quantity ?? 0]));
   const contactOf = new Map(contacts.map((c) => [c.id, c]));
   return rows.map((r) => {
     const contact = r.contact_id ? contactOf.get(r.contact_id) : undefined;
     return {
       tags: r.tags, risk: risks.get(r.id)!, extras: readBuyerExtras(r.buyer_extras),
+      ...(duplicates && { possible_duplicate: duplicates.get(r.id) ?? null }),
       id: r.id, source: r.source as OrderSource, external_id: r.external_id, external_number: r.external_number, status: r.status as OrderStatus,
       currency: r.currency, subtotal_minor: minorFromDb(r.subtotal_minor)!, total_minor: minorFromDb(r.total_minor),
       payment_method: r.payment_method === 'cod' ? 'cod' : 'online',
       cod_confirmation: r.payment_method === 'cod' && isCodConfirmation(r.cod_confirmation) ? r.cod_confirmation : null, item_count: countOf.get(r.id) ?? 0,
       paid_at: r.paid_at ? r.paid_at.toISOString() : null, refund_state: (r.refund_state ?? 'none') as RefundState,
       contact: contact ? { id: contact.id, name: contact.name ?? null, phone: contact.phone || null } : null,
+      finished_at: r.finished_at?.toISOString() ?? null, finished_order: (r.finished_order_id && finished.get(r.finished_order_id)) || null,
       conversation_id: r.conversation_id, created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
     };
   });
@@ -388,7 +407,8 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
   const cursor = filters.cursor ? decodeCursor(filters.cursor) : null;
   return withTenant(ctx, async (tx) => {
     const and: Prisma.ordersWhereInput[] = [{ account_id: ctx.accountId }];
-    if (filters.status) and.push({ status: filters.status });
+    // A cart finished in the store (340) is not open: it shows without a status filter.
+    if (filters.status) and.push({ status: filters.status, ...(filters.status === 'new' || filters.status === 'confirmed' ? { finished_at: null } : {}) });
     if (filters.source) and.push({ source: filters.source });
     if (filters.contactId) and.push({ contact_id: filters.contactId });
     if (filters.conversationId) and.push({ conversation_id: filters.conversationId });
@@ -466,7 +486,8 @@ async function readPrepaidOffer(tx: TenantTransaction, accountId: string, orderI
     holds: await openPrepaidOfferTx(tx, accountId, orderId) } : null;
 }
 
-async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {
+async function readOrder(tx: TenantTransaction, ctx: TenantContext, id: string): Promise<OrderDetail> {
+  const { accountId } = ctx;
   if (!UUID.test(id)) throw new OrderError(404, 'not_found', 'Order not found');
   const row = await tx.orders.findFirst({
     where: { account_id: accountId, id },
@@ -494,7 +515,8 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
   const storeOrder = isStoreOrderSource(row.source);
   const prepaidOffer = row.payment_method === 'cod' && !storeOrder ? await readPrepaidOffer(tx, accountId, id) : null;
   return {
-    ...base, prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
+    ...base, ...(orderCancelOn() && { shopify_cancel: await shopifyCancelState(tx, ctx, row, base.possible_duplicate) }),
+    prepaid_offer: prepaidOffer, prepaid_discount_minor: prepaidOffer?.settled ? prepaidOffer.discount_minor : 0, read_only: storeOrder, external_status: row.external_status,
     store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,
     cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0, auto_discount_minor: minorFromDb(row.auto_discount_minor) ?? 0,
@@ -516,7 +538,7 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
 }
 
 export async function getOrder(ctx: TenantContext, id: string): Promise<OrderDetail> {
-  return withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  return withTenant(ctx, (tx) => readOrder(tx, ctx, id));
 }
 
 export interface OrderPatch { status?: OrderStatus; note?: string | null; tags?: string[] }
@@ -557,7 +579,7 @@ export function parseOrderPatch(body: unknown): OrderPatch {
  * status: any status in the patch is refused (external_readonly) before anything is written.
  */
 export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPatch): Promise<OrderDetail> {
-  const current = await withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  const current = await withTenant(ctx, (tx) => readOrder(tx, ctx, id));
   if (patch.status !== undefined && current.read_only) throw storeOrderReadOnly();
   if (patch.status !== undefined && patch.status !== current.status) {
     if (!canChangeStatusByHand(current.status, patch.status, transitionOpts(current)))
@@ -574,7 +596,7 @@ export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPa
       const { count } = await tx.orders.updateMany({ where: { account_id: ctx.accountId, id }, data: { tags: patch.tags } });
       if (count !== 1) throw new OrderError(404, 'not_found', 'Order not found');
     }
-    return readOrder(tx, ctx.accountId, id);
+    return readOrder(tx, ctx, id);
   });
 }
 

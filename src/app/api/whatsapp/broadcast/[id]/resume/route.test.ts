@@ -70,9 +70,13 @@ vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => {
 // The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
 const ab = vi.hoisted(() => ({ unavailable: false, lost: null as string | null }));
 vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
+// The products check itself runs through this route in product-campaigns.integration.test.ts.
+const products = vi.hoisted(() => ({ problem: null as string | null }));
+vi.mock('@/lib/broadcasts/campaign-products', () => ({ campaignProductsProblem: async () => products.problem }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
+  campaignHeaderMedia: async () => null,
 }));
 
 // ie-a: the check itself runs on PostgreSQL in broadcast-core.send-guard.integration.test.ts.
@@ -226,6 +230,16 @@ describe('POST /api/whatsapp/broadcast/[id]/resume confirmation count (audit fin
   it("leaves Meta's final refusals for a person (131049, 131026) out of Retry failed", async () => {
     h.recipients = [row('failed'), row('failed', { error_code: 131049 }), row('failed', { error_code: 131026 }), row('failed', { error_code: 131048 })];
     expect(await (await resume('failed')).json()).toMatchObject({ resuming: 2, remaining: 0 });
+  });
+
+  it.each(['products_unavailable', 'products_missing'])('refuses to resume with %s, and queues nothing', async (problem) => {
+    products.problem = problem;
+    try {
+      h.recipients = [row('pending')];
+      const res = await resume('pending');
+      expect([res.status, (await res.json()).code]).toEqual([409, problem]);
+      expect(h.enqueued).toEqual([]);
+    } finally { products.problem = null; }
   });
 
   it('refuses to resume while Meta has the template paused, disabled or rejected, and queues nothing', async () => {

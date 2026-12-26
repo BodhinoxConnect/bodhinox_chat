@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closedSince, isHoliday, isOnShift, isValidTimeZone, isWithinWorkingHours, nextWindowKey, parseShiftWeek, parseWorkingHours } from './working-hours';
+import { closedSince, isHoliday, isOnShift, isValidTimeZone, isWithinWorkingHours, nextWindowKey, parseShiftWeek, parseWorkingHours, workingHoursTest } from './working-hours';
 
 // 2026-11-02 is a Monday.
 const weekdays = { mon: [{ start: '09:00', end: '18:00' }], tue: [{ start: '09:00', end: '18:00' }] };
@@ -154,4 +154,15 @@ describe('shifts (v3.0-c)', () => {
     expect(isOnShift(late, 'Asia/Kolkata', new Date('2026-11-02T13:00:00Z'))).toBe(true);
     expect(isOnShift({}, 'UTC', new Date('2026-11-02T13:00:00Z'))).toBe(true);
   });
+});
+
+it('works out the wall clock per quarter of an hour, and says the same as minute by minute', () => {
+  const days = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((day) => [day, [{ start: '02:07', end: '23:41' }]]));
+  // Clock changes: Berlin (both), New York, Lord Howe (half an hour), Chatham (12:45); Kathmandu is 5:45 ahead.
+  for (const [timezone, from] of [['Europe/Berlin', '2026-03-28T20:00Z'], ['Europe/Berlin', '2026-10-24T20:00Z'], ['America/New_York', '2026-11-01T00:00Z'],
+    ['Australia/Lord_Howe', '2026-04-04T10:00Z'], ['Pacific/Chatham', '2026-04-04T10:00Z'], ['Asia/Kathmandu', '2026-11-01T00:00Z']]) {
+    const settings = { timezone, working_hours: days }, test = workingHoursTest(settings);
+    const wrong = Array.from({ length: 1440 }, (_, i) => new Date(Date.parse(from) + i * 60_000)).filter((at) => test(at) !== isWithinWorkingHours(settings, at));
+    expect(wrong).toEqual([]);
+  }
 });

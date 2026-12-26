@@ -212,6 +212,7 @@
     "shopFiles": "Archivos",
     "shopBlog": "Blog",
     "analyticsCustom": "Mis paneles",
+    "analyticsSpend": "Gasto",
     "callHistory": "Historial de llamadas"
   },
   "Header": {
@@ -2246,7 +2247,11 @@
         "not_received": "no la recibió",
         "read_not_replied": "la leyó pero no respondió",
         "delivered_not_read": "se le entregó pero no la leyó",
-        "clicked": "hizo clic en su enlace"
+        "clicked": "hizo clic en su enlace",
+        "paid": "pagó después de recibirla",
+        "payment_pending": "no terminó de pagar después de recibirla",
+        "payment_failed": "tuvo un pago fallido después de recibirla",
+        "did_not_buy": "la recibió, pero no compró"
       },
       "olderCampaign": "(una campaña anterior)",
       "adIdsLabel": "ID de anuncios",
@@ -2634,6 +2639,8 @@
         "deleteFailed": "No se pudo eliminar el segmento",
         "exportFailed": "No se pudo exportar el segmento",
         "broken": "Se eliminó una etiqueta, lista, campo o campaña que usa este segmento. Edítalo para volver a usarlo.",
+        "notCounted": "No se pudo contar ahora. Inténtalo de nuevo más tarde.",
+        "agentsOnly": "Solo los agentes o roles superiores pueden ver este segmento.",
         "deletedItem": "un elemento eliminado",
         "subscribed": "suscrito",
         "unsubscribed": "dado de baja",
@@ -2785,6 +2792,8 @@
         "order_returned": "Devolución recibida",
         "payment_received": "Pago recibido",
         "payment_received_amount": "Pagó {amount}",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Completó un formulario",
         "deal_stage_changed": "Lead movido",
         "deal_stage_changed_named": "Lead movido a {stage}",
@@ -3163,9 +3172,31 @@
           "total": "Total"
         }
       },
+      "payments": {
+        "title": "Pagos después de esta campaña",
+        "hint": "Los pagos hechos fuera de Bodhinox solo se ven cuando los pedidos de tu tienda están conectados.",
+        "note": "Cada persona está como máximo en un grupo. Quienes pagaron algo pedido más de 7 días después, pagaron sin un pedido o compraron después de una campaña posterior no están en ningún grupo. Tampoco quienes tienen un pedido contra reembolso aún sin enviar ni quienes no recibieron el mensaje. Por eso los números pueden sumar menos que el total.",
+        "groups": {
+          "paid": "Pagó",
+          "payment_pending": "Pago pendiente",
+          "payment_failed": "Pago fallido",
+          "did_not_buy": "No compró"
+        },
+        "about": {
+          "paid": "Hicieron un pedido en los 7 días siguientes a esta campaña y lo pagaron.",
+          "payment_pending": "Tienen un pedido en línea o un enlace de pago de los 7 días siguientes a esta campaña que aún no está pagado o que ha caducado.",
+          "payment_failed": "Intentaron pagar un pedido o un enlace de pago de esta campaña, pero el pago falló.",
+          "did_not_buy": "Recibieron esta campaña, pero no pagaron, no iniciaron un pago en línea ni hicieron un pedido contra reembolso."
+        },
+        "showList": "{group}: {count}, ver la lista",
+        "empty": "Ahora mismo no hay nadie en este grupo."
+      },
       "pauseReason": {
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
+        "products_missing": "Pausada porque no se eligieron productos adecuados para la plantilla de esta campaña. Duplica la campaña y elige los productos, o usa otra plantilla.",
+        "products_unavailable": "Pausada porque un producto de esta campaña está oculto o ya no está en el catálogo de su número. Muéstralo de nuevo y pulsa Reanudar, o duplica la campaña con otros productos.",
+        "max_price": "Pausada porque Meta rechazó la plantilla: tiene un precio máximo configurado en Meta (131061). Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para este número en Ajustes, WhatsApp, si aparece ahí. Luego reanuda, o duplica la campaña con otra plantilla.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
         "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
@@ -3173,7 +3204,10 @@
         "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual.",
         "cost_cap_campaign": "Pausada en el tope de costo de esta campaña (estimación con los precios de lista de Meta). Sube o quita el tope abajo y luego reanuda.",
         "cost_cap_month": "Pausada en el límite mensual de costo de campañas del espacio de trabajo (estimación con los precios de lista de Meta). Un administrador puede subir el límite en la página Campañas, o puedes reanudar el próximo mes.",
-        "cost_cap_unpriced": "Pausada porque no hay precio de mensaje para el país de la siguiente persona, así que el tope de costo no puede contarla. Un administrador puede permitir el envío sin contarlo, o quitar el tope, y luego reanudar."
+        "cost_cap_unpriced": "Pausada porque no hay precio de mensaje para el país de la siguiente persona, así que el tope de costo no puede contarla. Un administrador puede permitir el envío sin contarlo, o quitar el tope, y luego reanudar.",
+        "offer_ended": "Pausada porque la oferta limitada terminó antes de que todos recibieran el mensaje. Duplica la campaña con un nuevo final de la oferta para las personas pendientes o cancela el resto.",
+        "plan_limit": "Pausada porque empezó un mes nuevo y el plan no tiene espacio para las personas pendientes. Mejora el plan y reanuda, o cancela el resto.",
+        "not_sending": "Pausada porque no se pudo enviar nada durante un día aproximadamente. Comprueba que el número esté conectado, que tu plan incluya campañas y que WhatsApp no limite el número, y luego reanuda."
       },
       "failedTagNote": "Los contactos con fallo reciben la etiqueta {name}",
       "failedTagNoteInvalidOnly": "Los contactos que no pueden recibir mensajes de WhatsApp reciben la etiqueta {name}",
@@ -3216,7 +3250,8 @@
         "waitingTitle": "Esperando aprobación",
         "checkStatus": "Ver estado",
         "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla.",
-        "pendingSendsOnApproval": "En revisión. Puedes preparar la campaña ahora; se envía cuando Meta apruebe la plantilla."
+        "pendingSendsOnApproval": "En revisión. Puedes preparar la campaña ahora; se envía cuando Meta apruebe la plantilla.",
+        "productsUnavailable": "Las plantillas de producto no se pueden usar aquí."
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",
@@ -3296,6 +3331,11 @@
         "noFields": "Aún no hay campos personalizados. Crea uno en Contactos."
       },
       "personalize": {
+        "oneTimeCode": "Código único por persona",
+        "couponSame": "El mismo código para todos",
+        "oneTimeHint": "Cada persona recibe su propio código, creado al enviarle el mensaje. Las horas cuentan desde entonces. El código funciona una sola vez, para quien lo introduzca primero.",
+        "oneTimeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+        "oneTimeDuplicates": "Un código por persona no funciona si se permiten números duplicados. Vuelve a la audiencia y desactívalo.",
         "title": "Personalizar variables",
         "subtitle": "Completa cada variable con un campo del contacto o con el mismo texto para todos.",
         "headerImage": "Imagen del encabezado",
@@ -3366,7 +3406,16 @@
         "mediaSame": "Igual para todos",
         "mediaPerPerson": "Uno por persona, desde una columna del CSV",
         "mediaColumnLabel": "Columna con los enlaces",
-        "mediaColumnHint": "Cada celda contiene un enlace https público directo al archivo: {formats}, hasta {max} MB. Se omite a las personas sin un enlace que funcione."
+        "mediaColumnHint": "Cada celda contiene un enlace https público directo al archivo: {formats}, hasta {max} MB. Se omite a las personas sin un enlace que funcione.",
+        "products": {
+          "product": "Producto",
+          "product_list": "Productos",
+          "catalog": "Producto cuya imagen se muestra",
+          "hint": "Todos reciben los mismos productos, del catálogo del número que envía. Si uno se oculta antes de enviar la campaña, la campaña se pausa.",
+          "numberHint": "Cada número tiene su propio catálogo. Al elegir otro número se borran los productos elegidos.",
+          "required": "Elige un producto para continuar.",
+          "listRequired": "Pon a cada sección un título y al menos un producto."
+        }
       },
       "scheduleSend": {
         "title": "Revisar y enviar",
@@ -3668,6 +3717,14 @@
         },
         "payment_received": {
           "label": "Pago recibido"
+        },
+        "payment_failed": {
+          "label": "Pago fallido",
+          "hint": "Un pago de un enlace de pago falló y el enlace sigue sin pagarse 10 minutos después"
+        },
+        "refund_completed": {
+          "label": "Reembolso completado",
+          "hint": "Se completa un reembolso a un cliente, también uno parcial"
         },
         "form_submitted": {
           "label": "Formulario enviado",
@@ -4097,6 +4154,8 @@
         "order_delivered": "Pedido entregado",
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Formulario enviado",
         "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",
@@ -4881,6 +4940,10 @@
       "triggerOrderDeliveredTitle": "Pedido entregado",
       "triggerOrderReturnedTitle": "Pedido devuelto",
       "triggerPaymentReceivedTitle": "Pago recibido",
+      "triggerPaymentFailedTitle": "Pago fallido",
+      "triggerPaymentFailedHint": "Este flujo no se inicia mientras otro flujo siga en marcha en el mismo chat, por ejemplo el que envió el enlace de pago y espera el pago. Usa una regla si el mensaje también debe enviarse en ese caso.",
+      "triggerInstagramOrderHint": "Se inicia en el chat de Instagram al que pertenece el pedido o el pago. Instagram solo permite mensajes dentro de las 24 horas siguientes al último mensaje del cliente, y ese plazo suele haber terminado cuando un pedido se envía o se entrega. En ese caso, o si no hay chat de Instagram, se usa el flujo de WhatsApp, si existe.",
+      "triggerRefundCompletedTitle": "Reembolso completado",
       "triggerFormSubmittedTitle": "Formulario enviado",
       "triggerDealStageChangedTitle": "Etapa del lead cambiada",
       "triggerCartAbandonedTitle": "Carrito abandonado",
@@ -5444,6 +5507,7 @@
         },
         "contactDate": {
           "help": "Empieza el día en que llega la fecha de este campo del contacto, desde la hora que elijas.",
+          "helpBefore": "Empieza los días elegidos antes de la fecha de este campo del contacto, desde la hora que elijas.",
           "field": "Campo de fecha",
           "pick": "Elige un campo de fecha",
           "none": "Aún no hay campos personalizados de fecha",
@@ -5451,6 +5515,12 @@
           "missing": "Campo eliminado",
           "yearly": "Cada año",
           "yearlyHint": "Cumpleaños y aniversarios. Desactivado: solo en la fecha exacta.",
+          "when": "Cuándo",
+          "onTheDay": "El mismo día",
+          "daysBefore": "Días antes",
+          "days": "Número de días",
+          "daysHint": "De 1 a {max} días naturales. Como mucho una vez por fecha para cada contacto. Las fechas que ya están más cerca se omiten.",
+          "daysOff": "Empezar antes de la fecha está desactivado por ahora, así que este flujo no empieza. Puedes elegir \"El mismo día\".",
           "hour": "Empezar desde",
           "timezone": "Se ejecuta en la zona horaria del espacio de trabajo: {zone}",
           "timezoneUnknown": "Se ejecuta en la zona horaria del espacio de trabajo (Ajustes › Espacio de trabajo).",
@@ -5575,6 +5645,14 @@
         "badFact": "Elige un dato del perfil de Instagram para comprobar."
       },
       "actions": {
+        "discountCodeVar": "Guardar el código como",
+        "discountCodeHelp": "Usa {variable} en un mensaje posterior. El código funciona una sola vez, para quien lo introduzca primero. Máximo {max} %.",
+        "discountCodeOff": "Los códigos de descuento en los flujos no están activados",
+        "discountCodeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+        "discountCodeNeedsName": "Da al código un nombre con letras, números y _, que empiece por una letra",
+        "discountCodeNeedsShop": "Activa primero el pago de tu tienda en Comercio para que los clientes puedan usar el código",
+        "discountCodeMayEnd": "Este código funciona durante {hours} horas, pero el flujo puede esperar más antes del paso que lo usa ({key}). Da más horas al código o acorta la espera.",
+        "discountCodeMayBeEmpty": "El código puede estar vacío cuando se ejecuta el paso {key}, por ejemplo si el cliente ya usó el suyo. Antes de ese paso, añade una condición que compruebe que {name} está presente.",
         "title": "Realizar estas acciones",
         "add": "Acción",
         "empty": "Añade al menos una acción.",
@@ -5590,6 +5668,7 @@
           "ads": "Anuncios"
         },
         "types": {
+          "create_discount_code": "Crear código de descuento",
           "add_tag": "Añadir etiqueta",
           "remove_tag": "Quitar etiqueta",
           "set_field": "Definir campo del contacto",
@@ -5954,6 +6033,8 @@
         "order_delivered": "Pedido entregado",
         "order_returned": "Pedido devuelto",
         "payment_received": "Pago recibido",
+        "payment_failed": "Pago fallido",
+        "refund_completed": "Reembolso completado",
         "form_submitted": "Formulario enviado",
         "deal_stage_changed": "Etapa del lead cambiada",
         "cart_abandoned": "Carrito abandonado",
@@ -6457,13 +6538,19 @@
         "standard": "Estándar",
         "carousel": "Carrusel",
         "authentication": "Autenticación",
-        "limited_time_offer": "Oferta por tiempo limitado"
+        "limited_time_offer": "Oferta por tiempo limitado",
+        "product": "Un producto",
+        "product_list": "Varios productos",
+        "catalog": "Catálogo completo"
       },
       "kindHints": {
         "standard": "Texto con encabezado, pie y botones opcionales.",
         "carousel": "Un mensaje breve seguido de 2 a 10 tarjetas deslizables, cada una con multimedia y botones.",
         "authentication": "Un código de un solo uso con botón para copiar. WhatsApp redacta el texto del mensaje.",
-        "limited_time_offer": "Una promoción con un banner de oferta y una cuenta regresiva opcional hasta que termine."
+        "limited_time_offer": "Una promoción con un banner de oferta y una cuenta regresiva opcional hasta que termine.",
+        "product": "Un producto de tu catálogo con su imagen y su precio. Lo eliges al crear la campaña.",
+        "product_list": "Hasta 30 productos en hasta 10 secciones. Los eliges al crear la campaña.",
+        "catalog": "Un botón que abre todo tu catálogo. Al crear la campaña eliges de qué producto se muestra la imagen."
       },
       "dialogDraftTitle": "Editar borrador",
       "preview": "Vista previa",
@@ -6665,7 +6752,49 @@
           "submit": "Enviar de todos modos"
         }
       },
-      "statusFilter": "Estado"
+      "statusFilter": "Estado",
+      "help": {
+        "reasons": {
+          "policy": {
+            "what": "Meta dice que el texto va en contra de las políticas de WhatsApp.",
+            "fix": "Quita amenazas, afirmaciones engañosas y peticiones de números de tarjeta, banco o identidad. Comprueba que WhatsApp permite lo que vendes."
+          },
+          "category": {
+            "what": "El texto no encaja en la categoría elegida.",
+            "fix": "Las ofertas y novedades van en Marketing. Utilidad es para algo que el cliente pidió, como un pedido. Cambia el texto, o duplica la plantilla y elige la otra categoría."
+          },
+          "format": {
+            "what": "La plantilla no tiene el formato que Meta necesita.",
+            "fix": "No empieces ni termines el texto con una variable. Pon palabras entre las variables, numéralas en orden y añade un ejemplo de cada una."
+          },
+          "region": {
+            "what": "Meta no permitió plantillas de códigos de acceso en esta región.",
+            "fix": "Meta ya no usa este motivo. Envía la plantilla a revisión otra vez. Si el motivo vuelve a aparecer, pregunta al soporte de Meta."
+          },
+          "archived": {
+            "what": "Meta archivó esta plantilla, normalmente porque no se usó durante un año. No se puede enviar.",
+            "fix": "Recupérala en WhatsApp Manager en un plazo de 28 días y pulsa aquí \"Sincronizar desde Meta\". Después Meta la elimina."
+          },
+          "deleted": {
+            "what": "Esta plantilla se eliminó en Meta. No se puede enviar.",
+            "fix": "Si aún la necesitas, duplica la plantilla y envía la copia a revisión."
+          }
+        },
+        "fromMeta": "De Meta",
+        "appeal": "Apelar en WhatsApp Manager",
+        "openManager": "Abrir WhatsApp Manager",
+        "unpause": "Reactivar",
+        "unpauseTitle": "¿Reactivar esta plantilla?",
+        "unpauseBody": "Meta la pausó porque la gente reaccionó mal. Después de la tercera vez se desactiva para siempre. Las campañas que la usan siguen en pausa hasta que las reanudes.",
+        "results": {
+          "active": "Meta dice que la plantilla se puede volver a enviar. Las campañas siguen en pausa hasta que las reanudes.",
+          "paused": "Meta aceptó la solicitud, pero aún muestra la plantilla en pausa. Vuelve a mirar en unos minutos.",
+          "refused": "Meta no reactivó la plantilla.",
+          "unclear": "No pudimos saber si Meta reactivó la plantilla. Lo comprobaremos de nuevo; también puedes pulsar \"Sincronizar desde Meta\".",
+          "changed": "Meta muestra ahora esta plantilla como: {status}"
+        },
+        "failed": "No se pudo consultar a Meta. Inténtalo de nuevo."
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -7677,12 +7806,16 @@
       "retry": "Reintentar",
       "notConfigured": "La app de Shopify aún no está configurada en este servidor. Pide a tu administrador que la configure.",
       "statusConnected": "Conectada",
+      "reconnect": "Conectar de nuevo",
+      "reconnectAlertTitle": "Vuelve a conectar tu tienda de Shopify",
+      "reconnectHelp": "Shopify ya no acepta nuestro acceso a esta tienda. Vuelve a conectarla para que sigan funcionando la importación de productos y los reembolsos.",
       "statusUninstalled": "Desinstalada",
       "statusNotConnected": "Sin conectar",
       "connectedOn": "Conectada el {date}",
       "disconnect": "Desconectar",
       "disconnectConfirm": "¿Desconectar esta tienda? La app de Bodhinox se desinstala de Shopify y se detienen todos los mensajes de Shopify.",
       "disconnected": "Tienda desconectada.",
+      "appLeft": "Shopify no confirmó que la app Bodhinox se haya eliminado de la tienda desconectada. Si todavía aparece en el panel de Shopify de esa tienda, elimínala allí.",
       "domainLabel": "Dirección de la tienda",
       "connect": "Conectar tienda",
       "optInOnly": "Marketing solo a clientes suscritos",
@@ -7738,7 +7871,8 @@
         "exchange_failed": "Shopify no concedió el acceso. Inténtalo de nuevo.",
         "missing_scopes": "Shopify no concedió todos los permisos que necesita la app.",
         "connected_elsewhere": "Esta tienda ya está conectada a otro espacio de trabajo.",
-        "save_failed": "No se pudo guardar la tienda. Inténtalo de nuevo."
+        "save_failed": "No se pudo guardar la tienda. Inténtalo de nuevo.",
+        "cancel_not_allowed": "La tienda está conectada, pero Shopify no permitió cancelar pedidos."
       },
       "errors": {
         "generic": "Algo salió mal. Inténtalo de nuevo.",
@@ -7754,7 +7888,12 @@
       },
       "ordersSaved": "Los pedidos nuevos de esta tienda aparecen en la página Pedidos. Allí son de solo lectura.",
       "ordersLink": "Ver pedidos",
-      "sendThisMessage": "Enviar este mensaje"
+      "sendThisMessage": "Enviar este mensaje",
+      "flowAlsoOn": "Un flujo activo también envía un mensaje para este evento. Los clientes recibirían los dos. Desactiva uno.",
+      "cancelTitle": "Cancelar pedidos duplicados",
+      "cancelHelp": "Los administradores pueden cancelar en Shopify un pedido duplicado sin pagar desde la página del pedido. Shopify te pide que lo permitas. Todo lo demás funciona sin ello.",
+      "cancelAllow": "Permitir",
+      "cancelAllowed": "Permitido"
     },
     "workingHours": {
       "title": "Horario de atención y mensaje de ausencia",
@@ -10071,6 +10210,39 @@
           "humanButton": "Hablar con nosotros",
           "info": "Encontrarás todo en nuestra web. Escríbenos cuando quieras si prefieres hablar con una persona.",
           "handoffNote": "Pidió hablar con una persona desde la respuesta predeterminada de WhatsApp."
+        },
+        "shopify_order_created": {
+          "name": "Pedido de Shopify recibido",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando entra un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_paid": {
+          "name": "Pedido de Shopify pagado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se paga un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha recibido el pago de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
+        },
+        "shopify_order_shipped": {
+          "name": "Pedido de Shopify enviado",
+          "description": "Necesita una tienda Shopify conectada. Envía tu plantilla aprobada cuando se envía un pedido de Shopify.",
+          "businessValue": "Tus clientes reciben noticias de su pedido por WhatsApp y llegan a tu equipo con un toque.",
+          "howItWorks": "Primero conecta Shopify en Ajustes. Elige tu plantilla aprobada en el primer paso; sin ella el flujo no se puede activar. Si la plantilla tiene los botones «¿Dónde está mi pedido?» y «Hablar con nosotros», el primero responde con el número de pedido y el segundo pasa el chat a tu equipo.\nSolo lo reciben los clientes que ya tienen un chat de WhatsApp contigo. Mientras un flujo espera un toque en un chat (hasta 24 horas), no empieza ningún otro allí. Si el mismo mensaje está activado en los ajustes de Shopify, desactiva uno de los dos.",
+          "note1": "Elige aquí tu plantilla aprobada. Si sus botones tienen otros textos, elige para cada botón qué pasa después. Una plantilla sin botones se envía y el flujo termina.",
+          "trackButton": "¿Dónde está mi pedido?",
+          "humanButton": "Hablar con nosotros",
+          "orderInfo": "Nuestra tienda ha enviado artículos de tu pedido {order}. Este chat no tiene datos de seguimiento. Escríbenos aquí y nuestro equipo lo revisará.",
+          "handoffNote": "El cliente pidió hablar sobre el pedido de Shopify {order}."
         }
       }
     },
@@ -10362,6 +10534,8 @@
       "triggerAgentInvalid": "Elige un miembro del equipo o deja Cualquiera.",
       "triggerDateFieldRequired": "Elige el campo de fecha que inicia este flujo.",
       "triggerDateHourInvalid": "Elige una hora de 0 a 23.",
+      "triggerDaysBeforeInvalid": "Elige de 1 a 365 días antes de la fecha.",
+      "triggerDaysBeforeOff": "Empezar días antes de una fecha está desactivado por ahora. Elige \"El mismo día\" en el disparador.",
       "eventFlowWaits": "El paso {key} espera al cliente. Un flujo iniciado por un evento del contacto solo puede enviar y terminar.",
       "eventFlowNeedsTemplate": "Un flujo de fecha escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
       "eventFlowTemplateHint": "Fuera de la ventana de 24 horas solo se entrega una plantilla. Añade un paso de plantilla para llegar a quien no ha escrito últimamente.",
@@ -10376,7 +10550,8 @@
       "wordingsTooMany": "Hasta {max} redacciones (el texto y 4 más).",
       "wordingEmpty": "La redacción {n} está vacía.",
       "wordingTooLong": "La redacción {n} supera {max}.",
-      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto."
+      "wordingsOff": "Las redacciones extra se guardan pero no se envían: las redacciones de DM están desactivadas, así que solo se envía el primer texto.",
+      "shopifyMessageAlsoOn": "El mensaje para este evento de Shopify también está activado en Ajustes. Los clientes recibirían los dos. Desactiva uno."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -10537,7 +10712,13 @@
       "authOneTapApps": "Autocompletar con un toque necesita de 1 a {max} apps de Android.",
       "authOneTapPackage": "App {n}: escribe un nombre de paquete de Android válido, como com.example.app (máximo {max} caracteres).",
       "authOneTapHash": "App {n}: el hash de firma debe tener exactamente {length} caracteres: letras, números, +, / o =.",
-      "authOneTapDuplicate": "La app {n} está repetida."
+      "authOneTapDuplicate": "La app {n} está repetida.",
+      "productsRequired": "Elige los productos de esta plantilla: solo se puede enviar desde una campaña.",
+      "productCategory": "Las plantillas de producto deben usar la categoría Marketing.",
+      "productNoButtons": "Las plantillas de producto tienen un botón fijo de WhatsApp; quita los demás botones.",
+      "productNoHeader": "Esta plantilla de producto no puede tener encabezado: WhatsApp muestra la imagen del producto.",
+      "productListHeader": "Una plantilla con varios productos necesita un encabezado de texto.",
+      "productHeaderVariable": "El encabezado de una plantilla de producto no puede contener una variable."
     },
     "interactive": {
       "buttonCount": "El mensaje interactivo con botones requiere de 1 a {max} botones (tiene {got}).",
@@ -10560,6 +10741,8 @@
       "footerTooLong": "El footerText interactivo supera los {max} caracteres."
     },
     "templateSend": {
+      "oneTimeCodeLimits": "Pon un descuento de {percentMin} a {percentMax} % y una duración de {hoursMin} a {hoursMax} horas",
+      "oneTimeCodeOrFixed": "Elige un código para todos o un código por persona, no ambos",
       "uncertain": "No pudimos confirmar si la plantilla se envió. Consulta con el cliente, o pide a un administrador que mire en Por revisar, antes de enviarla de nuevo.",
       "authOnlyInbox": "Las plantillas de autenticación solo se pueden enviar desde la bandeja de entrada o la API, donde se introduce un código de un solo uso para una persona. Las campañas, automatizaciones y flujos no pueden enviarlas.",
       "namedPlaceholders": "Esta plantilla usa marcadores con nombre como {example}. Las campañas, automatizaciones y flujos solo pueden rellenar marcadores numerados como {numbered}.",
@@ -10576,7 +10759,9 @@
       "authCodeInvalid": "Introduce el código de un solo uso.",
       "authCodeTooLong": "El código de un solo uso puede tener como máximo {max} caracteres.",
       "flowOfferMinutes": "Indica cuántos minutos dura la oferta, de 1 a {max}.",
-      "cardValueEmpty": "Tarjeta {card}: el valor {n} está vacío."
+      "cardValueEmpty": "Tarjeta {card}: el valor {n} está vacío.",
+      "productsOnlyCampaign": "Las plantillas de producto solo se pueden enviar desde una campaña, donde se eligen los productos.",
+      "productsInvalid": "Elige hasta 30 productos en hasta 10 secciones, cada producto una sola vez y con títulos de sección de 24 caracteres como máximo."
     },
     "forms": {
       "notObject": "La definición del formulario no es válida.",
@@ -10751,6 +10936,8 @@
       "wp_instrument_exists": "Este pedido o reserva ya tiene una solicitud o un enlace de pago abierto. Cancélalo o revísalo primero.",
       "wp_flow_default_body": "Revisa y paga aquí, en el chat.",
       "external_readonly": "Este pedido se gestiona en su tienda Shopify o WooCommerce. Cámbialo allí.",
+      "shopify_cart": "Este carrito se paga en la tienda de Shopify, por eso no se puede pedir el pago aquí.",
+      "wp_shopify_cart": "Este carrito se paga en la tienda de Shopify, por eso no se puede pedir el pago aquí.",
       "wp_external_readonly": "Este pedido se gestiona en su tienda Shopify o WooCommerce. Cámbialo allí.",
       "payuInvalidSettings": "Introduce la clave de comercio, el salt, el ID y el secreto de cliente, el ID de comercio y el modo.",
       "payuKeyRejected": "PayU no aceptó este ID y secreto de cliente.",
@@ -10880,7 +11067,8 @@
       "tooManySavedReports": "Este espacio de trabajo ya tiene 50 informes guardados. Elimina uno primero.",
       "invalidSavedSchedule": "Elige la frecuencia (diaria, semanal o mensual) y una hora del día.",
       "scheduleFormatLocked": "Esta programación envía un informe guardado con el tipo de archivo del propio informe. Cambia el tipo de archivo en el informe guardado.",
-      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral."
+      "invalidReplyMeasure": "Elige tiempo de reloj u horario laboral.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento."
     },
     "meetings": {
       "not_configured": "Zoom no está disponible en esta instalación.",
@@ -10893,7 +11081,8 @@
       "not_found": "No se encontró esa reunión en este espacio de trabajo.",
       "conflict": "La reunión cambió mientras tanto. Recarga e inténtalo de nuevo.",
       "feature_unavailable": "Las reuniones en línea no están incluidas en tu plan.",
-      "not_implemented": "Esta acción aún no está disponible."
+      "not_implemented": "Esta acción aún no está disponible.",
+      "calendar_not_connected": "Este miembro del equipo no tiene una conexión de Google Calendar que funcione, así que no se puede crear un enlace de Meet."
     },
     "shipments": {
       "not_connected": "Conecta Shiprocket primero en Ajustes → Reuniones y envíos.",
@@ -11069,6 +11258,7 @@
       "tagIdRequired": "tag_id es obligatorio"
     },
     "flows": {
+      "discountCodeNeedsAdmin": "Solo un administrador puede añadir o cambiar un paso que cree códigos de descuento.",
       "statusInvalid": "El estado debe ser 'draft', 'active' o 'archived'",
       "cannotActivate": "No se puede activar el flujo. Primero corrige los problemas de abajo.",
       "nameEmpty": "El nombre no puede estar vacío",
@@ -11228,6 +11418,11 @@
         "variables_changed": "La IA cambió tus variables, así que se conservó tu texto. Inténtalo de nuevo.",
         "facts_changed": "La IA cambió un enlace, un número o el orden de las variables, así que se conservó tu texto. Inténtalo de nuevo.",
         "too_long": "El texto de la IA era demasiado largo para una plantilla, así que se conservó el tuyo. Prueba con Más corto."
+      },
+      "productTemplatesOff": "Las plantillas de producto no están disponibles.",
+      "unpause": {
+        "notPaused": "Esta plantilla no está en pausa. Recarga la página para ver su estado.",
+        "notConfigured": "Primero conecta el número de WhatsApp de esta plantilla."
       }
     },
     "formsEndpoint": {
@@ -11975,7 +12170,8 @@
           "image": "Imagen",
           "video": "Video",
           "document": "Documento",
-          "location": "Ubicación"
+          "location": "Ubicación",
+          "product": "Producto"
         },
         "authBody": "{code} es tu código de verificación.",
         "authSecurity": "Por tu seguridad, no compartas este código.",
@@ -12780,6 +12976,7 @@
         "number_unavailable": "El número de WhatsApp de este mensaje no está conectado.",
         "bot_paused": "Los mensajes automáticos están en pausa en este chat.",
         "checkout_completed": "El cliente completó el pedido, así que no se envió el recordatorio.",
+        "link_missing": "La tienda no envió el enlace al pago, así que el mensaje no se envió.",
         "contact_missing": "El contacto fue eliminado.",
         "provider_rejected": "WhatsApp rechazó el mensaje.",
         "outcome_unknown": "No pudimos confirmar si el mensaje se envió. Revisa el chat antes de volver a enviarlo.",
@@ -13008,7 +13205,14 @@
           "refund_failed": "El reembolso falló",
           "refund_restocked": "Artículos reembolsados repuestos",
           "refund_external": "Reembolso hecho fuera de Bodhinox",
-          "refund_to_store_credit": "Reembolsado como crédito de la tienda"
+          "refund_to_store_credit": "Reembolsado como crédito de la tienda",
+          "shopify_cancel_requested": "Cancelación pedida en Shopify",
+          "shopify_cancel_refused": "No cancelado en Shopify",
+          "shopify_cancel_done": "Shopify canceló el pedido",
+          "shopify_cancel_not_done": "Shopify no canceló el pedido",
+          "shopify_cancel_unclear": "No se sabe si Shopify canceló el pedido. Compruébalo en Shopify",
+          "finished_in_store": "Carrito terminado en Shopify",
+          "shopify_link_failed": "No se pudo crear el enlace de Shopify"
         },
         "documents": "Documentos",
         "documentKinds": {
@@ -13095,7 +13299,34 @@
           "no_product": "No hay ningún producto que reseñar",
           "already_reviewed": "Ya tiene una reseña",
           "store_disconnected": "La tienda está desconectada",
+          "shopify_item_missing": "Un producto no está en la tienda Shopify conectada",
+          "shopify_item_unavailable": "Un producto no está a la venta en Shopify ahora, o no en esta cantidad",
+          "shopify_sync_off": "La sincronización de productos con Shopify está en pausa o desactivada",
+          "shopify_not_connected": "La tienda Shopify no está conectada",
+          "shopify_unreachable": "Shopify no respondió",
+          "shopify_cart_too_long": "El carrito tiene demasiados productos para un enlace",
+          "payment_open": "El cliente ya puede pagar este carrito aquí",
+          "no_cart_link": "Los carritos de WhatsApp no reciben enlace (ajustes de la tienda)",
+          "shopify_link_off": "Los enlaces a Shopify están desactivados",
           "other": "No se pudo enviar"
+        },
+        "shopifyCancelReasons": {
+          "with_email": "Shopify envía un correo al cliente",
+          "cancel_pending": "ya se pidió a Shopify",
+          "not_duplicate": "el otro pedido ya no está abierto, así que este ya no es un duplicado",
+          "not_connected": "la tienda no está conectada",
+          "no_permission": "Shopify aún no lo permite. Un administrador puede permitirlo en los ajustes de Shopify",
+          "already_cancelled": "ya está cancelado en Shopify",
+          "already_shipped": "está enviado o en preparación",
+          "already_paid": "está pagado, pagado en parte o tiene un pago retenido",
+          "order_not_found": "Shopify no encontró el pedido",
+          "store_refused": "Shopify lo rechazó. Abre el pedido en Shopify para ver el motivo",
+          "shopify_unreachable": "no se pudo contactar con Shopify. Inténtalo de nuevo",
+          "kept": "ya se canceló otro pedido porque este se mantiene",
+          "other_cancel_pending": "otra cancelación entre estos pedidos aún no ha terminado en Shopify. Inténtalo de nuevo cuando termine",
+          "edited": "uno de los dos pedidos se editó en Shopify, así que pueden ser distintos",
+          "payment_pending": "puede haber un pago en línea en curso en uno de los dos pedidos. Aquí solo se cancelan pedidos con pago contra entrega u otro pago manual",
+          "no_sku": "un artículo sin SKU puede ser de otra talla o color"
         }
       },
       "cod": {
@@ -13440,6 +13671,25 @@
         "readOnly": "Este pedido viene de {source}. Cámbialo, envíalo o reembólsalo en {source}.",
         "open": "Abrir en {source}",
         "status": "Estado en {source}"
+      },
+      "duplicate": {
+        "badge": "Posible duplicado",
+        "text": "Mismo cliente, artículos y total que el pedido {ref}, hecho hasta 24 horas antes. Compara primero los dos pedidos.",
+        "open": "Abrir pedido {ref}",
+        "textNames": "Mismo cliente, total y nombres de producto que el pedido {ref}, hecho hasta 24 horas antes. Los artículos sin SKU pueden ser de otra talla o color. Compara primero los dos pedidos."
+      },
+      "shopifyCancel": {
+        "button": "Cancelar en Shopify",
+        "title": "¿Cancelar el pedido {ref} en Shopify?",
+        "body": "Esto no se puede deshacer. Shopify devuelve los artículos al inventario. Si envías un mensaje de WhatsApp por pedidos cancelados, el cliente lo recibe.",
+        "email": "Shopify también envía un correo al cliente",
+        "requested": "Se pidió a Shopify cancelar este pedido. Cambia aquí cuando Shopify lo confirme.",
+        "unclear": "Shopify no dio una respuesta clara. Comprobamos si el pedido se canceló y lo mostramos en el historial.",
+        "failed": "El pedido no se canceló: {reason}."
+      },
+      "finished": {
+        "withOrder": "Terminado en Shopify, pedido {reference}",
+        "noOrder": "Terminado en Shopify"
       }
     },
     "attention": {
@@ -13925,8 +14175,43 @@
           "import_failed": "La importación se detuvo tras varios intentos. Los productos ya importados se quedan; inicia de nuevo para terminar.",
           "queue_failed": "No se pudo poner la importación en cola. Inténtalo de nuevo.",
           "plan_limit": "Se detuvo en el límite de productos de tu plan. Los productos ya importados se quedan; mejora el plan o archiva productos y luego importa el resto.",
-          "product_limit": "Se detuvo en 5.000 productos, el máximo que lee una importación."
+          "product_limit": "Se detuvo en 5.000 productos, el máximo que lee una importación.",
+          "currency_mismatch": "Esta tienda vende en una moneda distinta a la de tu tienda aquí, por lo que no se pueden usar sus precios. Ambas necesitan la misma moneda.",
+          "currency_unreadable": "La tienda no indicó qué moneda usa, así que no se cambió nada. En WooCommerce, usa una clave de un administrador o gestor de la tienda."
         }
+      },
+      "sync": {
+        "title": "Mantener los productos sincronizados",
+        "help": "Lee los cambios cada hora y todo una vez por noche, hasta 5.000 productos. Los productos nuevos llegan como borradores.",
+        "on": "Activada",
+        "paused": "En pausa",
+        "off": "Desactivada",
+        "mode": "Qué actualizar",
+        "modePrices": "Precios y existencias",
+        "modeEverything": "Todo",
+        "pricesHelp": "Los nombres, textos y fotos quedan como los escribiste aquí.",
+        "everythingHelp": "También reemplaza los nombres, textos y fotos que cambiaste aquí.",
+        "stock": "Actualizar existencias",
+        "stockHelp": "En un solo sentido, de la tienda hacia aquí. Las ventas de aquí no se envían de vuelta.",
+        "stockWarning": "Tu pago aquí está activado. La tienda no conoce las ventas hechas aquí, así que usar sus existencias puede vender la misma unidad dos veces.",
+        "keyHelp": "Pega una clave de API REST de solo lectura de WooCommerce (Ajustes, Avanzado, API REST).",
+        "keyStored": "Hay una clave guardada. Rellena estos campos solo para reemplazarla.",
+        "keepKey": "Conservar esta clave, cifrada, hasta que se desactive la sincronización o se desconecte la tienda.",
+        "turnOn": "Activar",
+        "turnOff": "Desactivar",
+        "save": "Guardar",
+        "saved": "Ajustes de sincronización guardados.",
+        "reconnect": "Volver a conectar Shopify",
+        "lastRun": "Última lectura {when}: {created} añadidos, {updated} actualizados, {problems} problemas.",
+        "never": "La primera lectura empieza en unos minutos.",
+        "gone": "Ya no está a la venta en la tienda:",
+        "options": "Las opciones difieren de la tienda:",
+        "error_currency_mismatch": "Esta tienda vende en una moneda distinta a la de tu tienda aquí, por lo que no se pueden usar sus precios. Ambas necesitan la misma moneda.",
+        "error_currency_unreadable": "La tienda no indicó qué moneda usa, así que no se cambió nada. En WooCommerce, usa una clave de un administrador o gestor de la tienda.",
+        "error_too_many_changes": "Cambiaron más de 50.000 productos en la tienda desde la última lectura. Al desactivar y volver a activar la sincronización se lee la tienda desde el principio.",
+        "whatsapp": "Para mostrar un producto en WhatsApp, publícalo y activa la sincronización con el catálogo de Meta.",
+        "alertTitle": "Sincronización de productos en pausa",
+        "alertBody": "Los productos de {store} ya no se actualizan. Abre el catálogo para ver el motivo y volver a activar la sincronización."
       },
       "form": {
         "addTitle": "Añadir producto",
@@ -14475,6 +14760,17 @@
       "perContactLimit": "Usos por cliente",
       "startsAt": "Empieza",
       "endsAt": "Termina",
+      "cartCheckout": {
+        "label": "Terminar los carritos de WhatsApp en",
+        "help": "El cliente que envía un carrito desde tu catálogo de WhatsApp recibe un mensaje con un enlace para terminarlo allí.",
+        "options": {
+          "bodhinox": "Checkout de Bodhinox",
+          "shopify": "Shopify",
+          "none": "Nada"
+        },
+        "shopifyHelp": "Todos los productos del carrito deben venir de tu tienda Shopify conectada y estar a la venta allí. Si alguno no lo está, no se envía ningún enlace y se avisa a tu equipo.",
+        "shopifyMissing": "No hay ninguna tienda Shopify conectada, así que no se puede crear el enlace. Conecta una y mantén sus productos sincronizados primero."
+      },
       "cod": {
         "title": "Pago contra entrega",
         "enabled": "Ofrecer pago contra entrega",
@@ -14514,7 +14810,13 @@
       "reviewRequests": {
         "title": "Reseñas de productos",
         "enabled": "Pedir una reseña tras la entrega",
-        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción."
+        "help": "Tres días después de entregar un pedido, el cliente recibe un mensaje de WhatsApp para valorar el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a quien canceló su suscripción.",
+        "helpDays": "El cliente recibe un mensaje de WhatsApp para que valore el producto principal. Dentro de la ventana de 24 horas elige las estrellas en una lista; fuera de ella necesitas una plantilla de marketing aprobada (abajo). Las valoraciones esperan tu aprobación en Comercio, Reseñas. Nunca se pregunta a los clientes que se dieron de baja.",
+        "days": "Días después de la entrega",
+        "daysHelp": "De 1 a 60. Un número nuevo vale para los pedidos entregados después de guardarlo.",
+        "storeOrders": "Preguntar también a los compradores de mis pedidos de Shopify o WooCommerce",
+        "storeOrdersHelp": "Solo para pedidos enviados después de activarlo, y solo a compradores que aceptaron mensajes de marketing. El producto se busca por su SKU; si no coincide, no se envía nada. Shopify informa \"enviado\", no \"entregado\", así que ahí los días cuentan desde el envío.",
+        "externalOrdersOff": "Los pedidos de las tiendas conectadas no se guardan en este espacio de trabajo, así que no se pregunta a sus compradores."
       },
       "delivery": {
         "title": "Recogida y entrega local",
@@ -14814,7 +15116,9 @@
             "gap2": "Segundo recordatorio, contado desde el primero (horas, vacío = ninguno)",
             "template": "Plantilla cuando la ventana de chat está cerrada (utilidad)",
             "variables": "Variables de la plantilla: {name} nombre del cliente, {about} concepto del pago, {amount} importe, {link} enlace de pago.",
-            "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio."
+            "stops": "Se detiene cuando el enlace se paga, se cancela o vence. Los enlaces enviados antes de activarlo no reciben recordatorio.",
+            "instagram": "También en Instagram",
+            "instagramHelp": "Un recordatorio solo puede enviarse dentro de las 23 horas siguientes al último mensaje del cliente, así que el segundo se omitirá a menudo. No se envía ninguno mientras las respuestas automáticas estén en pausa en el chat, por ejemplo después de que tu equipo haya escrito allí; aún se envía si vuelves a activarlas dentro de ese plazo. Solo para enlaces enviados después de activarlo."
           },
           "save": "Guardar",
           "saved": "Ajustes de pago guardados",
@@ -17879,7 +18183,37 @@
       "saveReply": "Guardar respuesta",
       "replySaved": "Respuesta guardada",
       "cancel": "Cancelar",
-      "noMatch": "Ninguna reseña coincide."
+      "noMatch": "Ninguna reseña coincide.",
+      "imported": "Importada",
+      "import": {
+        "title": "Importar reseñas",
+        "description": "Reseñas de otra aplicación, en un archivo CSV. Esperan tu aprobación antes de que alguien las vea.",
+        "rules": "Columnas: sku o handle (el producto), stars (1 a 5) y date (como 2026-03-31) son obligatorias; text y name son opcionales. Solo se guarda la primera letra del nombre. Las columnas de correo y teléfono nunca se guardan. Hasta 1 MB y 1.000 filas. Si divides una exportación grande en varios archivos, dos reseñas sin texto con el mismo producto, estrellas, fecha y primera letra cuentan como una.",
+        "result": "{added} añadidas, {duplicates} ya estaban, {skipped} omitidas.",
+        "errorsTitle": "Filas omitidas",
+        "importedOn": "Importado el {date}",
+        "publish": "Publicar {count}",
+        "published": "Reseñas publicadas: {count}",
+        "fields": {
+          "date": "Fecha",
+          "text": "Texto"
+        },
+        "codes": {
+          "required": "Falta.",
+          "unknown_product": "No hay ningún producto con este SKU o handle.",
+          "stars": "Usa un número entero del 1 al 5.",
+          "date": "Escribe la fecha como 2026-03-31. No puede ser futura.",
+          "too_long": "Más de 1.000 caracteres.",
+          "encoding": "Hay letras que no se pueden leer. Guarda el archivo como CSV UTF-8."
+        },
+        "errors": {
+          "tooLarge": "El archivo pesa más de 1 MB.",
+          "tooManyRows": "El archivo tiene más de 1.000 filas. Divídelo en archivos más pequeños.",
+          "empty": "El archivo no tiene reseñas.",
+          "columns": "La primera fila necesita las columnas stars y date, y sku o handle.",
+          "failed": "No se pudo importar el archivo. Inténtalo de nuevo."
+        }
+      }
     },
     "locations": {
       "defaultName": "Ubicación principal",
@@ -18931,6 +19265,11 @@
       "deleteTitle": "¿Eliminar este archivo?",
       "deleteBody": "Saldrá de tu biblioteca. Si mensajes u otras funciones aún lo usan, el archivo se conserva para ellos.",
       "deleteUsedBody": "Tu tienda usa este archivo. Saldrá de la biblioteca y la tienda seguirá mostrándolo hasta que lo sustituyas allí."
+    },
+    "shopifyLinkFailed": {
+      "title": "No se pudo crear el enlace de Shopify",
+      "body": "Pedido {reference}: {reason}. No se envió ningún enlace al cliente.",
+      "bodyProduct": "Pedido {reference}, {product}: {reason}. No se envió ningún enlace al cliente."
     }
   },
   "Payments": {
@@ -19536,6 +19875,7 @@
       "attention": "Google ya no acepta esta conexión. Vuelve a conectar.",
       "notLinked": "Aún no hay ningún profesional vinculado a ti, así que esto no tiene efecto. Pide a un administrador que te vincule en Profesionales.",
       "readFailed": "La última vez no se pudieron leer tus horas ocupadas. Las reservas siguen funcionando y se volverá a intentar.",
+      "meetPermission": "Vuelve a conectar Google para los enlaces de Meet.",
       "unavailable": "Google Calendar está desactivado en este servidor. Aún puedes quitar tu conexión.",
       "loadFailed": "No se pudo cargar tu conexión con Google Calendar.",
       "retry": "Reintentar",
@@ -20498,6 +20838,7 @@
         "completed": "Completadas",
         "handedOff": "Pasadas a una persona",
         "timedOut": "Caducadas",
+        "pausedByAgent": "Detenidas: respondió una persona",
         "failed": "Fallidas",
         "cancelled": "Canceladas",
         "active": "En curso"
@@ -20506,6 +20847,37 @@
       "dropOffTitle": "Abandono por paso",
       "node": "Paso",
       "dropOffHint": "El último paso alcanzado por las ejecuciones que no se completaron."
+    },
+    "flowVersions": {
+      "title": "Versiones lado a lado",
+      "description": "Dos versiones de este flujo, para las ejecuciones iniciadas en el periodo.",
+      "first": "Primera versión",
+      "second": "Segunda versión",
+      "version": "Versión {version}",
+      "withoutVersion": "Sin versión",
+      "live": "Activa",
+      "share": "Porcentaje de iniciadas",
+      "outcome": "Resultado",
+      "outcomesOf": "Resultados, {name}",
+      "stepsOf": "Pasos alcanzados, {name}",
+      "onlyIn": "Solo en: {name}",
+      "neither": "No está en las versiones mostradas",
+      "goal": "Objetivo",
+      "goalNone": "Sin objetivo",
+      "goalSteps": "Pasos de este flujo",
+      "goalEvents": "Eventos de conversión",
+      "archived": "{name} (archivado)",
+      "reached": "Alcanzaron el objetivo",
+      "middleTime": "Tiempo mediano hasta el objetivo",
+      "movedHint": "Una ejecución en espera que se movió a una versión más nueva cuenta allí, con los pasos que alcanzó antes.",
+      "eventHint": "Un evento de conversión cuenta cuando lo registró este flujo.",
+      "allTitle": "Todas las versiones",
+      "total": "Todas las versiones juntas",
+      "versionColumn": "Versión",
+      "part": "Parte",
+      "name": "Nombre",
+      "middleSeconds": "Tiempo mediano (segundos)",
+      "note": "Nota"
     },
     "ai": {
       "title": "Khaga AI",
@@ -20856,6 +21228,14 @@
         "custom": {
           "title": "Mis paneles",
           "description": "Crea tus propios gráficos con tus cifras."
+        },
+        "sales": {
+          "title": "Ventas",
+          "description": "Lo que vendió cada persona y hasta dónde llegaron los leads."
+        },
+        "spend": {
+          "title": "Gasto",
+          "description": "Lo que costó WhatsApp en Meta."
         }
       },
       "overview": {
@@ -21054,6 +21434,8 @@
         "noMatch": "Nadie coincide",
         "noMatchHint": "Prueba con otro nombre o rol.",
         "clearSearch": "Borrar búsqueda",
+        "numbersNote": "Las conversaciones atendidas, los mensajes y las resueltas de las {count} líneas suman las cifras de arriba. La mediana de primera respuesta se mide por separado en cada línea y no se puede sumar.",
+        "numbersOthers": "También cuentan como líneas: {names}.",
         "attribution": "Los mensajes y las primeras respuestas se atribuyen al miembro que los envió; las resoluciones, a la persona asignada actualmente. Aquí no se cuentan bots, flujos ni el agente de IA.",
         "detailChart": "Atendidas y resueltas",
         "byChannel": "Por canal",
@@ -22222,6 +22604,145 @@
         "increase": "Aumento",
         "decrease": "Disminución"
       }
+    },
+    "sales": {
+      "pipeline": "Pipeline",
+      "won": "Leads ganados",
+      "value": "Valor ganado",
+      "valueNote": "Valor de los leads, no dinero recibido",
+      "valueIn": "Valor ({currency})",
+      "lost": "Leads perdidos",
+      "winRate": "Tasa de éxito",
+      "own": "Ves tus propios leads ganados y perdidos. Los propietarios y administradores ven los de todos.",
+      "peopleTitle": "Ganados por persona",
+      "peopleSub": "Leads cerrados en este período, para la persona que tiene el lead ahora",
+      "peopleEmpty": "No se ganó ni se perdió ningún lead en este período",
+      "unassigned": "Sin asignar",
+      "former": "Personas que se fueron",
+      "funnelTitle": "Hasta dónde llegaron los leads",
+      "funnelSub": "Leads creados en este período y cuántos estuvieron en cada etapa",
+      "funnelEmpty": "No se creó ningún lead en este período",
+      "created": "Leads creados",
+      "ofCreated": "{percent} de los leads creados",
+      "unknown": "Sin datos",
+      "unknownNote": "{count, plural, one {# lead sin datos} many {# leads sin datos} other {# leads sin datos}}: falta el historial de etapas o está incompleto. Los cambios de etapa se guardan 400 días.",
+      "deletedStage": "Etapa eliminada",
+      "timeTitle": "Tiempo en cada etapa",
+      "timeSub": "El valor medio de los leads que avanzaron. Los que siguen en la etapa, o se cerraron en ella, se cuentan aparte.",
+      "stage": "Etapa",
+      "reached": "Estuvieron aquí",
+      "moved": "Avanzaron",
+      "time": "Tiempo habitual",
+      "timeSeconds": "Tiempo habitual (segundos)",
+      "openHere": "Abiertos aquí",
+      "closedHere": "Cerrados aquí",
+      "noPipeline": "Aún no hay pipeline",
+      "noPipelineHint": "Crea un pipeline en Leads para ver aquí sus cifras.",
+      "tooMany": "Demasiados leads para un solo informe. Elige un período más corto."
+    },
+    "spend": {
+      "cost": "Importe en Meta",
+      "charged": "Mensajes cobrados",
+      "free": "Mensajes gratuitos",
+      "approximate": "Informado por Meta, aproximado. Tu factura puede ser distinta.",
+      "lastRead": "Última lectura: {time}.",
+      "notKnown": "Sin datos",
+      "unpriced": "{count, plural, one {# mensaje sin importe} many {# mensajes sin importe} other {# mensajes sin importe}}",
+      "partner": "Meta no da importes para cuentas facturadas a través de un socio. Solo se cuentan los mensajes.",
+      "unread": "{count, plural, one {# día de este período no tiene cifras aquí.} many {# días de este período no tienen cifras aquí.} other {# días de este período no tienen cifras aquí.}} Los días anteriores se añaden mes a mes, hasta un año atrás.",
+      "neverRead": "{count, plural, one {# día de este período no tiene cifras y quizá nunca las tenga.} many {# días de este período no tienen cifras y quizá nunca las tengan.} other {# días de este período no tienen cifras y quizá nunca las tengan.}} Meta ya no las da, la cuenta de WhatsApp ya no está conectada aquí o no es seguro de quién eran los mensajes.",
+      "lastDays": "Las cifras de los últimos días todavía pueden cambiar.",
+      "cutOff": "Las cifras de Meta para estos días no están completas, así que pueden no ser correctas: {days}",
+      "numbersCutOff": "El reparto por número está incompleto en estos días: {days}",
+      "numbersUnread": "{count, plural, one {# día aún no está repartido por número.} many {# días aún no están repartidos por número.} other {# días aún no están repartidos por número.}} Sus mensajes están en \"Sin número\".",
+      "ownNumbers": "Solo se cuentan los números de este espacio de trabajo, no toda la cuenta de WhatsApp.",
+      "monthsTitle": "Por mes",
+      "month": "Mes",
+      "incomplete": "Incompleto",
+      "countriesTitle": "Por país",
+      "country": "País",
+      "categoriesTitle": "Por categoría",
+      "numbersTitle": "Por número",
+      "numbersSub": "Las líneas suman el total. \"Sin número\" es lo que Meta informa aparte de tus números de aquí.",
+      "number": "Número",
+      "noNumber": "Sin número",
+      "empty": "No hay cifras de Meta en este período",
+      "emptyHint": "Las cifras de Meta llegan una vez al día después de conectar un número.",
+      "estimateTitle": "Estimación antes de enviar",
+      "estimateSub": "Lo que se esperaba que costaran las campañas a los precios de lista de Meta, por meses completos. No forma parte de los importes de arriba.",
+      "estimate": "Estimación",
+      "messages": "Mensajes",
+      "noListPrice": "{count, plural, one {# mensaje no tenía precio de lista} many {# mensajes no tenían precio de lista} other {# mensajes no tenían precio de lista}}",
+      "aiTitle": "Créditos de IA",
+      "aiSub": "Créditos para la IA en Bodhinox. No forman parte del gasto de WhatsApp.",
+      "aiUsed": "Usados en {month}",
+      "aiPack": "Paquete comprado el {date}",
+      "aiLeft": "Quedan {left} de {credits}",
+      "footnote": "Los días y meses son los de Meta, en la zona horaria de tu cuenta de WhatsApp. Meta te cobra directamente, así que Bodhinox no guarda crédito de WhatsApp.",
+      "noAccess": "Solo los propietarios y administradores pueden ver lo que costó WhatsApp",
+      "day": "Día",
+      "type": "Cobrado o gratuito",
+      "typeCharged": "Cobrado",
+      "typeFree": "Gratuito",
+      "currency": "Moneda",
+      "downloadFailed": "No se pudo crear el archivo. Inténtalo de nuevo.",
+      "tooLong": "Este período tiene demasiadas líneas para un archivo. Elige uno más corto."
+    },
+    "inboxReports": {
+      "hoursTitle": "Fuera de horario",
+      "hoursSub": "{count, plural, one {# mensaje recibido} other {# mensajes recibidos}}",
+      "open": "Con horario abierto",
+      "closed": "Con horario cerrado",
+      "noHours": "Sin horario definido",
+      "hoursNote": "Calculado con el horario de hoy, también para mensajes anteriores.",
+      "noneReceived": "No se recibieron mensajes en este periodo",
+      "noneSent": "No se enviaron mensajes en este periodo",
+      "kindsTitle": "Mensajes por tipo",
+      "kindsSub": "{count, plural, one {# mensaje enviado} other {# mensajes enviados}}",
+      "notices": "Avisos y otros",
+      "awayNote": "Las respuestas de ausencia y los mensajes de secuencia en Instagram están en Automatización.",
+      "apiNote": "Los mensajes por la API solo se marcan mientras el registro de mensajes está activado. Los anteriores están en otro tipo.",
+      "windowTitle": "Ventana de 24 horas",
+      "whatsappSub": "{count, plural, one {# mensaje de WhatsApp enviado} other {# mensajes de WhatsApp enviados}}",
+      "inWindow": "Dentro de 24 horas",
+      "outside": "Fuera de la ventana",
+      "windowNote": "Si el cliente había escrito en las 24 horas anteriores al mensaje.",
+      "priceTitle": "Cobrados o gratuitos",
+      "notReported": "Sin informar",
+      "reasonsTitle": "Por qué fueron gratuitos",
+      "reasons": {
+        "service": "Respuesta a un cliente",
+        "freeTier": "Nivel gratuito de Meta",
+        "exempt": "Exento de cobro",
+        "entryPoint": "Tras un clic en un anuncio o botón de página",
+        "other": "Otro motivo"
+      },
+      "priceNote": "Lo que Meta informó en la entrega. Los mensajes anteriores solo muestran el motivo general.",
+      "numbersTitle": "Por número",
+      "numbersSub": "Las líneas suman las cifras de arriba",
+      "otherNumbers": "Otros números",
+      "otherChannels": "Otros canales",
+      "unnamedNumber": "Número sin nombre",
+      "numbersEmpty": "No hay mensajes ni chats cerrados en este periodo",
+      "cols": {
+        "received": "Mensajes recibidos",
+        "closed": "Recibidos con horario cerrado",
+        "unanswered": "Cerrados sin respuesta"
+      },
+      "unansweredTitle": "Cerrados sin respuesta",
+      "unansweredSub": "{count} de {resolved} chats resueltos",
+      "person": "Persona",
+      "closedAt": "Cerrado el",
+      "needsChats": "Necesitas acceso a Chats para ver estos chats.",
+      "noneVisible": "Ninguno de estos chats es visible para ti",
+      "unansweredEmpty": "Todos los chats cerrados tuvieron respuesta",
+      "newest": "Se muestran los {count} más recientes.",
+      "hidden": "Algunos chats no son visibles para ti.",
+      "unansweredNote": "El cliente escribió y no recibió ninguna respuesta de una persona ni de la IA desde que el chat se abrió por última vez. La respuesta de un flujo o una plantilla no cuenta.",
+      "tooLong": "Estos informes abarcan hasta {days} días. Elige un periodo más corto.",
+      "spamNote": "Los chats en Spam no se incluyen.",
+      "busy": "El servidor está ocupado con otros informes. Inténtalo de nuevo en un momento.",
+      "numberRefused": "Sin acceso a este número"
     }
   },
   "Ads": {
@@ -23745,11 +24266,19 @@
       "step": "Iniciar un horario cada (minutos)",
       "stepHelp": "Déjalo vacío para usar la duración.",
       "capacity": "Clientes por horario",
+      "dailyLimit": "Máximo de reservas por día",
+      "dailyLimitHelp": "Déjalo vacío para no poner límite. Se cuenta por ubicación. Tu equipo puede añadir más.",
       "price": "Precio",
       "currency": "Moneda",
       "free": "Gratis",
       "meetingUrl": "Enlace de la reunión",
       "meetingUrlHelp": "Un enlace https que el cliente solo ve cuando la cita está confirmada.",
+      "linkKind": "Cómo se crea el enlace",
+      "linkKinds": {
+        "auto": "Enlace propio o Zoom",
+        "google_meet": "Google Meet"
+      },
+      "linkKindMeetHelp": "Cada miembro del equipo necesita un Google Calendar conectado. Si no lo tiene, se usa el enlace de abajo. Llega a tiempo para dejar entrar a la gente.",
       "allowedWeekdays": "Días reservables",
       "allDays": "Todos los días",
       "mondayPreset": "Consulta gratuita presencial: solo lunes",
@@ -23887,6 +24416,8 @@
       "loading": "Cargando horarios…",
       "remaining": "{count, plural, one {Queda # plaza} other {Quedan # plazas}}",
       "timesIn": "Horas en {zone}",
+      "full": "Completo",
+      "dayFull": "Día completo ({booked} de {limit}). Los clientes ya no pueden reservarlo; tú sí.",
       "previousDays": "Fechas anteriores",
       "nextDays": "Fechas posteriores"
     },
@@ -23910,6 +24441,7 @@
       "mode_in_use": "Todavía hay reservas activas con la configuración actual. Muévelas o cancélalas antes de cambiar entre un calendario compartido y profesionales.",
       "price_required": "Un servicio de pago por adelantado necesita un precio mayor que cero y una moneda.",
       "payments_not_ready": "Conecta Razorpay y asegúrate de que tu plan incluya la tienda antes de pedir el pago por adelantado.",
+      "meet_not_possible": "Google Meet necesita profesionales concretos (sin calendario compartido) y una persona por hora.",
       "timezone": "No se reconoce esta zona horaria. Elige otra, por ejemplo Asia/Kolkata."
     },
     "form": {
@@ -23930,6 +24462,14 @@
       "registrationUnavailable": "Zoom no aceptó el registro, así que el cliente se une con el enlace compartido.",
       "recreate": "Crear de nuevo",
       "useLink": "Usar el enlace proporcionado"
+    },
+    "meet": {
+      "make": "Crear un enlace de Meet",
+      "tryAgain": "Reintentar",
+      "useOwnLink": "Usar mi propio enlace",
+      "failed": "Google no ha creado el enlace de Meet. La reserva está bien.",
+      "permission": "Google no permitió crear un enlace de Meet. El miembro del equipo debe volver a conectar Google Calendar en Equipo.",
+      "noCalendar": "Este miembro del equipo no tiene una conexión de Google Calendar que funcione, así que no se puede crear un enlace de Meet."
     },
     "settings": {
       "reminderButtons": {
@@ -24178,6 +24718,11 @@
     "online": "En línea",
     "inPerson": "Presencial",
     "timesShownIn": "Las horas se muestran en {zone}.",
+    "timeZone": "Zona horaria",
+    "myTime": "Mi hora",
+    "businessTime": "Hora del negocio",
+    "businessTimeIs": "Hora del negocio: {when}",
+    "myTimeIs": "Mi hora: {when}",
     "details": "Tus datos (opcional)",
     "name": "Nombre",
     "city": "Ciudad",
@@ -24346,6 +24891,7 @@
     "payment": {
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Gracias por tu pedido {reference}. Añade tu dirección y paga de forma segura aquí:",
+      "shopifyCheckoutMessage": "Gracias por tu pedido {reference}. Termínalo y paga en nuestra tienda online aquí. La tienda muestra el precio final:",
       "payInChatMessage": "Gracias por tu pedido {reference}. Revísalo y paga aquí, en el chat:",
       "payInChatReplaced": "Gracias por tu pedido {reference}. También puedes pagar de forma segura con este enlace:",
       "aiConfirmIntro": "Revisa tu pedido:",
@@ -24550,6 +25096,7 @@
     "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas.",
     "codPrepaidOffer": "Tu pedido {ref} es contra reembolso. Paga ahora y ahorra {save}: {amount} en lugar de {total}. Paga aquí: {url}\nPara pagar en la entrega no tienes que hacer nada.",
     "paymentReminder": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar aquí: {url}",
+    "paymentReminderCard": "Un recordatorio: tu pago de {amount} sigue pendiente. Puedes pagar con el botón de abajo.",
     "codReminderBody": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres.",
     "codReminderBodyCancel": "Recordatorio: confirma tu pedido contra reembolso {ref}. Pulsa Sí para confirmarlo o Cancelar si no lo quieres. Sin respuesta, el pedido se cancelará.",
     "codLateAnswer": "Gracias por tu respuesta. El plazo para confirmar el pedido {ref} ya había terminado. Nuestro equipo lo revisará y te contactará."
@@ -24815,6 +25362,7 @@
       "handed_off": "Pasadas a una persona",
       "timed_out": "Tiempo agotado",
       "cancelled": "Canceladas",
+      "stopped_by_reply": "Detenidas: respondió una persona",
       "still_active": "Aún activas",
       "completion_rate_pct": "Tasa de finalización",
       "templates_used": "Plantillas usadas",
@@ -27922,6 +28470,7 @@
       "fieldChanged": "Cambia un campo del contacto",
       "conversationAssigned": "Se asigna un chat",
       "contactDate": "Llega una fecha de un campo del contacto",
+      "daysBefore": "{count, plural, one {# día antes} other {# días antes}}",
       "messageReceived": "Llega cualquier mensaje",
       "buttonReply": "Alguien pulsa",
       "schedule": "Según una programación"
@@ -28040,7 +28589,9 @@
         "job_missing": "Esta campaña ya no se puede iniciar desde su programación. Duplícala para enviarla ahora.",
         "resume_paused_first": "Primero reanuda esta campaña en pausa y luego reintenta sus destinatarios fallidos.",
         "campaign_live": "Detén o termina esta campaña antes de archivarla.",
-        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla."
+        "needs_review": "Algunos mensajes de esta campaña aún necesitan una revisión. Revísalos en la página de la campaña o en Configuración > Por revisar antes de archivarla.",
+        "daily_limit": "Al número no le quedan mensajes hoy según su propio límite diario. Un administrador puede subirlo en la página Campañas; si no, la campaña continúa sola al día siguiente.",
+        "offer_ended": "La oferta de esta campaña ha terminado. Duplica la campaña con un nuevo final de la oferta o cancela el resto."
       },
       "labels": "Etiquetas",
       "archive": "Archivar",
@@ -28215,6 +28766,26 @@
       "costCapMonth": "Límite del espacio de trabajo este mes: {spent} de {cap} (estimación)",
       "cancelRemainingBack": "Volver"
     },
+    "replies": {
+      "title": "Respuestas a esta campaña",
+      "hint": "Quién recibe el chat cuando alguien responde en un plazo de 72 horas. Solo cuenta la primera respuesta.",
+      "mode": {
+        "usual": "Como siempre",
+        "bots_first": "Primero los bots, después este miembro o equipo",
+        "direct": "Directamente a este miembro o equipo"
+      },
+      "who": "Miembro o equipo",
+      "pick": "Elige un miembro o equipo",
+      "members": "Compañeros",
+      "teams": "Equipos",
+      "gone": "No se encontró la persona o el equipo",
+      "directHint": "Ningún flujo, regla ni IA se ejecuta con la primera respuesta, tampoco las reglas para contactos nuevos o primeros mensajes. STOP, un flujo en curso, un botón con su propia acción, los pedidos, los formularios y las reservas siguen teniendo prioridad.",
+      "assignHint": "Un chat que ya es de alguien se queda con esa persona. Si no hay nadie disponible, deciden los bots y tus reglas de asignación, como siempre.",
+      "missing": "Para enviar, elige quién recibe las respuestas o elige \"Como siempre\".",
+      "quiet": "No subir los chats hasta que respondan",
+      "quietHint": "El mensaje se guarda en el chat, pero el chat no sube en la lista.",
+      "confirm": "Las respuestas van a {name}."
+    },
     "combined": {
       "button": "Informe combinado",
       "title": "Informe combinado",
@@ -28335,6 +28906,56 @@
       "amountInvalid": "Escribe un importe entero en rupias de {min, number} a {max, number}, sin paise.",
       "save": "Guardar",
       "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+    },
+    "dailyLimit": {
+      "set": "Definir un límite diario de campañas",
+      "title": "Límite diario de campañas",
+      "hint": "El máximo de mensajes de campaña que un número envía al día. Todas las campañas del número cuentan juntas; los flujos, los chats de la bandeja y los mensajes sueltos de la API no. Al llegar al límite, las campañas esperan y continúan solas al día siguiente.",
+      "row": "{number}: {used, number} de {limit, number} mensajes de campaña hoy",
+      "amount": "Mensajes de campaña al día",
+      "amountInvalid": "Escribe un número entero de {min, number} a {max, number}.",
+      "aboveMeta": "Tu límite diario supera el de Meta: {meta, number} personas en 24 horas seguidas. Meta rechaza los mensajes que pasan de su límite.",
+      "waitsToday": "Continúa hoy a las {time}",
+      "waitsTomorrow": "Continúa mañana a las {time}",
+      "waitsOn": "Continúa el {date} a las {time}",
+      "waitsHint": "El número de esta campaña alcanzó su propio límite diario. Para continuar antes, un administrador sube el límite en la página Campañas; luego pulsa Continuar ahora.",
+      "goOnNow": "Continuar ahora",
+      "days": "{people, plural, one {# persona} other {# personas}}, unos {days, number} días",
+      "daysHint": "El límite diario del número es de {limit, number} mensajes de campaña, para todas sus campañas juntas. Cuenta días naturales; Meta cuenta su propio límite en 24 horas seguidas.",
+      "tooLong": "Esta campaña necesita unos {days, number} días con el límite diario del número de {limit, number}; el máximo son {max, number} días. Elige una audiencia más pequeña o sube el límite en la página Campañas.",
+      "offerTooEarly": "La oferta termina antes del último día de esta campaña. Elige un final posterior, una audiencia más pequeña o un límite diario más alto."
+    },
+    "sendTime": {
+      "title": "Hora del día",
+      "hint": "El prefijo del número indica la zona horaria de la persona. Si no la indica, se usa la de tu espacio de trabajo.",
+      "mode": {
+        "same": "El mismo momento para todos",
+        "local": "Una hora fija donde está cada persona",
+        "best": "La mejor hora de cada persona"
+      },
+      "bestHint": "La hora a la que una persona más te escribe, según tus chats de los últimos 90 días. Quien ha escrito muy poco lo recibe a la hora de abajo.",
+      "start": "Hora donde está la persona",
+      "latest": "nunca a esta hora ni después",
+      "dayHint": "Ese día cada uno lo recibe a su propia hora.",
+      "waitsHint": "Las siguientes personas lo reciben cuando sea su hora donde están.",
+      "blocked": {
+        "holdout": "No es posible mientras una prueba A/B reserva personas.",
+        "awaiting": "No es posible en una campaña que espera aprobación."
+      },
+      "problem": {
+        "order": "Deja al menos una hora entre las dos horas.",
+        "quiet": "Tus horas de silencio no dejan tiempo entre estas dos. Elige otras horas.",
+        "offer": "La oferta termina antes de que las últimas personas reciban esta campaña. Elige un final posterior o una hora más temprana."
+      },
+      "unknownZone": "{count, plural, one {El número de # persona no indica la zona horaria; se usa {zone}.} other {El número de # personas no indica la zona horaria; se usa {zone}.}}",
+      "nextDay": "{count, plural, one {Para # persona la hora ya pasó ese día; lo recibe al día siguiente.} other {Para # personas la hora ya pasó ese día; lo reciben al día siguiente.}}",
+      "nextDayBest": "Para algunas personas la hora puede haber pasado ya ese día; lo reciben al día siguiente.",
+      "confirm": {
+        "local": "Cada persona lo recibe a las {time} donde está, nunca a las {latest} ni después.",
+        "best": "Cada persona lo recibe a su mejor hora o, si no, a las {time} donde está; nunca a las {latest} ni después."
+      },
+      "nextTry": "Próximo intento: {when}",
+      "retryHint": "El último intento no pudo enviar: puede que el número esté desconectado, que el espacio de trabajo o su plan estén detenidos, o que WhatsApp limite el número. Lo intenta de nuevo cada hora y se pausa tras un día aproximadamente sin ningún envío."
     },
     "organise": {
       "archivedTab": "Archivadas",
@@ -30000,7 +30621,9 @@
       "count": "{count, plural, one {# reseña} other {# reseñas}}",
       "customer": "Cliente",
       "stars": "{rating} de 5 estrellas",
-      "reply": "Respuesta de la tienda"
+      "reply": "Respuesta de la tienda",
+      "imported": "Reseña importada",
+      "someImported": "Incluye reseñas importadas por la tienda."
     },
     "boughtTogether": "Se compran juntos con frecuencia",
     "addOne": "Añadir",
@@ -30435,12 +31058,17 @@
       "scheduled_reply": "Respuesta programada",
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
-      "other": "Mensaje"
+      "other": "Mensaje",
+      "shopify_cancel": "Cancelación de pedido en Shopify"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
       "stuck_sending": "El envío no terminó"
-    }
+    },
+    "openOrder": "Abrir pedido",
+    "wasCancelled": "Se canceló",
+    "notCancelled": "No se canceló",
+    "doneSaved": "Guardado"
   },
   "SettingsSearch": {
     "label": "Buscar en la configuración",
@@ -31367,6 +31995,22 @@
       "unknown": "Sin motivo claro"
     },
     "reasons": {
+      "campaign_price_route": {
+        "title": "La plantilla tiene un precio máximo en Meta",
+        "advice": "Meta rechaza este tipo de plantilla en la ruta normal. Quita el precio máximo en WhatsApp Manager o activa Entrega de marketing optimizada para el número si aparece en Ajustes. Luego reintenta los fallidos."
+      },
+      "campaign_price_no_phone": {
+        "title": "No compartió su número de teléfono",
+        "advice": "Meta no envía esta plantilla a personas que no han compartido su número de teléfono. Si tiene un precio máximo en Meta, quítalo y reintenta los fallidos. O usa otra plantilla para ellas."
+      },
+      "campaign_price_country": {
+        "title": "Precio máximo no disponible en este país",
+        "advice": "Meta no envía plantillas con precio máximo al país de esta persona. Usa para ella una plantilla sin precio máximo."
+      },
+      "campaign_price_not_delivered": {
+        "title": "No entregado por precio o calidad",
+        "advice": "Meta no entregó este mensaje por su precio o por la calidad de la plantilla. Un precio máximo más alto o una plantilla mejor puede ayudar la próxima vez."
+      },
       "app_rate_limit": {
         "title": "Límite de envío de la app",
         "advice": "Meta pausó los envíos de la app por poco tiempo. Espera unos minutos y vuelve a enviar."
@@ -31570,6 +32214,10 @@
       "campaign_media_link": {
         "title": "Omitido: no se pudo usar su imagen o archivo",
         "advice": "El enlace de esta persona faltaba, no era público o no era un archivo que WhatsApp acepte. Corrige el enlace en tu CSV y envía a estas personas una campaña nueva."
+      },
+      "campaign_already_paid": {
+        "title": "Ya pagó o hizo un pedido",
+        "advice": "Esta persona pagó o hizo un pedido contra reembolso antes de su turno, así que no se envió el recordatorio. No hay que hacer nada."
       }
     },
     "retry": {

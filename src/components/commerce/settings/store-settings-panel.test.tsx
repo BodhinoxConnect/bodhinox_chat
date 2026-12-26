@@ -83,6 +83,21 @@ describe("store settings sections", () => {
     expect(seen).toEqual(Object.fromEntries(ids.map((id) => [id, 1])));
   });
 
+  it("shows the review delay and store buyers only when the server sends them (335)", () => {
+    const show = (s: Partial<StoreSettings>) => render("section=notifications", { ...settings, review_requests_enabled: true, ...s });
+    const off = show({});
+    expect(off).not.toContain("ss-review-days");
+    expect(off).toContain("reviewRequests.help<");
+    const tools = { review_request_delay_days: 7, review_store_orders: false, external_orders_on: true };
+    const on = show(tools);
+    expect(on).toMatch(/id="ss-review-days"[^>]*value="7"/);
+    for (const key of ["helpDays", "daysHelp", "storeOrders", "storeOrdersHelp"]) expect(on).toContain(`reviewRequests.${key}`);
+    expect(on).not.toContain("externalOrdersOff");
+    // Saying it does nothing without saved store orders.
+    expect(show({ ...tools, review_store_orders: true, external_orders_on: false })).toContain("reviewRequests.externalOrdersOff");
+    expect(show({ ...tools, review_requests_enabled: false })).not.toContain("ss-review-days");
+  });
+
   it("shows General on desktop and the list alone on phones when no section is chosen", () => {
     const html = render("");
     expect(html).toContain('id="ss-currency"');

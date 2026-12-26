@@ -117,4 +117,31 @@ describe('OrderView', () => {
     expect(show('cod_late_answer', 'no')).not.toContain(banner);
     expect(show('cod_unconfirmed', null)).not.toContain(banner);
   });
+
+  it('B02 340: a cart finished in Shopify shows its payments only when money still arrived for it', () => {
+    const show = (kind: string) => {
+      h.timeline = { documents: [], messages: [], events: [{ id: 'e1', kind, detail: null, from_status: null, to_status: null, actor: 'system', actor_name: null, created_at: '2026-12-16T10:00:00Z' }] };
+      return render({ source: 'whatsapp', external_id: null, external_number: null, read_only: false, store_url: null, status: 'new', paid_at: null, priced_at: null, amount_paid_minor: 0,
+        finished_at: '2026-12-16T10:00:00Z', finished_order: null });
+    };
+    expect(show('finished_in_store')).not.toContain('payments-panel');
+    expect(show('payment_exception')).toContain('payments-panel');
+  });
+
+  it('B02 329: names the order a possible duplicate repeats, and offers the cancel only when the server does', () => {
+    const possible_duplicate = { id: '44444444-4444-4444-8444-444444444444', source: 'shopify', external_id: '450789468', external_number: '#1000' };
+    const show = (over: object) => render({ source: 'shopify', read_only: true, status: 'confirmed', paid_at: null, amount_paid_minor: 0, ...over });
+    const { duplicate, shopifyCancel } = en.Commerce.orders;
+    const marked = show({ possible_duplicate, shopify_cancel: null });
+    expect(marked).toContain(duplicate.badge);
+    expect(marked).toContain(duplicate.text.replace('{ref}', '#1000'));
+    expect(marked).toContain(`href="/commerce/orders/${possible_duplicate.id}"`);
+    expect(marked).not.toContain(shopifyCancel.button);
+    expect(show({ possible_duplicate, shopify_cancel: 'available' })).toContain(shopifyCancel.button);
+    expect(show({ possible_duplicate: null, shopify_cancel: 'requested' })).toContain(shopifyCancel.requested);
+    const names = show({ possible_duplicate: { ...possible_duplicate, names_only: true }, shopify_cancel: 'available' });
+    expect(names).toContain(duplicate.textNames.replace('{ref}', '#1000'));
+    expect(names).not.toContain(shopifyCancel.button);
+    expect(show({})).not.toContain(duplicate.badge);
+  });
 });

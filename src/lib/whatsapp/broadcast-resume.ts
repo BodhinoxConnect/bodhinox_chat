@@ -22,6 +22,7 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { storedUnpaidSources } from '@/lib/broadcasts/payment-groups';
 import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
 import { loadBroadcastVersions, lostVersionUnavailable } from '@/lib/broadcasts/ab-variants';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -175,7 +176,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id, person_media_kind, audience_filter, header_media_url')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -326,6 +327,7 @@ export async function planBroadcastResume(
 
   const plan: BroadcastPlan = {
     broadcastId,
+    unpaidSources: storedUnpaidSources((broadcast as { audience_filter?: unknown }).audience_filter),
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
     phoneNumberId: config.phone_number_id,
@@ -339,6 +341,7 @@ export async function planBroadcastResume(
     ),
     ...(versions ? { versions } : {}),
     ...(personMediaKind ? { personMediaKind } : {}),
+    headerMediaUrl: (broadcast as { header_media_url?: string | null }).header_media_url,
     planned: slice.map((row) => ({
       recipientRowId: row.id,
       phone: contactTarget(row) ?? '',

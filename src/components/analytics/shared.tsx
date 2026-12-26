@@ -17,6 +17,8 @@ export function reportQuery(values: Record<string, string | null | undefined>): 
   return params.toString();
 }
 
+type Refusal = { code?: string } & Record<string, unknown>;
+
 /**
  * Loads one report. The result is keyed by its URL so a stale response for an
  * earlier range is never shown, and nothing is set synchronously in the effect.
@@ -24,7 +26,7 @@ export function reportQuery(values: Record<string, string | null | undefined>): 
  */
 export function useReport<T>(path: string, query: string, enabled = true, keep = false) {
   const url = `/api/analytics/${path}?${query}`;
-  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number } | null>(null);
+  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number; refusal?: Refusal | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
@@ -32,7 +34,8 @@ export function useReport<T>(path: string, query: string, enabled = true, keep =
     authFetch(url, { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) {
-          if (!controller.signal.aborted) setResult({ url, data: null, error: true, status: response.status });
+          const refusal = await Promise.resolve().then(() => response.json() as Promise<Refusal | null>).catch(() => null);
+          if (!controller.signal.aborted) setResult({ url, data: null, error: true, status: response.status, refusal });
           return;
         }
         const data = (await response.json()) as T;
@@ -50,6 +53,8 @@ export function useReport<T>(path: string, query: string, enabled = true, keep =
     error: current?.error ?? false,
     /** The HTTP status of a refused response (for example 400 for a range a report does not allow). */
     status: current?.status ?? null,
+    /** The body of a refused response: its `code`, and what the report sends with it. */
+    refusal: current?.refusal ?? null,
     loading: enabled && !current && !kept,
     refreshing: kept !== null,
     retry: () => {

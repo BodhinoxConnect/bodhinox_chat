@@ -13,7 +13,12 @@ describe('parsePaymentNudgeInput', () => {
   it('reads an empty second reminder as one reminder', () => {
     for (const gap2_minutes of [null, undefined]) expect(parsePaymentNudgeInput({ reminders: { ...reminders, gap2_minutes } }).reminders!.gap2_minutes).toBeNull();
   });
+  it('keeps "Also on Instagram" apart from a body that does not name it (backlog 352)', () => {
+    for (const instagram of [true, false]) expect(parsePaymentNudgeInput({ reminders: { ...reminders, instagram } })).toEqual({ reminders: { ...reminders, instagram } });
+    expect(parsePaymentNudgeInput({ reminders }).reminders).not.toHaveProperty('instagram');
+  });
   it.each([
+    ['no on/off for Instagram', { reminders: { ...reminders, instagram: 'yes' } }],
     ['nothing', {}], ['no object', null], ['a list', []],
     ['0 %', { cod_prepaid: { ...cod_prepaid, percent_bps: 0 } }], ['51 %', { cod_prepaid: { ...cod_prepaid, percent_bps: 5100 } }],
     ['a fraction', { cod_prepaid: { ...cod_prepaid, percent_bps: 12.5 } }], ['text', { cod_prepaid: { ...cod_prepaid, percent_bps: '500' } }],

@@ -151,14 +151,15 @@ export async function releaseAwaitingCampaigns(
         continue;
       }
     }
+    const headerMediaUrl = releaseHeaderMedia(template, campaign);
     const started = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, awaiting_template_category=NULL,
-        awaiting_header_media_url=NULL, awaiting_header_type=NULL, updated_at=now()
+        awaiting_header_media_url=NULL, awaiting_header_type=NULL,
+        header_media_url=${headerMediaUrl && headerMediaUrl.length <= 2048 ? headerMediaUrl : null}, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${campaign.id}::uuid AND status='paused' AND pause_reason='awaiting_template'
       RETURNING id`;
     if (!started.length) continue;
     // The same initial job createCampaign writes for a campaign that starts now.
-    const headerMediaUrl = releaseHeaderMedia(template, campaign);
     const payload = { broadcastId: campaign.id, scope: 'pending', ...(headerMediaUrl ? { headerMediaUrl } : {}) };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${campaign.id}:initial`},now())`;

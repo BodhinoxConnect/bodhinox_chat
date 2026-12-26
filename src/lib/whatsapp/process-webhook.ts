@@ -329,7 +329,7 @@ function retryableStatus(status: ProviderStatus): ProviderStatus {
     id: status.id, status: status.status, timestamp: status.timestamp,
     ...(failure ? { errors: [{ code: failure.code, title: failure.title,
       ...(failure.error_data?.details ? { error_data: { details: failure.error_data.details } } : {}) }] } : {}),
-    ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable } } : {}),
+    ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable, ...(pricing.subtype && { subtype: pricing.subtype }) } } : {}),
     // Kept so a deferred payment status is still never read as a delivery failure.
     ...(typeof status.type === 'string' ? { type: status.type } : {}),
   };

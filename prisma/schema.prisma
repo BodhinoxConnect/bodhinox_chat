@@ -248,6 +248,8 @@ model messages {
   hidden_by String? @db.Uuid
   /// 20270319400000 (v3.0-h): Meta's product_retailer_id when the customer used "Message business" on a product; set only by src/lib/whatsapp/ingest.ts.
   referred_product_retailer_id String?
+  /// 20270411050000 (backlog 318): Meta's detailed price reason, kept beside pricing_type while INBOX_REPORTS_ENABLED is on.
+  pricing_subtype String?
   // 20270217500200: the partial index messages_outbound_log_idx (WHERE sender_type <> 'customer') is owned by the SQL.
   // 20270322100200: the partial index messages_button_reply_idx (customer interactive replies by reply_to_message_id) is owned by the SQL.
   // 20270410120000: the partial index messages_reply_to_idx (WHERE reply_to_message_id IS NOT NULL) is owned by the SQL.
@@ -489,8 +491,29 @@ model broadcasts {
   missing_value_mode String?
   /// 20270321200000: each person gets their own header file of this kind (image, video, document); NULL = one header for everyone.
   person_media_kind String?
+  /// 20270411030000: who gets the replies (lib/broadcasts/reply-routing): {mode:'member',user_id} or {mode:'team',team_id}; NULL = as usual.
+  reply_assign_to Json? @db.JsonB
+  /// 20270411030000: bots_first or direct; NULL with reply_assign_to.
+  reply_mode String?
+  /// 20270411030000: the team's turn; the worker moves it.
+  reply_last_user_id String? @db.Uuid
+  /// 20270411030000: the campaign message does not move the chat up in the list.
+  quiet_until_reply Boolean @default(false)
   /// 20270322200000: archived by a member (lib/broadcasts/organise); NULL = in the normal list. Cleared by a trigger when the campaign becomes scheduled, sending or paused.
   archived_at DateTime? @db.Timestamptz(6)
+  /// 20270411020000: a sending campaign waits until then and goes on by itself (lib/broadcasts/daily-limit); past or NULL = not waiting.
+  waiting_until DateTime? @db.Timestamptz(6)
+  /// 20270411020000: why it waits: daily_limit, or (20270411041000) local_time, or (20270411041500) retry: it could not send and tries again then.
+  waiting_reason String?
+  /// 20270411041000: each person gets it at a time where they are (lib/broadcasts/local-time): 'local' at local_start, 'best' at the hour they write most; NULL = the same moment for everyone.
+  send_time_mode String?
+  /// 20270411041000: minutes after the person's midnight; nobody gets it at or after local_latest.
+  local_start Int? @db.SmallInt
+  local_latest Int? @db.SmallInt
+  /// 20270411041500: the header file of the whole campaign (chosen, or the template's own when it was made); NULL = none, per version, or an older campaign.
+  header_media_url String?
+  /// 20270411020000: last month (Asia/Kolkata) the plan had room for its people; only for a campaign made in an earlier month.
+  plan_month DateTime? @db.Date
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -596,6 +619,13 @@ model broadcast_recipients {
   header_media_checked_at DateTime? @db.Timestamptz(6)
   /// 20270321200200: how often that link was opened without an answer.
   header_media_tries Int @db.SmallInt @default(0)
+  /// 20270410160000: this person's one-time discount code (lib/broadcasts/one-time-codes), saved before the send.
+  coupon_code String?
+  /// 20270411030100: messages.id of this person's first reply, and when it was decided who gets the chat (lib/broadcasts/reply-routing).
+  reply_message_id String? @db.Uuid
+  reply_handled_at DateTime? @db.Timestamptz(6)
+  /// 20270411041100: when this person's time comes (lib/broadcasts/local-time); NULL = no time given (yet).
+  send_after DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -619,6 +649,25 @@ model campaign_cost_spend {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, month, broadcast_id])
   @@index([account_id, broadcast_id], map: "campaign_cost_spend_broadcast_idx")
+}
+
+/// 20270411020000: a number's own limit of campaign messages per day; no row or NULL = none. Admin writes (forced RLS).
+model campaign_number_limits {
+  account_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  per_day Int?
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// 20270411020000: campaign places taken per number and calendar day of the workspace's zone. Worker-only writes (forced RLS).
+model campaign_number_days {
+  account_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  day DateTime @db.Date
+  taken Int @default(0)
+  @@id([account_id, whatsapp_config_id, day])
 }
 
 model automations {
@@ -779,6 +828,7 @@ model flow_runs {
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   // 20270410120100: the partial index flow_runs_prompt_message_idx (WHERE last_prompt_message_id IS NOT NULL) is owned by the SQL.
+  @@index([account_id, contact_id], map: "flow_runs_contact_idx")
   @@unique([account_id, id])
 }
 
@@ -1612,6 +1662,11 @@ model orders {
   external_store_id String?
   external_status String?
   external_updated_at DateTime? @db.Timestamptz(6)
+  /// Backlog 340 (20270410220100): where this cart's one link leads ('bodhinox' | 'shopify'), and the store order the customer finished it with.
+  /// orders_finished_order_key (20270410220200): unique (account_id, finished_order_id) where set.
+  cart_checkout String?
+  finished_order_id String? @db.Uuid
+  finished_at DateTime? @db.Timestamptz(6)
 }
 
 model order_items {
@@ -1681,6 +1736,8 @@ model payment_links {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   appointment_id String? @db.Uuid
   provider_key_id String?
+  /// 20270410125000: when a payment attempt was confirmed as failed; set once per link by the worker.
+  last_failed_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "payment_links_account_created_idx")
 }
@@ -1751,6 +1808,12 @@ model shopify_stores {
   created_at DateTime @db.Timestamptz(6) @default(now())
   /// 20270309200000: the webhook topic list this store was last subscribed to (shopify/resubscribe.ts). Worker only.
   webhook_topics_version Int @db.SmallInt @default(1)
+  /// 20270410121000: tokens that expire (shopify/store.ts). The app role reads reconnect_required_at only.
+  refresh_token_enc String?
+  access_token_expires_at DateTime? @db.Timestamptz(6)
+  refresh_token_expires_at DateTime? @db.Timestamptz(6)
+  token_exchange_started_at DateTime? @db.Timestamptz(6)
+  reconnect_required_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@unique([account_id, shop_domain], map: "shopify_stores_account_shop_key")
   @@index([shop_domain], map: "shopify_stores_domain_idx")
@@ -2629,6 +2692,10 @@ model appointment_services {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   intake_form_id String? @db.Uuid
+  /// Backlog 330 a: most bookings per day of a location; null = no limit.
+  daily_limit Int? @db.SmallInt
+  /// Backlog 330 c: auto (own link or Zoom) | google_meet.
+  meeting_link_kind String @default("auto")
   @@unique([account_id, id])
 }
 
@@ -2739,6 +2806,10 @@ model appointments {
   ad_referral_id String? @db.Uuid
   conversation_id String? @db.Uuid
   attendance_confirmed_at DateTime? @db.Timestamptz(6)
+  /// Backlog 330 b: the zone the customer booked in (online services); null = the location's zone.
+  customer_timezone String?
+  /// Backlog 330 c: the Google Meet link we made (worker only); only a meeting_url equal to it is ever replaced.
+  meet_url String?
   @@unique([account_id, id])
   @@unique([account_id, source_ref])
   @@index([account_id, contact_id, start_at], map: "appointments_contact_idx")
@@ -2828,6 +2899,12 @@ model commerce_settings {
   abandoned_cart_delay_minutes Int?
   cod_confirm_enabled Boolean @default(false)
   review_requests_enabled Boolean @default(false)
+  /// Backlog 335: days after delivery (1..60) until the review request.
+  review_request_delay_days Int @default(3) @db.SmallInt
+  /// Backlog 335: null = buyers of store orders are not asked; else only about orders shipped after this moment.
+  review_store_orders_since DateTime? @db.Timestamptz(6)
+  /// Backlog 340 (20270410220000): where a WhatsApp cart is finished, 'bodhinox' | 'shopify' | 'none'. Read only with SHOPIFY_CART_LINK_ENABLED.
+  whatsapp_cart_checkout String @default("bodhinox")
   low_stock_default Int @default(5)
   legal_name String?
   gstin String?
@@ -4108,6 +4185,8 @@ model payment_nudge_settings {
   reminder_gap2_minutes Int?
   reminder_template_name String?
   reminder_template_language String?
+  /// Backlog 352: when "Also on Instagram" was turned on; null = off.
+  reminders_instagram_enabled_at DateTime? @db.Timestamptz(6)
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -4809,7 +4888,8 @@ model shop_reviews {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   product_id String @db.Uuid
-  order_id String @db.Uuid
+  /// Null for an imported review only (shop_reviews_source_check).
+  order_id String? @db.Uuid
   contact_id String? @db.Uuid
   rating Int @db.SmallInt
   body String?
@@ -4827,6 +4907,10 @@ model shop_reviews {
   /// The shop's public answer.
   reply String?
   replied_at DateTime? @db.Timestamptz(6)
+  /// Backlog 335: "order" or "import". import_key is unique per workspace where set (partial index in SQL).
+  source String @default("order")
+  import_key String?
+  import_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, order_id, product_id])
 }
@@ -5111,8 +5195,62 @@ model shop_platform_imports {
   created_at DateTime @db.Timestamptz(6) @default(now())
   started_at DateTime? @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
+  /// Backlog 333: 'manual' | 'automatic' (a run of the product sync `sync_id`; `since` empty = it reads everything).
+  trigger String @default("manual")
+  sync_id String? @db.Uuid
+  since DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "shop_platform_imports_account_idx")
+}
+
+/// Backlog 333 (20270410200000_shop_product_sync): one connected store that keeps its products in sync. Exactly one of the two store ids.
+/// credentials_enc (the read-only WooCommerce key, encrypted) is never readable by the app role; checks tie it to the admin's agreement
+/// and to a sync that is not off.
+model shop_product_sync {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  shopify_store_id String? @db.Uuid
+  woo_store_id String? @db.Uuid
+  /// 'on' | 'paused' | 'off'
+  status String @default("on")
+  /// 'prices' | 'everything'
+  mode String @default("prices")
+  sync_stock Boolean @default(false)
+  credentials_enc String?
+  /// Generated: credentials_enc IS NOT NULL.
+  has_key Boolean @default(dbgenerated())
+  key_agreed_at DateTime? @db.Timestamptz(6)
+  key_agreed_by String? @db.Uuid
+  turned_on_by String @db.Uuid
+  settings_at DateTime @db.Timestamptz(6) @default(now())
+  next_run_at DateTime @db.Timestamptz(6) @default(now())
+  changes_read_until DateTime? @db.Timestamptz(6)
+  last_full_at DateTime? @db.Timestamptz(6)
+  failure_count Int @default(0)
+  pause_code String?
+  paused_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, shopify_store_id])
+  @@unique([account_id, woo_store_id])
+}
+
+/// Backlog 333: which variant of the store is which variant here (backlog 340 reads the Shopify variant id). variant_id empty: the store
+/// has this option, this shop does not. gone_at: the store no longer has it. One live source per variant and store (partial index in SQL).
+model shop_variant_sources {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  sync_id String @db.Uuid
+  source_product_id String
+  source_variant_id String
+  variant_id String? @db.Uuid
+  content_hash String?
+  last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  gone_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([sync_id, source_variant_id])
+  @@index([sync_id, source_product_id], map: "shop_variant_sources_product_idx")
+  @@index([account_id, variant_id], map: "shop_variant_sources_variant_idx")
 }
 
 /// Store plan Phase 4 (20261129030000_meta_catalogue_full_sync): the workspace's opt-in to full Meta catalogue sync and
@@ -5694,6 +5832,38 @@ model whatsapp_message_costs {
   currency String?
   synced_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, waba_id, day, category, pricing_type, country])
+}
+
+/// Backlog 321 (20270411040000): Meta's figures per number, apart from whatsapp_message_costs so nothing is counted twice.
+/// Worker writes; owners and admins read.
+model whatsapp_number_costs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  whatsapp_config_id String @db.Uuid
+  day DateTime @db.Date
+  category String
+  pricing_type String
+  volume BigInt
+  cost Decimal? @db.Decimal(18, 6)
+  currency String?
+  synced_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, day, waba_id, whatsapp_config_id, category, pricing_type])
+}
+
+/// Backlog 321 (20270411040000): one row per WhatsApp account and day read from Meta, also for a day without messages.
+model whatsapp_cost_reads {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  day DateTime @db.Date
+  known Boolean @default(true)
+  complete Boolean
+  /// Null: not read by number yet.
+  numbers_complete Boolean?
+  /// Only this workspace's own numbers were counted.
+  own_numbers_only Boolean
+  tries Int @default(0) @db.SmallInt
+  read_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, waba_id, day])
 }
 
 /// 20270202100000_nothing_fails_silently: failures per flow/automation and clock hour (worker-only), the alert rate limiter.
@@ -7175,6 +7345,11 @@ model appointment_calendar_events {
   busy_unchecked_at DateTime? @db.Timestamptz(6)
   /// The appointment version whose unread-calendar warning was given.
   warned_version Int?
+  /// Backlog 330 c: the event's Google Meet link: pending | ready | failed; null = none asked for.
+  meet_state String?
+  /// Part of the request id: up only when staff ask for a new try.
+  meet_attempt Int @default(0)
+  meet_error_code String?
   claim_id String? @db.Uuid
   claimed_until DateTime? @db.Timestamptz(6)
   last_error_code String?

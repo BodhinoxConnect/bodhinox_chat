@@ -101,6 +101,22 @@ describe('runMessageCostSync', () => {
     ]);
   });
 
+  it('stops after ten pages, stores them as before and says so in the log (WHATSAPP_SPEND_REPORT_ENABLED off)', async () => {
+    vi.stubEnv('WHATSAPP_SPEND_REPORT_ENABLED', '');
+    h.numbers = [number('n1')];
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchMock = vi.fn(async () => {
+      const page = { data: [{ data_points: [point()] }], paging: { next: `${BASE}/111/more` } };
+      return Response.json(fetchMock.mock.calls.length === 1 ? { currency: 'INR', pricing_analytics: page } : page);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    expect(await runMessageCostSync('acct', { now: NOW, apiBase: BASE })).toEqual({ wabas: 1, skipped: 0, stored: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect(h.stored).toHaveLength(1);
+    expect(warn.mock.calls.map((c) => c[1])).toEqual([{ category: 'cut_off' }]);
+    vi.unstubAllEnvs();
+  });
+
   it('skips a WABA Meta refuses, times out or whose token cannot be read, logging a category only', async () => {
     h.numbers = [number('n1'), number('n2', { waba_id: '222' }), number('n3', { waba_id: '333', access_token: 'bad' })];
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

@@ -9,6 +9,7 @@ import type { FlowTriggerType } from '@/lib/flows/types';
 import { FlowChannelError, flowChannelErrorResponse, webchatScopeRefusal } from '@/lib/flows/channel-section';
 import { tenantOf } from '@/lib/audience/http';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
+import { instagramOrderFlowsEnabled } from '@/lib/flows/instagram-orders-flag';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { requireSession } from '@/lib/auth/session';
 import { withTenant } from '@/lib/db/tenant';
@@ -212,7 +213,7 @@ export async function POST(request: Request) {
     if (flowTriggerGatedOff(trigger_type)) {
       return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
     }
-    if (!triggerAvailableOn(trigger_type, scope)) {
+    if (!triggerAvailableOn(trigger_type, scope, { instagramOrders: instagramOrderFlowsEnabled() })) {
       return NextResponse.json(
         { error: tSection('triggerUnavailable', { channel: tNames(scope) }) },
         { status: 400 }
@@ -234,6 +235,7 @@ export async function POST(request: Request) {
         channel_scope: scope,
         // Stage 5: templates may ship with sticky notes explaining each step.
         ...(template.canvas_notes?.length ? { canvas_notes: template.canvas_notes } : {}),
+        ...(template.fallback_policy ? { fallback_policy: template.fallback_policy } : {}),
       })
       .select()
       .single();
