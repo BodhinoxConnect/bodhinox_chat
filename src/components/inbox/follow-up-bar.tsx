@@ -18,7 +18,7 @@ import { PanelIcon } from "./panel-icon";
 import { TimeWheels } from "./time-wheels";
 import { MonthCalendar } from "./month-calendar";
 import { presetTime, QuickTimes, toLocalInput } from "./quick-times";
-import { reasonKey, ScheduleDialog, scheduledActions, ScheduledRow, shownScheduled, useSayRefusal, writeScheduled, type ScheduledAction, type ScheduleForm } from "./scheduled-messages";
+import { isTooOld, reasonKey, refusedWithWords, repeatOver, ScheduleDialog, scheduledActions, ScheduledRow, shownScheduled, useSayRefusal, writeScheduled, type ScheduledAction, type ScheduleForm } from "./scheduled-messages";
 import {
   Dialog,
   DialogContent,
@@ -58,8 +58,8 @@ interface FollowUpsOptions {
   scheduleDisabled: boolean;
   /** The reply was stored as scheduled: the composer clears its text. */
   onScheduled: () => void;
-  /** A new message was refused after the member went to another chat: its words, for this chat's composer. */
-  onLost?: (text: string) => void;
+  /** A new message was refused after the member went to another chat: its words, and whether they began as the composer's. True when this chat's composer keeps them. */
+  onLost?: (text: string, fromComposer: boolean) => boolean;
   /** A04 (218), features.schedule_tools: quick times, repeats, pause, change and duplicate. */
   scheduleTools?: boolean;
   /** The thread shows reminders in its own banner (ReminderBanner); the list then shows scheduled replies only. */
@@ -149,13 +149,16 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     await load();
   };
 
+  const duplicate = (reply: ScheduledReply) => openForm({ mode: "new", text: reply.content, when: "" });
+
   /** Pause, go on, cancel or say what became of it: one at a time. */
   const patchScheduled = async (reply: ScheduledReply, body: unknown) => {
     if (writing.current) return;
     writing.current = true;
     const refusal = await writeScheduled(reply.id, body).finally(() => { writing.current = false; });
     // Its time passed during the pause: ask for a new one.
-    if (refusal?.error === "newTimeNeeded" && openedFor.current === reply.conversation_id) return openForm({ mode: "resume", reply, text: reply.content, when: "" });
+    if (refusal?.error === "newTimeNeeded" && openedFor.current === reply.conversation_id)
+      return isTooOld(reply) ? duplicate(reply) : openForm({ mode: "resume", reply, text: reply.content, when: "" });
     if (refusal) say(refusal, true);
     // Also after a refusal: another member or the worker may have changed it.
     await load();
@@ -166,7 +169,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     });
   };
   const act = (reply: ScheduledReply, action: ScheduledAction) => {
-    if (action === "duplicate") openForm({ mode: "new", text: reply.content, when: "" });
+    if (action === "duplicate") duplicate(reply);
     else if (action === "edit") openForm({ mode: "edit", reply, text: reply.content, when: toLocalInput(new Date(reply.send_at), timeZone) });
     else void patchScheduled(reply, { status: action === "cancel" ? "cancelled" : action === "pause" ? "paused" : "pending" });
   };
@@ -224,8 +227,8 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
         </li>
       ))}
       {scheduled.length > 0 && (scheduleTools ? shownScheduled(scheduled).map((s) => (
-        <ScheduledRow key={s.id} reply={s} onAction={(action) => act(s, action)}
-          actions={readOnly ? [] : scheduledActions(s, canEditSettings || (!!user && s.created_by_user_id === user.id))}>
+        <ScheduledRow key={s.id} reply={s} ended={repeatOver(s, scheduled)} onAction={(action) => act(s, action)}
+          actions={readOnly ? [] : scheduledActions(s, canEditSettings || (!!user && s.created_by_user_id === user.id), !scheduleDisabled)}>
           {s.status === "unknown" && reconcile(s)}
         </ScheduledRow>
       )) : scheduled.map((s) => (
@@ -257,7 +260,8 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
       <ReminderDialog conversationId={conversationId} open={reminderOpen} onOpenChange={setReminderOpen} emailAvailable={emailAvailable} />
       {form && (
         <ScheduleDialog key={form.id} conversationId={conversationId} channel={channel} form={form} tools={scheduleTools}
-          onClose={() => closeForm(form.id)} onSaved={() => void saved(form)} onLost={(text) => onLost?.(text)} />
+          onClose={() => closeForm(form.id)} onSaved={() => void saved(form)} onRefused={() => void load()}
+          onLost={(text) => onLost?.(text, form.fromComposer === true) ?? false} />
       )}
     </>
   );
@@ -294,6 +298,7 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   const t = useTranslations("Inbox.reminders");
   const format = useFormatter();
   const tZone = useTranslations("TimeZonePicker");
+  const tScheduled = useTranslations("Inbox.scheduled");
   const { timeZone, zoneShort } = useWorkspaceTime();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
@@ -318,6 +323,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   // Asked after a save: the window may be open for another chat or message by then.
   const shownKey = useRef(openKey);
   useEffect(() => { shownKey.current = openKey; }, [openKey]);
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const save = async (kind: ConversationReminderKind) => {
     const at = fromZonedInput(when, timeZone);
@@ -331,7 +338,12 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
           ...(messageId ? { message_id: messageId } : {}), ...(emailAvailable && email ? { also_email: true } : {}),
         });
     if (shownKey.current === openKey) setBusy(false);
-    if (refusal) return void toast.error(t(`errors.${errorKey(refusal.error, REMINDER_ERRORS)}` as never));
+    if (refusal) {
+      const text = t(`errors.${errorKey(refusal.error, REMINDER_ERRORS)}` as never);
+      // The window is gone or shows something else: a note written there shows with the refusal.
+      const lost = (!mounted.current || shownKey.current !== openKey) && !!about.note && about.note !== (reminder?.note ?? "").trim();
+      return void (lost ? refusedWithWords(text, note) : toast.error(text));
+    }
     if (shownKey.current === openKey) onOpenChange(false);
     window.dispatchEvent(new Event(SNOOZES_CHANGED_EVENT));
   };
@@ -392,6 +404,8 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
               <TimeWheels className="mt-1.5" value={when.slice(11, 16)}
                 onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date(), timeZone).slice(0, 10)}T${time}`)} />
             )}
+            {/* The hour the clocks skip has no such time. */}
+            {when && !picked && <p role="alert" className="text-destructive mt-1 text-xs">{tScheduled("newTimeTitle")}</p>}
             <p className="text-muted-foreground mt-1 text-[11px]">{tZone("inZone", { zone: zoneShort })}</p>
           </div>
           <label className="block text-[12px] font-semibold">
@@ -412,12 +426,12 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
         <DialogFooter className="min-w-0 items-stretch gap-2 py-3 sm:items-center sm:gap-2">
           {!reminder && !messageId && <p id="reminder-snooze-help" className="sr-only">{t("snoozeHelp")}</p>}
           {!reminder && !messageId && (
-            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !when} onClick={() => void save("snooze")}>
+            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !picked} onClick={() => void save("snooze")}>
               <Clock className="size-4" aria-hidden />
               {t("snooze")}
             </Button>
           )}
-          <Button type="button" className="rounded-full" disabled={busy || !when} onClick={() => void save("reminder")}>
+          <Button type="button" className="rounded-full" disabled={busy || !picked} onClick={() => void save("reminder")}>
             {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
             {t("save")}
           </Button>

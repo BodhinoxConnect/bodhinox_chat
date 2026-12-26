@@ -3,20 +3,20 @@
 // and what they drew is read (src/test/drawn.ts).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ authFetch: vi.fn(), toast: vi.fn(), scheduled: vi.fn(), lost: vi.fn(), auth: { user: { id: 'me' }, canEditSettings: false }, rows: [] as unknown[] }));
+const h = vi.hoisted(() => ({ authFetch: vi.fn(), toast: vi.fn(), scheduled: vi.fn(), lost: vi.fn(), zone: 'UTC', auth: { user: { id: 'me' }, canEditSettings: false }, rows: [] as unknown[] }));
 vi.mock('react', async (original) => (await import('@/test/hook-runner')).withRunner(await original()));
 vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key }));
 vi.mock('sonner', () => ({ toast: { error: h.toast, success: vi.fn() } }));
 vi.mock('@/lib/format/use-formatter', () => ({ useFormatter: () => ({ dateTime: () => 'a time' }) }));
-vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: 'UTC', zoneShort: 'UTC' }) }));
+vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ timeZone: h.zone, zoneShort: h.zone }) }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => h.auth }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.authFetch }));
 
 import type { ScheduledReply } from '@/types';
-import { elements, find, type Drawn } from '@/test/drawn';
+import { elements, find, text, type Drawn } from '@/test/drawn';
 import { mount } from '@/test/hook-runner';
 import { ReminderDialog, useFollowUps } from './follow-up-bar';
-import { reasonKey, repeatProblem, scheduleChange, ScheduleDialog, scheduledActions, ScheduledRow, shownScheduled, type ScheduleForm } from './scheduled-messages';
+import { daysLeft, reasonKey, repeatOver, repeatProblem, scheduleChange, ScheduleDialog, scheduledActions, ScheduledRow, shownScheduled, type ScheduleForm } from './scheduled-messages';
 import { QuickTimes } from './quick-times';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -26,13 +26,15 @@ let answer: () => Response | Promise<Response>;
 
 const row = (over: Partial<ScheduledReply> = {}): ScheduledReply => ({
   id: 'r1', conversation_id: 'A', channel: 'whatsapp', created_by_user_id: 'me', content: 'Hello', send_at: '2030-01-07T09:00:00.000Z', status: 'pending',
-  attempts: 0, message_id: null, sent_at: null, reason_code: null, created_at: '', updated_at: '', repeat: null, ...over });
+  attempts: 0, message_id: null, sent_at: null, reason_code: null, created_at: new Date().toISOString(), updated_at: '', repeat: null, ...over });
 const repeat = { rule: 'daily' as const, until: '2030-01-20', series_id: 's1', skipped_in_row: 0 };
 
 beforeEach(() => {
   for (const fn of [h.authFetch, h.toast, h.scheduled, h.lost]) fn.mockReset();
   h.auth = { user: { id: 'me' }, canEditSettings: false };
   h.rows = [];
+  h.zone = 'UTC';
+  h.lost.mockReturnValue(true);
   answer = () => json({});
   h.authFetch.mockImplementation(async (_url: string, init?: RequestInit) => (init?.method ? answer() : json({ reminders: [], scheduled_replies: h.rows })));
   vi.stubGlobal('requestAnimationFrame', () => 0);
@@ -41,10 +43,10 @@ beforeEach(() => {
 });
 
 /** The composer's hook, with the open chat as something the test can change. */
-function chat(options: { tools?: boolean; readOnly?: boolean } = {}) {
+function chat(options: { tools?: boolean; readOnly?: boolean; scheduleDisabled?: boolean } = {}) {
   const state = { conversationId: 'A' };
   const view = mount(() => useFollowUps({ conversationId: state.conversationId, channel: 'whatsapp', draftText: 'For A', readOnly: options.readOnly ?? false,
-    scheduleDisabled: false, onScheduled: h.scheduled, onLost: h.lost, hideReminders: true, scheduleTools: options.tools }));
+    scheduleDisabled: options.scheduleDisabled ?? false, onScheduled: h.scheduled, onLost: h.lost, hideReminders: true, scheduleTools: options.tools }));
   const dialog = () => elements(view.result().dialogs).find((e) => e.type === ScheduleDialog);
   return {
     view, dialog,
@@ -55,6 +57,7 @@ function chat(options: { tools?: boolean; readOnly?: boolean } = {}) {
     async refresh() { await view.settle(); view.rerender(); },
   };
 }
+const kept = (description: string) => expect.objectContaining({ description, duration: Infinity, closeButton: true });
 /** The window a chat drew, running. */
 function open(dialog: Drawn) {
   const view = mount(() => ScheduleDialog(dialog.props as never));
@@ -128,8 +131,76 @@ describe('writing a scheduled message', () => {
     a.go('B');
     form.view.unmount();
     await form.view.settle();
-    expect(h.lost).toHaveBeenCalledWith('Kept for A');
+    expect(h.lost).toHaveBeenCalledWith('Kept for A', true);
+    expect(h.toast).toHaveBeenCalledWith('errors.repeatExists', undefined);
     expect(a.dialog()).toBeUndefined();
+  });
+
+  it('shows the words with the refusal when the composer cannot keep them', async () => {
+    h.lost.mockReturnValue(false);
+    const a = chat({ tools: true });
+    a.schedule();
+    const form = open(a.dialog()!);
+    form.write('Kept for A');
+    answer = () => json({ error: 'repeatNotPossible', reason: 'opted_out' }, 409);
+    form.save();
+    a.go('B');
+    form.view.unmount();
+    await form.view.settle();
+    expect(h.toast).toHaveBeenCalledWith('errors.repeatNotPossible reason.opted_out', kept('Kept for A'));
+  });
+
+  it('shows the changed words of a message when the change is refused after another chat opened, and unchanged ones not', async () => {
+    h.rows = [row()];
+    for (const words of ['My change', 'Hello']) {
+      const a = chat({ tools: true });
+      await a.refresh();
+      a.act('edit');
+      a.view.rerender();
+      const form = open(a.dialog()!);
+      form.write(words);
+      form.choose('DatePicker', '2030-01-08T09:00');
+      answer = () => json({ error: 'notPending' }, 409);
+      form.save();
+      a.go('B');
+      form.view.unmount();
+      await form.view.settle();
+    }
+    expect(h.lost).not.toHaveBeenCalled();
+    expect(h.toast.mock.calls).toEqual([['errors.notPending', kept('My change')], ['errors.notPending', undefined]]);
+  });
+
+  it('says when support has paused the replies, and reads the list again after a refusal', async () => {
+    h.rows = [row()];
+    const a = chat({ tools: true });
+    await a.refresh();
+    a.act('edit');
+    a.view.rerender();
+    const form = open(a.dialog()!);
+    form.write('Too late');
+    h.rows = [];
+    answer = () => json({ error: 'workspace_manual_blocked' }, 403);
+    form.save();
+    await form.view.settle();
+    await a.refresh();
+    expect(h.toast).toHaveBeenCalledWith('errors.workspace_manual_blocked', undefined);
+    expect(a.rows()).toHaveLength(0);
+    expect(a.dialog()!.props.form).toMatchObject({ open: true });
+  });
+
+  it('asks for another time in the hour the clocks skip, and "today" is the day of the workspace', () => {
+    h.zone = 'America/New_York';
+    const a = chat({ tools: true });
+    a.schedule();
+    const form = open(a.dialog()!);
+    form.choose('DatePicker', '2030-03-10T02:30');
+    expect(form.button().disabled).toBe(true);
+    expect(find(form.drawn(), 'p', (p) => p.role === 'alert')!.props.children).toBe('newTimeTitle');
+    form.choose('DatePicker', '2030-03-10T03:30');
+    expect(form.button().disabled).toBe(false);
+    h.zone = 'Pacific/Kiritimati';
+    form.view.rerender();
+    expect(find(form.drawn(), 'DatePicker')!.props.today).toBe(new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10));
   });
 
   it('has no quick times and no repeat with the switch off', () => {
@@ -224,6 +295,64 @@ describe('the list of scheduled messages', () => {
     await form.view.settle();
     expect(writes().map((w) => w.body)).toEqual([{ status: 'pending' }, { status: 'pending', send_at: '2030-01-07T10:00:00.000Z' }]);
     expect(h.scheduled).not.toHaveBeenCalled();
+  });
+
+  it('counts the days left from when a single message was made, and copies one that has none left', async () => {
+    const made = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    expect(daysLeft('whatsapp', row({ created_at: made(25) }))).toBeCloseTo(5, 3);
+    expect(daysLeft('instagram', row({ created_at: made(5) }))).toBeCloseTo(2, 3);
+    expect(daysLeft('whatsapp', row({ created_at: made(25), repeat }))).toBe(30);
+    expect(daysLeft('whatsapp')).toBe(30);
+    answer = () => json({ error: 'newTimeNeeded' }, 409);
+    const resumed = async (days: number) => {
+      h.rows = [row({ status: 'paused', created_at: made(days) })];
+      const a = chat({ tools: true });
+      await a.refresh();
+      a.act('resume');
+      await a.refresh();
+      return a.dialog()!;
+    };
+    const late = await resumed(25);
+    expect(late.props.form).toMatchObject({ mode: 'resume' });
+    const drawn = open(late).drawn();
+    expect(find(drawn, 'DatePicker')!.props.max).toBe(made(-5).slice(0, 10));
+    expect(find(drawn, 'QuickTimes')!.props.maxDays).toBeCloseTo(5, 3);
+    expect((await resumed(31)).props.form).toMatchObject({ open: true, mode: 'new', text: 'Hello', when: '' });
+  });
+
+  it.each([['Cancel', null], ['End repeat', repeat]])('says it is too late for %s and reads the list again', async (_name, ofRepeat) => {
+    h.rows = [row({ repeat: ofRepeat })];
+    const a = chat({ tools: true });
+    await a.refresh();
+    h.rows = [];
+    answer = () => json({ error: 'notPending' }, 409);
+    a.act('cancel');
+    await a.refresh();
+    expect(writes().map((w) => w.body)).toEqual([{ status: 'cancelled' }]);
+    expect(h.toast).toHaveBeenCalledWith('errors.notPending', undefined);
+    expect(a.rows()).toHaveLength(0);
+  });
+
+  it('offers no copy while nothing new can be scheduled', async () => {
+    h.rows = [row(), row({ id: 'r2', status: 'skipped' })];
+    const a = chat({ tools: true, scheduleDisabled: true });
+    await a.refresh();
+    expect(a.rows().map((e) => e.props.actions)).toEqual([['edit', 'pause', 'cancel'], []]);
+  });
+
+  it('says that a repeat is over once nothing of it waits', async () => {
+    const skipped = row({ id: 'a', status: 'skipped', repeat });
+    for (const status of ['pending', 'paused', 'sending'] as const) expect(repeatOver(skipped, [skipped, row({ status, repeat })])).toBe(false);
+    expect(repeatOver(skipped, [skipped, row({ repeat: { ...repeat, series_id: 's2' } }), row()])).toBe(true);
+    expect(repeatOver(row({ status: 'skipped' }), [])).toBe(false);
+    h.rows = [skipped];
+    const a = chat({ tools: true });
+    await a.refresh();
+    const line = (ended: boolean) => text(ScheduledRow({ ...(a.rows()[0].props as never as Parameters<typeof ScheduledRow>[0]), ended }));
+    expect(a.rows()[0].props.ended).toBe(true);
+    expect(line(true)).toContain('errors.repeatEnded');
+    expect(line(true)).not.toContain('repeat.line');
+    expect(line(false)).toContain('repeat.line');
   });
 
   it('does not ask for the new time in another chat', async () => {
@@ -325,6 +454,29 @@ describe('a reminder', () => {
     await r.view.settle();
     expect(r.state.onOpenChange).not.toHaveBeenCalled();
     expect(r.drawn().find((e) => e.name === 'Textarea')!.props.value).toBe('');
+  });
+
+  it.each([['another chat is open', true], ['the window is gone', false]])('shows the note with the refusal when %s', async (_name, other) => {
+    const own = { id: 'x', remind_at: '2030-01-07T09:00:00Z', note: 'call', message_id: null, also_email: false };
+    answer = () => json({ error: 'notFound' }, 404);
+    for (const [reminding, note] of [[null, 'My note'], [own, 'call at 5'], [own, 'call']] as const) {
+      const r = reminder({ reminder: reminding });
+      (r.drawn().find((e) => e.name === 'Textarea')!.props.onChange as (e: unknown) => void)({ target: { value: note } });
+      r.view.rerender();
+      r.button()();
+      if (other) { r.state.conversationId = 'B'; r.view.rerender(); } else r.view.unmount();
+      await r.view.settle();
+    }
+    expect(h.toast.mock.calls).toEqual([['errors.notFound', kept('My note')], ['errors.notFound', kept('call at 5')], ['errors.notFound']]);
+  });
+
+  it('asks for another time in the hour the clocks skip', () => {
+    h.zone = 'America/New_York';
+    const r = reminder();
+    (find(r.drawn(), 'QuickTimes')!.props.onChange as (v: string) => void)('2030-03-10T02:30');
+    r.view.rerender();
+    expect(find(r.drawn(), 'p', (p) => p.role === 'alert')!.props.children).toBe('newTimeTitle');
+    expect(r.drawn().filter((e) => e.name === 'Button').every((e) => e.props.disabled)).toBe(true);
   });
 });
 

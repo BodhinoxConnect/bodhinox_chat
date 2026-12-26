@@ -372,8 +372,11 @@ export function MessageComposer({
   const [text, setText] = useState(() => typedTexts?.get(conversationId)?.text ?? "");
   // Reply goes to the customer; Note posts an internal note into the thread.
   const [mode, setMode] = useState<"reply" | "note">(() => (typedTexts?.get(conversationId)?.note ? "note" : "reply"));
+  /** What this composer kept last: another entry means the chat was opened again since. */
+  const keptHere = useRef<TypedText | null>(null);
   useEffect(() => {
-    typedTexts?.set(conversationId, { ...typedTexts.get(conversationId), text, note: mode === "note" });
+    keptHere.current = { ...typedTexts?.get(conversationId), text, note: mode === "note" };
+    typedTexts?.set(conversationId, keptHere.current);
   }, [typedTexts, conversationId, text, mode]);
   // A note was still being saved when the member came back: only when it fails do its words return, as a note.
   const [savingNote] = useState(() => typedTexts?.get(conversationId)?.saving);
@@ -1316,9 +1319,12 @@ export function MessageComposer({
       setAiSuggestionId(null);
       if (textareaRef.current) textareaRef.current.style.height = "auto";
     },
-    onLost: (words) => {
+    onLost: (words, fromComposer) => {
       const kept = typedTexts?.get(conversationId);
-      if (kept && !kept.note && kept.text === text) typedTexts?.set(conversationId, { ...kept, text: words });
+      // Never over something else the member typed here, and not into a chat that is open again: it no longer reads this.
+      if (!kept || kept !== keptHere.current || kept.note || (!fromComposer && kept.text.trim())) return false;
+      typedTexts?.set(conversationId, { ...kept, text: words });
+      return true;
     },
   });
 
