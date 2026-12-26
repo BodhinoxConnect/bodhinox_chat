@@ -37,10 +37,17 @@ export class VoiceLineError extends Error {
   }
 }
 
+export type LineStatus = 'pending' | 'active' | 'paused';
 type Ctx = { accountId: string; userId?: string };
 const PHONE = /^[1-9][0-9]{7,14}$/, TRUNK = /^[A-Za-z0-9_-]{1,128}$/;
 
 const workspaceLock = (tx: TenantTransaction, accountId: string) => tx.$queryRaw`SELECT 1 FROM accounts WHERE id=${accountId}::uuid FOR KEY SHARE`;
+/** The same, for a step that brings a line into use: not while the workspace is being deleted. A line can always be stopped and removed. */
+async function lockOpenWorkspace(tx: TenantTransaction, accountId: string): Promise<void> {
+  await workspaceLock(tx, accountId);
+  const closing = await tx.$queryRaw<unknown[]>`SELECT 1 FROM account_lifecycle WHERE account_id=${accountId}::uuid AND status='closing'`;
+  if (closing.length) throw new VoiceLineStepError('workspace_closing');
+}
 /** Ids, codes and times only: a number stays on the line. */
 const audit = (tx: TenantTransaction, { accountId, userId }: Ctx, action: string, lineId: string, more: object = {}) => tx.$executeRaw`
   INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
@@ -74,20 +81,27 @@ async function insertLine(tx: TenantTransaction, ctx: Ctx, line: { label: string
  * voice_lines (402 plan_limit otherwise). `already_in_use`: the number or the trunk is on a live line, of any workspace.
  * `request_needed`: this workspace is a customer that asked for numbers, or is linked at the phone company: addRequestedVoiceLine
  * checks whose number it is, and only its line pays the monthly price.
+ *
+ * While VOICE_LINES_ENABLED is on, the phone company must say that the number is in our main account: a customer's number, in a sub-account, is never
+ * ours, whatever this workspace has asked for. No clear answer is a refusal. With the switch off nobody is asked.
  */
-export async function createVoiceLine(ctx: Ctx, input: NewVoiceLine): Promise<{ id: string }> {
+export async function createVoiceLine(ctx: Ctx, input: NewVoiceLine, provider: NumberProvider | null = plivoNumbers()): Promise<{ id: string }> {
   const label = input.label.trim(), trunk = input.sipTrunkId ?? null, { accountId, userId } = ctx;
   if (!label || [...label].length > 80) throw new VoiceLineError('invalid_label');
   if (!PHONE.test(input.phoneNumber)) throw new VoiceLineError('invalid_number');
   if (trunk !== null && !TRUNK.test(trunk)) throw new VoiceLineError('invalid_trunk');
+  const place = voiceLinesEnabled() ? await holderOf(provider, input.phoneNumber) : { subaccountId: null };
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
-    await workspaceLock(tx, accountId);
+    await lockOpenWorkspace(tx, accountId);
     await lockLineCheck(tx, accountId);
     const [outside] = await tx.$queryRaw<{ open: string | null; customer: boolean }[]>`SELECT
       (SELECT id::text FROM voice_line_requests WHERE account_id=${accountId}::uuid AND closed_at IS NULL) AS open,
       EXISTS (SELECT 1 FROM voice_line_requests WHERE account_id=${accountId}::uuid AND status='connected')
         OR EXISTS (SELECT 1 FROM voice_provider_accounts WHERE account_id=${accountId}::uuid AND subaccount_id IS NOT NULL) AS customer`;
     if (outside.open || outside.customer) throw new VoiceLineError('request_needed', outside.open ?? undefined);
+    // After the request, whose refusal says more.
+    if (place === 'not_checked') throw new VoiceLineStepError('provider_not_checked');
+    if (place === 'not_ours' || place.subaccountId !== null) throw new VoiceLineStepError('number_not_in_main_account');
     return insertLine(tx, ctx, { label, phoneNumber: input.phoneNumber, trunk });
   }, getWorkerPrisma());
 }
@@ -95,30 +109,30 @@ export async function createVoiceLine(ctx: Ctx, input: NewVoiceLine): Promise<{ 
 /**
  * Adds the line a workspace asked for, with the label of its request, and connects the two: from then on the line pays its monthly price.
  * Needs an approved request, an accepted application, the number in the sub-account of this very workspace, and what createVoiceLine needs.
- * Run again with the same number and trunk it returns the line it added before, so a run whose answer was lost can be repeated.
+ * Run again with the same number and trunk it returns the line it added before, as it stands now, so a run whose answer was lost can be repeated.
  */
 export async function addRequestedVoiceLine(ctx: Ctx, input: { requestId: string; phoneNumber: string; sipTrunkId: string },
-  provider: NumberProvider | null = plivoNumbers()): Promise<{ id: string }> {
+  provider: NumberProvider | null = plivoNumbers()): Promise<{ id: string; status: LineStatus }> {
   const { requestId, phoneNumber, sipTrunkId: trunk } = input, { accountId, userId } = ctx;
   if (!PHONE.test(phoneNumber)) throw new VoiceLineError('invalid_number');
   if (!TRUNK.test(trunk)) throw new VoiceLineError('invalid_trunk');
   const asked = await askProvider(accountId, phoneNumber, provider);
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
-    await workspaceLock(tx, accountId);
+    await lockOpenWorkspace(tx, accountId);
     await lockLineCheck(tx, accountId);
     await confirmLink(tx, accountId, asked);
     const [request] = await tx.$queryRaw<{ status: string; label: string; line_id: string | null }[]>`SELECT status, label, line_id::text FROM voice_line_requests
       WHERE account_id=${accountId}::uuid AND id=${requestId}::uuid FOR UPDATE`;
     if (!request) throw new VoiceLineError('request_not_found');
     if (request.status === 'connected') {
-      const [line] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM voice_lines WHERE account_id=${accountId}::uuid AND id=${request.line_id}::uuid
+      const [line] = await tx.$queryRaw<{ id: string; status: LineStatus }[]>`SELECT id::text, status FROM voice_lines WHERE account_id=${accountId}::uuid AND id=${request.line_id}::uuid
         AND deleted_at IS NULL AND phone_number=${phoneNumber} AND sip_trunk_id=${trunk}`;
       if (line) return line;
     }
     if (request.status !== 'approved') throw new VoiceLineError('request_not_approved');
     const line = await insertLine(tx, ctx, { label: request.label, phoneNumber, trunk }, { request_id: requestId });
     await tx.$executeRaw`UPDATE voice_line_requests SET status='connected', line_id=${line.id}::uuid WHERE account_id=${accountId}::uuid AND id=${requestId}::uuid`;
-    return line;
+    return { id: line.id, status: 'pending' };
   }, getWorkerPrisma());
 }
 
@@ -126,6 +140,7 @@ export async function addRequestedVoiceLine(ctx: Ctx, input: { requestId: string
 
 export type VoiceLineStepCode = 'invalid_test_times' | 'line_not_found' | 'wrong_status' | 'no_trunk' | 'voice_off' | 'agent_not_ready'
   | 'no_unanswered_record' | 'answered_elsewhere' | 'calls_running' | 'rent_unpaid' | 'lines_off' | 'wallet_off' | 'provider_not_checked' | 'number_not_in_subaccount'
+  | 'number_not_in_main_account' | 'workspace_closing'
   | 'link_changed' | 'kyc_not_accepted' | 'not_connected' | 'no_fallback_test' | 'tests_before_trunk_change' | 'forward_number_changed' | 'forward_to_our_line';
 
 /** Why a step was not taken. Never holds a number. */
@@ -145,6 +160,12 @@ const SAME_CALL_MS = 10 * 60_000;
 /** The ids at the phone company the answer was about. */
 interface Asked { subaccountId: string; complianceId: string }
 
+/** Who has a number, or 'not_checked' without a clear answer. Outside any transaction. */
+async function holderOf(provider: NumberProvider | null, phoneNumber: string): Promise<{ subaccountId: string | null } | 'not_ours' | 'not_checked'> {
+  const place = provider ? await provider.number(phoneNumber) : 'not_checked';
+  return typeof place === 'object' && 'error' in place ? 'not_checked' : place;
+}
+
 /** Whether the phone company has this number in the sub-account linked to this workspace. Outside any transaction. Our main account is never right. */
 async function askProvider(accountId: string, phoneNumber: string, provider: NumberProvider | null): Promise<Asked> {
   if (!voiceLinesEnabled()) throw new VoiceLineStepError('lines_off');
@@ -152,8 +173,8 @@ async function askProvider(accountId: string, phoneNumber: string, provider: Num
   const [link] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ sub: string | null; application: string | null }[]>`
     SELECT subaccount_id AS sub, compliance_id AS application FROM voice_provider_accounts WHERE account_id=${accountId}::uuid`, getWorkerPrisma());
   if (!link?.sub || !link.application) throw new VoiceLineStepError('kyc_not_accepted');
-  const place = await provider.number(phoneNumber);
-  if (typeof place === 'object' && 'error' in place) throw new VoiceLineStepError('provider_not_checked');
+  const place = await holderOf(provider, phoneNumber);
+  if (place === 'not_checked') throw new VoiceLineStepError('provider_not_checked');
   if (place === 'not_ours' || place.subaccountId !== link.sub) throw new VoiceLineStepError('number_not_in_subaccount');
   return { subaccountId: link.sub, complianceId: link.application };
 }
@@ -179,9 +200,9 @@ async function confirmLink(tx: TenantTransaction, accountId: string, asked: Aske
 /** The workspace first, as a purge does: the audit row, and the rent, need it after the line. */
 async function lockLine(tx: TenantTransaction, accountId: string, lineId: string) {
   await workspaceLock(tx, accountId);
-  const [line] = await tx.$queryRaw<{ status: 'pending' | 'active' | 'paused'; phone_number: string; sip_trunk_id: string | null; rent_paid_to: string | null;
+  const [line] = await tx.$queryRaw<{ status: LineStatus; release_requested: boolean; phone_number: string; sip_trunk_id: string | null; rent_paid_to: string | null;
     requested: boolean; forward_number: string | null; forward_allowed_number: string | null }[]>`
-    SELECT status, phone_number, sip_trunk_id, rent_paid_to::text, forward_number, forward_allowed_number,
+    SELECT status, release_requested_at IS NOT NULL AS release_requested, phone_number, sip_trunk_id, rent_paid_to::text, forward_number, forward_allowed_number,
       EXISTS (SELECT 1 FROM voice_line_requests r WHERE r.account_id=voice_lines.account_id AND r.line_id=voice_lines.id) AS requested FROM voice_lines
     WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;
   if (!line) throw new VoiceLineStepError('line_not_found');
@@ -194,8 +215,11 @@ function checkTimes(...times: Date[]): void {
   if (!times.every((at) => at.getTime() > now - LINE_TEST_MS && at.getTime() <= now)) throw new VoiceLineStepError('invalid_test_times');
 }
 
-/** The outside tests of the trunk the line has now, and what the phone company's own records say about its last 24 hours. */
-async function checkTests(tx: TenantTransaction, accountId: string, lineId: string, times: Date[]): Promise<void> {
+/**
+ * The outside tests of the trunk the line has now, and what the phone company's own records say about its last 24 hours. Returns when that trunk was
+ * set in this time, or null: a call that began before that says nothing about it.
+ */
+async function checkTests(tx: TenantTransaction, accountId: string, lineId: string, times: Date[]): Promise<Date | null> {
   const oldest = new Date(Date.now() - LINE_TEST_MS);
   const [{ changed }] = await tx.$queryRaw<{ changed: Date | null }[]>`SELECT max(created_at) AS changed FROM audit_logs
     WHERE account_id=${accountId}::uuid AND action='voice.line.trunk_changed' AND resource_id=${lineId} AND created_at > ${oldest}`;
@@ -204,7 +228,7 @@ async function checkTests(tx: TenantTransaction, accountId: string, lineId: stri
   // A webhook does not count: it would not show that the records are read. A paused line answers with the fallback, so the
   // record of such a call, matched with ours, is the same proof.
   const records = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_webhook_receipts r
-    WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${changed ?? oldest}
+    WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${oldest} AND (${changed}::timestamptz IS NULL OR initiated_at > ${changed}::timestamptz)
       AND ((answered_at IS NULL AND COALESCE(duration_seconds, 0)=0) OR (outcome='matched' AND EXISTS (SELECT 1 FROM voice_calls c
         WHERE c.account_id=${accountId}::uuid AND c.id=r.call_id AND c.line_id=r.line_id AND c.fallback IS NOT NULL))) LIMIT 1`;
   if (!records.length) throw new VoiceLineStepError('no_unanswered_record');
@@ -215,6 +239,7 @@ async function checkTests(tx: TenantTransaction, accountId: string, lineId: stri
     WHERE line_id=${lineId}::uuid AND source='record' AND direction='inbound' AND ended_at > ${oldest}
       AND (answered_at IS NOT NULL OR duration_seconds > 0) AND outcome IN ('not_active', 'unseen', 'disagrees', 'waiting') LIMIT 1`;
   if (elsewhere.length) throw new VoiceLineStepError('answered_elsewhere');
+  return changed;
 }
 
 /** Both outside tests of the runbook, by the operator's word. */
@@ -238,6 +263,7 @@ export async function connectVoiceLine(ctx: Ctx, input: VoiceLineTests, provider
   if (!voiceLinesEnabled()) throw new VoiceLineStepError('lines_off');
   const asked = await askAboutLine(accountId, lineId, provider);
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    await lockOpenWorkspace(tx, accountId);
     if (asked) await confirmLink(tx, accountId, asked);
     const line = await lockLine(tx, accountId, lineId);
     if (line.status === 'paused') return;
@@ -268,16 +294,18 @@ export interface VoiceLineActivation extends VoiceLineTests {
  * due, and without money comes back only within its days of grace. A line that pays needs both switches where this runs: with one off no price is
  * found, so it would go live unpaid, or get new days of grace.
  *
- * Returns what happened to the month: null for our own line, else 'paid', 'none' (not due, or no price) or 'unpaid' (within its days of grace).
+ * Returns what happened to the month: null for our own line, else 'paid', 'none' (not due, or no price) or 'unpaid' (within its days of grace); and
+ * whether the owner has asked to give the number back.
  */
 export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, provider: NumberProvider | null = plivoNumbers(),
-): Promise<Awaited<ReturnType<typeof takeRent>> | null> {
+): Promise<{ rent: Awaited<ReturnType<typeof takeRent>> | null; releaseRequested: boolean }> {
   const { accountId, userId } = ctx, { lineId, agentId, directSipRefusedAt, callRangAt, fallbackHeardAt: heard } = input;
   const times = [directSipRefusedAt, callRangAt, ...(heard ? [heard] : [])];
   checkTimes(...times);
   const asked = await askAboutLine(accountId, lineId, provider);
   if (asked && !heard) throw new VoiceLineStepError('no_fallback_test');
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
+    await lockOpenWorkspace(tx, accountId);
     if (asked) await confirmLink(tx, accountId, asked);
     const line = await lockLine(tx, accountId, lineId);
     if (line.status !== 'pending' && line.status !== 'paused') throw new VoiceLineStepError('wrong_status');
@@ -294,10 +322,11 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
       JOIN ai_agents a ON a.account_id=p.account_id AND a.id=p.agent_id
       WHERE p.account_id=${accountId}::uuid AND p.agent_id=${agentId}::uuid AND p.enabled AND a.enabled`;
     if (!agents.length) throw new VoiceLineStepError('agent_not_ready');
-    await checkTests(tx, accountId, lineId, times);
+    const changed = await checkTests(tx, accountId, lineId, times);
     if (heard) {
       const calls = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls WHERE account_id=${accountId}::uuid AND line_id=${lineId}::uuid AND fallback IS NOT NULL
-        AND started_at BETWEEN ${new Date(heard.getTime() - SAME_CALL_MS)} AND ${new Date(heard.getTime() + SAME_CALL_MS)} LIMIT 1`;
+        AND started_at BETWEEN ${new Date(heard.getTime() - SAME_CALL_MS)} AND ${new Date(heard.getTime() + SAME_CALL_MS)}
+        AND (${changed}::timestamptz IS NULL OR started_at > ${changed}::timestamptz) LIMIT 1`;
       if (!calls.length) throw new VoiceLineStepError('no_fallback_test');
     }
     const rent = pays ? await takeRent(tx, accountId, lineId, line.rent_paid_to) : null;
@@ -305,7 +334,7 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
     await tx.$executeRaw`UPDATE voice_lines SET status='active', agent_id=${agentId}::uuid
       WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
     await audit(tx, ctx, 'voice.line.activated', lineId, { ...timesOf(input), ...(heard && { fallback_heard_at: heard.toISOString() }) });
-    return rent;
+    return { rent, releaseRequested: line.release_requested };
   }, getWorkerPrisma());
 }
 
@@ -393,7 +422,7 @@ export async function removeVoiceLine(ctx: Ctx, lineId: string): Promise<void> {
     await audit(tx, ctx, 'voice.line.removed', lineId);
     const [link] = await tx.$queryRaw<{ sub: string | null }[]>`SELECT subaccount_id AS sub FROM voice_provider_accounts WHERE account_id=${accountId}::uuid`;
     // Our own line with the switch off: nothing new happens. A customer's number costs money whatever the switch says here.
-    if (!link?.sub && !voiceLinesEnabled()) return;
+    if (!link?.sub && !line.requested && !voiceLinesEnabled()) return;
     await openLineLeft(tx, accountId, { id: lineId, phone_number: line.phone_number, sip_trunk_id: line.sip_trunk_id, used_elsewhere: false }, link?.sub ?? null, 'removed:at_once');
   }, getWorkerPrisma());
 }

@@ -344,7 +344,8 @@ export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
   const { accountId } = ctx;
   const target = typeof change.forward_number === 'string' ? await forwardTarget(ctx, lineId, change.forward_number) : change.forward_number;
   return withTenant(ctx, async (tx) => {
-    // The agent before the line, as deleting an agent locks them.
+    // The workspace first, as a purge does. The agent before the line, as deleting an agent locks them.
+    await tx.$queryRaw`SELECT 1 FROM accounts WHERE id = ${accountId}::uuid FOR KEY SHARE`;
     if (change.agent_id) {
       const [agent] = await tx.$queryRaw<unknown[]>`SELECT 1 FROM ai_agents
         WHERE account_id = ${accountId}::uuid AND id = ${change.agent_id}::uuid FOR KEY SHARE`;
@@ -379,6 +380,7 @@ export async function updateVoiceLine(ctx: SettingsMember, lineId: string,
 export async function setVoiceLineRelease(ctx: SettingsMember, lineId: string, last4: string | null): Promise<VoiceLineView> {
   const { accountId, userId } = ctx, wanted = last4 !== null;
   return withTenant(ctx, async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM accounts WHERE id = ${accountId}::uuid FOR KEY SHARE`; // First, as a purge does.
     const [stored] = await tx.$queryRaw<{ last4: string; wanted: boolean }[]>`SELECT right(phone_number, 4) AS last4,
         release_requested_at IS NOT NULL AS wanted FROM voice_lines
       WHERE account_id = ${accountId}::uuid AND id = ${lineId}::uuid AND deleted_at IS NULL FOR UPDATE`;

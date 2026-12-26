@@ -2,7 +2,7 @@
  * Operator command for AI calling lines: our own (ca1-d) and those of customers (ca3-b). Run on the worker; the steps are in docs/runbooks/voice-line.md:
  *
  *   npx tsx src/lib/voice/line-cli.ts list     --account <id>
- *   npx tsx src/lib/voice/line-cli.ts add      --account <id> --label <text> --number +91... --trunk <LiveKit trunk id>       our own line
+ *   npx tsx src/lib/voice/line-cli.ts add      --account <id> --label <text> --number +91... --trunk <LiveKit trunk id>       our own line: a number of our main Plivo account
  *   npx tsx src/lib/voice/line-cli.ts add      --account <id> --request <id> --number +91... --trunk <LiveKit trunk id>       a customer's
  *   npx tsx src/lib/voice/line-cli.ts connect  --account <id> --line <id> --direct-sip-refused-at <time> --call-rang-at <time>
  *   npx tsx src/lib/voice/line-cli.ts activate --account <id> --line <id> --agent <id> --direct-sip-refused-at <time> --call-rang-at <time> [--fallback-heard-at <time>]
@@ -20,6 +20,7 @@ import { config } from 'dotenv';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { voiceLinesEnabled } from './flag';
 import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
   VoiceLineError, VoiceLineStepError,
@@ -48,9 +49,11 @@ const HELP: Record<VoiceLineError['code'] | VoiceLineStepError['code'], string> 
   request_needed: 'this workspace is a customer (it asked for a number, or is linked at Plivo): use --request <id> instead of --label, or the line would pay no monthly price',
   request_not_found: 'this workspace has no such request',
   request_not_approved: 'the request is not approved, is closed, or has a line with another number or trunk: look in the console under Voice health > Lines',
+  workspace_closing: 'this workspace is being deleted: no line is added, connected or activated for it. "pause", "stop-forward" and "remove" still work',
   lines_off: 'VOICE_LINES_ENABLED is not "true" where this command runs: run it on the worker, with the worker\'s variables',
   wallet_off: 'this line pays a monthly price, and VOICE_WALLET_ENABLED or VOICE_AGENT_ENABLED is not "true" where this command runs: run it on the worker, with the worker\'s variables',
   provider_not_checked: 'Plivo could not be asked (no credentials here, or no clear answer): nothing was changed, try again later',
+  number_not_in_main_account: 'Plivo does not have this number in our main account, so it is not a line of our own: a customer\'s number is added with --request <id>',
   number_not_in_subaccount: 'Plivo does not have this number in the sub-account linked to this workspace: check the number, the sub-account and the link',
   link_changed: 'the link to Plivo was changed in the console at this moment: look at it there, then run the command again',
   kyc_not_accepted: 'the application of this workspace is not accepted at Plivo, or not linked: look in the console under Voice health > Lines',
@@ -77,6 +80,12 @@ const RENT_SAYS = {
   none: 'No month was taken: none is due yet, or no price is set (Console > Voice health > Lines).',
   unpaid: 'No month was taken: the balance is too low. The line works only until its days of grace are over.',
   free: 'This is our own line: it pays no monthly price.',
+};
+/** What a line does with a call. */
+const STATUS_SAYS = {
+  pending: 'It is pending: every call is refused until you connect it.',
+  paused: 'It is paused: the agent answers when you activate it.',
+  active: 'It is active and takes calls.',
 };
 
 class UsageError extends Error {}
@@ -117,61 +126,72 @@ function parse(argv: string[]): { action: Action; has: (name: string) => boolean
 
 interface ListedLine { id: string; label: string; status: string; last_four: string }
 
-async function run(argv: string[], print: (line: string) => void): Promise<void> {
+async function run(argv: string[], write: (line: string) => void): Promise<void> {
   const { action, has, get, id, time } = parse(argv);
   const accountId = id('account');
   // The + makes the operator type the country code; ten bare digits would be stored as another country's number.
   const digits = (number: string) => { if (!number.startsWith('+')) throw new VoiceLineError('invalid_number'); return number.slice(1); };
   // The app takes any short text as a trunk id. A mistyped one would pass activation and then refuse every call.
   const trunk = () => { if (!LIVEKIT_TRUNK.test(get('trunk'))) throw new VoiceLineError('invalid_trunk'); return get('trunk'); };
+  // After a step that is done, so a name that cannot be read is no failure. Quoted: it is the customer's own text.
+  const print = async (text: string) => {
+    const name = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`, getWorkerPrisma())
+      .then(([row]) => row?.name, () => undefined);
+    write(`Workspace ${name === undefined ? accountId : JSON.stringify(name)}: ${text}`);
+  };
   switch (action) {
     case 'list': {
       const lines = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<ListedLine[]>`
         SELECT id::text AS id, label, status, right(phone_number, 4) AS last_four FROM voice_lines
         WHERE account_id=${accountId}::uuid AND deleted_at IS NULL ORDER BY created_at, id`, getWorkerPrisma());
-      for (const line of lines) print(`${line.id}  ${line.status}  ...${line.last_four}  ${line.label}`);
-      if (!lines.length) print('No lines.');
+      for (const line of lines) write(`${line.id}  ${line.status}  ...${line.last_four}  ${line.label}`);
+      if (!lines.length) write('No lines.');
       return;
     }
     case 'add': {
       if (has('label') === has('request')) throw new UsageError('add takes either --request (a customer\'s line) or --label (our own)');
       const requestId = has('request') ? id('request') : null, phoneNumber = digits(get('number')), sipTrunkId = trunk();
-      const line = requestId ? await addRequestedVoiceLine({ accountId }, { requestId, phoneNumber, sipTrunkId })
-        : await createVoiceLine({ accountId }, { label: get('label'), phoneNumber, sipTrunkId });
-      print(`Added ${line.id}. It is pending: every call is refused until you ${requestId ? 'connect' : 'activate'} it.`);
+      if (requestId) {
+        const line = await addRequestedVoiceLine({ accountId }, { requestId, phoneNumber, sipTrunkId });
+        await print(`This request has the line ${line.id}. ${STATUS_SAYS[line.status]}`);
+        return;
+      }
+      const line = await createVoiceLine({ accountId }, { label: get('label'), phoneNumber, sipTrunkId });
+      await print(`Added ${line.id}. It is pending: every call is refused until you activate it.`);
       return;
     }
     case 'connect':
       await connectVoiceLine({ accountId }, { lineId: id('line'), directSipRefusedAt: time('direct-sip-refused-at'), callRangAt: time('call-rang-at') });
-      print('Connected and paused. Call the number now: you must hear the message. Then activate it with the time of that call.');
+      await print('Connected and paused. Call the number now: you must hear the message. About 10 minutes later, when Plivo has its record, activate the line with the time of that call.');
       return;
     case 'activate': {
-      const rent = await activateVoiceLine({ accountId }, {
+      const { rent, releaseRequested } = await activateVoiceLine({ accountId }, {
         lineId: id('line'), agentId: id('agent'), directSipRefusedAt: time('direct-sip-refused-at'), callRangAt: time('call-rang-at'),
         ...(has('fallback-heard-at') && { fallbackHeardAt: time('fallback-heard-at') }),
       });
-      print(`Active. The line takes calls now. ${RENT_SAYS[rent ?? 'free']}`);
+      await print(`Active. The line takes calls now. ${RENT_SAYS[rent ?? 'free']}${releaseRequested ? ' NOTE: the owner has asked to give this number back. Ask them whether they still want that.' : ''}`);
       return;
     }
     case 'allow-forward':
       await allowVoiceLineForward({ accountId }, id('line'), { number: digits(get('number')), answeredAt: time('answered-at') });
-      print('Allowed. Calls the agent cannot take may ring this staff phone while the workspace has chosen that. If a test call through the line does not reach it, use "stop-forward".');
+      await print('Allowed. Calls the agent cannot take may ring this staff phone while the workspace has chosen that. If a test call through the line does not reach it, use "stop-forward".');
       return;
     case 'stop-forward':
       await allowVoiceLineForward({ accountId }, id('line'), null);
-      print('Stopped. Callers hear the message.');
+      await print('Stopped. No call is forwarded to the staff phone.');
       return;
     case 'trunk':
       await changeVoiceLineTrunk({ accountId }, id('line'), trunk());
-      print('The line has this trunk. If that is a change, it is pending again and refuses every call: repeat both outside tests, then connect and activate it.');
+      await print('The line has this trunk. If that is a change, it is pending again and refuses every call: repeat both outside tests, then connect and activate it.');
       return;
     case 'pause':
       await pauseVoiceLine({ accountId }, id('line'));
-      print('Paused. New calls are refused; running calls go on.');
+      await print(voiceLinesEnabled() ? 'Paused. The agent takes no new calls: callers hear the message, or the tested staff phone rings. Running calls go on.'
+        : 'Paused. New calls are refused; running calls go on.');
       return;
     case 'remove':
       await removeVoiceLine({ accountId }, id('line'));
-      print('Removed. The number and the trunk can be added again. Nothing was given back: the number is still rented at Plivo until you give it back there.');
+      await print('Removed. The number and the trunk can be added again. Nothing was given back: the number is still rented at Plivo until you give it back there.');
   }
 }
 

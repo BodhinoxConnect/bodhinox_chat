@@ -281,11 +281,14 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
   let [chosen] = fits;
   if (fits.length > 1 && fits.every((v) => v.call.fallback)) {
     // ca3-b: only refused calls. Nothing is charged for any of them, and an ambiguous report would stand in the way of every call near it (7). One
-    // whose fallback explains the answer, a message before a forward (a forward explains every length, so it can take the report that is left), and
-    // of those the first that did not start before Plivo's call: so each report leaves the next its own.
-    const explained = fits.filter((v) => fallbackAnswered(facts, v.call.fallback)), messages = explained.filter((v) => v.call.fallback === 'message');
-    const open = messages.length ? messages : explained.length ? explained : fits;
-    chosen = open.find((v) => v.call.started_at >= facts.initiatedAt) ?? open[open.length - 1];
+    // whose fallback explains the answer, and of those the first that did not start before Plivo's call: so each report leaves the next its own.
+    // Of a forward and a message that began together or just after it the message: a forward explains every length, so it can take the report that is
+    // left. A message call that began before the forward has a report of its own.
+    const explained = fits.filter((v) => fallbackAnswered(facts, v.call.fallback)), open = explained.length ? explained : fits;
+    const first = open.find((v) => v.call.started_at >= facts.initiatedAt) ?? open[open.length - 1];
+    chosen = (first.call.fallback === 'forward' && open.find((v) => v.call.fallback === 'message'
+      && v.call.started_at >= first.call.started_at
+      && v.call.started_at.getTime() - first.call.started_at.getTime() <= MATCH_START_BEFORE_SECONDS * 1000)) || first;
   } else if (fits.length > 1) {
     // ca3-b: one answered call, and beside it only refused ones with a fallback. The report of the answered call has its length. One with another
     // length may be the refused call's: it waits until the answered call has its own report, and never takes it.
@@ -395,8 +398,13 @@ export async function runVoiceStatus(payload: Record<string, unknown>, assertLea
   if (lines.length === 0) { await finish(db, receipt.id, 'no_line'); return; }
   if (lines.length > 1) { await finish(db, receipt.id, 'ambiguous'); return; }
   const [line] = lines;
-  // The app stores no row for a call to a line that is not active yet.
-  if (line.line_status === 'pending') { await finish(db, receipt.id, 'not_active', { lineId: line.line_id }); return; }
+  // The app stores no row for a call to a line that was never connected. One that has calls is pending only because it got another trunk (lines.ts): the
+  // report may be about a call from before that, which is confirmed and charged like any other.
+  if (line.line_status === 'pending') {
+    const calls = await withTenant({ accountId: line.account_id, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_calls
+      WHERE account_id = ${line.account_id}::uuid AND line_id = ${line.line_id}::uuid LIMIT 1`, db);
+    if (!calls.length) { await finish(db, receipt.id, 'not_active', { lineId: line.line_id }); return; }
+  }
   if (receipt.row_expected === null) {
     const expected = rowExpected(factsOf(receipt), line.line_status, voiceAgentEnabled() && aiDeploymentEnabled());
     await db.$executeRaw`UPDATE voice_webhook_receipts SET line_id = ${line.line_id}::uuid, row_expected = ${expected}::boolean

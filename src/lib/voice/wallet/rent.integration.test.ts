@@ -13,8 +13,9 @@ import type { Job } from '@/lib/jobs/queue';
 import { runWorkspacePurge } from '@/lib/privacy/workspace-purge';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
 import { finish, grantCall, inboundBody, postVoice, q, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
+import en from '../../../../messages/en.json';
 import { activateVoiceLine, pauseVoiceLine } from '../lines';
-import { resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
+import { RENT_GRACE_DAYS, resetVoiceRentScheduleForTests, rentRefusal, runVoiceRent, scheduleVoiceRent, takeRent } from './rent';
 import { settleWallet } from './settle';
 import { getWallet, walletEntries } from './view';
 
@@ -110,6 +111,10 @@ const lockWaits = (atLeast: number) => vi.waitFor(async () => {
   expect((await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")).length).toBeGreaterThanOrEqual(atLeast);
 }, { timeout: 4_000, interval: 20 });
 
+it('the customer reads the real days of grace', () => {
+  expect(en.Voice.lines.rent.unpaid).toContain(`${RENT_GRACE_DAYS} days after this date`);
+});
+
 describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on PostgreSQL (ca3-b)', { timeout: 120_000 }, () => {
   let a: VoiceTenant, b: VoiceTenant;
   const all = () => [a.accountId, b.accountId];
@@ -182,11 +187,11 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       const [second, third] = [await addLine(a), await addLine(a)];
       await setPaidTo(a.lineId, day(-3));
       await setPaidTo(second, day(-2));
-      // Unpaid for longer than a month: its month begins today.
+      // Paid after the days of grace: its month begins 7 days ago.
       await setPaidTo(third, day(-40));
       await runVoiceRent(a.accountId);
       expect([await rents(a, a.lineId), await rents(a, second), await rents(a, third)]).toEqual([
-        [{ start: day(-3), paise: -RENT }], [{ start: day(-2), paise: -RENT - 1_000 }], [{ start: day(), paise: -RENT - 1_000 }]]);
+        [{ start: day(-3), paise: -RENT }], [{ start: day(-2), paise: -RENT - 1_000 }], [{ start: day(-7), paise: -RENT }]]);
     });
 
     it('a first price, set by staff during a day, counts from the next day on', async () => {
@@ -262,7 +267,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       const held = await hold(a, RENT + 1);
       await setPaidTo(a.lineId, day());
       await runVoiceRent(a.accountId);
-      expect([await rents(a), await paidTo(a.lineId)]).toEqual([[], day()]);
+      // There is enough, so nobody is asked for more yet.
+      expect([await rents(a), await paidTo(a.lineId), await told(a)]).toEqual([[], day(), []]);
       expect(await money(a)).toEqual({ balance: 2 * RENT, ledger: 2 * RENT, held: RENT + 1 });
       await q("UPDATE voice_wallet_holds SET state = 'released', settled_at = now(), reason = 'missed' WHERE id = $1", [held]);
       await hold(a, RENT);
@@ -282,7 +288,14 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
         await db.query('COMMIT');
         await run;
       });
-      expect([await rents(a), await paidTo(a.lineId), await told(a)]).toEqual([[], day(), ['due']]);
+      expect([await rents(a), await paidTo(a.lineId), await told(a)]).toEqual([[], day(), []]);
+      // Before the calls stop we always say so.
+      await setPaidTo(a.lineId, day(-5));
+      await runVoiceRent(a.accountId);
+      expect(await told(a)).toEqual([]);
+      await setPaidTo(a.lineId, day(-6));
+      await runVoiceRent(a.accountId);
+      expect(await told(a)).toEqual(['last']);
     });
 
     it('two lines and money for one: one is paid, whatever runs at once', async () => {
@@ -341,10 +354,28 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       }
     });
 
-    it('says nothing 3 days before when there is enough', async () => {
+    it('says nothing 3 days before when there is enough, also when a call holds it', async () => {
       await staff(a, 'credit', RENT);
+      await hold(a, RENT);
       await at(-3);
       expect([await told(a), await rents(a)]).toEqual([[], []]);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['billing', () => q("INSERT INTO account_subscriptions(account_id, plan_id, status) VALUES($1, 'basic', 'suspended') ON CONFLICT (account_id) DO UPDATE SET status = 'suspended'", [a.accountId])],
+      ['staff', () => q("INSERT INTO account_lifecycle(account_id, status, suspended_at, suspend_reason, suspended_by_email) VALUES($1, 'admin_suspended', now(), 'Test', 'ops@example.invalid')", [a.accountId])],
+    ])('a workspace stopped by %s cannot add money: it is asked for it only afterwards, and is still told before the calls stop', async (_by, stop) => {
+      await stop();
+      await at(-3);
+      await at(0);
+      expect(await told(a)).toEqual([]);
+      await q("UPDATE account_subscriptions SET status = 'active' WHERE account_id = $1", [a.accountId]);
+      await q('DELETE FROM account_lifecycle WHERE account_id = $1', [a.accountId]);
+      await at(0);
+      expect(await told(a)).toEqual(['due']);
+      await stop();
+      await at(6);
+      expect(await told(a)).toEqual(['due', 'last']);
     });
 
     it('the line works for 7 days, then callers hear the message and are never forwarded, also on a paused line; a top-up brings it back at once', async () => {
@@ -379,12 +410,30 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
       expect(await runJobs(a)).toEqual([]);
     });
 
-    it('unpaid for more than a month: the new month starts today, and the time without calls is no debt', async () => {
-      await at(40);
-      await staff(a, 'credit', 10 * RENT);
-      await runVoiceRent(a.accountId);
-      expect(await rents(a)).toEqual([{ start: day(), paise: -RENT }]);
-      expect((await paidTo(a.lineId))! > day()).toBe(true);
+    it('paid after the days of grace: the month begins 7 days before the payment, and never inside a paid one', async () => {
+      await staff(a, 'credit', RENT);
+      await setPaidTo(a.lineId, '2026-11-02');
+      await runVoiceRent(a.accountId, undefined, noon('2026-11-02'));
+      const lines: Record<string, string> = {};
+      // Due on 2 December, with the day it is paid on.
+      for (const paid of ['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-26', '2027-03-07']) {
+        lines[paid] = await addLine(a);
+        await setPaidTo(lines[paid], '2026-12-02');
+      }
+      await runVoiceRent(a.accountId, undefined, noon('2026-12-26'));
+      expect(await rents(a)).toHaveLength(1);
+      await staff(a, 'credit', 20 * RENT);
+      const pays = async (lineId: string, today: string) => {
+        await withTenant({ accountId: a.accountId, role: 'owner' }, async (tx) => takeRent(tx, a.accountId, lineId, await paidTo(lineId), noon(today)), getWorkerPrisma());
+        return [(await rents(a, lineId)).at(-1)!.start, await paidTo(lineId)];
+      };
+      expect(await Promise.all(Object.entries(lines).map(([paid, id]) => pays(id, paid)))).toEqual([
+        ['2026-12-02', '2027-01-02'], ['2026-12-02', '2027-01-02'], ['2026-12-03', '2027-01-03'], ['2026-12-19', '2027-01-19'], ['2027-02-28', '2027-03-28']]);
+      // The line that paid November, and its months after a late one.
+      expect(await pays(a.lineId, '2026-12-26')).toEqual(['2026-12-19', '2027-01-19']);
+      expect(await pays(a.lineId, '2027-02-07')).toEqual(['2027-01-31', '2027-02-28']);
+      expect(await pays(a.lineId, '2027-02-28')).toEqual(['2027-02-28', '2027-03-31']);
+      expect(await rents(a, a.lineId)).toHaveLength(4);
     });
   });
 
@@ -453,7 +502,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the monthly price of a phone number on 
 
     await runVoiceRent(a.accountId);
     const member = (t: VoiceTenant) => ({ accountId: t.accountId, userId: t.users.owner.userId, role: 'owner' as const });
-    expect((await walletEntries(member(a), null))?.entries[0]).toMatchObject({ kind: 'rent', amount_paise: -RENT, call_id: null, seconds: null });
+    expect((await walletEntries(member(a), null))?.entries[0]).toMatchObject({ kind: 'rent', amount_paise: -RENT, call_id: null, seconds: null, last4: a.number.slice(-4), month: day(-7) });
     expect((await walletEntries(member(b), null))?.entries.map((entry) => entry.kind)).toEqual(['credit']);
     expect(await getWallet(member(a))).toMatchObject({ number_rent: true });
     vi.stubEnv('VOICE_LINES_ENABLED', '');

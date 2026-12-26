@@ -39,6 +39,8 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
   if (sql.includes('crm_voice_line_for_provider')) return h.lines.filter((l) => l.number === v[0]).map((l) => ({ account_id: l.account_id, line_id: l.line_id, line_status: l.line_status }));
   if (sql.includes('SELECT DISTINCT call_id::text FROM voice_webhook_receipts'))
     return [...new Set([...h.receipts.values()].filter((r) => r.call_uuid === v[0] && r.id !== v[1] && r.call_id).map((r) => r.call_id))].map((call_id) => ({ call_id }));
+  if (sql.includes('SELECT 1 FROM voice_calls WHERE account_id = ?::uuid AND line_id = ?::uuid'))
+    return [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0] && c.line_id === v[1]).slice(0, 1);
   if (sql.includes('provider_call_id = ?')) return [...h.calls.values()].filter((c) => c.account_id === h.tenant && c.account_id === v[0] && c.provider_call_id === v[1] && c.channel === 'pstn').map((c) => ({ id: c.id }));
   // callEndedTx (ca2-e): the call as it is when webhooks and the CRM are told. The statement's own rule runs in call-ended.integration.test.ts.
   if (sql.includes('emit_domain_event(')) { const c = visible(v[2]); h.told.push({ status: c?.status, proven: !!c?.provider_confirmed_at }); return []; }
@@ -216,7 +218,17 @@ describe('step 1: the line', () => {
     const r = receipt();
     await run(r);
     expect(R(r)).toMatchObject({ outcome: 'not_active', line_id: LINE_A, caller_number: null });
-    expect(h.tenants).toEqual([]);
+    // Only to see that it has no calls.
+    expect(h.tenants).toEqual([A]);
+    expect(h.jobs).toEqual([]);
+  });
+
+  it('confirms a call of a line that is pending again because it got another trunk (ca3-b)', async () => {
+    h.lines[0].line_status = 'pending';
+    const c = call(), r = receipt();
+    await run(r);
+    expect(R(r)).toMatchObject({ outcome: 'matched', call_id: c });
+    expect(C(c).provider_confirmed_at).not.toBeNull();
   });
 
   it('decides row_expected once, at the first look', async () => {

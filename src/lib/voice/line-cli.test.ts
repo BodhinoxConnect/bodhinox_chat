@@ -1,6 +1,7 @@
 // The operator command (ca1-d): its options, its answers, and that no phone number or database text reaches the screen.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlanLimitError } from '@/lib/billing/entitlements';
+import { withTenant } from '@/lib/db/tenant';
 import { lineCli } from './line-cli';
 import {
   activateVoiceLine, addRequestedVoiceLine, allowVoiceLineForward, changeVoiceLineTrunk, connectVoiceLine, createVoiceLine, pauseVoiceLine, removeVoiceLine,
@@ -41,8 +42,8 @@ beforeEach(() => {
   rows.lines = [];
   rows.accounts = [];
   vi.mocked(createVoiceLine).mockResolvedValue({ id: LINE });
-  vi.mocked(addRequestedVoiceLine).mockResolvedValue({ id: LINE });
-  vi.mocked(activateVoiceLine).mockResolvedValue(null);
+  vi.mocked(addRequestedVoiceLine).mockResolvedValue({ id: LINE, status: 'pending' });
+  vi.mocked(activateVoiceLine).mockResolvedValue({ rent: null, releaseRequested: false });
   vi.mocked(pauseVoiceLine).mockResolvedValue(undefined);
   vi.mocked(removeVoiceLine).mockResolvedValue(undefined);
 });
@@ -107,9 +108,41 @@ describe('voice line command', () => {
 
   it('says whether a month was taken', async () => {
     for (const [rent, says] of [['paid', 'A month was taken'], ['none', 'No month was taken: none is due'], ['unpaid', 'No month was taken: the balance'], [null, 'our own line']] as const) {
-      vi.mocked(activateVoiceLine).mockResolvedValueOnce(rent);
-      expect((await cli(...ACTIVATE)).out, String(rent)).toContain(says);
+      vi.mocked(activateVoiceLine).mockResolvedValueOnce({ rent, releaseRequested: false });
+      const { out } = await cli(...ACTIVATE);
+      expect(out, String(rent)).toContain(says);
+      expect(out).not.toContain('give this number back');
     }
+  });
+
+  it('says that the owner has asked to give the number back', async () => {
+    vi.mocked(activateVoiceLine).mockResolvedValueOnce({ rent: 'paid', releaseRequested: true });
+    expect((await cli(...ACTIVATE)).out).toContain('the owner has asked to give this number back');
+  });
+
+  it('a repeated add says how the line stands now', async () => {
+    for (const [status, says] of [['pending', 'It is pending: every call is refused'], ['paused', 'It is paused'], ['active', 'It is active and takes calls']] as const) {
+      vi.mocked(addRequestedVoiceLine).mockResolvedValueOnce({ id: LINE, status });
+      const { out } = await cli(...ADD_REQUESTED);
+      expect(out).toContain(says);
+      expect(out.includes('pending')).toBe(status === 'pending');
+    }
+  });
+
+  it('names the workspace after a step, or its id when the name cannot be read', async () => {
+    rows.lines = [{ name: 'Test "Clinic"\nPune' }];
+    expect((await cli('pause', '--account', ACCOUNT, '--line', LINE)).out).toMatch(/^Workspace "Test \\"Clinic\\"\\nPune": Paused\./);
+    vi.mocked(withTenant).mockRejectedValueOnce(new Error('gone'));
+    expect(await cli('remove', '--account', ACCOUNT, '--line', LINE)).toMatchObject({ code: 0, err: '', out: expect.stringMatching(new RegExp(`^Workspace ${ACCOUNT}: Removed\\.`)) });
+  });
+
+  it('says what callers get while a line is paused, with the switch on and off', async () => {
+    const pause = async () => (await cli('pause', '--account', ACCOUNT, '--line', LINE)).out;
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    expect(await pause()).toContain('callers hear the message');
+    vi.stubEnv('VOICE_LINES_ENABLED', '');
+    expect(await pause()).toContain('New calls are refused');
+    vi.unstubAllEnvs();
   });
 
   it('names the open request when a customer\'s line is added as our own', async () => {

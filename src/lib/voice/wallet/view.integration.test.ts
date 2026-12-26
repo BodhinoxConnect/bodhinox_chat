@@ -158,7 +158,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the calling balance on the screens, on 
     expect(first.entries).toHaveLength(50);
     expect(seen.map((entry) => entry.id)).toEqual(all);
     // These calls are gone, so there is nothing to open.
-    expect(first.entries[0]).toEqual({ id: all[0], kind: 'call', amount_paise: -600, seconds: 60, at: expect.any(String), call_id: null });
+    expect(first.entries[0]).toEqual({ id: all[0], kind: 'call', amount_paise: -600, seconds: 60, at: expect.any(String), call_id: null, last4: null, month: null });
   });
 
   it('a call that still exists is named with the time it began', async () => {
