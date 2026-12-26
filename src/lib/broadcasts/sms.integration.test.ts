@@ -33,6 +33,7 @@ import { reserveSmsSlot, smsIntervalMs } from '@/lib/sms/pacing';
 import { handleSmsReportJob } from '@/lib/sms/reports';
 import { sendSms, settleAbandonedSms } from '@/lib/sms/send';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { MAX_THROTTLE_RETRIES } from '@/lib/whatsapp/broadcast-core';
 import { SMS_PROVIDER_REFUSED_CODE, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureRole, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
@@ -460,6 +461,23 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS campaigns (v2.3-b, real database)',
     expect(sent.length).toBe(3);
     expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 2, failed_count: 0 });
     expect(await countNeedsReview(a.users.admin.context)).toBe(0);
+  });
+
+  it('"too many calls" for about an hour pauses the campaign and tells the admins; a resume sends to everybody once', async () => {
+    await people(2, {});
+    const id = await campaign(ids.service);
+    reply = () => answer(429, {});
+    let passes = 0;
+    for (; (await waiting(id)).length; passes++) await run(id);
+    expect(passes).toBe(MAX_THROTTLE_RETRIES + 1);
+    expect(await row(id)).toMatchObject({ status: 'paused', pause_reason: null, failed_count: 0 });
+    expect(await statuses(id)).toEqual(['pending', 'pending']);
+    expect((await notices(id))[0].body).toContain('about an hour');
+    sent = []; reply = took;
+    expect((await resume(id)).body).toMatchObject({ resuming: 2 });
+    await run(id);
+    expect(sent.length).toBe(2);
+    expect(await row(id)).toMatchObject({ status: 'sent', sent_count: 2 });
   });
 
   it('one refused number fails alone and for good; a refused key pauses the campaign and nobody is lost', async () => {

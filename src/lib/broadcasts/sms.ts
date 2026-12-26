@@ -421,6 +421,7 @@ const PAUSE_TEXT: Record<Exclude<SmsPauseReason, null>, string> = {
 /** For a pause without a pause_reason of its own (broadcasts_pause_reason_check has none for these). */
 const PAUSE_CODE_TEXT: Partial<Record<string, string>> = {
   outcome_unknown: `The SMS provider gave no clear answer for ${SMS_STOP_AFTER} people in a row. Check those people on the campaign page, then resume it.`,
+  rate_limited: 'The SMS provider took no more SMS for about an hour. Resume the campaign later.',
   template_mismatch: 'The operator refuses its SMS: the text does not match the approved DLT template. Correct the template, then resume the campaign.',
   dlt_blocked: 'The operator refuses its SMS because of the DLT registration. Correct it with your operator, then resume the campaign.',
   not_in_plan: 'Your plan does not include SMS.',
@@ -482,8 +483,8 @@ export async function runSmsBroadcastPass(accountId: string, broadcastId: string
   if (pass.heldUntil) return queueCampaignWakeUp({ accountId, broadcastId, scope: 'pending', payload, jobId: job.id, until: pass.heldUntil, held: [] });
   if (pass.throttled) {
     const next = pass.sent > 0 ? 1 : throttles + 1;
-    // As for WhatsApp: after about an hour without progress it is left as stalled, and a member can resume it.
-    if (next > MAX_THROTTLE_RETRIES) { console.error('[worker] SMS campaign stalled after repeated throttling', { broadcastId }); return; }
+    // About an hour without progress. There is no next job, so it pauses and the admins are told; a member can resume it.
+    if (next > MAX_THROTTLE_RETRIES) return pauseSmsCampaign(accountId, broadcastId, 'rate_limited', null);
     await enqueueJob('broadcast.dispatch', { ...payload, throttles: next }, { tenantId: accountId, runAt: new Date(Date.now() + throttleDelayMs(next)), dedupeKey: `broadcast:${broadcastId}:throttled:${job.id}` });
     return;
   }
