@@ -1,3 +1,5 @@
+import { isProductTemplateKind, productsFitKind } from '@/lib/whatsapp/product-templates';
+import { resolveCampaignProducts } from '@/lib/broadcasts/campaign-products';
 import { payloadRange, scheduledSlotsBetween, scheduleRange } from './schedule';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { createAdminClient } from '@/lib/data/admin';
@@ -404,6 +406,20 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           await finalizeBroadcastStatus(db, broadcastId);
           if (ended.left && pending) await queuePendingPass();
           return;
+        }
+        // Backlog 75: every product must still be shown in the catalogue of the campaign's number, or nothing of this batch goes out.
+        const chosen = plan.sendExtras?.products;
+        const productKind = plan.templateRow?.template_kind;
+        if (chosen || isProductTemplateKind(productKind)) {
+          const products = isProductTemplateKind(productKind) && productsFitKind(productKind, chosen)
+            ? await withTenant({ accountId, role: 'owner' }, (tx) => resolveCampaignProducts(tx, accountId, plan.whatsappConfigId, chosen), getWorkerPrisma())
+            : null;
+          if (!products) {
+            await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, { broadcastId, reason: 'products_unavailable' }), getWorkerPrisma());
+            console.warn('[worker] broadcast paused', { broadcastId, reason: 'products_unavailable' });
+            return;
+          }
+          plan.sendExtras = { ...plan.sendExtras, products };
         }
         // ie-e: the estimated cost of each message is claimed before it is sent; at a cap the campaign pauses.
         const claimCost = campaignCostCapEnabled()

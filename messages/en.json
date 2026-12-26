@@ -3193,6 +3193,7 @@
       "pauseReason": {
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
+        "products_unavailable": "Paused because a product of this campaign is hidden or no longer in the catalogue of its number. Show it again and press Resume, or duplicate the campaign with other products.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
@@ -6514,13 +6515,19 @@
         "standard": "Standard",
         "carousel": "Carousel",
         "authentication": "Authentication",
-        "limited_time_offer": "Limited-time offer"
+        "limited_time_offer": "Limited-time offer",
+        "product": "One product",
+        "product_list": "Several products",
+        "catalog": "Full catalogue"
       },
       "kindHints": {
         "standard": "Text with an optional header, footer and buttons.",
         "carousel": "A short message followed by 2 to 10 swipeable cards, each with media and buttons.",
         "authentication": "A one-time code with a copy button. WhatsApp writes the message text.",
-        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends."
+        "limited_time_offer": "A promotion with an offer banner and an optional countdown to when it ends.",
+        "product": "One product from your catalogue with its picture and price. You choose it when you make the campaign.",
+        "product_list": "Up to 30 products in up to 10 sections. You choose them when you make the campaign.",
+        "catalog": "A button that opens your whole catalogue. You choose whose picture is shown when you make the campaign."
       },
       "dialogDraftTitle": "Edit draft",
       "preview": "Preview",
@@ -10594,7 +10601,13 @@
       "authOneTapApps": "One-tap autofill needs 1 to {max} Android apps.",
       "authOneTapPackage": "App {n}: enter a valid Android package name, like com.example.app (at most {max} characters).",
       "authOneTapHash": "App {n}: the signature hash must be exactly {length} characters: letters, digits, +, / or =.",
-      "authOneTapDuplicate": "App {n} is listed twice."
+      "authOneTapDuplicate": "App {n} is listed twice.",
+      "productsRequired": "Choose the products of this template: it can only be sent from a campaign.",
+      "productCategory": "Product templates must use the Marketing category.",
+      "productNoButtons": "Product templates have one fixed button from WhatsApp; remove the other buttons.",
+      "productNoHeader": "This product template cannot have a header: WhatsApp shows the product picture.",
+      "productListHeader": "A template with several products needs a text header.",
+      "productHeaderVariable": "The header of a product template cannot contain a variable."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",
@@ -10635,7 +10648,9 @@
       "authCodeInvalid": "Enter the one-time code.",
       "authCodeTooLong": "The one-time code can be at most {max} characters.",
       "flowOfferMinutes": "Enter how many minutes the offer lasts, from 1 to {max}.",
-      "cardValueEmpty": "Card {card}: value {n} is empty."
+      "cardValueEmpty": "Card {card}: value {n} is empty.",
+      "productsOnlyCampaign": "Product templates can only be sent from a campaign, where the products are chosen.",
+      "productsInvalid": "Choose up to 30 products in up to 10 sections, each product once and section titles of at most 24 characters."
     },
     "forms": {
       "notObject": "The form definition is invalid.",
@@ -11288,7 +11303,8 @@
         "variables_changed": "The AI changed your variables, so your text was kept. Try again.",
         "facts_changed": "The AI changed a link, a number or the order of the variables, so your text was kept. Try again.",
         "too_long": "The AI text was too long for a template, so your text was kept. Try Shorter."
-      }
+      },
+      "productTemplatesOff": "Product templates are not available."
     },
     "formsEndpoint": {
       "required": "{label} is required.",

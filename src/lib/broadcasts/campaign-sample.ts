@@ -1,5 +1,6 @@
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { campaignVariableKeys, mergeCampaignCards, splitFrozenParams, type CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
+import type { SendProducts } from '@/lib/whatsapp/product-templates';
 import type { MessageTemplate } from '@/types';
 import { trackedButtonIndex } from './tracking';
 import { SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
@@ -9,7 +10,7 @@ import { SAMPLE_ONE_TIME_CODE } from '@/lib/flows/one-time-code-config';
  * does not carry. Header media, body count and buttons are the same for everyone, so one sample validates a campaign.
  * Used when a campaign is created and again when an approval releases one (awaiting-template).
  */
-export function assertCampaignSample(template: MessageTemplate, extras: CampaignSendExtras, headerMediaUrl?: string): void {
+export function assertCampaignSample(template: MessageTemplate, extras: Omit<CampaignSendExtras, 'products'> & { products?: SendProducts }, headerMediaUrl?: string): void {
   const split = splitFrozenParams(template, campaignVariableKeys(template).map(() => 'x'));
   const tracked = trackedButtonIndex(template);
   const { oneTimeCode, ...fixed } = extras;

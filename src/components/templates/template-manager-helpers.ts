@@ -142,6 +142,9 @@ export const HEADER_FORMATS_BY_KIND: Record<TemplateKind, readonly HeaderFormat[
   limited_time_offer: ['none', 'image', 'video'],
   carousel: ['none'],
   authentication: ['none'],
+  product: ['none'],
+  product_list: ['text'],
+  catalog: ['none'],
 };
 
 export const CATEGORIES_BY_KIND: Record<TemplateKind, readonly MessageTemplate['category'][]> = {
@@ -149,6 +152,9 @@ export const CATEGORIES_BY_KIND: Record<TemplateKind, readonly MessageTemplate['
   carousel: ['Marketing'],
   limited_time_offer: ['Marketing'],
   authentication: ['Authentication'],
+  product: ['Marketing'],
+  product_list: ['Marketing'],
+  catalog: ['Marketing'],
 };
 
 export const BUTTON_TYPES_BY_KIND: Record<TemplateKind, readonly TemplateButton['type'][]> = {
@@ -156,6 +162,10 @@ export const BUTTON_TYPES_BY_KIND: Record<TemplateKind, readonly TemplateButton[
   limited_time_offer: ['URL', 'COPY_CODE'],
   carousel: [],
   authentication: [],
+  // Their one button comes with the kind.
+  product: [],
+  product_list: [],
+  catalog: [],
 };
 
 /** The button types the editor offers; the call button (left-a) only on standard templates and only while it is switched on. */
@@ -307,7 +317,7 @@ export function withTemplateKind(form: TemplateFormData, kind: TemplateKind): Te
     category: categories.includes(form.category) ? form.category : categories[0],
     header_format: HEADER_FORMATS_BY_KIND[kind].includes(form.header_format)
       ? form.header_format
-      : 'none',
+      : HEADER_FORMATS_BY_KIND[kind][0],
     // Each category has its own range.
     ttl_seconds: null,
   };
@@ -473,7 +483,7 @@ function contentPayloadFromForm(form: TemplateFormData): TemplatePayload {
         ? { header_media_url: form.header_media_url.trim() }
         : {}
       : {}),
-    ...(form.buttons.length > 0
+    ...(form.buttons.length > 0 && BUTTON_TYPES_BY_KIND[kind].length > 0
       ? { buttons: kind === 'limited_time_offer' ? orderLimitedTimeOfferButtons(form.buttons) : form.buttons }
       : {}),
     ...(Object.keys(sample_values).length > 0 ? { sample_values } : {}),

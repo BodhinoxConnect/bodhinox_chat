@@ -42,6 +42,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { isProductTemplateKind } from '@/lib/whatsapp/product-templates';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
 import { callHoursPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
@@ -370,12 +371,18 @@ export function TemplateEditorDialog({
     carousel: t('kinds.carousel'),
     authentication: t('kinds.authentication'),
     limited_time_offer: t('kinds.limited_time_offer'),
+    product: t('kinds.product'),
+    product_list: t('kinds.product_list'),
+    catalog: t('kinds.catalog'),
   };
   const kindHint: Record<TemplateKind, string> = {
     standard: t('kindHints.standard'),
     carousel: t('kindHints.carousel'),
     authentication: t('kindHints.authentication'),
     limited_time_offer: t('kindHints.limited_time_offer'),
+    product: t('kindHints.product'),
+    product_list: t('kindHints.product_list'),
+    catalog: t('kindHints.catalog'),
   };
 
   return (
@@ -401,7 +408,7 @@ export function TemplateEditorDialog({
                   setForm((prev) => withTemplateKind(prev, k));
                   setUndoBody(null);
                 }}
-                options={TEMPLATE_KINDS.map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
+                options={TEMPLATE_KINDS.filter((k) => k === kind || !isProductTemplateKind(k)).map((k) => ({ value: k, label: kindLabel[k], disabled: (isEdit && kind !== k) || rewriting !== null }))}
               />
               <p className="px-1 text-xs text-muted-foreground">{isEdit ? t('kindFixed') : kindHint[kind]}</p>
             </div>

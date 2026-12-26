@@ -8,6 +8,8 @@
  *           that WABA pauses, and the numbers show the problem in Settings for a day (PAYMENT_ISSUE).
  *   132015, 132016 and a template stored as PAUSED, DISABLED or REJECTED: the campaign pauses.
  *
+ * Not Meta: 'products_unavailable' pauses one campaign whose product is hidden or missing, before a batch (jobs/handlers).
+ *
  * Final for the recipient (failed with a clear reason, left out of "Retry failed", campaign goes on):
  *   131049  Meta chose not to deliver: its marketing message limit for this person.
  *   131026  the number cannot receive WhatsApp messages (not on WhatsApp, or an old app).
@@ -45,6 +47,12 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
       body: 'Meta refused messages because of a payment problem on your WhatsApp Business Account (code 131042). ' +
         'Meta bills you directly: fix the payment method in WhatsApp Manager, Payment settings. ' +
         (names.length ? `${campaigns} paused. ${pending}` : 'Campaigns from this account pause until it is fixed.'),
+    };
+  if (reason === 'products_unavailable')
+    return {
+      title: 'Campaign paused: product not available',
+      body: `A product of ${campaigns} is hidden or no longer in the catalogue of its number. ${pending} ` +
+        'Show the product again and press Resume, or duplicate the campaign with other products.',
     };
   return {
     title: 'Campaign paused: template unavailable',
@@ -118,13 +126,13 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
   await createNotification(tx, {
     accountId,
     userIds: await workspaceAdmins(tx, accountId),
-    event: reason === 'template_unavailable' ? 'template_rejected' : 'number_quality',
+    event: reason === 'template_unavailable' || reason === 'products_unavailable' ? 'template_rejected' : 'number_quality',
     title,
     body,
     link: reason === 'payment_issue' ? '/settings?tab=whatsapp' : first ? `/broadcasts/${first.id}` : '/broadcasts',
     // One alert per real transition: a pause happens once per campaign until it is resumed.
     dedupeKey: first ? `campaign-halt:${reason}:${first.id}:${first.paused_at.getTime()}` : `campaign-halt:${reason}:${numberIds.join(',').slice(0, 120)}:${Math.floor(Date.now() / 3_600_000)}`,
-    whatsappConfigId: reason === 'template_unavailable' ? null : origin?.whatsapp_config_id ?? null,
+    whatsappConfigId: reason === 'template_unavailable' || reason === 'products_unavailable' ? null : origin?.whatsapp_config_id ?? null,
   });
   return paused.map((row) => row.id);
 }
