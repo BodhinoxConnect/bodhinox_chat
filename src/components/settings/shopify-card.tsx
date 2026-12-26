@@ -76,6 +76,8 @@ interface State {
   rules: RuleDto[];
   templates: TemplateDto[];
   fields: string[];
+  /** Backlog 329 a: the events a live flow answers too. */
+  flow_events?: string[];
 }
 
 const templateKey = (t: { name: string; language: string | null }) => `${t.name}::${t.language ?? ""}`;
@@ -258,6 +260,7 @@ export function ShopifyCard() {
               initial={state.rules.find((r) => r.event === event) ?? emptyRule(event)}
               templates={state.templates}
               fields={state.fields}
+              flowAlsoOn={state.flow_events?.includes(event) ?? false}
               canEdit={canEdit && installed}
               errorText={errorText}
               onSaved={(rule) => setState((s) => s && { ...s, rules: [...s.rules.filter((r) => r.event !== rule.event), rule] })}
@@ -270,10 +273,11 @@ export function ShopifyCard() {
   );
 }
 
-function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }: {
+function RuleEditor({ initial, templates, fields, flowAlsoOn, canEdit, errorText, onSaved }: {
   initial: RuleDto;
   templates: TemplateDto[];
   fields: string[];
+  flowAlsoOn: boolean;
   canEdit: boolean;
   errorText: (code: unknown) => string;
   onSaved: (rule: RuleDto) => void;
@@ -329,6 +333,11 @@ function RuleEditor({ initial, templates, fields, canEdit, errorText, onSaved }:
         control={<Switch checked={rule.enabled} onCheckedChange={(v: boolean) => setRule({ ...rule, enabled: v })} disabled={disabled || !rule.template_name}
           aria-label={t("enableEvent", { event: eventName })} />}
       />
+      {flowAlsoOn && rule.enabled && (
+        <SettingsBlock>
+          <p role="status" className="rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300">{t("flowAlsoOn")}</p>
+        </SettingsBlock>
+      )}
       <SettingsRow label={t("number")} htmlFor={`${id}-number`}>
         <NumberSelect id={`${id}-number`} numbers={numbers} value={rule.whatsapp_config_id} disabled={disabled}
           onChange={(v) => setRule({ ...rule, whatsapp_config_id: v })} emptyLabel={t("defaultNumber")} />

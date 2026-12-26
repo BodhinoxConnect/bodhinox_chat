@@ -5349,7 +5349,9 @@
       "askTextQty": "مرحبًا، لدي سؤال عن {product}، الكمية {quantity}: {url}"
     },
     "reviews": {
-      "reply": "رد المتجر"
+      "reply": "رد المتجر",
+      "imported": "تقييم مستورد",
+      "someImported": "يشمل تقييمات استوردها المتجر."
     },
     "wishlist": {
       "title": "العناصر المحفوظة",
