@@ -33,7 +33,7 @@ import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
 import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowEntryLimit, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendSmsNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
-import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
+import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, nodeTimeout, templateWaits } from "./engine/helpers";
 import { type AdminClient, flowEntryLimit, insertRun, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
 import { commentEventOf, flowTemplateGuard, releaseUntriedTemplate, runPrivateReplyStep, sendButtonsAndSuspend, sendCards, sendListAndSuspend, sendTemplateNode, templateSuppression } from "./engine/send";
@@ -602,8 +602,9 @@ export async function advanceFromNodeKey(
         currentKey = cfg.next_node_key;
         continue;
       }
+      let arrived: boolean;
       try {
-        await sendTemplateNode(db, run, node);
+        arrived = await sendTemplateNode(db, run, node);
       } catch (err) {
         if (guard.reserved) await releaseUntriedTemplate(run, node);
         const failure = await divertSendFailure(db, run, node, err);
@@ -620,6 +621,16 @@ export async function advanceFromNodeKey(
       }
       if (!templateWaits(node.config)) {
         currentKey = cfg.next_node_key ?? null;
+        continue;
+      }
+      if (!arrived) {
+        // v2.3-d: what follows when no answer comes, at once: the step's own timeout, else the end of the run.
+        const timeout = nodeTimeout(node.config, node.node_type);
+        if (!timeout) {
+          await endRun(db, run.id, "timed_out", "timed_out_on_reply");
+          return { outcome: "completed" };
+        }
+        currentKey = timeout.next;
         continue;
       }
       const advanced = await advanceCurrentNodeKey(db, run, run.current_node_key, node.node_key);
