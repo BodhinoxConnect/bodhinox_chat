@@ -2540,6 +2540,16 @@
           "optedInOn": "Opted in on {date}",
           "noRecord": "Receives messages. No opt-in recorded.",
           "subscribed": "Subscribed to messages",
+          "smsName": "Promotional SMS",
+          "smsUnknown": "Not known, so none are sent",
+          "smsRefused": "They do not want SMS",
+          "smsOptedOutOn": "Opted out on {date}. A new opt-in is possible {days} days after that.",
+          "smsAskTitle": "Turn on promotional SMS for {name}?",
+          "smsAskText": "Record it only if they agreed to get promotional SMS from you. The change is saved with your name.",
+          "smsStopTitle": "Stop promotional SMS for {name}?",
+          "smsStopText": "They get no promotional SMS any more, and nobody can turn it on again for {days} days.",
+          "smsStopYes": "Yes, stop",
+          "smsLocked": "This person opted out less than {days} days ago, so SMS cannot be turned on yet.",
           "askTitle": "Turn on WhatsApp messages for {name}?",
           "askText": "Record an opt-in only if they agreed to receive messages from you. The change is saved with your name.",
           "yesAgreed": "Yes, they agreed",
@@ -33821,7 +33831,17 @@
       "staging_refused": "This test system may not send to this number.",
       "outcome_unknown": "No clear answer from Exotel. The SMS may have arrived: do not send again until you have checked.",
       "number_removed": "The test number was deleted with the data of a contact.",
-      "internal_error": "Something went wrong on our side before it was sent."
+      "internal_error": "Something went wrong on our side before it was sent.",
+      "contact_blocked": "The contact is blocked.",
+      "no_consent": "The person has not agreed to promotional SMS."
     }
+  },
+  "SmsStop": {
+    "title": "Stop promotional SMS",
+    "help": "Press the button and the business that sent you this link stops its promotional SMS to you. SMS about your orders can still come.",
+    "button": "Stop SMS",
+    "done": "Done. The business that sent you this link will not send you promotional SMS any more.",
+    "error": "Something went wrong. Please try again.",
+    "tooMany": "Too many people are doing this at the moment. Please try again in a minute."
   }
 }
