@@ -32,7 +32,11 @@ export const SMS_OPT_OUT_LOCK_DAYS = 90;
 export const SMS_SEND_JOB = 'sms.send';
 export const SMS_REPORT_JOB = 'sms.report';
 export const SMS_SEND_ATTEMPTS = 5;
-export const smsLaneKey = (accountId: string) => `sms:${accountId}`;
+/**
+ * The sms.send lane of a workspace: one SMS at a time. Promotional SMS (not a test of one) have their own: hundreds held for 10:00 would
+ * otherwise go before every service SMS of the day.
+ */
+export const smsLaneKey = (accountId: string, category?: 'promotional') => `sms:${category === 'promotional' ? 'promo:' : ''}${accountId}`;
 /** The dispatchOnce key of a test (without the workspace); Needs review reads the row's id from any key that starts with sms:. */
 export const smsIntentKey = (messageId: string) => `sms:${messageId}`;
 

@@ -3,7 +3,22 @@
 import { nextWindowOpening, type SendWindow } from '@/lib/broadcasts/send-window';
 import { quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
 
+/** Any number in India: quiet hours follow the person's own time zone. */
+const INDIAN_NUMBER = '919000000000';
+
 export const PROMO_SMS_WINDOW: SendWindow = { start: 10 * 60, end: 21 * 60, timeZone: 'Asia/Kolkata' };
+
+/** True when quiet hours, or the campaign's own send window, never meet 10:00 to 21:00: such an SMS would wait for ever. */
+export function promoSmsNeverOpen(now: Date, guard: ActiveSendGuard | null, window: SendWindow | null): boolean {
+  let at = now;
+  // Every step jumps to an opening of one of the three, never past a time when all are open; two days have fewer openings than this.
+  for (let step = 0; step < 8; step++) {
+    const closed = [nextWindowOpening(at, PROMO_SMS_WINDOW), window && nextWindowOpening(at, window), guard && quietHoldUntil(guard, INDIAN_NUMBER, at)].filter((d): d is Date => !!d);
+    if (!closed.length) return false;
+    at = new Date(Math.max(...closed.map(Number)));
+  }
+  return true;
+}
 
 /** When a promotional SMS held now may go, or null when it may go now. The later of both openings wins. `guard`: from loadActiveSendGuard. */
 export function promoSmsHoldUntil(now: Date, guard: ActiveSendGuard | null = null, phone: string | null = null): Date | null {

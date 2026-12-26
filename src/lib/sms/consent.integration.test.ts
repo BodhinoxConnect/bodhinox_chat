@@ -24,8 +24,10 @@ import {
 } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { smsWorkerTx } from './connection';
+import { smsLaneKey } from './config';
 import { smsRefusal } from './consent';
 import { smsStopLink } from './opt-out';
+import { smsIntervalMs } from './pacing';
 import { handleSmsReportJob } from './reports';
 import { handleSmsSendJob, sendSms } from './send';
 import type { SmsCategory } from './types';
@@ -73,7 +75,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
       [a.accountId, encrypt(JSON.stringify({ apiKey: 'exotelkey12345', apiToken: 'exoteltoken12345' }))]);
     for (const [i, category] of (['promotional', 'service_implicit', 'transactional'] as const).entries()) {
       const [sender] = await q<{ id: string }>('INSERT INTO sms_senders(account_id,header,"use") VALUES($1,$2,$3) RETURNING id', [a.accountId, `BODHN${i}`, category === 'promotional' ? 'promotional' : 'service']);
-      templates[category] = (await q<{ id: string }>("INSERT INTO sms_templates(account_id,name,body,dlt_template_id,category,sender_id) VALUES($1,'t','Hello from the shop',$2,$3,$4) RETURNING id",
+      templates[category] = (await q<{ id: string }>("INSERT INTO sms_templates(account_id,name,body,dlt_template_id,category,sender_id,tested_at) VALUES($1,'t','Hello from the shop',$2,$3,$4,now()) RETURNING id",
         [a.accountId, `110716000000001234${i}`, category, sender.id]))[0].id;
     }
   }, 120_000);
@@ -154,6 +156,66 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS consent, stop link and hours (v2.3-
       expect(await q('SELECT status, attempts, run_at FROM jobs WHERE id=$1', [job.id])).toEqual([{ status: 'pending', attempts: 4, run_at: india('12:00:00') }]);
       await q('DELETE FROM jobs WHERE id=$1', [job.id]);
     } finally { await q('DELETE FROM send_guard_settings WHERE account_id=$1', [a.accountId]); }
+  });
+
+  it.each([['6581234567', false], ['6421234567', false], ['9607771234', false], ['9876543210', false], ['919876543210', true]])('a contact\'s number %s is Indian: %s; only a typed test number may come without 91', async (phone, indian) => {
+    const id = await contact({ phone });
+    try {
+      const message = await queued(id, 'service_implicit');
+      expect(await sendAt('12:00:00', message)).toBe(indian ? 'accepted' : 'skipped');
+      expect(await row(message)).toEqual({ status: indian ? 'accepted' : 'skipped', reason_code: indian ? null : 'no_phone' });
+      expect(h.safeFetch).toHaveBeenCalledTimes(indian ? 1 : 0);
+    } finally { await q('DELETE FROM contacts WHERE id=$1', [id]); }
+  });
+
+  it('switched off, an SMS of a campaign, a flow or a store rule waits and goes later; a test needs SMS_ENABLED only', async () => {
+    const id = await contact();
+    for (const source of ['campaign', 'flow', 'store_rule']) {
+      const message = await queued(id, 'service_implicit');
+      await q('UPDATE sms_messages SET source=$2 WHERE id=$1', [message, source]);
+      for (const off of ['SMS_CAMPAIGNS_ENABLED', 'SMS_ENABLED']) {
+        vi.stubEnv(off, '');
+        h.safeFetch.mockClear();
+        const held = await sendAt('12:00:00', message);
+        expect(held, `${source} ${off}`).toBeInstanceOf(JobHeldError);
+        expect((held as JobHeldError).until).toEqual(india('13:00:00'));
+        expect(await row(message)).toEqual({ status: 'queued', reason_code: null });
+        expect(h.safeFetch).not.toHaveBeenCalled();
+        vi.stubEnv(off, 'true');
+      }
+      expect(await sendAt('13:00:00', message)).toBe('accepted');
+    }
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', '');
+    const test = randomUUID();
+    await q("INSERT INTO sms_messages(id,account_id,template_id,source,intent_key) VALUES($1,$2,$3,'test',$4)", [test, a.accountId, templates.service_implicit, `sms:${test}`]);
+    expect(await sendSms({ accountId: a.accountId, messageId: test, to: '9876543210', values: {}, customerValues: [] }, turn)).toBe('accepted');
+  });
+
+  it('a template changed while its SMS wait is not sent until it was tested again', async () => {
+    const message = await queued(await contact(), 'service_implicit');
+    await q('UPDATE sms_templates SET tested_at=NULL WHERE id=$1', [templates.service_implicit]);
+    try {
+      expect(await sendAt('12:00:00', message)).toBeInstanceOf(JobHeldError);
+      expect(await row(message)).toEqual({ status: 'queued', reason_code: null });
+      expect(h.safeFetch).not.toHaveBeenCalled();
+    } finally { await q('UPDATE sms_templates SET tested_at=now() WHERE id=$1', [templates.service_implicit]); }
+    expect(await sendAt('13:00:00', message)).toBe('accepted');
+  });
+
+  it('promotional SMS wait in their own lane and come due one after the other, so service SMS never wait behind them', async () => {
+    const lane = smsLaneKey(a.accountId, 'promotional');
+    expect(lane).not.toBe(smsLaneKey(a.accountId));
+    const due: Date[] = [];
+    try {
+      for (let i = 0; i < 3; i++) {
+        const message = await queued(await contact(YES), 'promotional'), held = await sendAt('21:30:00', message);
+        const [job] = await q<Job>("INSERT INTO jobs(type,tenant_id,payload,lane_key,status,attempts,max_attempts,lease_token,lease_until) VALUES('sms.send',$1,'{}',$2,'running',1,5,gen_random_uuid(),now()+interval '1 minute') RETURNING *", [a.accountId, lane]);
+        await finishJob(job, held);
+        due.push((await q<{ run_at: Date }>('SELECT run_at FROM jobs WHERE id=$1', [job.id]))[0].run_at);
+      }
+    } finally { await q('DELETE FROM jobs WHERE lane_key=$1', [lane]); }
+    const opens = new Date('2027-04-14T10:00:00+05:30').getTime(), step = smsIntervalMs('exotel');
+    expect(due.map((at) => at.getTime() - opens)).toEqual([0, step, 2 * step]);
   });
 
   it('a job says which values the customer chose; one that does not say gets the strict check for all', async () => {

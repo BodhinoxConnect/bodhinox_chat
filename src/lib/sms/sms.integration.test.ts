@@ -573,6 +573,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect(state.sends).toBe(0);
 
     // SMS to a contact: one sent, one unclear, one on its way while the contact is erased.
+    vi.stubEnv('SMS_CAMPAIGNS_ENABLED', 'true');
     const [contact] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Erase Me','919876543210') RETURNING id", [a.accountId, a.users.admin.userId]);
     const sent = await queue(a, templateId), unclear = await queue(a, templateId), running = await queue(a, templateId), all = [sent, unclear, running];
     await q("UPDATE sms_messages SET contact_id=$2, source='campaign' WHERE id=ANY($1::uuid[])", [all.map((s) => s.id), contact.id]);

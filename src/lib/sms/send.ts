@@ -19,16 +19,17 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { loadActiveSendGuard } from '@/lib/send-guard/guard';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
-import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsEnabled, smsIntentKey, smsLaneKey } from './config';
+import { SMS_SEND_ATTEMPTS, SMS_SEND_JOB, smsCampaignsEnabled, smsEnabled, smsIntentKey, smsLaneKey } from './config';
 import { lockSms, smsAdapter, smsBodyObject, smsTenant, smsWorkerTx, storedSmsConnection, type SmsActor, type StoredSmsConnection } from './connection';
 import { recordSmsOptOut, smsRefusalSql } from './consent';
 import { SmsRefusedError, SmsRequestError } from './errors';
 import { smsParts } from './parts';
+import { smsIntervalMs } from './pacing';
 import { promoSmsHoldUntil } from './promo-hours';
-import { indianMobile, renderSms, SmsRenderError } from './render';
+import { contactIndianMobile, indianMobile, renderSms, SmsRenderError } from './render';
 import { smsReportUrl } from './reports';
 import { smsId } from './templates';
-import type { SmsCategory, SmsOutgoing, SmsReasonCode, SmsRefusal, SmsSource, SmsStatus, SmsVariable } from './types';
+import type { SmsCategory, SmsOutgoing, SmsProvider, SmsReasonCode, SmsRefusal, SmsSource, SmsStatus, SmsVariable } from './types';
 
 export interface SmsTurn { attempts: number; maxAttempts: number }
 export interface SendSmsInput {
@@ -44,7 +45,7 @@ export interface SendSmsInput {
 
 interface MessageRow {
   status: SmsStatus; source: SmsSource; intent_key: string; contact_id: string | null; refusal: SmsRefusal | null; phone: string | null; body: string; variables: SmsVariable[]; url_host: string | null;
-  dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; header: string; template_id: string;
+  dlt_template_id: string; category: SmsCategory; is_code: boolean; archived: boolean; tested: boolean; header: string; template_id: string;
 }
 type Intent = { status: string; result: { providerMessageId?: unknown } | null };
 type Prepared = { go: true; connection: StoredSmsConnection; message: SmsOutgoing; key: string; contactId: string | null } | { go: false; status: SmsStatus | null; heldUntil?: Date };
@@ -83,6 +84,17 @@ async function markAccepted(tx: TenantTransaction, accountId: string, id: string
   if (row?.connection_id) await tx.$executeRaw`UPDATE sms_connections SET last_sent_at=now(), last_error_code=NULL WHERE account_id=${accountId}::uuid AND id=${row.connection_id}::uuid`;
 }
 
+/** Sources behind SMS_CAMPAIGNS_ENABLED. Without the switch, or with a template that waits for a new test, their SMS wait: look again after this. */
+const CAMPAIGN_SOURCES: readonly SmsSource[] = ['campaign', 'flow', 'store_rule'];
+const RECHECK_MS = 60 * 60_000;
+
+/** SMS held for the same opening come due one after the other at the connection's pace, not all in one second. */
+async function pacedHold(tx: TenantTransaction, accountId: string, until: Date, provider: SmsProvider): Promise<Date> {
+  const [{ last }] = await tx.$queryRaw<{ last: Date | null }[]>`SELECT max(run_at) AS last FROM jobs WHERE lane_key=${smsLaneKey(accountId, 'promotional')}
+    AND status='pending' AND run_at >= ${until} AND run_at < ${until}::timestamptz + interval '11 hours'`;
+  return last ? new Date(last.getTime() + smsIntervalMs(provider)) : until;
+}
+
 /** Every check before the call, in one transaction; it also counts the SMS towards today's limit. */
 async function prepare({ accountId, messageId, to, values, customerValues }: SendSmsInput): Promise<Prepared> {
   return smsWorkerTx(accountId, async (tx): Promise<Prepared> => {
@@ -90,7 +102,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     const [row] = await tx.$queryRaw<MessageRow[]>`
       SELECT m.status, m.source, m.intent_key, m.contact_id::text AS contact_id, c.phone_normalized AS phone,
         ${smsRefusalSql(Prisma.sql`t.category`)} AS refusal, t.body, t.variables, t.url_host,
-        t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, s.header, t.id::text AS template_id
+        t.dlt_template_id, t.category, t.is_code, t.archived_at IS NOT NULL AS archived, t.tested_at IS NOT NULL AS tested, s.header, t.id::text AS template_id
       FROM sms_messages m JOIN sms_templates t ON t.account_id=m.account_id AND t.id=m.template_id
         JOIN sms_senders s ON s.account_id=t.account_id AND s.id=t.sender_id
         LEFT JOIN contacts c ON c.account_id=m.account_id AND c.id=m.contact_id
@@ -108,6 +120,8 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
       await settle(tx, accountId, messageId, status, reason);
       return { go: false, status };
     };
+    const recheck = (): Prepared => ({ go: false, status: 'queued', heldUntil: new Date(Date.now() + RECHECK_MS) });
+    if (CAMPAIGN_SOURCES.includes(row.source) && !smsCampaignsEnabled()) return recheck();
     if (!smsEnabled()) return stop('skipped', 'sms_off');
     if (await suspensionReason(tx, accountId)) return stop('skipped', 'workspace_paused');
     if (!(await getEntitlements(tx, accountId)).features.sms) return stop('skipped', 'not_in_plan');
@@ -115,13 +129,15 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
     if (!connection) return stop('skipped', 'not_connected');
     if (connection.status !== 'active') return stop('skipped', 'key_invalid');
     if (row.archived) return stop('skipped', 'template_archived');
+    // Edited while this SMS waited: nobody has seen the new text on a phone yet. Archiving the template ends the wait.
+    if (row.source !== 'test' && !row.tested) return recheck();
     // A test goes to a number an admin typed: no consent to look up, and any hour. Any other SMS follows the rule, also one without a contact.
     if (row.source !== 'test' && row.refusal) return stop('skipped', row.refusal);
-    const number = indianMobile(row.contact_id ? row.phone : to);
+    const number = row.source === 'test' ? indianMobile(to) : contactIndianMobile(row.contact_id ? row.phone : to);
     if (!number) return stop('skipped', row.contact_id || to ? 'no_phone' : 'number_removed');
     if (row.source !== 'test' && row.category === 'promotional') {
       const heldUntil = promoSmsHoldUntil(new Date(), await loadActiveSendGuard(accountId, tx), number);
-      if (heldUntil) return { go: false, status: 'queued', heldUntil };
+      if (heldUntil) return { go: false, status: 'queued', heldUntil: await pacedHold(tx, accountId, heldUntil, connection.provider) };
     }
     let text: string;
     try { text = renderSms(row, values, customerValues); } catch (error) {
@@ -143,7 +159,7 @@ async function prepare({ accountId, messageId, to, values, customerValues }: Sen
 
 /**
  * Sends the SMS of one row, at most once. Returns how the row stands (null: no such row here). Throws UncertainDispatchError when the outcome
- * is unclear, JobHeldError (nothing changed, the row stays queued) for a promotional SMS outside its hours, and the provider's own refusal only
+ * is unclear, JobHeldError (nothing changed, the row stays queued) for a promotional SMS outside its hours, with the switch off or an untested template, and the provider's own refusal only
  * for "too many calls" while the job has another turn.
  */
 export async function sendSms(input: SendSmsInput, turn: SmsTurn): Promise<SmsStatus | null> {

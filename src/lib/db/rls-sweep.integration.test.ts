@@ -640,7 +640,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     const written = ["admin_insert", "admin_update", "tenant_read"];
     expect(rows).toEqual([
       { name: "sms_connections", ...all, policies: ["sms_connections_migration_owner", "tenant_read", "worker_all"], app_inserts: false, app_updates: [] },
-      { name: "sms_messages", ...all, policies: ["admin_mark_sent", "admin_read", "worker_all"], app_inserts: false, app_updates: ["accepted_at", "reason_code", "status"] },
+      { name: "sms_messages", ...all, policies: ["admin_mark_not_sent", "admin_mark_sent", "admin_read", "worker_all"], app_inserts: false, app_updates: ["accepted_at", "reason_code", "status"] },
       { name: "sms_senders", ...all, policies: written, app_inserts: true, app_updates: ["archived_at", "use"] },
       { name: "sms_templates", ...all, policies: [...written, "worker_update"], app_inserts: true, app_updates: expect.any(Array) },
     ]);

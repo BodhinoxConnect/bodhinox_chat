@@ -117,7 +117,11 @@ export function renderSms(template: SmsTemplateText, values: Record<string, unkn
   return text;
 }
 
-/** An Indian mobile number as 91 and ten digits, or null. Accepts +91, 91, 0 or nothing in front, and spaces, dots or dashes. */
+/** A contact's stored number (phone_normalized: digits with the country code), or null when it is not an Indian mobile. Ten digits without 91 are
+ * another country's number: +65 8123 4567 must never become an Indian stranger. */
+export const contactIndianMobile = (phone: string | null | undefined): string | null => (phone && /^91[6-9]\d{9}$/.test(phone) ? phone : null);
+
+/** For a number an admin types in a test. An Indian mobile number as 91 and ten digits, or null. Accepts +91, 91, 0 or nothing in front, and spaces, dots or dashes. */
 export function indianMobile(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > 30 || !/^\+?[\d\s().-]+$/.test(raw.trim())) return null;
   const match = /^(?:91|0)?([6-9]\d{9})$/.exec(raw.replace(/\D/g, ''));
