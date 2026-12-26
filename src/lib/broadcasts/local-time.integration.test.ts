@@ -167,6 +167,12 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     expect(await times(west.id)).toEqual({ [two[0].slice(1)]: '2027-06-01T04:30Z', [two[1].slice(1)]: '2027-06-01T14:00Z' });
   });
 
+  it('10:00 in Tokyo is 06:30 of the workspace: it goes out then, the hours a campaign otherwise goes on in do not apply', async () => {
+    const { id, targets } = await create([`+8190${digits()}`], '2027-06-01T00:00:00Z');
+    await untilEnd(id, '2027-06-02T00:00:00Z');
+    expect(accepted).toEqual([{ to: targets[0], at: expect.stringMatching(/^2027-06-01T01:00/) }]);
+  });
+
   it('both clock changes: the same time on the clock in London and Cairo, one message in the skipped and in the repeated hour', async () => {
     const numbers = [GB(), EG()], [gb, eg] = numbers.map((n) => n.slice(1));
     for (const [made, london, cairo] of [
@@ -227,6 +233,9 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await at('2027-06-01T04:30:30Z', () => Promise.all([1, 2].map(() => handleJob({ id: randomUUID(), type: 'broadcast.dispatch', tenant_id: pair.a.accountId,
       payload: { broadcastId: id, scope: 'pending' }, attempts: 1, max_attempts: 5, lease_token: randomUUID() }))));
     expect(accepted).toHaveLength(3);
+    // The one that was locked out may still have its own job; both lead to the same people.
+    await work(id, '2027-06-01T04:31:30Z');
+    expect(await jobs(id)).toHaveLength(1);
     await untilEnd(id, '2027-06-02T00:00:00Z');
     expect(accepted).toHaveLength(4);
     expect((await campaign(id)).status).toBe('sent');
@@ -373,6 +382,35 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     expect(accepted).toHaveLength(5);
   });
 
+  it('the plan has no room in the new month: the campaign pauses, also without a daily limit; Resume says so', async () => {
+    const plan = 'localtime';
+    const { id } = await create([IN()], new Date(Date.now() - 40 * 86_400_000).toISOString(), { sendTime: { mode: 'local', start: 0, latest: 1439 } });
+    await q("UPDATE broadcast_recipients SET created_at=created_at - interval '40 days' WHERE broadcast_id=$1", [id]);
+    await q(`INSERT INTO plans(id,name,features,limits) VALUES($1,'Local','{"broadcasts":true,"campaign_scheduling":true}','{"messages_monthly":0}')`, [plan]);
+    await q('INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,$2)', [pair.a.accountId, plan]);
+    try {
+      await work(id, new Date());
+      expect(calls).toEqual([]);
+      expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'plan_limit' });
+      expect(await resume(id, 'pending')).toBe(402);
+    } finally {
+      await q('DELETE FROM account_subscriptions WHERE account_id=$1', [pair.a.accountId]);
+      await q('DELETE FROM plans WHERE id=$1', [plan]);
+    }
+  });
+
+  it('Meta slows the number down for too long: the campaign tries again an hour later instead of standing still', async () => {
+    const { id } = await create([IN(), GB()], '2027-06-01T00:00:00Z');
+    await work(id, '2027-06-01T00:00:00Z');
+    await q("DELETE FROM jobs WHERE payload->>'broadcastId'=$1", [id]);
+    answer = () => refuse(130429, 429);
+    await pass(id, '2027-06-01T04:30:30Z', { throttles: 1000 });
+    expect((await jobs(id)).map((j) => iso(j.run_at)?.slice(0, 16))).toEqual(['2027-06-01T05:30']);
+    answer = accept;
+    await untilEnd(id, '2027-06-02T00:00:00Z');
+    expect(accepted).toHaveLength(2);
+  });
+
   it('scheduled for a day: from its first minute, moved with it, and "Send now" counts from now', async () => {
     const { users: { owner } } = pair.a;
     const { tag } = await people([IN()]);
@@ -403,6 +441,15 @@ describe.skipIf(!fixtureDatabaseUrls())('A time where each person is, on Postgre
     await create([IN()], new Date(soon).toISOString(), until(3 * 86_400_000));
     await expect(create([IN()], new Date(soon).toISOString(), { sendWindow: { start: 540, end: 1260 } })).rejects.toThrow(/replaces the send window/);
     await expect(create([IN()], new Date(soon).toISOString(), { sendTime: { mode: 'local', start: 600, latest: 659 } })).rejects.toThrow();
+    vi.stubEnv('CAMPAIGN_AB_TEST_ENABLED', 'true');
+    await expect(create([IN()], new Date(soon).toISOString(), { abTest: { templateId: utility, variables: {}, holdout: { percent: 20, metric: 'read', waitHours: 4 } } })).rejects.toThrow(/holding people back/);
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    await q("UPDATE message_templates SET status='PENDING' WHERE id=$1", [utility]);
+    try {
+      await expect(create([IN()], new Date(soon).toISOString(), { templateId: utility, whenApproved: true })).rejects.toThrow(/waits for template approval/);
+    } finally {
+      await q("UPDATE message_templates SET status='APPROVED' WHERE id=$1", [utility]);
+    }
   });
 
   it('the wizard hears only counts; a draft keeps the choice and drops it while the switch is off', async () => {
