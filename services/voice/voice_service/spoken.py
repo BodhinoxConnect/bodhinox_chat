@@ -20,27 +20,56 @@ _JOINERS = "\u200c\u200d"  # Telugu writes them inside a word
 _NUMBER = re.compile(r"\+?\d+(?:(?:[.,:/-]|[^\S\n])\d+)*")
 _PHONE = re.compile(r"\+\d{10,14}|(?:91)?[6-9]\d{9}|0\d{9,10}|18[06]0\d{6,7}")  # with its groups joined
 
-# NOT CHECKED YET: a native speaker must read the Hindi and Telugu words of the four lists below.
-_UNIT = (
-    r"[₹$€£%]|/-|(?:rs|inr|rupees?|lakhs?|crores?|thousand|percent|km|kg|sq)\b"
-    r"|रुप|रू|रु(?![\u0900-\u097f])|लाख|करोड|हज\u093c?ार|प्रतिशत|రూ|లక్ష|కోట్ల|కోటి|వేల|శాతం"
+# A Hindi or Telugu word starts here: the short forms below are also the end of many longer words.
+_START = r"(?<![\u0900-\u097f\u0c00-\u0c7f])"
+
+# NOT CHECKED YET: a native speaker must read the Hindi and Telugu words of all lists here.
+_MONEY = (
+    r"(?:[₹$€£]|/-|(?<![a-z])(?:rs|inr|rupees?|dollars?|lakhs?|crores?|thousand|mrp|prices?|costs?|fees?|total"
+    r"|rent|rates?|amount|salary|budget|discount|charges?|deposit|loan|balance|worth|emi|pay|paid)\b"
+    rf"|{_START}(?:रुप|रू|रु(?![\u0900-\u097f])|डॉलर|लाख|करोड|हज\u093c?ार|क\u093c?ीमत|दाम|फ\u093c?ीस|शुल्क"
+    r"|किराय|कुल|रकम|राशि|वेतन|सैलरी|రూ|రు(?![\u0c00-\u0c7f])|డాలర్|లక్ష|కోట్ల|కోటి|వేల|ధర|ఖరీదు|రేటు|ఖర్చు|ఫీజు"
+    r"|మొత్తం|అద్దె|జీతం))"
 )
-_PRICE = (
-    r"(?:price|costs?|fees?|total|rent|amount|salary|budget|discount|emi|pay|paid)\b"
-    r"|क\u093c?ीमत|दाम|फ\u093c?ीस|शुल्क|किराय|कुल|रकम|राशि|ధర|ఖర్చు|ఫీజు|మొత్తం|అద్దె|జీతం"
+_COUNT = (
+    r"(?:%|(?:percent|kms?|kgs?|kilomet(?:er|re)s?|met(?:er|re)s?|sq|sqft|feet|ft|people|persons?|students?"
+    r"|customers?|users?|members?|visitors?|units?|pieces?|items?|seats?|steps?|hours?|days?|years?)\b"
+    r"|प्रतिशत|किमी|किलो|मीटर|वर्ग|फ\u093c?ुट|लोग|छात्र|ग्राहक|सदस्य|दिन|శాతం|కిమీ|కిలో|మీటర్|చదరపు|అడుగు|మంది"
+    r"|విద్యార్థు|సభ్యు|రోజు)"
 )
-_CODE = (  # directly before the number
-    r"\b(?:(?:pin|code|otp|number)(?: is)?|order|invoice|reference|phone|mobile|whatsapp"
-    r"|call(?: us)?(?: on| at)?)"
-    r"|पिन|कोड|ऑर्डर|नंबर|नम्बर|फ\u093c?ोन|मोबाइल|పిన్|కోడ్|ఆర్డర్|నంబర్|నెంబర్|ఫోన్|మొబైల్"
+# These stand directly before their number. After a sure one only a unit right behind the number makes it an
+# amount. After another one, such as "order", any word about money in the sentence does.
+_SURE = (
+    rf"(?:\b(?:pin|code|otp)(?: number)?(?: is)?|{_START}(?:पिन|कोड|ओटीपी)(?: है)?"
+    rf"|{_START}(?:పిన్|కోడ్|ఓటీపీ))"
+)
+_CODE = (
+    r"(?:\b(?:number(?: is)?|(?:order|booking|invoice|reference|ticket)(?: no\.?)?)"
+    rf"|{_START}(?:(?:नंबर|नम्बर)(?: है)?|(?:ऑर्डर|बुकिंग|टिकट)(?: नं\.?)?"
+    r"|నంబర్|నంబరు|నెంబర్|నెంబరు|(?:ఆర్డర్|బుకింగ్|టికెట్)(?: నం\.?)?))"
+)
+_PHONE_WORD = (  # for a phone number only: a phone is also something with a price
+    r"(?:\b(?:phone|mobile|whatsapp|call(?: us)?(?: on| at)?)(?: number)?(?: is)?"
+    rf"|{_START}(?:फ\u093c?ोन|मोबाइल|ఫోన్|మొబైల్))"
 )
 _RANGE = ("to", "or", "and", "से", "या", "और", "నుండి", "నుంచి", "లేదా")
 
-_SENTENCE_END = re.compile(r"[\n!?।॥]|(?<!\brs)(?<!रु)(?<!रू)(?<!రూ)\.(?=\D)", re.IGNORECASE)
-_MONEY_BEFORE = re.compile(
-    rf"(?<![a-z\u0900-\u097f\u0c00-\u0c7f])(?:{_UNIT}|{_PRICE})(?!.*(?:{_CODE})[\s:#]*$)", re.IGNORECASE
+_SENTENCE_END = re.compile(
+    rf"[\n!?।॥]|(?<!\brs)(?<!\bno)(?<!{_START}रु)(?<!{_START}रू)(?<!{_START}नं)(?<!{_START}రూ)(?<!{_START}రు)"
+    rf"(?<!{_START}నం)\.(?=\D)",
+    re.IGNORECASE,
 )
-_MONEY_AFTER = re.compile(rf"\s*(?:(?:{'|'.join(_RANGE)}|[-–])\s*[\d,.]*\s*)?(?:{_UNIT})", re.IGNORECASE)
+_MONEY_BEFORE = re.compile(_MONEY, re.IGNORECASE)
+_CODE_BEFORE = re.compile(rf"(?:{_SURE}|{_CODE})[\s:#]*$", re.IGNORECASE)
+_SURE_BEFORE = re.compile(rf"{_SURE}[\s:#]*$", re.IGNORECASE)
+_PHONE_BEFORE = re.compile(rf"(?:{_SURE}|{_PHONE_WORD})[\s:#]*$", re.IGNORECASE)
+_AFTER_SURE = re.compile(
+    rf"\s*(?:(?:(?:{'|'.join(_RANGE)})\s|[-–])\s*[\d,.]*\s*)?(?:{_MONEY}|{_COUNT})", re.IGNORECASE
+)
+# Otherwise: money anywhere in the rest of the sentence, or a count after the number or its list.
+_AFTER = re.compile(
+    rf".*?{_MONEY}|(?:(?:{'|'.join(_RANGE)})\s|[-–&\d,.\s])*+{_COUNT}", re.IGNORECASE | re.DOTALL
+)
 
 
 def _in_word(ch: str) -> bool:
@@ -52,32 +81,38 @@ def _latin(ch: str) -> bool:
     return ch.isascii() and ch.isalpha()
 
 
-def _digit_by_digit(number: str) -> str:
-    """A phone number in groups, or every group of 5 or more digits. Anything else comes back as it is."""
-    sign = "+" if number.startswith("+") else ""
+def _phone(number: str) -> bool:
     groups = re.split(r"[^\S\n]|-", number.removeprefix("+"))
-    if all(group.isdecimal() for group in groups):
-        digits = "".join(str(int(ch)) for group in groups for ch in group)
-        sizes = [len(group) for group in groups]
-        # shortcut: a range without a currency such as 65450-72350 looks like a mobile number; the prompt
-        # asks for amounts with ₹ and commas. Two round numbers are taken for a range.
-        a_range = len(groups) > 1 and min(sizes) >= 4 and all(int(group) % 100 == 0 for group in groups)
-        if (
-            _PHONE.fullmatch(sign + digits)
-            and min(sizes) >= 2  # no list of numbers and no date
-            and max(sizes) >= 3
-            and (digits[0] != "0" or sizes[0] >= 3)
-            and not a_range
-        ):
-            return sign + " ".join("".join(groups))
+    if not all(group.isdecimal() for group in groups):
+        return False
+    digits = "".join(str(int(ch)) for group in groups for ch in group)
+    sizes = [len(group) for group in groups]
+    # Two round numbers are a range.
+    a_range = len(groups) > 1 and min(sizes) >= 4 and all(int(group) % 100 == 0 for group in groups)
+    return (
+        _PHONE.fullmatch(("+" if number.startswith("+") else "") + digits) is not None
+        and min(sizes) >= 2  # no list of numbers and no date
+        and max(sizes) >= 3
+        and (digits[0] != "0" or sizes[0] >= 3)
+        and not a_range
+    )
+
+
+def _digit_by_digit(number: str, after_code_word: bool) -> str:
+    """A phone number, or every group of 6 or more digits, after a code word also one of 5. Anything else
+    comes back as it is: a price that is misread does more harm than a code."""
+    if _phone(number):
+        sign = "+" if number.startswith("+") else ""
+        return sign + " ".join(ch for ch in number if ch.isdecimal())
 
     def read(match: re.Match[str]) -> str:
         code = match[0].removeprefix("+")
         if len(code) <= 8 and int(code) % 1000 == 0:
-            return match[0]  # 50000 is an amount without its mark, not a code
+            return match[0]  # 500000 is an amount without its mark, not a code
         return match[0][: -len(code)] + " ".join(code)
 
-    return re.sub(r"(?<!\S)\+?\d{5,}(?!\S)", read, number)
+    least = 5 if after_code_word and number.isdecimal() else 6
+    return re.sub(rf"(?<!\S)\+?\d{{{least},}}(?!\S)", read, number)
 
 
 class Spoken:
@@ -137,7 +172,13 @@ class Spoken:
                     continue
                 if len(self._rest) <= len(word) and not final:
                     return None
-                if len(start) == len(word) and not _in_word(self._rest[len(word) : len(word) + 1]):
+                next_two = self._rest[len(word) : len(word) + 2]
+                if len(start) == len(word) and word[-1].isdecimal() and next_two[:1] in tuple(".,:/-"):
+                    if len(next_two) == 1 and not final:
+                        return None
+                    if next_two[1:].isdecimal():
+                        continue  # the "5" of "Plan 5" is part of 5,000 or 5:30 here
+                if len(start) == len(word) and not _in_word(next_two[:1]):
                     return say if say != word else start, len(word)
         return "", 0
 
@@ -149,34 +190,46 @@ class Spoken:
         number, after = found[0], self._rest[found.end() :]
         if not final and (not after or (len(after) == 1 and (after in ".,:/-" or after.isspace()))):
             return None  # it may go on
-        as_written, said = (number, len(number)), _digit_by_digit(number)
+        as_written = number, len(number)
         before = unicodedata.normalize("NFC", _SENTENCE_END.split(self._before)[-1])
-        if said == number or _latin(self._before[-1:]) or _MONEY_BEFORE.search(before):
+        sure = number[0] == "+" or bool((_PHONE_BEFORE if _phone(number) else _SURE_BEFORE).search(before))
+        said = _digit_by_digit(number, _CODE_BEFORE.search(before) is not None)
+        if said == number or _latin(self._before[-1:]) or _latin(after[:1]):
+            return as_written
+        low, dash, high = number.partition("-")
+        if not sure and dash and len(low) == len(high) == 5 and low < high:  # 72350-85400 is rather a range
+            return as_written
+        if not sure and _MONEY_BEFORE.search(before):
             return as_written
         if end := _SENTENCE_END.search(after):
-            after = after[: end.start()]
-        elif not final:
-            following = after.split()
-            in_range = following and (following[0].casefold() in _RANGE or following[0][0] in "-–")
-            if len(following) <= (3 if in_range else 1):
-                return None  # a unit may follow
-        if _latin(after[:1]) or _MONEY_AFTER.match(unicodedata.normalize("NFC", after)):
+            after, final = after[: end.start()], True
+        text = unicodedata.normalize("NFC", after)
+        money = (_AFTER_SURE if sure else _AFTER).match(text)
+        if money and (final or money.end() < len(text)):  # at the very end the word may go on
             return as_written
-        return said, len(number)
+        following = after.split()
+        in_range = following and (following[0].casefold() in _RANGE or following[0][0] in "-–")
+        # Otherwise it waits for the end of the sentence. That costs no time: the voice gets whole sentences.
+        if final or (sure and len(following) > (3 if in_range else 1)):
+            return said, len(number)
+        return None
 
 
 def spoken(text: str, words: Sequence[Word], language: Language) -> str:
     return Spoken(words, language).push(text, final=True)
 
 
-async def speak(text: AsyncIterable[str], words: Sequence[Word], language: Language) -> AsyncIterator[str]:
-    """The same for a text that comes in pieces, with HELD where a word at first has to wait."""
+async def speak(
+    text: AsyncIterable[str], words: Sequence[Word], language: Language, mark: bool = False
+) -> AsyncIterator[str]:
+    """The same for a text that comes in pieces. `mark`: with HELD where a word at first has to wait."""
     voice = Spoken(words, language)
     async for piece in text:
         out = voice.push(piece)
-        if out or voice.waits_after_a_space:
+        held = mark and voice.waits_after_a_space
+        if out or held:
             # LiveKit lets a sentence go when the next one begins. Without the mark a held back word would
             # make the sentence before it later.
-            yield out + (HELD if voice.waits_after_a_space else "")
+            yield out + (HELD if held else "")
     if out := voice.push("", final=True):
         yield out

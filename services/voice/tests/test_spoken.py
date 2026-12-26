@@ -31,7 +31,17 @@ READ = [  # text, how it is said
     ("Call 040-23456789, please", "Call 0 4 0 2 3 4 5 6 7 8 9, please"),
     ("1800-123-4567", "1 8 0 0 1 2 3 4 5 6 7"),
     ("order #50008123 is ready", "order #5 0 0 0 8 1 2 3 is ready"),
-    ("Rs. 4500 for order 500081", "Rs. 4500 for order 5 0 0 0 8 1"),
+    ("The fee is ₹500, PIN code 500081", "The fee is ₹500, PIN code 5 0 0 0 8 1"),
+    ("For the price call 98765 43210 today", "For the price call 9 8 7 6 5 4 3 2 1 0 today"),
+    ("Reach +91 98765 43210 for the fees", "Reach +9 1 9 8 7 6 5 4 3 2 1 0 for the fees"),
+    ("Your booking 63313 is ready", "Your booking 6 3 3 1 3 is ready"),
+    ("Order no. 50081 is ready", "Order no. 5 0 0 8 1 is ready"),
+    ("आपका ओटीपी 45321 है", "आपका ओटीपी 4 5 3 2 1 है"),
+    ("ऑर्डर नं. 50081", "ऑर्डर नं. 5 0 0 8 1"),
+    ("మీ బుకింగ్ నంబర్ 63313", "మీ బుకింగ్ నంబర్ 6 3 3 1 3"),
+    ("వారు వస్తారు. 500081 మా పిన్", "వారు వస్తారు. 5 0 0 0 8 1 మా పిన్"),
+    ("ధర తెలుసు వస్తారు. 500081 మా పిన్", "ధర తెలుసు వస్తారు. 5 0 0 0 8 1 మా పిన్"),
+    ("Fees: ask the guru. गुरु. 500081 here", "Fees: ask the guru. गुरु. 5 0 0 0 8 1 here"),
     ("आपका पिन कोड 500081 है।", "आपका पिन कोड 5 0 0 0 8 1 है।"),
     ("पिन ५०००८१ है", "पिन ५ ० ० ० ८ १ है"),
     ("మీ పిన్ 500081కి పంపాము", "మీ పిన్ 5 0 0 0 8 1కి పంపాము"),
@@ -46,6 +56,20 @@ KEPT = [
     "The fee is 12500 per month", "कुल 12599", "65000-75000", "45500 to 52500 rupees", "45500 से 52500 रुपये",
     "45500 నుండి 52500 రూపాయలు", "₹45500 to 52500", "45500 - ₹52500", "45500–52500 rupees", "60 70 80 90 10",
     "2345 6789", "flight AB12345", "12345th", "08-03-2026 10", "2026-03-15T10:30", "5 to 6", "+", "a + b",
+    # a currency sign directly before always wins
+    "केवल₹45500", "सुमारे₹455001", "సుమారు₹455001", "only₹455001", "MRP₹455001", "code ₹455001", "PIN₹45500",
+    "రు. 455001", "455001 రు.", "455001 రు. మాత్రమే", "455001రు", "रु. 455001", "455001 रु. मात्र",
+    # 5 digits without a code word
+    "45500", "45999, right?", "phone 15999", "मोबाइल 15999",
+    "45500 మంది", "72350-85400", "pay 45500 now", "call me 45500",
+    # 6 digits with a word about money or a count
+    "455001 is the monthly price", "455001 मासिक वेतन", "सैलरी 455001", "ఖరీదు 455001", "రేటు 455001",
+    "MRP 455001",
+    "455001 डॉलर", "455001 is what your order costs", "455001 or 520001 rupees",
+    "455001, 520001 and 610001 rupees",
+    "fees of 455001 or 520001", "65450-72350 is the fee", "price of order 455001", "455001 people",
+    "455001 sqft", "455001 sq ft", "455001 kms", "455001 लोग", "455001 మంది", "455001 or 520001 people",
+    "455001, 520001 and 610001 customers", "455001 to 520001 kms", "PIN 45500 rupees", "OTP 45500 people",
 ]  # fmt: skip
 MIXED = [
     "Namaste, welcome to Asha Traders. Ravi and Raviteja sell 3M Store tape at ₹1,250.50; order 500081.",
@@ -93,6 +117,28 @@ def _pieces(text: str, cuts: list[int]) -> str:
     return "".join(voice.push(text[a:b]) for a, b in zip(edges, edges[1:], strict=False)) + voice.push(
         "", True
     )
+
+
+DIGIT_WORDS = (Word("Plan 5", {"en-IN": "Plan five"}), Word("Shop 5", {"en-IN": "Shop five"}))
+
+
+@pytest.mark.parametrize(
+    "text, said",
+    [
+        ("Plan 5,000 rupees", "Plan 5,000 rupees"),
+        ("Shop 5:30", "Shop 5:30"),
+        ("Plan 5.5 or Plan 5/6 or Plan 5-6", "Plan 5.5 or Plan 5/6 or Plan 5-6"),
+        ("Plan 5, Shop 5: yes. Plan 5.", "Plan five, Shop five: yes. Plan five."),
+        ("Plan 50", "Plan 50"),
+    ],
+)
+def test_a_listed_word_with_a_digit_takes_no_part_of_a_number(text, said):
+    assert spoken(text, DIGIT_WORDS, "en-IN") == said
+    for a in range(len(text)):
+        for b in range(a, len(text)):
+            voice = Spoken(DIGIT_WORDS, "en-IN")
+            parts = (voice.push(text[:a]), voice.push(text[a:b]), voice.push(text[b:], final=True))
+            assert "".join(parts) == said
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
@@ -144,8 +190,9 @@ async def test_a_held_back_word_is_announced_only_after_a_space():
         for piece in ("Open. ", "R", "a", "vi (R", "avi) asha.a", "sha"):
             yield piece
 
-    got = [piece async for piece in speak(text(), WORDS, "en-IN")]
+    got = [piece async for piece in speak(text(), WORDS, "en-IN", mark=True)]
     assert got[:3] == ["Open. ", HELD, HELD] and "".join(got).count(HELD) == 2
+    assert HELD not in "".join([piece async for piece in speak(text(), WORDS, "en-IN")])
     assert "".join(got).replace(HELD, "") == "Open. Ruh vee (Ruh vee) asha.asha"
 
 
@@ -154,7 +201,7 @@ async def test_an_error_speaks_the_original_text_and_logs_only_a_code(monkeypatc
         for piece in ("Order 50", "0081 for Marked", " Ravi. Order 600", "001 too"):
             yield piece
 
-    def broken(number: str) -> str:
+    def broken(number: str, after_code_word: bool) -> str:
         raise RuntimeError("Marked error")
 
     monkeypatch.setattr(module, "_digit_by_digit", broken)
@@ -172,6 +219,7 @@ def test_the_listening_table_and_our_part_of_it(language):
     """NOT CHECKED YET by ear: this shows only that we change the codes and nothing else."""
     rows = TABLE[language]
     assert len(rows) == len({row["text"] for row in rows}) == 200
+    assert sum("112" in row["text"] for row in rows) >= 2
     assert {row["kind"] for row in rows} == {"number", "amount", "date", "time", "code"}
     for row in rows:
         assert (row["kind"] == "code") == ("spoken" in row)
