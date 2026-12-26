@@ -217,7 +217,7 @@ describe.skipIf(!fixtureDatabaseUrls())('SMS foundation (v2.3-a, real database)'
     expect((await SENDERS.PATCH(await req(a, 'admin', 'PATCH', 'senders', { id: sender_id, archived: true }))).status).toBe(409);
     const sent = await queue(b, theirs);
     expect(await (await MESSAGES.GET(await req(a, 'admin', 'GET', `messages?id=${sent.id}`))).json()).toEqual({ messages: [] });
-    expect(await sendSms({ accountId: a.accountId, messageId: sent.id, to: '9876543210', values: { no: '1' } }, turn)).toBeNull();
+    expect(await sendSms({ accountId: a.accountId, messageId: sent.id, to: '9876543210', values: { no: '1' }, customerValues: [] }, turn)).toBeNull();
     expect(state.sends).toBe(0);
   });
 
