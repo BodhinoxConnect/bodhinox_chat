@@ -7,12 +7,14 @@ import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
 import { requireIntegrationRoom } from '@/lib/billing/limits';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { getWorkspaceChannels } from '@/lib/channels/workspace';
 import { getT } from '@/lib/i18n/translate';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { auditTx } from '@/lib/payments/ledger';
 import { validateFieldMap } from './field-map';
 import { crmBackfillEnabled, crmChatLogEnabled } from './config';
+import { voiceAgentEnabled } from '@/lib/voice/flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmUrlAllowed } from './http';
 import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
@@ -61,7 +63,11 @@ interface PublicRow {
 export const chatLinkReady = (row: Pick<PublicRow, 'provider' | 'scopes'>): boolean =>
   (crmAdapter(row.provider).chatLinkScopes ?? []).every((scope) => row.scopes.includes(scope));
 
-function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
+/** ca2-e: this workspace has AI calls, by the same rule that shows them on the screens. Nothing is asked while the switch is off. */
+const hasVoice = async (tx: TenantTransaction, accountId: string): Promise<boolean> =>
+  voiceAgentEnabled() && !!(await getWorkspaceChannels(tx, accountId)).voice;
+
+function toDto(row: PublicRow, admin: boolean, voice: boolean): CrmConnectionDto {
   return {
     status: row.status,
     connected_at: row.connected_at.toISOString(),
@@ -70,8 +76,8 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
       chat_link_field: row.chat_link_field, chat_link_ready: chatLinkReady(row), last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
       ...(Object.keys(row.provider_options).length ? { provider_options: row.provider_options } : {}),
       ...(crmChatLogEnabled() ? { chat_log: { log_chats: row.log_chats, log_ai_summaries: row.log_ai_summaries } } : {}),
-      // v2.1-j: the call-log switches, only while WhatsApp calling is on.
-      ...(callingEnabled() ? { call_log: { log_calls: row.log_calls, call_recording_links: row.call_recording_links } } : {}),
+      // v2.1-j: the call-log switches, only while WhatsApp calling is on or the workspace has AI calls.
+      ...(callingEnabled() || voice ? { call_log: { log_calls: row.log_calls, call_recording_links: row.call_recording_links, ...(voice ? { voice: true as const } : {}) } } : {}),
       // left-b: a change needs the same access as the chat link.
       ...(crmBackfillEnabled() ? { backfill: { push_contact_changes: row.push_contact_changes, changes_ready: chatLinkReady(row) } } : {}),
     } : null,
@@ -92,10 +98,13 @@ const isAdmin = (actor: CrmActor) => actor.role === 'admin' || actor.role === 'o
 
 /** Providers that can be connected here or still have a connection stored. Empty = the card stays hidden. */
 export async function listCrmProviders(actor: CrmActor): Promise<CrmProviderDto[]> {
-  const rows = await withTenant(tenantOf(actor), (tx) => publicRows(tx, actor.accountId));
+  const { rows, voice } = await withTenant(tenantOf(actor), async (tx) => {
+    const found = await publicRows(tx, actor.accountId);
+    return { rows: found, voice: found.length > 0 && isAdmin(actor) && await hasVoice(tx, actor.accountId) };
+  });
   return CRM_PROVIDERS.map((provider) => {
     const row = rows.find((r) => r.provider === provider);
-    return { provider, available: crmAvailable(provider), connection: row ? toDto(row, isAdmin(actor)) : null };
+    return { provider, available: crmAvailable(provider), connection: row ? toDto(row, isAdmin(actor), voice) : null };
   }).filter((entry) => entry.available || entry.connection);
 }
 
@@ -281,7 +290,7 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
   const logChats = input.log_chats, logSummaries = input.log_ai_summaries;
   const chatLogGiven = logChats !== undefined || logSummaries !== undefined;
   const linkGiven = input.chat_link_field !== undefined;
-  // v2.1-j: the two call-log switches, only while WhatsApp calling is on.
+  // v2.1-j: the two call-log switches, only while WhatsApp calling is on or the workspace has AI calls.
   const logCalls = input.log_calls, recordingLinks = input.call_recording_links;
   const callLogGiven = logCalls !== undefined || recordingLinks !== undefined;
   // left-b: "Send later changes", only while CRM_BACKFILL_ENABLED is on.
@@ -293,7 +302,8 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
     throw new CrmRequestError('invalid_request');
   if (chatLogGiven && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
   if ((logCalls !== undefined && typeof logCalls !== 'boolean') || (recordingLinks !== undefined && typeof recordingLinks !== 'boolean')) throw new CrmRequestError('invalid_request');
-  if (callLogGiven && !callingEnabled()) throw new CrmRequestError('not_enabled');
+  const voice = voiceAgentEnabled() && await withTenant(tenantOf(actor), (tx) => hasVoice(tx, actor.accountId));
+  if (callLogGiven && !callingEnabled() && !voice) throw new CrmRequestError('not_enabled');
   if (changes !== undefined && !crmBackfillEnabled()) throw new CrmRequestError('not_enabled');
   let map: CrmFieldMapEntry[] | null = null;
   if (input.field_map !== undefined) {
@@ -333,7 +343,7 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
         ...(typeof logCalls === 'boolean' ? { log_calls: logCalls } : {}), ...(typeof recordingLinks === 'boolean' ? { call_recording_links: recordingLinks } : {}),
         ...(typeof changes === 'boolean' ? { push_contact_changes: changes } : {}),
         ...(linkGiven ? { chat_link: !!link } : {}) });
-    return toDto(saved, true);
+    return toDto(saved, true, voice);
   });
 }
 

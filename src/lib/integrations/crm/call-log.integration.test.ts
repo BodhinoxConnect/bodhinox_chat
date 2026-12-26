@@ -331,6 +331,148 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM call activities (real database)', {
     });
   });
 
+  // ca2-e. The job is written here as src/lib/voice writes it.
+  describe('AI phone calls', () => {
+    const phoneCall = async (t: TenantFixture, contactId: string | null, over: Record<string, unknown> = {}) => {
+      const row: Record<string, unknown> = { account_id: t.accountId, channel: 'pstn', direction: 'inbound', status: 'completed', contact_id: contactId,
+        livekit_call_id: `SCL_secret_${randomUUID()}`, engine: 'secret_engine', max_call_seconds: 300, started_at: new Date(Date.now() - 180_000),
+        answered_at: new Date(Date.now() - 175_000), ended_at: new Date(Date.now() - 50_000), duration_seconds: 125, provider_confirmed_at: new Date(), ...over };
+      const names = Object.keys(row);
+      return (await q<{ id: string }>(`INSERT INTO voice_calls(${names.join(',')}) VALUES(${names.map((_, i) => `$${i + 1}`).join(',')}) RETURNING id::text AS id`, Object.values(row)))[0].id;
+    };
+    const queue = async (t: TenantFixture, conn: string, callId: string) => {
+      await q(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,lane_key,run_at,max_attempts) VALUES('crm.sync',$1,$2,$3,$4,now()+interval '2 minutes',5)`,
+        [t.accountId, JSON.stringify({ connectionId: conn, kind: 'call_log', subjectId: callId }), `crm:${conn}:call_log:${callId}`, `crm:${conn}`]);
+      return (await jobs(t)).find((job) => job.payload.subjectId === callId)!;
+    };
+    beforeEach(() => vi.stubEnv('VOICE_AGENT_ENABLED', 'true'));
+    afterEach(() => q('DELETE FROM voice_calls WHERE account_id=ANY($1::uuid[])', [[pair.a.accountId, pair.b.accountId]]));
+
+    it('posts one activity with exactly the metadata of the call, never twice, also while WhatsApp calling is off', async () => {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      const spies = (['warn', 'error', 'log', 'info'] as const).map((name) => vi.spyOn(console, name));
+      const conn = await connection(pair.a, { links: true });
+      const who = await person(pair.a, conn);
+      const id = await phoneCall(pair.a, who.contactId);
+      await q("INSERT INTO voice_call_summaries(account_id,call_id,summary,outcome,sentiment) VALUES($1,$2,'summarysecret','interested','neutral')", [pair.a.accountId, id]);
+      const job = await queue(pair.a, conn, id);
+      await run(pair.a, job);
+      await run(pair.a, job);
+      expect(hub.calls).toHaveLength(1);
+      expect(hub.calls[0].contact).toBe('9001');
+      expect(hub.calls[0].properties).toEqual({ hs_timestamp: expect.anything(), hs_call_title: 'Incoming phone call', hs_call_status: 'COMPLETED', hs_call_direction: 'INBOUND',
+        hs_call_duration: '125000', hs_call_body: `Outcome: answered<br>Length: 2:05<br>Open the call: https://app.test/inbox/calls/ai/${id}` });
+      expect(await logRows(pair.a)).toEqual([expect.objectContaining({ status: 'done', code: null, external_id: '9001', dedupe_key: `call_log:${id}` })]);
+      const seen = JSON.stringify([h.safeFetch.mock.calls, spies.flatMap((spy) => spy.mock.calls)]);
+      for (const secret of [who.phone, 'Secretname', 'SCL_secret', 'secret_engine', 'summarysecret', 'interested']) expect(seen, secret).not.toContain(secret);
+    });
+
+    it('a missed one; the recording line only with the option on and a recording that did not fail', async () => {
+      const conn = await connection(pair.a, { links: true });
+      const { contactId } = await person(pair.a, conn);
+      const none = { answered_at: null, duration_seconds: null };
+      await run(pair.a, await queue(pair.a, conn, await phoneCall(pair.a, contactId, { ...none, status: 'missed' })));
+      expect(hub.calls[0].properties).toMatchObject({ hs_call_title: 'Missed phone call', hs_call_status: 'NO_ANSWER', hs_call_duration: '0' });
+      for (const [status, links] of [['ready', true], ['failed', true], ['ready', false]] as const) {
+        await q('UPDATE crm_connections SET call_recording_links=$2 WHERE id=$1', [conn, links]);
+        const id = await phoneCall(pair.a, contactId);
+        await q("INSERT INTO voice_call_recordings(account_id,call_id,status,mime_type,byte_size,ready_at,upload_expires_at) VALUES($1,$2,$3,'audio/ogg',5,CASE WHEN $3='ready' THEN now() END,now())",
+          [pair.a.accountId, id, status]);
+        await run(pair.a, await queue(pair.a, conn, id));
+      }
+      expect(hub.calls.slice(1).map((c) => c.properties.hs_call_body.includes('Recording: play it on the call page in Bodhinox'))).toEqual([true, false, false]);
+    });
+
+    it('sends nothing and writes no row for a call that is not confirmed, a browser test, one without a contact, one that is also a WhatsApp call, or while AI calling is off', async () => {
+      const conn = await connection(pair.a);
+      const who = await person(pair.a, conn);
+      const whatsapp = await ring(pair.a, who, 'missed');
+      await q("DELETE FROM jobs WHERE tenant_id=$1 AND type='crm.sync'", [pair.a.accountId]);
+      const erased = await person(pair.a, conn);
+      const ofErased = await phoneCall(pair.a, erased.contactId);
+      await q('DELETE FROM contacts WHERE id=$1', [erased.contactId]);
+      for (const id of [await phoneCall(pair.a, who.contactId, { provider_confirmed_at: null }), await phoneCall(pair.a, who.contactId, { channel: 'web_test', provider_confirmed_at: null }),
+        await phoneCall(pair.a, null), await phoneCall(pair.a, who.contactId, { channel: 'whatsapp', whatsapp_call_id: whatsapp }), ofErased, randomUUID()])
+        await run(pair.a, await queue(pair.a, conn, id));
+      const job = await queue(pair.a, conn, await phoneCall(pair.a, who.contactId));
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      await run(pair.a, job);
+      expect(h.safeFetch).not.toHaveBeenCalled();
+      expect(await logRows(pair.a)).toEqual([]);
+      // And a WhatsApp call while only AI calling is on.
+      vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      await run(pair.a, await queue(pair.a, conn, whatsapp));
+      expect(h.safeFetch).not.toHaveBeenCalled();
+      expect(await logRows(pair.a)).toEqual([]);
+    });
+
+    it("skips one that is turned off or not linked, and does nothing under another workspace", async () => {
+      const conn = await connection(pair.a);
+      const loose = await person(pair.a, conn, false);
+      await run(pair.a, await queue(pair.a, conn, await phoneCall(pair.a, loose.contactId)));
+      expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'skipped', code: 'not_linked' });
+      const job = await queue(pair.a, conn, await phoneCall(pair.a, (await person(pair.a, conn)).contactId));
+      await handleCrmSyncJob(pair.b.accountId, job.payload, { attempts: 1, maxAttempts: 5 });
+      const theirs = await queue(pair.a, conn, await phoneCall(pair.b, (await person(pair.b, null)).contactId));
+      await run(pair.a, theirs);
+      expect(await logRows(pair.a)).toHaveLength(1);
+      await q('UPDATE crm_connections SET log_calls=false WHERE id=$1', [conn]);
+      await run(pair.a, job);
+      expect((await logRows(pair.a)).at(-1)).toMatchObject({ status: 'skipped', code: 'turned_off' });
+      expect(h.safeFetch).not.toHaveBeenCalled();
+    });
+
+    it('an unclear send names the contact in Needs review, and Try again sends once; refused while that kind of call is off', async () => {
+      const conn = await connection(pair.a);
+      const who = await person(pair.a, conn);
+      const id = await phoneCall(pair.a, who.contactId);
+      const job = await queue(pair.a, conn, id);
+      hub.onCall = () => ({ ok: false, error: 'timeout' });
+      await expect(run(pair.a, job)).rejects.toBeInstanceOf(UncertainDispatchError);
+      const review = await listNeedsReview({ accountId: pair.a.accountId, role: 'owner' }, { kind: 'crm' });
+      expect(review.items).toEqual([expect.objectContaining({ reason: 'outcome_unknown', contact: { id: who.contactId, name: 'Asha Secretname' }, conversation_id: null })]);
+      const [row] = await logRows(pair.a);
+      expect(row).toMatchObject({ status: 'unknown', code: 'outcome_unknown' });
+      hub.onCall = null;
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      expect((await retry(pair.a, row.id)).status).toBe(503);
+      vi.stubEnv('VOICE_AGENT_ENABLED', 'true');
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      await run(pair.a, job);
+      expect(hub.calls).toHaveLength(1);
+      expect(await logRows(pair.a)).toEqual([expect.objectContaining({ status: 'done' })]);
+
+      // A WhatsApp call's row while only AI calling is on: the job would do nothing, so it is refused.
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      const old = await finished(pair.a, conn);
+      hub.onCall = () => reply(400, {});
+      await run(pair.a, old.job);
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      expect((await retry(pair.a, (await logRows(pair.a)).at(-1)!.id)).status).toBe(503);
+    });
+
+    it('offers the two switches to a workspace with AI calls only, and says so', async () => {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      const settings = async (t: TenantFixture) => (await (await LIST(await request(t, 'admin', 'GET', ''))).json())
+        .providers.find((p: { provider: string }) => p.provider === 'hubspot').connection.settings;
+      const patch = async (t: TenantFixture) => PATCH(await request(t, 'admin', 'PATCH', '/hubspot', { log_calls: true }), ctx(P));
+      for (const t of [pair.a, pair.b]) await connection(t, { logCalls: false });
+      await phoneCall(pair.a, null);
+      expect((await settings(pair.a)).call_log).toEqual({ log_calls: false, call_recording_links: false, voice: true });
+      expect(await settings(pair.b)).not.toHaveProperty('call_log');
+      const saved = await patch(pair.a);
+      expect([saved.status, (await saved.json()).settings.call_log]).toEqual([200, { log_calls: true, call_recording_links: false, voice: true }]);
+      expect((await patch(pair.b)).status).toBe(503);
+      vi.stubEnv('VOICE_AGENT_ENABLED', '');
+      expect(await settings(pair.a)).not.toHaveProperty('call_log');
+      expect((await patch(pair.a)).status).toBe(503);
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      expect((await settings(pair.a)).call_log).toEqual({ log_calls: true, call_recording_links: false });
+    });
+  });
+
   describe('privacy and tenancy', () => {
     it('keeps the phone, the Meta call id, the SDP and tokens out of payloads, the log and console output', async () => {
       const spies = (['warn', 'error', 'log', 'info'] as const).map((name) => vi.spyOn(console, name));

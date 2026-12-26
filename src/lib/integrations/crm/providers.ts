@@ -83,8 +83,8 @@ export interface CrmConnectionDto {
     provider_options?: Record<string, string>;
     /** v2.1-i: present only while CRM_CHAT_LOG_ENABLED is on. */
     chat_log?: { log_chats: boolean; log_ai_summaries: boolean };
-    /** v2.1-j: present only while WhatsApp calling is on. */
-    call_log?: { log_calls: boolean; call_recording_links: boolean };
+    /** v2.1-j: present only while WhatsApp calling is on, or for a workspace with AI calls (ca2-e). `voice`: AI phone calls are logged too. */
+    call_log?: { log_calls: boolean; call_recording_links: boolean; voice?: true };
     /** left-b: present only while CRM_BACKFILL_ENABLED is on. changes_ready: false when the connection may not change records. */
     backfill?: { push_contact_changes: boolean; changes_ready: boolean };
   } | null;

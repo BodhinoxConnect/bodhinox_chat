@@ -1,6 +1,6 @@
 // v2.1-j: the call activity built for a finished or missed WhatsApp call.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildCrmCall, callChatLink, callLogIntent, type CallLogCall } from './call-log';
+import { buildCrmCall, callChatLink, callLogIntent, callPageLink, type CallLogCall } from './call-log';
 
 const at = (second: number) => new Date(Date.UTC(2027, 0, 2, 9, 0, second));
 const CONV = '11111111-1111-4111-8111-111111111111';
@@ -49,6 +49,31 @@ describe('buildCrmCall', () => {
     expect(buildCrmCall(base(), { recording: false, chatUrl: CHAT }).text).not.toContain('Recording');
     const plain = buildCrmCall(base(), { recording: true, chatUrl: null });
     expect(`${plain.title}\n${plain.text}`).not.toMatch(/\d{6}|wacid|sdp|meta/i);
+  });
+});
+
+describe('an AI phone call (ca2-e)', () => {
+  const phone = (over: Partial<CallLogCall> = {}) => base({ phone: true, conversation_id: null, ...over });
+  const PAGE = `https://app.test/inbox/calls/ai/${CONV}`;
+
+  it('says phone call, links the call and says nothing more', () => {
+    expect(buildCrmCall(phone(), { recording: true, chatUrl: PAGE })).toEqual({ at: at(0), direction: 'inbound', durationSeconds: 125, completed: true,
+      title: 'Incoming phone call', text: `Outcome: answered\nLength: 2:05\nOpen the call: ${PAGE}\nRecording: play it on the call page in Bodhinox (sign-in needed)` });
+  });
+
+  it('names a missed one, one that failed before the answer, and outgoing ones', () => {
+    const none = { accepted_at: null, duration_seconds: null };
+    const titleOf = (over: Partial<CallLogCall>) => buildCrmCall(phone(over), { recording: false, chatUrl: null }).title;
+    expect([titleOf({ ...none, status: 'missed' }), titleOf({ ...none, status: 'failed' }), titleOf({ direction: 'outbound' }), titleOf({ ...none, direction: 'outbound', status: 'missed' })])
+      .toEqual(['Missed phone call', 'Missed phone call', 'Outgoing phone call', 'Outgoing phone call, not answered']);
+  });
+
+  it('links its page, or nothing without an app address', () => {
+    vi.stubEnv('APP_URL', 'https://app.test');
+    expect(callPageLink(CONV)).toBe(PAGE);
+    vi.stubEnv('APP_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_APP_URL', '');
+    expect(callPageLink(CONV)).toBeNull();
   });
 });
 

@@ -1,6 +1,7 @@
 // crm_sync_log: what was sent to a CRM and how it ended (v2.1-d). Ids and codes only.
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { NeedsReviewError, resolveNeedsReview } from '@/lib/needs-review/review';
+import { voiceAgentEnabled } from '@/lib/voice/flag';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { crmBackfillEnabled, crmChatLogEnabled } from './config';
 import { crmConnectionRow, CrmRequestError, crmWorkerTx, type CrmActor } from './connection';
@@ -100,6 +101,13 @@ async function lockRow(tx: TenantTransaction, actor: CrmActor, connectionId: str
   return row ?? null;
 }
 
+/** ca2-e: a call's kind is the table that holds it; one that is gone counts as a WhatsApp call. */
+async function callKindOn(tx: TenantTransaction, accountId: string, callId: string): Promise<boolean> {
+  if (callingEnabled() === voiceAgentEnabled()) return callingEnabled();
+  const [row] = await tx.$queryRaw<{ voice: boolean }[]>`SELECT EXISTS (SELECT 1 FROM voice_calls WHERE account_id=${accountId}::uuid AND id=${callId}::uuid) AS voice`;
+  return row?.voice ? voiceAgentEnabled() : callingEnabled();
+}
+
 /**
  * An admin's "Try again". An unclear outcome goes through the Needs review list's own "send again", which frees the send intent first; the
  * job then looks the person up before it creates anything. Null: no such row here. Throws not_retryable when there is nothing to try.
@@ -113,8 +121,8 @@ export async function retryCrmLog(actor: CrmActor, provider: CrmProvider, id: st
     if (!crmAvailable(provider)) throw new CrmRequestError('not_enabled');
     // v2.1-i: with the switch off the job would do nothing and leave the row working.
     if ((found.kind === 'chat_log' || found.kind === 'ai_summary') && !crmChatLogEnabled()) throw new CrmRequestError('not_enabled');
-    // v2.1-j: the same for a call while WhatsApp calling is off.
-    if (found.kind === 'call_log' && !callingEnabled()) throw new CrmRequestError('not_enabled');
+    // v2.1-j: the same for a call while calls of its kind (WhatsApp, or AI phone calls) are off.
+    if (found.kind === 'call_log' && !await callKindOn(tx, accountId, found.subject_id)) throw new CrmRequestError('not_enabled');
     // left-b: the same for a later change while its switch is off.
     if (found.kind === 'contact_update' && !crmBackfillEnabled()) throw new CrmRequestError('not_enabled');
     if (connection.status !== 'active') throw new CrmRequestError('reconnect_needed');

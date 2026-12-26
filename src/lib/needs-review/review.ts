@@ -201,7 +201,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     )
     SELECT r.id::text AS id, r.kind, r.status, r.created_at, r.k, r.job_id,
       c.id::text AS contact_id, c.name AS contact_name,
-      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, xv.id, av.id)::text AS conversation_id
+      COALESCE(o.conversation_id, a.conversation_id, f.conversation_id, s.conversation_id, h.conversation_id, wc.conversation_id, wv.id, cc.id, ic.id, pl.conversation_id, tv.id, xv.id, av.id, lc.conversation_id)::text AS conversation_id
     FROM r
     LEFT JOIN orders o ON r.kind = 'order' AND o.account_id = ${accountId}::uuid AND o.id = r.ref1
     LEFT JOIN appointments a ON r.kind = 'appointment' AND a.account_id = ${accountId}::uuid AND a.id = r.ref1
@@ -216,6 +216,8 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     -- v2.1-j: a CRM call activity's key holds the call id, not the contact id. left-a: so does a missed-call message's.
     LEFT JOIN whatsapp_calls wc ON wc.account_id = ${accountId}::uuid
       AND wc.id = CASE WHEN r.head = 'missed-call' THEN r.ref1 WHEN r.head = 'crm' AND r.part4 = 'call_log' THEN r.ref2 END
+    -- ca2-e: an AI phone call has the same key; its id is in the other table.
+    LEFT JOIN voice_calls lc ON r.head = 'crm' AND r.part4 = 'call_log' AND lc.account_id = ${accountId}::uuid AND lc.id = r.ref2
     -- A call not linked to a chat: the contact's oldest one on that number, the one the message went to.
     LEFT JOIN LATERAL (SELECT v.id FROM conversations v
       WHERE r.head = 'missed-call' AND wc.conversation_id IS NULL AND v.account_id = ${accountId}::uuid AND v.contact_id = wc.contact_id
@@ -240,7 +242,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     LEFT JOIN LATERAL (SELECT v.id FROM conversations v WHERE v.account_id = ${accountId}::uuid AND v.contact_id = ac.contact_id AND v.channel = 'whatsapp'
       ORDER BY (v.id = ac.conversation_id) DESC NULLS LAST, v.last_message_at DESC NULLS LAST, v.id LIMIT 1) av ON true
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
-      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
+      f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, lc.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
