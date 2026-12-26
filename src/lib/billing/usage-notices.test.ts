@@ -6,7 +6,7 @@ const h = vi.hoisted(() => ({
   withTenant: vi.fn(),
   getEntitlements: vi.fn(),
 }));
-vi.mock('./billing-notify', () => ({ recordBillingNotice: h.recordBillingNotice }));
+vi.mock('./billing-notify', async (original) => ({ ...(await original<typeof import('./billing-notify')>()), recordBillingNotice: h.recordBillingNotice }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ worker: true }) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: h.withTenant }));
 vi.mock('./entitlements', () => ({ getEntitlements: h.getEntitlements }));

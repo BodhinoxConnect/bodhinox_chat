@@ -1,14 +1,16 @@
 // Custom roles (v3.2-a), behind CUSTOM_ROLES_ENABLED (404 when off, before the session is read). Owners and full admins; a
 // member with a custom role never manages roles.
-// GET: 200 { roles: [role], limit } with role = { id, name, base_role: 'admin' | 'agent' | 'viewer', access: { <area>:
+// GET: 200 { roles: [role], limit, templates: [{ key: 'billing_admin', base_role, access, restricted, can_create }] } with role = { id, name, base_role: 'admin' | 'agent' | 'viewer', access: { <area>:
 //   'none' | 'viewer' | 'agent' | 'admin' } (all 16 areas), restricted: [feature], members, can_edit }.
+//   A template (v3.2-b) has no name: the screen names it and sends its base_role, access and restricted to POST. can_create
+//   is false where only the owner may (a template based on admin, for an admin).
 // POST { name, base_role, access?, restricted? }: 201 { role }. An area left out of access is one rank below the base role.
 //   Errors { error: { message, code } }: 400 invalid_input, level_above_base, chats_need_contacts; 403 forbidden, owner_only
 //   (a role based on admin); 409 role_limit, name_taken. One audit row.
 import { NextResponse } from 'next/server';
 
-import { createRole, CUSTOM_ROLE_LIMIT, listRoles, newRoleSchema } from '@/lib/auth/custom-role-store';
-import { customRolesEnabled } from '@/lib/auth/custom-roles';
+import { createRole, CUSTOM_ROLE_LIMIT, listRoles, managesBaseRole, newRoleSchema } from '@/lib/auth/custom-role-store';
+import { customRolesEnabled, ROLE_TEMPLATES } from '@/lib/auth/custom-roles';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { authError } from '@/lib/auth/http';
 import { hasMinRole } from '@/lib/auth/roles';
@@ -30,7 +32,10 @@ export async function GET(request: Request) {
   if (!customRolesEnabled()) return off();
   try {
     const { accountId, userId, role } = await admin(request);
-    return NextResponse.json({ roles: await listRoles({ accountId, userId, role }), limit: CUSTOM_ROLE_LIMIT }, { headers });
+    return NextResponse.json({
+      roles: await listRoles({ accountId, userId, role }), limit: CUSTOM_ROLE_LIMIT,
+      templates: ROLE_TEMPLATES.map((template) => ({ ...template, can_create: managesBaseRole(role, template.base_role) })),
+    }, { headers });
   } catch (error) {
     return authError(error);
   }

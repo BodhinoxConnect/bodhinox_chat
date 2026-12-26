@@ -40,6 +40,13 @@ export interface CustomRole {
   restricted: readonly string[];
 }
 
+/** Ready-made roles (v3.2-b). A template is only a filled-in form: creating it makes an ordinary custom role. */
+export const ROLE_TEMPLATES = [
+  /** Plan, usage, invoices and billing details; no chats, contacts, campaigns or anything else. */
+  { key: 'billing_admin', base_role: 'admin', restricted: [],
+    access: { ...Object.fromEntries(AREAS.map((area) => [area, 'none'])), billing: 'admin' } as Record<Area, AreaLevel> },
+] as const satisfies readonly { key: string; base_role: CustomBaseRole; access: Record<Area, AreaLevel>; restricted: readonly FeaturePermission[] }[];
+
 /** The area whose level decides each feature. */
 export const PERMISSION_AREAS: Readonly<Record<FeaturePermission, Area>> = {
   'campaigns.send': 'campaigns',
