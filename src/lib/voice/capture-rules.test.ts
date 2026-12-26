@@ -152,6 +152,19 @@ describe('read back and agreed', () => {
   it.each(['galti ho gayi', 'माफ कीजिए', 'kaadandi', 'kadandi', 'లేదండీ'])('"%s" is a correction', (line) => {
     expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that', `C: ${line}`)).toBe(false);
   });
+  it.each(['रुको', 'रुकिए', 'बदल दो', 'मत लिखो', 'नो', 'ना, रबी', 'వద్దు', 'వద్దండి', 'ఆగండి', 'మార్చండి', 'తప్పండి', 'నో', 'ruko', 'badal do', 'mat likho', 'vaddu', 'aagandi', 'marchandi', 'tappandi'])(
+    'a no after the yes, "%s", takes it away, in the same turn, in the next and later', (line) => {
+      expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', `C: Yes, ${line}`)).toBe(false);
+      expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', `C: ${line}`)).toBe(false);
+      expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that', `C: ${line}`)).toBe(false);
+    });
+  it.each(['हाँजी', 'हांजी', 'यस', 'అవునండి', 'ఔను', 'కరెక్టే', 'haanji', 'avunandi'])('"%s" is a yes', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', `C: ${line}`)).toBe(true);
+  });
+  it.each(['ठीक है', 'ఓకే', 'సరే', 'बता दो ना'])('"%s" is no yes, and takes none away', (line) => {
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', `C: ${line}`)).toBe(false);
+    expect(agreed('Ravi', undefined, 'C: x', 'A: Ravi?', 'C: Yes', 'A: I will note that', `C: ${line}`)).toBe(true);
+  });
   it('a budget, a birth and rupees confirm only a field of that name', () => {
     const age = (agent: string) => readBackAgreed(turns('C: x', `A: ${agent}`, 'C: yes'), 0, 'custom:n', NUMBER, '45', 'Age');
     expect([age('Your budget is 45, right?'), age('45 rupees, right?'), age('45, right?')]).toEqual([false, false, true]);

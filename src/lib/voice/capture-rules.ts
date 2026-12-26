@@ -67,11 +67,15 @@ export function holdsMask(value: string, quote: string): boolean {
 const set = (...list: string[]): Set<string> => new Set(list.map(plain));
 const words = (text: string): string[] => plain(text).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 
-const YES = set('yes', 'yeah', 'yep', 'yup', 'correct', 'right', 'exactly', 'haan', 'han', 'haa', 'ji', 'jee', 'sahi', 'bilkul', 'avunu', 'avnu',
-  'हाँ', 'हां', 'जी', 'सही', 'बिल्कुल', 'అవును', 'కరెక్ట్', 'నిజమే');
+// NOT CHECKED YET: no native reader has read the Hindi and Telugu words of this file, in their own or in Latin letters. A doubtful word
+// ("ठीक है", "సరే", "ఓకే") is no yes. A missing yes costs one approval; a missing no can leave a wrong value agreed.
+const YES = set('yes', 'yeah', 'yep', 'yup', 'correct', 'right', 'exactly', 'haan', 'han', 'haa', 'haanji', 'hanji', 'ji', 'jee', 'sahi', 'bilkul',
+  'avunu', 'avnu', 'avunandi', 'हाँ', 'हां', 'हाँजी', 'हांजी', 'जी', 'सही', 'बिल्कुल', 'यस', 'येस', 'करेक्ट',
+  'అవును', 'అవునండి', 'అవునండీ', 'ఔను', 'ఔనండి', 'ఔనండీ', 'కరెక్ట్', 'కరెక్టే', 'కరెక్టండి', 'నిజమే', 'యస్');
 /** With the halves the words() of "isn't" and "don't" leave. */
 const NO = set('no', 'not', 'nope', 'never', 'wrong', 'incorrect', 'isn', 'don', 'doesn', 'didn', 'dont', 'isnt', 'nahi', 'nahin', 'nai', 'galat',
-  'kaadu', 'kadu', 'kaadhu', 'ledu', 'tappu', 'नहीं', 'नही', 'गलत', 'ग़लत', 'కాదు', 'లేదు', 'తప్పు');
+  'kaadu', 'kadu', 'kaadhu', 'ledu', 'tappu', 'thappu', 'tappandi', 'thappandi', 'vaddu', 'voddu', 'vaddandi', 'mat',
+  'नहीं', 'नही', 'गलत', 'ग़लत', 'नो', 'मत', 'కాదు', 'లేదు', 'తప్పు', 'తప్పండి', 'తప్పండీ', 'వద్దు', 'వద్దండి', 'వద్దండీ', 'ఒద్దు', 'నో');
 /** May stand beside a yes and change nothing. */
 const FILLER = set('that', 'thats', 'this', 'is', 's', 'it', 'ok', 'okay', 'sir', 'madam', 'thank', 'thanks', 'you', 'hai', 'hain', 'andi', 'है', 'हैं', 'అండి');
 /** Says nothing about any value. */
@@ -134,7 +138,7 @@ function valueWords(type: TypedField | undefined, value: string): Set<string> {
   return new Set(own);
 }
 
-// The only words a read-back may hold beside the value. Left out on purpose, as they are also said about another matter: ji, garu and
+// NOT CHECKED YET: the lists from here to QUESTION. The only words a read-back may hold beside the value. Left out on purpose, as they are also said about another matter: ji, garu and
 // sir (the agent addresses the caller), this ("This is Ravi" is the agent's own name) and theek hai (okay?). A missing word costs one approval; a wrong one writes a wrong value.
 const CHECK = set('right', 'correct', 'sahi', 'kada', 'avuna', 'correctena', 'सही', 'కదా', 'అవునా', 'కరెక్టేనా', 'కరెక్టా');
 const NEUTRAL = set('is', 'that', 'it', 'are', 'hai', 'hain', 'yeh', 'ye', 'na', 'andi', 'है', 'हैं', 'यह', 'ये', 'ना', 'न', 'అండి');
@@ -181,15 +185,22 @@ function readsBack(content: string, field: string, type: TypedField | undefined,
   return !sentences.length || (!sentences.some((other) => other.includes('?')) && said.some((word) => YOU.has(word) || (label.has(word) && !PLACE.has(word))));
 }
 
+// NOT CHECKED YET.
 const CORRECTION = new Set([...NO, ...set('sorry', 'actually', 'instead', 'mistake', 'change', 'wait', 'wasn', 'aren', 'maaf', 'galti', 'balki', 'kaadandi', 'kadandi',
+  'ruko', 'rukiye', 'rukie', 'badal', 'badlo', 'badliye', 'badalna', 'aagandi', 'agandi', 'aagu', 'maarchandi', 'marchandi', 'maarchu', 'marchu',
+  'रुको', 'रूको', 'रुक', 'रुकिए', 'रुकिये', 'रुकें', 'बदल', 'बदलो', 'बदलिए', 'बदलिये', 'बदलें', 'बदलना',
+  'ఆగండి', 'ఆగండీ', 'ఆగు', 'మార్చండి', 'మార్చండీ', 'మార్చు', 'మార్చాలి',
   'सॉरी', 'माफ़', 'माफ', 'गलती', 'ग़लती', 'बल्कि', 'సారీ', 'క్షమించండి', 'కాదండి', 'కాదండీ', 'లేదండి', 'లేదండీ')]);
 
 /**
  * Does the caller say no, sorry or the like? A value that holds such a word is left out, so "House no 5" is no no, and hides none.
  * No other value is: taking a blood group "O" out of "No, not O" would hide the no.
  */
-const corrects = (text: string, value: string): boolean =>
-  words(says(text, value) && words(value).some((word) => CORRECTION.has(word)) ? plain(text).replaceAll(plain(value), ' ') : text).some((word) => CORRECTION.has(word));
+function corrects(text: string, value: string): boolean {
+  const said = words(says(text, value) && words(value).some((word) => CORRECTION.has(word)) ? plain(text).replaceAll(plain(value), ' ') : text);
+  // "ना, रबी" is a no; at the end of a sentence the same word only asks.
+  return ['na', 'naa', 'ना', 'न'].includes(said[0]) || said.some((word) => CORRECTION.has(word));
+}
 
 /** A clear yes and nothing else: every word is a yes, a part of the value or a filler, and one is a yes. */
 function agrees(answer: string, own: ReadonlySet<string>, value: string): boolean {
