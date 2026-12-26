@@ -7288,7 +7288,10 @@
       "variablesTitle": "ਗਾਹਕ ਦੇ ਵੇਰਵੇ",
       "variablesHint": "ਸ਼ਾਮਲ ਕਰਨ ਲਈ ਕਿਸੇ 'ਤੇ ਟੈਪ ਕਰੋ। ਰਿਪਲਾਈ ਪਾਉਣ ਵੇਲੇ ਇਹ ਗਾਹਕ ਲਈ ਭਰ ਜਾਂਦਾ ਹੈ, ਅਤੇ ਤੁਸੀਂ ਭੇਜਣ ਤੋਂ ਪਹਿਲਾਂ ਟੈਕਸਟ ਸੋਧ ਸਕਦੇ ਹੋ। ਗੁੰਮ ਵੇਰਵੇ ਲਈ ਬੈਕਅੱਪ ਸ਼ਬਦ ਸ਼ਾਮਲ ਕਰੋ, ਜਿਵੇਂ {example}।",
       "variablesCustomHint": "ਕਸਟਮ ਫੀਲਡ ਲਈ {example} ਲਿਖੋ।",
-      "kindLabel": "ਜਵਾਬ ਦੀ ਕਿਸਮ"
+      "kindLabel": "ਜਵਾਬ ਦੀ ਕਿਸਮ",
+      "kindMedia": "ਫੋਟੋ ਜਾਂ ਫਾਈਲ",
+      "chooseFile": "ਫਾਈਲ ਚੁਣੋ",
+      "fileGone": "ਫਾਈਲ ਮਿਟਾ ਦਿੱਤੀ ਗਈ ਹੈ। ਕੋਈ ਹੋਰ ਚੁਣੋ।"
     },
     "rail": {
       "sections": {
@@ -10120,7 +10123,8 @@
     "quickReplies": {
       "kindInvalid": "kind \"text\" ਜਾਂ \"interactive\" ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ",
       "contentTextRequired": "ਟੈਕਸਟ ਕੁਇੱਕ ਰਿਪਲਾਈ ਲਈ content_text ਲਾਜ਼ਮੀ ਹੈ",
-      "titleRequired": "ਸਿਰਲੇਖ ਲਾਜ਼ਮੀ ਹੈ"
+      "titleRequired": "ਸਿਰਲੇਖ ਲਾਜ਼ਮੀ ਹੈ",
+      "mediaUnavailable": "ਇਹ ਫਾਈਲ ਮੀਡੀਆ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਕੋਈ ਹੋਰ ਚੁਣੋ।"
     },
     "broadcast": {
       "alreadyRunning": "ਇਸ ਕੈਂਪੇਨ ਲਈ ਭੇਜਣ ਦਾ ਇੱਕ ਦੌਰ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਿਹਾ ਹੈ। ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਇਸਦੇ ਖਤਮ ਹੋਣ ਦੀ ਉਡੀਕ ਕਰੋ।",

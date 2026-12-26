@@ -7,6 +7,10 @@ import {
 import { validateInteractivePayload } from '@/lib/whatsapp/interactive';
 import { assertInteractiveTargets } from '@/lib/whatsapp/interactive-actions';
 import { getT } from '@/lib/i18n/translate';
+import { tenantOf } from '@/lib/audience/http';
+import { saveMediaReply, withReplyMedia } from '@/lib/inbox/quick-reply-media';
+import { quickReplyMediaEnabled } from '@/lib/inbox/quick-reply-media-flag';
+import { mediaLibraryErrorResponse } from '@/lib/inbox/media-library-http';
 
 const t = getT('Api');
 
@@ -14,18 +18,23 @@ const t = getT('Api');
 // message) shared across the account. GET lists; POST creates. Mirrors
 // the automations route: RLS-scoped read via the user client, service-
 // role write after an explicit role check.
+//
+// QUICK_REPLY_MEDIA_ENABLED (S12): kind 'media' is { media_id, media_type, content_text? (caption) }, a file of the media
+// library; each such row also carries media: { type, url, filename }, or null once its file was deleted there, and the
+// list says media_enabled: true. Off: these rows are left out and creating one is 400.
 
 export async function GET() {
   try {
-    const { db } = await getCurrentAccount();
+    const ctx = await getCurrentAccount();
+    const mediaOn = quickReplyMediaEnabled();
     // RLS (quick_replies_select) scopes to the caller's account.
-    const { data, error } = await db
-      .from('quick_replies')
-      .select('*')
+    const query = ctx.db.from('quick_replies').select('*');
+    const { data, error } = await (mediaOn ? query : query.neq('kind', 'media'))
       .order('created_at', { ascending: false });
     if (error)
       return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ quick_replies: data ?? [] });
+    if (!mediaOn) return NextResponse.json({ quick_replies: data ?? [] });
+    return NextResponse.json({ quick_replies: await withReplyMedia(tenantOf(ctx), data ?? []), media_enabled: true });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -53,6 +62,16 @@ export async function POST(request: Request) {
       { error: t('quickReplies.titleRequired') },
       { status: 400 }
     );
+  }
+
+  if (body.kind === 'media') {
+    if (!quickReplyMediaEnabled())
+      return NextResponse.json({ error: t('quickReplies.kindInvalid') }, { status: 400 });
+    try {
+      return NextResponse.json({ quick_reply: await saveMediaReply(tenantOf(ctx), title, body) }, { status: 201 });
+    } catch (err) {
+      return mediaLibraryErrorResponse(err);
+    }
   }
 
   let content_text: string | null = null;

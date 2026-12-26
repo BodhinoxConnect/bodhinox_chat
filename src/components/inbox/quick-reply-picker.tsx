@@ -2,14 +2,14 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { CornerDownLeft, Loader2, MessageSquare, Search, Zap } from "lucide-react";
+import { CornerDownLeft, Loader2, MessageSquare, Paperclip, Search, Zap } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { PanelIcon } from "./panel-icon";
 import type { QuickReply } from "@/types";
-import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive";
+import { isUsableQuickReply, quickReplyPreview } from "@/lib/inbox/quick-reply-preview";
 import { useAuth } from "@/hooks/use-auth";
 import {
   FavouriteToggle,
@@ -26,7 +26,8 @@ interface QuickReplyPickerProps {
 /**
  * Lists the account's saved quick replies for insertion into the
  * composer. Text snippets fill the textarea; interactive snippets open
- * the builder pre-filled (handled by the caller's `onPick`).
+ * the builder pre-filled, a file becomes an attachment (handled by the
+ * caller's `onPick`).
  */
 export function QuickReplyPicker({
   open,
@@ -41,10 +42,8 @@ export function QuickReplyPicker({
   const { favourites, setFavourite } = useQuickReplyFavourites(open);
   const sorted = useFavouritesFirst(items, favourites);
   const [query, setQuery] = useState("");
-  const previewOf = (qr: QuickReply) =>
-    qr.kind === "interactive" && qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : (qr.content_text ?? "");
   const q = query.trim().toLowerCase();
-  const shown = q ? sorted.filter((qr) => `${qr.title} ${previewOf(qr)}`.toLowerCase().includes(q)) : sorted;
+  const shown = q ? sorted.filter((qr) => `${qr.title} ${quickReplyPreview(qr)}`.toLowerCase().includes(q)) : sorted;
   // Spotlight-style: one row is active (↑ ↓ or the pointer moves it) and Enter inserts it.
   const [active, setActive] = useState(0);
   const current = Math.min(active, Math.max(shown.length - 1, 0));
@@ -79,7 +78,7 @@ export function QuickReplyPicker({
         const res = await authFetch("/api/quick-replies", { cache: "no-store" });
         const data = await res.json().catch(() => ({}));
         if (!cancelled && res.ok) {
-          setItems((data.quick_replies as QuickReply[]) ?? []);
+          setItems(((data.quick_replies as QuickReply[]) ?? []).filter(isUsableQuickReply));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -164,13 +163,13 @@ export function QuickReplyPicker({
                         className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-start outline-none"
                       >
                         <PanelIcon
-                          icon={qr.kind === "interactive" ? Zap : MessageSquare}
+                          icon={qr.kind === "interactive" ? Zap : qr.kind === "media" ? Paperclip : MessageSquare}
                           tone={qr.kind === "interactive" ? "violet" : "blue"}
                           className="size-8 rounded-[10px]"
                         />
                         <span className="min-w-0 flex-1">
                           <span className="text-foreground block truncate text-[13.5px] leading-5 font-medium">{qr.title}</span>
-                          <span className="text-muted-foreground block truncate text-[12px] leading-4">{previewOf(qr)}</span>
+                          <span className="text-muted-foreground block truncate text-[12px] leading-4">{quickReplyPreview(qr)}</span>
                         </span>
                       </button>
                       {/* The active row shows ↵ (Enter inserts it); a starred row keeps its star. */}

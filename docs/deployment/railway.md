@@ -2657,3 +2657,11 @@ Store builder release (V1 redesign, part 8):
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+
+### Import history, AI-written templates, quick replies with a file (S8, S9, S12)
+
+- **Migrations (additive, seven):** `20270411190000_contact_import_runs` to `20270411190006_quick_reply_media_validate`: tables `contact_import_runs` and `quick_reply_media` with forced RLS, the nullable column `message_templates.created_via`, and `quick_replies.kind` also taking `media`. Checks and keys are added `NOT VALID` and validated in files of their own; no table is rewritten. Each file waits at most 5 seconds for its lock; if one gives up, nothing of it is kept: run `prisma migrate resolve --rolled-back <name>` and deploy again.
+- **Order matters:** the import and template routes use the new table and column at once, so the `migrate` job must finish before the web deploy.
+- **One new switch:** `QUICK_REPLY_MEDIA_ENABLED` (off; exactly `true`) on Bodhinox-Web. The import history and the template mark have none.
+- **Check:** import a small file on the website, then open `/api/contacts/imports`: one run, `finished`, with the right counts. With the switch on, save a quick reply with a picture and send it from a test chat.
+- **Rollback:** unset the switch, or redeploy the previous image. Code before this release ignores the new tables and the column; if replies of kind `media` were saved, that older code lists them with their caption as text. No migration rollback.

@@ -2,7 +2,7 @@
 import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, MessageSquare, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
+import { Loader2, MessageSquare, Paperclip, Pencil, Plus, Search, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -19,8 +19,9 @@ import {
   InteractiveBuilder,
   blankButtonsPayload,
 } from "@/components/interactive/interactive-builder";
+import { MediaPicker, type PickedMedia } from "@/components/inbox/media-library/media-picker";
+import { quickReplyPreview } from "@/lib/inbox/quick-reply-preview";
 import {
-  interactivePayloadPreviewText,
   validateInteractivePayload,
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
@@ -34,6 +35,8 @@ interface DraftState {
   kind: QuickReplyKind;
   content_text: string;
   interactive_payload: InteractiveMessagePayload;
+  /** A media reply's file; null until one is chosen. */
+  media: Pick<PickedMedia, "id" | "kind" | "filename"> | null;
 }
 
 function emptyDraft(): DraftState {
@@ -42,6 +45,7 @@ function emptyDraft(): DraftState {
     kind: "text",
     content_text: "",
     interactive_payload: blankButtonsPayload(),
+    media: null,
   };
 }
 
@@ -82,6 +86,10 @@ export function QuickRepliesManager() {
   const [draft, setDraft] = useState<DraftState | null>(null);
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState("");
+  // QUICK_REPLY_MEDIA_ENABLED, told by the list.
+  const [mediaEnabled, setMediaEnabled] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const tComposer = useTranslations("Inbox.composer");
   const tSearch = useTranslations("SettingsRedesign.quickReplies");
 
   const load = useCallback(async () => {
@@ -89,7 +97,10 @@ export function QuickRepliesManager() {
     try {
       const res = await authFetch("/api/quick-replies", { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
-      if (res.ok) setItems((data.quick_replies as QuickReply[]) ?? []);
+      if (res.ok) {
+        setItems((data.quick_replies as QuickReply[]) ?? []);
+        setMediaEnabled(data.media_enabled === true);
+      }
     } finally {
       setLoading(false);
     }
@@ -108,6 +119,7 @@ export function QuickRepliesManager() {
       content_text: qr.content_text ?? "",
       interactive_payload:
         qr.interactive_payload ?? blankButtonsPayload(),
+      media: qr.media && qr.media_id ? { id: qr.media_id, kind: qr.media.type, filename: qr.media.filename } : null,
     });
 
   const save = useCallback(async () => {
@@ -123,7 +135,9 @@ export function QuickRepliesManager() {
     const payload =
       draft.kind === "interactive"
         ? { title: draft.title, kind: "interactive", interactive_payload: draft.interactive_payload }
-        : { title: draft.title, kind: "text", content_text: draft.content_text };
+        : draft.kind === "media"
+          ? { title: draft.title, kind: "media", media_id: draft.media?.id, media_type: draft.media?.kind, content_text: draft.content_text }
+          : { title: draft.title, kind: "text", content_text: draft.content_text };
 
     setSaving(true);
     try {
@@ -166,7 +180,7 @@ export function QuickRepliesManager() {
   // Search by name, text or the interactive message's preview.
   const needle = query.trim().toLowerCase();
   const visible = needle
-    ? items.filter((qr) => [qr.title, qr.content_text ?? "", qr.interactive_payload ? interactivePayloadPreviewText(qr.interactive_payload) : ""]
+    ? items.filter((qr) => [qr.title, quickReplyPreview(qr)]
       .some((text) => text.toLowerCase().includes(needle)))
     : items;
 
@@ -206,15 +220,15 @@ export function QuickRepliesManager() {
             >
               {qr.kind === "interactive" ? (
                 <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              ) : qr.kind === "media" ? (
+                <Paperclip className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               ) : (
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-foreground">{qr.title}</p>
                 <p className="truncate text-sm text-muted-foreground">
-                  {qr.kind === "interactive" && qr.interactive_payload
-                    ? interactivePayloadPreviewText(qr.interactive_payload)
-                    : qr.content_text}
+                  {qr.kind === "media" && !qr.media ? t("fileGone") : quickReplyPreview(qr)}
                 </p>
               </div>
               {/* Edit is the row's action; delete sits in its more menu. */}
@@ -253,8 +267,29 @@ export function QuickRepliesManager() {
                 onValueChange={(kind) => setDraft({ ...draft, kind })}
                 aria-label={t("kindLabel")}
                 className="w-full"
-                options={[{ value: "text", label: t("kindText") }, { value: "interactive", label: t("kindInteractive") }]}
+                options={[{ value: "text", label: t("kindText") }, { value: "interactive", label: t("kindInteractive") },
+                  ...(mediaEnabled ? [{ value: "media" as const, label: t("kindMedia") }] : [])]}
               />
+              {draft.kind === "media" ? (
+                <div className="space-y-3">
+                  <Button type="button" variant="outline" className="min-h-11 max-w-full sm:min-h-9" onClick={() => setPicking(true)}>
+                    <Paperclip className="size-4 shrink-0" aria-hidden />
+                    <span className="truncate">{draft.media?.filename ?? t("chooseFile")}</span>
+                  </Button>
+                  {draft.media?.kind !== "audio" && (
+                    <Textarea
+                      value={draft.content_text}
+                      onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
+                      placeholder={tComposer("addCaption")}
+                      aria-label={tComposer("addCaption")}
+                      maxLength={1024}
+                      className="bg-muted text-foreground"
+                    />
+                  )}
+                  <MediaPicker open={picking} onOpenChange={setPicking}
+                    onPick={(media) => setDraft((prev) => prev && { ...prev, media })} />
+                </div>
+              ) : null}
               {draft.kind === "text" ? (
                 <Textarea
                   value={draft.content_text}
@@ -268,19 +303,20 @@ export function QuickRepliesManager() {
                 <QuickReplyVariableChips
                   onAdd={(token) => setDraft({ ...draft, content_text: appendQuickReplyToken(draft.content_text, token) })}
                 />
-              ) : (
+              ) : null}
+              {draft.kind === "interactive" ? (
                 <InteractiveBuilder
                   value={draft.interactive_payload}
                   onChange={(p) => setDraft({ ...draft, interactive_payload: p })}
                 />
-              )}
+              ) : null}
             </div>
           )}
           <SettingsSheetFooter>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>
               {t("cancel")}
             </Button>
-            <Button onClick={save} disabled={saving || !draft?.title.trim() || (draft.kind === 'interactive' ? !validateInteractivePayload(draft.interactive_payload).ok : !draft.content_text.trim())}>
+            <Button onClick={save} disabled={saving || !draft?.title.trim() || (draft.kind === 'interactive' ? !validateInteractivePayload(draft.interactive_payload).ok : draft.kind === "media" ? !draft.media : !draft.content_text.trim())}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("save")}
             </Button>

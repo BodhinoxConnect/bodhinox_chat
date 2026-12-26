@@ -7314,7 +7314,10 @@
       "variablesTitle": "Datos del cliente",
       "variablesHint": "Toca uno para añadirlo. Se rellena con los datos del cliente al insertar la respuesta y aún puedes editar el texto antes de enviarlo. Añade una palabra de respaldo para un dato que falte, como {example}.",
       "variablesCustomHint": "Para un campo personalizado, escribe {example}.",
-      "kindLabel": "Tipo de respuesta"
+      "kindLabel": "Tipo de respuesta",
+      "kindMedia": "Foto o archivo",
+      "chooseFile": "Elegir un archivo",
+      "fileGone": "El archivo se eliminó. Elige otro."
     },
     "rail": {
       "sections": {
@@ -11089,7 +11092,8 @@
     "quickReplies": {
       "kindInvalid": "El tipo debe ser \"text\" o \"interactive\"",
       "contentTextRequired": "El texto es obligatorio para las respuestas rápidas de texto",
-      "titleRequired": "El título es obligatorio"
+      "titleRequired": "El título es obligatorio",
+      "mediaUnavailable": "Este archivo no está en la biblioteca de medios. Elige otro."
     },
     "broadcast": {
       "alreadyRunning": "Ya hay un envío en curso para esta campaña. Espera a que termine antes de reanudar de nuevo.",

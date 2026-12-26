@@ -7288,7 +7288,10 @@
       "variablesTitle": "కస్టమర్ వివరాలు",
       "variablesHint": "జోడించడానికి ఒకదానిపై నొక్కండి. రిప్లై చేర్చినప్పుడు అది కస్టమర్ వివరంతో నిండుతుంది, పంపే ముందు టెక్స్ట్ ఎడిట్ చేయవచ్చు. వివరం లేకపోతే వాడే పదం {example} లాగా జోడించండి.",
       "variablesCustomHint": "కస్టమ్ ఫీల్డ్ కోసం {example} రాయండి.",
-      "kindLabel": "రిప్లై రకం"
+      "kindLabel": "రిప్లై రకం",
+      "kindMedia": "ఫోటో లేదా ఫైల్",
+      "chooseFile": "ఫైల్ ఎంచుకోండి",
+      "fileGone": "ఫైల్ తొలగించబడింది. మరొకటి ఎంచుకోండి."
     },
     "rail": {
       "sections": {
@@ -10120,7 +10123,8 @@
     "quickReplies": {
       "kindInvalid": "kind \"text\" లేదా \"interactive\" అయి ఉండాలి",
       "contentTextRequired": "టెక్స్ట్ క్విక్ రిప్లైలకు content_text అవసరం",
-      "titleRequired": "title అవసరం"
+      "titleRequired": "title అవసరం",
+      "mediaUnavailable": "ఈ ఫైల్ మీడియా లైబ్రరీలో లేదు. మరొకటి ఎంచుకోండి."
     },
     "broadcast": {
       "alreadyRunning": "ఈ క్యాంపెయిన్‌కు డెలివరీ పని ఇప్పటికే నడుస్తోంది. మళ్లీ కొనసాగించే ముందు అది పూర్తవనివ్వండి.",

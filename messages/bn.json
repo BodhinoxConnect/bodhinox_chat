@@ -7288,7 +7288,10 @@
       "variablesTitle": "কাস্টমারের তথ্য",
       "variablesHint": "যোগ করতে একটিতে ট্যাপ করুন। রিপ্লাই যোগ করার সময় কাস্টমারের তথ্য বসে যায়, আর পাঠানোর আগে লেখা এডিট করতে পারেন। তথ্য না থাকলে বিকল্প শব্দ যোগ করুন, যেমন {example}।",
       "variablesCustomHint": "কাস্টম ফিল্ডের জন্য {example} লিখুন।",
-      "kindLabel": "রিপ্লাইয়ের ধরন"
+      "kindLabel": "রিপ্লাইয়ের ধরন",
+      "kindMedia": "ছবি বা ফাইল",
+      "chooseFile": "ফাইল বেছে নিন",
+      "fileGone": "ফাইলটি মুছে ফেলা হয়েছে। অন্য একটি বেছে নিন।"
     },
     "rail": {
       "sections": {
@@ -10120,7 +10123,8 @@
     "quickReplies": {
       "kindInvalid": "kind অবশ্যই \"text\" বা \"interactive\" হতে হবে",
       "contentTextRequired": "টেক্সট কুইক রিপ্লাইয়ের জন্য content_text দরকার",
-      "titleRequired": "title দরকার"
+      "titleRequired": "title দরকার",
+      "mediaUnavailable": "এই ফাইলটি মিডিয়া লাইব্রেরিতে নেই। অন্য একটি বেছে নিন।"
     },
     "broadcast": {
       "alreadyRunning": "এই ক্যাম্পেইনের পাঠানোর কাজ আগে থেকেই চলছে। আবার চালু করার আগে শেষ হতে দিন।",

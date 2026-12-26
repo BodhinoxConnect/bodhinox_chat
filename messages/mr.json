@@ -7288,7 +7288,10 @@
       "variablesTitle": "ग्राहकाचा तपशील",
       "variablesHint": "जोडण्यासाठी एकावर टॅप करा. उत्तर टाकताना तो ग्राहकासाठी भरला जातो, आणि पाठवण्यापूर्वी तुम्ही मजकूर एडिट करू शकता. तपशील नसेल तर पर्यायी शब्द जोडा, जसे {example}.",
       "variablesCustomHint": "कस्टम फील्डसाठी {example} लिहा.",
-      "kindLabel": "उत्तराचा प्रकार"
+      "kindLabel": "उत्तराचा प्रकार",
+      "kindMedia": "फोटो किंवा फाइल",
+      "chooseFile": "फाइल निवडा",
+      "fileGone": "फाइल हटवली गेली आहे. दुसरी निवडा."
     },
     "rail": {
       "sections": {
@@ -10120,7 +10123,8 @@
     "quickReplies": {
       "kindInvalid": "kind हे \"text\" किंवा \"interactive\" असले पाहिजे",
       "contentTextRequired": "मजकूर क्विक रिप्लायसाठी content_text आवश्यक आहे",
-      "titleRequired": "title आवश्यक आहे"
+      "titleRequired": "title आवश्यक आहे",
+      "mediaUnavailable": "ही फाइल मीडिया लायब्ररीमध्ये नाही. दुसरी निवडा."
     },
     "broadcast": {
       "alreadyRunning": "या कॅम्पेनसाठी पाठवण्याची फेरी आधीच चालू आहे. पुन्हा सुरू करण्यापूर्वी ती पूर्ण होऊ द्या.",

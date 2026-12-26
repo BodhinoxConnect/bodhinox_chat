@@ -7288,7 +7288,10 @@
       "variablesTitle": "ಗ್ರಾಹಕರ ವಿವರಗಳು",
       "variablesHint": "ಸೇರಿಸಲು ಒಂದನ್ನು ಟ್ಯಾಪ್ ಮಾಡಿ. ರಿಪ್ಲೈ ಸೇರಿಸಿದಾಗ ಗ್ರಾಹಕರ ವಿವರ ತುಂಬುತ್ತದೆ, ಕಳುಹಿಸುವ ಮೊದಲು ಪಠ್ಯ ಎಡಿಟ್ ಮಾಡಬಹುದು. ಇಲ್ಲದ ವಿವರಕ್ಕೆ {example} ನಂತಹ ಬದಲಿ ಪದ ಸೇರಿಸಿ.",
       "variablesCustomHint": "ಕಸ್ಟಮ್ ಫೀಲ್ಡ್‌ಗೆ {example} ಎಂದು ಬರೆಯಿರಿ.",
-      "kindLabel": "ಉತ್ತರದ ಪ್ರಕಾರ"
+      "kindLabel": "ಉತ್ತರದ ಪ್ರಕಾರ",
+      "kindMedia": "ಫೋಟೋ ಅಥವಾ ಫೈಲ್",
+      "chooseFile": "ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ",
+      "fileGone": "ಫೈಲ್ ಅಳಿಸಲಾಗಿದೆ. ಬೇರೆಯದನ್ನು ಆಯ್ಕೆಮಾಡಿ."
     },
     "rail": {
       "sections": {
@@ -10120,7 +10123,8 @@
     "quickReplies": {
       "kindInvalid": "kind \"text\" ಅಥವಾ \"interactive\" ಆಗಿರಬೇಕು",
       "contentTextRequired": "ಪಠ್ಯ ಕ್ವಿಕ್ ರಿಪ್ಲೈಗಳಿಗೆ content_text ಅಗತ್ಯವಿದೆ",
-      "titleRequired": "title ಅಗತ್ಯವಿದೆ"
+      "titleRequired": "title ಅಗತ್ಯವಿದೆ",
+      "mediaUnavailable": "ಈ ಫೈಲ್ ಮೀಡಿಯಾ ಲೈಬ್ರರಿಯಲ್ಲಿ ಇಲ್ಲ. ಬೇರೆಯದನ್ನು ಆಯ್ಕೆಮಾಡಿ."
     },
     "broadcast": {
       "alreadyRunning": "ಈ ಕ್ಯಾಂಪೇನ್‌ಗೆ ಈಗಾಗಲೇ ಡೆಲಿವರಿ ಸುತ್ತು ನಡೆಯುತ್ತಿದೆ. ಮತ್ತೆ ಮುಂದುವರಿಸುವ ಮೊದಲು ಅದು ಮುಗಿಯುವವರೆಗೆ ಕಾಯಿರಿ.",
