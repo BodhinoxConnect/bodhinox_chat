@@ -123,7 +123,8 @@ export function SmsWizard() {
       ]);
       if (!live) return;
       if (connection?.ok) setConnected(connection.data.connection?.status === 'active');
-      if (!list.ok) { setTemplates(list.status === 404 ? 'off' : 'failed'); return; }
+      // A failed second reading (the rights changed) leaves the member where they are.
+      if (!list.ok) { setTemplates((now) => now ?? (list.status === 404 ? 'off' : 'failed')); return; }
       const usable = campaignTemplates(list.data.templates);
       if (fromId && copied.current !== fromId) {
         const { data: row, error: failed } = await createClient().from('broadcasts').select('*').eq('id', fromId).maybeSingle();
