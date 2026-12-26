@@ -308,8 +308,8 @@ export interface VoiceLineActivation extends VoiceLineTests {
  * A line that pays also needs, before any money is taken, that the owner has accepted the calling terms in the version that counts now, and that
  * its request says the business is not in a regulated financial sector (ca3-d1). A new version stops no line that is active.
  *
- * So a line that was added as our own is looked at again while VOICE_LINES_ENABLED is on, as createVoiceLine does: the workspace may be a customer by
- * now, or its number in a sub-account. With the switch off nobody is asked.
+ * So a line that was added as our own is looked at again, as createVoiceLine does: the workspace may be a customer by now, or its number in a
+ * sub-account. With VOICE_LINES_ENABLED off the phone company is not asked, but a customer is still refused.
  *
  * Returns what happened to the month: null for our own line, else 'paid', 'none' (not due, or no price) or 'unpaid' (within its days of grace); and
  * whether the owner has asked to give the number back.
@@ -321,7 +321,7 @@ export async function activateVoiceLine(ctx: Ctx, input: VoiceLineActivation, pr
   checkTimes(...times);
   const { asked, phoneNumber } = await askAboutLine(accountId, lineId, provider);
   if (asked && !heard) throw new VoiceLineStepError('no_fallback_test');
-  const place = !asked && voiceLinesEnabled() ? await holderOf(provider, phoneNumber) : null;
+  const place = asked ? null : voiceLinesEnabled() ? await holderOf(provider, phoneNumber) : { subaccountId: null };
   return withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     await lockOpenWorkspace(tx, accountId);
     if (asked) await confirmLink(tx, accountId, asked);

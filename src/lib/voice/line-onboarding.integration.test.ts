@@ -822,6 +822,10 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       await refused(() => activateOwn(a, id), 'request_needed');
       await q('UPDATE voice_line_requests SET cancelled_at = now() WHERE id = $1', [a.requestId]);
       await refused(() => activateOwn(a, id), 'request_needed');
+      // Also where the switch is off: the line would answer without terms once it is on.
+      vi.stubEnv('VOICE_LINES_ENABLED', 'false');
+      await refused(() => activateOwn(a, id, null), 'request_needed');
+      vi.stubEnv('VOICE_LINES_ENABLED', 'true');
       // The way out: the same number, asked for.
       await removeVoiceLine({ accountId: a.t.accountId }, id);
       a.requestId = await request(a.t, 'checking', 'approved');
@@ -840,7 +844,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a customer\'s phone line, step by step,
       plivo.numbers.set(a.number, { error: 'unavailable' });
       await refused(() => activateOwn(a, id), 'provider_not_checked');
       await refused(() => activateOwn(a, id, null), 'provider_not_checked');
-      // With the switch off nobody is asked, as before.
+      // With the switch off the phone company is not asked, as before.
       vi.stubEnv('VOICE_LINES_ENABLED', 'false');
       expect(await activateOwn(a, id, null)).toEqual({ rent: null, releaseRequested: false });
     });
