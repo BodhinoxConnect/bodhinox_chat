@@ -49,6 +49,8 @@ import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry
 import { END_WHEN_EMPTY_PORTS } from "./end-steps";
 import { cardHasPostbacks, cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
 import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
+import { locationFromStep } from "./location-step";
+import { LOCATION_ADDRESS_MAX, LOCATION_NAME_MAX } from "@/lib/whatsapp/send-location";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
@@ -139,6 +141,8 @@ export interface FlowValidationContext {
   sendFailurePath?: boolean;
   /** v2.4-c: IG_AD_COMMENTS_ENABLED, given by the server. False refuses an "any of my ads" comment trigger. */
   adComments?: boolean;
+  /** A05: FLOW_EXTRA_STEPS_ENABLED, given by the server where a flow goes live. False refuses a map pin step. */
+  extraSteps?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -228,6 +232,8 @@ export function validateFlowForActivation(
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
+    if (n.node_type === "send_location" && context.extraSteps === false)
+      issues.push({ severity: "error", scope: "node", node_key: n.node_key, field: "node_type", message: t("stepNotEnabled") });
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
     if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
@@ -385,7 +391,7 @@ function isAutoNode(n: NodeInput): boolean {
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
   // A failed send moves on through its Failed path (v1.3-f), on a waiting step too.
   return timesOut || sendFailureNext(n) !== null || autoTemplate || autoAiReply || autoIg ||
-    ["start", "send_message", "send_media", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
+    ["start", "send_message", "send_media", "send_location", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
       // Stage 5 logic steps move on by themselves (a smart delay too: a loop of waits would message forever).
       "actions", "randomizer", "smart_delay", "google_sheets"].includes(n.node_type) ||
     isCommerceNodeType(n.node_type);
@@ -1451,6 +1457,17 @@ function validateNode(
       // Checked by sendFormIssues, which also knows the account's forms.
       break;
 
+    case "send_location":
+      if (!locationFromStep({ latitude: node.config.latitude, longitude: node.config.longitude }))
+        issues.push({ severity: "error", scope: "node", node_key: node.node_key, field: "latitude", message: t("sendLocationNeedsPoint") });
+      for (const [field, max] of [["name", LOCATION_NAME_MAX], ["address", LOCATION_ADDRESS_MAX]] as const) {
+        const text = node.config[field];
+        if (typeof text === "string" && text.trim().length > max)
+          issues.push({ severity: "error", scope: "node", node_key: node.node_key, field, message: t("formTextTooLong", { max }) });
+      }
+      issues.push(...portIssues(node, knownKeys, "next_node_key", "nodeNeedsNext", "nodeMissingNext"));
+      break;
+
     case "payment_link":
       issues.push(...paymentLinkIssues(node, knownKeys));
       break;
@@ -1784,6 +1801,7 @@ function outgoingEdges(node: NodeInput): string[] {
     case "start":
     case "send_message":
     case "send_media":
+    case "send_location":
     case "set_tag":
     case "set_attribute":
     case "assign_agent":

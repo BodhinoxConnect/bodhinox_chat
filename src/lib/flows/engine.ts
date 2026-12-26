@@ -31,7 +31,7 @@ import { webchatFlowsEnabled, WEBCHAT_FLOW_SESSION_MINUTES } from "@/lib/webchat
 import { webchatSessionOpen, webchatWroteBefore } from "@/lib/ai/webchat-send";
 import { nodeAvailableOn, scopeIncludes } from "@/lib/channels/capabilities";
 import { decideFallback, resolveFallbackPolicy } from "./fallback";
-import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
+import { type AssignAgentNodeConfig, type SendTemplateNodeConfig, type SendFormNodeConfig, type SendStorefrontLinkNodeConfig, type AskMediaNodeConfig, type AskRetry, type CollectInputNodeConfig, type ConditionNodeConfig, type DispatchInboundInput, type SetAttributeNodeConfig, type DispatchInboundResult, type FlowNodeRow, type FlowRow, type FlowRunRow, type ParsedInbound, type SendMediaNodeConfig, type SendLocationNodeConfig, type SendMessageNodeConfig, type SetTagNodeConfig, type StartNodeConfig, type IgCommentReplyNodeConfig, type IgPrivateReplyNodeConfig, type ActionsNodeConfig, type SmartDelayNodeConfig } from "./types";
 import { type ActiveRunClosure, SKIP_REPLY_ID, cardWaits, closureForActiveRun, isAskNode, matchReplyId, messageText, nodeDelaySeconds, templateWaits } from "./engine/helpers";
 import { type AdminClient, isDuplicateInbound, loadActiveRunForConversation, loadAllNodes, loadRunGraph, logEvent, storedInstagramUsername } from "./engine/run";
 import { findEntryFlow } from "./engine/entry";
@@ -46,6 +46,7 @@ import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
+import { locationFromStep } from "./location-step";
 import { nodeWordings, pickWording, recordWordingReply, recordWordingSend } from "./wordings";
 import { withIntentVariant } from "@/lib/jobs/intent-variant";
 
@@ -320,6 +321,34 @@ export async function advanceFromNodeKey(
           detail: errorDetail(err),
         });
         await endRun(db, run.id, "failed", "send_media_failed");
+        return { outcome: "completed" };
+      }
+      currentKey = cfg.next_node_key;
+      continue;
+    }
+    if (node.node_type === "send_location") {
+      // A05: a map pin, the same failure contract and intent key as send_media.
+      const cfg = node.config as unknown as SendLocationNodeConfig;
+      try {
+        const ws = await textValues(run, `${cfg.name ?? ""}\n${cfg.address ?? ""}`);
+        const location = locationFromStep(node.config, (text) => interpolateVars(text, run.vars, ws));
+        if (!location) throw new Error("invalid_location");
+        const { whatsapp_message_id } = await flowSend(run, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, { kind: "location", args: {
+          accountId: run.account_id,
+          userId: run.user_id,
+          conversationId: run.conversation_id!,
+          contactId: run.contact_id!,
+          location,
+        } });
+        await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "send_location", whatsapp_message_id });
+      } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
+        await logEvent(db, run.id, "error", node.node_key, { reason: "send_location_failed", detail: errorDetail(err) });
+        await endRun(db, run.id, "failed", "send_location_failed");
         return { outcome: "completed" };
       }
       currentKey = cfg.next_node_key;

@@ -4531,6 +4531,10 @@
           "label": "미디어 보내기",
           "blurb": "이미지, 동영상, 문서를 보냅니다"
         },
+        "send_location": {
+          "label": "위치 보내기",
+          "blurb": "지도에 표시된 장소를 보냅니다"
+        },
         "collect_input": {
           "label": "입력 수집",
           "blurb": "질문을 하고 응답을 저장합니다"
@@ -10186,6 +10190,8 @@
       "captionTooLong": "캡션이 {max}자를 초과합니다(WhatsApp 제한).",
       "sendMediaNeedsNext": "미디어 보내기 노드는 다음 노드를 가리켜야 합니다.",
       "sendMediaMissingNext": "이 단계는 더 이상 없는 단계로 연결됩니다.",
+      "sendLocationNeedsPoint": "장소의 위도(-90~90)와 경도(-180~180)를 입력하세요.",
+      "stepNotEnabled": "이 단계는 아직 이 워크스페이스에서 켜져 있지 않습니다.",
       "sendButtonsNeedsText": "버튼 보내기 노드에는 본문 텍스트가 필요합니다.",
       "sendButtonsNeedsButton": "버튼 보내기에는 버튼이 하나 이상 필요합니다.",
       "tooManyButtons": "WhatsApp는 메시지당 최대 {max}개의 버튼만 허용합니다.",

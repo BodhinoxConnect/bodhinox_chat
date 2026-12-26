@@ -4531,6 +4531,10 @@
           "label": "Enviar archivo",
           "blurb": "Envía una imagen, video o documento"
         },
+        "send_location": {
+          "label": "Enviar ubicación",
+          "blurb": "Envía un lugar en el mapa"
+        },
         "collect_input": {
           "label": "Capturar respuesta",
           "blurb": "Hace una pregunta y guarda la respuesta"
@@ -10186,6 +10190,8 @@
       "captionTooLong": "El pie de foto supera los {max} caracteres (límite de WhatsApp).",
       "sendMediaNeedsNext": "El nodo Enviar archivo debe apuntar a un nodo siguiente.",
       "sendMediaMissingNext": "Este paso lleva a un paso que ya no existe.",
+      "sendLocationNeedsPoint": "Escribe la latitud (-90 a 90) y la longitud (-180 a 180) del lugar.",
+      "stepNotEnabled": "Este paso aún no está activado para este espacio de trabajo.",
       "sendButtonsNeedsText": "El nodo Enviar botones necesita un texto.",
       "sendButtonsNeedsButton": "El nodo Enviar botones necesita al menos un botón.",
       "tooManyButtons": "WhatsApp permite como máximo {max} botones por mensaje.",

@@ -4531,6 +4531,10 @@
           "label": "Send media",
           "blurb": "Sends an image, video, or document"
         },
+        "send_location": {
+          "label": "Send location",
+          "blurb": "Sends a place on the map"
+        },
         "collect_input": {
           "label": "Ask question",
           "blurb": "Asks a question, checks and saves the answer"
@@ -10186,6 +10190,8 @@
       "captionTooLong": "Caption exceeds {max} chars (WhatsApp limit).",
       "sendMediaNeedsNext": "Choose what happens after this step.",
       "sendMediaMissingNext": "This step leads to a step that no longer exists.",
+      "sendLocationNeedsPoint": "Enter the latitude (-90 to 90) and longitude (-180 to 180) of the place.",
+      "stepNotEnabled": "This step is not turned on for this workspace yet.",
       "sendButtonsNeedsText": "This message needs a text body.",
       "sendButtonsNeedsButton": "Send-buttons needs at least one button.",
       "tooManyButtons": "WhatsApp allows at most {max} buttons per message.",

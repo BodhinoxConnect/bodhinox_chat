@@ -4524,6 +4524,10 @@
           "label": "মিডিয়া পাঠান",
           "blurb": "ছবি, ভিডিও বা ডকুমেন্ট পাঠায়"
         },
+        "send_location": {
+          "label": "লোকেশন পাঠান",
+          "blurb": "ম্যাপে একটি জায়গা পাঠায়"
+        },
         "collect_input": {
           "label": "প্রশ্ন করুন",
           "blurb": "প্রশ্ন করে, উত্তর যাচাই করে সেভ করে"
@@ -9230,6 +9234,8 @@
       "captionTooLong": "ক্যাপশন {max} অক্ষরের বেশি (WhatsApp সীমা)।",
       "sendMediaNeedsNext": "এই ধাপের পরে কী হবে বাছুন।",
       "sendMediaMissingNext": "এই ধাপটি এমন ধাপে যায় যা আর নেই।",
+      "sendLocationNeedsPoint": "জায়গাটির অক্ষাংশ (-90 থেকে 90) ও দ্রাঘিমাংশ (-180 থেকে 180) লিখুন।",
+      "stepNotEnabled": "এই ধাপটি এই ওয়ার্কস্পেসে এখনো চালু করা হয়নি।",
       "sendButtonsNeedsText": "এই মেসেজে মূল লেখা দরকার।",
       "sendButtonsNeedsButton": "বোতাম পাঠাতে অন্তত একটি বোতাম দরকার।",
       "tooManyButtons": "WhatsApp-এ প্রতি মেসেজে সর্বোচ্চ {max}টি বোতাম রাখা যায়।",

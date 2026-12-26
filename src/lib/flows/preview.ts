@@ -15,6 +15,7 @@
  * translates the note codes; this file carries no user-facing English.
  */
 
+import { locationFromStep } from "./location-step";
 import type { BuilderNode } from "@/components/flows/shared";
 import { aiReplyHasGoals } from "./ai-reply-node";
 import { extraPorts } from "./edges";
@@ -68,6 +69,8 @@ export interface PreviewMessage {
   footer?: string;
   /** send_media: the media kind and optional document filename. */
   media?: { type: string; filename?: string };
+  /** send_location (A05): the map pin; `text` already names the place, or its numbers when it has no name or address. */
+  place?: { latitude: number; longitude: number; name?: string; address?: string };
   /** Quick-reply buttons under the bubble (send_buttons, templates, skip). */
   buttons?: string[];
   /** send_list: the tap-to-open button label and its rows. */
@@ -410,6 +413,14 @@ function walk(start: PreviewState, firstKey: string): PreviewState {
         push({ from: "bot", nodeKey, text: fill(str(cfg.caption)), media: { type: str(cfg.media_type) || "image", filename: str(cfg.filename) || undefined } });
         key = str(cfg.next_node_key);
         continue;
+
+      case "send_location": {
+        const place = locationFromStep(cfg, fill);
+        push({ from: "bot", nodeKey, text: [place?.name, place?.address].filter(Boolean).join("\n") || (place ? `${place.latitude}, ${place.longitude}` : ""),
+          ...(place ? { place: { latitude: place.latitude, longitude: place.longitude, name: place.name ?? undefined, address: place.address ?? undefined } } : {}) });
+        key = str(cfg.next_node_key);
+        continue;
+      }
 
       case "send_product":
         // The customer sees Meta's product card; the content id stands in for it here.

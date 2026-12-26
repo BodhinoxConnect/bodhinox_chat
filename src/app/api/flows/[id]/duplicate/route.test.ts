@@ -93,6 +93,25 @@ beforeEach(() => {
   ];
 });
 
+it('does not copy a flow with a map pin step while its switch is off, and does while it is on (A05)', async () => {
+  h.nodes.push({ flow_id: FLOW, account_id: ACCOUNT_A, node_key: 'pin', node_type: 'send_location', position_x: 5, position_y: 6,
+    config: { latitude: 1, longitude: 2, name: 'Shop', next_node_key: 'done' } });
+  try {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const refused = await duplicate();
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'step_not_enabled']);
+    expect(h.writes).toEqual([]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    const { flow } = await (await duplicate()).json();
+    expect(h.nodes.find((n) => n.flow_id === flow.id && n.node_key === 'pin')?.config).toEqual({ latitude: 1, longitude: 2, name: 'Shop', next_node_key: 'done' });
+    // To Instagram: copied as it is, and shown as a problem to solve.
+    const { issues } = await (await duplicateTo({ channel_scope: 'instagram' })).json();
+    expect(issues).toEqual([expect.objectContaining({ severity: 'error', node_key: 'pin', field: 'node_type' })]);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('copies the flow and every node into a new draft owned by the caller', async () => {
   const response = await duplicate();
   expect(response.status).toBe(201);

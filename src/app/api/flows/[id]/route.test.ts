@@ -550,3 +550,33 @@ describe('Rules-into-Flows triggers behind their flag', () => {
     expect((await save({ trigger_type: 'field_changed', trigger_config: { field: 'email' } })).status).toBe(200);
   });
 });
+
+// A05: a map pin step can be added only while FLOW_EXTRA_STEPS_ENABLED is on; one already in the draft stays.
+describe('a step behind its switch', () => {
+  const pin = { node_key: 'pin', node_type: 'send_location', config: { latitude: 1, longitude: 2 } };
+  const save = (nodes: unknown[]) => PUT(new Request('http://localhost/', { method: 'PUT', body: JSON.stringify({ nodes }) }), context);
+  beforeEach(() => {
+    h.flows = [{ id: 'flow-a', account_id: 'account-a', name: 'Draft', status: 'draft', trigger_type: 'manual', trigger_config: {}, entry_node_id: 'start', test_numbers: [] }];
+    h.nodes = [];
+  });
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('refuses a new one with the switch off before a write, keeps a stored one, and allows it with the switch on', async () => {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const refused = await save([pin]);
+    expect([refused.status, (await refused.json()).code]).toEqual([400, 'step_not_enabled']);
+    expect(h.writes).toEqual([]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    const saved = await save([pin]);
+    expect([saved.status, (await saved.json()).extra_steps]).toEqual([200, true]);
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', '');
+    const kept = await save([{ ...pin, config: { latitude: 3, longitude: 4 } }]);
+    expect([kept.status, (await kept.json()).extra_steps]).toEqual([200, undefined]);
+    expect((await save([pin, { ...pin, node_key: 'pin2' }])).status).toBe(400);
+  });
+
+  it('refuses a contact card step whatever the switch says: it is not built yet', async () => {
+    vi.stubEnv('FLOW_EXTRA_STEPS_ENABLED', 'true');
+    expect((await save([{ node_key: 'card', node_type: 'send_contact', config: {} }])).status).toBe(400);
+  });
+});

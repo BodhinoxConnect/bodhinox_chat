@@ -4524,6 +4524,10 @@
           "label": "મીડિયા મોકલો",
           "blurb": "છબી, વીડિયો કે ડોક્યુમેન્ટ મોકલે છે"
         },
+        "send_location": {
+          "label": "લોકેશન મોકલો",
+          "blurb": "નકશા પરનું એક સ્થળ મોકલે છે"
+        },
         "collect_input": {
           "label": "સવાલ પૂછો",
           "blurb": "સવાલ પૂછે છે, જવાબ તપાસીને સાચવે છે"
@@ -9230,6 +9234,8 @@
       "captionTooLong": "કૅપ્શન {max} અક્ષરથી વધુ છે (WhatsAppની મર્યાદા).",
       "sendMediaNeedsNext": "આ સ્ટેપ પછી શું થાય તે પસંદ કરો.",
       "sendMediaMissingNext": "આ સ્ટેપ એવા સ્ટેપ પર લઈ જાય છે જે હવે હાજર નથી.",
+      "sendLocationNeedsPoint": "સ્થળનો અક્ષાંશ (-90 થી 90) અને રેખાંશ (-180 થી 180) લખો.",
+      "stepNotEnabled": "આ સ્ટેપ આ વર્કસ્પેસ માટે હજી ચાલુ નથી.",
       "sendButtonsNeedsText": "આ મેસેજમાં લખાણ જોઈએ.",
       "sendButtonsNeedsButton": "બટન મોકલવા માટે ઓછામાં ઓછું એક બટન જોઈએ.",
       "tooManyButtons": "WhatsApp એક મેસેજમાં વધુમાં વધુ {max} બટનની છૂટ આપે છે.",

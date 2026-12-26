@@ -64,6 +64,7 @@ import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
 import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
+import { parseSendLocation, type SendLocation } from './send-location';
 import {
   resolveTemplateRow,
   templateBodyParams,
@@ -81,34 +82,7 @@ export const VALID_MESSAGE_TYPES = [
   ...MEDIA_KINDS,
 ] as const;
 
-/** A place shared from the inbox composer (`messageType === 'location'`). */
-export interface SendLocation {
-  latitude: number;
-  longitude: number;
-  name?: string | null;
-  address?: string | null;
-}
-
-/** Meta's location message: coordinates in range, name and address short. */
-export function parseSendLocation(value: unknown): SendLocation | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const v = value as Record<string, unknown>;
-  const latitude = typeof v.latitude === 'string' ? Number(v.latitude) : v.latitude;
-  const longitude = typeof v.longitude === 'string' ? Number(v.longitude) : v.longitude;
-  if (typeof latitude !== 'number' || typeof longitude !== 'number') return null;
-  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) return null;
-  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) return null;
-  const text = (field: unknown, max: number): string | null | undefined => {
-    if (field === undefined || field === null) return null;
-    if (typeof field !== 'string') return undefined;
-    const trimmed = field.trim();
-    return trimmed.length > max ? undefined : trimmed || null;
-  };
-  const name = text(v.name, 100);
-  const address = text(v.address, 300);
-  if (name === undefined || address === undefined) return null;
-  return { latitude, longitude, name, address };
-}
+export { parseSendLocation, type SendLocation };
 
 /**
  * Typed failure with a machine `code` and a suggested HTTP `status`.

@@ -30,6 +30,7 @@ export const MAX_INSPECTED_INTENTS = 200;
 export const REPLAYABLE_END_REASONS: ReadonlySet<string> = new Set([
   'send_text_failed',
   'send_media_failed',
+  'send_location_failed',
   'send_buttons_failed',
   'send_list_failed',
   'send_template_failed',

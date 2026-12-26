@@ -123,6 +123,18 @@ export interface SendMediaNodeConfig extends SendFailurePort {
   next_node_key: string;
 }
 
+/**
+ * A map pin (A05, WhatsApp only): name and address may hold {{placeholders}}, the numbers may not.
+ * A number may be stored as the text typed in the builder; "" is not filled in yet (location-step.ts reads both).
+ */
+export interface SendLocationNodeConfig extends SendFailurePort {
+  latitude: number | string;
+  longitude: number | string;
+  name?: string;
+  address?: string;
+  next_node_key: string;
+}
+
 export interface HandoffNodeConfig {
   /** Optional internal note written to flow_run_events.payload.note. */
   note?: string;
@@ -943,6 +955,7 @@ export type FlowNodeConfig =
   | { node_type: "send_buttons"; config: SendButtonsNodeConfig }
   | { node_type: "send_list"; config: SendListNodeConfig }
   | { node_type: "send_media"; config: SendMediaNodeConfig }
+  | { node_type: "send_location"; config: SendLocationNodeConfig }
   | { node_type: "collect_input"; config: CollectInputNodeConfig }
   | { node_type: "condition"; config: ConditionNodeConfig }
   | { node_type: "set_tag"; config: SetTagNodeConfig }
