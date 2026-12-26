@@ -29,7 +29,7 @@ import {
 import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
-import { waitsForNextDay } from './daily-limit-ui';
+import { canGoOnNow } from './daily-limit-ui';
 import { quietHoursToast } from './resume-toast';
 
 export type BroadcastAction =
@@ -50,7 +50,7 @@ export function availableActions(b: ActionRow, opts: { inDetail?: boolean; canSe
     if (b.status === 'scheduled') list.push(...(opts.inDetail ? [] : ['reschedule' as const]), 'sendNow', 'cancelSchedule');
     if (b.status === 'sending' && b.kind !== 'api') list.push('pause');
     // The campaign page has it on its own card.
-    if (!opts.inDetail && waitsForNextDay(b)) list.push('goOnNow');
+    if (!opts.inDetail && canGoOnNow(b)) list.push('goOnNow');
     if (b.status === 'paused') list.push('resume');
     // An API campaign only while it waits for the next day.
     if ((b.status === 'sending' || b.status === 'paused') && (b.kind !== 'api' || b.waiting_until)) list.push('cancelRemaining');

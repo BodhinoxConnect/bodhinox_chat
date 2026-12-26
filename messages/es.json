@@ -28740,6 +28740,36 @@
       "tooLong": "Esta campaña necesita unos {days, number} días con el límite diario del número de {limit, number}; el máximo son {max, number} días. Elige una audiencia más pequeña o sube el límite en la página Campañas.",
       "offerTooEarly": "La oferta termina antes del último día de esta campaña. Elige un final posterior, una audiencia más pequeña o un límite diario más alto."
     },
+    "sendTime": {
+      "title": "Hora del día",
+      "hint": "El prefijo del número indica la zona horaria de la persona. Si no la indica, se usa la de tu espacio de trabajo.",
+      "mode": {
+        "same": "El mismo momento para todos",
+        "local": "Una hora fija donde está cada persona",
+        "best": "La mejor hora de cada persona"
+      },
+      "bestHint": "La hora a la que una persona más te escribe, según tus chats de los últimos 90 días. Quien ha escrito muy poco lo recibe a la hora de abajo.",
+      "start": "Hora donde está la persona",
+      "latest": "nunca a esta hora ni después",
+      "dayHint": "Ese día cada uno lo recibe a su propia hora.",
+      "waitsHint": "Las siguientes personas lo reciben cuando sea su hora donde están.",
+      "blocked": {
+        "holdout": "No es posible mientras una prueba A/B reserva personas.",
+        "awaiting": "No es posible en una campaña que espera aprobación."
+      },
+      "problem": {
+        "order": "Deja al menos una hora entre las dos horas.",
+        "quiet": "Tus horas de silencio no dejan tiempo entre estas dos. Elige otras horas.",
+        "offer": "La oferta termina antes de que las últimas personas reciban esta campaña. Elige un final posterior o una hora más temprana."
+      },
+      "unknownZone": "{count, plural, one {El número de # persona no indica la zona horaria; se usa {zone}.} other {El número de # personas no indica la zona horaria; se usa {zone}.}}",
+      "nextDay": "{count, plural, one {Para # persona la hora ya pasó ese día; lo recibe al día siguiente.} other {Para # personas la hora ya pasó ese día; lo reciben al día siguiente.}}",
+      "nextDayBest": "Para algunas personas la hora puede haber pasado ya ese día; lo reciben al día siguiente.",
+      "confirm": {
+        "local": "Cada persona lo recibe a las {time} donde está, nunca a las {latest} ni después.",
+        "best": "Cada persona lo recibe a su mejor hora o, si no, a las {time} donde está; nunca a las {latest} ni después."
+      }
+    },
     "organise": {
       "archivedTab": "Archivadas",
       "archivedPill": "Archivada",

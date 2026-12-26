@@ -510,10 +510,12 @@ export async function deliverBroadcast(
 ): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason;
   /** The A/B version's template the halt is about; without it, the campaign's own. */
   haltedTemplate?: { name: string; language: string };
-  /** ie-a: people held for quiet hours are still pending; the earliest time one of them may be sent to. */
+  /** ie-a: people held for quiet hours (or for their own hours, backlog 92) are still pending; the earliest time one of them may be sent to. */
   guardHeldUntil?: Date;
   /** With guardHeldUntil: the recipient rows held. */
   guardHeld?: string[];
+  /** With guardHeldUntil: until when each of them is held. */
+  guardHeldTimes?: ReadonlyMap<string, Date>;
   /** With guardHeldUntil: whether anyone was handled this pass (sent, failed or skipped), not only held. */
   progressed?: boolean;
   /** Recipient rows whose link was not opened in time; the campaign is not settled until a next pass took them. */
@@ -563,13 +565,19 @@ export async function deliverBroadcast(
   const guard = options ? await loadActiveSendGuard(options.accountId) : null;
   let guardHeldUntil: Date | undefined;
   const guardHeld: string[] = [];
+  const guardHeldTimes = new Map<string, Date>();
+  const hold = (recipientRowId: string, until: Date) => {
+    if (!guardHeldUntil || until < guardHeldUntil) guardHeldUntil = until;
+    guardHeld.push(recipientRowId);
+    guardHeldTimes.set(recipientRowId, until);
+  };
   let guardSkipped = false;
   // v3.1-a: links checked in this pass, so one shared by several people is opened once.
   const linkChecks = new Map<string, PersonMediaCheck>();
   const linksLeft: string[] = [];
   const done = <T,>(result: T) => {
     if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
-    return { ...result, ...(guardHeldUntil ? { guardHeldUntil, guardHeld, progressed: index > 0 || guardSkipped } : {}) };
+    return { ...result, ...(guardHeldUntil ? { guardHeldUntil, guardHeld, guardHeldTimes, progressed: index > 0 || guardSkipped } : {}) };
   };
   for (const recipient of plan.planned) {
     position++;
@@ -621,8 +629,7 @@ export async function deliverBroadcast(
         // shortcut: a pass plans the oldest 1000 pending people, so when all of them are held (another time zone) later
         // ones who could be sent to now wait for that pass too. Nothing is sent twice or at a wrong hour. Plan by zone if
         // a workspace with large mixed-country campaigns needs it.
-        if (!guardHeldUntil || verdict.until < guardHeldUntil) guardHeldUntil = verdict.until;
-        guardHeld.push(recipient.recipientRowId);
+        hold(recipient.recipientRowId, verdict.until);
         continue;
       }
       if (verdict.kind === 'skip') {
@@ -656,6 +663,11 @@ export async function deliverBroadcast(
       if (verdict !== 'go' || ended) {
         if (guardTaken) await releaseSendGuard(options.accountId, guardKey);
         if (verdict === 'stop') return done({ throttled: false, sent, stopped: true });
+        // Backlog 92: their time has not come, or was just over. Left as they are, with no send intent, like quiet hours.
+        if (typeof verdict === 'object' && 'hold' in verdict) {
+          hold(recipient.recipientRowId, verdict.hold);
+          continue;
+        }
         if (typeof verdict === 'object') {
           options.assertLease();
           guardSkipped = true;

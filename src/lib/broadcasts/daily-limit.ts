@@ -1,12 +1,13 @@
 // ============================================================
 // A number's own daily limit of campaign messages (backlog 79), and the one check before every campaign send.
 //
-// The dispatch pass gets a CampaignControl when the switch is on or its number has a limit (deliverBroadcast `control`):
+// The dispatch pass gets a CampaignControl when the switch is on, its number has a limit, or each person has their own time
+// (backlog 92; deliverBroadcast `control`):
 //   gate  one read per person right before the send: campaign still sending, inside its hours, number connected, person not
-//         opted out or blocked. In a month after the one the campaign was made in, also the plan's message room, once.
+//         opted out or blocked, and their own time has come and is not over. In a month after the one the campaign was made in, also the plan's message room, once.
 //   take  one place of the day, taken in one statement that reads the limit itself, so two workers or two campaigns cannot
 //         both take the last one. A place is never given back: a refused, unclear or repeated send stays counted, so the
-//         limit can stop early, never late.
+//         limit can stop early, never late. Nothing is counted for a campaign that only has a time per person.
 // The day is the calendar day of the workspace's time zone, stored as a date: a day of 23 or 25 hours is one day.
 //
 // At the limit the campaign stays 'sending' and waits (broadcasts.waiting_until); one job goes on the next day. Every other
@@ -26,10 +27,14 @@ import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 import { campaignDailyLimitEnabled, type NumberDailyLimit } from './daily-limit-flag';
+import { notBefore, zoneKeySql, type TimedCampaign } from './local-time';
 import { insideWindow, localDay, nextDayStart, windowFromRow } from './send-window';
 
-/** 'stop': the pass ends as after a Pause. 'plan_limit': the campaign pauses. `skip`: this person fails with the reason. */
-export type GateVerdict = 'go' | 'stop' | 'plan_limit' | { skip: string };
+/**
+ * 'stop': the pass ends as after a Pause. 'plan_limit': the campaign pauses. `skip`: this person fails with the reason.
+ * `hold`: this person is left as they are until then.
+ */
+export type GateVerdict = 'go' | 'stop' | 'plan_limit' | { skip: string } | { hold: Date };
 export interface CampaignControl {
   gate: (recipientRowId: string) => Promise<GateVerdict>;
   /** False when the number has no place left today. */
@@ -39,16 +44,17 @@ export interface CampaignControl {
 const worker = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
-/** One pass's checks; null when the switch is off and the number has no limit, and then nothing changes. */
+/** One pass's checks; null when the switch is off, the number has no limit and people have no own times, and then nothing changes. */
 export async function campaignControl(input: {
   accountId: string; broadcastId: string; whatsappConfigId: string;
   /** People a "Retry failed" pass will try, for the plan's room in a new month; 0 for a pass of pending people. */
   retrying: number;
+  timed?: TimedCampaign | null;
 }): Promise<CampaignControl | null> {
-  const { accountId, broadcastId, whatsappConfigId } = input;
+  const { accountId, broadcastId, whatsappConfigId, timed } = input;
   const timeZone = await worker(accountId, async (tx) =>
     campaignDailyLimitEnabled() || (await numberLimit(tx, accountId, whatsappConfigId)) !== null ? workspaceTimezone(tx, accountId) : null);
-  if (timeZone === null) return null;
+  if (timeZone === null && !timed) return null;
   let roomFor: string | null = null;
   let countedFrom: string | null = null;
   return {
@@ -61,6 +67,8 @@ export async function campaignControl(input: {
       if (!row.has_contact) return { skip: 'No valid phone number or WhatsApp user ID on contact' };
       const suppressed = sendSuppression(row);
       if (suppressed) return { skip: suppressed };
+      const hold = timed ? notBefore(timed, row, new Date()) : null;
+      if (hold) return { hold };
       if (row.month !== roomFor) {
         try {
           await worker(accountId, (tx) => requireRoomInNewMonth(tx, accountId, broadcastId, input.retrying));
@@ -73,6 +81,7 @@ export async function campaignControl(input: {
       return 'go';
     },
     take: async () => {
+      if (timeZone === null) return true;
       const day = localDay(new Date(), timeZone);
       if (day !== countedFrom) {
         await worker(accountId, (tx) => startDay(tx, accountId, whatsappConfigId, day, timeZone));
@@ -86,6 +95,7 @@ export async function campaignControl(input: {
 interface GateRow {
   status: string; send_window_start: number | null; send_window_end: number | null; send_window_time_zone: string | null;
   has_contact: boolean; opted_out_at: string | null; blocked_at: string | null; connected: boolean; month: string;
+  pending: boolean; send_after: Date | null; zone_key: string;
 }
 
 /** Everything about one person's send that can change while a pass runs, in one read. */
@@ -95,7 +105,8 @@ export async function readGate(tx: TenantTransaction, accountId: string, recipie
       c.id IS NOT NULL AS has_contact, c.opted_out_at::text AS opted_out_at, c.blocked_at::text AS blocked_at,
       EXISTS(SELECT 1 FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid AND w.id=${whatsappConfigId}::uuid
         AND NOT (w.status='disconnected' AND COALESCE(w.access_token,'')='')) AS connected,
-      date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE})::date::text AS month
+      date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE})::date::text AS month,
+      r.status='pending' AS pending, r.send_after, ${zoneKeySql} AS zone_key
     FROM broadcast_recipients r
     JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
     LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id

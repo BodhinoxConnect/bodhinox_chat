@@ -31,6 +31,8 @@ import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
 import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
 import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
 import { loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
+import { SEND_TIME_PROBLEM_ID, SendTimeField, sendTimeProblem } from '@/components/broadcasts/send-time-field';
+import { sendTimeValid, type SendTime, type SendTimePreview } from '@/lib/broadcasts/local-time-flag';
 import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -44,7 +46,7 @@ import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/u
 import { dailyLimitPlan } from '@/components/broadcasts/daily-limit-ui';
 import { DAILY_LIMIT_REFUSED_ID, DailyLimitNote } from '@/components/broadcasts/daily-limit-note';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
-import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { END_OF_DAY, scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
 import { AB_MIN_RECIPIENTS } from '@/lib/broadcasts/ab-test-flag';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { createClient } from '@/lib/data/client';
@@ -92,6 +94,8 @@ interface Step4Props {
   /** Quiet hours (minutes after midnight, workspace time zone); null = any time. */
   sendWindow: { start: number; end: number } | null;
   onSendWindowChange: (window: { start: number; end: number } | null) => void;
+  /** A time where each person is, instead of quiet hours (backlog 92); absent while the server has it switched off. */
+  sendTime?: { value: SendTime | null; onChange: (value: SendTime | null) => void };
   /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
   failedTag?: FailedTagChoice | null;
   onFailedTagChange?: (choice: FailedTagChoice | null) => void;
@@ -128,6 +132,7 @@ export function Step4ScheduleSend({
   onFromNumberChange: setFromNumberId,
   sendWindow,
   onSendWindowChange,
+  sendTime,
   failedTag = null,
   onFailedTagChange,
   replies,
@@ -141,6 +146,7 @@ export function Step4ScheduleSend({
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
   const tr = useTranslations('Campaigns.replies');
+  const tst = useTranslations('Campaigns.sendTime');
   // ie-a: the workspace's own quiet hours, which hold marketing templates whatever is chosen here.
   const guard = useSendGuard()?.settings;
   const tl = useTranslations('Campaigns.dailyLimit');
@@ -203,7 +209,10 @@ export function Step4ScheduleSend({
       .catch(() => { if (live) setTimeZone(appZone); });
     return () => { live = false; };
   }, [appZone]);
-  const scheduledDate = later && scheduleAt && timeZone ? scheduleLocalToUtc(scheduleAt, timeZone) : null;
+  // With a time per person only the day is chosen; the server starts at its beginning, for the people further east.
+  const timedBlocked = awaiting ? 'awaiting' as const : versionB && holdout ? 'holdout' as const : null;
+  const timed = timedBlocked ? null : sendTime?.value ?? null;
+  const scheduledDate = later && scheduleAt && timeZone ? scheduleLocalToUtc(timed ? scheduleAt.slice(0, 10) + END_OF_DAY : scheduleAt, timeZone) : null;
   const scheduleValid = !later || (scheduledDate !== null && scheduledDate.getTime() > Date.now() + 60_000);
   // Test numbers are remembered per browser; storage can be unavailable (private mode).
   const [testNumbers, setTestNumbers] = useState(() => {
@@ -257,30 +266,38 @@ export function Step4ScheduleSend({
   const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
   // The number's own daily limit (backlog 79); null when it has none.
   const [ownLimit, setOwnLimit] = useState<{ perDay: number; usedToday: number } | null>(null);
+  // How the people's own times fall (backlog 92); null without them, and while a choice is not valid yet.
+  const [times, setTimes] = useState<SendTimePreview | null>(null);
+  const timesFor = timed && sendTimeValid(timed) && scheduleValid ? JSON.stringify({ sendTime: timed, ...(scheduledDate ? { scheduledAt: scheduledDate.toISOString() } : {}) }) : null;
 
   useEffect(() => {
     let live = true;
-    campaignReach(audience, fromNumberId)
+    campaignReach(audience, fromNumberId, timesFor ? JSON.parse(timesFor) : null)
       .then((reach) => {
         if (!live) return;
         setEstimatedReach(reach.count);
         setDailyLimit(reach.dailyLimit ?? null);
         setOwnLimit(reach.ownLimit ?? null);
+        setTimes(reach.times ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
     return () => { live = false; };
-  }, [audience, fromNumberId, reachAttempt]);
+  }, [audience, fromNumberId, reachAttempt, timesFor]);
   // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
   // With an own limit no more than that goes out today, so Meta's limit is compared with that part.
   const reachToday = ownLimit ? Math.min(estimatedReach, Math.max(0, ownLimit.perDay - ownLimit.usedToday)) : estimatedReach;
   const overDailyLimit = reachState === 'ready' && roomToday !== null && reachToday > roomToday;
+  const offerEnds = [sendExtras, versionB?.sendExtras].flatMap((extras) => extras?.offerExpirationTimeMs === undefined ? []
+    // The people held back by an A/B test get theirs that much later.
+    : [extras.offerExpirationTimeMs - (versionB && holdout ? holdout.waitHours * 3_600_000 : 0)]);
+  const shownTimes = timesFor ? times : null;
+  const timeProblem = sendTimeProblem(timed, guard?.quiet_hours_enabled && template.category?.toUpperCase() === 'MARKETING'
+    ? { start: guard.quiet_start, end: guard.quiet_end } : null, shownTimes, offerEnds);
   const spread = reachState === 'ready' && ownLimit ? dailyLimitPlan({
     people: estimatedReach, own: ownLimit, start: scheduledDate ?? new Date(), windowStart: sendWindow?.start ?? null, timeZone: timeZone ?? appZone,
-    // The people held back by an A/B test get theirs that much later.
-    offerEnds: [sendExtras, versionB?.sendExtras].flatMap((extras) => extras?.offerExpirationTimeMs === undefined ? []
-      : [extras.offerExpirationTimeMs - (versionB && holdout ? holdout.waitHours * 3_600_000 : 0)]),
+    offerEnds, times: shownTimes,
   }) : null;
 
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
@@ -482,7 +499,8 @@ export function Step4ScheduleSend({
         {later && (
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <DatePicker time label={t('scheduleSend.scheduleAt')} value={scheduleAt} onChange={(v) => setScheduleAt(v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
+              <DatePicker time={!timed} label={t('scheduleSend.scheduleAt')} value={timed ? scheduleAt.slice(0, 10) : scheduleAt}
+                onChange={(v) => setScheduleAt(timed && v ? `${v}T${scheduleAt.slice(11) || '09:00'}` : v)} aria-describedby="broadcast-schedule-zone" className="w-60" />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
                 {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
@@ -490,15 +508,19 @@ export function Step4ScheduleSend({
             <p className="text-xs text-muted-foreground">
               {scheduleAt && timeZone && !scheduleValid
                 ? t('scheduleSend.scheduleTooSoon')
-                : t('scheduleSend.scheduleHint')}
+                : timed ? tst('dayHint') : t('scheduleSend.scheduleHint')}
             </p>
           </div>
         )}
+        {sendTime && (
+          <SendTimeField value={timed} onChange={(value) => { sendTime.onChange(value); if (value) onSendWindowChange(null); }}
+            preview={shownTimes} zone={timeZone ?? appZone} problem={timeProblem} blocked={timedBlocked} planAllows={canSchedule} />
+        )}
       </div>
 
-      {/* Quiet hours: sends outside the window wait until it opens. */}
-      <div className="rounded-xl border border-border p-4 space-y-3">
-        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+      {/* Quiet hours: sends outside the window wait until it opens. With a time per person their own hours replace the window. */}
+      <div className="rounded-xl border border-border p-4 space-y-3 empty:hidden">
+        {!timed && <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
           <span className="flex items-center gap-1">
             {tc('quietHours')}
             <InfoHint text={tc('quietHoursHint')} />
@@ -507,8 +529,8 @@ export function Step4ScheduleSend({
             checked={sendWindow !== null}
             onCheckedChange={(on) => onSendWindowChange(on ? { start: 9 * 60, end: 21 * 60 } : null)}
           />
-        </label>
-        {sendWindow && (
+        </label>}
+        {!timed && sendWindow && (
           <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
             <TimePicker label={tc('windowFrom')} value={formatClock(sendWindow.start)} onChange={(x) => { const v = parseClock(x); if (v !== null) onSendWindowChange({ ...sendWindow, start: v }); }} className="w-32" />
             <span className="text-muted-foreground">{tc('windowTo')}</span>
@@ -592,8 +614,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal}
-                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID].filter(Boolean).join(' ') || undefined}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (!timed && sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal || timeProblem !== null}
+                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID, timeProblem && SEND_TIME_PROBLEM_ID].filter(Boolean).join(' ') || undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -622,7 +644,8 @@ export function Step4ScheduleSend({
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}
                 {spread && spread.days > 1 && <span className="mt-2 block">{tl('days', { people: estimatedReach, days: spread.days })}</span>}
-                {sendWindow && (
+                {timed && <span className="mt-2 block">{tst(`confirm.${timed.mode}`, { time: formatClock(timed.start), latest: formatClock(timed.latest) })}</span>}
+                {!timed && sendWindow && (
                   <span className="mt-2 block">
                     {tc('confirmWindow', { from: formatClock(sendWindow.start), until: formatClock(sendWindow.end), zone: timeZone ?? 'UTC' })}
                   </span>
@@ -636,7 +659,7 @@ export function Step4ScheduleSend({
                 {scheduledDate && (
                   <span className="mt-2 block">
                     {t('scheduleSend.confirmScheduled', {
-                      when: `${scheduledDate.toLocaleString(undefined, { timeZone: timeZone ?? undefined, dateStyle: 'medium', timeStyle: 'short' })} (${timeZone})`,
+                      when: `${scheduledDate.toLocaleString(undefined, { timeZone: timeZone ?? undefined, dateStyle: 'medium', ...(timed ? {} : { timeStyle: 'short' }) })} (${timeZone})`,
                     })}
                   </span>
                 )}

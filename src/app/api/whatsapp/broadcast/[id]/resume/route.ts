@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language,pause_reason,waiting_until,waiting_reason,send_time_mode').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -51,7 +51,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (data.status === 'paused' && data.pause_reason === 'offer_ended')
       return refused('offer_ended', 'The limited offer of this campaign has ended. Duplicate the campaign with a new offer end, or cancel the rest.')
     // Still no room in the plan this month: 402 with the reason instead of an immediate pause.
-    if (data.status === 'paused' && data.pause_reason === 'plan_limit' && campaignDailyLimitEnabled())
+    if (data.status === 'paused' && data.pause_reason === 'plan_limit' && (campaignDailyLimitEnabled() || data.send_time_mode))
       await withTenant({ accountId, userId, role }, (tx) => requireRoomInNewMonth(tx, accountId, id), getWorkerPrisma())
     const instagram = data.channel === 'instagram'
     // Its own number (the default when it has none) must be connected: a held
@@ -111,7 +111,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // A retry request id lets the worker give rows Meta failed after accepting them one new send.
     const retryId = scope === 'pending' ? undefined : randomUUID()
     // A campaign that waits for the next day (backlog 79): "Go on now" runs its waiting job, which carries its header file and list of people.
-    const went = scope === 'pending' && data.waiting_until ? await goOnNow({ accountId, userId, role }, id) : false
+    // One that waits for its people's own times (backlog 92) has nobody to go on with: its pass finds that out and waits again.
+    const went = scope === 'pending' && data.waiting_until && data.waiting_reason !== 'local_time' ? await goOnNow({ accountId, userId, role }, id) : false
     if (went === 'full') return refused('daily_limit', 'This number has reached its own daily limit of campaign messages. An admin can raise it on the Campaigns page; the campaign goes on by itself the next day.')
     if (went) return NextResponse.json({ success: true, broadcast_id: id, scope, queued: true, resuming, remaining: 0, unsendable: 0 }, { status: 202 })
     // A paused campaign goes back to sending before its pass is queued (the dispatcher skips paused ones).

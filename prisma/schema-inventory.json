@@ -2644,6 +2644,30 @@
         "definition": "waiting_reason text"
       },
       {
+        "name": "send_time_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_time_mode text"
+      },
+      {
+        "name": "local_start",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "local_start smallint"
+      },
+      {
+        "name": "local_latest",
+        "type": "smallint",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "local_latest smallint"
+      },
+      {
         "name": "plan_month",
         "type": "date",
         "nullable": true,
@@ -2860,6 +2884,14 @@
         "default": null,
         "reference": null,
         "definition": "reply_handled_at timestamptz"
+      },
+      {
+        "name": "send_after",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "send_after timestamptz"
       },
       {
         "name": "header_media_tries",
