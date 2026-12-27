@@ -520,6 +520,21 @@ model broadcasts {
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
 
+/// Backlog 312 (20270411070000): when a campaign was paused, went on or was cancelled. Only the triggers of 20270411070200 write it.
+/// (account_id, broadcast_id) references broadcasts and goes with it.
+model broadcast_state_events {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  broadcast_id String @db.Uuid
+  /// The campaign's new status: paused, cancelled, or what a paused one became.
+  state String
+  /// broadcasts.pause_reason at that moment; empty when a person paused it.
+  reason String?
+  user_id String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(dbgenerated("clock_timestamp()"))
+  @@index([account_id, broadcast_id, created_at], map: "broadcast_state_events_campaign_idx")
+}
+
 /// 20270128120000: the earliest start of the next bulk send per sending number (lib/whatsapp/send-pacing).
 /// Worker-only writes (forced RLS).
 model whatsapp_send_pacing {
