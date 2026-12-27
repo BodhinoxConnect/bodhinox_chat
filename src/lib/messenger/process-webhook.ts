@@ -4,6 +4,8 @@
 //     (ingestInboundMessageTx), so a merge, a link or an erasure is before it or after it, never in between;
 //   - an echo (someone answered in Facebook's own inbox, or another app did): an agent message under its mid. It never creates
 //     a contact or a chat and is never a customer's message, so it opens no window. Our own echoes never get this far (parse.ts).
+//     When it comes before the customer's first message is stored, the job tries again until it is.
+// An event that fails does not hold back the others: the job goes on and fails at the end, and its repeat stores what is missing.
 // Identity (CRM-02): a sender is found ONLY by (Page, Page-scoped id). A new one always gets a new contact without a phone and
 // without a name; the profile fetch fills the name in. Done, dropped or switched off, the receipt's body is emptied: it holds
 // what the customer wrote. Nothing of it is logged, counts only.
@@ -38,13 +40,24 @@ export async function processMessengerWebhookJob(payload: Record<string, unknown
     const accountId = page.account_id;
     await withJobScope({ accountId, role: 'owner' }, async () => {
       const owner: Owner = { accountId, messengerPageId, receiptId, userId: await received(accountId, messengerPageId) };
-      const appId = messengerAppId();
-      for (const raw of events) {
-        assertLease();
+      const appId = messengerAppId(), early: StoredMessengerEvent[] = [];
+      let failure: unknown;
+      const each = async <T>(items: readonly T[], store: (item: T) => Promise<void>) => {
+        for (const item of items) {
+          assertLease();
+          await store(item).catch((error: unknown) => { failure ??= error; });
+        }
+      };
+      await each(events, async (raw) => {
         const event = parseMessengerEvent(pageId, raw, appId);
         if (event.kind === 'message') await storeCustomerMessage(owner, event);
-        else if (event.kind === 'echo') await storeEcho(owner, event);
-      }
+        else if (event.kind === 'echo' && !(await storeEcho(owner, event))) early.push(event);
+      });
+      // Again, for a message further on in this delivery; otherwise another one has it, and this job comes back.
+      await each(early, async (event) => {
+        if (!(await storeEcho(owner, event))) throw new Error('Messenger echo waits for the message it answers');
+      });
+      if (failure) throw failure;
     });
   } else console.info('[messenger] events dropped', { reason: messengerEnabled() ? 'page_not_connected' : 'switched_off', count: events.length });
   assertLease();
@@ -129,13 +142,22 @@ async function storeCustomerMessage(owner: Owner, event: StoredMessengerEvent): 
   });
 }
 
-async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<void> {
+/** False: there is no chat yet, but a message of this person still waits to be stored. */
+async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<boolean> {
   const { accountId, messengerPageId } = owner;
-  await withTenant({ accountId, role: 'owner' }, async (tx) => {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    // The locks of resolveThread, in its order: the person's first message, a merge or an erasure is before this or after it.
+    await lockMessengerSender(tx, messengerPageId, event.psid);
     const [chat] = await tx.$queryRaw<{ id: string }[]>`SELECT c.id::text AS id FROM contact_channel_identities i
+      JOIN contacts ct ON ct.account_id=i.account_id AND ct.id=i.contact_id
       JOIN conversations c ON c.account_id=i.account_id AND c.contact_id=i.contact_id AND c.channel='messenger' AND c.messenger_page_id=i.messenger_page_id
-      WHERE i.account_id=${accountId}::uuid AND i.messenger_page_id=${messengerPageId}::uuid AND i.external_id=${event.psid}`;
-    if (!chat) return;
+      WHERE i.account_id=${accountId}::uuid AND i.messenger_page_id=${messengerPageId}::uuid AND i.external_id=${event.psid} FOR KEY SHARE OF ct`;
+    if (!chat) {
+      // Asked under the lock: a message that is being stored now has not finished its receipt.
+      const [waiting] = await tx.$queryRaw<{ one: number }[]>`SELECT 1 AS one FROM webhook_receipts WHERE provider=${MESSENGER_WEBHOOK_PROVIDER} AND status<>'processed'
+        AND payload @> ${JSON.stringify({ messengerPageId, events: [{ sender: { id: event.psid } }] })}::jsonb LIMIT 1`;
+      return !waiting;
+    }
     const replyTo = await quoted(tx, accountId, chat.id, event.replyToMid);
     let preview: string | null = null;
     for (const [index, item] of event.items.entries()) {
@@ -148,5 +170,6 @@ async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<voi
     }
     if (preview) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview},last_message_at=now(),updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${chat.id}::uuid`;
+    return true;
   }, getWorkerPrisma());
 }
