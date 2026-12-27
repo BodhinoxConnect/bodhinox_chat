@@ -1064,6 +1064,9 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
 export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
 
+/** Meta refused a message because the person's messaging window is closed ("outside of allowed window"). */
+export const isMetaWindowRefusal = (error: unknown): boolean => error instanceof MetaApiError && error.code === 10 && error.subcode === 2534022;
+
 // ---------------------------------------------------------------- account insights (v2.4-h)
 // GET /{ig-user-id}/insights (Meta's Instagram User Insights reference, checked 2026-12-18). Read-only; callers run it
 // inside onConnection and keep it behind IG_INSIGHTS_ENABLED. The response's data array is returned unparsed: the

@@ -61,6 +61,7 @@ import { guardCustomerText, isHealthWorkspace, redactChat, urlAllowlist } from '
 import type { AiConfig, ChatMessage } from './types'
 import { buildHandoffSummary, pauseConversationForStaff, type HandoffGuardReason } from './handoff'
 import type { DataClient } from '@/lib/data/types'
+import { tapOfRun } from '@/lib/channels/sender'
 import { getSessionWindow } from '@/lib/inbox/session'
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import { conversationNumberDisconnected, engineSendText } from '@/lib/flows/meta-send'
@@ -113,6 +114,8 @@ export type FlowAiUnavailableReason =
   | 'phone_app_reply'
   /** left-e: a person is assigned to this website chat, so its AI answer would be refused: none is generated. */
   | 'person_assigned'
+  /** A06: a tap on a ref link started the run and the customer has not written since: nothing to answer yet, the step waits. */
+  | 'no_message_yet'
 
 export type FlowAiHandoffReason =
   | Exclude<ConfidenceReason, 'answered'>
@@ -138,6 +141,8 @@ export interface RunFlowAiReplyArgs {
   config: Partial<AiReplyNodeConfig>
   /** Outbound intent key: one send per run, step and turn. */
   intentKey: string
+  /** The flow run this step belongs to (no_message_yet). */
+  runId?: string
   /**
    * Stage 5 (5G): links the answer may contain besides the knowledge and
    * profile ones (an AI goal's share_link url, set by the flow author).
@@ -209,6 +214,13 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     }
     const generationIntent = intents.get(generationKey(args.intentKey))
     if (generationIntent && generationIntent.status !== 'accepted') return unavailable('turn_uncertain')
+
+    // A06: an older message is not what the customer asks now. Before every other check, so the chat stays as it is until they write.
+    if (!generationIntent && args.runId) {
+      const tap = await withTenant({ accountId, role: 'owner' }, (tx) => tapOfRun(tx, accountId, conversationId, args.runId), getWorkerPrisma())
+      if (tap && !(await buildConversationContext(db, conversationId, undefined, { since: tap.at, ...(voiceRepliesEnabled() ? { voiceAccountId: accountId } : {}) }))
+        .some((message) => message.role === 'user')) return unavailable('no_message_yet')
+    }
 
     const config = await loadAiConfig(db, accountId)
     if (!config) return unavailable('ai_not_configured')

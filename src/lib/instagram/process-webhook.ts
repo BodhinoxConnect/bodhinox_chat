@@ -149,11 +149,17 @@ function eventDate(value: unknown, now: Date): Date {
   return new Date(ms);
 }
 
-/** The time Meta gives a tap on a ref link, or null when it is missing, no time or ahead of ours: unlike eventDate it never counts as now. */
+/** Meta's clock may be this far ahead of ours. */
+const CLOCK_DIFFERENCE_MS = 10_000;
+
+/**
+ * The time Meta gives a tap on a ref link, or null when it is missing, no time or further ahead of ours: unlike eventDate it never
+ * counts as now. It stays as Meta sent it, because it is the key of the tap; nothing counts from later than our own clock (tapOfRun).
+ */
 function tapTime(value: unknown, now: Date): Date | null {
   const at = eventDate(value, now);
   // The very `now` it was given back means: no usable time.
-  return at !== now && at <= now ? at : null;
+  return at !== now && at.getTime() <= now.getTime() + CLOCK_DIFFERENCE_MS ? at : null;
 }
 
 const ATTACHMENT_TYPES: Record<string, IgContentType> = {
@@ -589,15 +595,16 @@ async function saveLastRef(tx: TenantTransaction, owner: Owner, igsid: string, r
 /** A referral with no message: only an identity that already exists is updated, and nothing is created. A06: `tappedAt` (tapTime) lets it queue a start. */
 async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kind: 'referral' }>, tappedAt: Date | null): Promise<void> {
   const ref = refOf(event.referral);
-  const start = instagramRefReturningEnabled() ? tappedAt : null;
-  if (!ref && !start) return;
   // Loaded only when it is needed, before the transaction.
-  const queue = start ? (await import('@/lib/flows/ref-start')).queueRefStart : null;
-  await tenant(owner.accountId, async (tx) => {
+  const queue = instagramRefReturningEnabled() ? (await import('@/lib/flows/ref-start')).queueRefStart : null;
+  if (!ref && !queue) return;
+  const skipped = await tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, event.igsid);
     if (ref) await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
-    if (queue && start) await queue(tx, { ...owner, igsid: event.igsid }, event.referral, start);
+    return queue ? queue(tx, { ...owner, igsid: event.igsid }, event.referral, tappedAt) : null;
   });
+  // A fixed code, never the person or the link.
+  if (skipped) console.info('[ref start] not queued', { reason: skipped });
 }
 
 async function storeCustomerMessage(owner: Owner, auditUserId: string,

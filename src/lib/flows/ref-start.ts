@@ -15,13 +15,16 @@ import { suspensionReason } from '@/lib/billing/suspension';
 import { loadInstagramTarget } from '@/lib/channels/sender';
 import { consentKeyword } from '@/lib/contacts/consent';
 import { customKeywords, readConsentSettings } from '@/lib/contacts/channel-consent';
+import { stopOvertaken } from '@/lib/contacts/consent-order';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { pauseActive } from '@/lib/inbox/automation-pause';
 import { chatDeletePending } from '@/lib/inbox/chat-delete-guard';
 import { silenceFor } from '@/lib/inbox/inbox-rules';
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { instagramConfig, instagramRefReturningEnabled } from '@/lib/instagram/config';
 import { InstagramError } from '@/lib/instagram/errors';
+import { INSTAGRAM_WEBHOOK_JOB } from '@/lib/instagram/jobs';
 import { normalizeInboundRef, refTapId, splitRefData } from '@/lib/instagram/ref-links';
 import { conversationLaneKey } from '@/lib/jobs/lanes';
 import { JobHeldError } from '@/lib/jobs/queue';
@@ -37,8 +40,10 @@ import { effectiveFlow, loadPublishedVersions, type EffectiveFlow } from './vers
 export const FLOW_REF_START_JOB = 'flow.ref_start';
 /** An older tap starts nothing: the person has gone on. */
 const FRESH_MINUTES = 30;
-/** The same flow does not start again in a chat within this time. */
+/** A tap does not start a flow again that started in the chat within this time before it, or since. */
 const REPEAT_SECONDS = 60;
+/** Meta's clock may be this far ahead of ours (process-webhook.ts tapTime). */
+const CLOCK_SECONDS = 10;
 /** How soon a start looks again while a message of the customer is still being handled: it may be a STOP. */
 const LOOK_AGAIN_MS = 15_000;
 /** Meta's `source` of an ig.me link; its pages write it both ways. An ad (ADS) and everything else start nothing here. */
@@ -47,23 +52,29 @@ const FROM_LINK = /^SHORTLINKS?$/i;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
 
-/** Queues the start for a tap of a person who has a chat with this account; for anybody else, or another kind of referral, nothing. */
+/**
+ * Queues the start for a tap of a person who has a chat with this account. Otherwise nothing, and the answer is why, as a fixed
+ * code; null: queued, or a referral of an ad, which never starts anything here.
+ */
 export async function queueRefStart(tx: TenantTransaction, from: { accountId: string; instagramAccountId: string; igsid: string },
-  referral: Record<string, string>, tappedAt: Date): Promise<void> {
-  if (!FROM_LINK.test(referral.source ?? '') || referral.ad_id) return;
+  referral: Record<string, string>, tappedAt: Date | null): Promise<string | null> {
+  if (referral.ad_id || referral.source?.toUpperCase() === 'ADS') return null;
+  if (!FROM_LINK.test(referral.source ?? '')) return 'other_source';
+  if (!tappedAt) return 'no_time';
   const split = splitRefData(referral.ref);
   // Data with characters nobody may use is dropped here already, so it is never stored; the key still counts.
   const ref = normalizeInboundRef(referral.ref) ?? (split && `${split.key}=${split.data ?? ''}`);
-  if (!ref) return;
+  if (!ref) return 'no_key';
   const [chat] = await tx.$queryRaw<{ identity_id: string; conversation_id: string }[]>`
     SELECT i.id::text AS identity_id, v.id::text AS conversation_id FROM contact_channel_identities i
     JOIN conversations v ON v.account_id=i.account_id AND v.contact_id=i.contact_id AND v.channel='instagram' AND v.instagram_account_id=i.instagram_account_id
     WHERE i.account_id=${from.accountId}::uuid AND i.instagram_account_id=${from.instagramAccountId}::uuid AND i.external_id=${from.igsid} LIMIT 1`;
-  if (!chat) return;
+  if (!chat) return 'no_chat';
   const at = tappedAt.getTime();
-  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
+  const queued = await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
     VALUES(${FLOW_REF_START_JOB},${from.accountId}::uuid,${JSON.stringify({ instagramAccountId: from.instagramAccountId, identityId: chat.identity_id, ref, at })}::jsonb,
       ${refTapId(from.instagramAccountId, chat.identity_id, at)},5,${conversationLaneKey(chat.conversation_id)}) ON CONFLICT(dedupe_key) DO NOTHING`;
+  return queued ? null : 'repeated';
 }
 
 interface Tap { instagramAccountId: string; identityId: string; ref: string; at: number }
@@ -74,17 +85,17 @@ function parseJob({ instagramAccountId, identityId, ref, at }: Record<string, un
   return { instagramAccountId, identityId, ref, at };
 }
 
-interface Chat { conversationId: string; contactId: string }
+interface Chat { conversationId: string; contactId: string; igsid: string }
 
 /** The chat this tap may start a flow in now, or why not. */
 async function checkChat(tx: TenantTransaction, accountId: string, tap: Tap): Promise<Chat | string> {
   const at = new Date(tap.at);
   const [row] = await tx.$queryRaw<{ conversation_id: string; contact_id: string; user_id: string; status: string; assigned_agent_id: string | null;
     spam_at: Date | null; bot_paused: boolean; bot_paused_until: Date | null; blocked: boolean; opted_out_at: Date | null; instagram_opted_out_at: Date | null;
-    fresh: boolean; started: boolean; running: boolean; handling: boolean }[]>`
+    igsid: string; fresh: boolean; started: boolean; running: boolean; handling: boolean }[]>`
     SELECT v.id::text AS conversation_id, v.contact_id::text AS contact_id, v.user_id::text AS user_id, v.status, v.assigned_agent_id::text AS assigned_agent_id,
-      v.spam_at, v.bot_paused, v.bot_paused_until, c.blocked_at IS NOT NULL AS blocked, c.opted_out_at, c.instagram_opted_out_at,
-      ${at}::timestamptz BETWEEN now() - make_interval(mins => ${FRESH_MINUTES}::int) AND now() AS fresh,
+      v.spam_at, v.bot_paused, v.bot_paused_until, c.blocked_at IS NOT NULL AS blocked, c.opted_out_at, c.instagram_opted_out_at, i.external_id AS igsid,
+      ${at}::timestamptz BETWEEN now() - make_interval(mins => ${FRESH_MINUTES}::int) AND now() + make_interval(secs => ${CLOCK_SECONDS}::int) AS fresh,
       EXISTS(SELECT 1 FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id AND e.event_type='started'
         WHERE r.account_id=v.account_id AND r.contact_id=v.contact_id AND r.conversation_id=v.id
           AND e.payload->>'meta_message_id'=${refTapId(tap.instagramAccountId, tap.identityId, tap.at)}) AS started,
@@ -101,13 +112,13 @@ async function checkChat(tx: TenantTransaction, accountId: string, tap: Tap): Pr
   if (row.started) return 'already_started';
   if (!row.fresh) return 'too_old';
   if (row.blocked) return 'contact_blocked';
-  // Any opt-out counts, whatever its strength is; so does a STOP whose own job failed and waits in Needs review.
-  if (!subscribedOn('instagram', row) || await failedStop(tx, accountId, conversationId)) return 'contact_opted_out';
+  // Any opt-out counts, whatever its strength is.
+  if (!subscribedOn('instagram', row)) return 'contact_opted_out';
   // Nothing ran yet, so it waits its turn; after 30 minutes it is too old.
   if (row.handling) throw new JobHeldError(new Date(Date.now() + LOOK_AGAIN_MS));
   if (row.running) return 'flow_running';
   if (pauseActive(row)) return 'bot_paused';
-  if (row.spam_at) return 'chat_in_spam';
+  if (row.spam_at && spamProtectionEnabled()) return 'chat_in_spam';
   if (await chatDeletePending(tx, accountId, [conversationId])) return 'chat_cleared';
   if (await suspensionReason(tx, accountId)) return 'workspace_suspended';
   if ((await getEntitlements(tx, accountId)).features.instagram !== true) return 'plan';
@@ -121,16 +132,33 @@ async function checkChat(tx: TenantTransaction, accountId: string, tap: Tap): Pr
     if (error instanceof InstagramError) return 'not_connected';
     throw error;
   }
-  return { conversationId, contactId };
+  return { conversationId, contactId, igsid: row.igsid };
 }
 
-/** A stop word whose job failed: the opt-out may not be recorded. */
-async function failedStop(tx: TenantTransaction, accountId: string, conversationId: string): Promise<boolean> {
-  const failed = await tx.$queryRaw<{ text: string }[]>`SELECT payload->>'contentText' AS text FROM jobs WHERE tenant_id=${accountId}::uuid
-    AND type='inbound.actions' AND status='failed' AND payload->>'conversationId'=${conversationId} AND payload->>'contentText' IS NOT NULL`;
-  if (!failed.length) return false;
-  const custom = customKeywords(await readConsentSettings(tx, accountId));
-  return failed.some(({ text }) => consentKeyword(text, custom) === 'opt_out');
+/** A stop word whose job failed, so that the opt-out may not be recorded, unless a START sent after it was (consent-order.ts). */
+async function failedStop(accountId: string, { conversationId, contactId }: Chat): Promise<boolean> {
+  const stops = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const failed = await tx.$queryRaw<{ text: string; message_id: string | null }[]>`SELECT payload->>'contentText' AS text, payload->>'messageId' AS message_id FROM jobs
+      WHERE tenant_id=${accountId}::uuid AND type='inbound.actions' AND status='failed' AND payload->>'conversationId'=${conversationId} AND payload->>'contentText' IS NOT NULL`;
+    if (!failed.length) return [];
+    const custom = customKeywords(await readConsentSettings(tx, accountId));
+    return failed.filter(({ text }) => consentKeyword(text, custom) === 'opt_out');
+  }, getWorkerPrisma());
+  for (const { message_id: messageId } of stops)
+    if (!isUuid(messageId) || !(await stopOvertaken({ accountId, contactId, messageId }, 'instagram', false))) return true;
+  return false;
+}
+
+/**
+ * Whether a message of this person waits in a webhook delivery that is not stored yet: it may be a STOP. Only their own messages
+ * count, so a delivery that keeps failing holds nobody else, and the 30 minutes end it for them. Deliveries belong to no workspace,
+ * so this is outside withTenant like their job; it answers yes or no. jobs_claim_order_idx keeps it to the jobs that are due.
+ */
+async function messageArriving(igsid: string): Promise<boolean> {
+  const rows = await getWorkerPrisma().$queryRaw<unknown[]>`SELECT 1 FROM jobs j JOIN webhook_receipts r ON r.id=(j.payload->>'receiptId')::uuid
+    WHERE j.status IN ('pending','running') AND j.type=${INSTAGRAM_WEBHOOK_JOB} AND j.run_at < now() + make_interval(mins => ${FRESH_MINUTES}::int)
+      AND jsonb_path_exists(r.payload, '$.entry[*].messaging[*] ? (@.sender.id == $id && exists(@.message))', ${JSON.stringify({ id: igsid })}::jsonb) LIMIT 1`;
+  return rows.length > 0;
 }
 
 /** The live flows that listen for this link on this account, best first (the workspace's own order, then the oldest), each once. */
@@ -164,12 +192,15 @@ async function startFromTap(accountId: string, tap: Tap): Promise<string> {
   // Last, so that as little time as possible passes before the start.
   const chat = await inWorkspace((tx) => checkChat(tx, accountId, tap));
   if (typeof chat === 'string') return chat;
+  if (await messageArriving(chat.igsid)) throw new JobHeldError(new Date(Date.now() + LOOK_AGAIN_MS));
+  if (await failedStop(accountId, chat)) return 'contact_opted_out';
   const { startFlowById } = await import('./engine');
   for (const { flow, vars } of flows) {
+    // Counted from the tap, not from now: a second tap that had to wait does not send again, nor does a late one after a newer start.
     const recent = await inWorkspace((tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM flow_runs WHERE account_id=${accountId}::uuid AND flow_id=${flow.id}::uuid
-      AND contact_id=${chat.contactId}::uuid AND conversation_id=${chat.conversationId}::uuid AND started_at > now() - make_interval(secs => ${REPEAT_SECONDS}::int) LIMIT 1`);
+      AND contact_id=${chat.contactId}::uuid AND conversation_id=${chat.conversationId}::uuid AND started_at > ${new Date(tap.at)}::timestamptz - make_interval(secs => ${REPEAT_SECONDS}::int) LIMIT 1`);
     if (recent.length) return 'just_started';
-    const { outcome } = await startFlowById({ accountId, userId: flow.user_id, ...chat, flowId: flow.id, entryLimit: true, vars,
+    const { outcome } = await startFlowById({ accountId, userId: flow.user_id, conversationId: chat.conversationId, contactId: chat.contactId, flowId: flow.id, entryLimit: true, vars,
       // No customer text; the id is what a repeated job and the window check look for.
       message: { kind: 'text', text: '', meta_message_id: refTapId(tap.instagramAccountId, tap.identityId, tap.at) } });
     // A flow its entry limit holds back counts as not matching, as for a message.

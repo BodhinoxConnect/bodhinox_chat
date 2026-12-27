@@ -7,6 +7,16 @@ vi.mock('@/lib/webhooks/deliver', async (load) => ({
   ...(await load<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: vi.fn(async () => {}),
 }));
 
+const ai = vi.hoisted(() => ({ generateReply: vi.fn() }));
+vi.mock('@/lib/ai/generate', async (load) => ({ ...(await load<typeof import('@/lib/ai/generate')>()), generateReply: ai.generateReply }));
+vi.mock('@/lib/ai/config', async (load) => ({
+  ...(await load<typeof import('@/lib/ai/config')>()),
+  loadAiConfig: vi.fn(async () => ({ provider: 'openai', model: 'test-model', systemPrompt: null, autoReplyMaxPerConversation: 20 })),
+}));
+vi.mock('@/lib/ai/budget', async (load) => ({
+  ...(await load<typeof import('@/lib/ai/budget')>()), reserveAi: vi.fn(async () => ({ id: 'test' })), settleAi: vi.fn(async () => {}), failAi: vi.fn(async () => {}), releaseAi: vi.fn(async () => {}),
+}));
+
 import { checkInstagramText, instagramAutomatedWindowOpen, loadInstagramTarget } from '@/lib/channels/sender';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -80,6 +90,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
     receipts.push(receiptId);
     await processInstagramWebhookJob({ receiptId });
+    await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`igwebhook:${receiptId}`]);
   };
   /** The notice Meta sends for a tap; `at` as it stands in the notice. */
   const tap = (who: { igsid: string }, ref: string, o: { at?: unknown; referral?: object; igUser?: string } = {}) => deliver({ sender: { id: who.igsid },
@@ -93,6 +104,15 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     for (const job of (await jobs(who)).slice(newest ? -1 : 0)) await handleJob({ ...job, attempts: 1, lease_token: randomUUID() });
     return logged.slice(from).filter(([text]) => text === '[ref start] done').map(([, facts]) => (facts as { outcome: string }).outcome);
   }
+  /** A message of the person, handled by the worker up to the end. */
+  async function writes(who: Person, text: string): Promise<void> {
+    const mid = `mid.${randomUUID()}`;
+    await deliver({ sender: { id: who.igsid }, timestamp: Date.now(), message: { mid, text } });
+    const [job] = await q("SELECT * FROM jobs WHERE type='inbound.actions' AND payload->>'metaMessageId'=$1", [mid]);
+    await handleJob({ ...job, attempts: 1, lease_token: randomUUID() } as Job);
+    await q("UPDATE jobs SET status='done' WHERE id=$1", [job.id]);
+  }
+  const events = (runId: string) => q('SELECT event_type,node_key,payload FROM flow_run_events WHERE flow_run_id=$1 ORDER BY created_at', [runId]);
   const runs = (who: Person) => q('SELECT id::text AS id,flow_id::text AS flow_id,status,end_reason,vars FROM flow_runs WHERE conversation_id=$1 ORDER BY started_at', [who.conversation]);
   const chat = async (who: Person) => (await q('SELECT status,unread_count,bot_paused,resolved_at FROM conversations WHERE id=$1', [who.conversation]))[0];
   /** Moves a run and the tap that started it into the past. */
@@ -223,7 +243,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
   it('counts only a time that is in the notice, not ahead of ours, and at most 30 minutes ago', async () => {
     const ref = key();
     await flow(ref);
-    for (const at of [undefined, null, 'soon', Date.now() + 30_000, Date.now() + HOUR, Math.floor(Date.now() / 1000)]) {
+    for (const at of [undefined, null, 'soon', Date.now() + 40_000, Date.now() + HOUR, Math.floor(Date.now() / 1000)]) {
       const who = await person();
       await tap(who, ref, { at });
       expect(await jobs(who), String(at)).toEqual([]);
@@ -241,6 +261,36 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
     await q("UPDATE jobs SET payload=jsonb_set(payload,'{at}',to_jsonb($2::bigint)) WHERE payload->>'identityId'=$1", [waited.identity, Date.now() + 5 * MINUTE]);
     expect(await work(waited)).toEqual(['too_old']);
     expect(sent).toHaveLength(1);
+  });
+
+  it('takes a time a few seconds ahead of our clock as now, and the 24 hours are not longer for it', async () => {
+    const ref = key(), who = await person(), at = Date.now() + 8_000;
+    await flow(ref, ask);
+    await tap(who, ref, { at });
+    await tap(who, ref, { at });
+    expect(await jobs(who)).toHaveLength(1);
+    expect(await work(who)).toEqual(['started']);
+    const [run] = await runs(who);
+    const target = await worker((tx) => loadInstagramTarget(tx, a, who.conversation, run.id));
+    const [{ created_at: startedAt }] = await q("SELECT created_at FROM flow_run_events WHERE flow_run_id=$1 AND event_type='started'", [run.id]);
+    expect(target.lastCustomerAt!.getTime()).toBe(Math.min(at, new Date(startedAt as string).getTime()));
+    expect(target.lastCustomerAt!.getTime()).toBeLessThan(at);
+  });
+
+  it('says by a fixed code why a notice of a link queued nothing', async () => {
+    const ref = key(), who = await person();
+    await tap(who, ref, { at: null });
+    await tap(who, ref, { referral: { source: 'SHORT_URL' } });
+    await tap(who, '%%%');
+    await tap({ igsid: `6${seed}0002` }, ref);
+    const at = Date.now() - 1_000;
+    await tap(who, ref, { at });
+    await tap(who, ref, { at });
+    await tap(who, ref, { referral: { source: 'ADS', ad_id: '120000001' } });
+    expect(logged.filter(([text]) => text === '[ref start] not queued').map(([, facts]) => facts))
+      .toEqual(['no_time', 'other_source', 'no_key', 'no_chat', 'repeated'].map((reason) => ({ reason })));
+    expect(JSON.stringify(logged)).not.toContain(who.igsid);
+    expect(JSON.stringify(logged)).not.toContain(ref);
   });
 
   it('a notice of an ad, of an unknown kind or of a stranger starts nothing', async () => {
@@ -265,7 +315,10 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       ['the contact opted out everywhere', 'contact_opted_out', (who) => q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [who.contact])],
       ['a STOP failed and waits in Needs review', 'contact_opted_out', (who) => q(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,status) VALUES('inbound.actions',$1,$2,$3,'failed')`,
         [a, { conversationId: who.conversation, contentText: 'Stop!' }, `test:${randomUUID()}`])],
-      ['the chat is in Spam', 'chat_in_spam', (who) => q('UPDATE conversations SET spam_at=now() WHERE id=$1', [who.conversation])],
+      ['the chat is in Spam', 'chat_in_spam', async (who) => {
+        vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+        await q('UPDATE conversations SET spam_at=now() WHERE id=$1', [who.conversation]);
+      }],
       ['the chat is being cleared', 'chat_cleared', (who) => q(`INSERT INTO jobs(type,tenant_id,payload,dedupe_key) VALUES('inbox.chat_delete',$1,$2,$3)`,
         [a, { conversationId: who.conversation, action: 'clear' }, `test:${randomUUID()}`])],
       ['the chat is gone', 'unknown_person', (who) => q('DELETE FROM conversations WHERE id=$1', [who.conversation])],
@@ -279,6 +332,50 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       expect(await work(who)).toEqual([outcome]);
       expect((await runs(who)).filter((run) => run.flow_id === target)).toEqual([]);
       expect(sent).toEqual([]);
+    });
+
+    it('an old Spam mark counts for nothing while spam protection is off', async () => {
+      const ref = key(), who = await person();
+      await flow(ref);
+      await q('UPDATE conversations SET spam_at=now() WHERE id=$1', [who.conversation]);
+      await tap(who, ref);
+      expect(await work(who)).toEqual(['started']);
+    });
+
+    it('a failed STOP counts until a START sent after it was recorded', async () => {
+      const ref = key(), who = await person();
+      await flow(ref);
+      await writes(who, 'STOP');
+      await q("UPDATE jobs SET status='failed' WHERE type='inbound.actions' AND payload->>'conversationId'=$1", [who.conversation]);
+      // Opted in by hand, so only the failed job speaks: in doubt the customer is opted out.
+      await q('UPDATE contacts SET instagram_opted_out_at=NULL,opted_out_at=NULL WHERE id=$1', [who.contact]);
+      await tap(who, ref);
+      expect(await work(who)).toEqual(['contact_opted_out']);
+      await new Promise((resolve) => setTimeout(resolve, 1_100));
+      await writes(who, 'START');
+      expect(await q("SELECT 1 FROM inbound_action_steps s JOIN messages m ON m.id=s.message_id WHERE m.conversation_id=$1 AND s.stage='consent_opt_in' AND s.status='completed'", [who.conversation])).toHaveLength(1);
+      sent.length = 0;
+      expect(await work(who)).toEqual(['started']);
+      expect(sent).toEqual(['Welcome back!']);
+    });
+
+    it('waits for a message in a delivery that is not stored yet, of this person only and never longer than 30 minutes', async () => {
+      const ref = key(), who = await person(), other = await person();
+      await flow(ref);
+      const body = { object: 'instagram', entry: [{ id: igUserA, time: Date.now(), messaging: [{ sender: { id: who.igsid }, recipient: { id: igUserA },
+        timestamp: Date.now() - 3_000, message: { mid: `mid.${randomUUID()}`, text: 'STOP' } }] }] };
+      const receiptId = await persistInstagramWebhook(JSON.stringify(body), body);
+      receipts.push(receiptId);
+      for (const one of [who, other]) await tap(one, ref);
+      await expect(work(who)).rejects.toBeInstanceOf(JobHeldError);
+      expect(await work(other)).toEqual(['started']);
+      // Also while that delivery fails and waits for its next attempt.
+      await q("UPDATE jobs SET attempts=3,run_at=now()+interval '10 minutes' WHERE dedupe_key=$1", [`igwebhook:${receiptId}`]);
+      await expect(work(who)).rejects.toBeInstanceOf(JobHeldError);
+      await q("UPDATE jobs SET payload=jsonb_set(payload,'{at}',to_jsonb($2::bigint)) WHERE type='flow.ref_start' AND payload->>'identityId'=$1", [who.identity, Date.now() - 31 * MINUTE]);
+      expect(await work(who)).toEqual(['too_old']);
+      await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`igwebhook:${receiptId}`]);
+      expect(await runs(who)).toEqual([]);
     });
 
     it('the plan, the workspace and the account', async () => {
@@ -356,7 +453,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       const ref = key(), limited = await flow(ref, say('once'), { policy: { entry_limit: 'once_ever' } }), who = await person();
       await tap(who, ref);
       expect(await work(who)).toEqual(['started']);
-      await earlier(who, 61);
+      await earlier(who, 120);
       await tap(who, ref);
       expect(await work(who, true)).toEqual(['held']);
       await flow(ref, say('next'));
@@ -373,10 +470,22 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       await tap(who, ref, { at: Date.now() - 1_000 });
       expect(await jobs(who)).toHaveLength(2);
       expect(await work(who)).toEqual(['started', 'just_started']);
-      await earlier(who, 61);
+      await earlier(who, 120);
       await tap(who, ref);
       expect(await work(who, true)).toEqual(['started']);
       expect(sent).toHaveLength(2);
+    });
+
+    it('counts the minute from the tap: neither a second tap that had to wait nor a late one repeats a flow', async () => {
+      const ref = key(), who = await person();
+      await flow(ref);
+      await tap(who, ref, { at: Date.now() - 95_000 });
+      expect(await work(who)).toEqual(['started']);
+      // It started 80 seconds ago; the next tap came 10 seconds before that and its job runs only now.
+      await earlier(who, 80);
+      await tap(who, ref, { at: Date.now() - 90_000 });
+      expect(await work(who, true)).toEqual(['just_started']);
+      expect(sent).toHaveLength(1);
     });
 
     it('the data of the link fills its variable only while that switch is on, and never reaches the log', async () => {
@@ -493,6 +602,97 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       expect((await runs(two))[0].status).toBe('failed');
       expect(sent).toHaveLength(2);
       expect(await chat(two)).toMatchObject({ status: 'pending', bot_paused: true });
+    });
+
+    describe('when Meta says they are closed', () => {
+      const closed = () => new Response(JSON.stringify({ error: { message: 'x', code: 10, error_subcode: 2534022 } }), { status: 400 });
+
+      it.each([72, 2])('ends the run with an alert only, last message %i hours ago', async (hoursAgo) => {
+        const ref = key(), target = await flow(ref), who = await person({ hoursAgo }), before = await chat(who);
+        meta = closed;
+        await tap(who, ref);
+        await work(who);
+        const [run] = await runs(who);
+        expect(run).toMatchObject({ status: 'failed', end_reason: 'send_text_failed' });
+        // No holding message, no hand-over, the bot stays on and the chat closed.
+        expect(sent).toEqual(['Welcome back!']);
+        expect(await chat(who)).toEqual(before);
+        expect((await events(run.id)).map((event) => event.event_type)).not.toContain('handoff');
+        expect(await q("SELECT DISTINCT body FROM notifications WHERE account_id=$1 AND type='flow_failed' AND link=$2", [a, `/flows/${target}/runs`]))
+          .toEqual([{ body: expect.stringContaining('no chat was handed over') }]);
+        expect(await worker((tx) => instagramAutomatedWindowOpen(tx, a, who.conversation, new Date(), run.id))).toBe(false);
+        expect(await q('SELECT status FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2', [a, `%:flow:${run.id}:%`])).toEqual([{ status: 'failed' }]);
+      });
+
+      it('takes the Failed path as for a closed window, and its backup is not tried', async () => {
+        vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+        const ref = key(), who = await person(), before = await chat(who);
+        await flow(ref, [['start', 'start', { next_node_key: 'say' }], ['say', 'send_message', { text: 'first', next_node_key: '', failure_next: 'backup' }], ['backup', 'send_message', { text: 'backup', next_node_key: '' }]]);
+        meta = closed;
+        await tap(who, ref);
+        await work(who);
+        expect(sent).toEqual(['first']);
+        expect(await runs(who)).toMatchObject([{ status: 'cancelled', end_reason: 'window_closed', vars: { last_error_code: 'window_closed' } }]);
+        expect(await chat(who)).toEqual(before);
+      });
+
+      it('hands over as always once the customer wrote after the tap', async () => {
+        const ref = key(), who = await person();
+        await flow(ref, [['start', 'start', { next_node_key: 'ask' }], ['ask', 'collect_input', { prompt_text: 'Your city?', var_key: 'city', next_node_key: 'say' }],
+          ['say', 'send_message', { text: 'Thanks', next_node_key: '' }]]);
+        await tap(who, ref);
+        expect(await work(who)).toEqual(['started']);
+        meta = closed;
+        await writes(who, 'Pune');
+        expect((await runs(who))[0].status).toBe('failed');
+        expect(await chat(who)).toMatchObject({ status: 'pending', bot_paused: true });
+      });
+    });
+  });
+
+  describe('an AI step', () => {
+    const step = { next_node_key: 'end', handoff_next: 'team', use_knowledge: false, timeout_minutes: 60, after_timeout: 'end' };
+    const goals = { ...step, finish_next: 'end', goals: [{ type: 'capture_lead', fields: ['email'], on_refusal: 'continue' }] };
+    const nodes = (config: Record<string, unknown>): Node[] => [['start', 'start', { next_node_key: 'ai' }], ['ai', 'ai_reply', config], ['team', 'handoff', {}], ['end', 'end', {}]];
+    beforeEach(() => { ai.generateReply.mockReset().mockResolvedValue({ text: 'We open at nine.', usage: { inputTokens: 1, outputTokens: 1 } }); });
+
+    it.each([['plain', 72, step], ['plain', 2, step], ['goal-driven', 72, goals], ['goal-driven', 2, goals]])(
+      '%s, last message %i hours ago: waits, then answers the first message', async (_kind, hoursAgo, config) => {
+        const ref = key(), who = await person({ hoursAgo }), before = await chat(who);
+        await flow(ref, nodes(config));
+        await tap(who, ref);
+        expect(await work(who)).toEqual(['started']);
+        const [run] = await runs(who);
+        // The old message is not answered, nothing is paid for, and nobody is asked to take over.
+        expect(ai.generateReply).not.toHaveBeenCalled();
+        expect(sent).toEqual([]);
+        expect(run.status).toBe('active');
+        expect(await chat(who)).toEqual(before);
+        expect((await events(run.id)).at(-1)).toMatchObject({ event_type: 'ai_handoff', payload: { reason: 'no_message_yet', waiting: true } });
+        expect(await q("SELECT 1 FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1", [run.id])).toHaveLength(1);
+
+        await writes(who, 'When do you open?');
+        expect(sent).toEqual(['We open at nine.']);
+        expect(JSON.stringify(ai.generateReply.mock.calls.at(-1))).toContain('When do you open?');
+      });
+
+    it('waits too when only a picture came since the tap, and answers at once after a question', async () => {
+      const ref = key(), who = await person({ hoursAgo: 2 });
+      await flow(ref, [['start', 'start', { next_node_key: 'ask' }], ['ask', 'collect_input', { prompt_text: 'What do you need?', var_key: 'need', next_node_key: 'ai' }],
+        ...nodes(step).slice(1)]);
+      await tap(who, ref);
+      await work(who);
+      expect(sent).toEqual(['What do you need?']);
+      await writes(who, 'Your prices');
+      expect(sent).toEqual(['What do you need?', 'We open at nine.']);
+
+      const second = key(), other = await person({ hoursAgo: 2 });
+      await flow(second, nodes(step));
+      await tap(other, second);
+      await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,message_id,created_at) VALUES($1,$2,'customer','image',$3,now())", [a, other.conversation, `in.${randomUUID()}`]);
+      await work(other);
+      expect(ai.generateReply).toHaveBeenCalledTimes(1);
+      expect((await runs(other))[0].status).toBe('active');
     });
   });
 });

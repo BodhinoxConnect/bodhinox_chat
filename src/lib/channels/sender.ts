@@ -103,25 +103,42 @@ interface TargetRow {
 const MAX_RUN_LINKS = 10;
 const EARLIER_RUN = /^(?:connect|start-flow):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?::|$)/;
 
+/** The run event that says Meta refused this run's send because its 24 hours are closed (flows/channel-send.ts). */
+export const WINDOW_REFUSED = { reason: 'window_closed', refused_by: 'meta' } as const;
+
 /**
- * What the 24 hours of a flow run count from: `lastCustomerAt`, or the later tap on a ref link that started this run, or the run
- * it goes on from (A06 100). Meta: such a tap by somebody who has a chat resets the 24-hour window, with a notice and no message.
- * Only the run's own sends ask this. Everybody else counts messages only: staff, campaigns, sequences, rules, AI, reminders. The
- * time comes from the run's start event, which nothing but the engine writes, never from a variable a flow can set.
+ * The tap on a ref link that started this run, or the run it goes on from (A06 100); null for every other run and while the switch
+ * is off. A time a little ahead of our clock counts as the moment the run started. `refused`: Meta did not open the 24 hours for it.
  */
-export async function runOpenedAt(tx: TenantTransaction, accountId: string, conversationId: string, runId: string | undefined, lastCustomerAt: Date | null): Promise<Date | null> {
-  if (!runId || !instagramRefReturningEnabled()) return lastCustomerAt;
-  let id: string | undefined = runId;
+export async function tapOfRun(tx: TenantTransaction, accountId: string, conversationId: string, runId: string | undefined): Promise<{ at: Date; refused: boolean } | null> {
+  if (!runId || !instagramRefReturningEnabled()) return null;
+  let id: string | undefined = runId, refused = false;
   for (let i = 0; id && i <= MAX_RUN_LINKS; i++) {
-    const [started]: { start_id: string | null }[] = await tx.$queryRaw<{ start_id: string | null }[]>(Prisma.sql`
-      SELECT e.payload->>'meta_message_id' AS start_id FROM flow_runs r
-      JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id AND e.event_type='started'
+    const [started]: { start_id: string | null; started_at: Date; refused: boolean }[] = await tx.$queryRaw<{ start_id: string | null; started_at: Date; refused: boolean }[]>(Prisma.sql`
+      SELECT e.payload->>'meta_message_id' AS start_id, e.created_at AS started_at,
+        EXISTS(SELECT 1 FROM flow_run_events x WHERE x.account_id=r.account_id AND x.flow_run_id=r.id AND x.event_type='error'
+          AND x.payload @> ${JSON.stringify(WINDOW_REFUSED)}::jsonb) AS refused
+      FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id AND e.event_type='started'
       WHERE r.account_id=${accountId}::uuid AND r.id=${id}::uuid AND r.conversation_id=${conversationId}::uuid LIMIT 1`);
+    refused ||= started?.refused === true;
     const tap = refTapTime(started?.start_id);
-    if (tap) return lastCustomerAt && lastCustomerAt > tap ? lastCustomerAt : tap;
+    if (tap) return { at: new Date(Math.min(tap.getTime(), new Date(started.started_at).getTime())), refused };
     id = EARLIER_RUN.exec(started?.start_id ?? '')?.[1];
   }
-  return lastCustomerAt;
+  return null;
+}
+
+/**
+ * What the 24 hours of a flow run count from: `lastCustomerAt`, or the later tap that started the run (tapOfRun). Meta: such a tap
+ * by somebody who has a chat resets the 24-hour window, with a notice and no message. Once Meta refused a send of the run for the
+ * window, only a message after the tap counts. Only the run's own sends ask this. Everybody else counts messages only: staff,
+ * campaigns, sequences, rules, AI, reminders. The time comes from the run's start event, which nothing but the engine writes,
+ * never from a variable a flow can set.
+ */
+export async function runOpenedAt(tx: TenantTransaction, accountId: string, conversationId: string, runId: string | undefined, lastCustomerAt: Date | null): Promise<Date | null> {
+  const tap = await tapOfRun(tx, accountId, conversationId, runId);
+  if (!tap || (lastCustomerAt && lastCustomerAt > tap.at)) return lastCustomerAt;
+  return tap.refused ? null : tap.at;
 }
 
 /**
