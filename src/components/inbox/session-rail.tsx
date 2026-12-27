@@ -335,7 +335,7 @@ function StripAvatar({
   const t = useTranslations('Inbox.conversationList');
   const { conversation, pinned: isPinned, window: w } = item;
   const { label: known, hasName } = stripContactName(conversation);
-  const name = known ?? t('windowStripUnknown');
+  const name = known ?? t(conversationChannel(conversation) === 'messenger' ? 'facebookUser' : 'windowStripUnknown');
   const left = w ? shortTimeLeft(w.remainingMs) : null;
   const urgency = w ? windowUrgency(w.remainingMs) : null;
   const label = isPinned

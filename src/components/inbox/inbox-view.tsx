@@ -1358,7 +1358,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
         >
           <ChannelGlyph channel="messenger" className="size-4 shrink-0" />
-          <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
+          {/* On a phone the sentence keeps the glyph (1rem and the gap) on its first line; the link goes below. */}
+          <p className="min-w-0 text-xs text-amber-700 max-sm:basis-[calc(100%-1.5rem)] dark:text-amber-400">
             <Bdi>{row.label}</Bdi>: {tMessenger(`failure.${row.problem}`)}
           </p>
           {canEditSettings && (

@@ -141,6 +141,12 @@ process.env.NEXT_PUBLIC_SEND_FALLBACK_ENABLED = 'true';
 // v2.3-e the backup email likewise.
 process.env.SEND_FALLBACK_EMAIL_ENABLED = 'true';
 process.env.NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED = 'true';
+// v2.3-f Facebook Messenger is off by default; e2e/messenger-inbox.spec.ts needs it on. Made-up app and login configuration; the stub above
+// answers instead of Meta. A workspace without a Page keeps its inbox as before.
+process.env.MESSENGER_ENABLED = 'true';
+process.env.META_APP_ID = '100000000000002';
+process.env.MESSENGER_LOGIN_CONFIG_ID = '100000000000003';
+process.env.META_PAGE_WEBHOOK_VERIFY_TOKEN = 'e2e-only-page-verify';
 // v2.3-c codes by SMS are off by default; e2e/sms-login-codes.spec.ts needs them on. The system has no SMS account here, so no sign-in code can go by SMS.
 process.env.MFA_SMS_CODE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_SMS_CODE_ENABLED = 'true';
