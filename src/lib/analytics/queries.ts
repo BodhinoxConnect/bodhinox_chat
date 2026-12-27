@@ -46,6 +46,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { workspaceTimezone, type AnalyticsRange } from './range';
 import { firstRepliesSql } from './first-reply';
 import { replyOpenTimesEnabled } from './reply-time-config';
+import { campaignUsableSql } from './usable-channels';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
@@ -332,24 +333,27 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
  * Funnel for the campaigns scheduled (or created) in a range, for one
  * campaign, or for a set of 2-5 campaigns to compare (any date; ids from
  * another workspace simply match nothing under RLS and the account filter).
+ * A range's totals are the workspace's; its rows are the campaigns the member may open one by one.
  */
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
   scope: { range: AnalyticsRange } | { broadcastId: string } | { ids: string[] }): Promise<CampaignFunnel> {
   let match: Prisma.Sql;
+  let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {
     assertUuid(scope.broadcastId, 'campaign');
-    match = Prisma.sql`id=${scope.broadcastId}::uuid`;
+    match = Prisma.sql`id=${scope.broadcastId}::uuid AND ${campaignUsableSql(accountId)}`;
   } else if ('ids' in scope) {
     const ids = [...new Set(scope.ids.map((id) => id.toLowerCase()))];
     if (ids.length < COMPARE_CAMPAIGNS_MIN || ids.length > COMPARE_CAMPAIGNS_MAX) throw new AnalyticsInputError('Invalid campaigns');
     for (const id of ids) assertUuid(id, 'campaign');
-    match = Prisma.sql`id = ANY(${ids}::uuid[])`;
+    match = Prisma.sql`id = ANY(${ids}::uuid[]) AND ${campaignUsableSql(accountId)}`;
   } else {
     match = Prisma.sql`COALESCE(scheduled_at, created_at) >= ${from(scope.range)} AND COALESCE(scheduled_at, created_at) < ${to(scope.range)}`;
+    listed = campaignUsableSql(accountId);
   }
   const rows = await tx.$queryRaw<{ funnel: CampaignFunnel }[]>(Prisma.sql`
     WITH ${defaultNumberCte(accountId)}, b AS (
-      SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id
+      SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id, ${listed} AS listed
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
       SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
@@ -368,7 +372,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       'totals', (SELECT json_build_object(${funnelColumns}) FROM r),
       'broadcasts', COALESCE((SELECT json_agg(x) FROM (
         SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at)::jsonb || counts::jsonb) AS x
-        FROM per ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
+        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
     ) AS funnel`);
   return rows[0].funnel;
 }

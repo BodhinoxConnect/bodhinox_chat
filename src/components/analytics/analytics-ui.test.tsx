@@ -77,6 +77,9 @@ describe('analytics panels', () => {
     const picked = render(<NumberFilter numbers={two} value="n2" onChange={noop} />);
     expect(picked).toContain('Analytics.numbers.fallback');
     expect(picked).not.toContain('>n2<');
+    // One number is no choice, unless the workspace has more than the member may use.
+    expect(render(<NumberFilter numbers={[two[0]]} value="" onChange={noop} />)).toBe('');
+    expect(render(<NumberFilter numbers={[{ ...two[0], oneOfSeveral: true }]} value="" onChange={noop} />)).toContain('data-slot="select-trigger"');
   });
 
   it('lists the flow drop-off as a table', () => {

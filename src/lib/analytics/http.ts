@@ -4,8 +4,10 @@
 // Every report: a live session, the route's minimum role from the current
 // membership, a per-user rate limit (reports are heavy aggregate scans), one
 // tenant transaction with a statement timeout (runAnalytics), and a range
-// parsed in the workspace timezone (at most 366 days). Responses are never
-// cached and carry counts, durations and workspace labels only.
+// parsed in the workspace timezone (at most 366 days). A report about one
+// number, Instagram account or widget is refused (403) to a member who may not
+// use it (usable-channels.ts). Responses are never cached and carry counts,
+// durations and workspace labels only.
 
 import { NextResponse } from 'next/server';
 
@@ -30,6 +32,7 @@ import {
   rangeInputFromSearchParams,
   type AnalyticsRange,
 } from './range';
+import { assertReportChannels } from './usable-channels';
 
 const t = getT('Validation.analytics');
 
@@ -113,6 +116,7 @@ export async function analyticsReport<T extends object>(
       async (tx, timezone) => {
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
+        await assertReportChannels(tx, session.accountId, params);
         return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, userId: session.userId })) };
       },
     );

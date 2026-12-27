@@ -83,6 +83,9 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   ticket_summary: 'admin',
 };
 
+/** A file with a line for every number or chat, whoever opens it: a custom role needs Manage in Chats too (reports.ts kindRoleAllows). */
+export const everyChannelKind = (kind: string): boolean => kind === CALL_SUMMARY_KIND || kind === MESSAGE_LOG_KIND;
+
 /** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */
 export const isShareableKind = (kind: RunKind): boolean => kind !== MESSAGE_LOG_KIND;
 

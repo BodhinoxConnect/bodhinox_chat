@@ -18,7 +18,6 @@
 
 import { Prisma } from '@prisma/client';
 
-import { ForbiddenError } from '@/lib/auth/errors';
 import type { AccountRole } from '@/lib/auth/roles';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { chatSchedules } from '@/lib/inbox/hours';
@@ -128,7 +127,6 @@ export async function inboxReport(tx: TenantTransaction, accountId: string, rang
     SELECT w.whatsapp_config_id::text AS id, w.label FROM (SELECT account_id, 'whatsapp'::text AS channel, id AS whatsapp_config_id,
         NULL::uuid AS instagram_account_id, COALESCE(NULLIF(display_name, ''), display_phone_number) AS label
       FROM whatsapp_config WHERE account_id=${acc}) w WHERE ${Prisma.raw(channelAccessSql('w'))}`)).map((n) => [n.id, n.label]));
-  if (filters.whatsappConfigId && !usable.has(filters.whatsappConfigId.toLowerCase())) throw new ForbiddenError('No access to this number');
 
   const { schedules, numbers, members } = await chatSchedules(tx, accountId);
   const slotMinutes = hoursSlotMinutes([...schedules.values()].map((s) => s.working_hours));
