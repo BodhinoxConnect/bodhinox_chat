@@ -43,6 +43,7 @@ import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
+import { CampaignReportCard } from '@/components/broadcasts/campaign-report-card';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
@@ -155,6 +156,8 @@ export default function BroadcastDetailPage() {
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
   // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
   const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
+  // CAMPAIGN_REPORTS_ENABLED, learned from the same call (backlog 312).
+  const [reports, setReports] = useState(false);
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   // ie-a: marketing sends wait for the workspace's quiet hours to end.
   const sendGuard = useSendGuard();
@@ -214,7 +217,8 @@ export default function BroadcastDetailPage() {
       setUncertainTotal(uncertainCount);
       // An extra: a failed read leaves the line out rather than failing the page.
       const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
-      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
+      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number; reports?: true } | null) : null;
+      setReports(retryBody?.reports === true);
       setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
@@ -807,6 +811,7 @@ export default function BroadcastDetailPage() {
         />
       )}
       <CampaignCostCard broadcastId={broadcast.id} />
+      {reports && <CampaignReportCard campaignId={broadcast.id} state={`${broadcast.status}:${broadcast.sent_count}`} />}
       </div>
 
       <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" />

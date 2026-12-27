@@ -8,17 +8,20 @@
  * Meta charges, the flow drop-off and the comparisons. Broadcast figures are
  * WhatsApp only. Orders and revenue are the 7-day attribution of the newest 50
  * campaigns (/api/broadcasts/sales), shown from agent up: a viewer cannot read orders. Owners and admins also see what the
- * period's messages cost at Meta (MessageCostsCard).
+ * period's messages cost at Meta (MessageCostsCard). While CAMPAIGN_REPORTS_ENABLED is on, `reports` in the campaigns' answer says so:
+ * messages outside campaigns by tag, and a line per A/B version in a campaign's download (backlog 312).
  */
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Download } from 'lucide-react';
+import { toast } from 'sonner';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { useAreaAccess } from '@/hooks/use-area';
 import { hasMinRole } from '@/lib/auth/roles';
 import { authFetch } from '@/lib/auth/client';
 import { formatMoney } from '@/lib/format/money';
@@ -36,6 +39,7 @@ import { channelPath } from '@/lib/channels/routes';
 import { BarList, CHART_COLORS } from './charts';
 import { useAnalyticsFilters } from './context';
 import { MessageCostsCard } from './message-costs-card';
+import { MessagesByTag } from './messages-by-tag';
 import { downloadCsv } from './csv';
 import { useDelta, usePercent } from './format';
 import { Empty, MiniToggle, SortableTable, type Column } from './parts';
@@ -44,6 +48,7 @@ interface CampaignsResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
   funnel: CampaignFunnel;
   previous: { totals: FunnelCounts; count: number };
+  reports?: true;
 }
 type Broadcast = CampaignFunnel['broadcasts'][number];
 type Sales = Record<string, CampaignSales>;
@@ -133,6 +138,7 @@ export function CampaignsTab() {
   const percent = usePercent();
   const funnelSteps = useFunnelSteps();
   const { accountRole } = useAuth();
+  const { roleFor } = useAreaAccess();
   const { channel, channelQuery, rangeQuery, compare, setShown } = useAnalyticsFilters();
   const whatsappHidden = channel === 'instagram';
   const campaigns = useReport<CampaignsResponse>('campaigns', rangeQuery, !whatsappHidden, true);
@@ -142,6 +148,9 @@ export function CampaignsTab() {
   const [mode, setMode] = useState<'counts' | 'rates'>('counts');
   const [metric, setMetric] = useState<'runs' | 'ctr'>('runs');
   const [open, setOpen] = useState<Broadcast | null>(null);
+  // Kept over a new period, and while Instagram is chosen, which has no campaign figures here.
+  const [reports, setReports] = useState(false);
+  if (campaigns.data && !!campaigns.data.reports !== reports) setReports(!reports);
   const shownRange = automations.data?.range, shownBefore = automations.data?.previousRange ?? null;
   useEffect(() => {
     if (shownRange) setShown({ range: shownRange, previousRange: shownBefore });
@@ -276,22 +285,47 @@ export function CampaignsTab() {
         <FlowDropOff stats={flows.data?.stats ?? null} flows={flows.data?.flows ?? []} flowId={flowId} onFlowChange={setFlowId}
           loading={flows.loading} refreshing={flows.refreshing} error={flows.error} onRetry={flows.retry} />
         {!whatsappHidden && <CompareSection query={rangeQuery} campaigns={f?.broadcasts ?? []} showProducts={canSeeProducts} />}
+        {reports && roleFor('contacts') !== null && <MessagesByTag query={channelQuery} />}
       </PageGrid>
-      {open && <BroadcastDialog broadcast={open} sales={canSeeProducts ? sales?.[open.id] ?? null : undefined} onClose={() => setOpen(null)} />}
+      {open && <BroadcastDialog broadcast={open} withVersions={reports} sales={canSeeProducts ? sales?.[open.id] ?? null : undefined} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
 /** `sales` is null outside the newest 50 campaigns and until they load, undefined for a member who cannot read orders. */
-function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcast; sales: CampaignSales | null | undefined; onClose: () => void }) {
+function BroadcastDialog({ broadcast: b, sales, withVersions, onClose }: {
+  broadcast: Broadcast; sales: CampaignSales | null | undefined; /** The download asks for the A/B versions. */ withVersions: boolean; onClose: () => void;
+}) {
   const t = useTranslations('Analytics.insights.campaigns');
   const ts = useTranslations('Analytics.campaigns.stage');
   const format = useFormatter();
   const funnelSteps = useFunnelSteps();
   const n = (v: number) => format.number(v);
   const pct = (v: number | null, digits = 1) => (v == null ? '–' : `${format.number(v, { maximumFractionDigits: digits, minimumFractionDigits: digits })}%`);
-  const exportOne = () => downloadCsv(b.name, [t('cols.step'), t('cols.people'), t('cols.shareOfSent')],
-    STEPS.map((k) => [ts(k), b[k], ratio(b[k], b.sent) == null ? '' : `${(ratio(b[k], b.sent) as number).toFixed(1)}%`]));
+  const tAb = useTranslations('Campaigns.abTest');
+  const tr = useTranslations('Analytics.campaignReports');
+  const failed = useTranslations('Campaigns.combined')('csvFailed');
+  const [saving, setSaving] = useState(false);
+  const lines = (counts: FunnelCounts) => STEPS.map((k) => [ts(k), counts[k], ratio(counts[k], counts.sent) == null ? '' : `${(ratio(counts[k], counts.sent) as number).toFixed(1)}%`]);
+  const header = [t('cols.step'), t('cols.people'), t('cols.shareOfSent')];
+  const exportOne = async () => {
+    if (!withVersions) return void downloadCsv(b.name, header, lines(b));
+    setSaving(true);
+    try {
+      // The campaign's lines come from the same answer as the versions', so these add up to them.
+      const response = await authFetch(`/api/analytics/campaigns?broadcast=${b.id}`, { cache: 'no-store' });
+      if (!response.ok) throw new Error('export');
+      const { funnel } = (await response.json()) as { funnel: CampaignFunnel };
+      if (!funnel.versions) return void downloadCsv(b.name, header, lines(funnel.broadcasts[0] ?? b));
+      const name = (v: { position: number | null; templateName: string | null }) =>
+        (v.position === null ? tr('noVersion') : `${tAb('versionLabel', { label: String.fromCharCode(65 + v.position) })} (${v.templateName})`);
+      downloadCsv(b.name, [...header, tAb('version')], [...lines(funnel.totals).map((line) => [...line, '']), ...funnel.versions.flatMap((v) => lines(v).map((line) => [...line, name(v)]))]);
+    } catch {
+      toast.error(failed);
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
@@ -310,7 +344,7 @@ function BroadcastDialog({ broadcast: b, sales, onClose }: { broadcast: Broadcas
         <FunnelSteps label={t('funnelHero')} steps={funnelSteps(b, sales === undefined ? undefined : sales?.orders ?? null, b.delivered)} format={n} compact />
         {sales && <SalesLine total={sales} />}
         <DialogFooter>
-          <Button variant="outline" onClick={exportOne}><Download aria-hidden />{t('exportCsv')}</Button>
+          <Button variant="outline" onClick={exportOne} disabled={saving}><Download aria-hidden />{t('exportCsv')}</Button>
           <Link href={channelPath('whatsapp', 'broadcasts')} className={buttonVariants()}>{t('openCampaigns')}</Link>
         </DialogFooter>
       </DialogContent>

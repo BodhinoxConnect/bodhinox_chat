@@ -22760,6 +22760,43 @@
       "spamNote": "Chats in Spam are left out.",
       "busy": "The server is busy with other reports. Try again in a moment.",
       "numberRefused": "No access to this number"
+    },
+    "campaignReports": {
+      "title": "Reactions, opt-outs and pauses",
+      "reactions": "{count, plural, one {# person reacted} other {# people reacted}}",
+      "topEmojis": "Most used emojis",
+      "reactionsKnown": "Reactions are known for {known} of {sent} messages.",
+      "optOuts": "{count, plural, one {# person opted out after this campaign} other {# people opted out after this campaign}}",
+      "optOutsNote": "Opted out of WhatsApp marketing within 72 hours of the message. If several campaigns fit, the latest one counts.",
+      "history": "Pauses and cancellation",
+      "historyEmpty": "Never paused or cancelled",
+      "historyMore": "Only the latest {count} are shown.",
+      "since": "Recorded since {date}. Earlier pauses are not shown.",
+      "reasons": {
+        "spam_limit": "Meta's spam limit",
+        "payment_issue": "Payment problem at Meta",
+        "products_unavailable": "A product was not available",
+        "max_price": "Maximum price set at Meta",
+        "template_unavailable": "Template paused or rejected by Meta",
+        "token_invalid": "Number needs to be reconnected",
+        "awaiting_template": "Waiting for template approval",
+        "template_changed": "Template changed",
+        "cost_cap": "Cost limit reached",
+        "offer_ended": "Offer ended",
+        "plan_limit": "Plan limit reached",
+        "not_sending": "Sending stopped",
+        "other": "Other reason"
+      },
+      "noVersion": "No version",
+      "tagTitle": "Messages outside campaigns by tag",
+      "tagSub": "{messages, plural, one {# message} other {# messages}} to {customers, plural, one {# customer} other {# customers}}",
+      "tag": "Tag",
+      "noTag": "No tag",
+      "customers": "Customers",
+      "tagNote": "Uses the tags customers have today. A customer with two tags is in both lines, so the lines do not add up to the total.",
+      "tagMore": "{count, plural, one {# more tag is not listed.} other {# more tags are not listed.}}",
+      "tagEmpty": "No messages outside campaigns in this period",
+      "limited": "Only the numbers and channels you have access to are counted."
     }
   },
   "Ads": {

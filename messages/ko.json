@@ -22760,6 +22760,43 @@
       "spamNote": "스팸 채팅은 제외됩니다.",
       "busy": "서버가 다른 보고서를 처리하느라 바쁩니다. 잠시 후 다시 시도하세요.",
       "numberRefused": "이 번호에 대한 접근 권한이 없습니다"
+    },
+    "campaignReports": {
+      "title": "반응, 수신 거부 및 일시 중지",
+      "reactions": "{count, plural, other {#명이 반응함}}",
+      "topEmojis": "가장 많이 쓴 이모지",
+      "reactionsKnown": "메시지 {sent}개 중 {known}개의 반응을 알 수 있습니다.",
+      "optOuts": "{count, plural, other {이 캠페인 이후 #명이 수신 거부함}}",
+      "optOutsNote": "메시지를 받고 72시간 안에 WhatsApp 마케팅 수신을 거부한 사람입니다. 여러 캠페인이 해당하면 가장 최근 캠페인으로 집계됩니다.",
+      "history": "일시 중지 및 취소",
+      "historyEmpty": "일시 중지하거나 취소한 적이 없습니다",
+      "historyMore": "최근 {count}개만 표시됩니다.",
+      "since": "{date}부터 기록됩니다. 이전의 일시 중지는 표시되지 않습니다.",
+      "reasons": {
+        "spam_limit": "Meta 스팸 한도",
+        "payment_issue": "Meta 결제 문제",
+        "products_unavailable": "사용할 수 없는 상품이 있음",
+        "max_price": "Meta에 최대 가격이 설정됨",
+        "template_unavailable": "Meta가 템플릿을 중지하거나 거부함",
+        "token_invalid": "번호를 다시 연결해야 함",
+        "awaiting_template": "템플릿 승인 대기 중",
+        "template_changed": "템플릿이 변경됨",
+        "cost_cap": "비용 한도 도달",
+        "offer_ended": "혜택 종료",
+        "plan_limit": "요금제 한도 도달",
+        "not_sending": "발송이 멈춤",
+        "other": "기타 이유"
+      },
+      "noVersion": "버전 없음",
+      "tagTitle": "캠페인 외 메시지(태그별)",
+      "tagSub": "고객 {customers, plural, other {#명}}에게 메시지 {messages, plural, other {#개}}",
+      "tag": "태그",
+      "noTag": "태그 없음",
+      "customers": "고객",
+      "tagNote": "고객의 오늘 태그를 사용합니다. 태그가 두 개인 고객은 두 줄에 모두 포함되므로 줄의 합계가 총계와 같지 않습니다.",
+      "tagMore": "{count, plural, other {태그 #개가 더 있지만 목록에 없습니다.}}",
+      "tagEmpty": "이 기간에 캠페인 외 메시지가 없습니다",
+      "limited": "접근 권한이 있는 번호와 채널만 집계됩니다."
     }
   },
   "Ads": {

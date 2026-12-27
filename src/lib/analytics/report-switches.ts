@@ -21,3 +21,8 @@ export function flowReportsEnabled(env: Record<string, string | undefined> = pro
 export function templateReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.TEMPLATE_REPORTS_ENABLED === 'true';
 }
+
+/** Pause history, reactions and opt-outs of a campaign, lines per A/B version in its download, and messages outside campaigns by tag (backlog 312, CAMPAIGN_REPORTS_ENABLED, web only). */
+export function campaignReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.CAMPAIGN_REPORTS_ENABLED === 'true';
+}

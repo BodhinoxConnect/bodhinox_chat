@@ -22760,6 +22760,43 @@
       "spamNote": "Chats em Spam não são incluídos.",
       "busy": "O servidor está ocupado com outros relatórios. Tente novamente em instantes.",
       "numberRefused": "Sem acesso a este número"
+    },
+    "campaignReports": {
+      "title": "Reações, descadastros e pausas",
+      "reactions": "{count, plural, one {# pessoa reagiu} other {# pessoas reagiram}}",
+      "topEmojis": "Emojis mais usados",
+      "reactionsKnown": "As reações são conhecidas em {known} de {sent} mensagens.",
+      "optOuts": "{count, plural, one {# pessoa se descadastrou depois desta campanha} other {# pessoas se descadastraram depois desta campanha}}",
+      "optOutsNote": "Saíram do marketing por WhatsApp em até 72 horas após a mensagem. Se várias campanhas se encaixam, conta a mais recente.",
+      "history": "Pausas e cancelamento",
+      "historyEmpty": "Nunca foi pausada nem cancelada",
+      "historyMore": "Só as últimas {count} são mostradas.",
+      "since": "Registrado desde {date}. Pausas anteriores não são mostradas.",
+      "reasons": {
+        "spam_limit": "Limite de spam da Meta",
+        "payment_issue": "Problema de pagamento na Meta",
+        "products_unavailable": "Um produto não estava disponível",
+        "max_price": "Preço máximo definido na Meta",
+        "template_unavailable": "Modelo pausado ou recusado pela Meta",
+        "token_invalid": "O número precisa ser reconectado",
+        "awaiting_template": "Aguardando a aprovação do modelo",
+        "template_changed": "O modelo mudou",
+        "cost_cap": "Limite de custo atingido",
+        "offer_ended": "A oferta terminou",
+        "plan_limit": "Limite do plano atingido",
+        "not_sending": "O envio parou",
+        "other": "Outro motivo"
+      },
+      "noVersion": "Sem versão",
+      "tagTitle": "Mensagens fora de campanhas por etiqueta",
+      "tagSub": "{messages, plural, one {# mensagem} other {# mensagens}} para {customers, plural, one {# cliente} other {# clientes}}",
+      "tag": "Etiqueta",
+      "noTag": "Sem etiqueta",
+      "customers": "Clientes",
+      "tagNote": "Usa as etiquetas que os clientes têm hoje. Um cliente com duas etiquetas está nas duas linhas, então as linhas não somam o total.",
+      "tagMore": "{count, plural, one {Mais # etiqueta não aparece na lista.} other {Mais # etiquetas não aparecem na lista.}}",
+      "tagEmpty": "Nenhuma mensagem fora de campanhas neste período",
+      "limited": "Só são contados os números e canais aos quais você tem acesso."
     }
   },
   "Ads": {

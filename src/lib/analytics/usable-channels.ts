@@ -9,7 +9,7 @@ import { Prisma } from '@prisma/client';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { everyNumberSql } from '@/lib/broadcasts/several-numbers';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
+import { memberChannelListedSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 import { parseInstagramAccountFilter } from '@/lib/instagram/account-filter';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +35,10 @@ export function campaignUsableSql(accountId: string): Prisma.Sql {
     THEN EXISTS (${chat} AND ${Prisma.raw(memberChannelListedSql('cc'))}) OR NOT EXISTS (${chat})
     ELSE ${everyNumberSql('broadcasts', (id) => Prisma.sql`${id} IS NULL OR ${channelUsableSql(accountId, 'whatsapp', id)}`)} END)`;
 }
+
+/** SQL boolean: the member of this transaction may use some channels only (an agent or viewer with a list). */
+export const memberLimitedSql = (accountId: string) => Prisma.sql`(${Prisma.raw(SESSION_ROLE_SQL)} IN ('agent','viewer')
+  AND EXISTS (SELECT 1 FROM member_channel_scopes s WHERE s.account_id=${accountId}::uuid AND s.user_id=${Prisma.raw(SESSION_USER_SQL)}))`;
 
 /** Refuses (403) a channel the member may not use. `id` is a checked UUID; null asks about every channel. */
 export async function assertChannelUsable(tx: TenantTransaction, accountId: string, channel: ReportChannel, id: string | null): Promise<void> {

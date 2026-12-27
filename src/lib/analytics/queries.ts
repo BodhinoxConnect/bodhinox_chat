@@ -51,7 +51,8 @@ import { campaignUsableSql } from './usable-channels';
 
 /** Bounds every analytics statement so a heavy report cannot hold a connection. */
 export const ANALYTICS_STATEMENT_TIMEOUT_MS = 15_000;
-const REPLY_WINDOW = Prisma.sql`interval '72 hours'`;
+/** How long after a campaign message a reply (and an opt-out, campaign-reports.ts) counts for it. */
+export const REPLY_WINDOW = Prisma.sql`interval '72 hours'`;
 /**
  * Before this instant agent rows never carried sender_id, so analytics falls
  * back to the current assignee; from it on, a NULL sender_id means a non-member
@@ -312,6 +313,8 @@ export interface FunnelCounts {
 export interface CampaignFunnel {
   totals: FunnelCounts;
   broadcasts: (FunnelCounts & { id: string; name: string; templateName: string; at: string | null })[];
+  /** Asked for one campaign: a line per A/B version, adding up to `totals`; null without a test. Position null: people without a version. */
+  versions?: (FunnelCounts & { position: number | null; templateName: string | null })[] | null;
 }
 
 export const FUNNEL_BROADCAST_LIMIT = 100;
@@ -337,7 +340,8 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
  * A range's totals are the workspace's; its rows are the campaigns the member may open one by one.
  */
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
-  scope: { range: AnalyticsRange } | { broadcastId: string } | { ids: string[] }): Promise<CampaignFunnel> {
+  scope: { range: AnalyticsRange } | { broadcastId: string; versions?: boolean } | { ids: string[] }): Promise<CampaignFunnel> {
+  const byVersion = 'versions' in scope && scope.versions === true;
   let match: Prisma.Sql;
   let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {
@@ -357,7 +361,7 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       SELECT id, name, template_name, COALESCE(scheduled_at, created_at) AS at, ${numberOf('whatsapp_config_id')} AS number_id, ${listed} AS listed
       FROM broadcasts WHERE account_id=${accountId}::uuid AND ${match}
     ), r AS (
-      SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,
+      SELECT r.broadcast_id, r.status, r.sent_at, r.delivered_at, r.read_at, r.clicked_at,${byVersion ? Prisma.sql` r.variant_id,` : Prisma.empty}
         r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
           SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND m.sender_type='customer'
@@ -373,9 +377,15 @@ export async function campaignFunnel(tx: TenantTransaction, accountId: string,
       'totals', (SELECT json_build_object(${funnelColumns}) FROM r),
       'broadcasts', COALESCE((SELECT json_agg(x) FROM (
         SELECT (json_build_object('id', id, 'name', name, 'templateName', template_name, 'at', at)::jsonb || counts::jsonb) AS x
-        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)
+        FROM per WHERE id IN (SELECT id FROM b WHERE listed) ORDER BY at DESC LIMIT ${FUNNEL_BROADCAST_LIMIT}) y), '[]'::json)${byVersion ? Prisma.sql`,
+      'versions', (SELECT json_agg(x ORDER BY (x->>'position')::int NULLS LAST) FROM (
+        SELECT json_build_object('position', v.position, 'templateName', v.template_name)::jsonb || json_build_object(${funnelColumns})::jsonb AS x
+        FROM (SELECT bv.id, bv.position, bv.template_name FROM broadcast_variants bv JOIN b ON b.id=bv.broadcast_id WHERE bv.account_id=${accountId}::uuid) v
+          FULL JOIN r ON r.variant_id=v.id GROUP BY v.id, v.position, v.template_name) y)` : Prisma.empty}
     ) AS funnel`);
-  return rows[0].funnel;
+  const { funnel } = rows[0];
+  if (byVersion && !funnel.versions?.some((v) => v.position !== null)) funnel.versions = null;
+  return funnel;
 }
 
 // ------------------------------------------------------------------ flows
