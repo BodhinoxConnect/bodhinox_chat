@@ -28,9 +28,9 @@ function delay(figure: VoicePilotFigure['figure'], ms: number | null, target: nu
 
 function minutes(c: VoicePilotCounts): VoicePilotFigure {
   const ours = c.our_seconds, theirs = c.provider_seconds, apart = Math.abs(ours - theirs);
-  // Only as many calls can be compared as both sides gave a length for.
+  // The seconds are those of the calls with both lengths, and so is the number that has to be enough.
   return { figure: 'minutes', part: ours, of: theirs, target: MINUTES_APART, value: theirs > 0 ? Math.ceil((apart * 1000) / theirs) / 10 : null,
-    state: judge(Math.min(c.timed_calls, c.provider_calls), theirs > 0 && apart * 100 <= MINUTES_APART * theirs) };
+    state: judge(c.both_calls, theirs > 0 && apart * 100 <= MINUTES_APART * theirs) };
 }
 
 /** Every rate and state of one workspace. Pure. */

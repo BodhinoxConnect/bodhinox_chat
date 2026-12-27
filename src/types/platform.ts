@@ -944,7 +944,7 @@ export interface VoicePilotFigure {
   value: number | null;
   /** In the unit of value: at most this for the delays and minutes, at least this for the others. */
   target: number;
-  /** The counts behind value: delays, the calls with a reply time of all calls; minutes, our seconds and the phone company's; else a part of a whole. */
+  /** The counts behind value: delays, the calls with a reply time of all calls; minutes, our seconds and the phone company's of the calls with both lengths; else a part of a whole. */
   part: number;
   of: number;
   state: VoicePilotState;
