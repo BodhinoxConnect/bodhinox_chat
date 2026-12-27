@@ -64,7 +64,7 @@ describe('[SEC-01] the list of fields', () => {
       const refs = out.missing.filter((m) => m.reason === 'left_out' && m.kind !== 'post');
       expect(refs, t.name).toEqual([]);
       expect(out.nodes.map((n) => n.node_key), t.name).toEqual(source.nodes.map((n) => n.node_key));
-      expect(out.nodes.map((n) => Object.keys(n.config).sort()), t.name).toEqual(source.nodes.map((n) => Object.keys(clean(n.config) as object).sort()));
+      expect(out.nodes.map((n) => Object.keys(withToFill(n.config, {})).sort()), t.name).toEqual(source.nodes.map((n) => Object.keys(clean(n.config) as object).sort()));
     }
   });
 });
@@ -122,8 +122,8 @@ describe('[SEC-02] what is never in a file', () => {
   });
 
   it('keeps a placeholder that is written with spaces', () => {
-    const out = through('api_request', { method: 'GET', url: 'https://{{ workspace.host }}/orders/{{ vars.id }}/items' });
-    expect(out).toMatchObject({ config: { url: 'https://{{workspace.host}}/orders/{{vars.id}}/items' }, missing: [] });
+    const out = through('api_request', { method: 'GET', url: 'https://{{ workspace.my_workspace_field }}/orders/{{ vars.id }}/items' });
+    expect(out).toMatchObject({ config: { url: 'https://{{workspace.my_workspace_field}}/orders/{{vars.id}}/items' }, missing: [] });
   });
 
   it.each([
@@ -158,6 +158,20 @@ describe('[SEC-02] what is never in a file', () => {
     for (const [key, value] of [['phone', '+919876543210'], ['name', 'One Customer'], ['email', 'one@customer.example']]) for (const operator of ['equals', 'not_equals', undefined]) expect(kept(key, operator, value)).toBe('value customer');
     expect([kept('email', 'contains', 'one@customer.example'), kept('phone', 'contains', '98765 43210'), kept('phone', 'between', '9', 'contact_field', '9876543210')]).toEqual(['value customer', 'value customer', 'value2 customer']);
     expect([kept('email', 'contains', '@gmail.com'), kept('phone', 'contains', '+91'), kept('name', 'equals', '{{vars.name}}'), kept('company', 'equals', 'Acme'), kept('x', 'equals', '9876543210', 'var')]).toEqual(['@gmail.com', '+91', '{{vars.name}}', 'Acme', '9876543210']);
+  });
+
+  it('the same in a custom field and in the audience of a schedule: a whole phone number or e-mail address, no date, amount or plain word', () => {
+    const inRule = (value: string, operator: string) => { const out = through('condition', { rules: [{ subject: 'custom_field', subject_key: id('field'), operator, value }] }); return out.missing.length ? out.missing.map((m) => `${m.field} ${m.kind}`).join() : (out.config?.rules as { value: string }[])[0].value; };
+    for (const value of ['+91 98765 43210', '+91-98-7654-3210', 'one@customer.example']) for (const operator of ['equals', 'not_equals', 'contains']) expect(inRule(value, operator), value).toBe('rules.0.value customer');
+    for (const value of ['Gold', '560001', '2026-12-27', '27.12.2026', '27-12-2026', '2026-12-27T10:00', '{{contact.phone}}', '@gmail.com']) expect(inRule(value, 'equals')).toBe(value);
+    for (const operator of ['gt', 'gte', 'lt', 'lte', 'between']) expect(inRule('10000000', operator)).toBe('10000000');
+    const audience = (value: string, operator = 'is') => { const file = save(flow({ trigger_type: 'schedule', trigger_config: { schedule: '0 9 * * *', timezone: 'UTC', audience: { type: 'custom_field', customField: { fieldId: id('field'), operator, value } } } })); return { text: JSON.stringify(file), out: load(file) }; };
+    for (const [value, operator] of [['+919876543210', 'is'], ['one@customer.example', 'is_not'], ['98765 43210', 'contains']]) {
+      const { text, out } = audience(value, operator);
+      expect(text).not.toContain(value);
+      expect(out).toMatchObject({ triggers: [{ config: { audience: { customField: { fieldId: id('field', 'b'), value: '' } }, to_fill: { 'audience.customField.value': true } } }], missing: [{ field: 'audience.customField.value', kind: 'customer' }] });
+    }
+    expect(audience('Gold').out).toMatchObject({ triggers: [{ config: { audience: { customField: { value: 'Gold' } } } }], missing: [] });
   });
 
   it('refuses a file that would still hold an id, and names the flow', () => {
@@ -205,6 +219,21 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(taken({ media_type: 'image', media_url: { left_out: 'file', kept: '/api/media/object?key=x' } }, 'send_media')).toEqual({ config: { media_type: 'image', media_url: '' }, missing: ['media_url file left_out'] });
     expect(taken({ text: ['no text'], next_node_key: 'not there' }, 'send_message')).toEqual({ config: { next_node_key: '' }, missing: [] });
     expect(load({ ...file({}), flows: [{ ...file({}).flows[0], id: SECRET, status: 'active', test_numbers: ['919999999999'], user_id: SECRET }] })).not.toHaveProperty('status');
+  });
+
+  it('a workspace field this workspace does not have, in a text or an address', () => {
+    const none = (path: string, key: string) => `${path} workspace_field ${key}`;
+    const asked = (settings: object, type: string) => { const out = load(file(settings, type)); expect(openToFill(out.nodes[0].config)).toEqual([...new Set(out.missing.map((m) => m.field))]); return { config: withToFill(out.nodes[0].config, {}), missing: out.missing.map((m) => `${m.field} ${m.kind} ${m.name}`) }; };
+    const text = 'Call {{workspace.phone}} or {{ workspace.phone }}, {{workspace.my_workspace_field}} {{workspace.Hours}}';
+    expect(asked({ text }, 'send_message')).toEqual({ config: { text }, missing: [none('text', 'phone'), none('text', 'Hours')] });
+    expect(asked({ media_url: '{{workspace.logo}}' }, 'send_media')).toEqual({ config: { media_url: '{{workspace.logo}}' }, missing: [none('media_url', 'logo')] });
+    expect(asked({ media_url: '{{vars.logo}}' }, 'send_media')).toEqual({ config: { media_url: '{{vars.logo}}' }, missing: [] });
+    expect(asked({ url: 'https://{{workspace.host}}/v1' }, 'api_request')).toEqual({ config: { url: 'https://{{workspace.host}}/v1', body: '' }, missing: [none('url', 'host')] });
+    expect(asked({ text: { left_out: 'id', kept: 'Call {{workspace.phone}}' } }, 'send_message')).toEqual({ config: { text: 'Call {{workspace.phone}}' }, missing: ['text id null', none('text', 'phone')] });
+  });
+
+  it('a backup of a kind this version does not know, without losing it in silence', () => {
+    expect(taken({ fallback_rule: { steps: [{ channel: 'pigeon', text: 'T' }] } }, 'send_template')).toEqual({ config: { fallback_rule: { steps: [{}] } }, missing: ['fallback_rule.steps.0.channel value left_out'] });
   });
 
   it('an id that is put together from pieces', () => {
@@ -262,7 +291,7 @@ describe('[SEC-03] what is not taken from a file', () => {
     const { bytes, flows, links } = FLOW_FILE_LIMITS, room = bytes - 2000;
     const long = (part: string, n = room) => part.repeat(Math.ceil(n / part.length)).slice(0, n);
     const times = <T,>(value: T, n = Math.floor(room / (JSON.stringify(value).length + 1))) => Array<T>(n).fill(value);
-    const steps = (type: string, settings: object) => { const one = file({}).flows[0], list = times({ key: 'a000000', type, settings }, 200 * flows).slice(0, Math.floor(0.98 * room / (JSON.stringify(settings).length + type.length + 38))).map((step, i) => ({ ...step, key: `a${i}` }));
+    const steps = (type: string, settings: object) => { const one = file({}).flows[0], list = times({ key: 'a000000', type, settings }, Math.min(200 * flows, links)).slice(0, Math.floor(0.98 * room / (JSON.stringify(settings).length + type.length + 38))).map((step, i) => ({ ...step, key: `a${i}` }));
       return { ...file({}), flows: Array.from({ length: Math.ceil(list.length / 200) }, (_, i) => ({ ...one, steps: list.slice(i * 200, i * 200 + 200) })) }; };
     /** Longest address the check reads, so as many as fit. */
     const address = (start: string, part: string) => start + long(part, 2048 - start.length);
@@ -275,7 +304,7 @@ describe('[SEC-03] what is not taken from a file', () => {
       ...Object.entries(ADDRESSES).flatMap(([name, url]): [string, () => object][] => [[`addresses: ${name}`, () => file({ link_buttons: times({ title: 't', url }) }, 'send_buttons')], [`API addresses: ${name}`, () => steps('api_request', { url })]]),
       ...Object.entries(TEXTS).flatMap(([name, text]): [string, () => object][] => [[`one text: ${name}`, () => file({ text })], [`short texts: ${name}`, () => file({ alt_texts: times(text.slice(0, 200)).slice(0, name === 'https only' || name.startsWith('as many') ? links / 25 : undefined) })],
         [`condition: ${name}`, () => file({ subject: 'contact_field', subject_key: 'email', operator: 'contains', value: text }, 'condition')]]),
-      ['things to look up', () => file({ actions: times({ type: 'add_tag', tag_id: { ref: 'tag', name: 'n0000' } }) }, 'actions')], ['API steps', () => steps('api_request', { url: 'https://x.example/{{vars.a}}/ab/v1', headers: [{ key: 'a' }] })],
+      ['things to look up', () => file({ actions: times({ type: 'add_tag', tag_id: { ref: 'tag', name: 'n0000' } }) }, 'actions')], ['API steps', () => steps('api_request', { url: 'https://x.example/{{vars.a}}/ab/v1' })],
     ];
     // Loading walks a file twice, the second time inside the transaction. A loaded computer needs up to 0.5 s; the bound only has to catch a pattern that grows with the square.
     it.each(FILES)('%s', (_, make) => {
@@ -331,7 +360,7 @@ describe('[SEC-03][DUR-01] what a file could not bring over is never silently em
       const config = full(type, STEPS[type]), out = loadWith(step(type, config), names, nothing);
       expect(silent(config, out.nodes[0].config), why).toEqual([]);
       expect(refused(out), why).toEqual([...new Set(out.missing.map((m) => `it ${m.field}`))]);
-      expect(out.missing.every((m) => m.reason === 'left_out' || why === cases[1][0])).toBe(true);
+      expect(out.missing.every((m) => m.reason === 'left_out' || m.kind === 'workspace_field' || why === cases[1][0])).toBe(true);
     }
     // With everything found, only what never is in a file is left to do.
     const all = loadWith(step(type, STEPS[type]), nameOf, find);

@@ -4,7 +4,7 @@
 //
 // Who adds a field: a thing of the workspace (tag, team, pipeline ...) is `ref`, an address `url`, a person, a phone number or
 // an id of Meta or Google `omit`. Never `text` for those.
-import type { CanvasNote, FallbackMessage, FlowAction, FlowActionType, FlowFallbackPolicy, FlowNodeConfig, FlowNodeType, FlowTriggerConfig, FlowTriggerType, IgCard, IgCardButton, NodeTiming, AiGoal, AiGoalType, AiTask, ConditionRule } from './types';
+import type { CanvasNote, FallbackMessage, FlowAction, FlowActionType, FlowFallbackPolicy, FlowNodeConfig, FlowNodeType, FlowTriggerConfig, FlowTriggerType, IgCard, IgCardButton, NodeTiming, SendTemplateNodeConfig, AiGoal, AiGoalType, AiTask, ConditionRule } from './types';
 
 // Here and not in flow-file.ts, which runs on the server only: the screens check a file before it is sent.
 export const FLOW_FILE_FORMAT = 'bodhinox-flows';
@@ -60,6 +60,12 @@ const obj = <C>(of: Fields<C>): Spec => ({ k: 'obj', of });
 const ref = (kind: RefKind, more: { opt?: true; prefix?: string; within?: string } = {}): Spec => ({ k: 'ref', kind, ...more });
 const omit = (kind: LeftOutKind, empty?: string): Spec => ({ k: 'omit', kind, ...(empty === undefined ? {} : { empty }) });
 const pick = (by: Extract<Spec, { k: 'pick' }>['by']): Spec => ({ k: 'pick', by });
+/** `{ channel, ... }` of a backup: other fields for each channel. One of a channel nobody listed is marked as still to fill in. */
+type Backup = NonNullable<SendTemplateNodeConfig['fallback_rule']>['steps'][number];
+const byChannel = (channels: { [C in Backup['channel']]: Fields<Omit<Extract<Backup, { channel: C }>, 'channel'>> }): Spec => pick((_, value) => {
+  const channel = String((value as { channel?: unknown } | null)?.channel), known = Object.hasOwn(channels, channel);
+  return { k: 'obj', of: { channel: one(...Object.keys(channels)), ...(known ? channels[channel as Backup['channel']] : {}) } };
+});
 /** `{ type, ... }` with other fields for each type. */
 const byType = <U extends { type: string }>(types: ByType<U>): Spec => pick((_, value) => {
   const of = types as Record<string, Record<string, Spec>>;
@@ -85,9 +91,13 @@ const SUBJECTS: Record<string, Spec> = {
 };
 /** A whole e-mail address or phone number. */
 const ONE_PERSON = /[^\s@]@[^\s@]+\.[^\s@]|(?:\d[\s().-]*){7}/;
-/** One customer's contact id or Instagram name, or the name, phone or e-mail a contact must have; a placeholder is nobody's. */
+const PLACEHOLDERS = /\{\{[^{}]*\}\}/g, DATES = /(?<![\d+.-])(?:(?:19|20)\d\d-\d\d?-\d\d?|\d\d?([.-])\d\d?\1(?:19|20)\d\d)(?![\d.-])/g;
+/** The same in a custom field, which may also hold a date, and with "more than" or "between" an amount. */
+const personInField = (operator: unknown, value: unknown) => typeof value === 'string' && !['gt', 'gte', 'lt', 'lte', 'between'].includes(String(operator))
+  && ONE_PERSON.test(value.replace(PLACEHOLDERS, ' ').replace(DATES, ' '));
+/** One customer's contact id or Instagram name, or the name, phone or e-mail a contact or a custom field must have; a placeholder is nobody's. */
 const aboutOnePerson = (rule: Record<string, unknown>, value: unknown) => (rule.subject === 'system' ? rule.subject_key === 'contact_id' || rule.subject_key === 'ig_username'
-  : rule.subject === 'contact_field' && ['name', 'phone', 'email'].includes(String(rule.subject_key)) && typeof value === 'string' && value.replace(/\{\{[^{}]*\}\}/g, '').trim() !== ''
+  : rule.subject === 'custom_field' ? personInField(rule.operator, value) : rule.subject === 'contact_field' && ['name', 'phone', 'email'].includes(String(rule.subject_key)) && typeof value === 'string' && value.replace(PLACEHOLDERS, '').trim() !== ''
     && (['equals', 'not_equals'].includes(String(rule.operator ?? 'equals')) || ONE_PERSON.test(value)));
 const rule: Fields<ConditionRule> = {
   subject: text, subject_key: pick((r) => (Object.hasOwn(SUBJECTS, String(r.subject)) ? SUBJECTS[String(r.subject)] : text)), operator: text,
@@ -176,8 +186,8 @@ export const STEP_FIELDS: { [T in FlowNodeType]: Fields<Extract<FlowNodeConfig, 
     template_name: ref('template'), language: text, body_params: list(text), next_node_key: step, offer_expires_in_minutes: num, coupon_code: text, card_params: list(list(text)), ...failed,
     buttons: list(obj<{ index: number; reply_id: string; title: string; next_node_key: string }>({ index: num, reply_id: token, title: text, next_node_key: step })),
     location: obj<{ latitude: unknown; longitude: unknown; name: string; address: string }>({ latitude: numText, longitude: numText, name: text, address: text }),
-    fallback_rule: obj<{ steps: unknown; on_marketing_limit: boolean }>({
-      steps: list(obj<{ channel: string; template_id: string; values: unknown }>({ channel: one('sms'), template_id: ref('sms_template'), values: smsValues })), on_marketing_limit: bool,
+    fallback_rule: obj<NonNullable<SendTemplateNodeConfig['fallback_rule']>>({
+      steps: list(byChannel({ sms: { template_id: ref('sms_template'), values: smsValues }, email: { subject: text, text, values: map(byType<{ type: 'static'; value: string }>({ static: { value: text } })) } })), on_marketing_limit: bool,
     }),
   },
   api_request: {
@@ -250,7 +260,7 @@ export const TRIGGER_FIELDS: { [T in FlowTriggerType]: Fields<Extract<FlowTrigge
     // lib/automations/scheduled-contract.ts
     audience: obj<{ type: string; tagIds: string[]; excludeTagIds: string[]; segmentId: string; customField: unknown }>({
       type: one('all', 'tags', 'custom_field', 'segment'), tagIds: list(ref('tag', { opt: true })), excludeTagIds: list(ref('tag', { opt: true })), segmentId: ref('segment'),
-      customField: obj<{ fieldId: string; operator: string; value: string }>({ fieldId: ref('field'), operator: text, value: text }),
+      customField: obj<{ fieldId: string; operator: string; value: string }>({ fieldId: ref('field'), operator: text, value: pick((filter, value) => (personInField(filter.operator, value) ? omit('customer', '') : text)) }),
     }),
   },
 };

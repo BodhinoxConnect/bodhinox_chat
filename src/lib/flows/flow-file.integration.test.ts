@@ -126,6 +126,16 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect((await nodesOf(found.body.flows[0].id)).say).toMatchObject({ sms_template_id: mine, template: { name: 'F6 offer', body: 'Text of B' } });
   });
 
+  it('looks up the workspace fields in a text here: one that is missing or secret keeps the flow from going live', async () => {
+    await q(`INSERT INTO workspace_attributes(account_id,key,value,is_secret) VALUES($1,'f6_phone','080',false),($1,'f6_secret','s',true)`, [t.b.accountId]);
+    try {
+      const text = '{{workspace.f6_phone}} {{workspace.f6_secret}} {{workspace.f6_none}}';
+      const [out] = (await load(simple('F6 fields', { text }))).body.flows as ImportedFlow[];
+      expect(out.missing.map((m) => [m.field, m.kind, m.name, m.reason])).toEqual([['text', 'workspace_field', 'f6_secret', 'no_match'], ['text', 'workspace_field', 'f6_none', 'no_match']]);
+      expect((await nodesOf(out.id)).say).toEqual({ text, to_fill: { text: true } });
+    } finally { await q("DELETE FROM workspace_attributes WHERE account_id=$1 AND key LIKE 'f6%'", [t.b.accountId]); }
+  });
+
   it("saves nothing when one flow is another workspace's, and reads no id of another workspace from a file", async () => {
     const mine = await flow(t.a, 'F6 mine', [['say', 'send_message', { text: 'x' }]]), theirs = await flow(t.b, 'F6 theirs', [['say', 'send_message', { text: 'secret of B' }]]);
     for (const ids of [[theirs], [mine, theirs], ['00000000-0000-4000-8000-000000000000']]) expect(await save(ids)).toMatchObject({ status: 404, body: { code: 'flow_not_found' } });

@@ -14,13 +14,19 @@ export const MEMBER = '7a7a7a7a-1111-4222-8333-444455556666';
 type StepConfig<T extends FlowNodeType> = Required<Extract<FlowNodeConfig, { node_type: T }>['config']>;
 type TriggerConfig<T extends FlowTriggerType> = Required<Extract<FlowTriggerConfig, { trigger_type: T }>['config']>;
 const next = { next_node_key: 'other' }, failed = { failure_next: 'other' }, ask = { max_attempts: 3, error_text: 'Again', exhausted_next: 'other' };
-const custom = `Hi {{contact.name}} {{custom.${id('field')}|there}} {{vars.x}}`;
+const custom = `Hi {{contact.name}} {{custom.${id('field')}|there}} {{vars.x}} {{ workspace.${id('workspace_field')} }}`;
 const saveTo = { target: 'custom_field' as const, key: id('field') };
 const cond = { subject: 'tag' as const, subject_key: id('tag'), operator: 'present' as const, value: 'a', value2: 'b' };
 const smsValues = { name: { type: 'static' as const, value: custom }, link: { type: 'stop_link' as const } };
 const card = { title: 'T', subtitle: 'S', image_url: 'https://shop.example/a.png', default_url: 'https://shop.example/{{vars.x}}', buttons: [
   { type: 'web_url' as const, title: 'Open', url: 'https://shop.example/?utm_source=ig' }, { type: 'postback' as const, title: 'Go', reply_id: 'go', next_node_key: 'other' },
   { type: 'buy' as const, title: 'Buy', amount_minor: 9900, currency: 'INR' }] };
+
+/** Every kind of backup with every field: one that is new is a type error here. */
+type Backup = NonNullable<StepConfig<'send_template'>['fallback_rule']>['steps'][number];
+const BACKUPS: { [C in Backup['channel']]: Required<Extract<Backup, { channel: C }>> } = {
+  sms: { channel: 'sms', template_id: id('sms_template'), values: smsValues }, email: { channel: 'email', subject: 'Order for {{name}}', text: 'Hi {{name}}', values: { name: smsValues.name } } };
+const BACKUP = { steps: Object.values(BACKUPS), on_marketing_limit: true };
 
 /** Every step with every field. `Required` makes a new field a type error here too. */
 export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
@@ -54,7 +60,7 @@ export const STEPS: { [T in FlowNodeType]: StepConfig<T> } = {
   conversion_event: { event_name: 'Purchase', value_var: 'v', currency: 'INR', ...next },
   send_storefront_link: { message: 'M', ttl_hours: 24, purpose: 'shop', ...next, failed_next: 'other' },
   send_template: { template_name: id('template'), language: 'en', body_params: [custom], buttons: [{ index: 0, reply_id: 'tpl_1', title: 'Yes', ...next }], ...next, location: { latitude: 1, longitude: '2', name: 'N', address: 'A' },
-    offer_expires_in_minutes: 60, coupon_code: 'SAVE', card_params: [['a'], ['b']], fallback_rule: { steps: [{ channel: 'sms', template_id: id('sms_template'), values: smsValues }], on_marketing_limit: true }, ...failed },
+    offer_expires_in_minutes: 60, coupon_code: 'SAVE', card_params: [['a'], ['b']], fallback_rule: BACKUP, ...failed },
   api_request: { method: 'POST', url: 'https://api.example/v1/orders/{{vars.order}}', params: [{ key: 'page', value: '' }], headers: [{ key: 'Authorization', value: '' }], body: '', mappings: [{ path: 'data.items.0.id', var_key: 'o' }],
     routes: [{ status: '2xx', ...next }], fallback_next: 'other' },
   connect_flow: { flow_id: id('flow') },

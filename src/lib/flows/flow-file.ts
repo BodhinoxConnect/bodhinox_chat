@@ -9,6 +9,7 @@
 //   a thing of the workspace   { ref: 'tag', name: 'VIP' }, never its id; looked up again by kind and exact name when loading.
 //   something left out         { left_out: 'value', kept?: 'the part that stays' }; becomes an empty field and a line in `missing`.
 //   a custom field in a text   {{custom:<encoded name>}} instead of {{custom.<id>}}.
+//   a workspace field          {{workspace.<key>}} as it is; one this workspace does not have is a line in `missing`.
 // Whatever still looks like one of our ids, or is an address of our own storage, is taken out of every text.
 //
 // Every line in `missing` that a flow would run without also becomes a mark in the loaded config (to-fill.ts): the flow cannot go live before a
@@ -104,6 +105,8 @@ const PLAIN_ADDRESS = /^https?:\/\/((?:[a-z\d-]+\.)+[a-z-]+)((?:[/?#][^]*)?)$/i;
 /** What an address of a file, page or route of this app or its storage leaves out; null for any other. */
 function ownAddress(value: string): LeftOutKind | null {
   if (/^\/api\/|\/api\/media\//i.test(value)) return 'file';
+  // Whole only when it is sent; read as a path it would seem to be ours.
+  if (value.startsWith('{{')) return null;
   try {
     const easy = PLAIN_ADDRESS.exec(value), url = easy ? { host: easy[1].toLowerCase(), pathname: easy[2] } : new URL(value.replaceAll('\\', '/'), appOrigin()), host = url.host.replace(/\.(?=:|$)/, '');
     const { app, store } = ourHosts();
@@ -207,6 +210,15 @@ interface Walk {
 
 const CUSTOM_BY_ID = /\{\{custom\.([0-9a-f-]{36})(\|[^{}|]{0,100})?\}\}/gi;
 const CUSTOM_BY_NAME = /\{\{custom:([^{}|]{1,2000})(\|[^{}|]{0,100})?\}\}/g;
+const WORKSPACE_FIELD = /\{\{\s*workspace\.([a-zA-Z0-9_]+)\s*\}\}/g;
+/** Loading: a field of the workspace that is not here would leave an empty place in what the customer reads. */
+function lookUpWorkspaceFields(text: string, path: string, w: Walk): string {
+  if (w.load) for (const key of new Set([...text.matchAll(WORKSPACE_FIELD)].map(([, key]) => key))) {
+    const found = w.find('workspace_field', key);
+    if ('reason' in found) w.missing({ field: path, kind: 'workspace_field', name: cut(key, 200), reason: found.reason });
+  }
+  return text;
+}
 const fallbackText = (part: string | undefined) => (part ?? '').slice(1).trim();
 const marker = (kind: LeftOutKind | RefKind, kept?: string) => ({ left_out: kind, ...(kept ? { kept } : {}) });
 const kindOf = (value: unknown): LeftOutKind | RefKind =>
@@ -249,7 +261,7 @@ function walkText(value: string, path: string, w: Walk): unknown {
   if (!w.load) return lost ? marker(lost, text) : text;
   text = byName(true);
   if (lost) w.missing({ field: path, kind: lost, name: null, reason: 'left_out' });
-  return text;
+  return lookUpWorkspaceFields(text, path, w);
 }
 
 function walkRef(spec: Extract<Spec, { k: 'ref' }>, value: unknown, beside: Json, path: string, w: Walk): unknown {
@@ -343,10 +355,10 @@ function walk(spec: Spec, value: unknown, beside: Json, path: string, w: Walk): 
   if (typeof value !== 'string') return undefined;
   if (spec.k === 'url' || spec.k === 'apiUrl') {
     const { text, lost } = spec.k === 'url' ? cleanUrl(value) : cleanApiUrl(value);
-    if (!lost) return text;
+    if (!lost) return lookUpWorkspaceFields(text, path, w);
     if (!w.load) return marker(lost, text);
     if (!noted) w.missing({ field: path, kind: lost, name: null, reason: 'left_out' });
-    return text;
+    return lookUpWorkspaceFields(text, path, w);
   }
   return walkText(value, path, w);
 }
