@@ -81,8 +81,8 @@ export async function loadMetrics(db: DB, charts: Promise<DashboardCharts>): Pro
       .lt('created_at', todayStart),
   ])
 
-  const openDealsValue = chartData.dealsByStage.reduce((sum, s) => sum + s.value, 0)
-  const openDealsCount = chartData.dealsByStage.reduce((sum, s) => sum + s.count, 0)
+  const openDealsValue = chartData.dealsByStage?.reduce((sum, s) => sum + s.value, 0) ?? null
+  const openDealsCount = chartData.dealsByStage?.reduce((sum, s) => sum + s.count, 0) ?? null
 
   return {
     activeConversations: {
@@ -119,7 +119,7 @@ export async function loadPipelineDonut(
 
   const stages =
     (stagesRes.data ?? []) as { id: string; name: string; color: string }[]
-  const byStage = new Map(chartData.dealsByStage.map((s) => [s.stageId, s]))
+  const byStage = new Map((chartData.dealsByStage ?? []).map((s) => [s.stageId, s]))
 
   const slices: PipelineStageSlice[] = stages
     .map((s) => ({

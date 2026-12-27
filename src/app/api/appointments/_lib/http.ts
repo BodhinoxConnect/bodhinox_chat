@@ -12,6 +12,7 @@
  */
 import { NextResponse } from 'next/server';
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
+import type { RoleHolder } from '@/lib/auth/custom-roles';
 import { requirePermission, type FeaturePermission } from '@/lib/auth/permissions';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession } from '@/lib/auth/session';
@@ -27,11 +28,10 @@ import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 export const noStore = { 'Cache-Control': 'private, no-store' };
 const t = getT('Appointments.errors');
 
-export interface StaffCaller {
+export interface StaffCaller extends RoleHolder {
   tenant: TenantContext & { userId: string; role: AccountRole };
   accountId: string;
   userId: string;
-  role: AccountRole;
 }
 
 export interface StaffOptions {
@@ -47,7 +47,7 @@ export async function staffCaller(request: Request, options: StaffOptions): Prom
   if (!hasMinRole(session.role, options.min)) throw new ForbiddenError('Insufficient workspace role');
   const tenant = { accountId: session.accountId, userId: session.userId, role: session.role };
   if (options.permission) await requirePermission(tenant, options.permission);
-  return { tenant, accountId: session.accountId, userId: session.userId, role: session.role };
+  return { tenant, accountId: session.accountId, userId: session.userId, role: session.role, customRole: session.customRole };
 }
 
 /** A tenant transaction gated on the appointments plan feature. */

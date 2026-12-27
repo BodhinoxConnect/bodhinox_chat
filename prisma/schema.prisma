@@ -1467,8 +1467,23 @@ model broadcast_clicks {
   broadcast_id String @db.Uuid
   recipient_id String @db.Uuid
   clicked_at DateTime @db.Timestamptz(6) @default(now())
+  /// Not written any more (backlog 313): nothing reads it. Older rows keep their value.
   ip_hash String?
   @@index([account_id, broadcast_id])
+}
+
+/// Backlog 313 a (20270411053000): how many people first opened a campaign's link with which device and in which country. No person,
+/// address, browser text or time is stored. Only the worker role reads and writes: 313 b shows added-up numbers through the server.
+model broadcast_click_places {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  variant_id String? @db.Uuid
+  device String
+  country String?
+  people Int @default(1)
+  /// NULLS NOT DISTINCT in the database.
+  @@unique([account_id, broadcast_id, variant_id, device, country], map: "broadcast_click_places_key")
 }
 
 model plans {

@@ -10,7 +10,8 @@ import { CALL_SUBJECT_KINDS, type DomainEventData, type DomainEventType, type Do
  * A contact's timeline from the event feed (GET /api/contacts/[id]/timeline), a page at a time.
  * Contacts are visible to every member of the workspace (agent visibility limits conversations,
  * not contacts); a viewer, who may not read orders or payments, gets the other events only, the
- * same split as the chat panel's summary (src/lib/contacts/commerce-summary.ts).
+ * same split as the chat panel's summary (src/lib/contacts/commerce-summary.ts). Deal events need the area Deals
+ * (`seesDeals`).
  *
  * WhatsApp calls (v2.0-d, while WHATSAPP_CALLING_ENABLED is on) are read from whatsapp_calls for the page's
  * time window, not from the feed, and only those the member may see (src/lib/calls/call-list.ts). The feed's
@@ -42,12 +43,12 @@ export class TimelineCursorError extends Error {
 }
 
 /** The page, or null when the contact is not in this workspace. Throws TimelineCursorError for a malformed cursor. */
-export async function contactTimeline(ctx: TenantContext, contactId: string, rawCursor: string | null): Promise<TimelinePage | null> {
+export async function contactTimeline(ctx: TenantContext, contactId: string, rawCursor: string | null, seesDeals = true): Promise<TimelinePage | null> {
   const cursor = decodeTimelineCursor(rawCursor);
   if (rawCursor && !cursor) throw new TimelineCursorError();
   const excludeKinds = [
     ...(ctx.role && hasMinRole(ctx.role, 'agent') ? [] : COMMERCE_KINDS), ...CALL_SUBJECT_KINDS,
-    ...(paymentEventTriggersEnabled() ? [] : PAYMENT_SWITCH_KINDS),
+    ...(paymentEventTriggersEnabled() ? [] : PAYMENT_SWITCH_KINDS), ...(seesDeals ? [] : ['deal' as const]),
   ];
   return withTenant(ctx, async (tx) => {
     const found = await tx.$queryRaw<{ ok: number }[]>`

@@ -12,6 +12,7 @@ vi.mock('@/components/analytics/range-picker', async (original) => ({
   NumberFilter: () => <span data-number-filter="" />,
 }));
 
+import { AuthContext } from '@/hooks/use-auth';
 import { automationHref } from './campaigns-tab';
 import { BarList, durationAxisMax, Legend, niceMax, smoothPath } from './charts';
 import { AnalyticsHeader, tabOf } from './analytics-header';
@@ -19,7 +20,7 @@ import { AnalyticsFiltersProvider } from './context';
 import { csvCell, slug, toCsvText } from './csv';
 import { deltaOf } from './format';
 import { SortableTable } from './parts';
-import { widgetDays } from './workspace-widgets';
+import { TodayTiles, widgetDays } from './workspace-widgets';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(
@@ -37,6 +38,18 @@ describe('analytics redesign helpers', () => {
     expect(deltaOf(150, 100)).toEqual({ kind: 'change', percent: 50, good: true });
     expect(deltaOf(150, 100, true)).toEqual({ kind: 'change', percent: 50, good: false });
     expect(deltaOf(50, 100, true)).toMatchObject({ good: true });
+  });
+
+  it('today has a place per tile it will show, and no empty cell without the area Deals', () => {
+    const tiles = (deals: 'viewer' | null) => {
+      const html = render(<AuthContext.Provider value={{ accountRole: 'agent', access: { name: 'Sales', role: 'agent', levels: { deals } } } as never}><TodayTiles /></AuthContext.Provider>);
+      return [html.match(/^<div class="([^"]*)"/)![1], html.split('rounded-xl border border-border bg-card').length - 1];
+    };
+    expect(tiles('viewer')).toEqual(['grid grid-cols-2 gap-3 lg:grid-cols-4', 4]);
+    const [grid, places] = tiles(null);
+    expect(places).toBe(3);
+    expect(grid).toContain('lg:grid-cols-3');
+    expect(grid).toContain(':last-child]:col-span-2');
   });
 
   it('writes formula-safe CSV with a BOM', () => {

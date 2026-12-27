@@ -35,6 +35,7 @@ import {
   apiRequest, canBook, dueAtFromDay, formatDateTime, formatTime, useFailureText, type Abilities, type AppointmentConfig, type ApiFailure,
 } from './shared';
 import { DatePicker } from '@/components/ui/date-picker';
+import { AreaScope } from '@/hooks/use-area';
 
 export interface AppointmentDetailDto {
   appointment: {
@@ -417,7 +418,7 @@ export function AppointmentSheet({
               )}
 
               <PaymentSection appointment={a} abilities={abilities} locale={locale} onChanged={changedHere} />
-              <DealSection appointmentId={a.id} deal={links?.deal ?? null} canManage={abilities.manage} onChanged={changedHere} />
+              <AreaScope area="deals"><DealSection appointmentId={a.id} deal={links?.deal ?? null} canManage={abilities.manage} onChanged={changedHere} /></AreaScope>
 
               {'outcome_note' in a && (
                 <div className="space-y-2">

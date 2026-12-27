@@ -107,7 +107,7 @@ export async function clearFailedTag(tx: TenantTransaction, accountId: string, r
 }
 
 /** Only the SQLSTATE (or Prisma code): the driver message can carry query values. */
-function errorCode(error: unknown): string {
+export function errorCode(error: unknown): string {
   const e = error as { code?: unknown; meta?: { code?: unknown; driverAdapterError?: { cause?: { originalCode?: unknown } } } } | null;
   const code = e?.meta?.driverAdapterError?.cause?.originalCode ?? e?.meta?.code ?? e?.code;
   return typeof code === 'string' && /^[A-Z0-9]{5}$/.test(code) ? code : 'unknown';

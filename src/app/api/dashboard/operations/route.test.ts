@@ -11,7 +11,7 @@ beforeEach(() => {
 it('passes only authenticated tenant identity and validated range to aggregation', async () => {
   const response = await GET(new Request('http://local.test/api/dashboard/operations?days=30&accountId=other'));
   expect(response.status).toBe(200);
-  expect(mocks.load).toHaveBeenCalledWith({ accountId: 'a', userId: 'u', role: 'agent' }, 30);
+  expect(mocks.load).toHaveBeenCalledWith({ accountId: 'a', userId: 'u', role: 'agent' }, 30, true);
   expect(response.headers.get('Cache-Control')).toBe('private, no-store');
 });
 it.each(['0', '1', '100', 'oops'])('rejects unsupported range %s', async days => {

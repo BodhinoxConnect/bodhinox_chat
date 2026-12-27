@@ -23816,6 +23816,9 @@
       "won": "Ganados",
       "costPerChat": "Costo por chat",
       "costPerWon": "Costo por lead ganado",
+      "costPerQualified": "Costo por lead calificado",
+      "people": "{count, plural, one {# persona} other {# personas}}",
+      "qualifiedNote": "El costo por lead calificado es todo el gasto del anuncio dividido entre las personas que llegaron desde él a un chat y para las que después, en cualquier momento, se abrió un lead. Cada persona cuenta una vez. El evento \"QualifiedLead\" de Meta puede mostrar otro número: cuando el envío está activado, cuenta cada lead abierto en los 7 días posteriores al clic, y los flujos también pueden enviarlo. Los formularios de leads no se incluyen. Solo cuentan los chats de WhatsApp. Un lead cuenta en cualquier etapa, aunque después se haya perdido.",
       "empty": "Aún no hay chats de anuncios en estas fechas.",
       "help": {
         "chats": "Chats que empezaron desde este anuncio en Bodhinox.",
@@ -27980,6 +27983,7 @@
           "title": "Disponible desde 100 seguidores",
           "body": "Meta solo muestra la audiencia y las cifras de seguidores en cuentas con 100 seguidores o más."
         },
+        "noAccess": "No tienes acceso a ninguna cuenta de Instagram. Pide ayuda a un administrador.",
         "noPermission": {
           "title": "Vuelve a conectar y permite las estadísticas",
           "body": "Esta cuenta se conectó sin el permiso de estadísticas. Vuelve a conectarla en la configuración de Instagram y permite las estadísticas."
@@ -32928,6 +32932,7 @@
     },
     "form": {
       "title": "Título",
+      "titleFromDeal": "Este título viene del negocio, así que no se puede cambiar aquí.",
       "note": "Nota",
       "due": "Fecha de vencimiento",
       "remindDate": "Recordar el",

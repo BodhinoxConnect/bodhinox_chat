@@ -6,7 +6,8 @@
 // asked. Each run has its own savepoint, so one that fails answers 'error'
 // without failing the other cards.
 
-import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { areaRole, type RoleHolder } from '@/lib/auth/custom-roles';
+import { hasMinRole } from '@/lib/auth/roles';
 import { getEntitlements, type Entitlements } from '@/lib/billing/entitlements';
 import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -136,10 +137,9 @@ function historyRange(range: AnalyticsRange): AnalyticsRange {
 
 // ------------------------------------------------------------ running
 
-export interface ExploreContext {
+export interface ExploreContext extends RoleHolder {
   tx: TenantTransaction;
   accountId: string;
-  role: AccountRole;
   range: AnalyticsRange;
   /** The page's WhatsApp number; each card brings its own channel. */
   filters: InsightFilters;
@@ -222,13 +222,17 @@ export async function runExplore(ctx: ExploreContext, queries: ExploreQuery[], {
   return plans.map((plan) => answer(plan, range));
 }
 
-/** Whether this member may see a card's figures: the role first, then the plan, then whether the feature is on. */
+/** Whether this member may see a card's figures: the role (in the source's own area) first, then the plan, then whether the feature is on. */
 function statusReader(ctx: ExploreContext, deadline: number): (query: ExploreQuery) => Promise<ExploreAnswer['status']> {
   let entitlements: Entitlements | undefined;
   const on = new Map<SourceId, boolean | null>();
   return async (query) => {
     const sources = sourcesOf(query.measures);
-    if (!sources.every((s) => hasMinRole(ctx.role, SOURCES[s].minRole))) return 'role';
+    const may = ({ area, minRole }: (typeof SOURCES)[SourceId]) => {
+      const role = area ? areaRole(ctx, area) : ctx.role;
+      return !!role && hasMinRole(role, minRole);
+    };
+    if (!sources.every((s) => may(SOURCES[s]))) return 'role';
     const features = sources.flatMap((s): Feature | Feature[] => SOURCES[s].feature ?? []);
     // Figures per member are part of the Team report.
     if (query.group === 'member' || query.where.some((f) => f.group === 'member')) features.push('advanced_reports');

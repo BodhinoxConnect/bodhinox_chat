@@ -4,13 +4,15 @@
 // Every report: a live session, the route's minimum role from the current
 // membership, a per-user rate limit (reports are heavy aggregate scans), one
 // tenant transaction with a statement timeout (runAnalytics), and a range
-// parsed in the workspace timezone (at most 366 days). Responses are never
-// cached and carry counts, durations and workspace labels only.
+// parsed in the workspace timezone (at most 366 days). A report about one
+// number, Instagram account or widget is refused (403) to a member who may not
+// use it (usable-channels.ts). Responses are never cached and carry counts,
+// durations and workspace labels only.
 
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
-import { areaRole, requireAreaRole } from '@/lib/auth/custom-roles';
+import { areaRole, requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import type { Area } from '@/lib/auth/route-areas';
 import { requireSession } from '@/lib/auth/session';
@@ -30,6 +32,7 @@ import {
   rangeInputFromSearchParams,
   type AnalyticsRange,
 } from './range';
+import { assertReportChannels } from './usable-channels';
 
 const t = getT('Validation.analytics');
 
@@ -43,6 +46,8 @@ export interface ReportContext {
   params: URLSearchParams;
   /** The member's current role (from the live session), for figures shown to some roles only. */
   role: AccountRole;
+  /** Only for a member with a custom role: areaRole() gives their role in another area. */
+  customRole?: RoleHolder['customRole'];
   userId: string;
 }
 
@@ -113,7 +118,8 @@ export async function analyticsReport<T extends object>(
       async (tx, timezone) => {
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
-        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, userId: session.userId })) };
+        await assertReportChannels(tx, session.accountId, params);
+        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, customRole: session.customRole, userId: session.userId })) };
       },
     );
     const body = await (heavy ? withHeavyReport(read, request.signal) : read());
