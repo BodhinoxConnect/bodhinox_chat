@@ -27,6 +27,7 @@ import { bookAppointment, type BookInput } from './booking';
 import { setHours, setOfferings } from './config';
 import { enqueueIntakeForm, handleIntakeFormJob, intakeFormKey } from './intake-form';
 import { appointmentKeys } from './keys';
+import { listSchedule, parseScheduleFilter } from './listing';
 import { handleReminderAction, reminderActionId, REMINDER_ACTIONS_TEMPLATE } from './reminder-actions';
 import { handleAppointmentReminderJob } from './reminders';
 
@@ -146,6 +147,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointment reminder button
     expect(args.templateName).toBe(REMINDER_ACTIONS_TEMPLATE);
     expect(args.messageParams.buttonParams).toEqual({
       0: reminderActionId('confirm', a.id, a.version), 1: reminderActionId('reschedule', a.id, a.version), 2: reminderActionId('cancel', a.id, a.version) });
+  });
+
+  it("a newer Messenger chat does not hide the customer's Instagram chat; the booking's list opens the other chat (v2.3-f)", async () => {
+    const one = async (sql: string, values: unknown[]) => (await db.query(`${sql} RETURNING id`, values)).rows[0].id as string;
+    const digits = String(Date.now());
+    const contact = await one("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'No phone','')", [account, owner]);
+    const ig = await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
+      VALUES($1,$2,'shop','enc',ARRAY['instagram_business_basic','instagram_business_manage_messages'],$3)`, [account, digits, owner]);
+    const page = await one(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,scopes,status)
+      VALUES($1,$2,'Shop','enc-token',ARRAY['pages_messaging'],'active')`, [account, digits]);
+    const chat = async (channel: string, column: string, id: string, hours: number) => {
+      const row = await one(`INSERT INTO conversations(account_id,user_id,contact_id,channel,${column},last_message_at)
+        VALUES($1,$2,$3,$4,$5,now() - make_interval(hours => $6))`, [account, owner, contact, channel, id, hours]);
+      await db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at)
+        VALUES($1,$2,'customer','text','hi',now() - make_interval(hours => $3))`, [account, row, hours]);
+      return row;
+    };
+    const instagram = await chat('instagram', 'instagram_account_id', ig, 48);
+    await chat('messenger', 'messenger_page_id', page, 1);
+    const start = nextStart();
+    const { appointment: a } = await staffBook(contact, start);
+    await handleAppointmentReminderJob(account, { appointmentId: a.id, version: a.version, kind: '24h' });
+    // Its 24 hours are over: that is the reason on the booking, not a missing address.
+    expect(await messageRow(a.id, a.version, 'reminder_24h')).toEqual({ status: 'skipped', reason: 'window_closed', channel: 'instagram' });
+    const filter = parseScheduleFilter(new URLSearchParams({ from: start.toISOString(), to: new Date(start.getTime() + 60_000).toISOString() }));
+    const listed = await withTenant(asAgent, (tx) => listSchedule(tx, account, filter));
+    expect(listed.rows.find((r) => r.id === a.id)?.conversation_id).toBe(instagram);
   });
 
   it('an ambiguous reminder is recorded outcome_unknown and never sent again', async () => {

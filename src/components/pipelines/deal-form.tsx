@@ -273,7 +273,7 @@ export function DealForm({
     void loadNotes(deal.id);
   }, [open, deal, loadNotes]);
 
-  // Fetch linked conversation for the selected contact (newest open one).
+  // Fetch linked conversation for the selected contact (the newest; a Messenger one only when there is no other).
   // Clearing on no-selection is sync with prop state; the populated
   // case runs setLinkedConversation inside the async fetch callback.
   useEffect(() => {
@@ -289,10 +289,10 @@ export function DealForm({
         .select("*")
         .eq("contact_id", contactId)
         .order("last_message_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .limit(20);
       if (cancelled) return;
-      setLinkedConversation((data as Conversation | null) ?? null);
+      const chats = (data ?? []) as Conversation[];
+      setLinkedConversation(chats.find((chat) => chat.channel !== "messenger") ?? chats[0] ?? null);
     })();
     return () => {
       cancelled = true;

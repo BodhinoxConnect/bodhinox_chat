@@ -282,11 +282,13 @@ async function plan(spec: CustomerMessageSpec, now: Date): Promise<Plan> {
 
     let instagramThread = false;
     if (spec.instagram && spec.freeForm) {
-      // The booking's own chat, else the thread the customer wrote in last.
+      // The booking's own chat, else the thread the customer wrote in last. A Messenger chat gets no
+      // appointment messages, so a newer one never hides the Instagram chat.
       const [thread] = await tx.$queryRaw<{ id: string; channel: string }[]>`
         SELECT c.id::text AS id, c.channel FROM conversations c
         WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contact.id}::uuid
           AND (${row.conversation_id ?? null}::uuid IS NULL OR c.id=${row.conversation_id ?? null}::uuid)
+          AND (c.channel <> 'messenger' OR c.id=${row.conversation_id ?? null}::uuid)
         ORDER BY (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') DESC NULLS LAST, c.created_at DESC LIMIT 1`;
       instagramThread = thread?.channel === 'instagram';

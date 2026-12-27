@@ -90,10 +90,10 @@ export function parseScheduleFilter(params: URLSearchParams): ScheduleFilter {
 }
 
 // The contact's name and, when the booking does not record its own chat, the contact's latest
-// conversation: one bounded lateral lookup each, by primary or indexed keys.
+// conversation (a Messenger one only when there is no other): one bounded lateral lookup each, by primary or indexed keys.
 const CONTACT_JOIN = `LEFT JOIN LATERAL (SELECT c.name FROM contacts c WHERE c.account_id=a.account_id AND c.id=a.contact_id) ct ON true
   LEFT JOIN LATERAL (SELECT v.id FROM conversations v WHERE a.conversation_id IS NULL AND a.contact_id IS NOT NULL
-    AND v.account_id=a.account_id AND v.contact_id=a.contact_id ORDER BY v.last_message_at DESC NULLS LAST LIMIT 1) cv ON true`;
+    AND v.account_id=a.account_id AND v.contact_id=a.contact_id ORDER BY (v.channel='messenger'), v.last_message_at DESC NULLS LAST LIMIT 1) cv ON true`;
 const CONTACT_COLUMNS = 'ct.name AS contact_name, COALESCE(a.conversation_id, cv.id) AS conversation_id';
 const PREFIXED = APPOINTMENT_COLUMNS.split(',').map((c) => c.trim()).filter((c) => c !== 'conversation_id').map((c) => `a.${c}`).join(', ');
 
