@@ -8,6 +8,7 @@
 // Ids, codes and counts only: never a phone number, a contact, a spoken word or a token.
 // ca3-b: the tab Lines (?tab=lines): phone lines of other workspaces for 'voice_lines' (lines-section.tsx), and their rent price for 'billing'.
 // ca3-d1: the tab Complaints (?tab=complaints; 'health'): complaints about AI calls of every workspace (complaints-section.tsx).
+// ca3-f: the tab Pilot (?tab=pilot; 'health'): the figures a pilot is judged by (pilot-section.tsx).
 
 import { Fragment, Suspense, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -24,6 +25,7 @@ import {
 } from '../../_components/console-ui';
 import { ComplaintsSection } from './complaints-section';
 import { LinesSection } from './lines-section';
+import { PilotSection } from './pilot-section';
 import { PriceSection } from './price-section';
 import { UsageSection } from './usage-section';
 
@@ -226,18 +228,18 @@ function VoicePage() {
   const canLines = usePlatformCan('voice_lines');
   const router = useRouter();
   const asked = useSearchParams().get('tab');
-  const tab = asked === 'lines' || (asked === 'complaints' && health) ? asked : 'calls';
+  const tab = asked === 'lines' || ((asked === 'complaints' || asked === 'pilot') && health) ? asked : 'calls';
   return (
     <PlatformPermissionGate permission={billing ? 'billing' : 'health'}>
       <div className="flex flex-col gap-6" data-support-area="platform.voice">
-        <ConsolePageHeader title={t('title')} audited={tab !== 'calls' || !health}
-          description={t(tab === 'complaints' ? 'complaints.intro' : tab === 'lines' ? (canLines ? 'lines.intro' : 'lines.billingIntro') : health ? 'intro' : 'billingIntro')}>
+        <ConsolePageHeader title={t('title')} audited={tab !== 'pilot' && (tab !== 'calls' || !health)}
+          description={t(tab === 'complaints' ? 'complaints.intro' : tab === 'pilot' ? 'pilot.intro' : tab === 'lines' ? (canLines ? 'lines.intro' : 'lines.billingIntro') : health ? 'intro' : 'billingIntro')}>
           <SegmentedControl<typeof tab> aria-label={t('tabs.label')} value={tab}
             onValueChange={(next) => router.replace(`/platform/voice${next === 'calls' ? '' : `?tab=${next}`}`)}
             options={[{ value: 'calls', label: t('tabs.calls') }, { value: 'lines', label: t('tabs.lines') },
-              ...(health ? [{ value: 'complaints' as const, label: t('tabs.complaints') }] : [])]} />
+              ...(health ? [{ value: 'complaints' as const, label: t('tabs.complaints') }, { value: 'pilot' as const, label: t('tabs.pilot') }] : [])]} />
         </ConsolePageHeader>
-        {tab === 'complaints' ? <ComplaintsSection /> : tab === 'lines' ? <>{canLines && <LinesSection />}{billing && <PriceSection item="numberPrice" />}</>
+        {tab === 'complaints' ? <ComplaintsSection /> : tab === 'pilot' ? <PilotSection /> : tab === 'lines' ? <>{canLines && <LinesSection />}{billing && <PriceSection item="numberPrice" />}</>
           : <>{health && <VoiceHealthContent />}{billing && <><PriceSection /><UsageSection /></>}</>}
       </div>
     </PlatformPermissionGate>

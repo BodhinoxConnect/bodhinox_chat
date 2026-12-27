@@ -45,6 +45,7 @@ const h = vi.hoisted(() => ({
     platformVoiceComplaintAdd: vi.fn(async () => '99999999-9999-4999-8999-999999999999'),
     platformVoiceComplaintClose: vi.fn(async () => true),
     platformVoiceDncRemove: vi.fn(async () => true),
+    platformVoicePilot: vi.fn(async () => []),
     platformRequeueJob: vi.fn(async (): Promise<string> => 'requeued'),
     platformAuditList: vi.fn(async () => []),
     platformSupportGrants: vi.fn(async () => []),
@@ -130,6 +131,7 @@ import { POST as voiceDeclarationPOST } from './voice/lines/declaration/route';
 import { GET as voiceNumberPriceGET, POST as voiceNumberPricePOST } from './voice/lines/number-price/route';
 import { GET as voiceComplaintsGET, POST as voiceComplaintsPOST } from './voice/complaints/route';
 import { POST as voiceComplaintClosePOST } from './voice/complaints/[id]/close/route';
+import { GET as voicePilotGET } from './voice/pilot/route';
 import { GET as voiceUsageGET } from './voice/usage/route';
 import { GET as voiceWalletGET, POST as voiceWalletPOST } from './tenants/[id]/voice-wallet/route';
 import { POST as requeuePOST } from './health/jobs/[id]/requeue/route';
@@ -195,6 +197,7 @@ const calls: [string, () => Promise<Response>][] = [
   ['record complaint', () => voiceComplaintsPOST(req('/api/platform/voice/complaints', COMPLAINT))],
   ['allow number', () => voiceComplaintsPOST(req('/api/platform/voice/complaints', ALLOW))],
   ['close complaint', () => voiceComplaintClosePOST(req(`/api/platform/voice/complaints/${GRANT}/close`, CLOSE), params(GRANT))],
+  ['voice pilot', () => voicePilotGET(req('/api/platform/voice/pilot?days=28'))],
   ['voice wallet', () => voiceWalletGET(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`), params(ACCOUNT))],
   ['voice wallet entry', () => voiceWalletPOST(req(`/api/platform/tenants/${ACCOUNT}/voice-wallet`, CREDIT), params(ACCOUNT))],
   ['audit', () => auditGET(req('/api/platform/audit'))],
@@ -229,7 +232,7 @@ const NEEDS: Record<string, PlatformPermission> = {
   health: 'health', 'whatsapp accounts': 'health', 'voice health': 'health', 'voice price': 'billing', 'set voice price': 'billing', 'voice usage': 'billing',
   'voice lines': 'voice_lines', 'move line request': 'voice_lines', 'link line provider': 'voice_lines',
   'declare line': 'voice_declaration', 'withdraw declaration': 'voice_declaration', 'number price': 'billing', 'set number price': 'billing',
-  'voice complaints': 'health', 'record complaint': 'voice_lines', 'allow number': 'voice_lines', 'close complaint': 'voice_lines',
+  'voice pilot': 'health', 'voice complaints': 'health', 'record complaint': 'voice_lines', 'allow number': 'voice_lines', 'close complaint': 'voice_lines',
   'voice wallet': 'billing', 'voice wallet entry': 'billing', 'requeue job': 'health', lifecycle: 'lifecycle',
   'support list': 'support', 'support request': 'support', diagnostics: 'support',
   'set subscription': 'subscriptions', plans: 'plans', reconciliation: 'billing', refetch: 'billing',
@@ -388,6 +391,22 @@ describe('platform console routes', () => {
     }
     const unknown = await voiceComplaintClosePOST(req('/api/platform/voice/complaints/nope/close', CLOSE), params('nope'));
     expect([unknown.status, unknown.headers.get('cache-control')]).toEqual([404, 'no-store']);
+  });
+
+  it('ca3-f: the pilot figures are for 7, 14 or 28 days, 14 when none are named, and no browser keeps them', async () => {
+    const pilot = (query: string) => voicePilotGET(req(`/api/platform/voice/pilot${query}`));
+    for (const [query, days] of [['', 14], ['?days=7', 7], ['?days=14', 14], ['?days=28', 28]] as const) {
+      const response = await pilot(query);
+      expect([response.status, response.headers.get('cache-control')], query).toEqual([200, 'no-store']);
+      expect(await response.json()).toEqual({ linesOn: false, days: String(days), workspaces: [] });
+      expect(h.db.platformVoicePilot).toHaveBeenLastCalledWith(days);
+    }
+    vi.clearAllMocks();
+    for (const query of ['?days=', '?days=8', '?days=07', '?days=14.0', '?days=365', '?days=all']) {
+      const response = await pilot(query);
+      expect([response.status, (await response.json()).code], query).toEqual([400, 'invalid']);
+    }
+    expect(reachedDatabase()).toBe(false);
   });
 
   it('ca3-d1: changes about complaints pass the origin check, use the session email and the workspace named, and an unknown id is not looked up', async () => {

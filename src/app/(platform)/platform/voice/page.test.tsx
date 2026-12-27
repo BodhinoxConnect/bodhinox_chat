@@ -130,6 +130,20 @@ describe('Voice health page', () => {
       expect(page('billing')).toContain('data-testid="voice-usage"');
     } finally { url.query = ''; }
   });
+
+  it('ca3-f: the tab Pilot is for support and super admins; billing neither sees it nor opens it by its address', () => {
+    url.query = 'tab=pilot';
+    try {
+      const page = (role: PlatformRole) => html(<PlatformRoleProvider role={role}><PlatformVoicePage /></PlatformRoleProvider>);
+      const { tabs, pilot } = en.Platform.voice;
+      for (const role of ['support', 'super_admin'] as const) {
+        for (const text of ['data-testid="voice-pilot"', pilot.intro, `>${tabs.pilot}</button>`]) expect(page(role)).toContain(text);
+        for (const text of ['data-testid="voice-check"', 'data-testid="voice-usage"', en.Platform.audited]) expect(page(role)).not.toContain(text);
+      }
+      for (const text of ['data-testid="voice-pilot"', `>${tabs.pilot}</button>`]) expect(page('billing')).not.toContain(text);
+      expect(page('billing')).toContain('data-testid="voice-usage"');
+    } finally { url.query = ''; }
+  });
 });
 
 describe('Price (ca3-a)', () => {

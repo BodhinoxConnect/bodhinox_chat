@@ -930,6 +930,54 @@ export interface PlatformVoiceComplaint {
 /** GET /api/platform/voice/complaints: the open ones first, oldest first, then the newest closed ones. page counts from 0. linesOn: the switch. */
 export interface PlatformVoiceComplaints { linesOn: boolean; page: number; pageSize: number; total: number; items: PlatformVoiceComplaint[] }
 
+// ---------------------------------------------------------------- the pilot of AI calls (ca3-f)
+
+/** The choices of the page, as they stand in its address. */
+export const VOICE_PILOT_DAYS = ['7', '14', '28'] as const;
+export type VoicePilotDays = (typeof VOICE_PILOT_DAYS)[number];
+/** few: under 20 calls or details. A target of 100% (opening, optOut) and complaints are `below` from the first miss. */
+export type VoicePilotState = 'good' | 'below' | 'few';
+
+export interface VoicePilotFigure {
+  figure: 'delayP50' | 'delayP95' | 'opening' | 'task' | 'captured' | 'written' | 'optOut' | 'minutes';
+  /** Milliseconds for the two delays; percent for the others (minutes: how far apart). Null when there is nothing to work it out from. */
+  value: number | null;
+  /** In the unit of value: at most this for the delays and minutes, at least this for the others. */
+  target: number;
+  /** The counts behind value: delays, the calls with a reply time of all calls; minutes, our seconds and the phone company's; else a part of a whole. */
+  part: number;
+  of: number;
+  state: VoicePilotState;
+}
+
+export interface PlatformVoicePilotLanguage {
+  /** Null: the calls have none. */
+  language: string | null;
+  calls: number;
+  /** Calls with our length, and with the phone company's. */
+  timedCalls: number;
+  providerCalls: number;
+  /** Do-not-call entries made in these calls. */
+  optOutsVoice: number;
+  optOutsKey: number;
+  figures: VoicePilotFigure[];
+}
+
+export interface PlatformVoicePilotWorkspace {
+  accountId: string;
+  accountName: string;
+  complaintsOperator: number;
+  complaintsAuthority: number;
+  complaintsState: VoicePilotState;
+  /** Do-not-call entries without a counted call. */
+  optOutsVoiceOther: number;
+  optOutsKeyOther: number;
+  languages: PlatformVoicePilotLanguage[];
+}
+
+/** GET /api/platform/voice/pilot: the workspaces with at least one figure, by name. linesOn: the switch. */
+export interface PlatformVoicePilot { linesOn: boolean; days: VoicePilotDays; workspaces: PlatformVoicePilotWorkspace[] }
+
 /** Error codes the crm_platform_* functions raise (as the exception message). */
 export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_locked', 'preview_mismatch', 'reason_required',
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',

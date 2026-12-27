@@ -26898,7 +26898,8 @@
         "label": "Show",
         "calls": "Calls",
         "lines": "Lines",
-        "complaints": "Complaints"
+        "complaints": "Complaints",
+        "pilot": "Pilot"
       },
       "numberPrice": {
         "title": "Rent of a phone number",
@@ -27248,6 +27249,86 @@
           "mfa_step_up_required": "Nothing was saved, because you did not confirm your sign-in. Try again and confirm it.",
           "failed": "It is not sure whether this was saved. Close this window and look at the list before you try again: sending it twice records two complaints.",
           "failedSafe": "It is not sure whether this was saved. You can safely try again."
+        }
+      },
+      "pilot": {
+        "intro": "How well the AI phone calls of each workspace do against our targets, per language. Counts only: no phone numbers and no words.",
+        "title": "Pilot",
+        "period": "Period",
+        "days": "{count} days",
+        "loadFailed": "Could not load the pilot figures.",
+        "empty": "No calls, do-not-call wishes or complaints in this period.",
+        "noCalls": "No calls counted in this period.",
+        "switchedOff": "Phone lines of other workspaces are switched off on this server. These figures are from our own line or from earlier calls.",
+        "help": {
+          "period": "Counted are answered phone calls that the phone company confirmed, no browser tests. Take at least 14 days to see the whole weekly sheet of last week.",
+          "few": "With fewer than 20 calls, or 20 details, a figure says \"Too few\", however good it looks. Three targets allow no miss: the opening, do-not-call wishes and complaints. There, one miss already means \"Target not met\".",
+          "sheet": "\"From the weekly sheet\" means: a person of the workspace checked the call. Only checked calls are in these figures.",
+          "language": "Telugu has its own targets for finished tasks and captured details. Every other language has those of Hindi and English."
+        },
+        "columns": {
+          "figure": "Figure",
+          "result": "Result",
+          "target": "Target",
+          "state": "State"
+        },
+        "states": {
+          "good": "Good",
+          "below": "Target not met",
+          "few": "Too few"
+        },
+        "figures": {
+          "delayP50": "Usual reply time",
+          "delayP95": "Slow replies",
+          "opening": "Opening said right",
+          "task": "Tasks finished",
+          "captured": "Details captured",
+          "written": "Details written right",
+          "optOut": "Do-not-call wish followed",
+          "minutes": "Call length against the phone company"
+        },
+        "sources": {
+          "delayP50": "Per call: the middle reply time of each call, then the middle of the calls. Not over all replies.",
+          "delayP95": "Per call: the time in which 95 of 100 replies came, then the middle of the calls. Not over all replies.",
+          "opening": "From the weekly sheet. The agent named the business and said that it is an AI assistant.",
+          "task": "From the weekly sheet. Calls without a task are left out.",
+          "captured": "From the weekly sheet. Details the agent had to ask for, and got.",
+          "written": "From the weekly sheet. Details stored without a person, and right.",
+          "optOut": "From the weekly sheet. In the same call.",
+          "minutes": "Our seconds against the phone company's. Compare the bills by hand once a month."
+        },
+        "targets": {
+          "delayP50": "{value} or less",
+          "delayP95": "{value} or less",
+          "opening": "{value}",
+          "task": "{value} or more",
+          "captured": "{value} or more",
+          "written": "{value} or more",
+          "optOut": "{value}",
+          "minutes": "{value} apart or less"
+        },
+        "counts": {
+          "delayP50": "{part, number} of {of, plural, one {# call} other {# calls}} with a reply time",
+          "delayP95": "{part, number} of {of, plural, one {# call} other {# calls}} with a reply time",
+          "opening": "{part, number} of {of, plural, one {# checked call} other {# checked calls}}",
+          "task": "{part, number} of {of, plural, one {# task} other {# tasks}}",
+          "captured": "{part, number} of {of, plural, one {# detail} other {# details}}",
+          "written": "{part, number} of {of, plural, one {# detail} other {# details}}",
+          "optOut": "{part, number} of {of, plural, one {# wish} other {# wishes}}",
+          "minutes": "{part, number} s ours, {of, number} s theirs"
+        },
+        "noValue": "No figure yet",
+        "seconds": "{value} s",
+        "calls": "{count, plural, one {# call} other {# calls}}",
+        "noLanguage": "Language not known",
+        "optOuts": "{voice, number} by voice, {key, number} by key 9",
+        "listed": "Put on the do-not-call list in all these calls: {entries}",
+        "missing": "Of {calls, plural, one {# call} other {# calls}}, our length is missing for {ours, number} and theirs for {theirs, number}.",
+        "otherOptOuts": "Do-not-call wishes without a counted call (deleted or not confirmed)",
+        "complaints": {
+          "label": "Complaints from the phone company or an authority",
+          "counts": "{operator, number} from the phone company, {authority, number} from an authority",
+          "target": "Target: none"
         }
       }
     },
