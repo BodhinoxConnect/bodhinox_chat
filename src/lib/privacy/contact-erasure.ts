@@ -17,8 +17,8 @@
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks and customer tickets on it or its chats, WhatsApp form sessions and answers and its notifications;
 //      clears the contact's number where it was typed in a website pop-up and the code was never sent (v2.2-f);
-//      deletes the contact's AI calls and the calls from the same number that belong to no contact (ca1-a; words, events and
-//      metrics cascade; the audio loses its call and goes with the hourly retention sweep, src/lib/voice/retention.ts);
+//      deletes the contact's AI calls and the calls from the same number that belong to no contact (ca1-a; words, events,
+//      metrics and the weekly check (ca3-f) cascade; the audio loses its call and goes with the hourly retention sweep, src/lib/voice/retention.ts);
 //      keeps the contact's number on the do-not-call list, without its call and hidden from the workspace, or the calls would start again; an
 //      entry that was taken off the list goes; a complaint about a call stays, it holds no words, no number and now no call (ca3-d1);
 //      finishes Plivo's waiting reports of a call from the contact's number on one of this workspace's lines (ca1-d);

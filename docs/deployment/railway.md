@@ -976,6 +976,17 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check:** as an owner of a test workspace, accept the terms, add a number to the list and take it off, record a complaint and close it. In the console the same complaint is under Voice health > Complaints.
 - **Rollback to an older release:** leave the tables and the column: older code ignores them. An older worker does not check the terms and does not hide the number of an erased contact on the list: activate no line and erase no contact for as long as it runs. A request for a number that is sent while an older web app runs has no answer to the question about the field of the business, so after the update `activate` refuses its line with `sector_not_answered`. While that request is open, the workspace takes it back and sends it again; once it is connected, follow [these steps](../runbooks/voice-line.md#the-question-about-the-field-of-the-business).
 
+### AI calling: weekly check and pilot figures (ca3-f), off by default
+
+- **What ships:** the weekly check, where a person of the workspace notes how the agent did in up to 20 calls of last week (Calling agent > Weekly check), and Voice health > Pilot for our staff. Steps: [voice-pilot](../runbooks/voice-pilot.md). Not checked with a real call.
+- **Migration (additive, after `20270421100800`):** `20270421100900_voice_pilot`: one empty table with forced row security (`voice_call_checks`) and the console function `crm_platform_voice_pilot`. Its foreign keys take a short lock on `accounts` and `voice_calls` (`lock_timeout = '5s'`). If it fails on a lock: `prisma migrate resolve --rolled-back 20270421100900_voice_pilot`, then run the job again.
+- **Switch:** none of its own. The weekly check comes with `VOICE_LINES_ENABLED`, `VOICE_AGENT_ENABLED` and `NEXT_PUBLIC_VOICE_AGENT_ENABLED`. The console tab is there without them.
+- **Jobs:** none. **Voice service:** no change.
+- **Order:** the migration, then Bodhinox-Worker, then Bodhinox-Web. Without the migration only the sheet and the tab fail to load; calls are not affected.
+- **Check:** Voice health > Pilot opens for 7, 14 and 28 days. In a test workspace `/calling-agent/check` opens and shows last week's calls, or that there were none.
+- **After a restore or a bulk load** run `ANALYZE;` once: without it the tab Pilot can be very slow.
+- **Rollback to an older release:** leave the table and the function: older code ignores them. A check still goes with its call or its workspace, because the database deletes it.
+
 ### Contact, tag, chat and deal webhooks (v1.2-c), off by default
 
 - **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.

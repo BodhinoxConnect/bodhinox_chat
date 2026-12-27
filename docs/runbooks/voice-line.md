@@ -87,7 +87,7 @@ The calls of a removed line stay. There is no undo: add the line again. Removing
 
 **Not checked with a real call or a real Plivo account.** The app only reads from Plivo. A person does everything that rents, pays or gives back.
 
-**Every working day:** look at Voice health > Lines for new requests (nothing else tells us of them), at Voice health > Complaints for open ones, and at Billing reconciliation for new items about numbers.
+**Every working day:** look at Voice health > Lines for new requests (nothing else tells us of them), at Voice health > Complaints for open ones, and at Billing reconciliation for new items about numbers. The whole list for a pilot customer, and how to stop calls: [voice-pilot](voice-pilot.md).
 
 ### Who does what
 

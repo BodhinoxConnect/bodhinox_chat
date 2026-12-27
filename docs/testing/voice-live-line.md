@@ -44,6 +44,11 @@ the outside tests before activation. Write no phone number, name or spoken words
 | 34 | Press 9, hear the question, press 9 again. Then a 9 inside a longer number | The first puts the number on the list; the second does nothing | | | |
 | 35 | Tests 33 and 34 with a hidden number | The caller hears that we cannot see the number; nothing is on the list | | | |
 | 36 | First pilot call: the form of the caller's number, as in the [runbook](../runbooks/voice-line.md#to-check-on-the-first-pilot-call) | 12 digits that start with 91 | | | |
+| 37 | Pause the line during a call, then call again | The running call goes on to its end; the new caller hears the message | | | |
+| 38 | `VOICE_AGENT_ENABLED` off on the web during a call, `VOICE_LINES_ENABLED` on; then a new call | The same. The running call is stored and confirmed | | | |
+| 39 | Voice service stopped during a call, in the test project: how it is done, and what happens | The call is cut. Note the steps, the seconds until the end and what a new caller hears, and write them into the [pilot runbook](../runbooks/voice-pilot.md#stop) | | | |
+| 40 | The week after the first real calls: weekly check, then Voice health > Pilot, 14 days | The sheet shows the answered, confirmed calls and no others; the figures fit what was filled in | | | |
+| 41 | Call lengths in the tab Pilot against Plivo's console, and against its bill at the end of the month | At most 3% apart. Note how many lengths are missing on each side | | | |
 
 A load test with ten calls comes later, only after Sarvam's plan and both limits have been raised on purpose.
 

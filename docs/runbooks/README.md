@@ -16,6 +16,7 @@ Operational procedures for the pilot and the release. Each runbook names its det
 | [refunds.md](refunds.md) | Refund questions, partial refunds, chargebacks | Payments → Exceptions | PAY-03, COM-05 |
 | [voice-line.md](voice-line.md) | AI calling lines, our own and those of customers: connect, test, pause, give a number back, calls not confirmed | Voice health; console Billing reconciliation (`line_*`); customer request | - |
 | [voice-wallet.md](voice-wallet.md) | The prepaid balance of AI phone calls: price, monthly price of a number, free credit, refunds, missing top-ups, chargebacks | console Billing reconciliation (`topup_*`, `wallet_*`, `line_rent_unpaid`); customer request | BIL-02 |
+| [voice-pilot.md](voice-pilot.md) | A pilot customer with AI phone calls: before the start, every day and week, the pilot figures, stopping calls, a complaint, a breach of call data, a lost wish for no more calls | Voice health, tabs Pilot and Complaints; `opt_out_lost`, `opt_out_no_number` in the logs; customer, phone company or authority | - |
 | [oversell.md](oversell.md) | A paid order has no stock | `late_payment_no_stock` exception | COM-02, PAY-02 |
 | [data-requests.md](data-requests.md) | Export, deletion or end-customer privacy requests | owner or customer request | SEC-01, SEC-04 |
 | [backup-restore.md](backup-restore.md) | Backups, restore drills, restore to production | owner schedule | OPS-01 |
