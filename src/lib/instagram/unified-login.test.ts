@@ -265,6 +265,16 @@ describe('callback', () => {
     expect(released).toEqual([`/${IG_A}/subscribed_apps`, `/${PAGE}/subscribed_apps`]);
   });
 
+  it('gives both subscriptions up under the Page lock it still holds when the save is refused, and passes the reason on', async () => {
+    meta({ pages: [{ id: PAGE, access_token: PAGE_TOKEN, instagram_business_account: { id: IG_A } }] });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    conn.saveConnection.mockImplementation(async (_actor: unknown, input: { release: () => Promise<void> }) => { await input.release(); throw new InstagramError('limit_reached'); });
+    expect(await codeOf(callback(goodState()))).toBe('limit_reached');
+    const released = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'DELETE').map(([url]) => new URL(String(url)).pathname.replace(/^\/v\d+\.0/, ''));
+    expect(released).toEqual([`/${IG_A}/subscribed_apps`, `/${PAGE}/subscribed_apps`]);
+    expect(JSON.stringify(log.mock.calls)).not.toContain('connect_failed');
+  });
+
   it('connects without a Page when none linked to the account was shared, and fails cleanly when the Page refuses', async () => {
     meta({ pages: [] });
     await callback(goodState());
