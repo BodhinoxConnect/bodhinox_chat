@@ -21,8 +21,8 @@ import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { withoutRef } from '@/lib/chat-links/ref';
 import { customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
 import { consentKeyword, quickReplyOptOut, type ConsentKeyword } from '@/lib/contacts/consent';
-import { noteStop } from '@/lib/contacts/consent-order';
-import { parseResubscribeButtonId, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
+import { noteStop, startedAfter, stopSentAt } from '@/lib/contacts/consent-order';
+import { readWhatsAppConsentSettings, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { instagramMessageEditEnabled } from '@/lib/instagram/config';
@@ -223,7 +223,7 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
       WHERE id=${job.id}::uuid AND tenant_id=${accountId}::uuid`;
     const end = async (outcome: EditOutcome): Promise<Written> =>
       !stop ? { outcome } : { outcome, stopped: target.id,
-        ...(await stopMissing(tx, { accountId, channel: edit.sender.channel, at: edit.at, contactId: target.contact_id, messageId: target.id }, words) ? { stopFor: target.contact_id } : {}) };
+        ...(await stopMissing(tx, { accountId, channel: edit.sender.channel, at: edit.at, contactId: target.contact_id, messageId: target.id }) ? { stopFor: target.contact_id } : {}) };
     const unchanged = target.deleted ? 'ignored' : !target.newer ? 'old' : target.removing ? 'ignored' : null;
     if (unchanged) {
       // The text stays, but a START still waiting must not opt them in after this stop.
@@ -251,30 +251,28 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
 }
 
 /**
- * Whether the customer's stop is still to be recorded: they are not opted out, and nobody opted them in after it. That is
- * another message they sent later (START as they first wrote it, or a tap on Resubscribe), or a later change by the team, a
- * form, a flow or the API, taken from the consent history. Not from opted_in_at: lifting an opt-out, and a START on Instagram
- * without one, do not set it, and a START sent before the stop but processed after it would look later. In doubt the stop counts.
+ * Whether the customer's stop is still to be recorded: on a channel it is for (both with STOP on every channel) they are not
+ * opted out, and nobody opted them in after it. That is a START or a tap on Resubscribe they sent later and that opted them in
+ * there (startedAfter), or a later change by the team, a form, a flow or the API, taken from the consent history. Not from
+ * opted_in_at: lifting an opt-out, and a START on Instagram without one, do not set it, and a START sent before the stop but
+ * processed after it would look later. In doubt the stop counts.
  */
-async function stopMissing(tx: TenantTransaction, { accountId, channel, at, contactId, messageId }: { accountId: string; channel: Sender['channel']; at: Date; contactId: string; messageId: string },
-  words: ConsentWords): Promise<boolean> {
-  const out = channel === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.opted_out_at`;
-  const missing = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts ct WHERE ct.account_id=${accountId}::uuid AND ct.id=${contactId}::uuid AND ${out} IS NULL
+async function stopMissing(tx: TenantTransaction, { accountId, channel, at, contactId, messageId }: { accountId: string; channel: Sender['channel']; at: Date; contactId: string; messageId: string }): Promise<boolean> {
+  const all = whatsappConsentSettingsEnabled() && (await readWhatsAppConsentSettings(tx, accountId)).all_channels;
+  const missing = (all ? ['whatsapp', 'instagram'] : [channel]).map((name) => Prisma.sql`(
+    ${name === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.opted_out_at`} IS NULL
     AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=ct.account_id AND e.contact_id=ct.id AND e.created_at>${at}::timestamptz
-      AND e.kind='marketing' AND e.channel IN (${channel},'all') AND e.state<>'opted_out' AND e.source<>'keyword')`;
-  if (!missing.length) return false;
-  const later = await tx.$queryRaw<{ text: string | null; reply_id: string | null }[]>`SELECT m.content_text AS text, m.interactive_reply_id AS reply_id
-    FROM messages m JOIN conversations c ON c.account_id=m.account_id AND c.id=m.conversation_id
-    WHERE m.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid AND c.channel=${channel} AND m.sender_type='customer'
-      AND m.created_at>${at}::timestamptz AND m.id<>${messageId}::uuid AND m.edited_by_customer_at IS NULL
-      AND (m.interactive_reply_id IS NOT NULL OR (m.content_type='text' AND length(m.content_text)<=${MAX_CONSENT_WORD}))`;
-  return !later.some(({ text, reply_id }) => (reply_id ? parseResubscribeButtonId(reply_id) !== null : words(text) === 'opt_in'));
+      AND e.kind='marketing' AND e.channel IN (${name},'all') AND e.state<>'opted_out' AND e.source<>'keyword')
+    AND NOT ${startedAfter({ accountId, contactId, messageId }, name, Prisma.sql`${at}::timestamptz`)})`);
+  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts ct WHERE ct.account_id=${accountId}::uuid AND ct.id=${contactId}::uuid AND (${Prisma.join(missing, ' OR ')})`;
+  return rows.length > 0;
 }
 
 /**
  * Clearing or deleting a chat removes the jobs of its messages (chat-delete-job.ts). A STOP still waiting in one is recorded
  * first, without its answer, unless the customer or the team opted them in after it. `which` picks the jobs `j`. Returns the
- * waiting jobs that were looked at: only those may go; one that failed since then still runs by itself.
+ * waiting jobs that were looked at: only those may go; one that failed since then still runs by itself. A START still waiting
+ * goes with its job and opts nobody in.
  */
 export async function recordWaitingStops(accountId: string, which: Prisma.Sql): Promise<string[]> {
   const jobs = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; channel: string; contact_id: string; message_id: string; type: string;
@@ -282,16 +280,17 @@ export async function recordWaitingStops(accountId: string, which: Prisma.Sql): 
     SELECT j.id::text AS id, COALESCE(c.channel, CASE WHEN j.payload->>'whatsappConfigId' IS NOT NULL THEN 'whatsapp' ELSE 'instagram' END) AS channel,
       CASE WHEN c.channel='instagram' THEN c.contact_id::text ELSE j.payload->>'contactId' END AS contact_id, j.payload->>'messageId' AS message_id,
       j.payload->>'contentType' AS type, CASE WHEN length(j.payload->>'contentText')<=${MAX_CONSENT_WORD} THEN j.payload->>'contentText' END AS text,
-      j.payload->>'interactiveReplyId' AS reply_id, j.payload->>'templateQuickReply'='true' AS quick_reply, COALESCE(m.created_at, j.created_at) AS at
+      j.payload->>'interactiveReplyId' AS reply_id, j.payload->>'templateQuickReply'='true' AS quick_reply, CASE WHEN m.id IS NULL THEN j.created_at ELSE ${stopSentAt} END AS at
     FROM jobs j LEFT JOIN conversations c ON c.account_id=j.tenant_id AND c.id=(j.payload->>'conversationId')::uuid
       LEFT JOIN messages m ON m.account_id=j.tenant_id AND m.id=(j.payload->>'messageId')::uuid
+      LEFT JOIN inbound_action_steps s ON s.account_id=m.account_id AND s.message_id=m.id AND s.stage='consent_opt_out'
     WHERE j.tenant_id=${accountId}::uuid AND j.type='inbound.actions' AND j.status IN ('pending','failed') AND ${which}`);
   for (const { channel, contact_id: contactId, message_id: messageId, type, text, reply_id, quick_reply, at } of jobs) {
     if ((channel !== 'whatsapp' && channel !== 'instagram') || !contactId || !text) continue;
     const words = await consentWords(accountId, channel, null);
     if ((type === 'text' && !reply_id ? words(text) : quick_reply && quickReplyOptOut(text, reply_id)) !== 'opt_out') continue;
     await noteStop(accountId, messageId);
-    if (await worker(accountId, (tx) => stopMissing(tx, { accountId, channel, at, contactId, messageId }, words))) await recordStop(channel, accountId, contactId);
+    if (await worker(accountId, (tx) => stopMissing(tx, { accountId, channel, at, contactId, messageId }))) await recordStop(channel, accountId, contactId);
   }
   return jobs.map((job) => job.id);
 }

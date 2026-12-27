@@ -17,7 +17,7 @@ vi.mock('@/lib/contacts/consent-settings', async (original) => ({
   ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
 vi.mock('@/lib/contacts/whatsapp-consent-inbound', () => ({ resolveWhatsAppInboundConsent: h.resolveConsent, recordWhatsAppConsent: h.recordConsent, replyToWhatsAppConsent: h.replyConsent }));
 // When the customer sent a STOP and whether a START still counts: SQL in consent-order.integration.test.ts.
-vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start }));
+vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start, stopOvertaken: async () => false }));
 vi.mock('@/lib/commerce/review-jobs', () => ({ handleReviewRating: async () => ({ handled: false }), handleReviewText: async () => ({ handled: false }) }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('@/lib/broadcasts/ab-variants', () => ({ recipientTemplateName: async (_account: string, recipient: string) => `version_of_${recipient}` }));

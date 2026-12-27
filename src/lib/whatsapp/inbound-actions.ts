@@ -15,7 +15,7 @@ import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
 import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
-import { noteStop, recordStart } from "@/lib/contacts/consent-order";
+import { noteStop, recordStart, stopOvertaken } from "@/lib/contacts/consent-order";
 import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -152,13 +152,17 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // A START that a later opt-out overtook changes nothing (consent-order.ts): no bot answers it, and neither does the confirmation.
     const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,consentText) : null;
     const keyword=consent ? consent.keyword : inboundConsentKeyword(input,consentText);
-    if(keyword==="opt_out") await noteStop(input.accountId,input.messageId);
+    // Neither does a STOP that is tried again after a START the customer sent later: it ends no flow and gets no answer.
     let counts=true;
-    if(consent?.keyword) counts=await recordWhatsAppConsent(db,input,consent);
-    else if(keyword==="opt_out") await applyConsentKeyword(db,input.accountId,input.contactId);
-    else if(keyword) await recordStart(input,"whatsapp",false);
+    if(keyword==="opt_out") {
+      await noteStop(input.accountId,input.messageId);
+      counts=!await stopOvertaken(input,"whatsapp",consent?.settings.all_channels===true);
+    }
+    if(counts&&consent?.keyword) counts=await recordWhatsAppConsent(db,input,consent);
+    else if(counts&&keyword==="opt_out") await applyConsentKeyword(db,input.accountId,input.contactId);
+    else if(keyword==="opt_in") await recordStart(input,"whatsapp",false);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
-    if(keyword==="opt_out") await endRunsOnOptOut(db,input);
+    if(keyword==="opt_out"&&counts) await endRunsOnOptOut(db,input);
     // v3.2-d: read only while WEBHOOK_SOURCE_ENABLED is on and an endpoint will receive the webhook. The text goes in only when it can name a tracked link.
     const source=()=>messageWebhookSource({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,
       metaMessageId:input.metaMessageId,linkText:chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId ? input.contentText??null : null});
@@ -354,14 +358,15 @@ type Db=ReturnType<typeof createAdminClient>;
 /**
  * The stored conversation's channel and current contact. Only a stored
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
- * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
+ * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path. A chat that is gone: from the job.
  */
 async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
   const {data,error}=await db.from("conversations").select(spamProtectionEnabled() ? "channel,contact_id,bot_paused,bot_paused_until,spam_at" : "channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null;spam_at?:string|null}|null;
-  const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
+  // Without the chat (deleted while its job ran) as recordWaitingStops tells them apart: a WhatsApp message names its number.
+  const channel=row ? (row.channel==="instagram"||row.channel==="webchat" ? row.channel : "whatsapp") : input.whatsappConfigId ? "whatsapp" : "instagram";
   return {channel,contactId:row?.contact_id??null,
     pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row,spam:Boolean(row?.spam_at)};
 }
@@ -444,11 +449,13 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   const consent=await workerConsentSettings(input.accountId);
   const keyword=inboundConsentKeyword(input,text,customKeywords(consent));
   // Before every stage: an unclear one ends the job for good, and must not take a STOP or START with it.
-  if(keyword==="opt_out") await noteStop(input.accountId,input.messageId);
-  // A START that a later opt-out overtook changes nothing and gets no answer (consent-order.ts).
+  // A START that a later opt-out overtook, or a STOP that a later START did, changes nothing and gets no answer (consent-order.ts).
   let counts=true;
-  if(keyword==="opt_out") await recordInstagramStop(input);
-  else if(keyword) counts=await recordStart(input,"instagram",await instagramConsentOnAllChannels(input.accountId));
+  if(keyword==="opt_out") {
+    await noteStop(input.accountId,input.messageId);
+    counts=!await stopOvertaken(input,"instagram",await instagramConsentOnAllChannels(input.accountId));
+    if(counts) await recordInstagramStop(input);
+  } else if(keyword) counts=await recordStart(input,"instagram",await instagramConsentOnAllChannels(input.accountId));
   if(input.wasConversationCreated&&!input.ignored) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",
   },...webhookSourceOptions(null,{channel:"instagram"})));

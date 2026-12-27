@@ -108,7 +108,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
       [A, shop, encrypt('test-only-ig-token'), ['instagram_business_basic', 'instagram_business_manage_messages'], user]);
     flow = (await q("INSERT INTO flows(account_id,user_id,name,trigger_type,channel_scope) VALUES($1,$2,'Welcome','manual','instagram') RETURNING id", [A, user]))[0].id;
     await q("INSERT INTO consent_settings(account_id,opt_out_reply,opt_in_reply,opt_out_keywords,resubscribe_button) VALUES($1,'You are unsubscribed.','Welcome back.','{enough}',true)", [A]);
-    await q("INSERT INTO instagram_consent_settings(account_id,opt_in_reply,opt_out_keywords) VALUES($1,'Welcome back.','{enough}')", [A]);
+    await q("INSERT INTO instagram_consent_settings(account_id,opt_out_reply,opt_in_reply,opt_out_keywords) VALUES($1,'You are unsubscribed.','Welcome back.','{enough}')", [A]);
   });
   beforeEach(async () => {
     for (const [key, value] of Object.entries({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
@@ -252,6 +252,72 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
       await remove(early.chat, action);
       expect(await out(early.contact, channel)).toBe(false);
     });
+
+    const goodbyes = () => sends.mock.calls.filter(([body]) => String(body).includes('You are unsubscribed.')).length;
+    it.each(['before', 'after'])('a STOP that fails %s it is recorded and is tried again after a START changes nothing', async (when) => {
+      const c = customer(channel), { contact, chat } = await c.write('STOP', at(60));
+      const stop = await claim();
+      if (when === 'after') await work(stop);
+      await failOnce(stop);
+      const said = goodbyes();
+      await c.write('START', at(30));
+      await run(await claim());
+      expect(await out(contact, channel)).toBe(false);
+      const [{ id: active }] = await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key)
+        VALUES($1,$2,$3,$4,$5,'active','ask') RETURNING id`, [A, flow, user, contact, chat]);
+      await retryNow(stop);
+      const again = await claim();
+      expect(again.id).toBe(stop.id);
+      expect(await run(again)).toBeUndefined();
+      expect(await out(contact, channel)).toBe(false);
+      expect(goodbyes()).toBe(said);
+      expect(await q('SELECT status FROM flow_runs WHERE id=$1', [active])).toEqual([{ status: 'active' }]);
+      expect((await q("SELECT stage FROM inbound_action_steps WHERE message_id=$1 AND status='completed'", [stop.payload.messageId])).map((row) => row.stage))
+        .toEqual(expect.arrayContaining(['conversation_webhook', 'message_webhook']));
+    });
+
+    it.each(['same second', 'changed nothing', 'did not run', 'sent before an edit into the STOP'])('a STOP that is tried again counts when the START after it does not: %s', async (why) => {
+      const c = customer(channel), message = await c.write(why.startsWith('sent') ? 'hello' : 'STOP', at(60));
+      const stop = await claim();
+      await failOnce(stop);
+      const start = await c.write('START', at(why === 'same second' ? 60 : 30));
+      const job = await claim();
+      if (why === 'did not run') await failOnce(job);
+      else {
+        // The team opted them out after it.
+        if (why === 'changed nothing') await q("INSERT INTO contact_consent_events(account_id,contact_id,channel,kind,state,source) VALUES($1,$2,'all','marketing','opted_out','agent')", [A, start.contact]);
+        await run(job);
+      }
+      if (why.startsWith('sent')) await c.edit(message, 'STOP', at(10));
+      await q('UPDATE contacts SET opted_out_at=NULL, instagram_opted_out_at=NULL WHERE id=$1', [start.contact]);
+      await retryNow(stop);
+      const again = await claim();
+      expect(again.id).toBe(stop.id);
+      expect(textOf(again)).toBe('STOP');
+      await run(again);
+      expect(await out(start.contact, channel)).toBe(true);
+      expect(goodbyes()).toBe(channel === 'instagram' || on ? 1 : 0);
+    });
+
+    it('a time ahead of ours: such a STOP does not block a START sent after it was handled, and such a START does not cancel a STOP sent after it', async () => {
+      const c = customer(channel), { contact } = await c.write('STOP', at(-3600));
+      const stop = await claim();
+      await work(stop);
+      await failOnce(stop);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await c.write('START', at(0));
+      await run(await claim());
+      expect(await out(contact, channel)).toBe(false);
+      await retryNow(stop);
+      await run(await claim());
+      expect(await out(contact, channel)).toBe(false);
+
+      const d = customer(channel), early = await d.write('START', at(-3600));
+      await run(await claim());
+      await d.write('STOP', at(0));
+      await run(await claim());
+      expect(await out(early.contact, channel)).toBe(true);
+    });
   });
 
   /** The accepted request and the worker's whole pass. */
@@ -280,6 +346,72 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     await run(await claim());
     expect(await out(contact, channel)).toBe(true);
     expect(sends).not.toHaveBeenCalled();
+  });
+
+  it.each(cases.filter(({ channel, on }) => channel === 'instagram' || on))('"Send again" on the unclear answer to a STOP, after a START: $name', async ({ channel, on }) => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', on);
+    const c = customer(channel), answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async () => { throw new TypeError('socket hang up'); });
+    const { contact } = await c.write('STOP', at(30));
+    const stop = await claim();
+    expect(await run(stop)).toBe('UncertainDispatchError');
+    expect(await out(contact, channel)).toBe(true);
+    vi.stubGlobal('fetch', answer);
+    await c.write('START', at(10));
+    await run(await claim());
+    const [intent] = await q("SELECT id FROM outbound_intents WHERE account_id=$1 AND status='unknown'", [A]);
+    await q('UPDATE outbound_intents SET job_id=$2 WHERE id=$1', [intent.id, stop.id]);
+    expect(await resolveNeedsReview(me, intent.id, 'send_again')).toMatchObject({ requeued: true });
+    sends.mockClear();
+    expect(await run(await claim())).toBeUndefined();
+    expect(await out(contact, channel)).toBe(false);
+    expect(sends).not.toHaveBeenCalled();
+  });
+
+  // A STOP on WhatsApp whose job waits, then a START on Instagram of the same contact. `then`: how the STOP is looked at again.
+  it.each([
+    { covers: 'both channels', atStart: true, later: true }, { covers: 'Instagram only', atStart: false, later: false },
+    { covers: 'Instagram only, the setting turned on since', atStart: false, later: true },
+  ].flatMap((row) => ['its job runs again', 'its chat is cleared'].map((then) => ({ ...row, then }))))('a START on another channel that opted in $covers; the older STOP: $then', async ({ atStart, later, then }) => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    const every = (on: boolean) => q('UPDATE consent_settings SET all_channels=$2 WHERE account_id=$1', [A, on]);
+    const wa = customer('whatsapp'), ig = customer('instagram');
+    const stop = await wa.write('STOP', at(60)), start = await ig.write('START', at(30));
+    // Both chats belong to one contact, as after linking its two identities.
+    await q('UPDATE conversations SET contact_id=$2 WHERE id=$1', [start.chat, stop.contact]);
+    const jobs = [await claim(), await claim()], stopJob = jobs.find((job) => textOf(job) === 'STOP')!;
+    await every(atStart);
+    if (atStart) {
+      // Recorded on both channels; its answer is unclear, so the job failed for good.
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', async () => { throw new TypeError('socket hang up'); });
+      expect(await run(stopJob)).toBe('UncertainDispatchError');
+      vi.stubGlobal('fetch', answer);
+      expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([true, true]);
+    } else await failOnce(stopJob);
+    await run(jobs.find((job) => textOf(job) === 'START')!);
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([false, false]);
+    await every(later);
+    if (then.startsWith('its chat')) expect(await remove(stop.chat, 'clear')).toBe('cleared');
+    else await work(stopJob).catch(() => undefined);
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([!atStart, later && !atStart]);
+  });
+
+  it('STOP on every channel: clearing the chat records a waiting STOP on both, also when one of them is opted out already', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    await q('UPDATE consent_settings SET all_channels=true WHERE account_id=$1', [A]);
+    const stop = await customer('whatsapp').write('STOP', at(60));
+    await failOnce(await claim());
+    await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [stop.contact]);
+    await remove(stop.chat, 'clear');
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([true, true]);
+  });
+
+  it.each(['instagram', 'whatsapp'] as const)('a STOP whose chat is deleted while its job runs is recorded on its own channel: %s', async (channel) => {
+    const stop = await customer(channel).write('STOP', at(5)), job = await claim();
+    await q('DELETE FROM conversations WHERE id=$1', [stop.chat]);
+    await run(job);
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([channel === 'whatsapp', channel === 'instagram']);
   });
 
   it('two WhatsApp numbers of the workspace: a STOP on one counts for a START waiting on the other, also after its chat was cleared', async () => {
@@ -381,6 +513,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
       await removal.query('COMMIT');
       await expect(edited).resolves.toBeUndefined();
     } finally { await removal.end(); }
+  });
+
+  it('a START processed while its chat is cleared does not deadlock with the removal of its messages', async () => {
+    const c = customer('whatsapp'), stop = await c.write('STOP', at(60));
+    await run(await claim());
+    const start = await c.write('START', at(30));
+    await claim();
+    // The removal stays open for a moment once it copied the time of the STOP, which locks the contact.
+    await q(`CREATE OR REPLACE FUNCTION slow_copy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.source='system' THEN PERFORM pg_sleep(1); END IF; RETURN NEW; END $$`);
+    await q('CREATE TRIGGER slow_copy AFTER INSERT ON contact_consent_events FOR EACH ROW EXECUTE FUNCTION slow_copy()');
+    try {
+      const removed = remove(stop.chat, 'clear').then((result) => result, (error: Error) => error);
+      await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event='PgSleep'")).toHaveLength(1), { timeout: 20_000, interval: 20 });
+      const recorded = await recordStart({ accountId: A, contactId: start.contact, messageId: start.id, interactiveReplyId: null }, 'whatsapp', false).then((result) => result, (error: Error) => error);
+      expect([await removed, recorded]).toEqual(['cleared', false]);
+      expect(await out(stop.contact, 'whatsapp')).toBe(true);
+    } finally { await q('DROP TRIGGER slow_copy ON contact_consent_events'); await q('DROP FUNCTION slow_copy()'); }
   });
 
   it.each(['inbox', 'API', 'scheduled reply'])('hiding a message while its Instagram send is settled does not deadlock: %s', async (kind) => {

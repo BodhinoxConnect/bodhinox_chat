@@ -43,7 +43,7 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
 vi.mock('@/lib/contacts/consent-settings', async (original) => ({
   ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
 // When the customer sent a STOP and whether a START still counts: SQL in consent-order.integration.test.ts.
-vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start }));
+vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start, stopOvertaken: async () => false }));
 vi.mock('@/lib/flows/channel-send', () => ({ flowSend: h.flowSend }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: vi.fn() }));
