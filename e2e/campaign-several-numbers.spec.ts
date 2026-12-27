@@ -82,7 +82,7 @@ test('the wizard: how a campaign is split over numbers, with the keyboard, and t
   await next.click();
   await next.click();
   await page.getByPlaceholder('e.g., Summer Promo').fill(nameOf('wizard'));
-  await pickOption(page, page.locator('#broadcast-send-from'), /North shop/);
+  await pickOption(page, page.locator('#broadcast-send-from'), /^North shop/);
   const field = page.getByTestId('campaign-numbers');
   await expect(field).toContainText('One number');
   await pickOption(page, field.locator('#campaign-numbers-mode'), 'Split evenly over the chosen numbers');

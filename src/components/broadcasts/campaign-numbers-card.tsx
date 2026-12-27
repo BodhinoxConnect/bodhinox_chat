@@ -71,12 +71,12 @@ export function CampaignNumbersCard({ campaign, stalled, onMoved }: {
         {view.numbers.map((n) => (
           <li key={n.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div className="min-w-0 flex-1 basis-48">
-              <p className="text-foreground [overflow-wrap:anywhere]">{label(n.id)}</p>
+              <p id={`campaign-number-${n.id}`} className="text-foreground [overflow-wrap:anywhere]">{label(n.id)}</p>
               <p className="text-muted-foreground">{t('people', { count: n.people })}{n.waiting > 0 && ` · ${t('waiting', { count: n.waiting })}`}</p>
               {!n.works && <p className="text-destructive">{t('notWorking')}</p>}
             </div>
             {movable(n) && (
-              <Button size="sm" variant="outline" className="h-auto min-h-8 whitespace-normal py-1.5" onClick={() => { setTo(''); setFrom(n); }}>
+              <Button size="sm" variant="outline" aria-describedby={`campaign-number-${n.id}`} className="h-auto min-h-8 max-w-full shrink whitespace-normal py-1.5 text-left" onClick={() => { setTo(''); setFrom(n); }}>
                 <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
                 {t('move')}
               </Button>
