@@ -93,7 +93,8 @@ describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to Wh
     // A sticker's file is checked first: this one is a small WebP in this workspace's own storage, so only the channel refuses it.
     const stored = vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({ ContentRange: 'bytes 0-15/16', Body: { transformToByteArray: async () => WEBP } }));
     expect(await call(send, '/api/whatsapp/send', { conversation_id: chat, message_type: 'sticker', media_url: sticker })).toEqual(refused);
-    expect(stored).toHaveBeenCalledTimes(1);
+    // With the switch on Messenger's own sender refuses the kind before it looks at the file.
+    expect(stored).toHaveBeenCalledTimes(flag ? 0 : 1);
     // A WhatsApp message forwarded into the Messenger chat.
     expect(await call(send, '/api/whatsapp/send', { conversation_id: chat, forward_message_id: a.messageId })).toEqual({ status: 409, code: 'forward_target_unsupported' });
     expect(await call(react, '/api/whatsapp/react', { message_id: message, emoji: '👍' })).toEqual(refused);
