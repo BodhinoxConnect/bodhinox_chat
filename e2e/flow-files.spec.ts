@@ -21,6 +21,7 @@ async function seedFlow(name: string, trigger: string, config: object, nodes: [s
         [shop.accountId, id, key, type, JSON.stringify(cfg), i * 380]);
     }
   });
+  return id;
 }
 const seedTag = async (name: string) => {
   tags[name] = await withDb(async (db) => (await db.query<{ id: string }>('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id::text AS id', [shop.accountId, shop.owner.id, name])).rows[0].id);
@@ -43,6 +44,7 @@ async function tabTo(page: Page, target: Locator) {
   throw new Error('The control cannot be reached with the Tab key');
 }
 async function open(page: Page, user: SeededUser, path: string) {
+  page.setDefaultTimeout(60_000);
   // next dev's own badge sits on top of the page at phone width. It is not in the product.
   await page.addInitScript(() => {
     const style = document.createElement('style');
@@ -172,9 +174,11 @@ test('two flows go into a file, come back as drafts, and go live only when every
   const note = page.getByTestId('to-fill'), bar = page.getByTestId('to-fill-bar');
   const goLive = page.getByTestId('flow-version-bar').getByRole('button', { name: 'Set live', exact: true });
   await test.step('going live is refused while something is open', async () => {
-    await page.locator('[data-automation-row]').filter({ hasText: 'Welcome (2)' }).getByRole('link').first().click();
+    await page.locator('[data-automation-row]').getByRole('button', { name: 'Welcome (2)', exact: true }).click();
     await expect(bar).toContainText('2 things still to fill in from the file');
     await goLive.click();
+    await expect(page.getByText('Set-tag needs a tag to apply.').first()).toBeVisible();
+    await expect(page.getByText('Issue 1 of 2.')).toBeVisible();
     await expect(note).toBeVisible();
     expect(await statusOf('Welcome (2)')).toBe('draft');
     await shot(page, 'editor-refused');
@@ -183,7 +187,7 @@ test('two flows go into a file, come back as drafts, and go live only when every
   await test.step('the tag is chosen, the member may stay empty', async () => {
     await expect(page.locator('[data-to-fill="tag_id"]')).toContainText('The flow needs this before it can go live.');
     await expect(note.getByRole('button')).toHaveCount(0);
-    await page.getByRole('combobox').filter({ hasText: /tag/i }).first().click();
+    await page.getByRole('combobox').filter({ hasText: 'Pick a tag' }).click();
     await page.getByRole('option', { name: 'Regular' }).click();
     await expect(page.locator('[data-to-fill="tag_id"]')).toHaveCount(0);
     await expect(bar).toContainText('1 thing still to fill in from the file');
@@ -201,6 +205,8 @@ test('two flows go into a file, come back as drafts, and go live only when every
   await test.step('now it goes live, and the choice is still there after a reload', async () => {
     await goLive.click();
     await expect.poll(() => statusOf('Welcome (2)'), { timeout: 30_000 }).toBe('active');
+    // Set live loads the published flow; a reload of our own would cut that off.
+    await settled(page);
     await page.reload();
     await expect(page.getByTestId('flow-version-bar')).toBeVisible();
     await expect(bar).toHaveCount(0);
@@ -209,7 +215,9 @@ test('two flows go into a file, come back as drafts, and go live only when every
 
 test('the windows and the note on a phone in the dark, and from right to left', async ({ page }) => {
   test.setTimeout(180_000);
-  const [id] = await withDb(async (db) => (await db.query<{ id: string }>("SELECT id FROM flows WHERE account_id=$1 AND name='Ad helper (2)'", [shop.accountId])).rows.map((r) => r.id));
+  // As a loaded draft is stored, so this test does not need the one above.
+  const id = await seedFlow('From a file', 'ad_click', { to_fill: { ad_ids: true } }, [['start', 'start', { next_node_key: 'end' }], ['end', 'end', {}]]);
+  const all = (await flowNames()).length;
   await open(page, shop.owner, '/automation');
   await page.setViewportSize({ width: 375, height: 812 });
   await (await page.context().newCDPSession(page)).send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
@@ -220,7 +228,7 @@ test('the windows and the note on a phone in the dark, and from right to left', 
   await page.getByRole('menuitem', { name: 'Save as file' }).click();
   const saving = page.getByTestId('flow-file-save');
   await saving.getByRole('button', { name: 'Select all' }).click();
-  await expect(saving.getByRole('status')).toHaveText('4 of 50 chosen');
+  await expect(saving.getByRole('status')).toHaveText(`${all} of 50 chosen`);
   for (const button of await saving.locator('[data-slot="dialog-footer"] button').all()) expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.9);
   await noSideScroll(page);
   await shot(page, 'save-phone-dark');
