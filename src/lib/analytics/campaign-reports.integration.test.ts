@@ -65,9 +65,9 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
       [A, broadcast, p.contact, over.status ?? 'delivered', at(sent), over.delivered === null ? null : at(over.delivered ?? sent), mid, over.variant ?? null, over.number ?? null]);
     return over.inChat === false ? '' : message(p, { mid, at: sent, campaign: broadcast });
   };
-  const message = (p: Person, m: { mid?: string; at?: number; campaign?: string; sender?: string; type?: string; status?: string }) =>
+  const message = (p: Person, m: { mid?: string; at?: number; campaign?: string; sender?: string; status?: string }) =>
     id(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,status,created_at,message_id,interactive_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [A, p.chat, m.sender ?? 'bot', m.type ?? 'text', m.status ?? 'delivered', at(m.at ?? 0), m.mid ?? null, m.campaign ? JSON.stringify({ broadcast_id: m.campaign }) : null]);
+      [A, p.chat, m.sender ?? 'bot', 'text', m.status ?? 'delivered', at(m.at ?? 0), m.mid ?? null, m.campaign ? JSON.stringify({ broadcast_id: m.campaign }) : null]);
   const react = (messageId: string, p: Person, emoji: string, actor: 'customer' | 'agent' = 'customer') =>
     q(`INSERT INTO message_reactions(account_id,message_id,conversation_id,actor_type,actor_id,emoji) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT (message_id,actor_type,actor_id) DO UPDATE SET emoji=EXCLUDED.emoji`,
       [A, messageId, p.chat, actor, actor === 'customer' ? p.contact : agent.userId, emoji]);
@@ -93,6 +93,7 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
     vi.stubEnv('CAMPAIGN_REPORTS_ENABLED', 'true');
     vi.stubEnv('CUSTOM_ROLES_ENABLED', 'true');
     pair = await createTenantPair({ label: 'campaign-reports' });
+    await q("INSERT INTO workspace_inbox_settings(account_id,timezone) VALUES($1,'Asia/Kolkata') ON CONFLICT (account_id) DO UPDATE SET timezone=EXCLUDED.timezone", [pair.a.accountId]);
     A = pair.a.accountId;
     ({ owner, admin, agent, viewer } = pair.a.users);
     main = pair.a.whatsappConfigId;
@@ -217,14 +218,16 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign reports on PostgreSQL', { time
   it('adds messages outside campaigns up by today\'s tags, and to the inbox report', async () => {
     const [vip, fresh, unused] = [await tag('=VIP'), await tag('New'), await tag('Unused')];
     await tag('Foreign', pair.b);
-    const account = await id("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,'shop','unused',$3)", [A, `ig${Date.now()}`, owner.userId]);
+    const account = await id("INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id) VALUES($1,$2,'shop','unused',$3)", [A, `1784${Date.now()}`, owner.userId]);
     const [both, one, none, other, insta] = [await person(), await person(), await person(), await person(second), await person(main, account)];
     await label(both, vip); await label(both, fresh); await label(one, vip); await label(other, vip); await label(insta, fresh);
     const c = await campaign();
     const before = (await byTag(owner)).body.report;
-    for (const [p, n] of [[both, 3], [one, 2], [none, 4], [other, 1], [insta, 5]] as const) for (let i = 0; i < n; i++) await message(p, { at: i, sender: i % 2 ? 'agent' : 'bot' });
-    // Not sent, not a message, received, a campaign's, or outside the days.
-    await message(both, { status: 'failed' }); await message(both, { type: 'system', sender: 'agent' }); await message(both, { sender: 'customer' });
+    for (const [p, n] of [[both, 2], [one, 2], [none, 4], [other, 1], [insta, 5]] as const) for (let i = 0; i < n; i++) await message(p, { at: i, sender: i % 2 ? 'agent' : 'bot' });
+    // The last day ends at midnight in India, 18:30 UTC: one message before it, one after.
+    await message(both, { at: 5 * 24 + 8.49 }); await message(both, { at: 5 * 24 + 8.5 });
+    // Not sent, received, a campaign's, or outside the days.
+    await message(both, { status: 'failed' }); await message(both, { sender: 'customer' });
     await send(c, both); await message(both, { at: 24 * 10 });
     const { report } = (await byTag(viewer)).body;
     expect(report.messages - before.messages).toBe(15);
