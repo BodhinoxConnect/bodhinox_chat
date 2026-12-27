@@ -16,10 +16,16 @@ import type { Broadcast } from '@/types';
 /** Refusals of the move with a text of their own. */
 const REFUSALS = ['campaign_busy', 'whatsapp_number_unavailable', 'products_unavailable', 'conflict'] as const;
 
-export function CampaignNumbersCard({ campaign, stalled, onMoved }: {
+/**
+ * Whether the people of `n` can be moved now. While the campaign sends, only those of a number that cannot go on by itself; one that
+ * waits, is held or stopped part-way is not sending (`active`). The server refuses during a pass anyway.
+ */
+export const canMove = (n: CampaignNumber, view: CampaignNumbersView, campaign: Pick<Broadcast, 'status' | 'pause_reason'>) =>
+  n.waiting > 0 && campaign.pause_reason !== 'template_changed' && campaign.pause_reason !== 'offer_ended' && view.targets.some((x) => x !== n.id)
+  && (campaign.status !== 'sending' || !view.active || !n.works);
+
+export function CampaignNumbersCard({ campaign, onMoved }: {
   campaign: Broadcast;
-  /** It stands still although people wait. */
-  stalled: boolean;
   /** `goOn`: the campaign can be resumed now. */
   onMoved: (goOn: boolean) => Promise<void> | void;
 }) {
@@ -33,13 +39,17 @@ export function CampaignNumbersCard({ campaign, stalled, onMoved }: {
   const { id, status, waiting_until: until, pause_reason: reason } = campaign;
   const progress = campaign.number_mode ? campaign.sent_count + campaign.failed_count : 0;
   const load = useCallback(() => fetchCampaignNumbers(id).then(setView), [id]);
-  useEffect(() => { void load(); }, [load, status, until, stalled, progress]);
+  useEffect(() => { void load(); }, [load, status, until, progress]);
+  // One that sends now may stop part-way, which changes nothing else on the page.
+  const active = view?.active;
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => { void load(); }, 60_000);
+    return () => clearInterval(timer);
+  }, [active, load]);
   if (!view) return null;
 
-  const ended = reason === 'template_changed' || reason === 'offer_ended';
-  const waits = !!until && Date.parse(until) > Date.now();
-  // While it sends, only a number that cannot go on by itself; the server refuses during a pass.
-  const movable = (n: CampaignNumber) => n.waiting > 0 && !ended && view.targets.some((x) => x !== n.id) && (status !== 'sending' || waits || stalled || !n.works);
+  const movable = (n: CampaignNumber) => canMove(n, view, campaign);
   if (!view.mode && !view.numbers.some(movable)) return null;
   const label = (number: string) => {
     const found = numbers.find((n) => n.id === number);

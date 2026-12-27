@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import messages from '../../../messages/en.json';
 import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
 import type { WhatsAppNumberDto } from '@/components/settings/numbers/use-whatsapp-numbers';
+import type { CampaignNumbersView } from '@/lib/broadcasts/number-choice';
+import { canMove } from './campaign-numbers-card';
 import { CampaignNumbersField, chosenNumbers, sharedNumbers } from './campaign-numbers-field';
 
 type Num = WhatsAppNumberDto & { accessible?: boolean };
@@ -15,6 +17,16 @@ const show = (value: NumberChoice | null, usable: Num[] = [a, b, c], people: { i
       <CampaignNumbersField value={value} onChange={() => {}} usable={usable} people={people} />
     </NextIntlClientProvider>,
   ).split(/<[^>]+>/).join(' ');
+
+it('the campaign page offers to move people only while nothing sends to them (backlog 74)', () => {
+  const people = { id: 'a', people: 4, waiting: 2, works: true };
+  const view = (active: boolean, targets = ['a', 'b']): CampaignNumbersView => ({ mode: 'split', numbers: [people], targets, active });
+  const at = (status: 'sending' | 'paused' | 'scheduled', active = false, over = {}) => canMove({ ...people, ...over }, view(active), { status });
+  expect(at('sending', true)).toBe(false);
+  // Held, waiting or an old stall; a number that does not work; paused; not started.
+  expect([at('sending'), at('sending', true, { works: false }), at('paused'), at('scheduled')]).toEqual([true, true, true, true]);
+  expect([at('paused', false, { waiting: 0 }), canMove(people, view(false, ['a']), { status: 'paused' }), canMove(people, view(false), { status: 'paused', pause_reason: 'offer_ended' })]).toEqual([false, false, false]);
+});
 
 describe('several numbers in the wizard (backlog 74)', () => {
   it('offers only connected numbers of the main number\'s account that the member may send from', () => {

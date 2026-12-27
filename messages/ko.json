@@ -28956,6 +28956,7 @@
       "cancel": "취소",
       "moved": "{count, plural, other {#명을 옮겼습니다.}}",
       "review": "{count, plural, other {#명은 검토가 필요합니다.}}",
+      "retrySkipped": "{count, plural, other {실패한 #명은 그대로 둡니다. 번호가 연결되지 않았거나 Meta가 접근을 거부합니다.}}",
       "refused": {
         "campaign_busy": "이 캠페인은 지금 전송 중입니다. 일시 중지하고 1분 후 다시 시도하세요.",
         "whatsapp_number_unavailable": "이 번호는 사용할 수 없습니다. 보낼 수 있는 다른 연결된 번호를 선택하세요.",

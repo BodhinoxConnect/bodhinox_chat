@@ -41,7 +41,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useSendGuard } from '@/hooks/use-send-guard';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
-import { resumeToast } from '@/components/broadcasts/resume-toast';
+import { numberLeftOut, resumeToast } from '@/components/broadcasts/resume-toast';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { CampaignSpendCard } from '@/components/broadcasts/campaign-spend';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
@@ -322,7 +322,8 @@ export default function BroadcastDetailPage() {
         return;
       }
 
-      toast.success(t(...resumeToast(payload)));
+      const left = numberLeftOut(payload);
+      toast.success([t(...resumeToast(payload)), ...(left ? [tnum(...left)] : [])].join(' '));
       // The worker sends after the 202, so the counts here are a
       // snapshot; reload to pick up the first of it.
       await fetchData();
@@ -594,7 +595,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {canSend && broadcast.channel !== 'instagram' && broadcast.kind !== 'api' && (
-        <CampaignNumbersCard campaign={broadcast} stalled={isStalled} onMoved={(goOn) => goOn ? handleResume('pending') : fetchData()} />
+        <CampaignNumbersCard campaign={broadcast} onMoved={(goOn) => goOn ? handleResume('pending') : fetchData()} />
       )}
 
       {canSend && !notStarted && !isPaused && !heldForPlan && ((pendingCount > 0 && !waitsUntil) || retryableCount > 0) && (

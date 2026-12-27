@@ -28956,6 +28956,7 @@
       "cancel": "Cancelar",
       "moved": "{count, plural, one {# pessoa movida.} other {# pessoas movidas.}}",
       "review": "{count, plural, one {# pessoa precisa de revisão.} other {# pessoas precisam de revisão.}}",
+      "retrySkipped": "{count, plural, one {# pessoa com falha fica como está: o número dela não está conectado ou a Meta recusa o acesso.} other {# pessoas com falha ficam como estão: o número delas não está conectado ou a Meta recusa o acesso.}}",
       "refused": {
         "campaign_busy": "Esta campanha está sendo enviada agora. Pause, espere um minuto e tente de novo.",
         "whatsapp_number_unavailable": "Este número não pode ser usado. Escolha outro número conectado do qual você possa enviar.",

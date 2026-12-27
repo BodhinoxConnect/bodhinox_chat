@@ -30,7 +30,7 @@ import { SEGMENT_RESULTS, type SegmentResult } from '@/lib/audience/outcomes';
 import { ARCHIVABLE_STATUSES } from '@/lib/broadcasts/organise-flag';
 import { CampaignLabelsDialog, useOrganiseEnabled } from './campaign-organise';
 import { canGoOnNow } from './daily-limit-ui';
-import { quietHoursToast } from './resume-toast';
+import { numberLeftOut, quietHoursToast, resumeToast } from './resume-toast';
 
 export type BroadcastAction =
   | 'open' | 'edit' | 'reschedule' | 'sendNow' | 'cancelSchedule' | 'pause' | 'goOnNow' | 'resume' | 'cancelRemaining' | 'retryFailed'
@@ -95,6 +95,7 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
   const t = useTranslations('Campaigns.actions');
   const tc = useTranslations('Campaigns.sendControls');
   const td = useTranslations('Broadcasts.detail');
+  const tnum = useTranslations('Campaigns.numbers');
   const tl = useTranslations('Campaigns.dailyLimit');
   const canSend = useCan('send-messages');
   const organise = useOrganiseEnabled();
@@ -125,9 +126,12 @@ export function useBroadcastActions({ onChanged, afterDelete }: { onChanged: () 
     }
   }
 
-  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started. */
+  /** Resume and "Retry failed": says so when quiet hours hold everyone, instead of claiming that sending started, and whom a number that cannot send leaves out. */
   async function resume(b: ActionRow, scope: 'pending' | 'failed'): Promise<string | undefined> {
-    const held = quietHoursToast(await resumeCampaign(b.id, scope));
+    const answer = await resumeCampaign(b.id, scope);
+    const left = numberLeftOut(answer);
+    if (left) return `${td(...resumeToast(answer))} ${tnum(...left)}`;
+    const held = quietHoursToast(answer);
     return held ? td(...held) : undefined;
   }
 
