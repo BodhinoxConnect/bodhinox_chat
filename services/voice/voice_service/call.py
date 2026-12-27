@@ -91,8 +91,9 @@ FAILURES_IN_A_ROW = 3  # of the model, or breaks in the hearing; then a goodbye
 HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing gets this long to return
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
-# Before `finish` of a call we made, for a room that could not be ended. At most 109 s from the claim to the
-# end of the ringing, 9 s for the first tries, and these: below the 180 s after which the app closes the call.
+# Before `finish` of a call we made, for a room that could not be ended. With 109 s to the end of the ringing
+# and 9 s for the first tries that is 158 s at most, but from the claim: the app counts its 180 s from the
+# moment it made the call. So `finish` can come after the app has closed the call; it accepts a late one.
 ROOM_END_SECONDS = 40.0
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
 STOP_KEY = "9"
@@ -278,6 +279,7 @@ class Call:
         self._end_rule = _EndCallRule()
         self._caller_starts = 0  # how often the caller began to speak, or a turn of the caller was stored
         self._caller_speaking = False
+        self._end_asked = False  # by the model
         self._decision: _Decision | None = None
         self._decided = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -787,15 +789,21 @@ class Call:
 
     async def _look_for_a_machine(self) -> None:
         """An answering machine: hang up at once, without a message. The talk never waits for this, and only a
-        sure answer in time ends the call: a failing or slow detector means a person."""
+        sure answer in time ends the call: a failing or slow detector means a person. So do two
+        turns, a wish for no more calls or an `end_call`: after `voicemail` the app phones again."""
         try:
-            async with asyncio.timeout(MACHINE_SECONDS):
+            async with asyncio.timeout(MACHINE_SECONDS + 2):
                 machine = await self._engine.detect_machine()
         except Exception as error:
             log_event("machine_detection_failed", level=logging.WARNING, error=error)
             return
-        if machine:
-            self._decide("voicemail", "agent")
+        if not machine:
+            return
+        talks = self._queue is not None and self._queue.totals.caller_turns >= 2
+        if self._wish or self._end_asked or talks:
+            log_event("machine_ignored")
+            return
+        self._decide("voicemail", "agent")
 
     async def _stop_tasks(self) -> None:
         tasks = list(self._tasks)
@@ -991,6 +999,7 @@ class Call:
         )
 
     def end_requested(self) -> None:
+        self._end_asked = True
         if self._decision is None and self._settings:
             self._spawn(self._end_call())
 

@@ -358,7 +358,7 @@ async def test_a_phone_that_comes_before_the_reply_is_answered_at_once(app):
 
 @pytest.mark.parametrize(
     "found, seconds",
-    [(False, 2.0), (RuntimeError("marked-words"), 2.0), (True, 25.1), (True, 600.0)],
+    [(False, 2.0), (RuntimeError("marked-words"), 2.0), (True, 27.1), (True, 600.0)],
     ids=["person or unsure", "broken", "too late", "stuck"],
 )
 @fast
@@ -368,14 +368,66 @@ async def test_who_is_not_surely_a_machine_is_a_person(app, found, seconds, capl
     kit.room.pick_up()
     await asyncio.sleep(3.5)
     assert kit.said() == ["notice_ai", "notice_recording", "greeting"], "nobody waits for the detection"
-    for _ in range(4):
-        await asyncio.sleep(6)
-        await kit.engine.caller_says("Yes, go on.")
+    await kit.engine.caller_says("Yes, go on.")  # one turn alone does not prove a person
+    for _ in range(5):
+        await asyncio.sleep(5)
+        await kit.engine.model_says("Your order is ready.")
     assert not kit.task.done() and kit.engine.detections[0] == "began"
     kit.room.leave()
     await kit.over()
     assert kit.result() == ("ended", "caller_hung_up", "caller") and app.problems == []
     assert ("machine_detection_failed" in caplog.text) is (found is not False)
+
+
+async def called_a_machine(app, seconds: float) -> Kit:
+    """The detection says "machine" so long after the pick-up. The opening is over now."""
+    kit = await ringing(app)
+    kit.engine.machine, kit.engine.machine_seconds = True, seconds
+    kit.room.pick_up()
+    await asyncio.sleep(3.5)
+    return kit
+
+
+@fast
+async def test_a_person_who_says_not_now_is_no_machine(app, caplog):
+    caplog.set_level(logging.INFO)
+    kit = await called_a_machine(app, 5.0)
+    await kit.engine.caller_says("Not now, bye.")
+    kit.engine.events.end_requested()  # at 4.5 s; our goodbye takes 1 s
+    await kit.over()
+    assert kit.result() == ("ended", "agent_ended", "agent") and "code=machine_ignored" in caplog.text
+    assert "Thank you for your time. Have a good day." in app.spoken()
+
+
+@fast
+async def test_a_person_who_wants_no_more_calls_is_no_machine(app, caplog):
+    caplog.set_level(logging.INFO)
+    kit = await called_a_machine(app, 4.0)
+    kit.engine.events.stop_calls()
+    await asyncio.sleep(3)
+    assert "on_the_list" in kit.said() and not kit.task.done() and "code=machine_ignored" in caplog.text
+    kit.room.leave()
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller") and "opt_out:1" in app.events
+
+
+@pytest.mark.parametrize("turns", [1, 2, 3])
+@fast
+async def test_a_person_who_has_talked_with_us_is_no_machine(app, turns):
+    kit = await called_a_machine(app, 24.0)
+    for number in range(4):
+        await (kit.engine.caller_says if number < turns else kit.engine.model_says)("Yes, go on.")
+        await asyncio.sleep(4)
+    assert now() < T0 + 26
+    if turns == 1:  # a greeting that ended after our notice
+        await kit.over()
+        assert kit.result() == ("ended", "voicemail", "agent")
+        return
+    await asyncio.sleep(2)
+    assert not kit.task.done()
+    kit.room.leave()
+    await kit.over()
+    assert kit.result() == ("ended", "caller_hung_up", "caller")
 
 
 @fast

@@ -1324,7 +1324,7 @@ async def test_livekits_own_detection_asks_only_our_supplier(answers, machine, l
         monkeypatch.setenv(name, "no-key")
     monkeypatch.setenv("LIVEKIT_URL", "wss://voice-test.livekit.cloud")
     if "slow" in answers:
-        monkeypatch.setattr(sarvam_livekit, "CLASSIFY_SECONDS", 0.05)
+        monkeypatch.setattr(sarvam_livekit, "CLASSIFY_SECONDS", 0.3)
     caplog.set_level(logging.INFO)
     asked: list[dict[str, Any]] = []
 
@@ -1374,7 +1374,7 @@ async def test_livekits_own_detection_asks_only_our_supplier(answers, machine, l
             session._turn_hooks.on_user_turn_committed(MARKED, 0.0)  # as LiveKit does when somebody spoke
             await asyncio.wait_for(predicted.get(), 5)
         assert await asyncio.wait_for(looking, 5) is machine
-        assert session.amd is None and len(asked) == len(answers)
+        assert session.amd is None and (len(asked) == len(answers) or "slow" in answers)
         await session.aclose()
     assert MARKED in str(asked[0]["messages"]) and asked[0]["model"] == voices.DEFAULT_CHAT_MODEL
     assert "code=who_answered" in caplog.text and f"status={logged}" in caplog.text
@@ -1385,6 +1385,18 @@ async def test_livekits_own_detection_asks_only_our_supplier(answers, machine, l
         assert (
             engine.totals().llm_input_tokens == 100 * len(answers) == 10 * engine.totals().llm_output_tokens
         )
+
+
+async def test_a_detection_that_runs_out_of_time_is_no_failure(monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(sarvam_livekit, "MACHINE_SECONDS", 0.05)
+    engine = SarvamLiveKitEngine("no-key")
+    engine._call = settings()
+    engine._session = session = AgentSession(llm=engine.make_llm(engine._call, 0.6))
+    await session.start(sarvam_livekit.CallAgent(engine, "Be kind.", []), record=False)
+    assert await asyncio.wait_for(engine.detect_machine(), 5) is False
+    assert "code=who_answered" in caplog.text and "status=timeout" in caplog.text
+    await session.aclose()
 
 
 async def test_a_detection_that_is_stopped_leaves_nothing_behind():

@@ -33,6 +33,7 @@ from livekit.agents.voice.agent_session import SessionConnectOptions
 from livekit.plugins import krisp, sarvam
 
 from ..language import language_of, look_ahead
+from ..limits import MACHINE_SECONDS
 from ..opener import GREETING
 from ..prompt import (
     ACTION_STARTED,
@@ -518,6 +519,7 @@ class SarvamLiveKitEngine:
                 stt=None,
                 gate_replies=False,
                 wait_until_answered=False,
+                timeout=MACHINE_SECONDS,
                 inference_timeout=CLASSIFY_SECONDS,
             ) as detector:
                 result = await detector.execute()

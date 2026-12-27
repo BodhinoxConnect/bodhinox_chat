@@ -22,6 +22,7 @@ Section 8 of the contract. The job comes with a claim, and `direction` in its re
   hears anyway and with a second client of the same Sarvam model. A sure answering machine ends the call at once as
   `voicemail`, without a message; it may have recorded the first words of the notice. A person never waits for it, and
   "unsure", an error or no answer in time means a person. `who_answered` in the log says what it found.
+  A machine is ignored (`machine_ignored`) after two turns of the person, a wish for no more calls or an `end_call`.
   `VOICE_MACHINE_DETECTION=off` switches it off.
 
 ## When no agent may answer
