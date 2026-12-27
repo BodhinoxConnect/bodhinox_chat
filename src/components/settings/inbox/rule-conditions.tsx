@@ -18,6 +18,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { authFetch } from "@/lib/auth/client";
+import type { WorkspaceChannels } from "@/lib/channels/workspace";
 import {
   CONTACT_FIELD_KEYS, FIELD_OPS, MAX_FIELD_CONDITIONS, MAX_FIELD_VALUE, MAX_KEYWORDS,
   type ContactFieldCondition, type ContactFieldKey, type FieldOp, type RoutingConditions,
@@ -32,11 +33,16 @@ export interface CustomField { id: string; field_name: string }
 export const useRuleArrow = () => (useDirection() === "rtl" ? "←" : "→");
 
 type HoursChoice = "any" | "within" | "outside";
-type ChannelChoice = "whatsapp" | "instagram" | "webchat";
+type ChannelChoice = NonNullable<RoutingConditions["channel"]>;
 
 /** Website chat (v1.2-w2) is offered while the workspace state carries it (WEBCHAT_ENABLED), or kept on a rule that has it. */
 export function showWebchatChannel(state: { webchat?: unknown } | null | undefined, ruleChannel: string | undefined): boolean {
   return Boolean(state?.webchat) || ruleChannel === "webchat";
+}
+
+/** Messenger (v2.3-f) is offered while a Page is or was connected, or kept on a rule that has it. */
+export function showMessengerChannel(state: Pick<WorkspaceChannels, "messenger"> | null | undefined, ruleChannel: string | undefined): boolean {
+  return state?.messenger?.inUse === true || ruleChannel === "messenger";
 }
 
 /** The widget choices of a web chat rule (v1.2-w7): any, the workspace's widgets, and a stored one that is gone. */
@@ -127,7 +133,7 @@ export function describeConditions(
   const parts: string[] = [];
   if (c.keywords_any?.length) parts.push(t("sumMention", { words: c.keywords_any.join(", ") }));
   if (c.tags_any?.length) parts.push(t("sumTagged", { tags: c.tags_any.map((id) => tags.find((x) => x.id === id)?.name ?? "?").join(", ") }));
-  if (c.channel) parts.push(t("sumOn", { channel: c.channel === "whatsapp" ? t("channelWhatsapp") : c.channel === "webchat" ? t("channelWebchat") : t("channelInstagram") }));
+  if (c.channel) parts.push(t("sumOn", { channel: c.channel === "whatsapp" ? t("channelWhatsapp") : c.channel === "webchat" ? t("channelWebchat") : c.channel === "messenger" ? t("channelMessenger") : t("channelInstagram") }));
   if (c.whatsapp_config_id) {
     const n = numbers.find((x) => x.id === c.whatsapp_config_id);
     parts.push(t("sumNumber", { number: n ? numberLabel(n, tn(t)) : "?" }));
@@ -143,14 +149,15 @@ const tn = (t: ReturnType<typeof useTranslations<"Settings.routingRules">>) =>
 
 export const toggleIn = (list: string[], id: string, on: boolean) => (on ? [...list.filter((x) => x !== id), id] : list.filter((x) => x !== id));
 
-/** The state of the condition editor. `webchat` false: website chat is not offered. */
-export function useRuleConditions(initial: RoutingConditions | undefined, numberCount: number, webchat = true) {
+/** The state of the condition editor. `webchat` false: website chat is not offered. `messenger` true (routing rules): Messenger may be. */
+export function useRuleConditions(initial: RoutingConditions | undefined, numberCount: number, webchat = true, messenger = false) {
   const [tagIds, setTagIds] = useState<string[]>(initial?.tags_any ?? []);
   const [keywords, setKeywords] = useState((initial?.keywords_any ?? []).join(", "));
   const [numberId, setNumberId] = useState<string | null>(initial?.whatsapp_config_id ?? null);
   const [channel, setChannel] = useState<ChannelChoice>(initial?.channel ?? "whatsapp");
   const { data: workspaceChannels } = useWorkspaceChannels();
   const showWebchat = webchat && showWebchatChannel(workspaceChannels, initial?.channel);
+  const showMessenger = messenger && showMessengerChannel(workspaceChannels, initial?.channel);
   const [widgetId, setWidgetId] = useState(initial?.web_widget_id ?? "");
   // null until loaded; a failed load keeps the stored widget without offering others.
   const [widgets, setWidgets] = useState<{ id: string; name: string }[] | null>(null);
@@ -191,7 +198,7 @@ export function useRuleConditions(initial: RoutingConditions | undefined, number
   const conditions: RoutingConditions = {
     ...(shown.includes("tags") && tagIds.length ? { tags_any: tagIds } : {}),
     ...(shown.includes("keywords") && words.length ? { keywords_any: words } : {}),
-    ...(shown.includes("number") && numberId && !(shown.includes("channel") && channel === "webchat") ? { whatsapp_config_id: numberId } : {}),
+    ...(shown.includes("number") && numberId && !(shown.includes("channel") && (channel === "webchat" || channel === "messenger")) ? { whatsapp_config_id: numberId } : {}),
     ...(shown.includes("channel") ? { channel } : {}),
     ...(shown.includes("channel") && channel === "webchat" && widgetId ? { web_widget_id: widgetId } : {}),
     ...(shown.includes("hours") ? { within_working_hours: hours === "within" } : {}),
@@ -199,7 +206,7 @@ export function useRuleConditions(initial: RoutingConditions | undefined, number
   };
   return {
     conditions, complete: conditionsComplete(shown, words, tagIds) && fieldRowsComplete(fieldRows),
-    tagIds, setTagIds, keywords, setKeywords, numberId, setNumberId, channel, setChannel, showWebchat, widgetId, setWidgetId, widgets,
+    tagIds, setTagIds, keywords, setKeywords, numberId, setNumberId, channel, setChannel, showWebchat, showMessenger, widgetId, setWidgetId, widgets,
     hours, setHours, shown, setShown, fieldRows, setFieldRows, available, removeCondition,
   };
 }
@@ -213,7 +220,7 @@ export function RuleConditionsFields({ editor, tags, numbers, customFields, fiel
 }) {
   const t = useTranslations("Settings.routingRules");
   const {
-    tagIds, setTagIds, keywords, setKeywords, numberId, setNumberId, channel, setChannel, showWebchat, widgetId, setWidgetId, widgets,
+    tagIds, setTagIds, keywords, setKeywords, numberId, setNumberId, channel, setChannel, showWebchat, showMessenger, widgetId, setWidgetId, widgets,
     hours, setHours, shown, setShown, fieldRows, setFieldRows, available, removeCondition,
   } = editor;
   const kindLabel = (k: ConditionKind) => t(`cond.${k}`);
@@ -252,6 +259,7 @@ export function RuleConditionsFields({ editor, tags, numbers, customFields, fiel
                 { value: "whatsapp", label: t("channelWhatsapp") },
                 { value: "instagram", label: t("channelInstagram") },
                 ...(showWebchat ? [{ value: "webchat" as const, label: t("channelWebchat") }] : []),
+                ...(showMessenger ? [{ value: "messenger" as const, label: t("channelMessenger") }] : []),
               ]} />
             {channel === "webchat" && widgets && (widgets.length > 1 || widgetId) && (
               <div className="mt-2 space-y-1.5">

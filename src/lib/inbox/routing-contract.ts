@@ -18,8 +18,8 @@ export interface RoutingConditions {
   keywords_any?: string[];
   /** Matches conversations on this WhatsApp number (whatsapp_config.id). */
   whatsapp_config_id?: string;
-  /** Matches conversations on this channel (Phase 11; 'webchat' from v1.2-w2, accepted only while WEBCHAT_ENABLED is on); absent matches every channel. */
-  channel?: 'whatsapp' | 'instagram' | 'webchat';
+  /** Matches conversations on this channel (Phase 11; 'webchat' from v1.2-w2, accepted only while WEBCHAT_ENABLED is on; 'messenger' from v2.3-f, with MESSENGER_ENABLED); absent matches every channel. */
+  channel?: 'whatsapp' | 'instagram' | 'webchat' | 'messenger';
   /** Matches web chats on this website widget (web_widgets.id, v1.2-w7); only together with channel 'webchat'. */
   web_widget_id?: string;
   /** true: only inside working hours; false: only outside them. */

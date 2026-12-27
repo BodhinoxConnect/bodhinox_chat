@@ -224,7 +224,7 @@ function RuleDialog({ rule, members, teams, tags, fieldsAvailable, customFields,
   const t = useTranslations("Settings.routingRules");
   const arrow = useRuleArrow();
   const [name, setName] = useState(rule?.name ?? "");
-  const editor = useRuleConditions(rule?.conditions, numbers.length);
+  const editor = useRuleConditions(rule?.conditions, numbers.length, true, true);
   const { conditions } = editor;
   const [mode, setMode] = useState<AssignTo["mode"]>(rule?.assign_to.mode ?? "member");
   const [assignees, setAssignees] = useState<string[]>(

@@ -57,6 +57,7 @@ vi.mock('@/hooks/use-presence', () => ({ usePresence: () => ({ getPresence: () =
 vi.mock('@/lib/presence-manual', () => ({ refreshManualAway: vi.fn(), useStatusV2Available: () => false }));
 vi.mock('@/components/settings/numbers/use-whatsapp-numbers', () => ({ useWhatsAppNumbers: () => ({ numbers: [] }) }));
 vi.mock('@/components/instagram/use-instagram-accounts', () => ({ useInstagramAccounts: () => [] }));
+vi.mock('@/components/messenger/use-messenger-pages', () => ({ useMessengerPages: () => [] }));
 vi.mock('@/lib/auth/client', () => ({
   authFetch: async (url: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';

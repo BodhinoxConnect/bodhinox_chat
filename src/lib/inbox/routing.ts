@@ -10,6 +10,7 @@ import { membersOnShift } from './hours';
 import { maskContactIdentifier, resolvePhoneMask } from './masking-apply';
 import { notSpamSql } from './spam/config';
 import { AUTO_ASSIGN_MODES, type AutoAssignMethod, type AutoAssignMode, type ConversationChannel } from '@/types';
+import { messengerEnabled } from '@/lib/messenger/config';
 import { webchatEnabled } from '@/lib/webchat/config';
 
 /**
@@ -111,9 +112,10 @@ function parseFieldConditions(value: unknown): ContactFieldCondition[] | null {
  * allowWebchat: writes pass webchatEnabled() so 'webchat' is refused while the switch is off; reads of
  * stored rules pass true so a rule saved while it was on keeps its channel after a rollback (otherwise
  * it would list as 'Any channel' and a re-save would turn it into a catch-all). allowFields: the same for
- * contact_fields (v3.0-d), with routingV2Enabled().
+ * contact_fields (v3.0-d), with routingV2Enabled(). allowMessenger (v2.3-f): the same for 'messenger', with
+ * messengerEnabled(); inbox rules never pass it, because they skip Messenger chats.
  */
-export function parseConditions(value: unknown, allowWebchat = false, allowFields = false): RoutingConditions | null {
+export function parseConditions(value: unknown, allowWebchat = false, allowFields = false, allowMessenger = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
   const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours', 'contact_fields']);
@@ -141,7 +143,8 @@ export function parseConditions(value: unknown, allowWebchat = false, allowField
   }
   if (value.channel !== undefined && value.channel !== null) {
     // 'webchat' only when the caller allows it (writes: only while website chat is switched on, v1.2-w2).
-    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && allowWebchat)) return null;
+    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && allowWebchat)
+      && !(value.channel === 'messenger' && allowMessenger)) return null;
     out.channel = value.channel;
   }
   if (value.web_widget_id !== undefined && value.web_widget_id !== null) {
@@ -176,7 +179,7 @@ export function maskRule<R extends { conditions: RoutingConditions }>(rule: R, m
  */
 export function unmaskedConditions(sent: RoutingConditions, stored: RoutingConditions | null): RoutingConditions {
   if (!asksPhone(sent) && !asksPhone(stored)) return sent;
-  const shown = stored && parseConditions(maskRule({ conditions: stored }, true).conditions, true, true);
+  const shown = stored && parseConditions(maskRule({ conditions: stored }, true).conditions, true, true, true);
   if (stored && JSON.stringify(shown) === JSON.stringify(sent)) return stored;
   throw new RoutingRuleError('conditions_masked', 403);
 }
@@ -200,7 +203,7 @@ export function parseRoutingRuleInput(body: unknown, update = false): RoutingRul
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled());
+  const conditions = parseConditions(body.conditions, webchatEnabled(), update || routingV2Enabled(), messengerEnabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -213,7 +216,7 @@ export function parseRoutingRuleInput(body: unknown, update = false): RoutingRul
 
 /** Rule rows read from the database: anything malformed matches nothing. */
 export function readRule(row: { conditions: unknown; assign_to: unknown }): { conditions: RoutingConditions; assignTo: AssignTo } | null {
-  const conditions = parseConditions(row.conditions, true, true);
+  const conditions = parseConditions(row.conditions, true, true, true);
   const assignTo = parseAssignTo(row.assign_to);
   return conditions && assignTo ? { conditions, assignTo } : null;
 }
@@ -388,7 +391,7 @@ function toRule(row: RuleRow): RoutingRule {
     name: row.name,
     position: row.position,
     enabled: row.enabled,
-    conditions: parseConditions(row.conditions, true, true) ?? {},
+    conditions: parseConditions(row.conditions, true, true, true) ?? {},
     assign_to: parseAssignTo(row.assign_to) ?? { mode: 'round_robin', user_ids: [] },
     reassign_after_minutes: row.reassign_after_minutes,
     created_at: row.created_at.toISOString(),
@@ -468,7 +471,7 @@ export async function updateRoutingRule(tenant: TenantContext, id: string, input
       const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
         WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
       if (!stored) throw new RoutingRuleError('not_found', 404);
-      input = { ...input, conditions: unmaskedConditions(input.conditions, parseConditions(stored.conditions, true, true)) };
+      input = { ...input, conditions: unmaskedConditions(input.conditions, parseConditions(stored.conditions, true, true, true)) };
     }
     // While the switch is off a rule keeps the contact conditions it has, so it can still be renamed or turned off; new
     // or changed ones are refused. A custom field deleted since is no obstacle: the sheet cannot remove the condition.
@@ -477,7 +480,7 @@ export async function updateRoutingRule(tenant: TenantContext, id: string, input
       const [stored] = await tx.$queryRaw<{ conditions: unknown }[]>`SELECT conditions FROM routing_rules
         WHERE account_id=${tenant.accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
       if (!stored) throw new RoutingRuleError('not_found', 404);
-      const kept = parseConditions(stored.conditions, true, true)?.contact_fields;
+      const kept = parseConditions(stored.conditions, true, true, true)?.contact_fields;
       if (JSON.stringify(kept) !== JSON.stringify(input.conditions.contact_fields)) throw new RoutingRuleError('invalid_conditions');
     }
     await assertReferences(tx, tenant.accountId, input, fieldsKept);

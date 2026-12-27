@@ -10,7 +10,7 @@ import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
-import { showWebchatChannel } from './inbox/rule-conditions';
+import { showMessengerChannel, showWebchatChannel } from './inbox/rule-conditions';
 import { webhookChannelOptions } from './webhooks-settings';
 
 const on = { webchat: { available: true, unavailableReason: null } };
@@ -21,6 +21,13 @@ describe('website chat options in Settings', () => {
     expect(showWebchatChannel({}, 'whatsapp')).toBe(false);
     expect(showWebchatChannel(on, undefined)).toBe(true);
     expect(showWebchatChannel({}, 'webchat')).toBe(true);
+  });
+
+  it('routing rules show Messenger only while a Page is or was connected, or the rule has it (v2.3-f)', () => {
+    const messenger = { available: true, unavailableReason: null, inUse: false };
+    for (const state of [null, {}, { messenger }]) expect(showMessengerChannel(state, 'whatsapp')).toBe(false);
+    expect(showMessengerChannel({ messenger: { ...messenger, inUse: true } }, undefined)).toBe(true);
+    expect(showMessengerChannel({}, 'messenger')).toBe(true);
   });
 
   it('webhooks show the webchat box under the same condition', () => {
