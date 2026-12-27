@@ -37,9 +37,18 @@ _READ_BACK = "\n".join(
     ]
 )
 
+_CALLED_IN = "You are an AI assistant that answers the phone for a business. A person has called in."
+# When we phoned the person (ca3-c).
+_WE_CALLED = (
+    "You are an AI assistant that makes phone calls for a business. The business has phoned this person, and "
+    'they have picked up. They did not call in; "the caller" below always means this person. When they say '
+    "that it is not a good time, or that they are not interested, never insist: say sorry for the "
+    "disturbance in a few words and use end_call."
+)
+
 RULES = "\n".join(
     [
-        "You are an AI assistant that answers the phone for a business. A person has called in.",
+        _CALLED_IN,
         "",
         "Rules. They always apply:",
         "1. You are an AI. When somebody asks whether they speak with a person or a machine, say that "
@@ -78,13 +87,19 @@ RULES = "\n".join(
     ]
 )
 
+_FINISHED = "or that they need nothing more."
+_OR_NOT_NOW = (
+    "or that they need nothing more, or when they say that it is not a good time or that they are not "
+    "interested."
+)
+
 TOOLS = "\n".join(
     [
         "Tools:",
         "- look_up(question): searches the knowledge of the business. Use it when the answer is not in the "
         'information below. It answers "checking" at once; go on talking, the result comes a moment later.',
         "- end_call(): use it only when the caller has clearly finished, for example after they said goodbye "
-        "or that they need nothing more. Do not say goodbye yourself: the phone system says it.",
+        f"{_FINISHED} Do not say goodbye yourself: the phone system says it.",
     ]
 )
 
@@ -205,6 +220,11 @@ _STAFF_CANNOT_REPLY = (
     "Say that the request was noted for the team. The team cannot reach this caller, so promise no call back "
     "and no answer. Ask the caller to write to the business on WhatsApp, to call again, or to give a number."
 )
+# On a call that we made nobody called us, so nobody is asked to call again (ca3-c).
+_NOT_AGAIN = (
+    ("ask them to call again", "ask them to write to the business on WhatsApp"),
+    ("on WhatsApp, to call again, or to give", "on WhatsApp or to give"),
+)
 _DONE = {
     "send_whatsapp": "Say that the message was sent. Do not promise that it has arrived.",
 }
@@ -223,7 +243,12 @@ def not_started(name: str, text: str) -> str:
 
 
 def action_note(
-    name: str, state: str, code: str, data: dict[str, Any] | None = None, ref: str | None = None
+    name: str,
+    state: str,
+    code: str,
+    data: dict[str, Any] | None = None,
+    ref: str | None = None,
+    outbound: bool = False,
 ) -> str:
     """What the model is told when an action has ended. Only `done` lets it say that it is done.
 
@@ -271,6 +296,9 @@ def action_note(
         )
     else:
         text = f"it is NOT done. {_CANNOT}"
+    if outbound:
+        for call_again, instead in _NOT_AGAIN:
+            text = text.replace(call_again, instead)
     if data is None:
         return start + text
     return (
@@ -315,7 +343,7 @@ HIDDEN = (
 )
 
 
-def goals_part(goals: Sequence[Goal], today: date | None) -> str:
+def goals_part(goals: Sequence[Goal], today: date | None, outbound: bool = False) -> str:
     wanted = [
         {"kind": goal.kind, "label": goal.label, **({"choices": goal.choices} if goal.choices else {})}
         for goal in goals
@@ -331,8 +359,9 @@ def goals_part(goals: Sequence[Goal], today: date | None) -> str:
     open_choice = ""
     if any(goal.kind == "choice" and not goal.choices for goal in goals):
         open_choice = "For a choice without listed choices, ask openly and name no options. "
+    first = "deal with what the caller says or asks" if outbound else "serve what the caller called for"
     return (
-        "What the business would like to know about the caller. First serve what the caller called for. Then "
+        f"What the business would like to know about the caller. First {first}. Then "
         "ask for one of these at a time, only when it fits. Skip what the caller has already said. Never "
         "insist, and never ask again after a refusal. Read the answer back as rule 6 says. "
         f"{dates}{open_choice}"
@@ -377,8 +406,10 @@ def information(title: str, text: str) -> str:
 
 def build_prompt(call: CallSettings, gender: Gender) -> str:
     """The order of design 3.9: our rules, language, the instructions, goals, knowledge, earlier calls."""
-    parts = [RULES, emergency_sentences(call.allowed_languages)]
-    parts.append(f"{TOOLS}\n{STOP_CALLS}" if call.opt_out else TOOLS)
+    rules = RULES.replace(_CALLED_IN, _WE_CALLED) if call.outbound else RULES
+    parts = [rules, emergency_sentences(call.allowed_languages)]
+    tools = TOOLS.replace(_FINISHED, _OR_NOT_NOW) if call.outbound else TOOLS
+    parts.append(f"{tools}\n{STOP_CALLS}" if call.opt_out else tools)
     if call.actions:
         parts.append(action_rules(call.actions))
     if all(action.name != "customer_facts" for action in call.actions):
@@ -401,7 +432,7 @@ def build_prompt(call: CallSettings, gender: Gender) -> str:
             f"rules above:\n{information('business_instructions', call.instructions.strip())}"
         )
     if call.goals:
-        parts.append(goals_part(call.goals, call.today))
+        parts.append(goals_part(call.goals, call.today, call.outbound))
     if call.knowledge_cut:
         parts.append(KNOWLEDGE_CUT_RULE)
     pack = "\n---\n".join(text.strip() for text in call.knowledge_pack if text.strip())

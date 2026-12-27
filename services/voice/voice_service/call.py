@@ -1,5 +1,8 @@
 """One call from start to end (design 3.1): the order, prepare(), the answer, and how it ends.
 
+A call the app wants made (ca3-c, section 8 of the contract) comes with a claim, as a browser test does. The
+app dials, after `ready`; _dial_steps() waits until the phone is picked up. Then all is as on a call in.
+
 The granted-before-answer rule: steps 1 to 7 sit in prepare(), which gives a ReadyCall or a Refusal. answer()
 is the
 only place that subscribes to the caller or lets the engine publish, and it takes a ReadyCall. So no code path
@@ -60,6 +63,9 @@ from .limits import (
     ENGINE_SECONDS,
     FIND_CALLER_SECONDS,
     GOODBYE_BEFORE,
+    MACHINE_SECONDS,
+    PHONE_ANSWER_SECONDS,
+    PHONE_JOIN_SECONDS,
     RING_LIMIT,
     RINGING_TIMED_OUT,
     WRAP_UP_BEFORE,
@@ -72,7 +78,7 @@ from .opener import build_opener, play_opener
 from .queue import OPT_OUT, CallQueue
 from .quiet_logs import log_event, log_header_names, set_call
 from .recorder import Recorder
-from .sip import SipFieldsMissing, already_active, inbound_fields
+from .sip import SipFieldsMissing, already_active, inbound_fields, unanswered
 from .upload import SAVE_SECONDS, CallEnd, Put, http_put, save_call
 from .voices import clamp_speed, pick_chat_model, pick_voice
 
@@ -85,6 +91,10 @@ FAILURES_IN_A_ROW = 3  # of the model, or breaks in the hearing; then a goodbye
 HEARING_AWAY_SECONDS = 5.0  # three breaks can come within a second; the hearing gets this long to return
 LOOK_UPS_A_MINUTE = 10  # the app allows 30
 ANSWERED_SECONDS = 5.0  # the app acts only once it knows that the call was answered
+# Before `finish` of a call we made, for a room that could not be ended. With 109 s to the end of the ringing
+# and 9 s for the first tries that is 158 s at most, but from the claim: the app counts its 180 s from the
+# moment it made the call. So `finish` can come after the app has closed the call; it accepts a late one.
+ROOM_END_SECONDS = 40.0
 LAST_ACTION_SECONDS = 45.0  # an action that still runs at the end: its own 30 s, and room for `answered`
 STOP_KEY = "9"
 KEY_ALONE_SECONDS = 1.5  # no other key this long before and after a 9 that counts
@@ -158,7 +168,8 @@ class _NoSound:
 
 
 def read_claim(metadata: str | None) -> str | None:
-    """The claim of a browser test from the job metadata {"v":1,"claim":"bvc_..."}. None: the phone way."""
+    """The claim of a browser test, or of a call the app wants made, from the job metadata
+    {"v":1,"claim":"bvc_..."}. None: a phone call that came in."""
     try:
         data = json.loads(metadata or "")
     except ValueError:
@@ -187,6 +198,7 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
     if not model_known:
         log_event("model_unknown", level=logging.WARNING)
     recording_text = info.recording_text if info.recording_enabled else None
+    outbound = grant.direction == "outbound"
     return CallSettings(
         channel="web_test" if grant.channel == "web_test" else "pstn",
         agent_name=info.agent_name,
@@ -211,9 +223,10 @@ def read_session(info: SessionInfo, grant: Grant) -> CallSettings:
         earlier_calls=info.earlier_calls,
         words=info.words,
         opt_out=info.opt_out,
+        outbound=outbound,
         opener=build_opener(info.ai_text, recording_text, info.greeting, language),
         saved=(
-            phrases.phrase(phrases.GOODBYE, language, voice.gender),
+            phrases.phrase(phrases.GOODBYE, language, voice.gender, outbound),
             phrases.phrase(phrases.SORRY, language, voice.gender),
         ),
     )
@@ -231,6 +244,7 @@ class Call:
         metadata: str | None = None,
         clock: Callable[[], float] = time.time,
         log_sip_headers: bool = False,
+        detect_machines: bool = True,
         make_recorder: Callable[[int], Recorder] | None = None,
         put: Put = http_put,
     ) -> None:
@@ -240,6 +254,7 @@ class Call:
         self._metadata = metadata
         self._clock = clock
         self._log_sip_headers = log_sip_headers
+        self._detect_machines = detect_machines
         self._make_recorder = make_recorder or (lambda max_bytes: Recorder(max_bytes, clock=clock))
         self._put = put
         self.instance_id = signing.new_nonce()  # step 1: one id per job, the same for every try
@@ -251,6 +266,7 @@ class Call:
         self._caller: Caller | None = None
         self._caller_seen = asyncio.Event()
         self._takeover = False
+        self._outbound = False  # the app dials this call
         self._answered_at_ms: int | None = None
         self._answered_sent = False
         self._joined_at = 0.0
@@ -263,6 +279,7 @@ class Call:
         self._end_rule = _EndCallRule()
         self._caller_starts = 0  # how often the caller began to speak, or a turn of the caller was stored
         self._caller_speaking = False
+        self._end_asked = False  # by the model
         self._decision: _Decision | None = None
         self._decided = asyncio.Event()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -331,9 +348,9 @@ class Call:
         self._joined_at = self._clock()
         self._ring_from = ring_start(self._room.created_at(), self._joined_at)
         claim = read_claim(self._metadata)
-        # The 17 s are for phone calls only. A browser test has its own limit.
+        # The 17 s are for calls that came in. A claim has its own limits.
         self._ring_ends = None if claim else self._ring_from + RING_LIMIT
-        steps = asyncio.create_task(self._web_steps(claim) if claim else self._phone_steps())
+        steps = asyncio.create_task(self._claim_steps(claim) if claim else self._phone_steps())
         gone = asyncio.create_task(self._caller_leaves())
         late = asyncio.create_task(self._rings_too_long())
         try:
@@ -342,6 +359,8 @@ class Call:
                 result = steps.result()
                 if isinstance(result, Refusal) or not gone.done():
                     return result
+            if gone.done() and self._outbound:
+                return self._phone_left(gone.result())
             if gone.done():
                 return self._connection_lost() if gone.result() == "lost" else self._caller_left()
             log_event("ring_limit", level=logging.WARNING, seconds=RING_LIMIT)
@@ -392,7 +411,7 @@ class Call:
         ready = await self._session_steps(grant)
         return ready if isinstance(ready, Refusal) else ReadyCall(grant, ready, caller, self._takeover)
 
-    async def _web_steps(self, claim: str) -> ReadyCall | Refusal:
+    async def _claim_steps(self, claim: str) -> ReadyCall | Refusal:
         # The claim is swapped first, because it lives only 60 s. It works once, so a lost reply is not tried
         # again.
         try:
@@ -401,7 +420,13 @@ class Call:
             log_event("claim_refused", level=logging.WARNING, status=error.code)
             return Refusal("claim_refused", "end_room")
         join_by = asyncio.get_running_loop().time() + BROWSER_JOIN_SECONDS
+        if grant.direction not in ("inbound", "outbound"):
+            log_event("direction_unknown", level=logging.ERROR)
+            return Refusal("direction_unknown", "end_room")
         self._granted(grant, active=False)
+        if grant.direction == "outbound":
+            self._outbound = True
+            return await self._dial_steps(grant)
         joining = asyncio.create_task(self._browser_joins())
         try:
             # The session and the engine are prepared while the person is on the way.
@@ -419,6 +444,58 @@ class Call:
             return ReadyCall(grant, ready, caller, takeover=False)
         finally:
             joining.cancel()
+
+    async def _dial_steps(self, grant: Grant) -> ReadyCall | Refusal:
+        """The app dials only after `ready`, so nobody hears a silent call. Until the phone is picked up
+        nothing is subscribed or published."""
+        self._caller_seen.set()  # the end of the room counts from now on, also before a phone is there
+        # At most 9 s (5 and ENGINE_SECONDS) of the 15 the contract gives until `ready` goes out.
+        ready = await self._session_steps(grant)
+        if isinstance(ready, Refusal):
+            return ready
+        joining = asyncio.create_task(self._phone_joins())
+        telling = asyncio.create_task(self._app.ready(round(self._clock() * 1000)))
+        try:
+            await asyncio.wait({joining, telling}, return_when=asyncio.FIRST_COMPLETED)
+            if not joining.done():
+                if telling.result():
+                    await asyncio.wait({joining}, timeout=PHONE_JOIN_SECONDS)
+                if not joining.done():
+                    log_event("not_dialled", level=logging.WARNING)
+                    return self._start_failure("not_dialled", "not_dialled", "failed")
+            telling.cancel()  # the phone is there, so the app has it
+            caller = joining.result()
+            try:
+                async with asyncio.timeout(PHONE_ANSWER_SECONDS):
+                    await self._room.phone_answered()
+            except TimeoutError:
+                log_event("phone_rang_too_long", level=logging.WARNING, seconds=PHONE_ANSWER_SECONDS)
+                return self._start_failure("phone_rang_too_long", "service_error", "failed")
+            # Noted here: a person who hangs up at this very moment has answered all the same.
+            self._answered_at_ms = round(self._clock() * 1000)
+            return ReadyCall(grant, ready, caller, takeover=False)
+        finally:
+            for task in (joining, telling):
+                task.cancel()
+            await asyncio.gather(joining, telling, return_exceptions=True)
+
+    async def _phone_joins(self) -> Caller:
+        self._caller = await self._room.wait_for_phone()
+        return self._caller
+
+    def _phone_left(self, gone: Gone) -> Refusal:
+        """The dialled phone left or the room ended before the talk began. The room is always ended, because
+        a phone could still ring in it."""
+        if self._answered_at_ms is not None:
+            if gone == "lost":
+                return Refusal("phone_left", "end_room", self._make_end("ended", "service", "service_error"))
+            return Refusal("phone_left", "end_room", self._make_end("ended", "caller", "caller_hung_up"))
+        why = self._room.why_left() if gone == "left" else None
+        log_event("phone_left_early", level=logging.WARNING, status=(why or gone).lower())
+        if gone == "left" and self._caller is None:
+            return self._start_failure("phone_left", "not_dialled", "failed")
+        outcome, reason, ended_by = unanswered(why, self._room.phone_states())
+        return Refusal("phone_left", "end_room", self._make_end(outcome, ended_by, reason))
 
     async def _browser_joins(self) -> Caller:
         caller = await self._room.wait_for_caller("browser")
@@ -705,8 +782,28 @@ class Call:
             self._decide("provider_error", "service")
             return
         self._spawn(self._talk(ready))
+        if ready.settings.outbound and self._detect_machines:
+            self._spawn(self._look_for_a_machine())
         if self._log_sip_headers and ready.settings.channel == "pstn":
             self._spawn(self._log_headers())
+
+    async def _look_for_a_machine(self) -> None:
+        """An answering machine: hang up at once, without a message. The talk never waits for this, and only a
+        sure answer in time ends the call: a failing or slow detector means a person. So do two
+        turns, a wish for no more calls or an `end_call`: after `voicemail` the app phones again."""
+        try:
+            async with asyncio.timeout(MACHINE_SECONDS + 2):
+                machine = await self._engine.detect_machine()
+        except Exception as error:
+            log_event("machine_detection_failed", level=logging.WARNING, error=error)
+            return
+        if not machine:
+            return
+        talks = self._queue is not None and self._queue.totals.caller_turns >= 2
+        if self._wish or self._end_asked or talks:
+            log_event("machine_ignored")
+            return
+        self._decide("voicemail", "agent")
 
     async def _stop_tasks(self) -> None:
         tasks = list(self._tasks)
@@ -832,7 +929,7 @@ class Call:
             raise RuntimeError("no fixed line before the session")
         own = self._language == settings.language
         voice, _ = pick_voice(settings.voice_name if own else None, self._language)
-        return phrases.phrase(key, self._language, voice.gender)
+        return phrases.phrase(key, self._language, voice.gender, settings.outbound)
 
     @staticmethod
     def _saved(settings: CallSettings, key: str) -> FixedLine:
@@ -902,6 +999,7 @@ class Call:
         )
 
     def end_requested(self) -> None:
+        self._end_asked = True
         if self._decision is None and self._settings:
             self._spawn(self._end_call())
 
@@ -1149,7 +1247,14 @@ class Call:
             self._engine.remove_actions(gone)
         wrong = reply.state == "not_done" and reply.error in ("invalid", "too_large")
         acted = Acted(
-            prompt.action_note(name, "invalid" if wrong else reply.state, reply.code, reply.data, reply.id),
+            prompt.action_note(
+                name,
+                "invalid" if wrong else reply.state,
+                reply.code,
+                reply.data,
+                reply.id,
+                outbound=self._outbound,
+            ),
             self._tools_after(name, reply, wrong),
             done=reply.state in ("done", "simulated"),
         )
@@ -1253,6 +1358,9 @@ class Call:
                 self._lone_key.cancel()
                 self._key_stood_alone()
             await self._last_actions()
+            if self._outbound and self._hangup:
+                # After `finish` the app may phone again, and in this room a phone could still ring.
+                await asyncio.wait({self._hangup}, timeout=ROOM_END_SECONDS)
             recording = None
             keep = self.end is not None and self._queue is not None and not self._app.dead
             if self._recorder:

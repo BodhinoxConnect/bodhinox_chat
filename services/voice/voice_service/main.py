@@ -1,8 +1,9 @@
-"""The LiveKit job of the voice service: it answers calls (design 3.1, 3.16 and section 6).
+"""The LiveKit job of the voice service: it holds the calls (design 3.1, 3.16 and section 6).
 
 python -m voice_service.main start     run the worker; LiveKit Cloud does this
 
-It only answers. Nothing here can start a call; one that no agent may take can be forwarded (ca3-b).
+Nothing here can start a call: the app dials, and this service waits for the phone (ca3-c). A call that no
+agent may take can be forwarded (ca3-b).
 Settings come from the environment (config.py); a missing or wrong one stops the process, so a bad deployment
 fails its health check.
 """
@@ -11,7 +12,7 @@ import asyncio
 import json
 import os
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Set
 from typing import Any
 
 from livekit import api, rtc
@@ -22,6 +23,7 @@ from .call import Call
 from .config import Config, ConfigError, load_config
 from .engine.base import Caller, CallerKind, Engine, Gone, RoomNotFound, SoundSink
 from .quiet_logs import quiet_logs
+from .sip import CALLEE, already_active
 
 quiet_logs()  # At import, so it also holds in the process LiveKit starts for each call.
 
@@ -54,8 +56,15 @@ class LiveKitCallRoom:
         self._caller: rtc.RemoteParticipant | None = None
         self._gone = asyncio.Event()
         self._why: Gone = "left"
+        self._reason: int | None = None  # why the caller left, as LiveKit says it
+        self._dialled = False  # the app dials this caller
+        self._states: set[str] = set()
+        self._joined = asyncio.Event()
+        self._picked_up = asyncio.Event()
         self._check: asyncio.Task[None] | None = None
         self._subscribed = False
+        self.rtc_room.on("participant_connected", self._phone)
+        self.rtc_room.on("participant_attributes_changed", lambda _changed, who: self._phone(who))
         self.rtc_room.on("participant_disconnected", self._left)
         self.rtc_room.on("disconnected", self._disconnected)
         self.rtc_room.on("track_published", self._published)
@@ -85,13 +94,48 @@ class LiveKitCallRoom:
         self._caller = await self._ctx.wait_for_participant(kind=wanted)
         return Caller(self._caller.identity, kind, dict(self._caller.attributes))
 
+    async def wait_for_phone(self) -> Caller:
+        """Not ctx.wait_for_participant(): that one can miss a phone that is refused at once."""
+        self._dialled = True
+        for participant in list(self.rtc_room.remote_participants.values()):
+            self._phone(participant)
+        await self._joined.wait()
+        return Caller(CALLEE, "sip", dict(self._caller.attributes) if self._caller else {})
+
+    def _phone(self, participant: rtc.RemoteParticipant) -> None:
+        """The dialled phone joined, came back after a reconnect, or has other attributes."""
+        if (
+            self._dialled
+            and participant.kind == rtc.ParticipantKind.PARTICIPANT_KIND_SIP
+            and participant.identity == CALLEE
+        ):
+            self._caller = participant
+            self._states.add(participant.attributes.get("sip.callStatus", ""))
+            self._joined.set()
+            if already_active(participant.attributes):
+                self._picked_up.set()
+
+    async def phone_answered(self) -> None:
+        await self._picked_up.wait()
+
+    def phone_states(self) -> Set[str]:
+        return self._states
+
     async def caller_gone(self) -> Gone:
         await self._gone.wait()
         return self._why
 
-    def _is_gone(self, why: Gone) -> None:
+    def why_left(self) -> str | None:
+        if self._reason is None:
+            return None
+        try:
+            return str(rtc.DisconnectReason.Name(self._reason))  # type: ignore[arg-type]
+        except ValueError:
+            return None  # newer than the installed package
+
+    def _is_gone(self, why: Gone, reason: int | None = None) -> None:
         if not self._gone.is_set():
-            self._why = why
+            self._why, self._reason = why, reason
             self._gone.set()
 
     def _disconnected(self, reason: Any = None) -> None:
@@ -102,7 +146,7 @@ class LiveKitCallRoom:
         if self._caller is None or participant.identity != self._caller.identity:
             return
         if participant.disconnect_reason is not None:
-            self._is_gone("left")
+            self._is_gone("left", participant.disconnect_reason)
         elif self._check is None or self._check.done():
             self._check = asyncio.create_task(self._look_again(participant.identity))
 
@@ -145,6 +189,8 @@ class LiveKitCallRoom:
 
     async def remove_caller(self) -> None:
         if self._caller is None:
+            if self._dialled:
+                raise RuntimeError("a phone can still come")  # so ending the room is tried again
             return
         try:
             await self._ctx.api.room.remove_participant(
@@ -216,6 +262,7 @@ async def entry(ctx: JobContext) -> None:
         make_engine(config),
         metadata=ctx.job.metadata or None,  # never logged: it may hold the claim of a browser test
         log_sip_headers=config.log_sip_headers,
+        detect_machines=config.machine_detection,
     )
     ctx.proc.userdata[_CALL] = call
     await call.run()

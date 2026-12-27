@@ -182,7 +182,7 @@ _TURN = {
 }
 _EVENT = {
     "key": _text(r"[A-Za-z0-9_.:-]{1,100}"),
-    "kind": _one_of("answered", "ai_retry", "backup_used", "opt_out"),
+    "kind": _one_of("answered", "ai_retry", "backup_used", "opt_out", "ready"),
     "code": _or_null(_text(r"[a-z0-9_]{1,60}")),
     "value_ms": _OFFSET,
     "at_ms": _int(0),
@@ -239,6 +239,10 @@ SHAPES: dict[str, dict[str, Callable[[Any], bool]]] = {
             "session_refused",
             "provider_error",
             "service_error",
+            "busy",
+            "dial_failed",
+            "not_dialled",
+            "voicemail",
         ),
         "answered_at_ms": _or_null(_int(0)),
         "ended_at_ms": _int(0),

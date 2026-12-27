@@ -1,12 +1,34 @@
-"""SIP attributes of the caller to the fields of `inbound` (design 3.3). No value from here is ever logged."""
+"""SIP attributes of the caller to the fields of `inbound` (design 3.3). No value from here is ever logged.
+
+Also what the end of a phone that we called means (contract, section 8).
+"""
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
+from typing import Literal
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 _PROVIDER_ID = re.compile(r"[A-Za-z0-9_.:@-]{1,200}")
 _NUMBER = re.compile(r"\+?[0-9]{3,20}")
 MAX_CALLER_NUMBER = 64
+
+CALLEE = "callee"  # the identity the app gives to the phone it dials
+Unanswered = tuple[Literal["not_answered", "failed"], str, Literal["caller", "service"]]
+# LiveKit's reason when the phone left before the answer: outcome, reason and ended_by of `finish`.
+_UNANSWERED: dict[str, Unanswered] = {
+    "USER_REJECTED": ("not_answered", "busy", "caller"),
+    "USER_UNAVAILABLE": ("not_answered", "not_answered", "caller"),
+    "SIP_TRUNK_FAILURE": ("failed", "dial_failed", "service"),
+}
+
+
+def unanswered(disconnect_reason: str | None, states: Set[str]) -> Unanswered:
+    """Every other reason, an unknown one or none is `service_error`: the phone may have rung, so the app
+    must not phone again by itself. So is a trunk that failed after the phone rang, and every reason after
+    `active`: somebody picked up. `states`: each `sip.callStatus` the phone has had."""
+    rang = disconnect_reason == "SIP_TRUNK_FAILURE" and "ringing" in states
+    reason = "" if rang or "active" in states else disconnect_reason or ""
+    return _UNANSWERED.get(reason, ("failed", "service_error", "service"))
 
 
 class SipFieldsMissing(Exception):
@@ -39,5 +61,6 @@ def inbound_fields(attributes: Mapping[str, str]) -> dict[str, str | None]:
 
 
 def already_active(attributes: Mapping[str, str]) -> bool:
-    """True when LiveKit says the caller is on the line: an agent before this one answered."""
+    """True when LiveKit says the person is on the line: an agent before this one answered, or a phone that we
+    called was picked up."""
     return attributes.get("sip.callStatus") == "active"

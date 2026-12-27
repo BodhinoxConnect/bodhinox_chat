@@ -16,6 +16,11 @@ ROOM_AGE_MAX = 60.0  # an older creation time is not believed
 FIND_CALLER_SECONDS = 5.0
 ENGINE_SECONDS = 4.0
 BROWSER_JOIN_SECONDS = 20.0  # from the reply to `claim`
+# A call the app wants made (ca3-c). The app closes one that is not answered in 180 s, so none may grow.
+READY_SECONDS = 10.0  # for posting `ready`, all tries together
+PHONE_JOIN_SECONDS = 30.0  # from the 200 to `ready`, or the end of its last try
+PHONE_ANSWER_SECONDS = 60.0  # from the moment the phone joined
+MACHINE_SECONDS = 25.0  # from the answer; who is not surely a machine by then is a person
 
 WRAP_UP_BEFORE = 20.0
 GOODBYE_BEFORE = 8.0

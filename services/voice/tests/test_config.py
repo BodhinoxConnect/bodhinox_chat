@@ -42,6 +42,7 @@ def test_a_missing_setting_stops_the_process(name, value):
         ("VOICE_ENGINE", "fake"),
         ("VOICE_ENGINE", "sarvam_ready_made"),
         ("VOICE_LIVEKIT_AGENT_NAME", "marked name"),
+        ("VOICE_MACHINE_DETECTION", "marked"),
     ],
 )
 def test_a_wrong_setting_stops_the_process_without_showing_it(name, value):
@@ -53,6 +54,12 @@ def test_a_wrong_setting_stops_the_process_without_showing_it(name, value):
 @pytest.mark.parametrize("value, on", [("true", True), ("1", False), ("false", False), ("", False)])
 def test_header_names_are_logged_only_when_asked(value, on):
     assert load_config({**GOOD, "VOICE_LOG_SIP_HEADERS": value}).log_sip_headers is on
+
+
+@pytest.mark.parametrize("value, on", [(None, True), (" ", True), ("on", True), ("off", False)])
+def test_machine_detection_is_on_unless_it_is_switched_off(value, on):
+    config = load_config(GOOD if value is None else {**GOOD, "VOICE_MACHINE_DETECTION": value})
+    assert config.machine_detection is on
 
 
 def test_the_app_accepts_the_version():

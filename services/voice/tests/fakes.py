@@ -124,14 +124,24 @@ class FakeRoom:
         self._joined = asyncio.Event()
         self._gone = asyncio.Event()
         self._why = "left"
+        self._picked_up = asyncio.Event()
+        self.reason: str | None = None
+        self.states: set[str] = set()
 
     # ---- the test's side ----
 
     def join(self, caller: Any) -> None:
         self.caller = caller
+        self.states.add(caller.attributes.get("sip.callStatus", ""))
         self._joined.set()
 
-    def leave(self) -> None:
+    def pick_up(self) -> None:
+        """The dialled phone is answered."""
+        self.states.add("active")
+        self._picked_up.set()
+
+    def leave(self, reason: str | None = None) -> None:
+        self.reason = reason
         self._gone.set()
 
     def lose_connection(self) -> None:
@@ -163,6 +173,20 @@ class FakeRoom:
     async def wait_for_caller(self, kind: str) -> Any:
         await self._joined.wait()
         return self.caller
+
+    async def wait_for_phone(self) -> Any:
+        self.journal.append("wait_for_phone")
+        await self._joined.wait()
+        return self.caller
+
+    async def phone_answered(self) -> None:
+        await self._picked_up.wait()
+
+    def phone_states(self) -> set[str]:
+        return self.states
+
+    def why_left(self) -> str | None:
+        return self.reason
 
     async def caller_gone(self) -> str:
         await self._gone.wait()
@@ -221,6 +245,9 @@ class FakeEngine:
         self.play_error: Exception | None = None
         self.tell_seconds = 0.0  # how long told() takes
         self.left_open = False  # a result was no success
+        self.machine: Any = False  # what detect_machine() finds, or the error it raises
+        self.machine_seconds = 0.0
+        self.detections: list[str] = []  # what became of each
 
     async def prepare(self, call: Any) -> None:
         self.settings = call
@@ -257,6 +284,17 @@ class FakeEngine:
         if self.stuck:
             await asyncio.Event().wait()
         await asyncio.sleep(self.line_seconds)
+
+    async def detect_machine(self) -> bool:
+        self.detections.append("began")
+        try:
+            await asyncio.sleep(self.machine_seconds)
+        except asyncio.CancelledError:
+            self.detections.append("cancelled")
+            raise
+        if isinstance(self.machine, Exception):
+            raise self.machine
+        return self.machine
 
     async def told(self) -> bool:
         await asyncio.sleep(self.tell_seconds)

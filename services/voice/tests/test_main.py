@@ -372,7 +372,7 @@ class FakeCall:
 
 
 async def test_the_job_connects_without_subscribing_runs_the_call_and_saves_afterwards(monkeypatch, caplog):
-    for name, value in {**ENV, "VOICE_LOG_SIP_HEADERS": "true"}.items():
+    for name, value in {**ENV, "VOICE_LOG_SIP_HEADERS": "true", "VOICE_MACHINE_DETECTION": "off"}.items():
         monkeypatch.setenv(name, value)
     monkeypatch.setattr(service, "Call", FakeCall)
     FakeCall.made = []
@@ -381,7 +381,11 @@ async def test_the_job_connects_without_subscribing_runs_the_call_and_saves_afte
     [call] = FakeCall.made
     assert job.journal == [("connect", {"auto_subscribe": service.AutoSubscribe.SUBSCRIBE_NONE})]
     assert isinstance(call.room, service.LiveKitCallRoom) and call.engine.name == "sarvam_livekit"
-    assert call.options == {"metadata": '{"v":1,"claim":"bvc_marked-claim"}', "log_sip_headers": True}
+    assert call.options == {
+        "metadata": '{"v":1,"claim":"bvc_marked-claim"}',
+        "log_sip_headers": True,
+        "detect_machines": False,
+    }
     assert call.journal == ["run"], "the main function saves nothing"
     await service.after_call(job)
     assert call.journal == ["run", "save"] and job.proc.userdata == {}
@@ -397,8 +401,101 @@ async def test_a_phone_call_has_no_metadata(monkeypatch):
     monkeypatch.setattr(service, "Call", FakeCall)
     FakeCall.made = []
     await service.entry(FakeJob())
-    assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False}
+    assert FakeCall.made[0].options == {"metadata": None, "log_sip_headers": False, "detect_machines": True}
     await FakeCall.made[0].app.aclose()
+
+
+# ---- a phone that the app dials (ca3-c) ----
+
+
+def phone(status: str = "ringing", identity: str = "callee", kind: Any = None) -> FakeParticipant:
+    sip = rtc.ParticipantKind.PARTICIPANT_KIND_SIP
+    return FakeParticipant(identity, sip if kind is None else kind, {"sip.callStatus": status})
+
+
+async def test_only_the_dialled_phone_is_waited_for_and_only_active_is_an_answer():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    joins, changes = (
+        job.room.handlers[f"participant_{name}"] for name in ("connected", "attributes_changed")
+    )
+    waiting = asyncio.create_task(room.wait_for_phone())
+    answered = asyncio.create_task(room.phone_answered())
+    await asyncio.sleep(0)
+    joins(phone("active", identity="somebody"))
+    joins(phone("active", kind=rtc.ParticipantKind.PARTICIPANT_KIND_STANDARD))
+    await asyncio.sleep(0)
+    assert not waiting.done()
+    callee = phone("dialing")
+    joins(callee)
+    assert (await asyncio.wait_for(waiting, 1)).identity == "callee"
+    for status in ("ringing", "automation", "hangup", "ACTIVE", ""):
+        callee.attributes["sip.callStatus"] = status
+        changes({"sip.callStatus": status}, callee)
+        await asyncio.sleep(0.01)
+        assert not answered.done(), status
+    assert room.phone_states() == {"dialing", "ringing", "automation", "hangup", "ACTIVE", ""}
+    assert not callee.track_publications["t1"].subscribed
+    # Our own connection was made anew: LiveKit has a new object for the same phone.
+    again = phone("active")
+    joins(again)
+    await asyncio.wait_for(answered, 1)
+    assert "active" in room.phone_states()
+    room.subscribe_caller()
+    assert again.track_publications["t1"].subscribed
+
+
+async def test_a_phone_that_is_there_already_and_answered_is_found():
+    job = FakeJob()
+    job.room.remote_participants["callee"] = phone("active")
+    room = service.LiveKitCallRoom(job)
+    await asyncio.wait_for(room.wait_for_phone(), 1)
+    await asyncio.wait_for(room.phone_answered(), 1)
+
+
+@pytest.mark.parametrize(
+    "reason, name",
+    [
+        (rtc.DisconnectReason.USER_REJECTED, "USER_REJECTED"),
+        (rtc.DisconnectReason.USER_UNAVAILABLE, "USER_UNAVAILABLE"),
+        (rtc.DisconnectReason.SIP_TRUNK_FAILURE, "SIP_TRUNK_FAILURE"),
+        (rtc.DisconnectReason.ROOM_DELETED, "ROOM_DELETED"),
+        (99, None),
+    ],
+)
+async def test_why_the_phone_left_is_kept_also_when_it_leaves_at_once(reason, name):
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    waiting = asyncio.create_task(room.wait_for_phone())
+    await asyncio.sleep(0)
+    callee = phone()
+    job.room.handlers["participant_connected"](callee)  # both before any other task runs
+    callee.disconnect_reason = reason
+    job.room.handlers["participant_disconnected"](callee)
+    job.room.handlers["disconnected"](rtc.DisconnectReason.ROOM_DELETED)
+    assert await asyncio.wait_for(room.caller_gone(), 1) == "left"
+    assert (await waiting).identity == "callee" and room.why_left() == name
+
+
+async def test_the_end_of_the_room_is_no_reason_of_the_phone():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    waiting = asyncio.create_task(room.wait_for_phone())
+    await asyncio.sleep(0)
+    job.room.handlers["disconnected"](rtc.DisconnectReason.ROOM_DELETED)
+    assert await asyncio.wait_for(room.caller_gone(), 1) == "left" and room.why_left() is None
+    with pytest.raises(RuntimeError):
+        await room.remove_caller()  # nobody to remove is not a room that was ended: a phone may still come
+    waiting.cancel()
+
+
+async def test_a_call_that_came_in_never_takes_another_participant_for_its_caller():
+    job = FakeJob()
+    room = service.LiveKitCallRoom(job)
+    await room.wait_for_caller("sip")
+    job.room.handlers["participant_connected"](phone("active"))
+    room.subscribe_caller()
+    assert job.caller.track_publications["t1"].subscribed
 
 
 # ---- the forward of a refused call (ca3-b) ----
