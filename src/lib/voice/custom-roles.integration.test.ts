@@ -134,6 +134,28 @@ describe.skipIf(!fixtureDatabaseUrls())('AI calls with a custom role, on Postgre
     expect((await detail(extra, 'DELETE')).status).toBe(200);
   });
 
+  it('the weekly check sheet follows the level of calls, the feature and the chats of the role (ca3-f)', async () => {
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    const sheetCall = await newCall(a.conversationId);
+    await q("UPDATE voice_calls SET started_at=now()-interval '7 days', provider_confirmed_at=now() WHERE id=$1", [sheetCall]);
+    const sheet = () => call(() => import('@/app/api/voice/checks/route'), '/api/voice/checks');
+    const save = () => call(() => import('@/app/api/voice/checks/[id]/route'), `/api/voice/checks/${sheetCall}`, { id: sheetCall }, 'PUT',
+      { opening_ok: true, task: 'done', asked: 0, captured: 0, written: 0, written_right: 0, opt_out: 'none' });
+    const access = { calls: 'agent', chats: 'agent', contacts: 'none' } as const;
+    await give('agent', { ...access, chats: 'none' });
+    expect(JSON.parse((await sheet()).text)).toMatchObject({ calls: [] });
+    expect((await save()).status).toBe(404);
+    for (const role of [[{ ...access, calls: 'viewer' }, []], [{ ...access, calls: 'none' }, []], [access, ['voice.review']]] as const) {
+      await give('agent', role[0], [...role[1]]);
+      expect([(await sheet()).status, (await save()).status], JSON.stringify(role)).toEqual([403, 403]);
+    }
+    expect(await q('SELECT 1 FROM voice_call_checks WHERE account_id=$1', [a.accountId])).toEqual([]);
+    await give('agent', access);
+    expect((await sheet()).text).toContain(sheetCall);
+    expect((await save()).status).toBe(200);
+    await q('DELETE FROM voice_calls WHERE id=$1', [sheetCall]);
+  });
+
   it('puts no number on the do-not-call list from a call the role may not see, by itself or with a complaint (ca3-d1)', async () => {
     vi.stubEnv('VOICE_LINES_ENABLED', 'true');
     const listed = (call_id: string) => call(() => import('@/app/api/voice/dnc/route'), '/api/voice/dnc', {}, 'POST', { call_id });

@@ -46,6 +46,8 @@ import en from '../../../messages/en.json';
 import type { ComplaintView } from '@/lib/voice/complaints';
 import type { DncEntryView } from '@/lib/voice/dnc-list';
 import type { VoiceLinesPage } from '@/lib/voice/settings';
+import { CheckForm, CheckRow, Sheet } from './call-checks';
+import type { CheckCall, CheckInput } from '@/lib/voice/checks';
 import { VoiceLines } from './voice-lines';
 import { CallingTerms, CallRules, ComplaintForm, Complaints, DncList } from './voice-rules';
 
@@ -409,6 +411,127 @@ describe('on the page of a call', () => {
       expect(it.text()).not.toContain(texts.call.listed);
       expect(it.button(texts.call.add)).toBeUndefined();
     }
+  });
+});
+
+describe('the weekly check sheet (ca3-f)', () => {
+  const words = en.Voice.checks, INPUT: CheckInput = { opening_ok: true, task: 'done', asked: 4, captured: 3, written: 2, written_right: 1, opt_out: 'none' };
+  const CHECK = { ...INPUT, checked_at: '2027-01-12T10:00:00.000Z' };
+  const row = (id: string, over: Partial<CheckCall> = {}): CheckCall => ({ id, direction: 'inbound', started_at: '2027-01-05T10:00:00.000Z', duration_seconds: 65, agent: 'Asha',
+    words_until: '2027-04-05T10:00:00.000Z', words_gone: false, check: null, ...over });
+  const sheetOf = (calls: CheckCall[], week = '2027-01-04') => ({ week, retention_days: 90, calls });
+  type FormProps = Parameters<typeof CheckForm>[0];
+  const formOf = (over: Partial<FormProps> = {}) => {
+    const props: FormProps = { call: row('c1'), label: 'x', onSaved: vi.fn(), onAgain: vi.fn(async () => null), onClose: vi.fn(), ...over };
+    return { props, form: mount(CheckForm, props) };
+  };
+  const type = (form: ReturnType<typeof formOf>['form'], field: string, value: string) => call(form.one('id', `check-c1-${field}`), 'onChange', { target: { value } });
+  const fill = (form: ReturnType<typeof formOf>['form']) => {
+    call(form.one('id', 'check-c1-opening'), 'onChange', 'yes');
+    call(form.one('id', 'check-c1-task'), 'onChange', 'done');
+    for (const [field, value] of [['asked', '4'], ['captured', '3'], ['written', '2'], ['written_right', '1']]) type(form, field, value);
+    call(form.one('id', 'check-c1-opt_out'), 'onChange', 'none');
+  };
+  const save = async (form: ReturnType<typeof formOf>['form']) => { submit(form.one('onSubmit')); await settle(); await settle(); };
+
+  it('chooses nothing beforehand, and names every answer that is missing or wrong before it sends anything', async () => {
+    const { form } = formOf();
+    await save(form);
+    expect(h.fetch).not.toHaveBeenCalled();
+    for (const field of ['opening', 'task', 'opt_out']) expect(form.one('id', `check-c1-${field}`)).toMatchObject({ value: null, error: words.errors.choose });
+    expect(form.all().filter((e) => e.props['aria-invalid']).map((e) => e.props.id)).toEqual(['check-c1-asked', 'check-c1-captured', 'check-c1-written', 'check-c1-written_right']);
+    form.all();
+    expect(h.focused).toEqual(['check-c1-opening']);
+    fill(form);
+    for (const [field, value, error] of [['asked', '21', 'from 0 to 20'], ['written', '1.5', 'from 0 to 20'], ['captured', '5', words.errors.more], ['written_right', '3', words.errors.more]]) {
+      type(form, field, value);
+      await save(form);
+      expect(form.text()).toContain(error);
+      expect(form.one('id', `check-c1-${field}-error`)).toBeDefined();
+      fill(form);
+    }
+    expect(h.fetch).not.toHaveBeenCalled();
+  });
+  it('sends the whole check once, and hands over what was saved', async () => {
+    const { form, props } = formOf();
+    fill(form);
+    answer(200, { check: CHECK });
+    const box = form.one('onSubmit');
+    submit(box); submit(box);
+    await settle();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(sent(0)).toEqual(['PUT', '/api/voice/checks/c1', INPUT]);
+    expect(props.onSaved).toHaveBeenCalledWith(CHECK);
+    expect(h.success).toHaveBeenCalledWith(words.saved);
+  });
+  it('a correction starts from what was saved', () => {
+    const { form } = formOf({ call: row('c1', { check: { ...CHECK, opening_ok: false } }) });
+    expect(['opening', 'task', 'asked', 'captured', 'written', 'written_right', 'opt_out'].map((field) => form.one('id', `check-c1-${field}`)!.value)).toEqual(['no', 'done', '4', '3', '2', '1', 'none']);
+  });
+  it('a lost answer: saved when the sheet says so, else an error, and what was filled in stays', async () => {
+    const lost = formOf({ onAgain: async () => row('c1', { check: CHECK }) });
+    fill(lost.form);
+    h.fetch.mockRejectedValueOnce(new Error('offline'));
+    await save(lost.form);
+    expect(lost.props.onSaved).toHaveBeenCalledWith(CHECK);
+    expect(lost.form.text()).not.toContain(general.failed);
+    // Somebody else's check, none, or the sheet could not be read either.
+    for (const now of [row('c1', { check: { ...CHECK, captured: 2 } }), row('c1'), null]) {
+      const { form, props } = formOf({ onAgain: async () => now });
+      fill(form);
+      h.fetch.mockRejectedValueOnce(new Error('offline'));
+      await save(form);
+      expect(form.text()).toContain(general.failed);
+      expect(form.one('id', 'check-c1-asked')!.value).toBe('4');
+      expect(props.onSaved).not.toHaveBeenCalled();
+    }
+    const often = formOf();
+    fill(often.form);
+    refuse(429);
+    await save(often.form);
+    expect(often.form.text()).toContain(general.slow_down);
+  });
+
+  const rowOf = (it: { all: () => Found[] }, id: string) => it.all().find((e) => e.type === CheckRow && (e.props.call as CheckCall).id === id)!.props as unknown as Parameters<typeof CheckRow>[0];
+  it('counts what is checked, and a save counts at once', async () => {
+    answer(200, sheetOf([row('c1'), row('c2', { check: CHECK }), row('c3')]));
+    const it = await shown(Sheet, undefined as never);
+    expect(it.text()).toContain('1 of 3 checked');
+    expect(it.text()).toContain('Calls from 2027-01-04 to 2027-01-10, India time');
+    expect(it.text()).toContain('90 days');
+    rowOf(it, 'c1').onSaved(CHECK);
+    expect(it.text()).toContain('2 of 3 checked');
+    expect(rowOf(it, 'c1').call.check).toEqual(CHECK);
+  });
+  it('a call that left the sheet is named, and a new week does not take the open one away', async () => {
+    answer(200, sheetOf([row('c1'), row('c2')]));
+    const it = await shown(Sheet, undefined as never);
+    answer(200, sheetOf([row('c9')], '2027-01-11'));
+    expect(await rowOf(it, 'c1').onAgain()).toBeNull();
+    expect(rowOf(it, 'c1').call.id).toBe('c1');
+    answer(200, sheetOf([row('c2'), row('c3')]));
+    expect(await rowOf(it, 'c1').onAgain()).toBe('gone');
+    expect(it.text()).toContain(words.gone);
+    expect(it.all().filter((e) => e.type === CheckRow)).toHaveLength(2);
+    expect(rowOf(it, 'c3')).toBeDefined();
+  });
+  it.each([[403, words.forbidden], [500, words.failed], [200, words.nothing]])('an answer %s without calls says why', async (status, text) => {
+    answer(status, status === 200 ? sheetOf([]) : {});
+    const it = await shown(Sheet, undefined as never);
+    expect(it.all().some((e) => e.props.title === text || e.props.message === text)).toBe(true);
+  });
+  it('a row has a link to its call, says when the words go, and every text is in the catalogue', () => {
+    const html = (call: CheckCall, form = false) => renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" onError={(error) => { throw error; }}>
+        {form ? <CheckForm {...formOf({ call }).props} /> : <CheckRow {...formOf({ call }).props} />}
+      </NextIntlClientProvider>);
+    const open = html(row('c1')), checked = html(row('c1', { check: CHECK, words_gone: true }));
+    expect(open).toContain('href="/inbox/calls/ai/c1"');
+    expect(open).toContain('Words and recording are deleted after 2027-04-05');
+    expect(checked).toContain(words.wordsGone);
+    expect(checked).toContain(`>${words.correct}<`);
+    const form = html(row('c1'), true);
+    for (const question of Object.values(words.questions)) expect(form).toContain(question);
   });
 });
 

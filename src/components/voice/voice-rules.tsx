@@ -29,15 +29,15 @@ import { refusal, useFocus, useSend } from './line-onboarding';
 import { voiceCallPath } from './voice-call-row';
 
 const URL = '/api/voice';
-const TALL = 'min-h-11 sm:min-h-9';
+export const TALL = 'min-h-11 sm:min-h-9';
 const KINDS = ['unwanted_call', 'ai_not_said', 'wrong_information', 'privacy', 'other'] as const satisfies readonly ComplaintInput['kind'][];
 const SOURCES = ['caller', 'operator', 'authority', 'other'] as const satisfies readonly ComplaintInput['source'][];
 const RESULTS = ['solved', 'not_ours', 'not_true'] as const satisfies readonly ComplaintResult[];
 
-type General = ReturnType<typeof refusal<never>>;
+export type General = ReturnType<typeof refusal<never>>;
 interface Listed<T> { items: T[]; total: number; page: number; page_size: number }
 
-async function read<T>(path: string): Promise<T | General> {
+export async function read<T>(path: string): Promise<T | General> {
   const response = await authFetch(`${URL}${path}`, { cache: 'no-store' }).catch(() => null);
   const body = response?.ok ? await response.json().catch(() => null) as T | null : null;
   return body ?? refusal<never>({ status: response?.ok ? 0 : response?.status ?? 0 }, []);
@@ -247,7 +247,7 @@ export function DncList() {
 }
 
 /** A choice of codes. Null: nothing chosen yet. */
-function Choice<C extends string>({ id, label, codes, value, text, disabled, error, hint, onChange }: {
+export function Choice<C extends string>({ id, label, codes, value, text, disabled, error, hint, onChange }: {
   id: string; label: string; codes: readonly C[]; value: C | null; text: (code: C) => string; disabled: boolean; error?: string | null; hint?: string | null; onChange: (code: C) => void;
 }) {
   const t = useTranslations('Voice.rules');

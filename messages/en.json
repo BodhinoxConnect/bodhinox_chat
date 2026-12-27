@@ -34464,6 +34464,10 @@
         "title": "Captured details",
         "body": "Details the AI heard in calls, waiting for your approval"
       },
+      "check": {
+        "title": "Weekly check",
+        "body": "Listen to up to 20 calls of last week and note how the agent did"
+      },
       "settings": {
         "title": "Phone lines and settings",
         "body": "Your numbers, recording and caller consent"
@@ -35220,6 +35224,65 @@
           "correction": "Correction",
           "rent": "Monthly price of a phone number"
         }
+      }
+    },
+    "checks": {
+      "loading": "Loading the sheet",
+      "help": "Open each call, listen or read, and answer the questions. The calls are chosen by chance, so the result is fair. You see only calls that you may open.",
+      "list": "Calls to check",
+      "week": "Calls from {from} to {to}, India time",
+      "count": "{checked} of {total} checked",
+      "keep": "Words and recordings are deleted {days, plural, one {# day} other {# days}} after the call. Check each call before then.",
+      "wordsUntil": "Words and recording are deleted after {date}",
+      "wordsGone": "The time to keep the words and recording is over. Check this call only if you heard it before.",
+      "nothing": "No calls to check",
+      "nothingBody": "Last week had no answered phone calls that you can open. Look again on Monday.",
+      "forbidden": "You are not allowed to check calls",
+      "failed": "The sheet could not be loaded.",
+      "gone": "This call is no longer on the sheet, so it was not saved. The others are as they were.",
+      "checked": "Checked",
+      "open": "Open call (new tab)",
+      "openCall": "Open call (new tab), {time}",
+      "check": "Check",
+      "checkCall": "Check, call of {time}",
+      "correct": "Correct",
+      "correctCall": "Correct, call of {time}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "saved": "Check saved",
+      "questions": {
+        "opening": "Did the agent say the name of your business and that it is an AI assistant?",
+        "task": "Did the agent finish what the call was about?",
+        "asked": "How many details did the agent have to ask for?",
+        "captured": "How many of them did it get?",
+        "written": "How many details were saved without a person approving them?",
+        "written_right": "How many of those are right?",
+        "opt_out": "Did the person ask not to be called again?"
+      },
+      "hints": {
+        "asked": "For example name, city or date. 0 to {max}.",
+        "captured": "Not more than it had to ask for.",
+        "written": "See the captured details on the call page. 0 to {max}.",
+        "written_right": "Compare them with what the person said."
+      },
+      "openings": {
+        "yes": "Yes, both",
+        "no": "No, one or both were missing"
+      },
+      "tasks": {
+        "done": "Yes",
+        "not_done": "No",
+        "none": "There was nothing to do"
+      },
+      "optOuts": {
+        "none": "No",
+        "honoured": "Yes, and the agent confirmed it",
+        "missed": "Yes, but the agent did not act on it"
+      },
+      "errors": {
+        "choose": "Choose an answer.",
+        "number": "Enter a number from 0 to {max}.",
+        "more": "This cannot be more than the number before it."
       }
     }
   }

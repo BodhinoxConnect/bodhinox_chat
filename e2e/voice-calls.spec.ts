@@ -516,5 +516,5 @@ test('the left menu has Calling agent, whose page opens the calls and, for an ad
   await page.context().clearCookies();
   await login(page, agentMember);
   await page.goto('/calling-agent');
-  await expect(page.locator('[data-calling-link]')).toHaveCount(3);
+  await expect(page.locator('[data-calling-link]')).toHaveCount(4);
 });

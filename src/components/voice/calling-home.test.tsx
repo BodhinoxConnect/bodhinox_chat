@@ -14,8 +14,8 @@ vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => (
 
 import { CallingHome } from './calling-home';
 
-const render = (captures = false) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}><CallingHome captures={captures} /></NextIntlClientProvider>);
-const links = (captures?: boolean) => [...render(captures).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+const render = (captures = false, checks = false) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}><CallingHome captures={captures} checks={checks} /></NextIntlClientProvider>);
+const links = (captures?: boolean, checks?: boolean) => [...render(captures, checks).matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
 
 describe('Calling agent page', () => {
   afterEach(() => vi.unstubAllEnvs());
@@ -48,6 +48,17 @@ describe('Calling agent page', () => {
     h.closed = '/contacts';
     expect(links(true)).toEqual(['/agents?tab=agents', '/inbox/calls']);
     h.closed = '';
+  });
+
+  it('links to the weekly check only while its switch is on, for agents and up', () => {
+    vi.stubEnv('NEXT_PUBLIC_VOICE_AGENT_ENABLED', 'true');
+    h.data = { voice: { available: true } };
+    h.isAdmin = false;
+    expect(links(false, true)).toEqual(['/agents?tab=agents', '/inbox/calls', '/calling-agent/check']);
+    expect(links(true, false)).not.toContain('/calling-agent/check');
+    h.isAgent = false;
+    expect(links(false, true)).not.toContain('/calling-agent/check');
+    h.isAgent = true;
   });
 
   it('waits for the channel state, then is not found without AI phone calls', () => {

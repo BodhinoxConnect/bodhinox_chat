@@ -317,6 +317,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "khaga-ai.agents": { crumbs: ["Agents"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/agents/agents-panel.tsx"] },
   "calling-agent.page": { crumbs: [], files: ["src/components/voice/calling-home.tsx", "src/components/voice/voice-stats.tsx", "src/app/(dashboard)/calling-agent/page.tsx"] },
   "calling-agent.captures": { crumbs: ["Captured details"], files: ["src/components/voice/waiting-captures.tsx", "src/app/(dashboard)/calling-agent/captures/page.tsx"] },
+  "calling-agent.check": { crumbs: ["Weekly check"], files: ["src/components/voice/call-checks.tsx", "src/app/(dashboard)/calling-agent/check/page.tsx"] },
   "khaga-ai.agents.calls": { crumbs: ["Agents", "Phone calls"], files: ["src/components/voice/agent-calls-tab.tsx", "src/components/ai/agents/agent-dialog.tsx"] },
   "khaga-ai.agents.list": { crumbs: ["Agents", "Agent list"], files: ["src/components/ai/agents/agents-panel.tsx", "src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents.stage": { crumbs: ["Agents", "Khaga"], files: ["src/components/ai/alive/khaga-stage.tsx", "src/app/(dashboard)/agents/page.tsx"] },

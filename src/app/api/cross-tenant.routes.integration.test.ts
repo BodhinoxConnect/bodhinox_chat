@@ -44,7 +44,7 @@ type Extra = Record<'task' | 'ticket' | 'ticketView' | 'ticketField' | 'list' | 
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'webPopup'
   | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog' | 'webForm' | 'emailToolPush' | 'emailToolLabel' | 'indiamartLead' | 'externalBooking' | 'productQuestion'
-  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceLineRequest' | 'voiceCapture' | 'voiceComplaint' | 'voiceDnc', string>;
+  | 'customRole' | 'voiceCall' | 'voiceTest' | 'voiceLine' | 'voiceLineRequest' | 'voiceCapture' | 'voiceComplaint' | 'voiceDnc' | 'voiceCheckCall', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -130,6 +130,7 @@ const VOICE_ON = { VOICE_AGENT_ENABLED: 'true' };
 const CAPTURE_ON = { ...VOICE_ON, VOICE_CAPTURE_ENABLED: 'true' };
 const ACTIONS_ON = { ...VOICE_ON, VOICE_ACTIONS_ENABLED: 'true' };
 const LINES_ON = { ...VOICE_ON, VOICE_LINES_ENABLED: 'true' };
+const VOICE_CHECK = { opening_ok: true, task: 'done', asked: 2, captured: 1, written: 1, written_right: 1, opt_out: 'none' };
 /** The end of every fixture line's number: giving one back needs it. */
 const LINE_LAST4 = '4321';
 // Chat export v2 (v3.0-f): 404 to everyone while the switch is off; a request also needs storage to be configured (nothing is stored here).
@@ -567,6 +568,8 @@ export const CASES: Case[] = [
   { route: 'voice/lines/requests/[id]', method: 'DELETE', params: extra('voiceLineRequest'), env: LINES_ON },
   { route: 'voice/complaints/[id]', method: 'PATCH', params: extra('voiceComplaint'), env: LINES_ON, body: () => ({ result: 'not_true' }) },
   { route: 'voice/dnc/[id]', method: 'DELETE', params: extra('voiceDnc'), env: LINES_ON, body: () => ({ asked_again: true }) },
+  // ca3-f: a call of the weekly check sheet.
+  { route: 'voice/checks/[id]', method: 'PUT', params: extra('voiceCheckCall'), env: LINES_ON, body: () => VOICE_CHECK },
   { route: 'voice/lines/[id]', method: 'PATCH', params: extra('voiceLine'), env: LINES_ON, body: () => ({ fallback: 'forward', forward_number: '9876543210' }) },
   { route: 'voice/lines/[id]/release', method: 'POST', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }) },
   { route: 'voice/test-calls/[id]/end', method: 'POST', params: extra('voiceTest'), env: VOICE_ON },
@@ -804,7 +807,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints', 'voice_dnc_entries',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints', 'voice_dnc_entries', 'voice_call_checks',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -984,6 +987,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
         VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now(),now(),now())`, [a, t.contactId, t.conversationId, randomUUID()]);
       return one("INSERT INTO voice_captured_fields(account_id,call_id,field,proposed_value,confidence,turns,quote,reason) VALUES($1,$2,'city',$3,0.9,'{0}',$3,'auto_off')", [a, id, `p15 city ${tag}`]);
     })(),
+    // Seven days ago is always a day of last week.
+    voiceCheckCall: await one(`INSERT INTO voice_calls(account_id,channel,direction,status,contact_id,conversation_id,livekit_call_id,max_call_seconds,started_at,answered_at,ended_at,provider_confirmed_at)
+      VALUES($1,'pstn','inbound','completed',$2,$3,$4,300,now()-interval '7 days',now()-interval '7 days',now()-interval '7 days',now())`, [a, t.contactId, t.conversationId, randomUUID()]),
     voiceComplaint: await one("INSERT INTO voice_complaints(account_id,kind,source,created_by) VALUES($1,'other','caller',$2)", [a, u]),
     // The same number in both workspaces.
     voiceDnc: await one("INSERT INTO voice_dnc_entries(account_id,phone_number,source) VALUES($1,'919800000009','voice')", [a]),
@@ -1287,6 +1293,17 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
   }, 60_000);
 
+  it("the weekly check sheet (ca3-f): A sees its own calls and none of B's", async () => {
+    const mod = (await routeModules['/src/app/api/voice/checks/route.ts']()) as unknown as { GET: (r: Request) => Promise<Response> };
+    for (const [name, value] of Object.entries(LINES_ON)) vi.stubEnv(name, value);
+    try {
+      const response = await callRoute(mod.GET, await signedRequest(a.users.owner, 'GET', '/api/voice/checks')), text = await response.text();
+      expect(response.status).toBe(200);
+      expect(text).toContain(a.extra.voiceCheckCall);
+      for (const value of [b.extra.voiceCheckCall, b.extra.voiceCall, b.contactId]) expect(text).not.toContain(value);
+    } finally { vi.unstubAllEnvs(); }
+  }, 60_000);
+
   it("the do-not-call list (ca3-d1): A sees none of B's, cannot list the number of B's call, and the same number is one entry in each", async () => {
     const mod = (await routeModules['/src/app/api/voice/dnc/route.ts']()) as unknown as Record<'GET' | 'POST', (r: Request) => Promise<Response>>;
     const send = async (method: 'GET' | 'POST', body?: object) => {
@@ -1425,6 +1442,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'voice/dnc', method: 'POST', as: 'agent', permission: 'voice.settings', params: () => ({}), env: LINES_ON, body: () => ({ phone: '+919800000007' }), target: () => ({}) },
     { route: 'voice/dnc', method: 'POST', as: 'viewer', permission: 'voice.use', params: () => ({}), env: LINES_ON, body: (_caller, target) => ({ call_id: target.extra.voiceCall }), target: () => ({}) },
     { route: 'voice/dnc/[id]', method: 'DELETE', as: 'agent', permission: 'voice.settings', params: extra('voiceDnc'), env: LINES_ON, body: () => ({ asked_again: true }), target: extra('voiceDnc') },
+    { route: 'voice/checks', method: 'GET', as: 'viewer', permission: 'voice.review', params: () => ({}), env: LINES_ON, target: () => ({}) },
+    { route: 'voice/checks/[id]', method: 'PUT', as: 'viewer', permission: 'voice.review', params: extra('voiceCheckCall'), env: LINES_ON, body: () => VOICE_CHECK, target: extra('voiceCheckCall') },
     // The owner only.
     { route: 'voice/terms', method: 'POST', as: 'admin', params: () => ({}), env: { ...LINES_ON, VOICE_TERMS_VERSION: 'p15-1' }, body: () => ({ version: 'p15-1' }), target: () => ({}) },
     { route: 'voice/lines/[id]/release', method: 'POST', as: 'admin', params: extra('voiceLine'), env: LINES_ON, body: () => ({ last4: LINE_LAST4 }), target: extra('voiceLine') },

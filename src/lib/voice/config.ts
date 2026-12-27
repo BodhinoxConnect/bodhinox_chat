@@ -60,6 +60,11 @@ export const COMPLAINT_KINDS = ['unwanted_call', 'ai_not_said', 'wrong_informati
 export const COMPLAINT_SOURCES = ['caller', 'operator', 'authority', 'other'] as const;
 export const COMPLAINT_RESULTS = ['solved', 'not_ours', 'not_true'] as const;
 
+/** ca3-f: the codes and the highest count of a checked call (voice_call_checks). */
+export const CHECK_TASKS = ['done', 'not_done', 'none'] as const;
+export const CHECK_OPT_OUTS = ['none', 'honoured', 'missed'] as const;
+export const CHECK_MAX = 20;
+
 // ---- what the voice screens may save (ca1-e) ------------------------------------------------------------------------
 
 /** The range of the voice_settings.retention_days CHECK. */
