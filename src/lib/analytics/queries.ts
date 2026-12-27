@@ -88,6 +88,18 @@ export async function runAnalytics<T>(context: TenantContext,
 }
 
 /**
+ * A workspace that just began, or just sent its first large campaign, is not in the table statistics yet: the planner expects a row or
+ * two and compares every person with every message. Expecting that few messages it may not use nested loops, which costs a small
+ * workspace nothing. Otherwise the indexes are used as usual.
+ */
+export async function planForUnknown(tx: TenantTransaction, accountId: string): Promise<void> {
+  await withoutJit(tx);
+  const [{ 'QUERY PLAN': [{ Plan: plan }] }] = await tx.$queryRaw<{ 'QUERY PLAN': [{ Plan: { 'Plan Rows': number } }] }[]>(
+    Prisma.sql`EXPLAIN (FORMAT JSON) SELECT 1 FROM messages WHERE account_id=${accountId}::uuid`);
+  if (plan['Plan Rows'] < 1_000) await tx.$queryRaw`SELECT set_config('enable_nestloop', 'off', true)`;
+}
+
+/**
  * JIT off for the rest of this transaction only. Per-row subplans make the planner's estimate large enough
  * to trigger full JIT compilation, which took longer than the queries themselves (about 380 ms of 480 ms for
  * 30 days at 200,000 calls, calls.load.test.ts; over 1 s of 1.6 s for 30 days of templates).
@@ -342,6 +354,7 @@ export const COMPARE_CAMPAIGNS_MAX = 5;
 export async function campaignFunnel(tx: TenantTransaction, accountId: string,
   scope: { range: AnalyticsRange } | { broadcastId: string; versions?: boolean } | { ids: string[] }): Promise<CampaignFunnel> {
   const byVersion = 'versions' in scope && scope.versions === true;
+  if (byVersion) await planForUnknown(tx, accountId);
   let match: Prisma.Sql;
   let listed = Prisma.sql`true`;
   if ('broadcastId' in scope) {

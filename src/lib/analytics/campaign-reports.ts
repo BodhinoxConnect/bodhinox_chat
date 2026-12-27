@@ -20,7 +20,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { memberChannelListedSql } from '@/lib/inbox/inbox-scope';
 import { INBOX_REPORT_MAX_DAYS } from './inbox-reports-config';
 import { assertFilters, type InsightFilters } from './insights';
-import { AnalyticsInputError, REPLY_WINDOW, withoutJit } from './queries';
+import { AnalyticsInputError, planForUnknown, REPLY_WINDOW } from './queries';
 import { AnalyticsRangeError, type AnalyticsRange } from './range';
 import { campaignUsableSql, memberLimitedSql } from './usable-channels';
 
@@ -67,7 +67,7 @@ export async function campaignDetails(tx: TenantTransaction, accountId: string, 
       CASE WHEN created_at < broadcast_state_history_since() THEN broadcast_state_history_since() END AS since
     FROM broadcasts WHERE account_id=${acc} AND id=${id} AND ${campaignUsableSql(accountId)}`);
   if (!campaign) throw new AuthError('Campaign unavailable', 404, 'not_found');
-  await withoutJit(tx);
+  await planForUnknown(tx, accountId);
 
   const lines = await tx.$queryRaw<(Omit<CampaignPause, 'at'> & { at: Date })[]>(Prisma.sql`SELECT e.state, e.reason, e.created_at AS at,
       (SELECT p.full_name FROM profiles p WHERE p.user_id=e.user_id LIMIT 1) AS person
@@ -111,7 +111,7 @@ export async function messagesByTag(tx: TenantTransaction, accountId: string, ra
   if (range.days > INBOX_REPORT_MAX_DAYS) throw new AnalyticsRangeError('Range too long for messages by tag', 'range_too_long', { days: INBOX_REPORT_MAX_DAYS });
   const acc = Prisma.sql`${accountId}::uuid`;
   const [{ limited }] = await tx.$queryRaw<{ limited: boolean }[]>(Prisma.sql`SELECT ${memberLimitedSql(accountId)} AS limited`);
-  await withoutJit(tx);
+  await planForUnknown(tx, accountId);
   // Added up per chat, then per customer, before the tags are joined: a customer with ten tags is not ten times the work.
   const [report] = await tx.$queryRaw<(Omit<MessagesByTag, 'limited' | 'more'> & { kinds: number })[]>(Prisma.sql`
     WITH chat AS MATERIALIZED (
