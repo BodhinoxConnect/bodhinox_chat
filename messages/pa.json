@@ -1603,6 +1603,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "ਵੈੱਬਸਾਈਟ ਚੈਟ",
           "sms": "SMS",
           "all": "ਸਾਰੇ ਚੈਨਲ"

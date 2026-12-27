@@ -1604,6 +1604,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "网站聊天",
           "sms": "短信",
           "all": "所有渠道"

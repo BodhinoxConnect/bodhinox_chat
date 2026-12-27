@@ -1,13 +1,13 @@
 /**
  * A customer's STOP and START count in the order they sent them, whatever order their jobs run in: a START that is tried again,
  * run again from Needs review or delivered late does not undo a later STOP, and neither does such a STOP undo a later START.
- * In doubt they stay opted out. Worker only; both channels, whatever the switches.
+ * In doubt they stay opted out. Worker only; WhatsApp, Instagram and Messenger, whatever the switches.
  *
  * noteStop keeps when each STOP was sent as a completed `consent_opt_out` row of the message in inbound_action_steps, so it
  * outlives an edit, an unsend and a changed keyword list. The row goes with its message; clearing a chat first copies the time to
  * the consent history while the contact is opted out (inbox/chat-delete-job.ts). recordStart keeps a START that opted the contact
  * in as a completed `consent_opt_in` row, with the contact and the channels it opted in: only that row lets a STOP be skipped.
- * Both sides use Meta's time of the message: milliseconds on Instagram, whole seconds on WhatsApp, where a STOP counts over every START of its second.
+ * Both sides use Meta's time of the message: milliseconds on Instagram and Messenger, whole seconds on WhatsApp, where a STOP counts over every START of its second.
  *
  * Best effort. The opt-out itself is always recorded, but its time is not kept, so an older START that runs after it still opts
  * in, when noteStop reaches its time limit, when a message is edited into a STOP after it was removed, when a worker from before
@@ -19,6 +19,19 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { optInAllChannelsTx, setChannelConsent } from './channel-consent';
 import { parseResubscribeButtonId } from './consent-settings';
+
+export type OrderedChannel = 'whatsapp' | 'instagram' | 'messenger';
+
+/**
+ * The channels a STOP or START on `channel` is for. `allChannels` is the workspace's switch (consent-settings.ts): WhatsApp and
+ * Instagram count for each other then; Messenger always stands alone.
+ */
+export const consentChannels = (channel: OrderedChannel, allChannels: boolean): OrderedChannel[] =>
+  allChannels && channel !== 'messenger' ? ['whatsapp', 'instagram'] : [channel];
+
+/** SQL: when contact `ct` opted out on this channel, null while they are not. */
+export const optedOutAt = (channel: OrderedChannel) => (channel === 'whatsapp' ? Prisma.sql`ct.opted_out_at`
+  : channel === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.messenger_opted_out_at`);
 
 /** SQL: when message `m` was a STOP, with its `consent_opt_out` row `s` if it has one. An edit since then makes it later, never earlier. */
 export const stopSentAt = Prisma.sql`GREATEST(COALESCE((s.context->>'at')::timestamptz, LEAST(m.created_at, now())), m.edited_by_customer_at)`;
@@ -55,9 +68,9 @@ export const startedAfter = (stop: { accountId: string; contactId: string; messa
  * True: a START sent after this STOP already opted the contact in on every channel the STOP is for, so the STOP is not recorded
  * again and gets no answer. Never throws: without an answer to this the STOP counts.
  */
-export async function stopOvertaken(stop: { accountId: string; contactId: string; messageId: string }, channel: 'whatsapp' | 'instagram', allChannels: boolean): Promise<boolean> {
+export async function stopOvertaken(stop: { accountId: string; contactId: string; messageId: string }, channel: OrderedChannel, allChannels: boolean): Promise<boolean> {
   const { accountId, messageId } = stop;
-  const started = (allChannels ? ['whatsapp', 'instagram'] : [channel]).map((name) => startedAfter(stop, name, stopSentAt));
+  const started = consentChannels(channel, allChannels).map((name) => startedAfter(stop, name, stopSentAt));
   try {
     const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`SELECT 1 FROM messages m
       LEFT JOIN inbound_action_steps s ON s.account_id=m.account_id AND s.message_id=m.id AND s.stage='consent_opt_out'
@@ -75,9 +88,9 @@ export async function stopOvertaken(stop: { accountId: string; contactId: string
  * import, a flow: the consent history), or its message is gone. The caller then sends no answer to it.
  */
 export async function recordStart(start: { accountId: string; contactId: string; messageId: string; interactiveReplyId: string | null },
-  channel: 'whatsapp' | 'instagram', allChannels: boolean): Promise<boolean> {
+  channel: OrderedChannel, allChannels: boolean): Promise<boolean> {
   const { accountId, contactId, messageId } = start;
-  const channels = allChannels ? ['whatsapp', 'instagram'] : [channel];
+  const channels = consentChannels(channel, allChannels);
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     // The message before the contact: clearing a chat locks its messages first too (removeMessages). With the contact locked a STOP is either seen below or applied after this.
     const message = await tx.$queryRaw<unknown[]>`SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND id=${messageId}::uuid FOR KEY SHARE`;
@@ -98,7 +111,8 @@ export async function recordStart(start: { accountId: string; contactId: string;
       VALUES(${accountId}::uuid, ${messageId}::uuid, 'consent_opt_in', 'completed', ${JSON.stringify({ contact: contactId, channels })}::jsonb)
       ON CONFLICT(account_id, message_id, stage) DO UPDATE SET status='completed', context=EXCLUDED.context, last_error=NULL WHERE inbound_action_steps.status<>'completed'`;
     if (!first) return true;
-    if (allChannels) await optInAllChannelsTx(tx, accountId, contactId, channel);
+    if (channel === 'messenger') await setChannelConsent(tx, accountId, contactId, channel, 'opted_in', 'keyword');
+    else if (allChannels) await optInAllChannelsTx(tx, accountId, contactId, channel);
     else if (channel === 'instagram') await setChannelConsent(tx, accountId, contactId, channel, 'opted_in', 'keyword');
     else await tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='keyword', updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;

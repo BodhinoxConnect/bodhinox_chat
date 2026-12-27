@@ -1638,6 +1638,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "वेबसाइट चैट",
           "sms": "SMS",
           "all": "सभी चैनल"

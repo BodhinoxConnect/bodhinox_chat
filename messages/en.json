@@ -1639,6 +1639,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Website chat",
           "sms": "SMS",
           "all": "All channels"

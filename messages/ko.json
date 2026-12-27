@@ -1639,6 +1639,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "웹사이트 채팅",
           "sms": "SMS",
           "all": "모든 채널"

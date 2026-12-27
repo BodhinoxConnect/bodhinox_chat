@@ -1,6 +1,6 @@
 // v1.1-i: consent history and the workspace's opt-out strength. Server only.
 //
-// contact_consent_events is written by the triggers on contacts (20270213100000), never from here: one row per real
+// contact_consent_events is written by the triggers on contacts (20270213100000, newest function 20270416100800), never from here: one row per real
 // change, whichever path made it. A path that knows how the consent changed says so with withConsentSource; the
 // WhatsApp keyword path needs nothing, the trigger reads the contact's own source column.
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -27,7 +27,7 @@ export async function setConsentSource(tx: TenantTransaction, source: ConsentSou
 
 export interface ConsentEvent {
   id: string;
-  channel: 'whatsapp' | 'instagram' | 'web_chat' | 'sms' | 'all';
+  channel: 'whatsapp' | 'instagram' | 'messenger' | 'web_chat' | 'sms' | 'all';
   kind: 'marketing' | 'privacy';
   state: 'opted_in' | 'opted_out' | 'unknown';
   source: ConsentSource;

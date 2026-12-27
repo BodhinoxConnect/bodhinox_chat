@@ -19,9 +19,9 @@
 import { Prisma } from '@prisma/client';
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config';
 import { withoutRef } from '@/lib/chat-links/ref';
-import { customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
+import { applyMessengerStop, customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
 import { consentKeyword, quickReplyOptOut, type ConsentKeyword } from '@/lib/contacts/consent';
-import { noteStop, startedAfter, stopSentAt } from '@/lib/contacts/consent-order';
+import { consentChannels, noteStop, optedOutAt, startedAfter, stopSentAt, type OrderedChannel } from '@/lib/contacts/consent-order';
 import { readWhatsAppConsentSettings, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -96,8 +96,8 @@ export function applyInstagramEdit(input: { accountId: string; instagramAccountI
 }
 
 /** Loaded only for a stop word, so the webhooks do not depend on everything a message can start. */
-const recordStop = async (channel: Sender['channel'], accountId: string, contactId: string) =>
-  (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(channel, accountId, contactId);
+const recordStop = async (channel: OrderedChannel, accountId: string, contactId: string) => channel === 'messenger' ? applyMessengerStop(accountId, contactId)
+  : (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(channel, accountId, contactId);
 
 const countUnmatched = () => recordUnroutableWebhook({ field: 'messages', event: 'EDIT_NOT_MATCHED', reason: 'unhandled' });
 
@@ -148,10 +148,11 @@ export async function handleMessageEditRetryJob(accountId: string, payload: Reco
 type ConsentWords = (text: string | null) => ConsentKeyword | null;
 
 /** What inbound-actions.ts takes a typed text of this channel for. A caption is never a consent word. */
-async function consentWords(accountId: string, channel: Sender['channel'], type: string | null): Promise<ConsentWords> {
+async function consentWords(accountId: string, channel: OrderedChannel, type: string | null): Promise<ConsentWords> {
   if (type && type !== 'text') return () => null;
   let word: (text: string) => ConsentKeyword | null;
-  if (channel === 'instagram') {
+  if (channel === 'messenger') word = (text) => consentKeyword(text);
+  else if (channel === 'instagram') {
     const custom = customKeywords(await workerConsentSettings(accountId));
     word = (text) => consentKeyword(text, custom);
   } else {
@@ -257,10 +258,10 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
  * opted_in_at: lifting an opt-out, and a START on Instagram without one, do not set it, and a START sent before the stop but
  * processed after it would look later. In doubt the stop counts.
  */
-async function stopMissing(tx: TenantTransaction, { accountId, channel, at, contactId, messageId }: { accountId: string; channel: Sender['channel']; at: Date; contactId: string; messageId: string }): Promise<boolean> {
+async function stopMissing(tx: TenantTransaction, { accountId, channel, at, contactId, messageId }: { accountId: string; channel: OrderedChannel; at: Date; contactId: string; messageId: string }): Promise<boolean> {
   const all = whatsappConsentSettingsEnabled() && (await readWhatsAppConsentSettings(tx, accountId)).all_channels;
-  const missing = (all ? ['whatsapp', 'instagram'] : [channel]).map((name) => Prisma.sql`(
-    ${name === 'instagram' ? Prisma.sql`ct.instagram_opted_out_at` : Prisma.sql`ct.opted_out_at`} IS NULL
+  const missing = consentChannels(channel, all).map((name) => Prisma.sql`(
+    ${optedOutAt(name)} IS NULL
     AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=ct.account_id AND e.contact_id=ct.id AND e.created_at>${at}::timestamptz
       AND e.kind='marketing' AND e.channel IN (${name},'all') AND e.state<>'opted_out' AND e.source<>'keyword')
     AND NOT ${startedAfter({ accountId, contactId, messageId }, name, Prisma.sql`${at}::timestamptz`)})`);
@@ -278,7 +279,7 @@ export async function recordWaitingStops(accountId: string, which: Prisma.Sql): 
   const jobs = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; channel: string; contact_id: string; message_id: string; type: string;
     text: string | null; reply_id: string | null; quick_reply: boolean; at: Date }[]>`
     SELECT j.id::text AS id, COALESCE(c.channel, j.payload->>'channel', CASE WHEN j.payload->>'whatsappConfigId' IS NOT NULL THEN 'whatsapp' ELSE 'instagram' END) AS channel,
-      CASE WHEN c.channel='instagram' THEN c.contact_id::text ELSE j.payload->>'contactId' END AS contact_id, j.payload->>'messageId' AS message_id,
+      CASE WHEN c.channel IN ('instagram','messenger') THEN c.contact_id::text ELSE j.payload->>'contactId' END AS contact_id, j.payload->>'messageId' AS message_id,
       j.payload->>'contentType' AS type, CASE WHEN length(j.payload->>'contentText')<=${MAX_CONSENT_WORD} THEN j.payload->>'contentText' END AS text,
       j.payload->>'interactiveReplyId' AS reply_id, j.payload->>'templateQuickReply'='true' AS quick_reply, CASE WHEN m.id IS NULL THEN j.created_at ELSE ${stopSentAt} END AS at
     FROM jobs j LEFT JOIN conversations c ON c.account_id=j.tenant_id AND c.id=(j.payload->>'conversationId')::uuid
@@ -286,7 +287,7 @@ export async function recordWaitingStops(accountId: string, which: Prisma.Sql): 
       LEFT JOIN inbound_action_steps s ON s.account_id=m.account_id AND s.message_id=m.id AND s.stage='consent_opt_out'
     WHERE j.tenant_id=${accountId}::uuid AND j.type='inbound.actions' AND j.status IN ('pending','failed') AND ${which}`);
   for (const { channel, contact_id: contactId, message_id: messageId, type, text, reply_id, quick_reply, at } of jobs) {
-    if ((channel !== 'whatsapp' && channel !== 'instagram') || !contactId || !text) continue;
+    if ((channel !== 'whatsapp' && channel !== 'instagram' && channel !== 'messenger') || !contactId || !text) continue;
     const words = await consentWords(accountId, channel, null);
     if ((type === 'text' && !reply_id ? words(text) : quick_reply && quickReplyOptOut(text, reply_id)) !== 'opt_out') continue;
     await noteStop(accountId, messageId);

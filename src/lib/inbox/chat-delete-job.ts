@@ -363,7 +363,7 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
       SELECT c.account_id, c.contact_id, c.channel, 'marketing', 'opted_out', 'system', max((s.context->>'at')::timestamptz)
       FROM inbound_action_steps s JOIN conversations c ON c.account_id=s.account_id AND c.id=${r.conversationId}::uuid
         JOIN contacts ct ON ct.account_id=c.account_id AND ct.id=c.contact_id
-          AND CASE WHEN c.channel='instagram' THEN ct.instagram_opted_out_at ELSE ct.opted_out_at END IS NOT NULL
+          AND CASE c.channel WHEN 'instagram' THEN ct.instagram_opted_out_at WHEN 'messenger' THEN ct.messenger_opted_out_at ELSE ct.opted_out_at END IS NOT NULL
       WHERE s.account_id=${accountId}::uuid AND s.stage='consent_opt_out' AND s.message_id=ANY(${ids}::uuid[])
       GROUP BY c.account_id, c.contact_id, c.channel`;
     await removeCountedMessages(tx, accountId, r.conversationId, ids);
