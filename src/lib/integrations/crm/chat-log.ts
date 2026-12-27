@@ -143,7 +143,7 @@ export async function logChatToCrm(input: {
     // through_at was written need this rule; for the others the messages query (hi) leaves out what they carried.
     const [subject] = await tx.$queryRaw<Subject[]>`SELECT m.created_at, c.id::text AS conversation_id, c.contact_id::text AS contact_id,
         c.channel, c.ai_handoff_summary,
-        (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL) AS opted_out,
+        (p.opted_out_at IS NOT NULL OR p.instagram_opted_out_at IS NOT NULL OR p.messenger_opted_out_at IS NOT NULL) AS opted_out,
         (SELECT g.status FROM crm_sync_log g WHERE g.account_id=m.account_id AND g.connection_id=${connectionId}::uuid
           AND g.dedupe_key=${dedupeKey}) AS own_status,
         (${kind}='chat_log' AND EXISTS (SELECT 1 FROM crm_sync_log g JOIN messages lm ON lm.account_id=g.account_id AND lm.id=g.subject_id

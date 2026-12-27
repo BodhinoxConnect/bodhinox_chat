@@ -421,8 +421,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     if (channel) await q("UPDATE jobs SET payload=payload||jsonb_build_object('channel',$1::text) WHERE type='inbound.actions'", [channel]);
     await q('DELETE FROM conversations WHERE id=$1', [stop.chat]);
     expect(await recordWaitingStops(A, Prisma.sql`j.payload->>'messageId'=${stop.id}`)).toHaveLength(1);
-    // STOP is only text on Messenger (v2.3-f): it opts nobody out of Instagram.
+    // Messenger stands alone (v2.3-g): its STOP opts nobody out of Instagram.
     expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([false, !channel]);
+    expect(await q('SELECT messenger_opted_out_at IS NOT NULL AS out FROM contacts WHERE id=$1', [stop.contact])).toEqual([{ out: !!channel }]);
   });
 
   it('two WhatsApp numbers of the workspace: a STOP on one counts for a START waiting on the other, also after its chat was cleared', async () => {

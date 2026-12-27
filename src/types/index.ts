@@ -124,6 +124,9 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
+  /** Messenger-only STOP and START (v2.3-g, src/lib/contacts/channel-consent.ts). */
+  messenger_opted_out_at?: string | null;
+  messenger_opted_in_at?: string | null;
   /** v1.1-i: SMS consent (src/lib/sms/consent.ts) and privacy consent (website chat form). */
   sms_opted_in_at?: string | null;
   sms_opted_out_at?: string | null;

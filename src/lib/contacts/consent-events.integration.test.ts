@@ -121,7 +121,13 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
       const both = await contact(a);
       await applyConsentAllChannels(a.accountId, both, 'opted_out', 'whatsapp');
       await applyConsentAllChannels(a.accountId, both, 'opted_out', 'whatsapp');
-      expect((await short(both)).sort()).toEqual(['instagram marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
+      expect((await short(both)).sort()).toEqual(['instagram marketing opted_out keyword', 'messenger marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
+      // Messenger's part is shown only while Messenger is switched on.
+      const shown = async () => (await listContactConsentEvents(a.users.viewer.context, both))!.map((event) => event.channel).sort();
+      expect(await shown()).toEqual(['instagram', 'whatsapp']);
+      vi.stubEnv('MESSENGER_ENABLED', 'true');
+      expect(await shown()).toEqual(['instagram', 'messenger', 'whatsapp']);
+      vi.unstubAllEnvs();
     });
 
     it('a change whose contact columns say it came from the API', async () => {

@@ -303,7 +303,7 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const) {
       for (const [field, value] of [['bot_paused_until', '2026-11-20T10:00:00.000Z'], ['bot_paused_by', tenant.userId]] as const)
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
-      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
+      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
         expect(() => validateWrite('contacts', { [field]: '2026-11-20T10:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
     }
     // The server (routes and the flow engine) may still write them inside withTenant.
@@ -311,7 +311,7 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('contacts', { instagram_opted_out_at: null }, tenant, false, 'update')).not.toThrow();
     // Browsers still read them (the inbox shows who paused and until when).
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
-    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'messenger_opted_out_at', 'messenger_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
   });
   it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
     const admin = { ...tenant, role: 'admin' as const };
@@ -419,8 +419,10 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Stage 2 Instagram columns out of browser writes', () => {
     const owner = { ...tenant, role: 'owner' as const };
     // The Instagram AI switch is readable like the WhatsApp one and written only by /api/ai/config.
-    expect(getResource('ai_configs', true).read).toContain('instagram_auto_reply_enabled');
-    expect(() => validateWrite('ai_configs', { instagram_auto_reply_enabled: true }, owner, true, 'update')).toThrow();
+    for (const column of ['instagram_auto_reply_enabled', 'messenger_auto_reply_enabled']) {
+      expect(getResource('ai_configs', true).read).toContain(column);
+      expect(() => validateWrite('ai_configs', { [column]: true }, owner, true, 'update')).toThrow();
+    }
     // Webhook endpoints (and their channels) are server-only.
     expect(() => getResource('webhook_endpoints', true)).toThrow();
     expect(getResource('webhook_endpoints').columns.map((c) => c.name)).toContain('channels');

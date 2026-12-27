@@ -1603,6 +1603,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "വെബ്സൈറ്റ് ചാറ്റ്",
           "sms": "SMS",
           "all": "എല്ലാ ചാനലുകളും"
@@ -28313,6 +28314,7 @@
       "resubscribeLabel": "ബട്ടൺ ടെക്സ്റ്റ്",
       "allChannels": "STOP, START എല്ലാ ചാനലിലും ബാധകമാക്കുക",
       "allChannelsHelp": "WhatsApp-ലോ Instagram-ലോ ഉള്ള STOP അല്ലെങ്കിൽ START രണ്ടിനും ബാധകം.",
+      "allChannelsMessengerHelp": "WhatsApp-ലോ Instagram-ലോ Messenger-ലോ ഉള്ള STOP അല്ലെങ്കിൽ START എല്ലാത്തിനും ബാധകം.",
       "save": "സേവ് ചെയ്യുക",
       "saved": "ഓപ്റ്റ്-ഔട്ട് ക്രമീകരണങ്ങൾ സേവ് ചെയ്തു",
       "saveFailed": "സേവ് ചെയ്യാൻ കഴിഞ്ഞില്ല. വീണ്ടും ശ്രമിക്കുക.",

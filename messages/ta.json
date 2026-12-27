@@ -1603,6 +1603,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "வெப்சைட் சாட்",
           "sms": "SMS",
           "all": "எல்லா சேனல்களும்"
@@ -28313,6 +28314,7 @@
       "resubscribeLabel": "பட்டன் உரை",
       "allChannels": "STOP, START எல்லாச் சேனல்களுக்கும் பொருந்தட்டும்",
       "allChannelsHelp": "WhatsApp அல்லது Instagram செயலியில் வரும் STOP அல்லது START இரண்டுக்கும் பொருந்தும்.",
+      "allChannelsMessengerHelp": "WhatsApp, Instagram அல்லது Messenger செயலியில் வரும் STOP அல்லது START அனைத்துக்கும் பொருந்தும்.",
       "save": "சேமிக்கவும்",
       "saved": "ஆப்ட்-அவுட் அமைப்புகள் சேமிக்கப்பட்டன",
       "saveFailed": "சேமிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",

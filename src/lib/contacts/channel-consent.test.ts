@@ -69,5 +69,10 @@ describe('customKeywords and channelConsent', () => {
     expect(channelConsent({ instagram_opted_out_at: '2026-11-02' }, 'instagram')).toBe('opted_out');
     expect(channelConsent({ instagram_opted_in_at: '2026-11-02' }, 'instagram')).toBe('opted_in');
     expect(channelConsent({ opted_out_at: '2026-11-02' }, 'instagram')).toBeNull();
+    // Messenger (v2.3-g) reads its own two fields only.
+    expect(channelConsent({ messenger_opted_out_at: '2027-01-02', messenger_opted_in_at: '2027-01-01' }, 'messenger')).toBe('opted_out');
+    expect(channelConsent({ messenger_opted_in_at: '2027-01-02' }, 'messenger')).toBe('opted_in');
+    expect(channelConsent({ messenger_opted_out_at: '2027-01-02' }, 'instagram')).toBeNull();
+    expect(channelConsent({ instagram_opted_out_at: '2027-01-02', opted_out_at: '2027-01-02' }, 'messenger')).toBeNull();
   });
 });

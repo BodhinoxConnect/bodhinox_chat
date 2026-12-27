@@ -1603,6 +1603,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "ওয়েবসাইট চ্যাট",
           "sms": "SMS",
           "all": "সব চ্যানেল"
@@ -28313,6 +28314,7 @@
       "resubscribeLabel": "বোতামের লেখা",
       "allChannels": "সব চ্যানেলে STOP ও START প্রযোজ্য করুন",
       "allChannelsHelp": "WhatsApp বা Instagram-এ STOP বা START দুটোর জন্যই গণ্য হয়।",
+      "allChannelsMessengerHelp": "WhatsApp, Instagram বা Messenger-এ STOP বা START সবগুলোর জন্যই গণ্য হয়।",
       "save": "সেভ করুন",
       "saved": "অপ্ট-আউট সেটিংস সেভ হয়েছে",
       "saveFailed": "সেভ করা যায়নি। আবার চেষ্টা করুন।",

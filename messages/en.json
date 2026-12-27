@@ -1639,6 +1639,7 @@
         "channel": {
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
+          "messenger": "Messenger",
           "web_chat": "Website chat",
           "sms": "SMS",
           "all": "All channels"
@@ -30614,6 +30615,7 @@
       "resubscribeLabel": "Button text",
       "allChannels": "Apply STOP and START to every channel",
       "allChannelsHelp": "A STOP or START on WhatsApp or Instagram counts for both.",
+      "allChannelsMessengerHelp": "A STOP or START on WhatsApp, Instagram or Messenger counts for all of them.",
       "save": "Save",
       "saved": "Opt-out settings saved",
       "saveFailed": "Could not save. Try again.",
