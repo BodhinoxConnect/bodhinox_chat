@@ -218,7 +218,7 @@ export default function BroadcastDetailPage() {
       // An extra: a failed read leaves the line out rather than failing the page.
       const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
       const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number; reports?: true } | null) : null;
-      setReports(retryBody?.reports === true);
+      if (retryBody) setReports(retryBody.reports === true);
       setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
@@ -811,7 +811,7 @@ export default function BroadcastDetailPage() {
         />
       )}
       <CampaignCostCard broadcastId={broadcast.id} />
-      {reports && <CampaignReportCard campaignId={broadcast.id} state={`${broadcast.status}:${broadcast.sent_count}`} />}
+      {reports && <CampaignReportCard campaignId={broadcast.id} status={broadcast.status} />}
       </div>
 
       <BroadcastMessageCard broadcast={broadcast} versions={ab?.versions} className="lg:sticky lg:top-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start" />

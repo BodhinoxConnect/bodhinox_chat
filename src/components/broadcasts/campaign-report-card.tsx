@@ -18,12 +18,12 @@ import { getBroadcastStatus } from '@/lib/broadcast-status';
 const REASONS = ['spam_limit', 'payment_issue', 'products_unavailable', 'max_price', 'template_unavailable', 'token_invalid', 'awaiting_template',
   'template_changed', 'cost_cap', 'offer_ended', 'plan_limit', 'not_sending'] as const;
 
-export function CampaignReportCard({ campaignId, state }: { campaignId: string; /** Read again when it changes. */ state: string }) {
+export function CampaignReportCard({ campaignId, status }: { campaignId: string; /** Read again when it changes; not on every count while sending, the report is heavy. */ status: string }) {
   const t = useTranslations('Analytics.campaignReports');
   const busy = useTranslations('Analytics.inboxReports')('busy');
   const tStatus = useTranslations('Broadcasts.status');
   const { formatDate } = useWorkspaceTime();
-  const report = useReport<{ details: CampaignDetails }>('campaign-details', reportQuery({ campaignId, state }), true, true);
+  const report = useReport<{ details: CampaignDetails }>('campaign-details', reportQuery({ campaignId, status }), true, true);
   if (report.status === 403 || report.status === 404) return null;
   if (report.error) return <InlineError message={report.refusal?.code === 'busy' ? busy : undefined} onRetry={report.retry} />;
   const details = report.data?.details;
