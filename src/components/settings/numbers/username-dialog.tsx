@@ -188,7 +188,7 @@ export function UsernameBody({ view, canEdit, saving, error, onSave }: {
     <div className="space-y-6">
       <GroupedList header={t('current')} footer={view.state && view.state !== 'none' ? t(`${view.state}Hint`) : undefined}>
         <GroupedListRow
-          title={view.username ? <Ltr>{`@${view.username}`}</Ltr> : <span className="text-muted-foreground">{t('none')}</span>}
+          title={view.username ? <Ltr className="block break-all whitespace-normal">{`@${view.username}`}</Ltr> : <span className="text-muted-foreground">{t('none')}</span>}
           trailing={view.state && view.state !== 'none' ? t(view.state) : undefined}
         />
       </GroupedList>
