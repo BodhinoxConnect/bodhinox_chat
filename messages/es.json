@@ -27262,7 +27262,7 @@
         "switchedOff": "Las líneas telefónicas de otros espacios de trabajo están desactivadas en este servidor. Estas cifras son de nuestra propia línea o de llamadas anteriores.",
         "help": {
           "period": "Se cuentan las llamadas telefónicas contestadas que confirmó la compañía telefónica, sin pruebas en el navegador. Elige al menos 14 días para ver toda la hoja semanal de la semana pasada.",
-          "few": "Con menos de 20 llamadas, o 20 datos, una cifra dice \"Muy pocos\", por buena que parezca. Tres objetivos no admiten ningún fallo: la apertura, los pedidos de no llamar y las quejas. Ahí, un solo fallo ya significa \"Objetivo no cumplido\".",
+          "few": "Una cifra dice \"Muy pocos\" con menos de 20 de lo que cuenta, por buena que parezca: llamadas, llamadas revisadas, llamadas revisadas con una tarea, datos o pedidos de no llamar. Tres objetivos no admiten ningún fallo: la apertura, los pedidos de no llamar y las quejas. Ahí, un solo fallo ya significa \"Objetivo no cumplido\".",
           "sheet": "\"De la hoja semanal\" significa que una persona del espacio de trabajo revisó la llamada. Solo las llamadas revisadas entran en estas cifras.",
           "language": "El telugu tiene sus propios objetivos de tareas terminadas y datos captados. Los demás idiomas tienen los del hindi y el inglés."
         },
@@ -27323,8 +27323,8 @@
         "noLanguage": "Idioma desconocido",
         "optOuts": "{voice, number} de voz, {key, number} con la tecla 9",
         "listed": "Añadidos a la lista de no llamar en todas estas llamadas: {entries}",
-        "missing": "De {calls, plural, one {# llamada} other {# llamadas}}, falta nuestra duración en {ours, number} y la de ellos en {theirs, number}.",
-        "otherOptOuts": "Pedidos de no llamar sin una llamada contada (eliminada o no confirmada)",
+        "missing": "De {calls, plural, one {# llamada} other {# llamadas}}, falta nuestra duración en {ours, number} y la de ellos en {theirs, number}. Las llamadas sin las dos duraciones quedan fuera de la comparación.",
+        "otherOptOuts": "Pedidos de no llamar sin una llamada contada (eliminada, no confirmada o iniciada antes del período)",
         "complaints": {
           "label": "Quejas de la compañía telefónica o de una autoridad",
           "counts": "{operator, number} de la compañía telefónica, {authority, number} de una autoridad",
@@ -35317,10 +35317,10 @@
       "wordsUntil": "Las palabras y la grabación se eliminan después del {date}",
       "wordsGone": "El tiempo de conservación de las palabras y la grabación ya terminó. Revisa esta llamada solo si la escuchaste antes.",
       "nothing": "No hay llamadas por revisar",
-      "nothingBody": "La semana pasada no hubo llamadas telefónicas contestadas que puedas abrir. Vuelve a mirar el lunes.",
+      "nothingBody": "La semana pasada no tiene en la hoja ninguna llamada que puedas abrir. Vuelve a mirar el lunes.",
       "forbidden": "No tienes permiso para revisar llamadas",
       "failed": "No se pudo cargar la hoja.",
-      "gone": "Esta llamada ya no está en la hoja, así que no se guardó. Las demás siguen como estaban.",
+      "gone": "Esta llamada ya no está en la hoja. Puede que lo que rellenaste no se haya guardado. Las demás siguen como estaban.",
       "checked": "Revisada",
       "open": "Abrir llamada (nueva pestaña)",
       "openCall": "Abrir llamada (nueva pestaña), {time}",

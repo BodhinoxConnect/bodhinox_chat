@@ -27262,7 +27262,7 @@
         "switchedOff": "As linhas telefônicas de outros espaços de trabalho estão desativadas neste servidor. Estes números são da nossa própria linha ou de chamadas anteriores.",
         "help": {
           "period": "Contam as chamadas telefônicas atendidas que a operadora confirmou, sem testes no navegador. Escolha pelo menos 14 dias para ver toda a planilha semanal da semana passada.",
-          "few": "Com menos de 20 chamadas, ou 20 dados, um número mostra \"Poucos dados\", por melhor que pareça. Três metas não permitem nenhuma falha: a abertura, os pedidos para não ligar e as reclamações. Nelas, uma única falha já significa \"Meta não atingida\".",
+          "few": "Um número mostra \"Poucos dados\" com menos de 20 do que ele conta, por melhor que pareça: chamadas, chamadas verificadas, chamadas verificadas com uma tarefa, dados ou pedidos para não ligar. Três metas não permitem nenhuma falha: a abertura, os pedidos para não ligar e as reclamações. Nelas, uma única falha já significa \"Meta não atingida\".",
           "sheet": "\"Da planilha semanal\" significa que uma pessoa do espaço de trabalho verificou a chamada. Só as chamadas verificadas entram nestes números.",
           "language": "O telugu tem metas próprias para tarefas concluídas e dados captados. Todos os outros idiomas têm as do hindi e do inglês."
         },
@@ -27323,8 +27323,8 @@
         "noLanguage": "Idioma não identificado",
         "optOuts": "{voice, number} por voz, {key, number} pela tecla 9",
         "listed": "Colocados na lista de não ligar em todas estas chamadas: {entries}",
-        "missing": "De {calls, plural, one {# chamada} other {# chamadas}}, falta a nossa duração em {ours, number} e a deles em {theirs, number}.",
-        "otherOptOuts": "Pedidos para não ligar sem uma chamada contada (excluída ou não confirmada)",
+        "missing": "De {calls, plural, one {# chamada} other {# chamadas}}, falta a nossa duração em {ours, number} e a deles em {theirs, number}. As chamadas sem as duas durações ficam fora da comparação.",
+        "otherOptOuts": "Pedidos para não ligar sem uma chamada contada (excluída, não confirmada ou iniciada antes do período)",
         "complaints": {
           "label": "Reclamações da operadora ou de uma autoridade",
           "counts": "{operator, number} da operadora, {authority, number} de uma autoridade",
@@ -35317,10 +35317,10 @@
       "wordsUntil": "As palavras e a gravação são excluídas depois de {date}",
       "wordsGone": "O período de retenção das palavras e da gravação acabou. Verifique esta chamada somente se você a ouviu antes.",
       "nothing": "Nenhuma chamada para verificar",
-      "nothingBody": "A semana passada não teve chamadas telefônicas atendidas que você possa abrir. Veja novamente na segunda-feira.",
+      "nothingBody": "A semana passada não tem na planilha nenhuma chamada que você possa abrir. Veja novamente na segunda-feira.",
       "forbidden": "Você não tem permissão para verificar chamadas",
       "failed": "Não foi possível carregar a planilha.",
-      "gone": "Esta chamada não está mais na planilha, por isso não foi salva. As outras continuam como estavam.",
+      "gone": "Esta chamada não está mais na planilha. O que você preencheu para ela pode não ter sido salvo. As outras continuam como estavam.",
       "checked": "Verificada",
       "open": "Abrir chamada (nova aba)",
       "openCall": "Abrir chamada (nova aba), {time}",

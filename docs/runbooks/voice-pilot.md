@@ -82,7 +82,7 @@ Console, Voice health > Pilot, for super admins and support. Read-only, counts o
 
 - Every language but Telugu has the targets of Hindi and English. A call counts under the one language stored with it, also when the caller changed language.
 - Figures from the weekly check count under the day of the call, not the day of the check. Only checked calls are in them: the row "Opening said right" shows how many.
-- "Do-not-call wishes without a counted call" are entries whose call was deleted, erased or not confirmed.
+- "Do-not-call wishes without a counted call" are entries whose call was deleted, erased, not confirmed or begun before the period.
 - **After a restore of the database or a bulk load, run `ANALYZE;` on it once**, as its owner. Without it this tab can be very slow.
 
 ## Stop
