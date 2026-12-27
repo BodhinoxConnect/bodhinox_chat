@@ -52,6 +52,9 @@ describe('campaign report card', () => {
       expect(now).toContain(` ${word}`);
       expect(now).not.toContain('Never');
     }
+    // Just cancelled: its line is on the way.
+    h.report = { refreshing: true, data: { details: details() } };
+    expect(text(render(undefined, 'cancelled'))).not.toMatch(/Cancelled|Never/);
     expect(text(render({ pauses: { since: null, more: false, lines: [{ ...line, former: true }] } }))).toContain('Former member');
   });
 

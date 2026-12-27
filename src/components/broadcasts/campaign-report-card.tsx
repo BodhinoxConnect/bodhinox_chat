@@ -70,8 +70,8 @@ export function CampaignReportCard({ campaignId, status }: { campaignId: string;
             ))}
           </ol>
         ) : status === 'paused' || status === 'cancelled' ? (
-          // Its line is too old or was not written: what is known is what it is now.
-          <p className="text-muted-foreground">{tStatus(status)}</p>
+          // Its line is too old or was not written: what is known is what it is now. Not while the line is still being read.
+          !report.refreshing && <p className="text-muted-foreground">{tStatus(status)}</p>
         ) : !pauses.since && <p className="text-muted-foreground">{t('historyEmpty')}</p>}
         {pauses.more && <p className="text-xs text-muted-foreground">{t('historyMore', { count: pauses.lines.length })}</p>}
         {pauses.since && <p className="text-xs text-muted-foreground">{t('since', { date: formatDate(pauses.since, 'day') })}</p>}
