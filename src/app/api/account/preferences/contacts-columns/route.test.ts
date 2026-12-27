@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({ stored: null as string[] | null, saved: [] as unknown[], limited: false }));
 vi.mock('@/lib/auth/account', () => ({
@@ -24,6 +24,17 @@ beforeEach(() => {
   h.stored = null;
   h.saved = [];
   h.limited = false;
+  vi.stubEnv('CONTACT_TOOLS_ENABLED', '');
+});
+afterEach(() => vi.unstubAllEnvs());
+
+it('says that the contact table tools are on, and nothing about them while they are off', async () => {
+  for (const value of ['', 'false', 'TRUE', '1']) {
+    vi.stubEnv('CONTACT_TOOLS_ENABLED', value);
+    expect(await (await GET()).json(), value).toEqual({ columns: null });
+  }
+  vi.stubEnv('CONTACT_TOOLS_ENABLED', 'true');
+  expect(await (await GET()).json()).toEqual({ columns: null, contact_tools: true });
 });
 
 it('answers null until the member chooses, then their own choice', async () => {

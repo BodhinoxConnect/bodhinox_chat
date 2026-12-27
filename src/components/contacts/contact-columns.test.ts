@@ -5,10 +5,15 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: (...args: unknown[]) => authFet
 
 import {
   DEFAULT_CONTACT_COLUMNS,
+  contactOrderReady,
   currentContactColumns,
+  currentContactOrder,
+  currentContactTools,
   loadContactColumns,
+  rememberContactOrder,
   resetContactColumnsForTest,
   saveContactColumn,
+  storedContactOrder,
   toggleContactColumn,
   visibleContactColumns,
 } from './contact-columns';
@@ -83,5 +88,54 @@ describe('contact columns', () => {
     await reading;
     expect(shown()).toContain('created');
     expect(shown()).not.toEqual(['email']);
+  });
+});
+
+describe('the remembered sort (A07, 176)', () => {
+  const box = new Map<string, string>();
+  const kept = () => box.get('contacts.sort.v1');
+  beforeEach(() => {
+    box.clear();
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => box.get(k) ?? null, setItem: (k: string, v: string) => box.set(k, v) } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads back only a known sort', () => {
+    expect(storedContactOrder('{"key":"name","dir":"asc"}')).toEqual({ key: 'name', dir: 'asc' });
+    for (const raw of [null, '', 'name', '{"key":"phone","dir":"asc"}', '{"key":"name","dir":"up"}', '[]', '1']) expect(storedContactOrder(raw), String(raw)).toBeNull();
+  });
+
+  it('waits for the switch only when there is a sort to read, then starts with it', async () => {
+    expect(contactOrderReady()).toBe(true);
+    box.set('contacts.sort.v1', '{"key":"city","dir":"desc"}');
+    expect(contactOrderReady()).toBe(false);
+    authFetch.mockResolvedValueOnce(json({ columns: null, contact_tools: true }));
+    await loadContactColumns();
+    expect([contactOrderReady(), currentContactTools(), currentContactOrder()]).toEqual([true, true, { key: 'city', dir: 'desc' }]);
+    // Read again with the same sort: the same object, so the table is not read twice.
+    const first = currentContactOrder();
+    authFetch.mockResolvedValueOnce(json({ columns: null, contact_tools: true }));
+    await loadContactColumns();
+    expect(currentContactOrder()).toBe(first);
+  });
+
+  it('neither uses nor writes it while the switch is off, or when the answer never came', async () => {
+    box.set('contacts.sort.v1', '{"key":"city","dir":"desc"}');
+    for (const answer of [() => Promise.resolve(json({ columns: null })), () => Promise.reject(new Error('offline'))]) {
+      resetContactColumnsForTest();
+      authFetch.mockImplementationOnce(answer);
+      await loadContactColumns();
+      rememberContactOrder({ key: 'name', dir: 'asc' });
+      expect([contactOrderReady(), currentContactTools(), currentContactOrder()]).toEqual([true, false, null]);
+      expect(kept()).toBe('{"key":"city","dir":"desc"}');
+    }
+  });
+
+  it('keeps what the member picks', async () => {
+    authFetch.mockResolvedValueOnce(json({ columns: null, contact_tools: true }));
+    await loadContactColumns();
+    rememberContactOrder({ key: 'name', dir: 'asc' });
+    expect(currentContactOrder()).toEqual({ key: 'name', dir: 'asc' });
+    expect(storedContactOrder(kept() ?? null)).toEqual({ key: 'name', dir: 'asc' });
   });
 });

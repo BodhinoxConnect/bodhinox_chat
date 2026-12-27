@@ -6,10 +6,9 @@
 import { z } from 'zod';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { bulkScopeSchema, CONTACT_SORTS } from './bulk';
-import { CONTACT_COLUMNS, DEFAULT_CONTACT_COLUMNS, storedContactColumns } from './column-ids';
+import { CONTACT_COLUMNS, DEFAULT_CONTACT_COLUMNS, MAX_CONTACT_VIEW_NAME, MAX_CONTACT_VIEWS, storedContactColumns } from './column-ids';
 
-export const MAX_CONTACT_VIEWS = 20;
-export const MAX_CONTACT_VIEW_NAME = 60;
+export { MAX_CONTACT_VIEW_NAME, MAX_CONTACT_VIEWS };
 /** A whole request; the table itself refuses a view over 4 KB. */
 export const MAX_CONTACT_VIEW_BODY = 8192;
 
