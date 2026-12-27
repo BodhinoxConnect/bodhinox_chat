@@ -118,7 +118,7 @@ describe('analytics SQL shape', () => {
     expect(squash(last().text)).toMatch(/flow_id=\$\d+::uuid/);
     await templateDaily(tx, ACCOUNT, range, 'order_update');
     expectScoped(last().text, ['broadcast_recipients', 'messages'], ['r.sent_at', 'm.created_at']);
-    expect(last().values).toEqual(expect.arrayContaining(['order_update', 'day', 'Asia/Kolkata']));
+    expect(last().values).toEqual(expect.arrayContaining([['order_update'], 'day', 'Asia/Kolkata']));
   });
 
   it('funnels a range by schedule time or one campaign by id', async () => {

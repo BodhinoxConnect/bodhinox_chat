@@ -22688,6 +22688,21 @@
       "downloadFailed": "파일을 만들지 못했습니다. 다시 시도하세요.",
       "tooLong": "이 기간은 파일 하나에 담기에 줄이 너무 많습니다. 더 짧은 기간을 선택하세요."
     },
+    "templateDetails": {
+      "title": "발송 경로, 전달 및 비용",
+      "sentFrom": "발송 경로",
+      "messages": "메시지",
+      "notDelivered": "전달되지 않음",
+      "refused": "Meta 거부",
+      "results": "결과",
+      "unpriced": "과금됨, 정가 없음",
+      "unreported": "전달됨, 가격 보고 없음",
+      "limited": "접근 권한이 있는 번호만 여기에 집계됩니다.",
+      "compare": "템플릿 비교",
+      "compareHint": "다른 템플릿을 최대 {max}개까지 선택하세요.",
+      "refusedNote": "Meta 거부: Meta가 메시지를 받아들이지 않아 발송 수에 포함되지 않습니다. 거부된 메시지는 캠페인에만 기록되며 캠페인이 시작된 날에 집계됩니다. 자체 규칙으로 건너뛴 사람은 포함되지 않습니다.",
+      "costNote": "비용은 청구서가 아닌 예상 금액입니다. Meta가 과금했다고 보고한 메시지를 고객 국가의 오늘 정가로 계산합니다."
+    },
     "inboxReports": {
       "hoursTitle": "영업시간 외",
       "hoursSub": "{count, plural, other {받은 메시지 #개}}",

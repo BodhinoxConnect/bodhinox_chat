@@ -517,7 +517,7 @@ export interface TemplateDailyRow {
 }
 
 /**
- * Template sends per bucket and template: campaign recipients (by sent time)
+ * CTEs `dn` and `sends`: every template send of the range, one row each: campaign recipients (by sent time)
  * plus template messages sent from the inbox, flows and automations. Clicks
  * are tracked for campaigns only. In an A/B campaign each recipient counts
  * under the template of their own version.
@@ -529,15 +529,10 @@ export interface TemplateDailyRow {
  * newest that no other recipient has (a CSV may name a person twice): a failed
  * recipient for a failed message, any other for one that did not fail. Earlier
  * failed tries count from the chat, and so does everything once the campaign is deleted.
+ *
+ * A row has its broadcast_id (campaign) or its message_id (chat), and mid, Meta's id. template-report.ts reads the same rows.
  */
-export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
-  templateName?: string | null): Promise<TemplateDailyRow[]> {
-  if (templateName != null && (typeof templateName !== 'string' || templateName.length < 1 || templateName.length > 512))
-    throw new AnalyticsInputError('Invalid template');
-  const bucket = range.bucket === 'week' ? 'week' : 'day';
-  await withoutJit(tx);
-  return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
-    WITH ${defaultNumberCte(accountId)}, sends AS (
+export const templateSendsCte = (accountId: string, range: AnalyticsRange, templateNames: readonly string[] | null) => Prisma.sql`${defaultNumberCte(accountId)}, sends AS (
       SELECT COALESCE(v.template_name, b.template_name) AS template_name, r.sent_at AS at,
         (r.delivered_at IS NOT NULL OR r.status IN ('delivered','read','replied')) AS delivered,
         (r.read_at IS NOT NULL OR r.status IN ('read','replied')) AS read,
@@ -546,19 +541,21 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
           SELECT 1 FROM conversations c JOIN messages i ON i.account_id=c.account_id AND i.conversation_id=c.id
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND i.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf('b.whatsapp_config_id')}
-            AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied
+            AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied,
+        b.id AS broadcast_id, NULL::uuid AS message_id, r.whatsapp_message_id AS mid, r.error_code AS code, r.outcome_uncertain_at IS NOT NULL AS uncertain
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
-        ${templateName ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=${templateName}` : Prisma.empty}
+        ${templateNames ? Prisma.sql`AND COALESCE(v.template_name, b.template_name)=ANY(${templateNames}::text[])` : Prisma.empty}
       UNION ALL
       SELECT m.template_name, m.created_at, m.status IN ('delivered','read'), m.status='read', false, m.status='failed',
         EXISTS (SELECT 1 FROM messages i WHERE i.account_id=m.account_id AND i.conversation_id=m.conversation_id
-          AND i.sender_type='customer' AND i.created_at > m.created_at AND i.created_at <= m.created_at + ${REPLY_WINDOW})
+          AND i.sender_type='customer' AND i.created_at > m.created_at AND i.created_at <= m.created_at + ${REPLY_WINDOW}),
+        NULL::uuid, m.id, m.message_id, m.error_code, false
       FROM messages m
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL
-        ${templateName ? Prisma.sql`AND m.template_name=${templateName}` : Prisma.empty}
+        ${templateNames ? Prisma.sql`AND m.template_name=ANY(${templateNames}::text[])` : Prisma.empty}
         AND NOT CASE
           WHEN EXISTS (SELECT 1 FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid
             AND r.whatsapp_message_id=m.message_id AND r.sent_at IS NOT NULL) THEN true
@@ -571,7 +568,17 @@ export async function templateDaily(tx: TenantTransaction, accountId: string, ra
                 AND n.interactive_payload->>'broadcast_id'=m.interactive_payload->>'broadcast_id'
                 AND NOT EXISTS (SELECT 1 FROM broadcast_recipients o WHERE o.account_id=${accountId}::uuid AND o.whatsapp_message_id=n.message_id))
           END
-    )
+    )`;
+
+/** Template sends per bucket and template. */
+export async function templateDaily(tx: TenantTransaction, accountId: string, range: AnalyticsRange,
+  templateName?: string | null): Promise<TemplateDailyRow[]> {
+  if (templateName != null && (typeof templateName !== 'string' || templateName.length < 1 || templateName.length > 512))
+    throw new AnalyticsInputError('Invalid template');
+  const bucket = range.bucket === 'week' ? 'week' : 'day';
+  await withoutJit(tx);
+  return tx.$queryRaw<TemplateDailyRow[]>(Prisma.sql`
+    WITH ${templateSendsCte(accountId, range, templateName ? [templateName] : null)}
     SELECT to_char(date_trunc(${bucket}, at AT TIME ZONE ${range.timezone}), 'YYYY-MM-DD') AS day,
       template_name AS "templateName", count(*)::int AS sent,
       count(*) FILTER (WHERE delivered)::int AS delivered, count(*) FILTER (WHERE read)::int AS read,

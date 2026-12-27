@@ -22688,6 +22688,21 @@
       "downloadFailed": "The file could not be made. Try again.",
       "tooLong": "This period has too many lines for one file. Choose a shorter one."
     },
+    "templateDetails": {
+      "title": "Sources, delivery and cost",
+      "sentFrom": "Sent from",
+      "messages": "Messages",
+      "notDelivered": "Not delivered",
+      "refused": "Refused",
+      "results": "Results",
+      "unpriced": "Charged, without a list price",
+      "unreported": "Delivered, without a price report",
+      "limited": "Only the numbers you have access to are counted here.",
+      "compare": "Compare templates",
+      "compareHint": "Choose up to {max} other templates.",
+      "refusedNote": "Refused: Meta did not accept the message, so it is not part of Sent. Only campaigns keep refused messages; they count on the day the campaign started. People your own rules skipped are not included.",
+      "costNote": "The cost is an estimate, not a bill: messages Meta reported as charged, at today's list price for the customer's country."
+    },
     "inboxReports": {
       "hoursTitle": "After hours",
       "hoursSub": "{count, plural, one {# message received} other {# messages received}}",
