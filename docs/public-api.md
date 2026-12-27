@@ -689,6 +689,11 @@ List conversations, newest first. Scope: `conversations:read`.
 Paginated. Optional filters: `?status=` (`open` / `pending` / `closed`)
 and `?contact_id=`. Each conversation embeds its contact + tags.
 
+`channel` says where the chat is: `whatsapp`, `instagram`, `webchat` (website
+chat) or `messenger` (Facebook Messenger), also on
+`GET /api/v1/conversations/{id}`. Only `whatsapp` and `instagram` chats can be
+answered through the API. A `webchat` or `messenger` contact may have no phone.
+
 Only while `WEBHOOK_SOURCE_ENABLED=true` on the installation, each
 conversation also has `source`, how the chat started: its first ad, its first
 tracked link and the product its first message asked about. Same four keys as

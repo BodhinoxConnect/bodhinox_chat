@@ -29,6 +29,7 @@ import { bulkContactAction } from '@/lib/contacts/bulk';
 import { FLOW_CONTACT_EVENT_JOB, FLOW_DATE_START_JOB, handleFlowContactEvent, handleFlowDateStart, handleFlowDateSweep } from './contact-event-start';
 import { FLOW_SCHEDULE_START_JOB, handleFlowScheduleStart, queueFlowScheduleSlots } from './schedule-start';
 import { dispatchInboundToFlows } from './engine';
+import { startTagAddedFlows } from './engine/start';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -399,6 +400,34 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Rules into Flows (P3 row 10
       await q('DELETE FROM account_subscriptions WHERE account_id=$1 AND plan_id=$2', [A, plan]);
       await q('DELETE FROM plans WHERE id=$1', [plan]);
     }
+  });
+
+  it("a newer Messenger chat never hides the contact's WhatsApp chat from a flow start, and is never started on itself (v2.3-f)", async () => {
+    const [added, removed, marker] = [await tag(), await tag(), await tag()];
+    const flows = [await liveFlow(A, ownerA, 'tag_added', { tag_id: added }, tagStep('add', marker)),
+      await liveFlow(A, ownerA, 'tag_removed', { tag_id: removed }, tagStep('add', marker)),
+      await liveFlow(A, ownerA, 'schedule', { schedule: '* * * * *', timezone: 'UTC' }, tagStep('add', marker)),
+      await liveFlow(A, ownerA, 'contact_date', {}, tagStep('add', marker))];
+    const c = await contact();
+    const page = (await q(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,scopes,status)
+      VALUES($1,$2,'Shop','enc',ARRAY['pages_messaging'],'active') RETURNING id`, [A, `${Date.now()}`])).rows[0].id;
+    const messenger = async (contactId: string) => (await q(`INSERT INTO conversations(account_id,user_id,contact_id,channel,messenger_page_id,last_message_at)
+      VALUES($1,$2,$3,'messenger',$4,now()+interval '1 minute') RETURNING id`, [A, ownerA, contactId, page])).rows[0].id as string;
+    await messenger(c.id);
+    const start = (contactId: string) => asJob(A, async () => [
+      (await startTagAddedFlows({ accountId: A, contactId, tagId: added, chainDepth: 0 })).outcome,
+      await handleFlowContactEvent(A, { kind: 'tag_removed', contactId, eventId: randomUUID(), tagId: removed, at: Date.now() }),
+      await handleFlowScheduleStart(A, { flowId: flows[2], contactId, slot: '2027-01-01T10:00:00.000Z' }),
+      await handleFlowDateStart(A, { flowId: flows[3], contactId, occurrence: '2027-01-01' }),
+    ]);
+    expect(await start(c.id)).toEqual(['started', 1, 'started', 'started']);
+    const chats = (await q('SELECT DISTINCT conversation_id::text AS id FROM flow_runs WHERE flow_id=ANY($1::uuid[])', [flows])).rows;
+    expect(chats).toEqual([{ id: c.conversation }]);
+    // Only a Messenger chat: nothing starts.
+    const only = await contact();
+    await q('DELETE FROM conversations WHERE id=$1', [only.conversation]);
+    await messenger(only.id);
+    expect(await start(only.id)).toEqual(['none', 0, 'unavailable', 'unavailable']);
   });
 
   it('with the flag off: no event is queued and a queued one starts nothing', async () => {

@@ -181,8 +181,8 @@ export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
 export type ListSession = 'all' | 'active' | 'current' | 'expired';
 /** A channel with an inbox page of its own. */
 export type ListScopeChannel = 'whatsapp' | 'instagram';
-/** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
-export type ListChannel = ListScopeChannel | 'webchat';
+/** A channel the All view can narrow to (website chat and Messenger: only while WEBCHAT_ENABLED or MESSENGER_ENABLED is on). */
+export type ListChannel = ListScopeChannel | 'webchat' | 'messenger';
 
 /** v3.0-b: who wrote last (a template or a failed message is not a team reply, as in the Waiting view). */
 export type ListLastBy = 'customer' | 'team';
@@ -254,7 +254,6 @@ export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
-const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
 const SESSIONS: readonly string[] = ['all', 'active', 'current', 'expired'];
 
@@ -324,13 +323,13 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
 /**
  * The query from URL parameters. Lenient like parseInboxFilter: an unknown or
  * malformed value is left at its default, never passed on. `channel=webchat` is kept only when the
- * caller passes `webchat: webchatEnabled()` (v1.2-w3); `scope` is never 'webchat'.
+ * caller passes `webchat: webchatEnabled()` (v1.2-w3), and `channel=messenger` with `messenger: messengerEnabled()`; `scope` is never one of them.
  * The v3.0-b parameters are read only when the caller passes `filtersV2: inboxFiltersV2Enabled()`, and `sort` (A01) only
  * with `chatTools: chatToolsEnabled()`.
  */
-export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; filtersV2?: boolean; chatTools?: boolean }): InboxListQuery {
+export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean; messenger?: boolean; filtersV2?: boolean; chatTools?: boolean }): InboxListQuery {
   const v2 = opts?.filtersV2 === true;
-  const channels = opts?.webchat ? CHANNELS_WITH_WEBCHAT : CHANNELS;
+  const channels = [...CHANNELS, ...(opts?.webchat ? ['webchat'] : []), ...(opts?.messenger ? ['messenger'] : [])];
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
     value !== null && allowed.includes(value) ? (value as T) : fallback;
   const number = params.get('number');

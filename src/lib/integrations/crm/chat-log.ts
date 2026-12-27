@@ -14,10 +14,12 @@ import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from '@/lib/
 import { crmWorkerTx, withCrmSession } from './connection';
 import { writeCrmLog, type LogRef } from './log';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import type { CrmConnectionStatus, CrmProvider } from './providers';
 import { crmLogCode } from './push-contact';
 import type { JobTurn } from './sync-queue';
 import { CrmError, definitelyNotSent } from './types';
+import type { ConversationChannel } from '@/types';
 
 export type ChatLogKind = 'chat_log' | 'ai_summary';
 export const CHAT_LOG_MAX_MESSAGES = 200;
@@ -31,7 +33,7 @@ export interface ChatLogMessage {
   id?: string; sender_type: string; content_type: string | null; content_text: string | null; interactive_payload: unknown; ai_generated: boolean; created_at: Date;
 }
 
-const CHANNELS: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', webchat: 'Website' };
+const CHANNELS: Record<ConversationChannel, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', webchat: 'Website', messenger: 'Messenger' };
 const stamp = (at: Date) => at.toISOString().slice(0, 16).replaceAll('T', ' ');
 /**
  * Text as one line: a line break inside a message or the summary could otherwise start a forged 'Team:', 'AI:' or 'Open the chat:' line.
@@ -68,7 +70,7 @@ export function chatTranscript(messages: ChatLogMessage[], options: { channel: s
   let kept = all;
   const shortened = () => start > 0 || kept.length < all.length;
   const compose = () => {
-    const header = `${CHANNELS[options.channel ?? 'whatsapp'] ?? 'WhatsApp'} chat, ${stamp(kept[0].at)} to ${stamp(kept[kept.length - 1].at)} UTC`;
+    const header = `${CHANNELS[conversationChannelOf(options)]} chat, ${stamp(kept[0].at)} to ${stamp(kept[kept.length - 1].at)} UTC`;
     return [header, ...(shortened() ? [LEFT_OUT] : []), ...kept.map((k) => k.line),
       ...(options.chatUrl ? [`Open the chat: ${options.chatUrl}`] : [])].join('\n');
   };

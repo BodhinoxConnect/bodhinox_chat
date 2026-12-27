@@ -262,6 +262,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Messenger foundation on Pos
     });
   });
 
+  it('the worker role writes an identity and its chat, as ingest will, and only in its own workspace', async () => {
+    const contact = await newContact('Worker made');
+    const write = (account: string, page: string) => withTenant({ accountId: account, role: 'owner' }, async (tx) => {
+      await tx.$executeRaw`INSERT INTO contact_channel_identities(account_id,contact_id,channel,messenger_page_id,external_id)
+        VALUES(${A}::uuid,${contact}::uuid,'messenger',${page}::uuid,${digits()})`;
+      await tx.$executeRaw`INSERT INTO conversations(account_id,user_id,contact_id,channel,messenger_page_id)
+        VALUES(${A}::uuid,${admin}::uuid,${contact}::uuid,'messenger',${page}::uuid)`;
+    }, getWorkerPrisma());
+    expect(await code(write(B, page1))).toBe('42501');
+    await write(A, page1);
+    expect(await q('SELECT channel, messenger_page_id::text AS page, whatsapp_config_id FROM conversations WHERE contact_id=$1', [contact]))
+      .toEqual([{ channel: 'messenger', page: page1, whatsapp_config_id: null }]);
+  });
+
   it('never treats a Messenger chat as WhatsApp: no flow starts, the public API refuses, the inbound job runs nothing', async () => {
     const c = await customer(page1);
     const flow = await one("INSERT INTO flows(account_id,user_id,name,status,trigger_type,entry_node_id,channel_scope) VALUES($1,$2,'Any','active','keyword','start','any')", [A, admin]);

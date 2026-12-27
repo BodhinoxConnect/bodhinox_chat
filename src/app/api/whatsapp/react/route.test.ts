@@ -65,6 +65,16 @@ const react = () => POST(new Request('http://localhost/api/whatsapp/react', {
 describe('POST /api/whatsapp/react with two numbers', () => {
   beforeEach(() => { h.sent = []; h.numbers = NUMBERS; h.conversationNumber = null; h.blocked = false; h.demo = false; h.channel = null; });
 
+  it.each(['', 'true'])('refuses a Messenger chat before any number or Meta call (MESSENGER_ENABLED=%j)', async (flag) => {
+    vi.stubEnv('MESSENGER_ENABLED', flag);
+    h.channel = 'messenger';
+    h.upserts = [];
+    const res = await react();
+    vi.unstubAllEnvs();
+    expect([res.status, (await res.json()).code]).toEqual([409, 'channel_not_supported']);
+    expect([h.sent, h.igReactions, h.upserts]).toEqual([[], [], []]);
+  });
+
   it('refuses a reaction while a platform admin blocks manual replies, before any Meta call', async () => {
     h.blocked = true;
     const res = await react();

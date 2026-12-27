@@ -825,7 +825,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts: Record<'all' | ListChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
+  const channelCounts: Record<'all' | ListChannel, number> = { webchat: 0, messenger: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -1567,7 +1567,7 @@ export function ConversationList({
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
   const channelSubs = (value: ListChannel) =>
-    value === 'webchat' ? []
+    value === 'webchat' || value === 'messenger' ? []
     : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
       : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];

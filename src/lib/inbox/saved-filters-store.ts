@@ -91,13 +91,14 @@ const readable = (me: Member) => ({
   ...(findToolsEnabled() ? { OR: [{ user_id: me.userId }, { shared: true }] } : { user_id: me.userId }),
 });
 
-/** Another member's shared view for a number, Instagram account or website chat this member may not use is not there for them. */
+/** Another member's shared view for a number, Instagram account, website chat or Messenger this member may not use is not there for them. */
 function mayUse(access: ChannelAccess, row: Row, me: Member): boolean {
   if (!access.restricted || row.user_id === me.userId) return true;
   const { numberId, instagramAccountId, channel } = parseInboxFilters(row.filters);
   return (!isUuid(numberId) || access.whatsapp.has(numberId))
     && (!isUuid(instagramAccountId) || access.instagram.has(instagramAccountId))
-    && (channel !== 'webchat' || access.webchat);
+    && (channel !== 'webchat' || access.webchat)
+    && (channel !== 'messenger' || access.messenger.size > 0);
 }
 
 export async function listSavedFilters(ctx: ViewContext): Promise<SavedFilter[]> {

@@ -21,6 +21,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { instagramFactsFrom } from '@/lib/flows/triggers';
 import { isEmojiOnly } from '@/lib/instagram/ai-readable';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 import { parsePopupCodeMessage } from '@/lib/webchat/popups';
 import { isContactCards } from '@/lib/whatsapp/contact-cards';
 import type { IngestInboundInput } from '@/lib/whatsapp/ingest';
@@ -50,7 +51,7 @@ async function enabledRules(tx: TenantTransaction, accountId: string, result: In
   });
 }
 
-type RuleChat = { channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null; web_widget_id: string | null; messenger_page_id?: string | null; spam_at: Date | null };
+type RuleChat = { channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null; web_widget_id: string | null; messenger_page_id: string | null; spam_at: Date | null };
 const readChat = async (tx: TenantTransaction, accountId: string, conversationId: string): Promise<RuleChat | undefined> =>
   (await tx.$queryRaw<RuleChat[]>`SELECT channel,whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,
     web_widget_id::text AS web_widget_id,messenger_page_id::text AS messenger_page_id,spam_at FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`)[0];
@@ -154,7 +155,7 @@ export async function applyLabelRules(input: { accountId: string; conversationId
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const rules = (await enabledRules(tx, accountId, 'label')).filter((rule) => input.opened || rule.conditions.keywords_any?.length);
     const chat = rules.length ? await readChat(tx, accountId, conversationId) : undefined;
-    if (!chat || chat.spam_at || chat.channel === 'webchat') return 0;
+    if (!chat || chat.spam_at || runsNoAutomation(chat.channel)) return 0;
     const [message] = await tx.$queryRaw<{ at: Date }[]>`SELECT created_at AS at FROM messages WHERE account_id=${accountId}::uuid AND id=${input.messageId}::uuid`;
     let added = 0;
     for (const rule of await matching(tx, accountId, chat, rules, { ...input, at: message?.at ?? new Date() }))

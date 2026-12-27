@@ -78,6 +78,8 @@ import { formatDay, formatLastSeen, formatWhen } from './format';
 const TIMELINE_PREVIEW = 5;
 
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
+/** The brand name of a chat's channel. */
+const chatName = (channel: unknown) => (channel === 'instagram' ? 'Instagram' : channel === 'messenger' ? 'Messenger' : 'WhatsApp');
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
 /**
@@ -796,16 +798,16 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
               <GroupedListRow
                 key={c.id}
                 href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
-                leading={<ChannelGlyph channel={c.channel === 'instagram' ? 'instagram' : c.channel === 'webchat' ? 'webchat' : 'whatsapp'} className="size-7" />}
-                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}
+                leading={<ChannelGlyph channel={conversationChannelOf(c)} className="size-7" />}
+                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || chatName(c.channel)}
                 subtitle={
                   <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     <span className="shrink-0">
-                      {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
+                      {[chatName(c.channel), c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
                     </span>
                     {c.channel === 'instagram'
                       ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
-                      : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
+                      : c.channel !== 'messenger' && <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
                   </span>
                 }
                 trailing={
@@ -922,7 +924,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
       case 'created':
         return t('timeline.created');
       case 'conversation_started':
-        return t('timeline.conversation', { channel: d.channel === 'instagram' ? 'Instagram' : 'WhatsApp' });
+        return t('timeline.conversation', { channel: chatName(d.channel) });
       case 'order_placed':
         return t('timeline.order');
       case 'tag_added':
