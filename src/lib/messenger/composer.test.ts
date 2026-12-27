@@ -1,5 +1,6 @@
 // v2.3-f: what the composer sends to a Messenger chat and how a refused send reads.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import en from '../../../messages/en.json';
 import { failedSendUpdate } from '@/components/inbox/message-thread';
 import { messengerFailure, messengerSendFailure } from '@/lib/inbox/message-failure';
@@ -8,7 +9,9 @@ import { validateUpload } from '@/lib/storage/policy';
 import type { Message } from '@/types';
 import { MESSENGER_ACCEPT, messengerFile } from './composer';
 
-const CODES = Object.keys(en.Inbox.messenger.failure);
+/** Every code of errors.ts but those that no send answers with (`not_found` leaves the send route as a sentence). */
+const NOT_SENDING = ['forbidden', 'not_found', 'state_mismatch', 'page_in_use', 'page_busy'];
+const CODES = [...readFileSync('src/lib/messenger/errors.ts', 'utf8').matchAll(/^ {2}([a-z_]+): \d{3},/gm)].map((match) => match[1]).filter((code) => !NOT_SENDING.includes(code));
 
 describe('files', () => {
   it('offers only types our own storage takes, each stored as the kind it is sent as', () => {
@@ -27,7 +30,7 @@ describe('files', () => {
 
 describe('a refused send', () => {
   it('has words for every code of the send route', () => {
-    expect(CODES).toHaveLength(16);
+    expect(Object.keys(en.Inbox.messenger.failure).sort()).toEqual([...CODES].sort());
     for (const code of CODES) expect(messengerSendFailure({ error: code }, 409), code).toBe(code);
   });
   it('reads the switched-off answer and our own limit, and leaves the rest to the general way', () => {

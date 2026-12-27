@@ -12,6 +12,8 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
+import { messengerReply } from '@/lib/messenger/composer';
 import { hasNewerCopy, messageFailureReason, messengerSendFailure, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
@@ -486,7 +488,8 @@ export function MessageThread({
   const [blockOpen, setBlockOpen] = useState(false);
   const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
-  const workspaceChannels = useWorkspaceChannels().data;
+  const { data: workspaceChannels, loading: channelsLoading } = useWorkspaceChannels();
+  const messengerPages = useMessengerPages();
   // A03 (235): the name customers see above this member's texts; asked for in WhatsApp chats only.
   const customerName = useCustomerName(canSendMessages && !!conversation && conversationChannel(conversation) === 'whatsapp', conversation?.id);
   const reloadCustomerName = customerName.reload;
@@ -687,10 +690,11 @@ export function MessageThread({
   const isWebchat = threadChannel === 'webchat';
   // Messenger (v2.3-f): Instagram's 24-hour window; no automations, AI, templates, reactions, location or opt-out list.
   const isMessenger = threadChannel === 'messenger';
-  // Sending there: while the workspace state carries it, until the server says that it is switched off after all.
+  // Sending there: while the workspace state carries it and the Page works, until the server says that it is switched off after all.
   const messengerState = workspaceChannels?.messenger;
   const [messengerOff, setMessengerOff] = useState(false);
-  const messengerSending = isMessenger && !!messengerState && !messengerOff;
+  const messengerCan = messengerReply({ loading: !workspaceChannels && channelsLoading, on: !!messengerState && !messengerOff,
+    pageStatus: messengerPages.find((page) => page.id === conversation?.messenger_page_id)?.status });
   const humanAgent = isMessenger ? messengerState?.humanAgent === true : instagramHumanAgent;
   /** The name of a customer who has none. */
   const nameless = isWebchat ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
@@ -1095,13 +1099,14 @@ export function MessageThread({
   }, [tFailure, threadChannel]);
 
   // A refused Messenger send in plain words. False: not Messenger, or no code of ours (the general way then).
-  const messengerRefused = useCallback((answer: unknown, status: number): boolean => {
+  const messengerRefused = useCallback((answer: unknown, status: number, fileLost = false): boolean => {
     const failure = isMessenger ? messengerSendFailure(answer, status) : null;
     if (!failure) return false;
     if ((answer as { code?: unknown }).code === 'channel_not_supported') setMessengerOff(true);
     const words = tMessenger(`failure.${failure}`);
     if (failure === 'delivery_uncertain') toast.warning(words);
-    else toast.error(t('sendFailed', { reason: words }));
+    // Two of them say themselves what to do with the file.
+    else toast.error(t('sendFailed', { reason: words }), fileLost && failure !== 'unsupported_media' && failure !== 'file_too_large' ? { description: tMessenger('attachAgain') } : undefined);
     return true;
   }, [isMessenger, t, tMessenger]);
 
@@ -1181,21 +1186,24 @@ export function MessageThread({
         // A03 (235): with the name above it the text is too long. In the member's language, and the text is not lost.
         const withName = !res.ok && answer?.code === 'text_too_long_with_name';
         const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
-        if (withName) {
-          reloadCustomerName();
+        const update = res.ok ? null : failedSendUpdate(payload, res.status, threadChannel);
+        // Messenger refused it for certain and stored nothing (no message_id): the text is not lost either.
+        const notStored = isMessenger && !!update && !answer?.message_id && update.status !== 'unknown' && update.failure_reason !== 'outcome_unclear';
+        if (withName) reloadCustomerName();
+        if (withName || notStored) {
           const waiting = refusedRef.current.get(conversation.id) ?? [];
           if (!waiting.some((one) => one.text === text)) refusedRef.current.set(conversation.id, [...waiting, { text, quote }]);
           giveBack(conversation.id);
         }
 
-        if (!res.ok) {
+        if (update) {
           const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
           if (!messengerRefused(payload, res.status)) toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, failedSendUpdate(payload, res.status, threadChannel));
+          onUpdateMessage(tempId, update);
           return false;
         }
 
@@ -1268,7 +1276,7 @@ export function MessageThread({
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
-          if (!messengerRefused(data, res.status)) toast.error(t('sendFailed', { reason }));
+          if (!messengerRefused(data, res.status, !data?.message_id)) toast.error(t('sendFailed', { reason }));
           const update = failedSendUpdate(data, res.status, threadChannel);
           onUpdateMessage(tempId, update);
           // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
@@ -2761,7 +2769,7 @@ export function MessageThread({
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked || isWebchat || (isMessenger && !messengerSending) ? undefined : () => handleStartReply(msg)}
+                        onReply={contactBlocked || isWebchat || (isMessenger && messengerCan !== 'open') ? undefined : () => handleStartReply(msg)}
                         onReact={isWebchat || isMessenger ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
@@ -2893,7 +2901,7 @@ export function MessageThread({
         lastCustomerAt={lastCustomerAt}
         now={sessionNow}
         humanAgentEnabled={humanAgent}
-        messengerSending={messengerSending}
+        messengerReply={messengerCan}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat || isMessenger ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}

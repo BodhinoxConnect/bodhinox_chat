@@ -1312,6 +1312,8 @@
       "windowClosedShort": "Ventana de respuesta cerrada",
       "audio": "Archivo de audio",
       "notHere": "No disponible en Messenger",
+      "attachAgain": "El archivo no se guardó. Vuelve a adjuntarlo antes de enviarlo.",
+      "openSettings": "Abrir ajustes de Messenger",
       "failure": {
         "messenger_window_closed": "El tiempo para responder terminó. Podrás escribir de nuevo cuando el cliente escriba.",
         "messenger_page_disconnected": "Esta página de Facebook está desconectada. Un administrador puede volver a conectarla en Configuración, Messenger.",
@@ -1324,7 +1326,7 @@
         "invalid_request": "No se pudo leer el mensaje. Revísalo y envíalo de nuevo.",
         "unsupported_media": "Este archivo no se puede enviar por Messenger. Vuelve a adjuntarlo o elige otro archivo.",
         "file_too_large": "El archivo es demasiado grande para Messenger. Envía uno más pequeño.",
-        "media_refused": "Facebook no pudo usar este archivo. Envíalo como documento o en otro formato.",
+        "media_refused": "Facebook no pudo usar este archivo. Envíalo en otro formato.",
         "rate_limited": "Hay demasiados mensajes en este momento. Espera un minuto y envíalo de nuevo.",
         "meta_error": "Facebook no aceptó el mensaje. Inténtalo de nuevo en unos minutos.",
         "save_failed": "Algo salió mal y el mensaje no se envió. Envíalo de nuevo.",

@@ -208,11 +208,11 @@ function StatusIcon({
   }
 }
 
-/** The fixed Instagram extras stored under interactive_payload.ig. */
+/** The fixed Instagram extras stored under interactive_payload.ig, Messenger's under interactive_payload.messenger. */
 function igExtras(message: Message): { url?: string; type?: string } | null {
   const payload = message.interactive_payload as unknown;
   if (!payload || typeof payload !== 'object') return null;
-  const ig = (payload as { ig?: unknown }).ig;
+  const ig = (payload as { ig?: unknown; messenger?: unknown }).ig ?? (payload as { messenger?: unknown }).messenger;
   if (!ig || typeof ig !== 'object') return null;
   const { url, type } = ig as { url?: unknown; type?: unknown };
   return {

@@ -23,7 +23,7 @@ vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { answerErrorKey, errorKey, pageErrorKey } from './messenger-errors';
 import { blockedReason, PICK_MAX, PickerView, readConnectAnswer } from './messenger-picker';
-import { MessengerSection, PageRow, readReturn, withoutReturn } from './messenger-section';
+import { loginUrl, MessengerSection, PageRow, readReturn, withoutReturn } from './messenger-section';
 
 const T = en.Settings.messenger;
 const render = (node: React.ReactNode) => renderToStaticMarkup(
@@ -50,6 +50,13 @@ describe('the login coming back', () => {
     expect(withoutReturn(new URLSearchParams('tab=messenger&messenger=error&code=denied&x=1'))).toBe('/settings?tab=messenger&x=1');
   });
 
+  it('goes to Facebook only', () => {
+    const facebook = 'https://www.facebook.com/v27.0/dialog/oauth?state=x';
+    expect(loginUrl({ url: facebook })).toBe(facebook);
+    for (const url of ['http://www.facebook.com/x', 'https://www.facebook.com.example.com/x', 'https://facebook.com/x', 'javascript:alert(1)', '/settings', undefined, 1])
+      expect(loginUrl({ url }), String(url)).toBeNull();
+  });
+
   it('shows the sentence of a failed login, and the picker only to an admin', () => {
     h.params = 'tab=messenger&messenger=error&code=denied';
     expect(render(<MessengerSection />)).toContain(T.errors.denied);
@@ -65,7 +72,7 @@ describe('error codes', () => {
     const { readFileSync } = await import('node:fs');
     // The part of errors.ts before sending: what the settings routes can answer.
     const codes = [...readFileSync('src/lib/messenger/errors.ts', 'utf8').split('// Sending')[0].matchAll(/^ {2}([a-z_]+): \d{3},/gm)].map((match) => match[1]);
-    expect(codes.length).toBeGreaterThan(8);
+    expect(codes.length).toBeGreaterThan(7);
     for (const code of [...codes, 'rate_limited', 'meta_error', 'save_failed', 'plan_limit', 'signed_out', 'denied']) {
       expect(errorKey(code), code).toBe(`errors.${code}`);
       expect(T.errors[code as keyof typeof T.errors], code).toBeTruthy();

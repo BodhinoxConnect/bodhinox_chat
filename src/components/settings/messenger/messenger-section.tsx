@@ -20,6 +20,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
+import { forgetMessengerPages } from '@/components/messenger/use-messenger-pages';
 import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -32,6 +33,9 @@ import { MessengerPicker } from './messenger-picker';
 
 /** The only address the browser may be sent to for the login. */
 export const LOGIN_PREFIX = 'https://www.facebook.com/';
+/** The login address of the server's answer; null for any other one. */
+export const loginUrl = (answer: { url?: unknown }): string | null =>
+  typeof answer.url === 'string' && answer.url.startsWith(LOGIN_PREFIX) ? answer.url : null;
 const PLAN_PATH = '/settings?tab=plan';
 
 /** What the login's return address says: choose Pages, or the sentence of what went wrong. */
@@ -64,6 +68,7 @@ export function MessengerSection() {
 
   const load = useCallback(async () => {
     setLoadFailed(false);
+    forgetMessengerPages();
     const { ok, json } = await instagramCall('/api/messenger/pages').catch(() => ({ ok: false, json: {} as Record<string, unknown> }));
     if (ok && Array.isArray(json.pages)) setPages(json.pages as MessengerPageView[]);
     else setLoadFailed(true);
@@ -80,8 +85,9 @@ export function MessengerSection() {
     setBusy('login');
     try {
       const { ok, json } = await instagramCall('/api/messenger/start', jsonInit('POST', {}));
-      if (ok && typeof json.url === 'string' && json.url.startsWith(LOGIN_PREFIX)) {
-        window.location.assign(json.url); // stays busy until Facebook opens
+      const url = ok ? loginUrl(json) : null;
+      if (url) {
+        window.location.assign(url); // stays busy until Facebook opens
         return;
       }
       toast.error(t(answerErrorKey(json)));
@@ -99,6 +105,7 @@ export function MessengerSection() {
       const path = `/api/messenger/pages/${page.id}`;
       const { ok, json } = await (action === 'health' ? instagramCall(`${path}/health`, jsonInit('POST')) : instagramCall(path, jsonInit('DELETE')));
       if (!ok) { toast.error(t(answerErrorKey(json))); return; }
+      forgetMessengerPages();
       const next = json.page as MessengerPageView;
       setPages((current) => current?.map((row) => (row.id === next.id ? next : row)) ?? null);
       // A Page that needs something says so in its own row.

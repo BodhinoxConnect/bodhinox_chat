@@ -64,6 +64,10 @@ import { useInboxLayout } from '@/components/inbox/use-inbox-layout';
 import { useInboxShortcuts } from '@/components/inbox/use-inbox-shortcuts';
 import { VoicePlayer, VoicePlayerBar, VoicePlayerProvider } from '@/components/inbox/voice-player';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
+import { Bdi } from '@/components/ui/bdi';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { useMessengerPages, type MessengerPageOption } from '@/components/messenger/use-messenger-pages';
+import { messengerPageProblem, type MessengerPageProblem } from '@/lib/messenger/composer';
 import { InboxBanners, type InboxBannerRow } from '@/components/inbox/inbox-banners';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
@@ -115,9 +119,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const tTools = useTranslations('ChatTools');
   const tRow = useTranslations('Inbox.rowMenu');
   const tList = useTranslations('Inbox.conversationList');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tResolve = useTranslations('InboxResolve');
   const tTabs = useTranslations('FindTools.tabs');
-  const { user, accountId, canSendMessages, accountRole } = useAuth();
+  const { user, accountId, canSendMessages, canEditSettings, accountRole } = useAuth();
+  const messengerPages = useMessengerPages();
   const tNew = useTranslations('Inbox.newMessage');
   const [newMessageOpen, setNewMessageOpen] = useState(false);
   // v2.1-k: an /inbox/open link with no visible chat for its number lands on ?compose=1 (the digits wait in sessionStorage).
@@ -1342,6 +1348,31 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
           ),
         } satisfies InboxBannerRow]
       : []),
+    // Messenger has no inbox of its own: its chats, and so its broken Pages, are in the All view. The sentence sends members to an admin.
+    ...(scope === 'all' ? messengerBannerRows(messengerPages, conversations) : []).map((row): InboxBannerRow => ({
+      key: `messenger-${row.id}`,
+      rank: 0,
+      render: (trailing) => (
+        <div
+          data-messenger-banner={row.problem}
+          className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2"
+        >
+          <ChannelGlyph channel="messenger" className="size-4 shrink-0" />
+          <p className="min-w-0 text-xs text-amber-700 dark:text-amber-400">
+            <Bdi>{row.label}</Bdi>: {tMessenger(`failure.${row.problem}`)}
+          </p>
+          {canEditSettings && (
+            <Link
+              href="/settings?tab=messenger"
+              className="text-xs font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+            >
+              {tMessenger('openSettings')}
+            </Link>
+          )}
+          {trailing}
+        </div>
+      ),
+    })),
     ...instagramBanners.map((row): InboxBannerRow => ({
       key: `instagram-${row.id}`,
       rank: 0,
@@ -1636,6 +1667,14 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
 /** The chat P shows: the row with the focus, else the one under the pointer, else the open chat. */
 export function previewTarget(focused: string | null, hovered: string | null, open: string | null): string | null {
   return (focused !== open ? focused : null) ?? hovered ?? open;
+}
+
+/** One banner per Facebook Page that nobody can answer from: it needs reconnecting, or it is disconnected while its chats are still listed. */
+export function messengerBannerRows(pages: MessengerPageOption[], conversations: Pick<Conversation, 'messenger_page_id'>[]): { id: string; label: string; problem: MessengerPageProblem }[] {
+  return pages.flatMap((page) => {
+    const problem = messengerPageProblem(page.status);
+    return problem && (page.status !== 'disconnected' || conversations.some((c) => c.messenger_page_id === page.id)) ? [{ id: page.id, label: page.label, problem }] : [];
+  });
 }
 
 interface InstagramBannerAccount {

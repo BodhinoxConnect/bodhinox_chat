@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ channels: null as unknown, pages: [] as { id: string; label: string; status: string }[] }));
+const h = vi.hoisted(() => ({ channels: null as unknown, loading: false, pages: [] as { id: string; label: string; status: string }[] }));
 const { open } = vi.hoisted(() => ({ open: ({ children }: { children?: unknown }) => children as never }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'u1' }, canSendMessages: true, canEditContact: true, accountRole: 'admin', accountId: 'a1', account: { id: 'a1' }, profile: { full_name: 'Asha' } }) }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
-vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.channels }) }));
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.channels, loading: h.loading }) }));
 vi.mock('@/components/messenger/use-messenger-pages', () => ({ useMessengerPages: () => h.pages }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}), usePathname: () => '/inbox', useSearchParams: () => new URLSearchParams() }));
 // Menus render in portals (closed here): draw their content inline.
@@ -24,6 +24,8 @@ import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import type { Contact, Conversation, Message } from '@/types';
 import { ConversationItem, ConversationList } from './conversation-list';
 import { MESSENGER_ACCEPT } from '@/lib/messenger/composer';
+import { parseMessengerEvent } from '@/lib/messenger/parse';
+import { messengerBannerRows } from './inbox-view';
 import type { TypedText } from './message-composer';
 import { MessageThread } from './message-thread';
 import { useTranslations } from 'next-intl';
@@ -41,7 +43,7 @@ const chat = (hours = 1, over: Partial<Conversation> = {}) => ({
   last_message_text: 'Hello', last_message_at: ago(hours), last_customer_message_at: ago(hours), contact: { id: 'p1' }, ...over,
 }) as unknown as Conversation;
 const nobody = { id: 'p1', name: null, phone: null, wa_user_id: PSID, wa_username: 'someone' } as unknown as Contact;
-beforeEach(() => { h.channels = null; h.pages = []; });
+beforeEach(() => { h.channels = null; h.loading = false; h.pages = []; });
 
 describe('the thread of a Messenger chat', () => {
   const message = (over: Partial<Message> = {}) => ({ id: 'm1', conversation_id: 'c1', sender_type: 'customer', content_type: 'text', content_text: 'where is my order', status: 'delivered', created_at: ago(1), ...over }) as Message;
@@ -67,6 +69,38 @@ describe('the thread of a Messenger chat', () => {
     expect(html).not.toContain('<textarea');
     expect(html).toContain(en.Inbox.composer.tabNote);
     for (const mark of ['data-composer-more', 'data-composer-templates', 'data-composer-use-template', 'data-composer-quick-replies']) expect(html, mark).not.toContain(mark);
+  });
+
+  it('has a disabled box and no sentence until the channel state is there', () => {
+    h.loading = true;
+    const html = thread(chat());
+    expect(html).not.toContain('data-composer-read-only');
+    expect(html).not.toContain(words.readOnly);
+    expect(html).not.toContain(words.windowClosedShort);
+    expect(html.match(/<textarea[^>]*>/)?.[0]).toMatch(/ disabled/);
+  });
+
+  it.each([['disconnected', words.failure.messenger_page_disconnected], ['token_invalid', words.failure.messenger_token_invalid], ['permission_missing', words.failure.messenger_permission_missing]])(
+    'is read-only with a true sentence on a Page that is %s, and only there', (status, sentence) => {
+      h.channels = on;
+      h.pages = [{ id: 'page-1', label: 'Shop', status }];
+      const html = thread(chat());
+      expect(html).toContain('data-composer-read-only');
+      expect(html).toContain(sentence);
+      expect(html).not.toContain(words.readOnly);
+      expect(thread(chat(1, { messenger_page_id: 'page-2' }))).not.toContain('data-composer-read-only');
+    });
+
+  it('opens a shared post from its https link, stored as the webhook keeps it', () => {
+    const post = (url: string) => {
+      const event = parseMessengerEvent('100', { sender: { id: '700' }, recipient: { id: '100' }, timestamp: Date.now(), message: { mid: 'm_1', attachments: [{ type: 'post', payload: { url } }] } });
+      const item = (event as unknown as { items: { contentType: string; extra: object | null }[] }).items[0];
+      return thread(chat(), nobody, false, [message({ content_type: item.contentType as Message['content_type'], content_text: undefined, interactive_payload: { messenger: item.extra } as unknown as Message['interactive_payload'] })]);
+    };
+    expect(post('https://www.facebook.com/shop/posts/1')).toContain('href="https://www.facebook.com/shop/posts/1"');
+    const bad = thread(chat(), nobody, false, [message({ content_type: 'share' as Message['content_type'], content_text: undefined, interactive_payload: { messenger: { url: 'javascript:alert(1)' } } as unknown as Message['interactive_payload'] })]);
+    expect(bad).toContain(en.Inbox.channel.share);
+    expect(bad).not.toContain('javascript:');
   });
 
   it('takes a note as every chat does', () => {
@@ -164,6 +198,12 @@ describe('the conversation list', () => {
     expect(list()).toContain('data-channel-account="2"');
     expect(list()).not.toContain('data-channel-account="3"');
     expect(list([chat(1, { messenger_page_id: '3' })])).toContain('Shop 3 (disconnected)');
+  });
+
+  it('has a banner for every Page to reconnect, for a disconnected one only while its chats are listed', () => {
+    const pages = [page('1'), page('2', 'token_invalid'), page('3', 'permission_missing'), page('4', 'disconnected'), page('5', 'disconnected')];
+    expect(messengerBannerRows(pages, [chat(1, { messenger_page_id: '5' })]).map((row) => [row.id, row.problem]))
+      .toEqual([['2', 'messenger_token_invalid'], ['3', 'messenger_permission_missing'], ['5', 'messenger_page_disconnected']]);
   });
 
   it('names the row "Facebook user" and its Page', () => {

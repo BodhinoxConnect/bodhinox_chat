@@ -90,7 +90,7 @@ import { ComposerRecordDialogs, ComposerRecordItems, type ComposerContact, type 
 import { MediaPicker, type PickedMedia } from "./media-library/media-picker";
 import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
-import { MESSENGER_ACCEPT, messengerFile } from "@/lib/messenger/composer";
+import { MESSENGER_ACCEPT, messengerFile, type MessengerReply } from "@/lib/messenger/composer";
 import { MESSENGER_LIMITS } from "@/lib/messenger/config";
 import { messengerWindowBanner } from "@/lib/messenger/window";
 import { WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF, webchatFileAllowed } from "@/lib/webchat/capabilities";
@@ -268,8 +268,8 @@ interface MessageComposerProps {
   now?: number;
   /** Instagram and Messenger, each its own: Meta approved the Human Agent feature (staff replies up to 7 days). */
   humanAgentEnabled?: boolean;
-  /** Messenger: the server can send there now. Without it the chat is read-only. */
-  messengerSending?: boolean;
+  /** Messenger: anything but 'open' makes the chat read-only, with its sentence; 'loading' has none yet. */
+  messengerReply?: MessengerReply;
   /**
    * Suggested replies are on for this workspace and member: the ✨ button
    * opens up to three options to review instead of the single AI draft.
@@ -349,7 +349,7 @@ export function MessageComposer({
   lastCustomerAt = null,
   now,
   humanAgentEnabled = false,
-  messengerSending = false,
+  messengerReply = "off",
   assistSuggest = false,
   toolbarExtra,
   onAddNote,
@@ -378,8 +378,8 @@ export function MessageComposer({
   const isWhatsApp = channel === "whatsapp";
   /** Text and files only: no templates, links, products, AI or schedule in the menus. */
   const plainTools = isWebchat || isMessenger;
-  // Messenger (v2.3-f) without sending (its switch is off): the reply box is one calm line, notes work.
-  const cannotReply = isMessenger && !messengerSending;
+  // Messenger (v2.3-f) without sending (its switch is off, or its Page is broken): the reply box is one calm line, notes work.
+  const cannotReply = isMessenger && messengerReply !== "open";
   // Instagram: 24h standard window, then (only where Meta approved the Human
   // Agent feature, which the server checks) staff replies up to 7 days.
   // Messenger has the same hours; its Human Agent approval is another one.
@@ -412,8 +412,8 @@ export function MessageComposer({
     };
   }, [savingNote]);
   const noteMode = mode === "note" && !!onAddNote;
-  /** The read-only line stands where the reply box and its tools would be. */
-  const replyOff = cannotReply && !noteMode;
+  /** The read-only line stands where the reply box and its tools would be; until the reason is known, a disabled box. */
+  const replyOff = cannotReply && messengerReply !== "loading" && !noteMode;
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const tExtras = useTranslations("Inbox.extras");
@@ -1066,7 +1066,7 @@ export function MessageComposer({
       const files = own(e) ? pastedFiles(e.clipboardData) : [];
       if (!files.length) return;
       e.preventDefault();
-      addFiles(files);
+      addFiles(isMessenger ? files.map(messengerFile) : files);
     },
   };
 
@@ -1317,12 +1317,12 @@ export function MessageComposer({
 
   // Without composerTools: the one draft has its own Send.
   const sendDraft = useCallback(() => {
-    if (!draft || busy) return;
+    if (!draft || busy || (isMessenger && windowClosed)) return;
     void onSendMedia(draftPayload(draft, replyTo?.id));
     // The object is now owned by the sent message — clear without GC.
     changeDrafts(() => []);
     onClearReply?.();
-  }, [draft, busy, onSendMedia, replyTo?.id, onClearReply, changeDrafts]);
+  }, [draft, busy, isMessenger, windowClosed, onSendMedia, replyTo?.id, onClearReply, changeDrafts]);
 
   // Discard GCs the staged object — it was uploaded but never sent.
   const discardDraft = useCallback((id: string) => {
@@ -1507,6 +1507,7 @@ export function MessageComposer({
           allowCaption={!isInstagram && !isMessenger}
           onDiscard={() => discardDraft(draft.id)}
           onSend={sendDraft}
+          sendDisabled={isMessenger && windowClosed}
           t={t}
         />
       ) : recording ? (
@@ -1563,7 +1564,7 @@ export function MessageComposer({
             </p>
           )}
           {replyOff ? (
-            <p data-composer-read-only className="px-0.5 py-1.5 text-sm leading-5 text-muted-foreground">{tm("readOnly")}</p>
+            <p data-composer-read-only className="px-0.5 py-1.5 text-sm leading-5 text-muted-foreground">{tm(messengerReply === "off" || messengerReply === "open" || messengerReply === "loading" ? "readOnly" : `failure.${messengerReply}`)}</p>
           ) : (
           <textarea
             aria-label={noteMode ? t("noteLabel") : t("messageLabel")}
@@ -1580,7 +1581,7 @@ export function MessageComposer({
                 ? t("readOnlyPlaceholder")
                 : noteMode
                   ? t("notePlaceholder")
-                  : windowClosed
+                  : windowClosed && !(isMessenger && messengerReply === "loading")
                   ? isMessenger
                     ? tm("windowClosedShort")
                     : isInstagram
@@ -1995,6 +1996,7 @@ function MediaDraftPreview({
   allowCaption = true,
   onDiscard,
   onSend,
+  sendDisabled = false,
   t,
 }: {
   draft: MediaDraft;
@@ -2005,6 +2007,8 @@ function MediaDraftPreview({
   allowCaption?: boolean;
   onDiscard: () => void;
   onSend: () => void;
+  /** Messenger: the time to reply is over, or the chat is read-only. */
+  sendDisabled?: boolean;
   t: ReturnType<typeof useTranslations>;
 }) {
   const tGate = useTranslations("GatedButton");
@@ -2063,7 +2067,7 @@ function MediaDraftPreview({
           size="sm"
           canAct={!readOnly}
           gateReason={tGate("reasons.sendMessages")}
-          disabled={busy}
+          disabled={busy || sendDisabled}
           onClick={onSend}
           className={cn(
             "h-9 w-9 shrink-0 bg-primary p-0 hover:bg-primary/90 disabled:opacity-40",

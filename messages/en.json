@@ -1312,6 +1312,8 @@
       "windowClosedShort": "Reply window closed",
       "audio": "Audio file",
       "notHere": "Not available on Messenger",
+      "attachAgain": "The file was not kept. Attach it again before you send it.",
+      "openSettings": "Open Messenger settings",
       "failure": {
         "messenger_window_closed": "The time to reply is over. You can write again when the customer writes.",
         "messenger_page_disconnected": "This Facebook Page is disconnected. An admin can connect it again in Settings, Messenger.",
@@ -1324,7 +1326,7 @@
         "invalid_request": "The message could not be read. Check it and send it again.",
         "unsupported_media": "This file can't be sent on Messenger. Attach it again or choose another file.",
         "file_too_large": "The file is too large for Messenger. Send a smaller one.",
-        "media_refused": "Facebook could not use this file. Send it as a document or in another format.",
+        "media_refused": "Facebook could not use this file. Send it in another format.",
         "rate_limited": "Too many messages at the moment. Wait a minute, then send it again.",
         "meta_error": "Facebook did not accept the message. Try again in a few minutes.",
         "save_failed": "Something went wrong here and the message was not sent. Send it again.",

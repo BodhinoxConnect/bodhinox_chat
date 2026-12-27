@@ -2,7 +2,8 @@
 
 // The workspace's Facebook Pages (v2.3-f) for the inbox and settings: GET /api/messenger/pages (any member, never a
 // token), asked only while Messenger is in use. Like useInstagramAccounts: mounted components share one request for
-// 30 seconds, and disconnected Pages are included, because their chats stay listed.
+// 30 seconds, and disconnected Pages are included, because their chats stay listed. Asked again when the window gets the focus:
+// a chat of a broken Page is read-only, until an admin has reconnected it.
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/use-auth';
@@ -26,6 +27,11 @@ export function toPageOptions(json: unknown): MessengerPageOption[] {
   return Array.isArray(pages) ? pages.map((page) => ({ id: page.id, label: page.name || page.pageId, status: page.status })) : NONE;
 }
 
+/** After a change in Settings: the inbox must not go by the old state. */
+export function forgetMessengerPages(): void {
+  cached = null;
+}
+
 function load(accountId: string): Promise<MessengerPageOption[]> {
   if (cached?.accountId !== accountId || Date.now() - cached.at > SHARE_MS) {
     cached = { accountId, at: Date.now(), pages: authFetch('/api/messenger/pages', { cache: 'no-store' })
@@ -43,11 +49,15 @@ export function useMessengerPages(): MessengerPageOption[] {
   useEffect(() => {
     if (!accountId || !inUse) return;
     let live = true;
-    void load(accountId).then((pages) => {
-      if (live) setLoaded({ accountId, pages });
+    const ask = () => void load(accountId).then((pages) => {
+      // A read that failed (NONE itself) leaves what is known.
+      if (live && pages !== NONE) setLoaded({ accountId, pages });
     });
+    ask();
+    window.addEventListener('focus', ask);
     return () => {
       live = false;
+      window.removeEventListener('focus', ask);
     };
   }, [accountId, inUse]);
   return inUse && loaded?.accountId === accountId ? loaded.pages : NONE;

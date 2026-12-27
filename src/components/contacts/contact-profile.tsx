@@ -97,7 +97,6 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const tp = useTranslations('Contacts.page');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
-  const tList = useTranslations('Inbox.conversationList');
   const tChannel = useTranslations('Inbox.channel');
   const tOrder = useTranslations('Commerce.orders.statuses');
   const locale = useLocale();
@@ -498,7 +497,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   }
 
   const displayName = safeName(contact.name) || contactHandle(contact)
-    || (overview?.conversations.some((c) => c.channel === 'messenger') ? tList('facebookUser') : tp('unnamed'));
+    || (overview?.conversations.some((c) => c.channel === 'messenger') ? tl('facebookUser') : tp('unnamed'));
   const firstName = safeName(contact.name).split(' ')[0] || displayName;
   const lastSeen = overview?.conversations.reduce<string | null>((max, c) => (c.last_message_at && (!max || c.last_message_at > max) ? c.last_message_at : max), null) ?? null;
   const ownerOptionMissing = !!contact.owner_id && members.length > 0 && !members.some((m) => m.user_id === contact.owner_id);

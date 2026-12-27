@@ -22,6 +22,8 @@ import { getSessionWindow, latestCustomerMessageAt } from '@/lib/inbox/session';
 import { INSTAGRAM_LIMITS, utf8Bytes } from '@/lib/instagram/graph-limits';
 import { instagramWindowBanner } from '@/lib/instagram/window';
 import { cn } from '@/lib/utils';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
+import { messengerReply } from '@/lib/messenger/composer';
 import { MESSENGER_LIMITS } from '@/lib/messenger/config';
 import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
 import { customerNameTextLimit } from '@/lib/inbox/customer-name';
@@ -184,10 +186,16 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
 
   const lastCustomerAt = messages.reduce(latestCustomerMessageAt, conversation.last_customer_message_at ?? null);
   const blocked = !!conversation.contact?.blocked_at;
-  const workspace = useWorkspaceChannels().data;
-  // Messenger (v2.3-f): read-only without its switch, and its own Human Agent approval.
-  const readOnly = channel === 'messenger' && !workspace?.messenger;
-  const open = !readOnly && previewCanReply(channel, lastCustomerAt, channel === 'messenger' ? workspace?.messenger?.humanAgent === true : humanAgent, now);
+  const { data: workspace, loading } = useWorkspaceChannels();
+  const pages = useMessengerPages();
+  // Messenger (v2.3-f): read-only without its switch or with a broken Page, and its own Human Agent approval.
+  const [messengerOff, setMessengerOff] = useState(false);
+  const reply = channel === 'messenger'
+    ? messengerReply({ loading: !workspace && loading, on: !!workspace?.messenger && !messengerOff, pageStatus: pages.find((page) => page.id === conversation.messenger_page_id)?.status })
+    : 'open';
+  // Not known yet: the box stands there, disabled.
+  const waiting = reply === 'loading';
+  const open = reply === 'open' && previewCanReply(channel, lastCustomerAt, channel === 'messenger' ? workspace?.messenger?.humanAgent === true : humanAgent, now);
   const teamTools = workspace?.teamTools === true;
   const customerName = useCustomerName(canReply && channel === 'whatsapp', id);
   const sentName = customerName.data?.sent_name ?? null;
@@ -196,7 +204,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const send = async () => {
     const content = text.trim();
     // The ref, not the state: two presses can come before the button is drawn as disabled.
-    if (!content || tooLong || busy.current) return;
+    if (!content || tooLong || waiting || busy.current) return;
     busy.current = true;
     setSending(true);
     heldRef.current = true;
@@ -220,6 +228,8 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
       const reason = messageFailureReason({ ...temp, ...update } as Message, channel);
       const unclear = isUnclearSend(update, channel);
       const onMessenger = channel === 'messenger' ? messengerFailure(update) : null;
+      // Of a text this only means that the channel was switched off meanwhile.
+      if (onMessenger === 'channel_not_supported') setMessengerOff(true);
       toast.error(unclear ? `${name}: ${tBubble('failure.unclearAdvice')}`
         : tThread('sendFailed', { reason: onMessenger ? tMessenger(`failure.${onMessenger}`) : reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tReason(`${reason.id}.title`) : update.error_title ?? tBubble('notDelivered') }));
       // Refused for certain: the words are back in the box, for the member to change or send.
@@ -259,7 +269,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
         </ol>
       </div>
       {channel === 'whatsapp' && <OptedOutBanner contact={conversation.contact} />}
-      {canReply && open && !blocked ? (
+      {canReply && (open || waiting) && !blocked ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
@@ -270,6 +280,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
           {sentName && <p id="preview-sent-name" data-composer-name className="text-muted-foreground truncate text-[11px]">{tComposer.rich('nameShown', { name: sentName, bdi: () => <Bdi>{sentName}</Bdi> })}</p>}
           <Textarea
             data-preview-text
+            disabled={waiting}
             aria-describedby={sentName ? 'preview-sent-name' : undefined}
             dir="auto"
             rows={2}
@@ -288,7 +299,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
           <div className="flex items-center justify-end gap-2">
             {tooLong && <p role="alert" className="text-destructive me-auto text-xs">{t('tooLong')}</p>}
             <Button type="button" variant="ghost" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
-            <Button type="submit" disabled={sending || !text.trim() || tooLong} data-preview-send className="pointer-coarse:h-11">
+            <Button type="submit" disabled={sending || waiting || !text.trim() || tooLong} data-preview-send className="pointer-coarse:h-11">
               {sending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <SendHorizontal className="size-4 rtl:-scale-x-100" aria-hidden />}
               {tComposer('send')}
             </Button>
@@ -296,7 +307,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
         </form>
       ) : (
         <div className="flex items-center justify-end gap-3">
-          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : readOnly ? tMessenger('readOnly') : channel === 'messenger' ? tMessenger('windowClosedShort') : tComposer('windowClosedShort')}</p>}
+          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : reply === 'off' ? tMessenger('readOnly') : reply !== 'open' && reply !== 'loading' ? tMessenger(`failure.${reply}`) : channel === 'messenger' ? tMessenger('windowClosedShort') : tComposer('windowClosedShort')}</p>}
           <Button type="button" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
         </div>
       )}
