@@ -82,11 +82,11 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
       </div>
       <div className="space-y-2">
         {paths.map((path, i) => (
-          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
+          <div key={path.id} className="grid grid-cols-[2rem_minmax(0,1fr)_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
             <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={`${t("path", { id: path.id })} · ${t("weight")}`}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}
-              className="accent-[var(--primary)]" />
+              className="w-full min-w-0 accent-[var(--primary)]" />
             <div className="flex items-center gap-1">
               <Input id={id(`weight-${path.id}`)} type="number" inputMode="numeric" min={0} max={100} value={String(path.weight)}
                 aria-label={`${t("path", { id: path.id })} · ${t("weight")}`} className="h-8 bg-muted px-1.5 text-xs"
