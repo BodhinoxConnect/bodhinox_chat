@@ -2999,6 +2999,21 @@
         "tasks": "작업"
       }
     },
+    "activityStats": {
+      "title": "활동, 최근 {days}일",
+      "status": {
+        "active": "활성",
+        "inactive": "비활성",
+        "none": "아직 메시지 없음"
+      },
+      "lastWrote": "마지막 작성",
+      "received": "받은 메시지",
+      "templates": "보낸 템플릿",
+      "sent": "보낸 기타 메시지",
+      "handedOver": "담당자에게 인계",
+      "note": "활성은 고객이 최근 {days}일 안에 메시지를 보냈다는 뜻입니다. 볼 수 있는 대화만 집계합니다.",
+      "failed": "집계를 불러오지 못했습니다."
+    },
     "shopStats": {
       "paidOrders": "결제된 주문",
       "netSpend": "순 지출",

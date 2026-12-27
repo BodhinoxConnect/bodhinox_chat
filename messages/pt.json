@@ -2999,6 +2999,21 @@
         "tasks": "Tarefas"
       }
     },
+    "activityStats": {
+      "title": "Atividade, últimos {days} dias",
+      "status": {
+        "active": "Ativo",
+        "inactive": "Inativo",
+        "none": "Ainda não escreveu"
+      },
+      "lastWrote": "Escreveu pela última vez",
+      "received": "Mensagens recebidas",
+      "templates": "Modelos enviados",
+      "sent": "Outras mensagens enviadas",
+      "handedOver": "Passado a uma pessoa",
+      "note": "Ativo significa que o cliente escreveu nos últimos {days} dias. Só contam as conversas que você pode ver.",
+      "failed": "Não foi possível carregar os números."
+    },
     "shopStats": {
       "paidOrders": "Pedidos pagos",
       "netSpend": "Gasto líquido",

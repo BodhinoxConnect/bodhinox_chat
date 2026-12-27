@@ -63,7 +63,9 @@ import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
 import { ContactPayments } from './contact-payments';
-import { ContactShopStats } from './contact-shop-stats';
+import { ActivityPill, ActivityStatsBlock, ActivityTitle } from './activity-stats';
+import { useContactSummary } from './contact-shop-stats';
+import { ShopStatsBlock } from './shop-stats';
 import { ContactTimeline } from './contact-timeline';
 import { ActivityRow, AskWindow, EmptyLine, FieldRow, MoreRow, ProfileSection, ROW_CONTROL } from './profile-section';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
@@ -123,6 +125,9 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const [draft, setDraft] = useState<Record<DetailKey, string>>({ name: '', phone: '', email: '', company: '', city: '' });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<DetailKey | 'owner', string>>>({});
   const [overview, setOverview] = useState<ContactOverview | null>(null);
+  const showShopStats = shopStats && canShop;
+  const showActivity = overview?.contact_tools === true;
+  const summary = useContactSummary(contactId, showShopStats || showActivity);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [savingTag, setSavingTag] = useState(false);
@@ -791,6 +796,12 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
             </div>
           </ProfileSection>
 
+          {showActivity && (
+            <ProfileSection id="ct-activity-stats" title={<ActivityTitle stats={summary?.activity} />} area="contacts.profile.activity-stats" action={summary?.activity ? <ActivityPill stats={summary.activity} /> : null}>
+              {summary === undefined ? <EmptyLine>{t('loading')}</EmptyLine> : <div className="px-4 pt-3 pb-1"><ActivityStatsBlock stats={summary?.activity ?? null} /></div>}
+            </ProfileSection>
+          )}
+
           <ProfileSection id="ct-convos" title={t('profile.conversations')} area="contacts.profile.conversations">
             {overview && overview.conversations.length > 0 ? overview.conversations.map((c) => (
               <GroupedListRow
@@ -825,7 +836,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
           </ProfileSection>
 
           <ProfileSection id="ct-orders" title={t('profile.orders')} area="contacts.profile.orders">
-            {shopStats && canShop && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ContactShopStats contactId={contactId} /></div>}
+            {showShopStats && <div className="border-b border-separator px-4 pt-3 pb-1 empty:hidden"><ShopStatsBlock stats={summary?.shop_stats} /></div>}
             {overview && overview.orders.length > 0 ? overview.orders.map((o) => (
               <GroupedListRow key={o.id} href={`/commerce/orders/${o.id}`} title={t('profile.orderName', { ref: orderRef(o) })}
                 subtitle={`${formatDay(o.created_at, locale, timeZone)}${isOrderStatus(o.status) ? ` · ${tOrder(o.status)}` : ''}`}

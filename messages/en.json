@@ -2999,6 +2999,21 @@
         "tasks": "Tasks"
       }
     },
+    "activityStats": {
+      "title": "Activity, last {days} days",
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive",
+        "none": "Has not written yet"
+      },
+      "lastWrote": "Last wrote",
+      "received": "Messages received",
+      "templates": "Templates sent",
+      "sent": "Other messages sent",
+      "handedOver": "Handed to a person",
+      "note": "Active means the customer wrote in the last {days} days. Only chats you can see are counted.",
+      "failed": "The counts could not be loaded."
+    },
     "shopStats": {
       "paidOrders": "Paid orders",
       "netSpend": "Net spend",
