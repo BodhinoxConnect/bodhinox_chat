@@ -98,11 +98,12 @@ export interface CampaignNumber {
 }
 export interface CampaignNumbersView { mode: string | null; numbers: CampaignNumber[]; targets: string[] }
 
-/** The campaign page's numbers: who is sent to from which, and the numbers this member may move waiting people. Null: nothing to show. */
+/** The campaign page's numbers: who is sent to from which, and the numbers this member may move waiting people. Nothing in it: one number as always. */
 export async function readCampaignNumbers(scope: TenantContext, broadcastId: string): Promise<CampaignNumbersView | null> {
   return withTenant(scope, async (tx) => {
     const [campaign] = await tx.$queryRaw<Campaign[]>(campaignSql(scope.accountId, broadcastId));
-    if (!campaign || (!movable(campaign) && !campaign.number_mode)) return null;
+    if (!campaign) return null;
+    if (!movable(campaign) && !campaign.number_mode) return { mode: null, numbers: [], targets: [] };
     const rows = await tx.$queryRaw<CampaignNumber[]>`
       SELECT w.id::text AS id, n.people, n.waiting,
         (w.status='connected' AND w.access_token<>'' AND w.health_error IS DISTINCT FROM 'token') AS works

@@ -83,6 +83,7 @@ const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 const AB_TEST_ON = { CAMPAIGN_AB_TEST_ENABLED: 'true' };
 const COST_CAP_ON = { CAMPAIGN_COST_CAP_ENABLED: 'true' };
 const DAILY_LIMIT_ON = { CAMPAIGN_DAILY_LIMIT_ENABLED: 'true' };
+const MULTI_NUMBER_ON = { CAMPAIGN_MULTI_NUMBER_ENABLED: 'true' };
 const ORGANISE_ON = { CAMPAIGN_ORGANISE_ENABLED: 'true' };
 const PAYMENT_GROUPS_ON = { CAMPAIGN_PAYMENT_RESULTS_ENABLED: 'true' };
 const AUDIENCE_TOOLS_ON = { AUDIENCE_TOOLS_ENABLED: 'true' };
@@ -346,6 +347,8 @@ export const CASES: Case[] = [
   // Backlog 79: the limit of another workspace's number cannot be set.
   { route: 'broadcasts/daily-limit', method: 'PUT', params: () => ({}), body: (_a, b) => ({ whatsappConfigId: b.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON },
   { route: 'broadcasts/[id]/pause', method: 'POST', params: id('broadcastId'), body: () => ({}) },
+  { route: 'broadcasts/[id]/numbers', method: 'GET', params: id('broadcastId'), env: MULTI_NUMBER_ON },
+  { route: 'broadcasts/[id]/numbers', method: 'POST', params: id('broadcastId'), body: (a, b) => ({ from: b.whatsappConfigId, to: a.whatsappConfigId }), env: MULTI_NUMBER_ON },
   // Batch 7: another workspace's campaign cannot be cancelled or segmented, and its draft cannot be read, replaced or removed.
   { route: 'broadcasts/[id]/cancel-remaining', method: 'POST', params: id('broadcastId'), body: () => ({}) },
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
@@ -1235,6 +1238,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'broadcasts/[id]/schedule', method: 'DELETE', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), target: id('broadcastId') },
     { route: 'broadcasts/daily-limit', method: 'PUT', as: 'agent', params: () => ({}), body: (a) => ({ whatsappConfigId: a.whatsappConfigId, perDay: 5 }), env: DAILY_LIMIT_ON, target: () => ({}) },
     { route: 'broadcasts/[id]/pause', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: () => ({}), target: id('broadcastId') },
+    { route: 'broadcasts/[id]/numbers', method: 'POST', as: 'viewer', permission: 'campaigns.send', params: id('broadcastId'), body: (a) => ({ from: a.whatsappConfigId, to: a.whatsappConfigId }), env: MULTI_NUMBER_ON, target: id('broadcastId') },
     { route: 'commerce/orders/[id]/offline-payment', method: 'POST', as: 'agent', permission: 'commerce.record_payments', params: id('orderId'), body: () => ({ amount: '10.00', method: 'cash', client_request_id: randomUUID() }), target: id('orderId') },
     { route: 'appointments/[id]', method: 'PATCH', as: 'viewer', permission: 'appointments.manage', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }), target: id('appointmentId') },
     { route: 'appointments/services/[id]', method: 'PATCH', as: 'agent', permission: 'appointments.settings', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }), target: rid('appointment_services') },

@@ -458,7 +458,7 @@ describe.skipIf(!fixtureDatabaseUrls())('A campaign from several numbers, on Pos
       const { id } = await paused();
       const one = await create(2, { numbers: undefined });
       vi.stubEnv('CAMPAIGN_MULTI_NUMBER_ENABLED', '');
-      expect((await call(pair.a.users.owner, 'GET', one.id)).status).toBe(404);
+      expect(await call(pair.a.users.owner, 'GET', one.id)).toMatchObject({ status: 200, body: { mode: null, numbers: [], targets: [] } });
       expect((await call(pair.a.users.owner, 'POST', one.id, { from: A, to: B })).status).toBe(404);
       expect((await call(pair.a.users.owner, 'POST', id, { from: B, to: C })).status).toBe(200);
       await resume(id);
