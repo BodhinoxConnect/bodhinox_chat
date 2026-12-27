@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import type { GroupRow, MemberDetail, Presence, TeamMemberRow } from '@/lib/analytics/insights';
 import { reportQuery, useDuration, useReport } from '@/components/analytics/shared';
 import { cn } from '@/lib/utils';
+import { Availability, MemberAvailability } from './availability';
 import { Block, PageGrid } from '../kit/block';
 import { MetricStrip, type Metric } from '../kit/metric-strip';
 import { MIN_MEMBER } from '../kit/rules';
@@ -186,6 +187,7 @@ export function TeamTab() {
           )}
           <p className="border-t border-separator px-4 py-3 text-xs text-muted-foreground">{t('attribution')}</p>
         </Block>
+        <Availability onOpen={(userId) => setOpen(members.find((m) => m.userId === userId) ?? null)} />
       </PageGrid>
       {open && <MemberDialog member={open} roleName={role(open.role)} name={name(open)} onClose={() => setOpen(null)} />}
     </div>
@@ -242,6 +244,7 @@ function MemberDialog({ member, name, roleName, onClose }: { member: TeamMemberR
                 }))} />
               </div>
               {d.numbers && <MemberNumbers rows={d.numbers} member={name} range={detail.data?.range} />}
+              <MemberAvailability userId={member.userId} member={name} />
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 border-t border-border pt-3 text-sm sm:grid-cols-[auto_1fr_auto_auto] sm:[&>dd:nth-of-type(1)]:text-start">
                 <dt className="text-muted-foreground">{t('medianResolution')}</dt><dd className="text-end tabular-nums">{duration(totals.resMedian)}</dd>
                 <dt className="text-muted-foreground">{t('resolutionRate')}</dt>

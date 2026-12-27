@@ -26,6 +26,7 @@ import { AccentColorRow } from './appearance-panel';
 import { CopyValue } from './numbers/number-summary-card';
 import { SettingsHero } from './settings-hero';
 import { MyChatLinks } from './my-chat-links';
+import { PresenceRecordingNote } from './presence-recording';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { useMfaState } from './privacy/step-up';
@@ -369,6 +370,7 @@ export function ProfileForm() {
           ]}
         />
 
+        <PresenceRecordingNote />
         <SettingsGroup icon={UserRound} title={t('accountDetails')}>
           <SettingsRow label={t('displayName')} htmlFor="profile-full-name">
             <Input

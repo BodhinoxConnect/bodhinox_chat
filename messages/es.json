@@ -8821,7 +8821,23 @@
     "paymentsDescription": "Conecta un proveedor para cobrar en los chats y en tu tienda.",
     "paneForward": "Adelante",
     "advanced": "Avanzado",
-    "searchSettings": "Buscar en la configuración"
+    "searchSettings": "Buscar en la configuración",
+    "presenceRecording": {
+      "title": "Disponibilidad",
+      "switch": "Registrar cuándo los miembros están en línea, ausentes u ocupados",
+      "onSince": "Activado desde el {date}",
+      "offSince": "Desactivado desde el {date}",
+      "hint": "Los propietarios, los administradores y los roles que gestionan informes ven los tiempos de todos en Analíticas > Equipo; los demás miembros solo ven los suyos. Mientras está activado, cada miembro ve un aviso en su perfil. Los tiempos se eliminan después de 400 días y cuando alguien se va.",
+      "lawHint": "En algunos países debes informar o pedir permiso a tu personal antes de empezar.",
+      "memberNote": "Desde el {date}, este espacio de trabajo registra cuándo tienes Bodhinox abierto y cuándo tu estado es Ausente u Ocupado. Pueden verlo los propietarios, los administradores y los roles que gestionan informes. Si puedes abrir Analíticas > Equipo, allí ves tus propios tiempos.",
+      "delete": "Eliminar los tiempos registrados",
+      "deleteTitle": "¿Eliminar todos los tiempos registrados?",
+      "deleteBody": "Se eliminarán los tiempos registrados de todos los miembros. Esto no se puede deshacer.",
+      "deleted": "Tiempos registrados eliminados",
+      "turnedOn": "El registro está activado",
+      "turnedOff": "El registro está desactivado",
+      "failed": "No se pudo guardar. Inténtalo de nuevo."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Las contraseñas no coinciden",
@@ -11127,7 +11143,9 @@
     },
     "presence": {
       "invalid_status": "Elige disponible, ocupado o ausente.",
-      "unknown_member": "Esa persona no es miembro de este espacio de trabajo."
+      "unknown_member": "Esa persona no es miembro de este espacio de trabajo.",
+      "invalid_recording": "Indica si el registro está activado o desactivado.",
+      "recording_on": "Primero desactiva el registro."
     }
   },
   "Api": {
@@ -21656,7 +21674,26 @@
         "title": "No hay conversaciones en este periodo",
         "text": "Elige un periodo más largo u otro canal. Los chats nuevos aparecen aquí."
       },
-      "captionDays": "Del {from} al {to}."
+      "captionDays": "Del {from} al {to}.",
+      "availability": {
+        "title": "Disponibilidad",
+        "sub": "Cuánto tiempo tuvo Bodhinox abierto cada persona. Es tiempo en la aplicación, no tiempo de trabajo.",
+        "online": "En línea",
+        "away": "Ausente",
+        "busy": "Ocupado",
+        "minutes": "{name} (minutos)",
+        "day": "Día",
+        "first": "Primera vez",
+        "last": "Última vez",
+        "since": "Medido desde el {date}.",
+        "earlier": "Antes estuvo desactivado un tiempo, así que pueden faltar días.",
+        "stopped": "El registro se detuvo el {date}.",
+        "meaning": "En línea: Bodhinox estaba abierto, también en una pestaña en segundo plano, y la persona no había elegido Ausente ni Ocupado. Ausente y Ocupado: el estado que había elegido. El filtro de canal no cambia estos tiempos.",
+        "empty": "No hay tiempo registrado en este período",
+        "off": "El registro está desactivado",
+        "offHint": "Actívalo en Configuración > Equipo. Tu equipo verá entonces un aviso en su perfil.",
+        "openSettings": "Abrir ajustes del equipo"
+      }
     },
     "openRecords": "Abrir {name}",
     "openRecordsLabel": "Abrir los registros de {chart}",
