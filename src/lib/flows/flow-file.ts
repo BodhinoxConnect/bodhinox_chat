@@ -40,7 +40,7 @@ import { smsTemplatesFor } from './versions';
 
 export const FLOW_FILE_FORMAT = 'bodhinox-flows';
 export const FLOW_FILE_VERSION = 1;
-export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60 } as const;
+export const FLOW_FILE_LIMITS = { bytes: 2 * 1024 * 1024, flows: 50, steps: 200, depth: 20, nameChars: 200, descriptionChars: 2000, sameFileSeconds: 60, missing: 1000 } as const;
 
 export type FlowFileErrorCode = 'invalid_request' | 'flow_not_found' | 'too_many_flows' | 'too_many_steps' | 'file_too_large' | 'invalid_file' | 'wrong_format'
   | 'unsupported_version' | 'unknown_step' | 'unknown_trigger' | 'step_not_enabled' | 'trigger_not_enabled' | 'setting_not_enabled' | 'channel_not_available'
@@ -79,7 +79,6 @@ const own = (value: Json, key: string): unknown => (Object.hasOwn(value, key) ? 
 /** Our ids, with or without dashes. */
 const ID = /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/gi;
 const hasId = (value: string) => value.search(ID) >= 0;
-// eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
 /** Characters PostgreSQL's JSON refuses, or no text needs. */
@@ -98,22 +97,25 @@ function ownAddress(value: string): boolean {
   } catch { return false; }
 }
 
-const ADDRESS_IN_TEXT = /https?:\/\/[^\s"'<>]+|(?<![\w./:-])\/api\/[^\s"'<>]+/gi;
+const ADDRESS_IN_TEXT = /https?:\/\/[^\s"'<>]+|\/api\/media\/[^\s"'<>]*|(?<![\w./:-])\/api\/[^\s"'<>]+/gi;
 /** A text without our ids and own addresses, and what was taken out. */
 function scrub(value: string): { text: string; lost: LeftOutKind | null } {
   let lost: LeftOutKind | null = null;
   let text = plain(value).replace(ADDRESS_IN_TEXT, (address) => (ownAddress(address) ? ((lost = 'file'), '') : address));
-  // Again and again: what is left on both sides of an id may be one too.
-  while (hasId(text)) { lost ??= 'id'; text = text.replace(ID, ''); }
+  // What is left on both sides of an id may be one too; a text made of nothing else is dropped.
+  for (let round = 0; hasId(text); round++) { lost ??= 'id'; text = round < 5 ? text.replace(ID, '') : ''; }
   return { text, lost };
 }
 
+/** Longer than any address a browser takes; also keeps the checks below fast. */
+const MAX_ADDRESS = 2048;
 /** An address that carries its own key. */
 const KEY_IN_QUERY = /[?&#;](?:[^=&#;]*(?:token|signature|secret|passw|credential|api[-_]?key)[^=&#;]*|sig|key|auth)=/i;
 /** A public https address as it is (also one that begins with a placeholder), or why it is left out. */
 function cleanUrl(value: string): { text: string; lost: LeftOutKind | null } {
   const text = plain(value).trim();
   if (!text) return { text, lost: null };
+  if (text.length > MAX_ADDRESS) return { text: '', lost: 'address' };
   if (ownAddress(text)) return { text: '', lost: 'file' };
   const start = /^\{\{[^{}]*\}\}/.test(text) || /^https:\/\/[^/?#@\\\s]+([/?#]|$)/i.test(text);
   return start && !hasId(text) && !KEY_IN_QUERY.test(text) ? { text, lost: null } : { text: '', lost: 'address' };
@@ -129,6 +131,7 @@ function looksSecret(part: string): boolean {
 function cleanApiUrl(value: string): { text: string; lost: LeftOutKind | null } {
   const whole = plain(value).trim();
   if (!whole) return { text: '', lost: null };
+  if (whole.length > MAX_ADDRESS) return { text: '', lost: 'address' };
   if (ownAddress(whole)) return { text: '', lost: 'file' };
   const parts = /^(https?):\/\/(?:[^/?#\\]*@)?((?:[a-z0-9.-]|\{\{[a-z0-9_.]+\}\})+(?::\d{1,5})?)(\/[^?#\\\s]*)?(?=[?#\\\s]|$)/i.exec(whole);
   if (!parts || hasId(parts[2])) return { text: '', lost: 'address' };
@@ -478,7 +481,7 @@ export function readFlowFile(file: unknown, find: Walk['find']): LoadedFlow[] {
     const missing: MissingItem[] = [];
     const at = (where: Pick<MissingItem, 'trigger' | 'step' | 'step_type'>): Walk => ({
       load: true, nameOf: () => undefined, find, step: (key) => (keys.has(key) ? key : ''),
-      token: (value) => (hasId(value) ? '' : value), missing: (item) => { missing.push({ ...where, ...item }); },
+      token: (value) => (hasId(value) ? '' : value), missing: (item) => { if (missing.length < FLOW_FILE_LIMITS.missing) missing.push({ ...where, ...item }); },
     });
     const none = { trigger: null, step: null, step_type: null };
     const settingsOf = (part: Json) => { const s = own(part, 'settings'); return isObject(s) ? s : {}; };

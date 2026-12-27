@@ -271,6 +271,18 @@ describe('[SEC-03] what is not taken from a file', () => {
     expect(run(rule)).toBe('setting_not_enabled');
   });
 
+  it('stays fast with a text, address or placeholder made to be slow', () => {
+    const long = (part: string) => part.repeat(Math.floor(1_900_000 / part.length));
+    const nested = 'abcdef01'.repeat(100_000);
+    const started = Date.now();
+    for (const text of [long('/api/media'), long('https://'), long('{{custom:a}} '), long('{{'), nested, long('12345678-'), long(' app.example.test/api/media/object?key=1')]) load(file({ text }));
+    for (const url of [`https://x.example/?${long('token')}`, `https://x.example/${long('a-')}`, `https://${long('{{a}}')}`]) { load(file({ media_url: url }, 'send_media')); load(file({ url }, 'api_request')); }
+    expect(Date.now() - started).toBeLessThan(15_000);
+    expect(load(file({ text: nested })).nodes[0].config.text).toBe('');
+    expect(load(file({ text: long('{{custom:a}} ') })).missing).toHaveLength(1000);
+    expect(taken({ text: 'see app.example.test/api/media/object?key=1' }, 'send_message').config).toEqual({ text: 'see app.example.test' });
+  });
+
   it('very deep JSON, reserved names and control characters', () => {
     const deep = JSON.parse(`${'['.repeat(200_000)}${']'.repeat(200_000)}`);
     for (const bad of [deep, { ...file({}), x: deep }, JSON.parse('{"a":{"__proto__":{"admin":true}}}'), { constructor: 1 }, { a: ['\u0000'] }, { a: '\ud800' }, { 'a\u0001': 1 }]) expect(codeOf(() => checkJson(bad))).toBe('invalid_file');
