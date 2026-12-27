@@ -31,7 +31,7 @@ const stored = async (id: string) => (await rows('SELECT name, color, category, 
 const list = (who: Who) => withTenant(who, (tx) => listManagedTags(tx, who.accountId));
 const usage = (who: Who, ids: string[]) => withTenant(who, (tx) => tagUsage(tx, who.accountId, ids));
 const remove = (ids: string[], who: Who = boss) => bulkTags(who, { ids, action: { type: 'delete' } });
-const audits = (action: string) => rows('SELECT user_id, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action=$2', [A, action]);
+const audits = (action: string) => rows('SELECT user_id, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action=$2 ORDER BY created_at, id', [A, action]);
 const jobs = async () => (await rows('SELECT count(*)::int AS n FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]))[0].n;
 
 describe.skipIf(!ownerUrl || !appUrl)('managing tags on PostgreSQL (A07)', { timeout: 120_000 }, () => {
