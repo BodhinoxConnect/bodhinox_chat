@@ -1,6 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
+import sharp from 'sharp';
+import { encodeQr, qrSvgMarkup } from '../src/lib/qr/encode';
 import { login, settled, type SeededUser } from './fixtures';
 import { removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 import { confirmInApp } from './ui';
@@ -102,6 +104,13 @@ async function onPhone(page: Page) {
   await (await page.context().newCDPSession(page)).send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await expect.poll(() => page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
 }
+/** The dark squares of a QR code in a PNG, without its white edge of 4 squares. */
+async function squares(png: Buffer, size: number): Promise<boolean[][]> {
+  const { data, info } = await sharp(png).flatten({ background: '#fff' }).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const side = info.width / (size + 8);
+  const dark = (x: number, y: number) => data[(Math.floor((y + 4.5) * side) * info.width + Math.floor((x + 4.5) * side)) * info.channels] < 128;
+  return Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => dark(x, y)));
+}
 const row = (page: Page, name: string) => page.locator(`[data-automation-row="flow:${ids[name]}"]`);
 const orderOf = (group: Locator) => group.getByRole('listitem').evaluateAll((items) => items.map((item) => item.querySelector('.flex-1')?.textContent));
 
@@ -114,6 +123,7 @@ test.beforeAll(async () => {
   await flow('Charlie', 'keyword', word);
   await flow('Goodbye', 'default_reply', {});
   await flow('Comment one post', 'ig_comment', { post_scope: 'specific', media_ids: ['17900000000000001'] }, { scope: 'instagram' });
+  await flow('Comment next post', 'ig_comment', { post_scope: 'next', next_after: '2026-12-01T00:00:00Z' }, { scope: 'instagram' });
   await flow('Comment every post', 'ig_comment', { post_scope: 'any' }, { scope: 'instagram' });
   const paths = [...'ABCDEF'].map((id, i) => ({ id, weight: i === 0 ? 50 : 10, next_node_key: '' }));
   await flow('Options', 'keyword', { keywords: ['options'] }, { draft: true, nodes: [
@@ -186,6 +196,41 @@ test('an admin orders the flows with only the keyboard; a second admin\'s change
     await expect(dialog).toBeHidden();
   });
 
+  await test.step('while it is saved nothing closes the window or moves a flow, and a lost connection keeps the change', async () => {
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => { go = resolve; });
+    await page.route('**/api/flows/settings', async (route) => { await gate; await route.abort(); });
+    await openButton.click();
+    await dialog.getByRole('button', { name: 'Move Charlie up' }).click();
+    await dialog.getByRole('button', { name: 'Save order' }).click();
+    await expect(dialog.getByRole('button', { name: 'Move Alpha up' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+    go();
+    await expect(dialog.getByRole('alert')).toContainText("Couldn't save.");
+    expect(await orderOf(keywords)).toEqual(['Bravo', 'Charlie', 'Alpha']);
+    await page.unroute('**/api/flows/settings');
+    await page.keyboard.press('Escape');
+    await confirmInApp(page, 'Discard');
+    await expect(dialog).toBeHidden();
+  });
+
+  await test.step('a channel without a live flow is named, not swapped for another', async () => {
+    await page.route('**/api/flows/settings?flows=1', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({ response, json: { ...body, live_flows: body.live_flows.filter((f: { channel: string }) => f.channel === 'instagram') } });
+    });
+    await page.locator('[data-rail-entry="whatsapp"]').click();
+    await openButton.click();
+    await expect(dialog.getByRole('button', { name: 'WhatsApp' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(dialog).toContainText('No live flows here yet.');
+    await page.unroute('**/api/flows/settings?flows=1');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-rail-entry="all"]').click();
+  });
+
   await test.step('on a phone, in the dark, from the menu', async () => {
     await onPhone(page);
     await dark(page);
@@ -248,8 +293,12 @@ test('an admin stops all keyword replies, every Automation page says so, and sta
   await noSideScroll(page);
   await shot(page, 'keywords-off-phone');
   await page.goto('/automation');
-  await bar.getByRole('button', { name: 'Turn on again' }).click();
+  await bar.getByRole('button', { name: 'Turn on again' }).press('Enter');
   await expect(bar).toBeHidden();
+  // The button is gone, the keyboard's place is not: it goes on at the search box.
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="automation-page"]') !== null)).toBe(true);
   const stored = await withDb(async (db) => (await db.query('SELECT keyword_replies_off FROM automation_settings WHERE account_id=$1', [shop.accountId])).rows);
   expect(stored).toEqual([{ keyword_replies_off: false }]);
 });
@@ -301,33 +350,99 @@ test('a star keeps a flow in Favourites, for this member', async ({ page }) => {
 test('the search box takes an Instagram post link', async ({ page }) => {
   await stubInstagram(page, [account(IG_ONE, 'one_shop'), account(IG_TWO, 'two_shop')]);
   const asked: string[] = [];
-  let found = true;
+  let answer: object = { post: { id: '17900000000000001' }, flows: [{ id: ids['Comment every post'], fit: 'every' }, { id: ids['Comment next post'], fit: 'chosen' }] };
+  let second = { status: 429, json: { error: 'x' } as object };
   await page.route('**/api/instagram/accounts/*/media?link=*', (route) => {
     const url = new URL(route.request().url());
-    asked.push(url.searchParams.get('link')!);
-    if (url.pathname.includes(IG_TWO)) return route.fulfill({ status: 409, json: { error: 'instagram_token_invalid' } });
-    return route.fulfill({ json: { post: found ? { id: '17900000000000001' } : null } });
+    const two = url.pathname.includes(IG_TWO);
+    asked.push(`${two ? 'two' : 'one'} ${url.searchParams.get('link')}`);
+    return route.fulfill(two ? second : { json: answer });
   });
   await open(page, shop.owner, '/automation');
+  // Whatever is picked beside it: the link is searched in every flow.
+  await page.locator('[data-rail-entry="trash"]').click();
+  await expect(page.getByTestId('trash-note')).toBeVisible();
   const search = page.getByPlaceholder('Search automations');
+  const note = page.getByTestId('post-search');
+  const rows = page.locator('[data-automation-row]');
   const link = 'https://www.instagram.com/p/DAbc_123/?igsh=1';
   await search.fill(link);
   await expect(page.getByRole('heading', { name: 'Flows for this post' })).toBeVisible();
-  await expect(page.locator('[data-automation-row]')).toHaveCount(2);
-  await expect(page.locator('[data-automation-row]').first()).toContainText('Comment one post');
+  await expect(page.getByTestId('trash-note')).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('Comment next post');
   await expect(page.getByRole('heading', { name: 'Runs on every post' })).toBeVisible();
-  await expect(page.getByTestId('post-search')).toContainText("Couldn't search @two_shop.");
-  expect(asked).toEqual([link, link]);
-  await shot(page, 'post-link');
-  found = false;
+  await expect(note.getByRole('status')).toContainText('2 flows found');
+  expect([...asked].sort()).toEqual([`one ${link}`, `two ${link}`]);
+
+  await test.step('an account over the limit, then with a fault: only that one is asked again', async () => {
+    await expect(note).toContainText('Too many searches in a short time');
+    second = { status: 409, json: { error: 'instagram_token_invalid' } };
+    await note.getByRole('button', { name: 'Retry' }).press('Enter');
+    await expect(note).toContainText("Couldn't search @two_shop.");
+    await shot(page, 'post-link');
+    second = { status: 200, json: { post: null, flows: [] } };
+    await note.getByRole('button', { name: 'Retry' }).press('Enter');
+    await expect(note.getByRole('button')).toHaveCount(0);
+    await expect(note).toBeFocused();
+    await expect(rows).toHaveCount(2);
+    expect(asked.slice(2)).toEqual([`two ${link}`, `two ${link}`]);
+  });
+
+  answer = { post: { id: '17900000000000009' }, flows: [] };
+  await search.fill('instagram.com/reel/DAyy_888');
+  await expect(note).toContainText('No live or stopped flow is set for this post');
+  answer = { post: null, flows: [] };
   await search.fill('instagram.com/reel/DAzz_999');
-  await expect(page.getByTestId('post-search')).toContainText('This post is not among the newest 400 posts');
-  await expect(page.locator('[data-automation-row]')).toHaveCount(0);
-  // Any other address is a search by name.
+  await expect(note).toContainText('This post is not among the newest 400 posts');
+  await expect(rows).toHaveCount(0);
+  // Any other address is a search by name, and the filters count again.
+  const before = asked.length;
   await search.fill('https://evil.example/p/DAbc_123/');
-  await expect(page.getByTestId('post-search')).toHaveCount(0);
+  await expect(note).toHaveCount(0);
+  await expect(page.getByTestId('trash-note')).toBeVisible();
+  await page.locator('[data-rail-entry="all"]').click();
   await expect(page.getByText('You can also paste the link of an Instagram post.')).toBeVisible();
-  expect(asked).toHaveLength(4);
+  expect(asked).toHaveLength(before);
+});
+
+test('accounts that cannot be read are not taken for "none connected"', async ({ page }) => {
+  await stubInstagram(page, [account(IG_ONE, 'one_shop')]);
+  let down = true;
+  await page.route('**/api/instagram/status', (route) => (down ? route.fulfill({ status: 500, json: {} }) : route.fallback()));
+  await page.route('**/api/instagram/accounts/*/media?link=*', (route) => route.fulfill({ json: { post: null, flows: [] } }));
+  await open(page, shop.owner, '/automation');
+  await page.getByPlaceholder('Search automations').fill('instagram.com/p/DAbc_123');
+  const note = page.getByTestId('post-search');
+  await expect(note).toContainText("Couldn't load your Instagram accounts");
+  await expect(note).not.toContainText('Connect an Instagram account first');
+  down = false;
+  await note.getByRole('button', { name: 'Retry' }).click();
+  await expect(note).toContainText('This post is not among the newest 400 posts');
+});
+
+test('the Keywords page: a clash of a draft gets no order button, and a failed read says so', async ({ page }) => {
+  const order = page.getByRole('button', { name: 'Which flow answers first: price' });
+  await open(page, shop.owner, '/automation/keywords');
+  await expect(order).toHaveCount(3);
+  await expect(page.getByText('Same word in 2 others')).toHaveCount(3);
+  // Charlie's draft moves on; "price" is still what is live, and the table shows the draft.
+  await withDb((db) => db.query(`UPDATE flows SET trigger_config='{"keywords":["price","cost"],"match_type":"contains"}' WHERE id=$1`, [ids.Charlie]));
+  try {
+    await page.reload();
+    await expect(page.getByText('cost', { exact: true })).toBeVisible();
+    await expect(order).toHaveCount(2);
+  } finally {
+    await withDb((db) => db.query('UPDATE flows f SET trigger_config=v.trigger_config FROM flow_versions v WHERE v.id=f.published_version_id AND f.id=$1', [ids.Charlie]));
+  }
+  await page.route('**/api/flows/settings*', (route) => route.fulfill({ status: 500, json: {} }));
+  await page.reload();
+  await expect(page.getByRole('alert').filter({ hasText: "Couldn't load the switch for keyword replies." })).toBeVisible();
+  await expect(page.getByTestId('keyword-replies')).toHaveCount(0);
+  await page.unroute('**/api/flows/settings*');
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByTestId('keyword-replies')).toBeVisible();
+  await expect(page.getByText("Couldn't load the switch for keyword replies.")).toHaveCount(0);
 });
 
 test('a plain member sees that keyword replies are off and has stars, but no switch and no order', async ({ page }) => {
@@ -346,14 +461,14 @@ test('a plain member sees that keyword replies are off and has stars, but no swi
   await bar.getByRole('link', { name: 'Open Keywords' }).click();
   const card = page.getByTestId('keyword-replies');
   await expect(card).toContainText('Off');
-  await expect(page.getByText(/^Also starts/).first()).toBeVisible();
+  await expect(page.getByText(/^Same word in/).first()).toBeVisible();
   await expect(card.getByRole('switch')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Which flow answers first/ })).toHaveCount(0);
   await shot(page, 'member-keywords');
 });
 
 test('with the switch off the pages are as they were', async ({ page }) => {
-  await page.route('**/api/flows/settings', (route) => route.fulfill({ status: 404, json: { error: 'not_available', code: 'not_available' } }));
+  await page.route('**/api/flows/settings*', (route) => route.fulfill({ status: 404, json: { error: 'not_available', code: 'not_available' } }));
   await open(page, shop.owner, '/automation');
   await expect(row(page, 'Alpha')).toBeVisible();
   await expect(page.getByTestId('flow-order-open')).toHaveCount(0);
@@ -362,7 +477,9 @@ test('with the switch off the pages are as they were', async ({ page }) => {
   await shot(page, 'switch-off');
   await page.goto('/automation/keywords');
   await expect(page.getByTestId('keywords-page')).toBeVisible();
+  await expect(page.getByText(/^Also starts/).first()).toBeVisible();
   await expect(page.getByTestId('keyword-replies')).toHaveCount(0);
+  await expect(page.getByText("Couldn't load the switch")).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Which flow answers first/ })).toHaveCount(0);
 });
 
@@ -379,6 +496,11 @@ test('12 paths on the canvas, and the contact\'s own time zone, stay after a rel
   await expect(panel.getByText(/Changing the paths or their shares moves some contacts/)).toBeVisible();
   // The slider, the number and the bin of each path say which path they are for.
   await expect(panel.getByLabel(/^Path L/)).toHaveCount(3);
+  // A bin goes with its path; the keyboard's place moves to the next one.
+  await panel.getByRole('button', { name: /^Path K/ }).press('Enter');
+  await expect(panel.getByLabel(/^Path K/)).toHaveCount(0);
+  await expect(panel.getByRole('slider', { name: /^Path L/ })).toBeFocused();
+  await add.click();
   // Each path has its own port to draw a line from.
   await expect(node('split').locator('.react-flow__handle.source')).toHaveCount(12);
   await shot(page, 'paths-canvas');
@@ -437,14 +559,19 @@ test('a ref link gets extra data and a QR code to download', async ({ page }) =>
   };
   const png = await download('PNG'), svg = await download('SVG');
   expect([png.name, svg.name]).toEqual(['instagram-qr-summer-partner-42.png', 'instagram-qr-summer-partner-42.svg']);
-  expect(png.bytes.subarray(1, 4).toString()).toBe('PNG');
-  expect(svg.bytes.toString()).toMatch(/^<svg[\s\S]*<\/svg>\s*$/);
+  // The codes hold the link with its data, square by square (encodeQr has its own tests against the standard).
+  const code = encodeQr('https://ig.me/m/one_shop?ref=summer=partner-42');
+  expect(svg.bytes.toString()).toBe(qrSvgMarkup(code));
+  expect(await squares(png.bytes, code.length)).toEqual(code);
   await shot(page, 'ref-links');
   await data.fill('a=b');
   await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
   await expect(data).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByRole('button', { name: 'QR code (PNG): summer' })).toBeDisabled();
   await shot(page, 'ref-links-bad');
+  // Too long is refused, not cut to a label that is valid and wrong.
+  await data.fill('x'.repeat(80));
+  await expect(page.getByRole('alert').filter({ hasText: 'at most 64' })).toBeVisible();
   await data.fill('');
   await onPhone(page);
   await dark(page);
