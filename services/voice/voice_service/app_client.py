@@ -32,6 +32,7 @@ ACTION_TRY_SECONDS = 15.0
 ACTION_SECONDS = 30.0  # then nobody knows whether it was done
 ACTION_DELAYS = (2.0, 4.0, 8.0)  # the last one repeats
 _ACTION_STATES = ("done", "refused", "uncertain", "simulated")
+_UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 _ACTION_NAME = re.compile(r"[a-z][a-z0-9_]{0,59}")  # it becomes a part of the path
 _OWN_TOOLS = ("look_up", "end_call")
 # The sizes of the contract. What is longer is cut, so that a wrong reply cannot fill the prompt.
@@ -101,6 +102,7 @@ class Grant:
     reissued: bool = False  # a new agent after a crash
     answered_at_ms: int | None = None
     next_seq: int = 0
+    call_id: str | None = None  # the app's own id of the call, for log lines only
 
 
 @dataclass(frozen=True)
@@ -467,6 +469,7 @@ def _grant(data: Mapping[str, Any]) -> Grant:
     token = _get(data, "token", str)
     if not re.fullmatch(r"bvt_[A-Za-z0-9_-]{43}", token):
         raise ValueError("token")
+    call_id = data.get("call_id")  # an older app sends none, and a wrong one never fails the call
     grant = Grant(
         token=token,
         expires_at_ms=_get(data, "expires_at_ms", int),
@@ -478,6 +481,7 @@ def _grant(data: Mapping[str, Any]) -> Grant:
         reissued=_get(data, "reissued", bool) if "reissued" in data else False,
         answered_at_ms=_get(data, "answered_at_ms", int, type(None)) if "answered_at_ms" in data else None,
         next_seq=_get(data, "next_seq", int) if "next_seq" in data else 0,
+        call_id=call_id if isinstance(call_id, str) and _UUID.fullmatch(call_id) else None,
     )
     if grant.max_call_seconds <= 0 or grant.next_seq < 0:
         raise ValueError("limits")

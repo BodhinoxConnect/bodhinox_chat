@@ -33,7 +33,8 @@ class _Line(str):
 
 
 def set_call(call_id: str | None) -> None:
-    """The sip.callID that every later line of this process carries. Never a room name."""
+    """The id that every later line of this process carries: the sip.callID, or for a call the AI makes the
+    app's call id. Never a room name."""
     global _call_id
     _call_id = call_id if call_id and _CALL.fullmatch(call_id) else None
 

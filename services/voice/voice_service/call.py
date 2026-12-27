@@ -419,6 +419,8 @@ class Call:
         except AppError as error:
             log_event("claim_refused", level=logging.WARNING, status=error.code)
             return Refusal("claim_refused", "end_room")
+        if grant.direction == "outbound":
+            set_call(grant.call_id)
         join_by = asyncio.get_running_loop().time() + BROWSER_JOIN_SECONDS
         if grant.direction not in ("inbound", "outbound"):
             log_event("direction_unknown", level=logging.ERROR)
