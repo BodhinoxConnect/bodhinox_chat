@@ -7,7 +7,8 @@ import {
   applyConsentAllChannels, applyInstagramConsent, applyMessengerStop, channelConsent, instagramAutomationAllowed, messengerAutomationAllowed, setChannelConsent,
 } from '@/lib/contacts/channel-consent';
 import { listContactConsentEvents } from '@/lib/contacts/consent-events';
-import { noteStop, recordStart, stopOvertaken } from '@/lib/contacts/consent-order';
+import { linkIdentity, unlinkIdentity } from '@/lib/contacts/identity-link';
+import { noteStop, recordMessengerConsent, recordStart, stopOvertaken } from '@/lib/contacts/consent-order';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { dataError } from '@/lib/data/errors';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
@@ -39,6 +40,12 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
   const out = async (contact: string) => (await q<{ o: boolean[] }>('SELECT ARRAY[opted_out_at IS NOT NULL, instagram_opted_out_at IS NOT NULL, messenger_opted_out_at IS NOT NULL] AS o FROM contacts WHERE id=$1', [contact]))[0].o;
   const history = async (contact: string) => (await listContactConsentEvents(a.context, contact))!.map((e) => `${e.channel} ${e.kind} ${e.state} ${e.source}`).reverse();
   const asWorker = <T>(fn: (tx: TenantTransaction) => Promise<T>, t = a) => withTenant({ accountId: t.accountId, role: 'owner' }, fn, getWorkerPrisma());
+  const say = (contact: string, message: string, keyword: 'opt_out' | 'opt_in') => recordMessengerConsent({ accountId: a.accountId, contactId: contact, messageId: message, interactiveReplyId: null }, keyword);
+  /** The workspace's setting; it counts only while the server switch is on, which ends with the test. */
+  const everyChannel = async (on: boolean) => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    await q('INSERT INTO consent_settings(account_id,all_channels) VALUES($1,$2) ON CONFLICT(account_id) DO UPDATE SET all_channels=EXCLUDED.all_channels', [a.accountId, on]);
+  };
   const start = (contact: string, message: string, all = false) => recordStart({ accountId: a.accountId, contactId: contact, messageId: message, interactiveReplyId: null }, 'messenger', all);
 
   beforeAll(async () => {
@@ -50,6 +57,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
   }, 120_000);
   beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('nothing here may reach the network'); }));
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
     for (const level of ['info', 'error'] as const) vi.spyOn(console, level).mockImplementation(() => undefined);
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -127,8 +135,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
     it('a STOP on Messenger counts there only, once, and START lifts it; the history says so', async () => {
       const contact = await newContact(), chat = await newChat(contact);
       expect(await messengerAutomationAllowed(a.accountId, contact)).toBe(true);
-      expect(await applyMessengerStop(a.accountId, contact)).toBe(true);
-      expect(await applyMessengerStop(a.accountId, contact)).toBe(false);
+      expect(await applyMessengerStop(a.accountId, contact, false)).toBe(true);
+      expect(await applyMessengerStop(a.accountId, contact, false)).toBe(false);
       expect(await out(contact)).toEqual([false, false, true]);
       expect([await messengerAutomationAllowed(a.accountId, contact), await instagramAutomationAllowed(a.accountId, contact)]).toEqual([false, true]);
       const row = async () => (await q<Parameters<typeof channelConsent>[0] & object>('SELECT * FROM contacts WHERE id=$1', [contact]))[0];
@@ -142,24 +150,53 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
       expect(Object.keys(sanitizeRow(await row() as Record<string, unknown>))).toEqual(expect.arrayContaining(['messenger_opted_out_at', 'messenger_opted_in_at']));
     });
 
-    it('a STOP elsewhere, also on every channel, changes nothing on Messenger; nor does a Messenger START there', async () => {
+    it('STOP on every channel off: a STOP elsewhere changes nothing on Messenger, nor does a Messenger STOP or START there', async () => {
       const contact = await newContact(), chat = await newChat(contact);
       await applyInstagramConsent(a.accountId, contact, 'opted_out');
-      await applyConsentAllChannels(a.accountId, contact, 'opted_out', 'whatsapp');
-      expect(await out(contact)).toEqual([true, true, false]);
       expect(await messengerAutomationAllowed(a.accountId, contact)).toBe(true);
-      await applyMessengerStop(a.accountId, contact);
-      // Asked for every channel, a Messenger START still stands alone.
-      expect(await start(contact, await write(chat, 'START', new Date()), true)).toBe(true);
-      expect(await out(contact)).toEqual([true, true, false]);
-      await applyMessengerStop(a.accountId, contact);
-      await applyConsentAllChannels(a.accountId, contact, 'opted_in', 'instagram');
-      expect(await out(contact)).toEqual([false, false, true]);
+      expect(await say(contact, await write(chat, 'STOP', ago(20)), 'opt_out')).toBe(true);
+      expect(await out(contact)).toEqual([false, true, true]);
+      expect(await say(contact, await write(chat, 'START', ago(10)), 'opt_in')).toBe(true);
+      expect(await out(contact)).toEqual([false, true, false]);
+    });
+
+    it('STOP on every channel on: WhatsApp, Instagram and Messenger count together, both ways, in the order they were sent', async () => {
+      await everyChannel(true);
+      const contact = await newContact(), chat = await newChat(contact);
+      const [early, stop, late] = [await write(chat, 'START', ago(60)), await write(chat, 'STOP', ago(30)), await write(chat, 'START', ago(10))];
+      expect([await say(contact, stop, 'opt_out'), await out(contact)]).toEqual([true, [true, true, true]]);
+      expect((await history(contact)).sort()).toEqual(['instagram', 'messenger', 'whatsapp'].map((channel) => `${channel} marketing opted_out keyword`));
+      expect([await say(contact, early, 'opt_in'), await out(contact)]).toEqual([false, [true, true, true]]);
+      expect([await say(contact, late, 'opt_in'), await out(contact)]).toEqual([true, [false, false, false]]);
+      // The older STOP again, as when its job is tried once more.
+      expect([await say(contact, stop, 'opt_out'), await out(contact)]).toEqual([false, [false, false, false]]);
+      for (const origin of ['whatsapp', 'instagram'] as const) {
+        await applyConsentAllChannels(a.accountId, contact, 'opted_out', origin);
+        expect(await out(contact)).toEqual([true, true, true]);
+        await applyConsentAllChannels(a.accountId, contact, 'opted_in', origin);
+        expect(await out(contact)).toEqual([false, false, false]);
+      }
+      // A chat that is gone: the STOP counts all the same.
+      expect([await say(contact, randomUUID(), 'opt_out'), await out(contact)]).toEqual([true, [true, true, true]]);
+      // Without the server switch the saved setting does nothing.
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', '');
+      const alone = await newContact();
+      expect([await say(alone, await write(await newChat(alone), 'STOP'), 'opt_out'), await out(alone)]).toEqual([true, [false, false, true]]);
+    });
+
+    it('turning the setting on opts nobody out who had opted out before; their next STOP does', async () => {
+      const [wa, chat] = [await newContact(), null];
+      expect(chat).toBeNull();
+      await q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [wa]);
+      await everyChannel(true);
+      expect(await out(wa)).toEqual([true, false, false]);
+      await applyConsentAllChannels(a.accountId, wa, 'opted_out', 'whatsapp');
+      expect(await out(wa)).toEqual([true, true, true]);
     });
 
     it("never touches another workspace's contact", async () => {
       const contact = await newContact(b);
-      expect([await applyMessengerStop(a.accountId, contact), await messengerAutomationAllowed(a.accountId, contact)]).toEqual([false, false]);
+      expect([await applyMessengerStop(a.accountId, contact, false), await messengerAutomationAllowed(a.accountId, contact)]).toEqual([false, false]);
       expect(await out(contact)).toEqual([false, false, false]);
     });
 
@@ -168,7 +205,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
       const run = async (scope: string, conversation: string | null) => one(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key)
         VALUES($1,$2,$3,$4,$5,'active','start')`, [a.accountId, await one("INSERT INTO flows(account_id,user_id,name,trigger_type,channel_scope) VALUES($1,$2,'R','manual',$3)", [a.accountId, user, scope]), user, contact, conversation]);
       const mine = await run('messenger', chat), other = await run('whatsapp', null);
-      await applyMessengerStop(a.accountId, contact);
+      await applyMessengerStop(a.accountId, contact, false);
       const state = async (id: string) => (await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [id]))[0];
       expect([await state(mine), await state(other)]).toEqual([{ status: 'cancelled', end_reason: 'contact_opted_out' }, { status: 'active', end_reason: null }]);
     });
@@ -179,10 +216,11 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
       const overtaken = (all = false) => stopOvertaken({ accountId: a.accountId, contactId: contact, messageId: stop }, 'messenger', all);
       await noteStop(a.accountId, stop);
       expect(await overtaken()).toBe(false);
-      await applyMessengerStop(a.accountId, contact);
+      await applyMessengerStop(a.accountId, contact, false);
       expect([await start(contact, first), (await out(contact))[2]]).toEqual([false, true]);
       expect([await start(contact, last), (await out(contact))[2]]).toEqual([true, false]);
-      expect([await overtaken(), await overtaken(true)]).toEqual([true, true]);
+      // With every channel it did not opt them in everywhere, so there the STOP would still count.
+      expect([await overtaken(), await overtaken(true)]).toEqual([true, false]);
       // It opted nobody in on Instagram, so a STOP there would still count.
       expect(await stopOvertaken({ accountId: a.accountId, contactId: contact, messageId: stop }, 'instagram', false)).toBe(false);
       // Somebody opted them out after it: the team, or a flow.
@@ -219,6 +257,55 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
     });
   });
 
+  describe('an opt-out on Messenger goes with the person when an admin links them to another contact', () => {
+    const person = async () => {
+      const contact = await newContact(), chat = await newChat(contact);
+      return { contact, chat, identity: await one("INSERT INTO contact_channel_identities(account_id,contact_id,channel,messenger_page_id,external_id) VALUES($1,$2,'messenger',$3,$4)", [a.accountId, contact, page, digits()]) };
+    };
+    const admin = () => ({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' as const });
+    const link = (from: Awaited<ReturnType<typeof person>>, to: string) => linkIdentity(admin(), { contactId: from.contact, identityId: from.identity, targetContactId: to });
+
+    it('linked, and undone after a STOP under the other contact; only Messenger, with the first source', async () => {
+      const [from, to] = [await person(), await newContact()];
+      await say(from.contact, await write(from.chat, 'STOP'), 'opt_out');
+      await link(from, to);
+      expect([await out(to), await history(to)]).toEqual([[false, false, true], ['messenger marketing opted_out keyword']]);
+      expect(await messengerAutomationAllowed(a.accountId, to)).toBe(false);
+
+      const [late, under] = [await person(), await newContact()];
+      await link(late, under);
+      expect([await out(under), await history(under)]).toEqual([[false, false, false], []]);
+      await say(under, await write(late.chat, 'STOP'), 'opt_out');
+      await unlinkIdentity(admin(), { contactId: under, identityId: late.identity });
+      expect(await out(late.contact)).toEqual([false, false, true]);
+    });
+
+    it('a START sent after the STOP wins, also when its job runs after the link, and still after the link is undone; an older one does not', async () => {
+      const [from, to] = [await person(), await newContact()];
+      const [older, stop, later] = [await write(from.chat, 'START', ago(60)), await write(from.chat, 'STOP', ago(30)), await write(from.chat, 'START', ago(10))];
+      await say(from.contact, stop, 'opt_out');
+      await link(from, to);
+      expect([await say(to, older, 'opt_in'), (await out(to))[2]]).toEqual([false, true]);
+      expect([await say(to, later, 'opt_in'), (await out(to))[2]]).toEqual([true, false]);
+      expect((await out(from.contact))[2]).toBe(true);
+      await unlinkIdentity(admin(), { contactId: to, identityId: from.identity });
+      expect(await out(from.contact)).toEqual([false, false, false]);
+    });
+
+    it('the target opted out already: its time stays; the target sent START after the STOP: that wins', async () => {
+      const [from, stopped] = [await person(), await newContact()];
+      await q("UPDATE contacts SET messenger_opted_out_at='2027-01-02T00:00:00Z' WHERE id=$1", [from.contact]);
+      await q("UPDATE contacts SET messenger_opted_out_at='2027-01-01T00:00:00Z' WHERE id=$1", [stopped]);
+      await link(from, stopped);
+      expect(await q('SELECT messenger_opted_out_at AS o FROM contacts WHERE id=$1', [stopped])).toEqual([{ o: new Date('2027-01-01T00:00:00Z') }]);
+      const [again, started] = [await person(), await newContact()];
+      await q('UPDATE contacts SET messenger_opted_out_at=$2 WHERE id=$1', [again.contact, ago(60)]);
+      await q('UPDATE contacts SET messenger_opted_in_at=$2 WHERE id=$1', [started, ago(30)]);
+      await link(again, started);
+      expect(await out(started)).toEqual([false, false, false]);
+    });
+  });
+
   describe('one contact after a merge, none after an erasure', () => {
     it.each(['kept', 'merged'])('an opt-out on the %s contact wins, and its time stays', async (side) => {
       const [keep, merged] = [await newContact(), await newContact()], [stopped, started] = side === 'kept' ? [keep, merged] : [merged, keep];
@@ -241,7 +328,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger automation foundation on Post
     it('erasing the contact removes the consent, its history and when the STOP was sent', async () => {
       const contact = await newContact(), stop = await write(await newChat(contact), 'STOP');
       await noteStop(a.accountId, stop);
-      await applyMessengerStop(a.accountId, contact);
+      await applyMessengerStop(a.accountId, contact, false);
       expect(await runContactErasure(a.accountId, { contactId: contact, requestedBy: a.users.admin.userId })).toMatchObject({ consentEvents: 1 });
       expect(await q(`SELECT 1 FROM contacts WHERE id=$1 UNION ALL SELECT 1 FROM contact_consent_events WHERE contact_id=$1
         UNION ALL SELECT 1 FROM inbound_action_steps WHERE message_id=$2`, [contact, stop])).toEqual([]);

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
-const h = vi.hoisted(() => ({ role: 'admin', session: vi.fn(), load: vi.fn(), save: vi.fn(), mutation: vi.fn(), resolve: vi.fn(), limit: vi.fn() }));
+const h = vi.hoisted(() => ({ role: 'admin', session: vi.fn(), load: vi.fn(), save: vi.fn(), mutation: vi.fn(), resolve: vi.fn(), limit: vi.fn(), plan: vi.fn() }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: h.session, resolveSession: h.resolve, resolveEnrollmentSession: async () => null, assertMutation: h.mutation,
@@ -28,6 +28,9 @@ vi.mock('@/lib/contacts/consent-settings', async (original) => ({
   saveWhatsAppConsentSettings: h.save,
 }));
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: h.limit }));
+
+vi.mock('@/lib/db/tenant', async (original) => ({ ...(await original<typeof import('@/lib/db/tenant')>()), withTenant: (_tenant: unknown, work: (tx: unknown) => unknown) => work({}) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({ ...(await original<typeof import('@/lib/billing/entitlements')>()), getEntitlements: h.plan }));
 
 import { GET, PUT } from './route';
 import { proxy } from '@/proxy';
@@ -67,9 +70,22 @@ describe('/api/account/consent-settings', () => {
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
     expect(await res.json()).toMatchObject({
       settings: DEFAULT_WHATSAPP_CONSENT_SETTINGS, built_in: { opt_out: expect.arrayContaining(['STOP']), opt_in: expect.arrayContaining(['START']) },
-      limits: { keywords: 20, keyword_chars: 50, reply_chars: 1000, label_chars: 20 }, default_label: 'Resubscribe', channels: { instagram: true },
+      limits: { keywords: 20, keyword_chars: 50, reply_chars: 1000, label_chars: 20 }, default_label: 'Resubscribe', channels: { instagram: true, messenger: false },
     });
     expect(h.load).toHaveBeenCalledWith(tenant(role));
+  });
+
+  it('offers Messenger only when it is set up on the server and in the plan of the workspace', async () => {
+    const messenger = async () => (await (await GET()).json()).channels.messenger;
+    h.plan.mockResolvedValue({ features: { messenger: true } });
+    expect(await messenger()).toBe(false);
+    expect(h.plan).not.toHaveBeenCalled();
+    for (const [key, value] of Object.entries({ MESSENGER_ENABLED: 'true', META_PAGE_WEBHOOK_VERIFY_TOKEN: 'test-only', META_APP_ID: '123', META_APP_SECRET: 'test-only',
+      MESSENGER_LOGIN_CONFIG_ID: '456', APP_URL: 'https://app.example.test' })) vi.stubEnv(key, value);
+    expect(await messenger()).toBe(true);
+    expect(h.plan).toHaveBeenCalledWith({}, ACCOUNT);
+    h.plan.mockResolvedValue({ features: {} });
+    expect(await messenger()).toBe(false);
   });
 
   it.each(['agent', 'viewer'])('refuses a save by a %s', async (role) => {

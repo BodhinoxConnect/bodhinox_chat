@@ -8,12 +8,11 @@
 //   contacts.instagram_opted_in_at   set by START; clears the opt-out.
 //   The contact-wide contacts.opted_out_at (WhatsApp STOP) is not touched here
 //   and still blocks marketing on every channel. With the workspace's all-channels
-//   switch (v1.1-h, ./consent-settings) STOP and START change both at once.
+//   switch (v1.1-h, ./consent-settings) STOP and START change all three at once.
 //
 //   contacts.messenger_opted_out_at, messenger_opted_in_at: the same for STOP and START
-//                                    on Messenger, quite apart from the others: the
-//                                    all-channels switch does not reach Messenger, and a
-//                                    STOP elsewhere changes nothing there. Built-in words only.
+//                                    on Messenger, apart from the others unless the
+//                                    all-channels switch is on. Built-in words only.
 //
 //   instagram_consent_settings: up to 20 extra keywords each way (trimmed and
 //   lowercased), one confirmation reply each way, one flow each way (an
@@ -28,6 +27,8 @@ import { setConsentSource, withConsentSource, type ConsentSource } from './conse
 
 export type ConsentChannel = 'instagram' | 'messenger';
 export type ConsentState = 'opted_in' | 'opted_out';
+/** Where the customer wrote a STOP or START that counts on every channel. */
+type ConsentOrigin = 'whatsapp' | ConsentChannel;
 
 /** The contact fields consent is read from. */
 export interface ConsentContact {
@@ -41,7 +42,7 @@ export interface ConsentContact {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** The two columns of each channel; fixed names, never input. */
-const COLUMNS = {
+export const CONSENT_COLUMNS = {
   instagram: { out: Prisma.raw('instagram_opted_out_at'), in: Prisma.raw('instagram_opted_in_at') },
   messenger: { out: Prisma.raw('messenger_opted_out_at'), in: Prisma.raw('messenger_opted_in_at') },
 } satisfies Record<ConsentChannel, { out: Prisma.Sql; in: Prisma.Sql }>;
@@ -54,8 +55,8 @@ const COLUMNS = {
  */
 export async function setChannelConsent(tx: TenantTransaction, accountId: string, contactId: string,
   channel: ConsentChannel, state: ConsentState, source: ConsentSource = 'system'): Promise<boolean> {
-  if (!Object.hasOwn(COLUMNS, channel) || !UUID.test(contactId)) throw new Error('Invalid channel consent change');
-  const column = COLUMNS[channel];
+  if (!Object.hasOwn(CONSENT_COLUMNS, channel) || !UUID.test(contactId)) throw new Error('Invalid channel consent change');
+  const column = CONSENT_COLUMNS[channel];
   const changed = await withConsentSource(tx, source, () => state === 'opted_out'
     ? tx.$executeRaw`UPDATE contacts SET ${column.out}=now(), updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND ${column.out} IS NULL`
@@ -84,10 +85,11 @@ export async function applyInstagramConsent(accountId: string, contactId: string
 
 /**
  * A Messenger STOP from the inbound worker (v2.3-g), in one transaction: records it and ends the contact's active Messenger
- * flow runs. Nothing on another channel changes, also with the workspace's all-channels switch. Idempotent, as for Instagram.
+ * flow runs. `allChannels` is the workspace's switch: the STOP then counts on WhatsApp and Instagram too. Idempotent, as for Instagram.
  * A START goes through recordStart (./consent-order). Returns whether the state changed.
  */
-export async function applyMessengerStop(accountId: string, contactId: string): Promise<boolean> {
+export async function applyMessengerStop(accountId: string, contactId: string, allChannels: boolean): Promise<boolean> {
+  if (allChannels) return applyConsentAllChannels(accountId, contactId, 'opted_out', 'messenger');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const changed = await setChannelConsent(tx, accountId, contactId, 'messenger', 'opted_out', 'keyword');
     if (changed) await endFlowRunsTx(tx, accountId, contactId, 'messenger');
@@ -117,21 +119,23 @@ async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, cont
 }
 
 /**
- * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide) and
- * Instagram consent together, in one worker transaction. Opting out keeps the first opt-out times and ends every
- * active flow run and parked Instagram automation run. Opting in clears both; only the channel the customer wrote
- * on is stamped as a fresh opt-in, the other one only when it had been opted out. Returns whether a row changed.
+ * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide), Instagram and
+ * Messenger consent together, in one worker transaction, also while Messenger is not in use, so that it holds once it is. Opting
+ * out keeps the first opt-out times and ends every active flow run and parked Instagram automation run. Opting in clears all; only
+ * the channel the customer wrote on is stamped as a fresh opt-in, the others only when they had been opted out. Returns whether a row changed.
  */
 export async function applyConsentAllChannels(accountId: string, contactId: string, state: ConsentState,
-  origin: 'whatsapp' | 'instagram'): Promise<boolean> {
+  origin: ConsentOrigin): Promise<boolean> {
   if (!UUID.test(contactId)) throw new Error('Invalid channel consent change');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (state === 'opted_in') return optInAllChannelsTx(tx, accountId, contactId, origin);
     await setConsentSource(tx, 'keyword');
     const changed = await tx.$executeRaw`UPDATE contacts SET
         opt_out_source=CASE WHEN opted_out_at IS NULL THEN 'keyword' ELSE opt_out_source END,
-        opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()), updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL)` > 0;
+        opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()),
+        messenger_opted_out_at=COALESCE(messenger_opted_out_at, now()), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
+        AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL OR messenger_opted_out_at IS NULL)` > 0;
     if (changed) {
       await tx.$executeRaw`UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
         WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND status='active'`;
@@ -142,16 +146,17 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
 }
 
 /** The opt-in of applyConsentAllChannels, in the caller's transaction. */
-export async function optInAllChannelsTx(tx: TenantTransaction, accountId: string, contactId: string, origin: 'whatsapp' | 'instagram'): Promise<boolean> {
+export async function optInAllChannelsTx(tx: TenantTransaction, accountId: string, contactId: string, origin: ConsentOrigin): Promise<boolean> {
   await setConsentSource(tx, 'keyword');
   const whatsapp = origin === 'whatsapp';
   return await tx.$executeRaw`UPDATE contacts SET
       opted_in_at=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN now() ELSE opted_in_at END,
       opt_in_source=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN 'keyword' ELSE opt_in_source END,
       instagram_opted_in_at=CASE WHEN instagram_opted_out_at IS NOT NULL THEN now() ELSE instagram_opted_in_at END,
-      opted_out_at=NULL, opt_out_source=NULL, instagram_opted_out_at=NULL, updated_at=now()
+      messenger_opted_in_at=CASE WHEN messenger_opted_out_at IS NOT NULL THEN now() ELSE messenger_opted_in_at END,
+      opted_out_at=NULL, opt_out_source=NULL, instagram_opted_out_at=NULL, messenger_opted_out_at=NULL, updated_at=now()
     WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
-      AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL)` > 0;
+      AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL OR messenger_opted_out_at IS NOT NULL)` > 0;
 }
 
 /** The run log note for a parked Instagram automation run ended by an Instagram STOP (fixed text, no contact data). */
@@ -175,7 +180,7 @@ export function messengerAutomationAllowed(accountId: string, contactId: string)
 async function automationAllowed(accountId: string, contactId: string, channel: ConsentChannel): Promise<boolean> {
   if (!UUID.test(contactId)) return false;
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ allowed: boolean }[]>`
-    SELECT ${COLUMNS[channel].out} IS NULL AS allowed FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`, getWorkerPrisma());
+    SELECT ${CONSENT_COLUMNS[channel].out} IS NULL AS allowed FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`, getWorkerPrisma());
   return rows[0]?.allowed === true;
 }
 
@@ -185,7 +190,7 @@ async function automationAllowed(accountId: string, contactId: string, channel: 
  * opt-in time is set, otherwise null (never chose). Pure.
  */
 export function channelConsent(contact: ConsentContact | null | undefined, channel: ConsentChannel): ConsentState | null {
-  if (!contact || !Object.hasOwn(COLUMNS, channel)) return null;
+  if (!contact || !Object.hasOwn(CONSENT_COLUMNS, channel)) return null;
   if (contact[`${channel}_opted_out_at`]) return 'opted_out';
   if (contact[`${channel}_opted_in_at`]) return 'opted_in';
   return null;

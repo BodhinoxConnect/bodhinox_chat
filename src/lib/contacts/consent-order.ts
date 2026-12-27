@@ -17,17 +17,18 @@
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { optInAllChannelsTx, setChannelConsent } from './channel-consent';
-import { parseResubscribeButtonId } from './consent-settings';
+import { applyMessengerStop, optInAllChannelsTx, setChannelConsent } from './channel-consent';
+import type { ConsentKeyword } from './consent';
+import { parseResubscribeButtonId, stopOnAllChannels } from './consent-settings';
 
 export type OrderedChannel = 'whatsapp' | 'instagram' | 'messenger';
 
 /**
- * The channels a STOP or START on `channel` is for. `allChannels` is the workspace's switch (consent-settings.ts): WhatsApp and
- * Instagram count for each other then; Messenger always stands alone.
+ * The channels a STOP or START on `channel` is for. `allChannels` is the workspace's switch (consent-settings.ts): WhatsApp,
+ * Instagram and Messenger count for each other then.
  */
 export const consentChannels = (channel: OrderedChannel, allChannels: boolean): OrderedChannel[] =>
-  allChannels && channel !== 'messenger' ? ['whatsapp', 'instagram'] : [channel];
+  allChannels ? ['whatsapp', 'instagram', 'messenger'] : [channel];
 
 /** SQL: when contact `ct` opted out on this channel, null while they are not. */
 export const optedOutAt = (channel: OrderedChannel) => (channel === 'whatsapp' ? Prisma.sql`ct.opted_out_at`
@@ -111,11 +112,25 @@ export async function recordStart(start: { accountId: string; contactId: string;
       VALUES(${accountId}::uuid, ${messageId}::uuid, 'consent_opt_in', 'completed', ${JSON.stringify({ contact: contactId, channels })}::jsonb)
       ON CONFLICT(account_id, message_id, stage) DO UPDATE SET status='completed', context=EXCLUDED.context, last_error=NULL WHERE inbound_action_steps.status<>'completed'`;
     if (!first) return true;
-    if (channel === 'messenger') await setChannelConsent(tx, accountId, contactId, channel, 'opted_in', 'keyword');
-    else if (allChannels) await optInAllChannelsTx(tx, accountId, contactId, channel);
-    else if (channel === 'instagram') await setChannelConsent(tx, accountId, contactId, channel, 'opted_in', 'keyword');
+    if (allChannels) await optInAllChannelsTx(tx, accountId, contactId, channel);
+    else if (channel !== 'whatsapp') await setChannelConsent(tx, accountId, contactId, channel, 'opted_in', 'keyword');
     else await tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='keyword', updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     return true;
   }, getWorkerPrisma());
+}
+
+/**
+ * A typed STOP or START on Messenger, in the order they were sent and on every channel when the workspace chose that. False: it
+ * changed nothing because of a later START or STOP. A STOP whose message or chat is gone is recorded all the same.
+ */
+export async function recordMessengerConsent(input: { accountId: string; contactId: string; messageId: string; interactiveReplyId: string | null },
+  keyword: ConsentKeyword): Promise<boolean> {
+  // First, whatever the settings answer.
+  if (keyword === 'opt_out') await noteStop(input.accountId, input.messageId);
+  const all = await stopOnAllChannels(input.accountId);
+  if (keyword === 'opt_in') return recordStart(input, 'messenger', all);
+  if (await stopOvertaken(input, 'messenger', all)) return false;
+  await applyMessengerStop(input.accountId, input.contactId, all);
+  return true;
 }

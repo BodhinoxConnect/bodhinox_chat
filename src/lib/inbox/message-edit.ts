@@ -22,7 +22,7 @@ import { withoutRef } from '@/lib/chat-links/ref';
 import { applyMessengerStop, customKeywords, workerConsentSettings } from '@/lib/contacts/channel-consent';
 import { consentKeyword, quickReplyOptOut, type ConsentKeyword } from '@/lib/contacts/consent';
 import { consentChannels, noteStop, optedOutAt, startedAfter, stopSentAt, type OrderedChannel } from '@/lib/contacts/consent-order';
-import { readWhatsAppConsentSettings, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
+import { readWhatsAppConsentSettings, stopOnAllChannels, whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { instagramMessageEditEnabled } from '@/lib/instagram/config';
@@ -96,7 +96,7 @@ export function applyInstagramEdit(input: { accountId: string; instagramAccountI
 }
 
 /** Loaded only for a stop word, so the webhooks do not depend on everything a message can start. */
-const recordStop = async (channel: OrderedChannel, accountId: string, contactId: string) => channel === 'messenger' ? applyMessengerStop(accountId, contactId)
+const recordStop = async (channel: OrderedChannel, accountId: string, contactId: string) => channel === 'messenger' ? applyMessengerStop(accountId, contactId, await stopOnAllChannels(accountId))
   : (await import('@/lib/whatsapp/inbound-actions')).recordEditedStop(channel, accountId, contactId);
 
 const countUnmatched = () => recordUnroutableWebhook({ field: 'messages', event: 'EDIT_NOT_MATCHED', reason: 'unhandled' });
@@ -252,7 +252,7 @@ function write(edit: CustomerEdit, step: Step, words: ConsentWords): Promise<Wri
 }
 
 /**
- * Whether the customer's stop is still to be recorded: on a channel it is for (both with STOP on every channel) they are not
+ * Whether the customer's stop is still to be recorded: on a channel it is for (all with STOP on every channel) they are not
  * opted out, and nobody opted them in after it. That is a START or a tap on Resubscribe they sent later and that opted them in
  * there (startedAfter), or a later change by the team, a form, a flow or the API, taken from the consent history. Not from
  * opted_in_at: lifting an opt-out, and a START on Instagram without one, do not set it, and a START sent before the stop but

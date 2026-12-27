@@ -28722,6 +28722,7 @@
       "resubscribeLabel": "बटन का टेक्स्ट",
       "allChannels": "STOP और START हर चैनल पर लागू करें",
       "allChannelsHelp": "WhatsApp या Instagram पर भेजा गया STOP या START दोनों के लिए माना जाएगा।",
+      "allChannelsMessengerHelp": "WhatsApp, Instagram या Messenger पर भेजा गया STOP या START सभी के लिए माना जाएगा।",
       "save": "सहेजें",
       "saved": "ऑप्ट-आउट सेटिंग्स सहेजी गईं",
       "saveFailed": "सहेजा नहीं जा सका। दोबारा कोशिश करें।",

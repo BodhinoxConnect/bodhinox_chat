@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { CONSENT_COLUMNS } from './channel-consent';
 import { withConsentSource, type ConsentSource } from './consent-events';
 
 export type IdentityLinkErrorCode = 'identity_conflict' | 'identity_busy' | 'not_found' | 'forbidden' | 'invalid_request';
@@ -150,11 +151,11 @@ async function lockContacts(tx: TenantTransaction, accountId: string, ids: strin
   return new Set(rows.map((row) => row.id));
 }
 
-/** What last set this Instagram state on the contact, by its consent history. */
-async function lastSource(tx: TenantTransaction, accountId: string, contactId: string, state: 'opted_in' | 'opted_out'): Promise<ConsentSource> {
+/** What last set this state of the channel on the contact, by its consent history. */
+async function lastSource(tx: TenantTransaction, accountId: string, channel: IdentityChannel, contactId: string, state: 'opted_in' | 'opted_out'): Promise<ConsentSource> {
   const [last] = await tx.$queryRaw<{ source: ConsentSource }[]>(Prisma.sql`
     SELECT source FROM contact_consent_events WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid
-      AND channel='instagram' AND kind='marketing' AND state=${state} ORDER BY created_at DESC, id DESC LIMIT 1`);
+      AND channel=${channel} AND kind='marketing' AND state=${state} ORDER BY created_at DESC, id DESC LIMIT 1`);
   return last?.source ?? 'system';
 }
 
@@ -162,29 +163,31 @@ async function lastSource(tx: TenantTransaction, accountId: string, contactId: s
  * The way back of an undone link: the STOP that went along with the link and was lifted by a later START under the other contact
  * is lifted on the original contact too. Only a STOP from before the link and a START from after it; anything else stays.
  */
-async function carryOptIn(tx: TenantTransaction, accountId: string, linkId: string, fromContactId: string, toContactId: string): Promise<void> {
-  await withConsentSource(tx, await lastSource(tx, accountId, fromContactId, 'opted_in'), () => tx.$executeRaw(Prisma.sql`
-    UPDATE contacts t SET instagram_opted_out_at=NULL, instagram_opted_in_at=f.instagram_opted_in_at, updated_at=now()
+async function carryOptIn(tx: TenantTransaction, accountId: string, channel: IdentityChannel, linkId: string, fromContactId: string, toContactId: string): Promise<void> {
+  const column = CONSENT_COLUMNS[channel];
+  await withConsentSource(tx, await lastSource(tx, accountId, channel, fromContactId, 'opted_in'), () => tx.$executeRaw(Prisma.sql`
+    UPDATE contacts t SET ${column.out}=NULL, ${column.in}=f.${column.in}, updated_at=now()
     FROM contacts f JOIN contact_identity_links l ON l.account_id=f.account_id AND l.id=${linkId}::uuid
     WHERE t.account_id=${accountId}::uuid AND t.id=${toContactId}::uuid AND f.account_id=t.account_id AND f.id=${fromContactId}::uuid
-      AND f.instagram_opted_out_at IS NULL AND t.instagram_opted_out_at < l.created_at AND f.instagram_opted_in_at > l.created_at`));
+      AND f.${column.out} IS NULL AND t.${column.out} < l.created_at AND f.${column.in} > l.created_at`));
 }
 
 /**
- * A person's STOP on Instagram goes with them, or the bots would answer them under the other contact. The contact they leave keeps
+ * A person's STOP on Instagram or Messenger goes with them, or the bots would answer them under the other contact. The contact they leave keeps
  * it too, and an opt-out the target already has stays (but see carryOptIn). It stays behind only when the target sent START after that STOP and nothing
  * was written to the moved side since: the first opt-out time says nothing of a second STOP. The history names the first source,
  * so a START sent after the STOP and handled after the move still counts. Before the chats move; both contacts are locked.
  */
-async function carryOptOut(tx: TenantTransaction, accountId: string, fromContactId: string, toContactId: string): Promise<void> {
-  await withConsentSource(tx, await lastSource(tx, accountId, fromContactId, 'opted_out'), () => tx.$executeRaw(Prisma.sql`
-    UPDATE contacts t SET instagram_opted_out_at=f.instagram_opted_out_at, updated_at=now() FROM contacts f
-    WHERE t.account_id=${accountId}::uuid AND t.id=${toContactId}::uuid AND t.instagram_opted_out_at IS NULL
-      AND f.account_id=t.account_id AND f.id=${fromContactId}::uuid AND f.instagram_opted_out_at IS NOT NULL
-      AND (t.instagram_opted_in_at IS NULL OR t.instagram_opted_in_at <= f.instagram_opted_out_at OR EXISTS (
+async function carryOptOut(tx: TenantTransaction, accountId: string, channel: IdentityChannel, fromContactId: string, toContactId: string): Promise<void> {
+  const column = CONSENT_COLUMNS[channel];
+  await withConsentSource(tx, await lastSource(tx, accountId, channel, fromContactId, 'opted_out'), () => tx.$executeRaw(Prisma.sql`
+    UPDATE contacts t SET ${column.out}=f.${column.out}, updated_at=now() FROM contacts f
+    WHERE t.account_id=${accountId}::uuid AND t.id=${toContactId}::uuid AND t.${column.out} IS NULL
+      AND f.account_id=t.account_id AND f.id=${fromContactId}::uuid AND f.${column.out} IS NOT NULL
+      AND (t.${column.in} IS NULL OR t.${column.in} <= f.${column.out} OR EXISTS (
         SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
-        WHERE c.account_id=f.account_id AND c.contact_id=f.id AND c.channel='instagram' AND m.sender_type='customer'
-          AND m.created_at >= t.instagram_opted_in_at))`));
+        WHERE c.account_id=f.account_id AND c.contact_id=f.id AND c.channel=${channel} AND m.sender_type='customer'
+          AND m.created_at >= t.${column.in}))`));
 }
 
 /**
@@ -224,7 +227,7 @@ async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, ide
           AND status IN ('pending','running') AND payload->>'conversationId' IN (${Prisma.join(conversationIds)}))) AS found`);
     if (busy?.found) throw new IdentityLinkError('identity_busy');
   }
-  await carryOptOut(tx, accountId, fromContactId, toContactId);
+  await carryOptOut(tx, accountId, identity.channel, fromContactId, toContactId);
   await tx.$executeRaw(Prisma.sql`UPDATE contact_channel_identities SET contact_id=${toContactId}::uuid, updated_at=now()
     WHERE account_id=${accountId}::uuid AND id=${identity.id}::uuid`);
   if (conversationIds.length)
@@ -298,7 +301,7 @@ export async function unlinkIdentity(actor: IdentityLinkActor,
         RETURNING id::text AS id`);
       targetId = created.id;
     }
-    await carryOptIn(tx, actor.accountId, last.id, contactId, targetId);
+    await carryOptIn(tx, actor.accountId, identity.channel, last.id, contactId, targetId);
     await moveIdentity(tx, actor, identity, contactId, targetId);
     const linkId = await recordDecision(tx, actor, 'unlink', identity.id, contactId, targetId, note);
     return { linkId, contactId: targetId };
