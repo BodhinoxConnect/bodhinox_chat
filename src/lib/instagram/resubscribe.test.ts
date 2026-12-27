@@ -1,6 +1,7 @@
 // Stage 3: accounts connected before live_comments existed are subscribed again,
 // once per workspace, with the full field list for their granted scopes.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { JobHeldError } from '@/lib/jobs/queue';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -84,6 +85,29 @@ describe('messaging_referral (A06)', () => {
     expect(await runResubscribe(ACCOUNT)).toEqual({ subscribed: 2, skipped: 0, failures: 0 });
     expect(h.subscribe.mock.calls.map(([, , fields]) => fields)).toEqual([
       ['messages', 'messaging_postbacks', 'messaging_referral'], ['messages', 'messaging_postbacks', 'comments', 'live_comments', 'messaging_referral']]);
+  });
+});
+
+describe('a job of other switches', () => {
+  it('waits for a worker that has them, spends nothing, and ends an hour later when the switch was turned back', async () => {
+    h.accounts = [{ account_id: ACCOUNT }];
+    h.rows = [row('1', [...DM, COMMENTS])];
+    vi.stubEnv('INSTAGRAM_REF_RETURNING_ENABLED', 'true');
+    await scheduleInstagramResubscribe(1_000, true);
+    const job = JSON.parse(h.queued[0].flat().find((value) => String(value).startsWith('{')) as string) as { version: string; queuedAt: number };
+    expect(job).toEqual({ version: `${RESUBSCRIBE_VERSION}-ref`, queuedAt: expect.any(Number) });
+    // The worker of before the switch.
+    vi.stubEnv('INSTAGRAM_REF_RETURNING_ENABLED', '');
+    const held = await runResubscribe(ACCOUNT, job).catch((error: unknown) => error);
+    expect(held).toBeInstanceOf(JobHeldError);
+    expect(h.subscribe).not.toHaveBeenCalled();
+    expect(await runResubscribe(ACCOUNT, { ...job, queuedAt: Date.now() - 61 * 60_000 })).toEqual({ subscribed: 0, skipped: 0, failures: 0 });
+    expect(await runResubscribe(ACCOUNT, { version: job.version })).toEqual({ subscribed: 0, skipped: 0, failures: 0 });
+    expect(h.subscribe).not.toHaveBeenCalled();
+    // The new one; and a job from before versions were written down.
+    vi.stubEnv('INSTAGRAM_REF_RETURNING_ENABLED', 'true');
+    expect(await runResubscribe(ACCOUNT, job)).toMatchObject({ subscribed: 1 });
+    expect(await runResubscribe(ACCOUNT, {})).toMatchObject({ subscribed: 1 });
   });
 });
 
