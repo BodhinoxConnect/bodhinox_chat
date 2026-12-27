@@ -956,6 +956,15 @@ username is not known yet. After you rename the Instagram account, your own
 comments can be sent until Bodhinox reads the new name (its daily check), so an
 automatic reply must not answer its own replies.
 
+### Channels
+
+An endpoint receives message and conversation events only of the channels in
+its `channels`: `whatsapp` (the default), `instagram`, and, where the
+installation has them on, `webchat` and `messenger` (Facebook Messenger; adding
+it elsewhere is refused with `400`). A Messenger `message.received` has
+`channel: "messenger"`, `conversation_id`, `contact_id`, `messenger_message_id`,
+`content_type` and `content_text`.
+
 ### Managing endpoints
 
 Admins can add, pause and delete endpoints in **Settings → API &
