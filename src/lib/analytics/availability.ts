@@ -64,17 +64,21 @@ export async function availabilityReport(tx: TenantTransaction, input: {
       WHERE s.account_id=${acc} AND s.user_id=w.user_id AND s.started_at < ${recording.since}::timestamptz LIMIT 1) o) AS earlier`);
   if (!member) {
     const [s, e] = [Prisma.sql`l.s`, Prisma.sql`l.e`];
-    const rows = await tx.$queryRaw<(AvailabilityPerson & { lines: number })[]>(Prisma.sql`WITH ${who}, ${lines}
-      SELECT w.user_id::text AS "userId", w.name, count(l.user_id)::int AS lines, ${seconds(s, e, 'online')} AS online, ${seconds(s, e, 'away')} AS away,
-        ${seconds(s, e, 'busy')} AS busy
-      FROM who w LEFT JOIN lines l ON l.user_id=w.user_id GROUP BY w.user_id, w.name ORDER BY w.name NULLS LAST, w.user_id`);
-    return { recording, earlier, people: rows.map(({ lines: n, ...row }) => (n ? row : { ...row, online: null, away: null, busy: null })) };
+    // Added up first and joined after: joined to the lines themselves, the planner may read all of them again for every member.
+    const people = await tx.$queryRaw<AvailabilityPerson[]>(Prisma.sql`WITH ${who}, ${lines}, totals AS MATERIALIZED (
+        SELECT l.user_id, ${seconds(s, e, 'online')} AS online, ${seconds(s, e, 'away')} AS away, ${seconds(s, e, 'busy')} AS busy FROM lines l GROUP BY l.user_id)
+      SELECT w.user_id::text AS "userId", w.name, t.online, t.away, t.busy FROM who w LEFT JOIN totals t ON t.user_id=w.user_id
+      ORDER BY w.name NULLS LAST, w.user_id`);
+    return { recording, earlier, people };
   }
+  const zone = Prisma.sql`${range.timezone}::text`;
+  // Each line with the local days it touches (one, or two over midnight).
   const [s, e] = [Prisma.sql`GREATEST(l.s, d.s)`, Prisma.sql`LEAST(l.e, d.e)`];
-  const days = await tx.$queryRaw<(Omit<AvailabilityDay, 'first' | 'last'> & { first: Date; last: Date })[]>(Prisma.sql`WITH ${who}, ${lines}, days AS (
-      SELECT to_char(g, 'YYYY-MM-DD') AS day, g AT TIME ZONE ${range.timezone} AS s, (g + interval '1 day') AT TIME ZONE ${range.timezone} AS e
-      FROM generate_series(${range.startDay}::timestamp, ${range.endDay}::timestamp, interval '1 day') g)
-    SELECT d.day, min(${s}) AS first, max(${e}) AS last, ${seconds(s, e, 'online')} AS online, ${seconds(s, e, 'away')} AS away, ${seconds(s, e, 'busy')} AS busy
-    FROM days d JOIN lines l ON l.s < d.e AND l.e > d.s GROUP BY d.day ORDER BY d.day`);
+  const days = await tx.$queryRaw<(Omit<AvailabilityDay, 'first' | 'last'> & { first: Date; last: Date })[]>(Prisma.sql`WITH ${who}, ${lines}
+    SELECT to_char(d.day, 'YYYY-MM-DD') AS day, min(${s}) AS first, max(${e}) AS last, ${seconds(s, e, 'online')} AS online, ${seconds(s, e, 'away')} AS away, ${seconds(s, e, 'busy')} AS busy
+    FROM lines l
+      CROSS JOIN LATERAL generate_series(date_trunc('day', l.s AT TIME ZONE ${zone}), l.e AT TIME ZONE ${zone}, interval '1 day') g
+      CROSS JOIN LATERAL (SELECT g AS day, g AT TIME ZONE ${zone} AS s, (g + interval '1 day') AT TIME ZONE ${zone} AS e) d
+    WHERE l.s < d.e AND l.e > d.s GROUP BY d.day ORDER BY d.day`);
   return { recording, earlier, days: days.map((d) => ({ ...d, first: d.first.toISOString(), last: d.last.toISOString() })) };
 }

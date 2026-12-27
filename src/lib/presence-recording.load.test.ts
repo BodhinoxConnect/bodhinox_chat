@@ -63,7 +63,7 @@ it.skipIf(!enabled)('reports over the whole history through the index', async ()
     const report = (await availabilityReport(tx, input))!;
     const ms = Math.round(performance.now() - started);
     console.info(`presence.load report ${reader} ${preset} ${member ? 'one person' : 'everybody'}: ${ms} ms, ${report.people?.length ?? report.days!.length} rows`);
-    expect(ms).toBeLessThan(10_000);
+    expect(ms).toBeLessThan(5_000);
     return report;
   });
   const [{ id }] = await q("SELECT md5('b315-span-1')::uuid::text AS id");
