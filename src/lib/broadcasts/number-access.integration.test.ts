@@ -329,6 +329,15 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign numbers and the channel access
       expect([sentFrom.filter((from) => from === B).length, sentFrom.filter((from) => from === A).length]).toEqual([1, 5]);
       expect([await waitingOn(id, A), await status(id)]).toEqual([0, 'sent']);
     });
+
+    it('goes on with everybody when a worker of the release before handed the list on to the waiting people', async () => {
+      const id = await stalled(A);
+      await q("UPDATE broadcast_recipients SET status='pending' WHERE broadcast_id=$1 AND status='failed'", [id]);
+      expect((await resume(owner, id)).status).toBe(202);
+      await work(id, (payload) => ({ ...payload, allowedNumbers: [B] }));
+      expect([sentFrom.filter((from) => from === B).length, sentFrom.filter((from) => from === A).length]).toEqual([1, 5]);
+      expect([await waitingOn(id, A), await status(id)]).toEqual([0, 'sent']);
+    });
   });
 
   it('sends the held back people of an A/B test, by choice or with Resume, only with access', async () => {
