@@ -20,6 +20,7 @@ import { deletePresenceLines, readPresenceRecording, setPresenceRecording } from
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof import('@/lib/rate-limit')>()), checkRateLimit: async () => ({ success: true }) }));
 
+const OWN = '/api/presence/recording?own=1';
 interface Line { status: string; started_at: Date; ended_at: Date | null }
 const q = async <T = Record<string, unknown>>(sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows as T[];
 /** As stored, without the triggers: time passes only in tests like this. */
@@ -62,9 +63,9 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
     const start = Math.min(minute, 1438);
     await q('INSERT INTO agent_shifts(account_id,user_id,weekday,start_minute,end_minute) VALUES($1,$2,$3,$4,$5)', [A, user.userId, day, start, start + 1]);
   };
-  const call = async (user: FixtureUser, method: 'GET' | 'PUT' | 'DELETE', body?: unknown) => {
+  const call = async (user: FixtureUser, method: 'GET' | 'PUT' | 'DELETE', body?: unknown, path = '/api/presence/recording') => {
     const route = await import('@/app/api/presence/recording/route');
-    const request = await signedRequest(user, method, '/api/presence/recording', body);
+    const request = await signedRequest(user, method, path, body);
     const { callRoute } = await import('@/test/tenancy/request-scope');
     const { setRouteHeader } = await import('@/lib/auth/route-header');
     setRouteHeader(request.headers, '/api/presence/recording'); // as the proxy does: which area a custom role is asked for
@@ -224,20 +225,37 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
       expect((await lines(agent))[0]).toEqual(before);
     });
 
-    it('does not leave a line open when a report and turning off happen at once', async () => {
-      await setPresenceRecording(admin.context, true);
+    /** A report of the agent is under way (not committed) while recording is turned on or off. */
+    const atOnce = async (sql: string, enabled: boolean) => {
       const client = await fixtureOwnerPool().connect();
       try {
         await client.query('BEGIN');
-        await client.query("INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',now())", [A, agent.userId]);
-        const off = setPresenceRecording(admin.context, false);
+        await client.query(sql, [A, agent.userId]);
+        const change = setPresenceRecording(admin.context, enabled);
         await new Promise((resolve) => setTimeout(resolve, 300));
         await client.query('COMMIT');
-        await off;
+        await change;
       } finally {
         client.release();
       }
+    };
+    const FIRST = "INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',now())";
+
+    it('does not leave a line open when a report and turning off happen at once', async () => {
+      await setPresenceRecording(admin.context, true);
+      await atOnce(FIRST, false);
       expect(await lines(agent)).toEqual([{ status: 'online', started_at: expect.any(Date), ended_at: expect.any(Date) }]);
+    });
+
+    it('does not miss a report under way when it is turned on for the very first time', async () => {
+      await atOnce(FIRST, true);
+      expect(await lines(agent)).toEqual([{ status: 'online', started_at: expect.any(Date), ended_at: null }]);
+    });
+
+    it('sees Away being set while it is turned on for the very first time', async () => {
+      await beat(agent.context);
+      await atOnce("UPDATE member_presence SET manual_away=true WHERE account_id=$1 AND user_id=$2", true);
+      expect(await lines(agent)).toEqual([{ status: 'away', started_at: expect.any(Date), ended_at: null }]);
     });
   });
 
@@ -271,6 +289,33 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
     });
   });
 
+  it('ends the old line even when the new one cannot start: the time away is never Online', async () => {
+    await setPresenceRecording(admin.context, true);
+    await beat(agent.context);
+    await earlier(agent, 17 * 60);
+    const last = await lastSeen(agent);
+    const client = await fixtureOwnerPool().connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT 1 FROM account_memberships WHERE account_id=$1 AND user_id=$2 FOR UPDATE', [A, agent.userId]);
+      const started = Date.now();
+      await beat(agent.context);
+      expect(Date.now() - started).toBeLessThan(3_000);
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+    expect(Date.now() - (await lastSeen(agent)).getTime()).toBeLessThan(60_000);
+    const all = await lines(agent);
+    expect(all).toHaveLength(1);
+    expect(all[0].ended_at).toEqual(all[0].started_at > last ? all[0].started_at : last);
+  });
+
+  it('locks member_presence for a read policy only where its owner needs one', async () => {
+    const [{ skipped }] = await q<{ skipped: boolean }>('SELECT rolsuper OR rolbypassrls AS skipped FROM pg_roles WHERE rolname=current_user');
+    expect(await q("SELECT 1 FROM pg_policies WHERE tablename='member_presence' AND policyname='presence_spans_owner_read'")).toHaveLength(skipped ? 0 : 1);
+  });
+
   describe('who may do what', () => {
     it('lets no role write a line, and each member read only their own; admins all, never another workspace', async () => {
       await line(agent, 'online', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
@@ -300,7 +345,7 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
     it('shows every member the state, lets owners and admins change it, and writes that down', async () => {
       await setCustomRole(viewer, { base: 'admin', access: { reports: 'admin', settings: 'admin', chats: 'none' } });
       try {
-        expect(await call(agent, 'GET')).toEqual({ status: 200, body: { recording: null, canManage: false, hasLines: false } });
+        expect(await call(agent, 'GET')).toEqual({ status: 200, body: { recording: null, available: true, canManage: false, hasLines: false } });
         for (const who of [agent, viewer]) {
           expect((await call(who, 'PUT', { enabled: true })).status).toBe(403);
           expect((await call(who, 'DELETE')).status).toBe(403);
@@ -325,12 +370,45 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
       }
     });
 
-    it('answers 404 before the session while the switch is off', async () => {
+    it('without the switch nobody can turn it on or open the report, but the note, turning off, deleting and the own times go on', async () => {
+      await setPresenceRecording(admin.context, true);
+      await beat(agent.context);
       vi.stubEnv('TEAM_REPORTS_ENABLED', '');
-      const route = await import('@/app/api/presence/recording/route');
       const { GET } = await import('@/app/api/analytics/availability/route');
-      const bare = new Request('http://x/api');
-      for (const response of [await route.GET(), await route.PUT(bare), await route.DELETE(bare), await GET(bare)]) expect(response.status).toBe(404);
+      expect((await GET(new Request('http://x/api'))).status).toBe(404); // before the session
+      expect(await call(agent, 'GET', undefined, OWN)).toMatchObject({ status: 200, body: { recording: { enabled: true }, available: false, own: { availability: { days: [{}] } } } });
+      expect(await call(admin, 'PUT', { enabled: false })).toMatchObject({ status: 200, body: { recording: { enabled: false }, available: false, hasLines: true } });
+      expect((await lines(agent))[0].ended_at).not.toBeNull();
+      expect((await call(admin, 'PUT', { enabled: true })).status).toBe(404);
+      expect(await withTenant(admin.context, (tx) => readPresenceRecording(tx, A))).toMatchObject({ enabled: false });
+      expect(await call(admin, 'DELETE')).toEqual({ status: 200, body: { deleted: 1 } });
+      expect((await call(agent, 'GET', undefined, OWN)).body.own).toBeNull();
+    });
+
+    it('shows everybody who is recorded their own last 7 days, without the Reports area, and nobody else, also after it was turned off', async () => {
+      const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+      const own = async (who: FixtureUser, path = OWN) => (await call(who, 'GET', undefined, path)).body.own;
+      expect(await own(agent)).toBeNull();
+      await setPresenceRecording(admin.context, true);
+      await line(agent, 'online', ago(3), ago(2));
+      await line(agent, 'busy', ago(24 * 20), ago(24 * 20 - 1)); // before the 7 days
+      await line(viewer, 'away', ago(30), ago(29));
+      const total = (value: { availability: { days: { online: number; away: number; busy: number }[] } }) =>
+        value.availability.days.reduce((sum, d) => [sum[0] + d.online, sum[1] + d.away, sum[2] + d.busy], [0, 0, 0]).map(Math.round);
+      await setCustomRole(viewer, { base: 'admin', access: { reports: 'none', chats: 'agent' } });
+      try {
+        expect((await report(viewer)).status).toBe(403);
+        expect(total(await own(viewer))).toEqual([0, 3600, 0]);
+      } finally {
+        await setCustomRole(viewer, null);
+      }
+      // Whoever they ask for, it is themselves; an admin too.
+      expect(total(await own(agent, `${OWN}&member=${viewer.userId}`))).toEqual([3600, 0, 0]);
+      expect((await own(admin)).availability).toMatchObject({ days: [] });
+      expect((await call(agent, 'GET')).body).not.toHaveProperty('own');
+      await setPresenceRecording(admin.context, false);
+      expect(total(await own(agent))).toEqual([3600, 0, 0]);
+      expect(await own(admin)).toBeNull(); // others have lines, the admin has none
     });
 
     it('takes the lines of somebody who leaves with them, and those of a deleted workspace', async () => {
@@ -355,14 +433,20 @@ describe.skipIf(!fixtureDatabaseUrls())('recording availability (real database)'
       expect(await q('SELECT 1 FROM member_presence_spans WHERE account_id=$1', [account])).toEqual([]);
     });
 
-    it('the clean-up job deletes lines that ended more than 400 days ago, and nothing else', async () => {
+    it('the clean-up job deletes lines that ended more than 400 days ago, also of somebody who never came back, and nothing else', async () => {
       const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
       await line(agent, 'online', ago(402), ago(401));
       await line(agent, 'busy', ago(401), ago(399));
-      await line(viewer, 'online', ago(500), null);
-      expect((await runDataRetentionSweep()).presenceSpans).toBeGreaterThanOrEqual(1);
+      const seen = (user: FixtureUser, at: string) => quiet("INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',$3)", [A, user.userId, at]);
+      // Left open: not here for 401 days, for 399 days, and here now.
+      for (const [user, last] of [[viewer, 401], [admin, 399], [owner, 0]] as const) {
+        await line(user, 'online', ago(500), null);
+        await seen(user, ago(last));
+      }
+      expect((await runDataRetentionSweep()).presenceSpans).toBeGreaterThanOrEqual(2);
       expect((await lines(agent)).map((l) => l.status)).toEqual(['busy']);
-      expect(await lines(viewer)).toHaveLength(1);
+      expect(await lines(viewer)).toEqual([]);
+      for (const user of [admin, owner]) expect(await lines(user)).toHaveLength(1);
     });
   });
 

@@ -18,17 +18,15 @@ import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { Empty, Loadable, SortableTable, type Column } from './parts';
 
-interface Response {
-  range: { startDay: string; endDay: string; timezone: string };
-  availability: AvailabilityReport & { canManage: boolean };
-}
+interface Own { range: { startDay: string; endDay: string; timezone: string }; availability: AvailabilityReport }
+interface Response extends Own { availability: AvailabilityReport & { canManage: boolean } }
 
 const STATES = ['online', 'away', 'busy'] as const;
 /** Whole minutes for the download; empty when nothing was recorded. */
 const minutes = (seconds: number | null) => (seconds === null ? '' : Math.round(seconds / 60));
 
 /** Since when it is measured, what is missing, and what the words mean. */
-function Notes({ data }: { data: Response }) {
+function Notes({ data }: { data: Own }) {
   const t = useTranslations('Analytics.insights.availability');
   const format = useFormatter();
   const { recording, earlier } = data.availability;
@@ -95,13 +93,14 @@ export function Availability({ onOpen }: { onOpen: (userId: string) => void }) {
   return <AvailabilityView data={report.data} onOpen={onOpen} />;
 }
 
-export function MemberAvailabilityView({ data, member }: { data: Response; member: string }) {
+/** `title`: instead of "Availability", on the person's own profile; there a period without a line says so. */
+export function MemberAvailabilityView({ data, member, title }: { data: Own; member: string; title?: string }) {
   const t = useTranslations('Analytics.insights.availability');
   const team = useTranslations('Analytics.insights.team');
   const format = useFormatter();
   const states = useStateColumns<AvailabilityDay>();
   const days = data.availability.days ?? [];
-  if (!days.length) return null;
+  if (!days.length && !title) return null;
   const { timezone } = data.range;
   const time = (at: string) => format.dateTime(new Date(at), { timeStyle: 'short', timeZone: timezone });
   const columns: Column<AvailabilityDay>[] = [
@@ -116,14 +115,16 @@ export function MemberAvailabilityView({ data, member }: { data: Response; membe
   return (
     <section className="min-w-0" data-member-availability="">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">{t('title')}</h3>
-        <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={exportDays}
-          aria-label={`${team('exportCsv')}: ${t('title')}`}><Download aria-hidden />{team('exportCsv')}</Button>
+        <h3 className="text-sm font-semibold">{title ?? t('title')}</h3>
+        {days.length > 0 && <Button size="sm" variant="outline" className="pointer-coarse:min-h-11" onClick={exportDays}
+          aria-label={`${team('exportCsv')}: ${t('title')}`}><Download aria-hidden />{team('exportCsv')}</Button>}
       </div>
       <div className="overflow-hidden rounded-xl border border-separator">
-        <div className="max-h-96 overflow-y-auto" tabIndex={0} role="region" aria-label={t('title')}>
-          <SortableTable caption={t('title')} columns={columns} rows={days} rowKey={(r) => r.day} initial={{ key: 'day', dir: -1 }} />
-        </div>
+        {days.length > 0 ? (
+          <div className="max-h-96 overflow-y-auto" tabIndex={0} role="region" aria-label={t('title')}>
+            <SortableTable caption={t('title')} columns={columns} rows={days} rowKey={(r) => r.day} initial={{ key: 'day', dir: -1 }} />
+          </div>
+        ) : <p className="px-4 py-3 text-[13px] text-muted-foreground">{t('empty')}</p>}
         <Notes data={data} />
       </div>
     </section>

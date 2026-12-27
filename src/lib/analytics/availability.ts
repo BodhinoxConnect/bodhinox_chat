@@ -5,10 +5,10 @@
 import { Prisma } from '@prisma/client';
 
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
-import type { TenantTransaction } from '@/lib/db/tenant';
-import { readPresenceRecording, type PresenceRecording } from '@/lib/presence-recording';
+import type { TenantContext, TenantTransaction } from '@/lib/db/tenant';
+import { hasPresenceLines, readPresenceRecording, type PresenceRecording } from '@/lib/presence-recording';
 import { AnalyticsInputError } from './queries';
-import type { AnalyticsRange } from './range';
+import { parseRange, workspaceTimezone, type AnalyticsRange } from './range';
 
 /** Seconds per state; all null when nothing was recorded for the person in the range (which is not "zero hours"). */
 export interface AvailabilityTimes { online: number | null; away: number | null; busy: number | null }
@@ -81,4 +81,17 @@ export async function availabilityReport(tx: TenantTransaction, input: {
       CROSS JOIN LATERAL (SELECT g AS day, g AT TIME ZONE ${zone} AS s, (g + interval '1 day') AT TIME ZONE ${zone} AS e) d
     WHERE l.s < d.e AND l.e > d.s GROUP BY d.day ORDER BY d.day`);
   return { recording, earlier, days: days.map((d) => ({ ...d, first: d.first.toISOString(), last: d.last.toISOString() })) };
+}
+
+/** The reader's own last 7 days, for the note on their profile. */
+export interface OwnAvailability { range: { startDay: string; endDay: string; timezone: string }; availability: AvailabilityReport }
+
+/** Whoever is recorded sees their own times, without the plan or the Reports area, also after it was turned off. Null: nothing is recorded of them. */
+export async function ownAvailability(tx: TenantTransaction, ctx: TenantContext): Promise<OwnAvailability | null> {
+  if (!ctx.userId) return null;
+  if (!(await readPresenceRecording(tx, ctx.accountId))?.enabled && !(await hasPresenceLines(tx, ctx.accountId, ctx.userId))) return null;
+  const range = parseRange({ preset: '7d' }, await workspaceTimezone(tx, ctx.accountId));
+  // As a viewer: whatever the reader's role, never anybody else.
+  const availability = await availabilityReport(tx, { accountId: ctx.accountId, userId: ctx.userId, role: 'viewer', range, member: ctx.userId });
+  return availability && { range: { startDay: range.startDay, endDay: range.endDay, timezone: range.timezone }, availability };
 }

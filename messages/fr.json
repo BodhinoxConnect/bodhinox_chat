@@ -3298,6 +3298,12 @@
       "outcomes": {
         "cancel_not_allowed": "La boutique est connectée, mais Shopify n’a pas autorisé l’annulation de commandes."
       }
+    },
+    "presenceRecording": {
+      "hint": "Les propriétaires, les admins et les rôles qui gèrent les rapports voient les temps de tous dans Analyses > Équipe ; les autres membres ne voient que les leurs. Tant que l’enregistrement est activé, chaque membre voit une note sur son profil. Les temps sont supprimés après 400 jours, et lorsqu’une personne quitte l’équipe.",
+      "lawHint": "Dans certains pays, vous devez informer votre personnel ou lui demander son accord avant de commencer.",
+      "memberNote": "Depuis le {date}, cet espace de travail enregistre quand Bodhinox est ouvert chez vous et quand votre statut est Absent ou Occupé. Les propriétaires, les admins et les rôles qui gèrent les rapports peuvent le voir. Vous voyez toujours vos propres temps ci-dessous.",
+      "ownPast": "L’enregistrement est désactivé depuis le {date}. Vos temps antérieurs sont conservés jusqu’à 400 jours, ou jusqu’à ce qu’un propriétaire ou un admin les supprime."
     }
   },
   "SignupPage": {
