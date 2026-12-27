@@ -7,11 +7,13 @@
 //     When it comes before the customer's first message is stored, the job tries again until it is.
 // An event that fails does not hold back the others: the job goes on and fails at the end, and its repeat stores what is missing.
 // Identity (CRM-02): a sender is found ONLY by (Page, Page-scoped id). A new one always gets a new contact without a phone and
-// without a name; the profile fetch fills the name in. Done, dropped or switched off, the receipt's body is emptied: it holds
-// what the customer wrote. Nothing of it is logged, counts only.
+// without a name; the profile fetch fills the name in. Done or dropped, the receipt's body is emptied: it holds what the customer
+// wrote. While this worker's switch is off the job waits, for at most a week, because Meta was told that we have the message.
+// Nothing of a message is logged, counts only.
 import { lockMessengerSender } from '@/lib/contacts/identity-link';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { JobHeldError } from '@/lib/jobs/queue';
 import { withJobScope } from '@/lib/jobs/scope';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { messengerEnabled } from './config';
@@ -20,6 +22,9 @@ import { parseMessengerEvent, type StoredMessengerEvent } from './parse';
 import { MESSENGER_WEBHOOK_PROVIDER, messengerAppId, type MessengerReceipt } from './webhook';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** How long a delivery waits for the worker's switch, and how often it looks. */
+const SWITCH_WAIT_MS = 7 * 24 * 60 * 60_000, SWITCH_CHECK_MS = 10 * 60_000;
 
 interface Owner { accountId: string; messengerPageId: string; receiptId: string; /** Written as the author of the rows. */ userId: string }
 
@@ -30,9 +35,10 @@ const finish = (receiptId: string) => getWorkerPrisma().$executeRaw`UPDATE webho
 export async function processMessengerWebhookJob(payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
   const receiptId = payload.receiptId;
   if (typeof receiptId !== 'string' || !UUID.test(receiptId)) throw new Error('Invalid job identifier');
-  const [receipt] = await getWorkerPrisma().$queryRaw<{ payload: MessengerReceipt; status: string }[]>`
-    SELECT payload, status FROM webhook_receipts WHERE id=${receiptId}::uuid AND provider=${MESSENGER_WEBHOOK_PROVIDER}`;
+  const [receipt] = await getWorkerPrisma().$queryRaw<{ payload: MessengerReceipt; status: string; created_at: Date }[]>`
+    SELECT payload, status, created_at FROM webhook_receipts WHERE id=${receiptId}::uuid AND provider=${MESSENGER_WEBHOOK_PROVIDER}`;
   if (!receipt || receipt.status === 'processed') return;
+  if (!messengerEnabled() && Date.now() - receipt.created_at.getTime() < SWITCH_WAIT_MS) throw new JobHeldError(new Date(Date.now() + SWITCH_CHECK_MS));
   const { pageId, messengerPageId, events } = receipt.payload;
   const [page] = messengerEnabled() ? await getWorkerPrisma().$queryRaw<{ account_id: string; messenger_page_id: string }[]>`
     SELECT account_id::text AS account_id, messenger_page_id::text AS messenger_page_id FROM crm_resolve_messenger_page(${pageId})` : [];

@@ -7,7 +7,7 @@ import { linkIdentity } from '@/lib/contacts/identity-link';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import type { Job } from '@/lib/jobs/queue';
+import { JobHeldError, type Job } from '@/lib/jobs/queue';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
@@ -205,12 +205,21 @@ describe.skipIf(!fixtureDatabaseUrls())('receiving Messenger messages on Postgre
     expect(await people()).toMatchObject([{ account: a.accountId }]);
   });
 
-  it('switched off before the job ran: nothing is stored and the body is emptied', async () => {
-    const [id] = await deliver(from(text('private words')));
+  it('a worker without the switch keeps the message waiting and stores it once it is on; after a week it is emptied', async () => {
+    const [id] = await deliver(from(text('private words'))), [old] = await deliver(from(text('private words too')));
     vi.stubEnv('MESSENGER_ENABLED', '');
-    await process(id);
-    expect([await people(), await receipt(id)]).toEqual([[], { status: 'processed', payload: {} }]);
+    const held = await process(id).catch((error) => error);
+    expect(held).toBeInstanceOf(JobHeldError); // No attempt is spent.
+    expect(held.until.getTime()).toBeGreaterThan(Date.now() + 5 * 60_000);
+    expect([await people(), (await receipt(id)).status]).toEqual([[], 'pending']);
+    await sql("UPDATE webhook_receipts SET created_at=now()-interval '8 days' WHERE id=$1", [old]);
+    await process(old);
+    expect([await people(), await receipt(old)]).toEqual([[], { status: 'processed', payload: {} }]);
     expect(await deliver(from(text('x')))).toEqual([]);
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    await process(id);
+    const { chat } = await only();
+    expect((await messages(chat.id)).map((m) => m.content_text)).toEqual(['private words']);
   });
 
   it('an answer from the Page inbox whose job runs first waits for the message, and ends when that will not come', async () => {
