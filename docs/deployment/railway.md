@@ -2845,11 +2845,11 @@ QR code and extra data for Instagram ref links (A06 100, first part): no migrati
 - **Check:** in a test workspace publish a flow with the ref key `summer` that answers `{{vars.ig_ref_data}}`. On Instagram > Ref links type `partner42` as extra data, download the QR code, scan it with a phone that has no chat with the account yet, and send a message: the answer is `partner42`. Whether Instagram delivers the `=` can only be seen here, never in a local test.
 - **Rollback:** unset it on web first, then on the worker. **Links and printed QR codes with data then start nothing**, also with an older worker; links without data go on. No migration rollback.
 
-Flows as a file, server side (A06 127): no migration, no worker job, one new variable, `FLOW_FILES_ENABLED`, default off, web only.
+Flows as a file (A06 127): no migration, no worker job, one new variable, `FLOW_FILES_ENABLED`, default off, web only.
 
-- **Off (default):** `/api/flows/export` and `/api/flows/import` answer 404.
+- **Off (default):** the menu of Automation > Automations shows nothing new; `/api/flows/export` and `/api/flows/import` answer 404.
 - **Turning it on:** `FLOW_FILES_ENABLED=true` (exactly) on Bodhinox-Web. The worker does not read it. A file with a step or trigger whose own switch is off is refused, so set the same switches where a file is saved and loaded.
-- **Check:** in a test workspace save a flow with a tag, a member and an API step to a file. The file shows the tag's name, no member, and no value of the API step. Load it in a second test workspace: a draft is made and the answer lists what must be filled in. Setting it live is refused, with the step and the field, until each of these is filled in or confirmed.
+- **Check:** in a test workspace save a flow with a tag, a member and an API step to a file (Automation > Automations > menu > **Save as file**). The file shows the tag's name, no member, and no value of the API step. Load it in a second test workspace (**Load from file**): a draft is made, and the window and the flow editor list what must be filled in. Setting it live is refused, with the step and the field, until each of these is filled in or confirmed.
 - **Rollback:** unset it. Loaded drafts stay and work like any other flow; one with fields still to fill in cannot go live before they are. No migration rollback.
 
 WhatsApp username of a number (A06 107): no migration, no worker job, one new variable, `WHATSAPP_USERNAME_ENABLED`, default off, web only.
