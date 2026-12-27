@@ -14,6 +14,7 @@
  * It reads only rows of the caller's account: run it inside withTenant.
  */
 import { Prisma } from '@prisma/client';
+import { withoutJit } from '@/lib/analytics/queries';
 import { campaignUsableSql } from '@/lib/analytics/usable-channels';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
@@ -86,8 +87,10 @@ export async function campaignSalesByVersion(tx: TenantTransaction, accountId: s
 export async function campaignSales(tx: TenantTransaction, accountId: string, broadcastIds: readonly string[]): Promise<Record<string, CampaignSales>> {
   const ids = [...new Set(broadcastIds)].slice(0, MAX_SALES_CAMPAIGNS);
   const out: Record<string, CampaignSales> = Object.fromEntries(ids.map((id) => [id, { orders: 0, revenue: [] }]));
+  if (!ids.length) return out;
+  await withoutJit(tx);
   // A campaign the member may not see reads as an unknown one.
-  const usable = !ids.length ? [] : (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM broadcasts
+  const usable = (await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM broadcasts
     WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND ${campaignUsableSql(accountId)}`).map((row) => row.id);
   if (!usable.length) return out;
   const rows = await tx.$queryRaw<{ broadcast_id: string; currency: string; orders: number; minor: bigint }[]>`

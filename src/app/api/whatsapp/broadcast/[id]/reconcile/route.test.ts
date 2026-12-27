@@ -15,6 +15,7 @@ const h = vi.hoisted(() => ({
   masked: false,
   calls: [] as unknown[],
   notFound: false,
+  usable: true,
   rateLimited: false,
 }));
 
@@ -41,6 +42,7 @@ vi.mock('@/lib/rate-limit', () => ({
   rateLimitResponse: () => new Response(null, { status: 429 }),
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (ctx: unknown, op: (tx: unknown) => unknown) => op({ ctx }) }));
+vi.mock('@/lib/analytics/usable-channels', () => ({ campaignUsable: async () => h.usable }));
 vi.mock('@/lib/inbox/masking-apply', async (original) => ({
   ...(await original<typeof import('@/lib/inbox/masking-apply')>()), loadPhoneMask: async () => h.masked,
 }));
@@ -68,7 +70,7 @@ const post = (body: unknown, id = BID) =>
   POST(new Request(`http://x/api/whatsapp/broadcast/${id}/reconcile`, { method: 'POST', body: JSON.stringify(body) }), params(id));
 
 beforeEach(() => {
-  h.role = 'admin'; h.mutationOk = true; h.permissionDenied = false; h.calls = []; h.notFound = false; h.rateLimited = false;
+  h.role = 'admin'; h.mutationOk = true; h.permissionDenied = false; h.calls = []; h.notFound = false; h.usable = true; h.rateLimited = false;
 });
 
 describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
@@ -94,6 +96,12 @@ describe('GET /api/whatsapp/broadcast/[id]/reconcile', () => {
     expect((await GET(new Request('http://x'), params('nope'))).status).toBe(404);
     h.notFound = true;
     expect((await GET(new Request('http://x'), params())).status).toBe(404);
+  });
+
+  it("follows the member's channel access: 404 like an unknown campaign", async () => {
+    h.usable = false;
+    expect((await GET(new Request('http://x'), params())).status).toBe(404);
+    expect(h.calls).toEqual([]);
   });
 });
 

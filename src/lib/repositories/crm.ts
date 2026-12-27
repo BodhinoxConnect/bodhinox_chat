@@ -1,3 +1,4 @@
+import { withoutJit } from '@/lib/analytics/queries';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import {
@@ -258,6 +259,8 @@ export async function executeInTransaction(
       ? spec.values.map(stamp)
       : stamp(spec.values);
   }
+  // Which campaigns the member may see is asked per campaign (Compiler.scope).
+  if (browser && ['broadcasts', 'broadcast_recipients'].includes(getResource(spec.resource).table)) await withoutJit(tx as unknown as TenantTransaction);
   let count: number | undefined;
   if (spec.count && spec.operation === 'select') {
     const query = compileSelect(spec, context, browser, true);

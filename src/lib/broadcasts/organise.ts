@@ -17,6 +17,7 @@
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 
+import { withoutJit } from '@/lib/analytics/queries';
 import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -152,6 +153,7 @@ export interface CampaignLabels {
 export async function listCampaignLabels(scope: TenantContext, ids: readonly string[]): Promise<CampaignLabels> {
   const asked = [...new Set(ids)].slice(0, MAX_SALES_CAMPAIGNS);
   return withTenant(scope, async (tx) => {
+    await withoutJit(tx);
     const labels = await tx.$queryRaw<{ name: string; campaigns: number }[]>`
       SELECT min(name) AS name, count(*)::int AS campaigns FROM broadcast_labels
       WHERE account_id=${scope.accountId}::uuid GROUP BY lower(name) ORDER BY lower(name)`;
@@ -165,10 +167,10 @@ export async function listCampaignLabels(scope: TenantContext, ids: readonly str
 
 /** The campaigns carrying a label (any case), newest first; `capped` when there are more than MAX_LABELLED_CAMPAIGNS. */
 export async function campaignIdsWithLabel(scope: TenantContext, name: string): Promise<{ ids: string[]; capped: boolean }> {
-  const rows = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string }[]>`
+  const rows = await withTenant(scope, async (tx) => (await withoutJit(tx), tx.$queryRaw<{ id: string }[]>`
     SELECT b.id::text AS id FROM broadcast_labels l
     JOIN broadcasts b ON b.account_id=l.account_id AND b.id=l.broadcast_id
     WHERE l.account_id=${scope.accountId}::uuid AND lower(l.name)=lower(${name}) AND ${campaignIdUsableSql(scope.accountId, Prisma.sql`b.id`)}
-    ORDER BY b.created_at DESC, b.id DESC LIMIT ${MAX_LABELLED_CAMPAIGNS + 1}`);
+    ORDER BY b.created_at DESC, b.id DESC LIMIT ${MAX_LABELLED_CAMPAIGNS + 1}`));
   return { ids: rows.slice(0, MAX_LABELLED_CAMPAIGNS).map((row) => row.id), capped: rows.length > MAX_LABELLED_CAMPAIGNS };
 }

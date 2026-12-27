@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { withoutJit } from '@/lib/analytics/queries';
 import { campaignUsableSql } from '@/lib/analytics/usable-channels';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import type { DashboardOperations } from './operations-types';
@@ -16,6 +17,7 @@ import { firstRepliesSql } from '@/lib/analytics/first-reply';
 export async function loadDashboardOperations(context: TenantContext, days = 7, seesDeals = true): Promise<DashboardOperations> {
   if (![7, 30, 90].includes(days)) throw new RangeError('Unsupported overview range');
   return withTenant(context, async tx => {
+    await withoutJit(tx);
     // A member whose numbers are masked sees 'Contact' rather than an unnamed contact's number.
     const phoneName = (await loadPhoneMask(tx, context)) ? Prisma.sql`NULL` : Prisma.sql`ct.phone`;
     const rows = await tx.$queryRaw<{ overview: DashboardOperations }[]>(Prisma.sql`
