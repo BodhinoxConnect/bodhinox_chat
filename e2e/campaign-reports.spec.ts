@@ -29,7 +29,7 @@ test.beforeAll(async () => {
     [{ id: campaign }] = await q("INSERT INTO broadcasts(account_id,user_id,name,template_name,status,created_at) VALUES($1,$2,$3,'spec_a','sending',now() - interval '2 days') RETURNING id", [accountA, users.owner.id, NAME]);
     const [variant] = await q("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name,template_language,template_variables) VALUES($1,$2,0,'spec_a','en_US','{}'), ($1,$2,1,'spec_b','en_US','{}') RETURNING id", [accountA, campaign]);
     const [tag] = await q('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id', [accountA, users.owner.id, TAG]);
-    const [contact] = await q("INSERT INTO contacts(account_id,user_id,name,phone,opted_out_at) VALUES($1,$2,$3,$4,now() - interval '1 day') RETURNING id", [accountA, users.owner.id, NAME, `1629${String(Date.now()).slice(-7)}`]);
+    const [contact] = await q("INSERT INTO contacts(account_id,user_id,name,phone,opted_out_at,opt_out_source) VALUES($1,$2,$3,$4,now() - interval '1 day','keyword') RETURNING id", [accountA, users.owner.id, NAME, `1629${String(Date.now()).slice(-7)}`]);
     await q('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [accountA, contact.id, tag.id]);
     await q("UPDATE contact_consent_events SET created_at=now() - interval '1 day' WHERE contact_id=$1", [contact.id]);
     const [chat] = await q('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id', [accountA, users.owner.id, contact.id]);
