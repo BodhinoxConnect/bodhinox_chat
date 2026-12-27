@@ -280,7 +280,7 @@ export function ContactSidebar({
   const addressExists = !lists || customFields.some(
     (field) => field.field_name.trim().toLowerCase() === 'address'
   );
-  const accountBadge = !onAccount ? null : channel === 'instagram'
+  const accountBadge = !onAccount || channel === 'messenger' ? null : channel === 'instagram'
     ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ms-1.5 text-[11px]" />
     : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ms-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
@@ -457,7 +457,7 @@ export function ContactSidebar({
               {(channel !== 'instagram' || conversationId) && (
                 <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
-                  {channel !== 'instagram' && channel !== 'webchat' && <ConsentSection
+                  {channel === 'whatsapp' && <ConsentSection
                     contact={current}
                     canEdit={canEditContact}
                     onChanged={(fields) => {

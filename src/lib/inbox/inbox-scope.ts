@@ -10,19 +10,14 @@
 import { isChannel } from '@/lib/channels/capabilities';
 import { ALL_INBOXES_PATH, channelPath } from '@/lib/channels/routes';
 import type { WorkspaceChannel } from '@/lib/channels/workspace';
-import type { Channel, Conversation, ConversationChannel } from '@/types';
+import type { Channel, ConversationChannel } from '@/types';
 
 /** The inbox a page shows: one channel, or every channel (the All view). */
 export type InboxScope = Channel | 'all';
 
-/** A conversation's channel; rows without one (from before Instagram) are WhatsApp. */
-export function channelOfConversation(conversation: Pick<Conversation, 'channel'> | { channel?: string | null } | null | undefined): Channel {
-  return conversation?.channel === 'instagram' ? 'instagram' : 'whatsapp';
-}
-
 /**
- * A conversation's channel including website chat (v1.2-w3) and Messenger (v2.3-f). Those have no channel inbox
- * of their own: they are listed only in the All view.
+ * A conversation's channel; rows without one (from before Instagram) are WhatsApp. Website chat (v1.2-w3) and
+ * Messenger (v2.3-f) have no channel inbox of their own: they are listed only in the All view.
  */
 export function conversationChannelOf(conversation: { channel?: string | null } | null | undefined): ConversationChannel {
   const channel = conversation?.channel;

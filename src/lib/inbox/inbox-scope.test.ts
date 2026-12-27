@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { WorkspaceChannel } from '@/lib/channels/workspace';
 import type { Channel } from '@/types';
 import {
-  channelOfConversation,
   channelStatusBanners,
   conversationChannelOf,
   conversationInboxPath,
@@ -17,10 +16,10 @@ const ID = '11111111-1111-4111-8111-111111111111';
 
 describe('channel of a conversation', () => {
   it('counts a legacy row without a channel as WhatsApp', () => {
-    expect(channelOfConversation({ channel: null })).toBe('whatsapp');
-    expect(channelOfConversation({})).toBe('whatsapp');
-    expect(channelOfConversation(null)).toBe('whatsapp');
-    expect(channelOfConversation({ channel: 'instagram' })).toBe('instagram');
+    expect(conversationChannelOf({ channel: null })).toBe('whatsapp');
+    expect(conversationChannelOf({})).toBe('whatsapp');
+    expect(conversationChannelOf(null)).toBe('whatsapp');
+    expect(conversationChannelOf({ channel: 'instagram' })).toBe('instagram');
   });
 
   it('keeps each channel inbox to its own rows; the All view takes every row', () => {
