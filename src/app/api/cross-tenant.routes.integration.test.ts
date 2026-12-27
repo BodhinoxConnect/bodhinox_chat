@@ -18,6 +18,12 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 // The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
 const { wpCalls } = vi.hoisted(() => ({ wpCalls: [] as unknown[][] }));
+// Invites to be co-author on Instagram (A06 112): the positive control reads its own, never the network.
+vi.mock('@/lib/instagram/graph', async (original) => ({
+  ...(await original<typeof import('@/lib/instagram/graph')>()),
+  listCollabInvites: async () => ({ invites: [], more: false }),
+  answerCollabInvite: async () => { throw new Error('never reached with a foreign account or role'); },
+}));
 vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
   createFlow: async () => ({ id: `p15-flow-${randomUUID()}` }),
@@ -202,7 +208,7 @@ export const CASES: Case[] = [
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
     env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
     body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true, auto_hide_hourly_limit: 1000 }) },
-  // A06 (112): another workspace's account has no invites to read or answer; the fixture's token is made up, so Meta is never asked.
+  // A06 (112): another workspace's account has no invites to read or answer; Meta is never asked.
   { route: 'instagram/accounts/[id]/collaboration-invites', method: 'GET', params: extra('igAccount'), env: COLLAB_ON },
   { route: 'instagram/accounts/[id]/collaboration-invites', method: 'POST', params: extra('igAccount'), env: COLLAB_ON, body: () => ({ media_id: '1', accept: true }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
@@ -889,8 +895,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     shopProduct: await one('INSERT INTO shop_products(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 product ${tag}`, u]),
     igTemplate: await one("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,$2,'button',$3::jsonb,$4)",
       [a, `p15 template ${tag}`, JSON.stringify({ text: 'Hello', buttons: [{ type: 'postback', title: 'Hi', payload: 'reply:Hi' }] }), u]),
-    igAccount: await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
-      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]),
+    igAccount: await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id,connection_kind)
+      VALUES($1,$2,$3,$5,$4,'unified')`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u, encrypt('synthetic')]),
     customField: await one("INSERT INTO custom_fields(account_id,user_id,field_name,field_type,field_options) VALUES($1,$2,$3,'choice',$4::jsonb)",
       [a, u, `p15 plan ${tag}`, JSON.stringify(['Starter', 'Growth'])]),
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).
