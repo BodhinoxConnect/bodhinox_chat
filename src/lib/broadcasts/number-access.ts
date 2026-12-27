@@ -20,6 +20,12 @@ export async function campaignNumberAccess(tx: TenantTransaction, scope: TenantC
   return loadChannelAccess(tx, { ...scope, role });
 }
 
+/** The numbers this member may send from, for a job that must keep to them; null without a limit. */
+export async function limitedCampaignNumbers(tx: TenantTransaction, scope: TenantContext): Promise<string[] | null> {
+  const access = await campaignNumberAccess(tx, scope);
+  return access.restricted ? [...access.whatsapp] : null;
+}
+
 /** The number a campaign without one of its own goes out from, as when sending; null when there is none, or it is not clear which. */
 export async function defaultNumberId(tx: TenantTransaction, accountId: string): Promise<string | null> {
   const rows = await tx.$queryRaw<{ id: string; is_default: boolean | null; created_at: Date | null; removed: boolean }[]>`

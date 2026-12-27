@@ -235,9 +235,9 @@ export async function queueWaiting(accountId: string, broadcastId: string, paylo
     WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch' AND status='pending' AND id<>${jobId}::uuid
       AND payload->>'broadcastId'=${broadcastId} AND payload->>'scope' IS DISTINCT FROM 'failed'`);
   if (kept) return;
-  // A retry is already applied, and its list of people is not the waiting ones.
-  const { retryId: _retry, recipientIds: _ids, pendingAfter: _after, ...rest } = payload;
-  void _retry; void _ids; void _after;
+  // A retry is already applied, and its list of people and numbers is not the waiting ones'.
+  const { retryId: _retry, recipientIds: _ids, pendingAfter: _after, allowedNumbers: _allowed, ...rest } = payload;
+  void _retry; void _ids; void _after; void _allowed;
   await enqueueJob('broadcast.dispatch', { ...rest, scope: 'pending', throttles: 0 },
     { tenantId: accountId, runAt: at, requeueCompleted: true, dedupeKey: `broadcast:${broadcastId}:next:${jobId}` });
 }

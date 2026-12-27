@@ -261,12 +261,12 @@ async function fullNumbers(tx: TenantTransaction, accountId: string, ids: readon
 /**
  * The numbers a pass needs, and which of them have no place left today; null with one number (backlog 74). A "Retry failed" pass
  * plans the people of a full number too: it holds them itself, by name, for the next day. `out`: numbers that cannot send, whose
- * failed people it leaves as they are, and with `checked` (see numbersToRetry) every other one.
+ * failed people it leaves as they are, and with `allowed` (see numbersToRetry) every other one.
  */
-export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope, checked?: readonly string[]): Promise<{ all: string[]; full: string[]; out?: string[] } | null> {
+export async function numbersOfPass(accountId: string, broadcastId: string, scope: ResumeScope, allowed?: readonly string[]): Promise<{ all: string[]; full: string[]; out?: string[] } | null> {
   return worker(accountId, async (tx) => {
     if (scope === 'failed') {
-      const retry = await numbersToRetry(tx, accountId, broadcastId, checked);
+      const retry = await numbersToRetry(tx, accountId, broadcastId, allowed);
       return retry && { all: retry.all, full: [], out: retry.out };
     }
     const all = (await numbersInUse(tx, accountId, broadcastId, scope === 'all' ? ['pending', 'failed'] : [scope]))?.map((n) => n.id);

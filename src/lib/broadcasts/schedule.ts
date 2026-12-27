@@ -71,7 +71,7 @@ export async function unlockBroadcastDelivery(accountId: string, broadcastId: st
  * request never bumps (and so never resends) twice. Uncertain rows are left to
  * staff reconciliation. Returns the number of rows set up for a new send.
  */
-export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed', checked?: readonly string[]): Promise<number> {
+export async function prepareFailedRetry(accountId: string, broadcastId: string, retryId: string, scope: ResumeScope = 'failed', allowed?: readonly string[]): Promise<number> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const claimed = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET retry_request_id=${retryId}::uuid
@@ -81,8 +81,8 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     if (!claimed.length) return 0;
     // Not sent by this request (planBroadcastResume), so they keep their message id.
     const skipped = await lostVersionUnavailable(tx, accountId, broadcastId);
-    // The same for people of a number that cannot send now, or that this request was not checked for (backlog 74).
-    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId, checked))?.out ?? [] : [];
+    // The same for people of a number that cannot send now, or that the member who asked may not use (backlog 74).
+    const out = scope === 'failed' ? (await numbersToRetry(tx, accountId, broadcastId, allowed))?.out ?? [] : [];
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid

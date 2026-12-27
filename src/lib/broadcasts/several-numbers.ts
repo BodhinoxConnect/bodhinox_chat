@@ -68,14 +68,14 @@ export async function numbersInUse(tx: TenantTransaction, accountId: string, bro
 /**
  * The failed people of a campaign with several numbers that "Retry failed" can try, and the numbers it leaves out because they
  * cannot send (disconnected, or Meta refuses their access). Null with one number; with none that works nothing is left out, and
- * the retry is refused as with one number. `checked`: the numbers the member's access was checked for when they asked; people of
- * every other one are left out as well, also when it works again since.
+ * the retry is refused as with one number. `allowed`: the only numbers a limited member who asked may use; people of every
+ * other one are left out as well, also when it works again since.
  */
-export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string, checked?: readonly string[]):
+export async function numbersToRetry(tx: TenantTransaction, accountId: string, broadcastId: string, allowed?: readonly string[]):
   Promise<{ all: string[]; out: string[]; skipped: number } | null> {
   const failed = await numbersInUse(tx, accountId, broadcastId, ['failed']);
   if (!failed) return null;
-  const numbers = failed.filter((n) => !checked || checked.includes(n.id));
+  const numbers = failed.filter((n) => !allowed || allowed.includes(n.id));
   const working = new Set((await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM whatsapp_config WHERE account_id=${accountId}::uuid
     AND id = ANY(${numbers.map((n) => n.id)}::uuid[]) AND NOT (status='disconnected' AND COALESCE(access_token,'')='') AND health_error IS DISTINCT FROM 'token'`).map((row) => row.id));
   const out = working.size ? numbers.filter((n) => !working.has(n.id)) : [];

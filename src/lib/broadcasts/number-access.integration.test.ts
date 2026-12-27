@@ -319,10 +319,13 @@ describe.skipIf(!fixtureDatabaseUrls())('campaign numbers and the channel access
       expect([await waitingOn(id, B), await status(id)]).toEqual([0, 'sent']);
     });
 
-    it('works as before for a job queued by the release before', async () => {
+    it.each(['a member without a limit', 'a job queued by the release before'])('goes on with everybody as before for %s', async (who) => {
       const id = await stalled(A);
-      expect((await resume(owner, id, 'failed')).status).toBe(202);
-      await work(id, ({ checkedNumbers: _new, ...payload }) => { void _new; return payload; });
+      const old = who.startsWith('a job');
+      if (old) await only(B);
+      expect((await resume(old ? agent : owner, id, 'failed')).status).toBe(202);
+      expect((await q("SELECT payload ? 'allowedNumbers' AS set FROM jobs WHERE status='pending' AND payload->>'broadcastId'=$1", [id]))[0].set).toBe(old);
+      await work(id, ({ allowedNumbers: _new, ...payload }) => { void _new; return payload; });
       expect([sentFrom.filter((from) => from === B).length, sentFrom.filter((from) => from === A).length]).toEqual([1, 5]);
       expect([await waitingOn(id, A), await status(id)]).toEqual([0, 'sent']);
     });
