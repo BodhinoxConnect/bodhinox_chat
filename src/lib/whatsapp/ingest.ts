@@ -274,9 +274,10 @@ export async function applyProviderStatus(accountId: string, event: ProviderStat
     // The price answer only when it changed the person now: a repeated status never pauses a resumed campaign again.
     const halt = event.status !== "failed" ? null : price?.pause && recipients.length ? "max_price" : haltReasonForCode(failure?.code);
     if (halt) {
-      const owners = await tx.$queryRaw<{ broadcast_id: string }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id
+      const owners = await tx.$queryRaw<{ broadcast_id: string; number: string | null }[]>`SELECT DISTINCT broadcast_id::text AS broadcast_id, whatsapp_config_id::text AS number
         FROM broadcast_recipients WHERE account_id=${accountId}::uuid AND whatsapp_message_id=${event.id}`;
-      for (const { broadcast_id } of owners) await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt });
+      for (const { broadcast_id, number } of owners)
+        await haltCampaigns(tx, accountId, { broadcastId: broadcast_id, reason: halt, whatsappConfigId: number, late: true });
     }
     for (const row of updated) {
       const payload: StatusActionsPayload = { kind: "status", messageId: row.id, accountId,

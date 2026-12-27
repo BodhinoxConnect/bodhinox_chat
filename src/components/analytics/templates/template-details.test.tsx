@@ -67,7 +67,7 @@ describe('TemplateDetails', () => {
   it.each([
     ['stopped', { status: 500, refusal: null }, 'This report could not be loaded.'],
     ['refused as busy', { status: 503, refusal: { code: 'busy' } }, 'The server is busy with other reports'],
-    ['refused as too long', { status: 400, refusal: { code: 'range_too_long' } }, 'up to 90 days. Pick a shorter period.'],
+    ['refused as too long', { status: 400, refusal: { code: 'range_too_long' } }, 'other templates, for up to 90 days.'],
   ])('keeps the choices and the way to clear them when a report is %s', (_name, answer, message) => {
     // The first pass has the figures, every later one the error.
     h.then = { data: null, error: true, ...answer };
@@ -75,7 +75,7 @@ describe('TemplateDetails', () => {
     expect(h.asked.length).toBeGreaterThan(1);
     expect(out).not.toContain('|Sent from|');
     expect(out).toContain(message);
-    expect(out).toMatch(/Compare templates\|.*\|Clear\|.*otp\|/);
+    expect(out).toMatch(/Compare templates\|(.*\|)?Clear\|.*otp\|/);
   });
 
   it('says that the server is busy', () => {

@@ -68,6 +68,8 @@ vi.mock('@/lib/broadcasts/send-window', () => ({
 }));
 // A campaign without a time per person (backlog 92; local-time.integration.test.ts has the others).
 vi.mock('@/lib/broadcasts/local-time', () => ({ timedCampaign: async () => null, tryAgainLater: async () => {} }));
+// One number (backlog 74; several-numbers.integration.test.ts has the others).
+vi.mock('@/lib/broadcasts/daily-limit', async (original) => ({ ...(await original<object>()), numbersOfPass: async () => null }));
 vi.mock('@/lib/broadcasts/instagram', () => ({
   broadcastChannel: async () => h.channel,
   deliverInstagramBroadcast: async (...args: unknown[]) => { h.igCalls.push(args); return h.igPass; },
@@ -287,9 +289,9 @@ describe('broadcast.dispatch quiet hours (send window)', () => {
 describe('broadcast.dispatch after a Meta refusal (batch 5)', () => {
   beforeEach(reset);
 
-  it('paces every send on the campaign number', async () => {
+  it('paces every send on the number it goes out from', async () => {
     await handleJob(job);
-    await (h.deliverOptions?.pace as () => Promise<void>)();
+    await (h.deliverOptions?.pace as (number: string) => Promise<void>)('pn-1');
     expect(h.paced).toEqual([[ACCOUNT, 'pn-1']]);
   });
 

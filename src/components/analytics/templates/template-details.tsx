@@ -38,7 +38,7 @@ export function TemplateDetails({ templateId, startDay, endDay }: { templateId: 
   return (
     <section aria-label={t('title')} aria-busy={report.refreshing} className="space-y-4">
       {code === 'busy' ? <InlineError message={other('busy')} onRetry={report.retry} />
-        : code === 'range_too_long' ? <InlineError message={other('tooLong', { days: COMPARED_DAYS })} />
+        : code === 'range_too_long' ? <InlineError message={t('compareHint', { max: MAX_BESIDE, days: COMPARED_DAYS })} />
         : (
           <ReportState loading={report.loading} error={report.error} onRetry={report.retry}>
             {data && (
@@ -56,7 +56,7 @@ export function TemplateDetails({ templateId, startDay, endDay }: { templateId: 
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-sm font-semibold text-foreground">{t('compare')}</legend>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-muted-foreground">{t('compareHint', { max: MAX_BESIDE, days: COMPARED_DAYS })}</p>
+            <p className="text-xs text-muted-foreground">{code !== 'range_too_long' && t('compareHint', { max: MAX_BESIDE, days: COMPARED_DAYS })}</p>
             <Button variant="outline" size="sm" className="min-h-11 shrink-0 sm:min-h-8" disabled={!beside.length} onClick={() => setBeside([])}>{clear}</Button>
           </div>
           <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto">

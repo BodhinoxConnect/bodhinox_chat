@@ -23,6 +23,7 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { versionStillNeeded } from '@/lib/broadcasts/ab-variants';
+import { waitsOnSql } from '@/lib/broadcasts/several-numbers';
 import { createNotification } from '@/lib/inbox/notify';
 import { workspaceAdmins } from '@/lib/notifications/emit';
 import { MetaApiError } from './meta-api';
@@ -98,6 +99,10 @@ function describeHalt(reason: CampaignHaltReason, names: string[], numberLabel: 
 export interface HaltTarget {
   /** The campaign that was refused (always paused when still sending). */
   broadcastId?: string;
+  /** The number the refused person was sent to from; null or absent = the campaign's (backlog 74). */
+  whatsappConfigId?: string | null;
+  /** The answer came later as a status: a campaign with several numbers pauses only if somebody still waits on that number. */
+  late?: boolean;
   reason: CampaignHaltReason;
   /** template_unavailable: every sending campaign using this template pauses. */
   templateName?: string;
@@ -117,8 +122,8 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
   // The sending number of the refused campaign (spam limit and payment problem are per number / per WABA).
   const [origin] = broadcastId
     ? await tx.$queryRaw<{ whatsapp_config_id: string | null; waba_id: string | null; display_name: string | null }[]>`
-        SELECT b.whatsapp_config_id::text AS whatsapp_config_id, w.waba_id, w.display_name FROM broadcasts b
-        LEFT JOIN whatsapp_config w ON w.account_id=b.account_id AND w.id=b.whatsapp_config_id
+        SELECT w.id::text AS whatsapp_config_id, w.waba_id, w.display_name FROM broadcasts b
+        LEFT JOIN whatsapp_config w ON w.account_id=b.account_id AND w.id=COALESCE(${target.whatsappConfigId ?? null}::uuid, b.whatsapp_config_id)
         WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid`
     : [];
   let numberIds: string[] = [];
@@ -132,8 +137,8 @@ export async function haltCampaigns(tx: TenantTransaction, accountId: string, ta
   const paused = await tx.$queryRaw<{ id: string; name: string | null; paused_at: Date }[]>`
     UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=${reason}, updated_at=now()
     WHERE account_id=${accountId}::uuid AND status='sending' AND (
-      id=${broadcastId}::uuid
-      OR whatsapp_config_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(numberIds)}::jsonb))
+      (id=${broadcastId}::uuid AND (number_mode IS NULL OR NOT ${target.late === true && numberIds.length > 0}))
+      OR ${waitsOnSql(numberIds)}
       OR (${template}::text IS NOT NULL AND channel='whatsapp' AND template_name=${template}
         AND template_language IS NOT DISTINCT FROM ${target.templateLanguage ?? null}::text)
       -- An A/B campaign that (still) sends the template as one of its versions.

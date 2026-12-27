@@ -80,6 +80,8 @@ process.env.TEMPLATE_UNPAUSE_ENABLED = 'true';
 process.env.CAMPAIGN_DAILY_LIMIT_ENABLED = 'true';
 // Backlog 92 a time where each person is is off by default; e2e/campaign-local-time.spec.ts needs it on. A campaign without one is as before.
 process.env.CAMPAIGN_LOCAL_TIME_ENABLED = 'true';
+// Backlog 74 one campaign from several numbers is off by default; e2e/campaign-several-numbers.spec.ts needs it on. A campaign with one is as before.
+process.env.CAMPAIGN_MULTI_NUMBER_ENABLED = 'true';
 // Backlog 319 sales reports are off by default; e2e/sales-reports.spec.ts needs them on.
 process.env.SALES_REPORTS_ENABLED = 'true';
 // Backlog 316: two versions of a flow side by side (e2e/flow-versions.spec.ts).

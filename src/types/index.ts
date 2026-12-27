@@ -1,5 +1,6 @@
 import type { AccountRole } from '@/lib/auth/roles';
 import type { SendTimeMode } from '@/lib/broadcasts/local-time-flag';
+import type { NumberMode } from '@/lib/broadcasts/several-numbers-flag';
 import type { ReplyRouting } from '@/lib/broadcasts/reply-routing-flag';
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive';
 
@@ -863,6 +864,8 @@ export interface Broadcast {
   waiting_reason?: 'daily_limit' | 'local_time' | 'retry' | null;
   /** Backlog 92: each person gets it at a time where they are, minutes after midnight; null = the same moment for everyone. */
   send_time_mode?: SendTimeMode | null;
+  /** Backlog 74: sent from several numbers; null = one number. */
+  number_mode?: NumberMode | null;
   local_start?: number | null;
   local_latest?: number | null;
   /** ie-e: the campaign's cost cap in paise of Meta's list prices; null = none. */

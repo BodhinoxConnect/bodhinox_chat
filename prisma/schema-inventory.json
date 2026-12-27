@@ -2660,6 +2660,14 @@
         "definition": "send_time_mode text"
       },
       {
+        "name": "number_mode",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "number_mode text"
+      },
+      {
         "name": "local_start",
         "type": "smallint",
         "nullable": true,
@@ -2908,6 +2916,14 @@
         "default": null,
         "reference": null,
         "definition": "send_after timestamptz"
+      },
+      {
+        "name": "whatsapp_config_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "whatsapp_config_id uuid"
       },
       {
         "name": "header_media_tries",
