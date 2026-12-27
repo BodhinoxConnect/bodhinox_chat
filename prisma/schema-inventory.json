@@ -494,6 +494,22 @@
         "default": null,
         "reference": null,
         "definition": "archived_at TIMESTAMPTZ"
+      },
+      {
+        "name": "emoji",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "emoji text CHECK (char_length(emoji) BETWEEN 1 AND 16)"
+      },
+      {
+        "name": "description",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "description text CHECK (char_length(description) BETWEEN 1 AND 200)"
       }
     ],
     "contact_tags": [
