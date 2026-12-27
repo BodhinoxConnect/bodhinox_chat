@@ -181,7 +181,32 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       await refused(claim, code);
       await closed(callId, claim, code);
     });
-    it('a refusal changes nothing for another channel, and its claim still works', async () => {
+    it.each(GATES)('refuses and closes a call we make, before anybody is phoned: %s (ca3-c)', async (_name, code, cause) => {
+      const { callId, claim } = await claimedCall(a, 'pstn', true);
+      await cause(a);
+      await refused(claim, code);
+      await closed(callId, claim, code);
+    });
+    it('the last free place goes to a call in, not to one we make (ca3-c)', async () => {
+      const [first, second] = [await claimedCall(a, 'pstn', true), await claimedCall(a, 'pstn', true)];
+      vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '2');
+      expect(await redeem(first.claim)).toMatchObject({ status: 200, body: { channel: 'pstn', direction: 'outbound', purpose: 'service' } });
+      await refused(second.claim, 'workspace_busy');
+      await closed(second.callId, second.claim, 'workspace_busy');
+      expect((await postVoice('inbound', inboundBody(a))).status).toBe(200);
+      const [third, fourth] = [await claimedCall(b, 'pstn', true), await claimedCall(b, 'pstn', true)];
+      vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '500');
+      vi.stubEnv('VOICE_MAX_LIVE_CALLS', '3');
+      await refused(third.claim, 'platform_busy');
+      expect((await postVoice('inbound', inboundBody(b))).status).toBe(200);
+      // With one place in all no call is made, also when nobody phones.
+      await resetVoice([a]);
+      vi.stubEnv('VOICE_MAX_LIVE_CALLS', '500');
+      vi.stubEnv('VOICE_MAX_LIVE_CALLS_PER_WORKSPACE', '1');
+      await q('UPDATE voice_call_tokens SET slot_until = NULL WHERE account_id = $1', [b.accountId]);
+      await refused(fourth.claim, 'workspace_busy');
+    });
+    it('a refusal changes nothing for a call in of another channel, and its claim still works', async () => {
       const { callId, claim } = await claimedCall(a, 'pstn');
       const before = await callRow(callId);
       await q('UPDATE voice_settings SET enabled = false WHERE account_id = $1', [a.accountId]);
@@ -651,6 +676,24 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
         { event_key: 'svc:1:answered', kind: 'answered', code: null, value_ms: null, applied: true },
         { event_key: 'svc:1:r1', kind: 'ai_retry', code: 'timeout', value_ms: 900, applied: false },
       ]);
+    });
+    it('"ready" on a call we make queues one dial, whatever is repeated; on a call in it is only a record (ca3-c)', async () => {
+      const ready = (key = 'ready') => ({ key, kind: 'ready', code: null, value_ms: null, at_ms: Date.now() });
+      const jobs = () => q("SELECT tenant_id::text, payload, dedupe_key, lane_key, max_attempts, status FROM jobs WHERE type = 'voice.dial_place' AND tenant_id = ANY($1::uuid[])", [[a.accountId, b.accountId]]);
+      expect((await post([], [ready()])).body).toEqual({ stored: 1, duplicates: 0 });
+      expect(await jobs()).toEqual([]);
+      const { callId, claim } = await claimedCall(a, 'pstn', true);
+      const { token } = (await postVoice('claim', { claim, service_version: 'test-1' })).body;
+      const say = (...events: object[]) => postVoice('turns', { turns: [], events }, token);
+      const both = await Promise.all([say(ready()), say(ready())]);
+      expect(both.map((r) => r.body.stored).sort()).toEqual([0, 1]);
+      expect((await say(ready('again'))).body).toEqual({ stored: 1, duplicates: 0 });
+      expect(await jobs()).toEqual([{ tenant_id: a.accountId, payload: { callId }, dedupe_key: `voice-dial-place:${callId}`, lane_key: 'voice-dial-place', max_attempts: 5, status: 'pending' }]);
+      expect((await callRow(callId)).status).toBe('dialing');
+      // Nobody came: the end is stored with its reason, and frees the place.
+      expect((await postVoice('finish', finish({ outcome: 'failed', reason: 'not_dialled', ended_by: 'service' }), token)).body).toMatchObject({ status: 'failed' });
+      expect(await callRow(callId)).toMatchObject({ status: 'failed', end_reason: 'not_dialled', answered_at: null });
+      expect(await tokens(callId)).toMatchObject([{ live: null }]);
     });
     it('a late answered event reopens a swept call, and takes its slot back even above the limit', async () => {
       await q("UPDATE voice_calls SET status = 'unknown', ended_at = now(), ended_by = 'sweep', end_reason = 'no_word' WHERE id = $1", [call.callId]);

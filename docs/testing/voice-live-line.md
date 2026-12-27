@@ -61,7 +61,7 @@ is filled.**
 
 | List | File | Hindi: date | Hindi: commit | Telugu: date | Telugu: commit |
 |---|---|---|---|---|---|
-| Notices of the opening | `src/lib/voice/session.ts` | | | | |
+| Notices of the opening, and the opening of a call we make (ca3-c) | `src/lib/voice/session.ts` | | | | |
 | Fixed sentences | `services/voice/voice_service/phrases.py` | | | | |
 | Message and forward sentences when the AI cannot answer (ca3-b) | `src/lib/voice/fallback.ts` | | | | |
 | Read-back forms | `services/voice/voice_service/prompt.py`, `docs/voice-internal/read-back.json` | | | | |

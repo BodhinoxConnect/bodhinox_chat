@@ -95,7 +95,7 @@ export async function createClaim(tx: TenantTransaction, input: { callId: string
 /**
  * Swaps a claim for its token, once. `gates` runs after the claim proved good and with both rows locked; it returns a
  * refusal code or null, and must end with takeLiveSlot(). A refusal by a gate writes nothing here; `gates` itself closes
- * a browser test.
+ * a browser test and a call we make.
  */
 export async function redeemClaim<Code extends string>(tx: TenantTransaction, ref: TokenRef,
   gates: (call: LockedCall, agentId: string | null) => Promise<Code | null>,

@@ -154,6 +154,56 @@ describe('storeTurns at the limits', () => {
   });
 });
 
+describe('the agent is ready for a call we make (ca3-c)', () => {
+  const ready = (key = 'ready') => ({ ...event, key, kind: 'ready', at_ms: Date.now() });
+  const post = (...events: object[]) => storeTurns(ref, { turns: [], events } as unknown as TurnsBody);
+  const jobs = () => h.writes.filter((w) => w.sql.includes('INSERT INTO jobs')).map((w) => w.values);
+  beforeEach(() => { Object.assign(h.call, { direction: 'outbound', status: 'dialing' }); });
+
+  it('queues the dial once per call, whatever is repeated', async () => {
+    expect(await post(ready())).toEqual({ stored: 1, duplicates: 0 });
+    expect(jobs()).toEqual([['voice.dial_place', 'acc', JSON.stringify({ callId: 'call' }), 'voice-dial-place:call']]);
+    expect(h.writes.find((w) => w.sql.includes('INSERT INTO jobs'))!.sql).toMatch(/'voice-dial-place', 5\)\s+ON CONFLICT \(dedupe_key\) DO NOTHING/);
+    h.events = ['svc:1:ready'];
+    expect(await post(ready())).toEqual({ stored: 0, duplicates: 1 });
+    expect(jobs()).toHaveLength(1);
+    // Another key is another event. The key of the job keeps it one dial.
+    await post(ready('again'));
+    expect(new Set(jobs().map((values) => values[3]))).toEqual(new Set(['voice-dial-place:call']));
+  });
+  it.each([['a call in', { direction: 'inbound', status: 'ringing' }], ['a call in, whatever its state', { direction: 'inbound' }],
+    ['one already answered', { status: 'in_progress' }],
+    ['one that the sweep closed', { status: 'unknown' }], ['one that failed', { status: 'failed' }]])('is only a record for %s', async (_name, change) => {
+    Object.assign(h.call, change);
+    expect(await post(ready())).toEqual({ stored: 1, duplicates: 0 });
+    expect(jobs()).toEqual([]);
+  });
+  it('dials nothing for another event, when there is no place for this one, or when the same post says "answered"', async () => {
+    await post({ ...event, key: 'r1', kind: 'ai_retry' });
+    h.eventCount = 500;
+    await expect(post(ready())).rejects.toMatchObject({ code: 'call_limit' });
+    h.eventCount = 0;
+    await post(ready(), { ...event, at_ms: Date.now() });
+    expect(jobs()).toEqual([]);
+  });
+});
+
+describe('the shared vectors of a call we make', () => {
+  const vectors = JSON.parse(readFileSync(join(process.cwd(), 'docs/voice-internal/test-vectors.json'), 'utf8')) as {
+    outbound_ready: unknown; outbound_finish: { name: string; phone: string; finish: object; stored: { status: string; end_reason: string } }[];
+  };
+  it('has the body of "ready"', () => { expect(turnsSchema.safeParse(vectors.outbound_ready).error).toBeUndefined(); });
+  it.each(vectors.outbound_finish.map((c) => [c.name, c] as const))('%s', async (_name, { phone, finish, stored }) => {
+    const answered = phone === 'active' || phone === 'machine', at = new Date(Date.now() - 20_000);
+    Object.assign(h.call, { direction: 'outbound', status: answered ? 'in_progress' : 'dialing', answered_at: answered ? at : null });
+    const body = finishSchema.parse({ ...finish, answered_at_ms: answered ? at.getTime() : null, ended_at_ms: Date.now(), duration_seconds: answered ? 20 : null, last_seq: -1, recording: 'none' });
+    expect((await finishCall(ref, body)).status).toBe(stored.status);
+    const [row] = h.writes.filter((w) => w.sql.includes('UPDATE voice_calls SET status'));
+    expect(row.values).toContain(stored.end_reason);
+    expect(h.ended).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('finishCall', () => {
   const end = (change: object = {}) => finishCall(ref, {
     outcome: 'ended', ended_by: 'caller', reason: 'caller_hung_up', answered_at_ms: null, ended_at_ms: Date.now() - 1_000, duration_seconds: 5, last_seq: -1,
