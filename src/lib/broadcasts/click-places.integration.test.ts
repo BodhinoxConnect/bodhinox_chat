@@ -123,13 +123,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
       const response = await open(tokens[0]);
       expect([response.status, response.headers.get('location')]).toEqual([302, LINK]);
       expect(await clicks(id)).toBe(1);
-      await soon(() => expect(log).toHaveBeenCalledWith('[click] device and country not counted'));
+      await soon(() => expect(log).toHaveBeenCalledWith('[click] device and country not counted', { category: expect.any(String), code: '42P01', people: 1 }));
     } finally { await q('ALTER TABLE broadcast_click_places_away RENAME TO broadcast_click_places'); }
     await q('REVOKE INSERT ON broadcast_clicks FROM bodhinox_worker');
     try {
       const response = await open(tokens[1]);
       expect([response.status, response.headers.get('location')]).toEqual([302, LINK]);
     } finally { await q('GRANT INSERT ON broadcast_clicks TO bodhinox_worker'); }
+    expect(log).toHaveBeenLastCalledWith('[click] not recorded', { category: expect.any(String), code: '42501' });
     // Rolled back as a whole: not half a click, and the next tap counts.
     expect(await clicks(id)).toBe(1);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/203\.0\.113|shop\.example|iPhone/);
@@ -138,15 +139,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     await soon(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
   });
 
-  it('keeps every workspace to its own numbers; members only read', async () => {
+  it('keeps every workspace to its own numbers; members cannot read or write them', async () => {
     const mine = await campaign(), theirs = await campaign(b, templateB);
     await open(mine.tokens[0]);
     await open(theirs.tokens[0], { 'user-agent': COMPUTER, 'x-edge-country': 'DE' });
     await soon(async () => expect([await places(mine.id), await places(theirs.id)]).toEqual([[place('mobile', 'IN', 1)], [place('desktop', 'DE', 1)]]));
-    const seen = (ctx: TenantContext, db = getPrisma()) => withTenant(ctx, (tx) => tx.$queryRaw<{ broadcast_id: string }[]>`
+    const seen = (ctx: TenantContext, db: ReturnType<typeof getPrisma>) => withTenant(ctx, (tx) => tx.$queryRaw<{ broadcast_id: string }[]>`
       SELECT broadcast_id::text FROM broadcast_click_places WHERE broadcast_id = ANY(${[mine.id, theirs.id]}::uuid[])`, db);
-    expect([await seen(a), await seen(b)]).toEqual([[{ broadcast_id: mine.id }], [{ broadcast_id: theirs.id }]]);
-    expect(await seen(b, getWorkerPrisma())).toEqual([{ broadcast_id: theirs.id }]);
+    expect([await seen(a, getWorkerPrisma()), await seen(b, getWorkerPrisma())]).toEqual([[{ broadcast_id: mine.id }], [{ broadcast_id: theirs.id }]]);
+    for (const ctx of [a, { ...a, role: 'owner' as const }, b])
+      await expect(seen(ctx, getPrisma()), 'no member reads the raw numbers').rejects.toThrow(/permission denied/i);
+    expect(await q("SELECT policyname, roles::text FROM pg_policies WHERE tablename='broadcast_click_places'")).toEqual([{ policyname: 'worker_write', roles: '{bodhinox_worker}' }]);
 
     const add = (ctx: TenantContext, account: string, broadcast: string, db: ReturnType<typeof getPrisma>) => withTenant(ctx, (tx) => tx.$executeRaw`
       INSERT INTO broadcast_click_places(account_id,broadcast_id,device) VALUES(${account}::uuid,${broadcast}::uuid,'tablet')`, db);
@@ -157,6 +160,61 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
 
     await q('DELETE FROM broadcasts WHERE id=$1', [mine.id]);
     expect([await places(mine.id), (await places(theirs.id)).length]).toEqual([[], 1]);
+  });
+
+  /** One campaign and `people` more recipients with a link. */
+  async function crowd(people: number) {
+    const { id } = await campaign();
+    const rows = await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,status,click_token)
+      SELECT $1,$2,'sent',replace(gen_random_uuid()::text,'-','') FROM generate_series(1,$3::int) RETURNING click_token`, [A, id, people]);
+    return { id, tokens: rows.map((r) => r.click_token as string) };
+  }
+
+  it('answers every tap while the row of its numbers is held, with two connections waiting at most', async () => {
+    const { id, tokens } = await crowd(80);
+    await open(tokens[0]);
+    await soon(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const holder = new pg.Client({ connectionString: ownerUrl });
+    await holder.connect();
+    let most = 0;
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM broadcast_click_places WHERE broadcast_id=$1 FOR UPDATE', [id]);
+      const started = Date.now();
+      for (let at = 1; at < 79; at += 13) {
+        const answers = await Promise.all(tokens.slice(at, at + 13).map((token) => open(token)));
+        expect(answers.every((answer) => answer.status === 302 && answer.headers.get('location') === LINK)).toBe(true);
+        most = Math.max(most, (await q("SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE 'INSERT INTO broadcast_click_places%'"))[0].n);
+      }
+      // Without the limit the taps wait for the pool until the counters give up.
+      expect(Date.now() - started).toBeLessThan(4_000);
+    } finally { await holder.query('ROLLBACK'); await holder.end(); }
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThanOrEqual(2);
+    // Every click itself is counted, also when 13 at a time change the same campaign.
+    expect(await clicks(id)).toBe(79);
+    await open(tokens[79]);
+    await soon(async () => expect((await places(id))[0].people).toBeGreaterThan(1));
+    expect((await places(id))[0].people).toBeLessThanOrEqual(80);
+  });
+
+  it('lets the visitor go on after a few seconds when the campaign itself is held; the next tap counts', async () => {
+    const { id, tokens } = await crowd(1);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const holder = new pg.Client({ connectionString: ownerUrl });
+    await holder.connect();
+    try {
+      await holder.query('BEGIN');
+      await holder.query('SELECT 1 FROM broadcasts WHERE id=$1 FOR UPDATE', [id]);
+      const started = Date.now();
+      expect((await open(tokens[0])).headers.get('location')).toBe(LINK);
+      expect(Date.now() - started).toBeLessThan(8_000);
+      expect(log).toHaveBeenCalledWith('[click] not recorded', { category: expect.any(String), code: '55P03' });
+    } finally { await holder.query('ROLLBACK'); await holder.end(); }
+    expect(await clicks(id)).toBe(0);
+    await open(tokens[0]);
+    expect(await clicks(id)).toBe(1);
   });
 
   it('forces row security and has both keys validated', async () => {

@@ -1469,7 +1469,7 @@ model broadcast_clicks {
 }
 
 /// Backlog 313 a (20270411053000): how many people first opened a campaign's link with which device and in which country. No person,
-/// address, browser text or time. The worker role writes; members read. Fewer than 5 people are never shown on their own.
+/// address, browser text or time is stored. Only the worker role reads and writes: 313 b shows added-up numbers through the server.
 model broadcast_click_places {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

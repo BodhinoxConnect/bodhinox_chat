@@ -4,6 +4,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { countClickPlace, type ClickPlace } from './click-places';
+import { errorCode } from './failed-tags';
 import { campaignListToolsEnabled } from './list-tools-flag';
 import { CLICK_TOKEN, applyUtm, type UtmTags } from './tracking';
 
@@ -31,8 +32,8 @@ export async function clickDestination(token: string): Promise<string | null> {
 
 /**
  * The destination for a valid token after recording the click, or null for an unknown token. A click that cannot be stored still
- * gets its destination. `place` (CLICK_DETAILS_ENABLED) is counted once per recipient, apart from the click: neither the click nor
- * the redirect waits for it, and without it the click still counts.
+ * gets its destination, within a few seconds when its rows are held. `place` (CLICK_DETAILS_ENABLED) is counted once per recipient,
+ * apart from the click: neither the click nor the redirect waits for it, and without it the click still counts.
  */
 export async function recordClick(token: string, place: ClickPlace | null = null): Promise<string | null> {
   if (!CLICK_TOKEN.test(token)) return null;
@@ -41,6 +42,8 @@ export async function recordClick(token: string, place: ClickPlace | null = null
     SELECT account_id::text, broadcast_id::text, recipient_id::text, tracked_url FROM resolve_click_token(${token})`;
   if (!hit) return null;
   const recorded = await withTenant({ accountId: hit.account_id, role: 'owner' }, async (tx) => {
+    // Far more than the clicks of one campaign wait for each other: only behind a held row does a visitor go on uncounted.
+    await tx.$executeRaw`SET LOCAL lock_timeout = '3s'`;
     await tx.$executeRaw`INSERT INTO broadcast_clicks(account_id,broadcast_id,recipient_id)
       VALUES(${hit.account_id}::uuid,${hit.broadcast_id}::uuid,${hit.recipient_id}::uuid)`;
     // click_count counts people, so only a recipient's first click raises it.
@@ -49,10 +52,12 @@ export async function recordClick(token: string, place: ClickPlace | null = null
     if (first) await tx.$executeRaw`UPDATE broadcasts SET click_count=click_count+1
       WHERE account_id=${hit.account_id}::uuid AND id=${hit.broadcast_id}::uuid`;
     return { first, tags: campaignListToolsEnabled() ? await utmTagsOf(tx, hit.account_id, hit.broadcast_id) : undefined };
-  }, db).catch(() => { console.error('[click] not recorded'); return null; });
+  }, db, { timeoutMs: 5_000 }).catch((error: unknown) => {
+    console.error('[click] not recorded', { category: error instanceof Error ? error.name : 'Error', code: errorCode(error) });
+    return null;
+  });
   if (!recorded) return clickDestination(token);
   if (place && recorded.first)
-    void countClickPlace({ accountId: hit.account_id, broadcastId: hit.broadcast_id, variantId: recorded.first.variant_id }, place)
-      .catch(() => console.error('[click] device and country not counted'));
+    countClickPlace({ accountId: hit.account_id, broadcastId: hit.broadcast_id, variantId: recorded.first.variant_id }, place);
   return applyUtm(hit.tracked_url, recorded.tags);
 }
