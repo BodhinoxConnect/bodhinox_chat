@@ -48,13 +48,16 @@ import {
   sendInstagramMedia,
   sendInstagramText,
   storeInstagramSentMessage,
+  tapOfRun,
+  WINDOW_REFUSED,
   type InstagramMedia,
   type InstagramSendContext,
   type InstagramTarget,
 } from '@/lib/channels/sender';
 import type { ConversationChannel } from '@/lib/channels/capabilities';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
-import type { IgGenericCard, IgTemplateButton, QuickReply, SentMessage } from '@/lib/instagram/graph';
+import { isMetaWindowRefusal, type IgGenericCard, type IgTemplateButton, type QuickReply, type SentMessage } from '@/lib/instagram/graph';
+import { InstagramError } from '@/lib/instagram/errors';
 import type { WebchatFlowContent } from '@/lib/webchat/flow-send';
 import { paymentCard, paymentCardPayload } from '@/lib/payments/payment-card';
 import { databaseAdmin } from './admin-client';
@@ -106,6 +109,8 @@ export interface FlowSendResult {
 interface RunRef {
   account_id: string;
   conversation_id: string | null;
+  /** The flow run that sends; absent for the other callers (rules, away and stop replies). */
+  id?: string;
 }
 
 const channelCache = new WeakMap<object, Promise<ConversationChannel>>();
@@ -169,7 +174,7 @@ export async function flowSend(run: RunRef, key: string, send: FlowSend): Promis
     }
     return dispatchOnce(run.account_id, key, () => whatsappSend(send));
   }
-  return instagramFlowSend(key, send);
+  return instagramFlowSend(key, send, run.id);
 }
 
 const WEBCHAT_BUTTONS_MAX = 4;
@@ -363,19 +368,38 @@ export async function persist(accountId: string, conversationId: string, sent: S
   }, getWorkerPrisma());
 }
 
-async function instagramFlowSend(key: string, send: FlowSend): Promise<FlowSendResult> {
+/**
+ * A06: Meta says the 24 hours are closed for a run that only a tap on a ref link opened (no message since). Noted on the run, so
+ * that runOpenedAt no longer counts the tap: the run ends as with a closed window, without a holding message or a hand-over.
+ */
+async function tapWindowRefused(accountId: string, conversationId: string, runId: string | undefined): Promise<boolean> {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const tap = await tapOfRun(tx, accountId, conversationId, runId);
+    if (!tap) return false;
+    const written = await tx.$queryRaw<unknown[]>`SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid
+      AND sender_type='customer' AND created_at > ${tap.at} LIMIT 1`;
+    if (written.length) return false;
+    await tx.$executeRaw`INSERT INTO flow_run_events(account_id,flow_run_id,event_type,node_key,payload)
+      VALUES(${accountId}::uuid,${runId}::uuid,'error',NULL,${JSON.stringify(WINDOW_REFUSED)}::jsonb)`;
+    return true;
+  }, getWorkerPrisma()).catch(() => false);
+}
+
+async function instagramFlowSend(key: string, send: FlowSend, runId?: string): Promise<FlowSendResult> {
   const { accountId, conversationId } = send.args;
   await assertBotRepliesEnabled(accountId, conversationId);
   const ctx: InstagramSendContext = { sender: 'automated', now: new Date() };
   // Worker role: the app role cannot read the token.
   const target = await withTenant({ accountId, role: 'owner' },
-    (tx) => loadInstagramTarget(tx, accountId, conversationId), getWorkerPrisma());
+    (tx) => loadInstagramTarget(tx, accountId, conversationId, runId), getWorkerPrisma());
   const prepared = await prepare(target, send, ctx);
 
   const result = await dispatchOnce(accountId, key, async (): Promise<FlowSendResult> => {
     const sent = await prepared.deliver(ctx);
     await persist(accountId, conversationId, sent, prepared.row, prepared.preview);
     return { whatsapp_message_id: sent.messageId, provider_message_id: sent.messageId };
+  }).catch(async (error: unknown) => {
+    throw isMetaWindowRefusal(error) && await tapWindowRefused(accountId, conversationId, runId) ? new InstagramError('instagram_window_closed') : error;
   });
 
   if (prepared.caption) {

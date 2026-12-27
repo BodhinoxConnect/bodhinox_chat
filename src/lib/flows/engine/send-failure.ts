@@ -154,7 +154,8 @@ export async function divertSendFailure(db: AdminClient, run: FlowRunRow, node: 
 /**
  * WhatsApp only: the customer's 24-hour window is checked before a free-form step with a connected
  * Failed port, because Meta usually accepts such a message and reports the refusal later by webhook,
- * when the run has moved on. A click-to-WhatsApp ad's longer window is not modelled. A failed read
+ * when the run has moved on. On Instagram the engine asks instagramAutomatedWindowOpen before the step, which also counts a tap on
+ * a ref link (A06). A click-to-WhatsApp ad's longer window is not modelled. A failed read
  * counts as open: the step sends as before.
  */
 export async function windowClosedFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, channel: ConversationChannel): Promise<string | null> {

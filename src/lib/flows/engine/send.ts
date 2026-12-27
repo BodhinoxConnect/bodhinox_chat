@@ -352,7 +352,7 @@ export async function sendPrivateReplyAsMessage(db: AdminClient, run: FlowRunRow
   const base = { accountId: run.account_id, userId: run.user_id, conversationId: run.conversation_id!, contactId: run.contact_id! };
   // An ordinary DM needs the 24-hour window (the advance loop does not check it for this step type).
   const open = run.conversation_id ? await withTenant({ accountId: run.account_id, role: "owner" },
-    (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma()) : false;
+    (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!, new Date(), run.id), getWorkerPrisma()) : false;
   if (!open) {
     await logEvent(db, run.id, "error", node.node_key, { reason: "window_closed", node_type: node.node_type });
     await endRun(db, run.id, "cancelled", "window_closed");

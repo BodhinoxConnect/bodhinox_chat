@@ -115,6 +115,8 @@ export async function aiReplyTurn(
   node: FlowNodeRow,
   intentKey: string,
   answerNumber: number,
+  /** Only when the run enters the step: runFlowAiReply's no_message_yet. */
+  enteringRunId?: string,
 ): Promise<{ next: string | null; vars?: Record<string, unknown>; ended?: true }> {
   const cfg = node.config as unknown as Partial<AiReplyNodeConfig>;
   const outcome = await runFlowAiReply({
@@ -124,6 +126,7 @@ export async function aiReplyTurn(
     contactId: run.contact_id!,
     config: cfg,
     intentKey,
+    runId: enteringRunId,
   });
   if (outcome.kind === "answered") {
     await logEvent(db, run.id, "ai_replied", node.node_key, {
@@ -150,6 +153,11 @@ export async function aiReplyTurn(
     // hand-over port; the next customer message after the pause ends is answered.
     // A reply timeout that falls inside the pause is moved past it (handleFlowTimer).
     await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
+    return { next: null };
+  }
+  if (outcome.kind === "unavailable" && outcome.reason === "no_message_yet") {
+    // A06: a ref link started the run; the first message the customer writes is answered.
+    await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "no_message_yet", turn: answerNumber, waiting: true });
     return { next: null };
   }
   await logEvent(db, run.id, "ai_handoff", node.node_key, outcome.kind === "handoff"
@@ -604,6 +612,9 @@ export async function goalTurn(db: AdminClient, run: FlowRunRow, node: FlowNodeR
     return { next: cfg.handoff_next ?? "" };
   }
   switch (result.outcome) {
+    case "waiting":
+      await logEvent(db, run.id, "ai_handoff", node.node_key, { goals: true, reason: "no_message_yet", waiting: true });
+      return { next: null };
     case "continue":
       await logEvent(db, run.id, "ai_replied", node.node_key, { goals: true });
       return { next: null, vars: result.vars };

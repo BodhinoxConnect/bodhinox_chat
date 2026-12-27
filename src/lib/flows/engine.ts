@@ -138,7 +138,7 @@ export async function advanceFromNodeKey(
     // past the window ends here with window_closed instead of failing a send.
     if (channel === "instagram" && needsMessagingWindow(node.node_type) && run.conversation_id) {
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
-        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
+        (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!, new Date(), run.id), getWorkerPrisma());
       if (!open) {
         const failure = await takeSendFailurePath(db, run, node, "window_closed");
         if (failure) {
@@ -478,7 +478,7 @@ export async function advanceFromNodeKey(
     if (node.node_type === "ai_reply") {
       // The AI answers the customer's latest message. One answer moves on
       // through a port; with more turns the step waits for follow-ups.
-      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1);
+      const turn = await aiReplyTurn(db, run, node, `flow:${run.id}:${node.node_key}:${run.transition_seq ?? 0}:${run.reprompt_count}`, 1, run.id);
       if (turn.ended) return { outcome: "completed" };
       if (turn.vars) {
         try {
