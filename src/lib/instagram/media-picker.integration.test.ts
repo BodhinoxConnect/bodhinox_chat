@@ -15,7 +15,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 const graph = vi.hoisted(() => ({ listMediaPage: vi.fn() }));
 vi.mock('@/lib/instagram/graph', async (original) => ({ ...(await original<typeof import('@/lib/instagram/graph')>()), ...graph }));
 
-import { listPickerMedia } from './media-picker';
+import { findPostByLink, listPickerMedia } from './media-picker';
 import { InstagramError } from './errors';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -110,6 +110,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram post picker on Po
     expect(await codeOf(listPickerMedia(actor('agent'), igA))).toBe('meta_error');
     const row = (await owner.query('SELECT status, last_error_code FROM instagram_accounts WHERE id=$1', [igA])).rows[0];
     expect(row).toEqual({ status: 'active', last_error_code: null });
+  });
+
+  it('finds the post of a link by its code, page by page, and stops at the first match', async () => {
+    const at = (id: string, code: string) => ({ ...post, id, permalink: `https://www.instagram.com/reel/${code}/` });
+    graph.listMediaPage.mockResolvedValueOnce({ media: [at('1', 'DAother1'), post], next: 'c1' }).mockResolvedValueOnce({ media: [at('2', 'DAbc_123')], next: 'c2' });
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123/?igsh=x')).toMatchObject({ id: '2' });
+    expect(graph.listMediaPage.mock.calls).toEqual([[`91${seed}`, 'test-only-token-a', undefined], [`91${seed}`, 'test-only-token-a', 'c1']]);
+    // Codes are case sensitive; a short account ends early.
+    graph.listMediaPage.mockResolvedValueOnce({ media: [at('3', 'dabc_123')], next: null });
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123')).toBeNull();
+  });
+
+  it('reads at most 8 pages, and refuses a foreign address and another workspace’s account before any Instagram call', async () => {
+    graph.listMediaPage.mockResolvedValue({ media: [post], next: 'more' });
+    expect(await findPostByLink(actor('agent'), igA, 'instagram.com/tv/DAbc_123')).toBeNull();
+    expect(graph.listMediaPage).toHaveBeenCalledTimes(8);
+    graph.listMediaPage.mockClear();
+    expect(await codeOf(findPostByLink(actor('agent'), igA, 'https://evil.example/p/DAbc_123'))).toBe('invalid_request');
+    expect(await codeOf(findPostByLink(actor('owner'), igB, 'instagram.com/p/DAbc_123'))).toBe('not_found');
+    expect(await codeOf(findPostByLink(actor('viewer'), igA, 'instagram.com/p/DAbc_123'))).toBe('forbidden');
+    expect(graph.listMediaPage).not.toHaveBeenCalled();
+    graph.listMediaPage.mockRejectedValueOnce(new MetaApiError('Meta API error: 401', { code: 190, httpStatus: 401 }));
+    expect(await codeOf(findPostByLink(actor('agent'), igA, 'instagram.com/p/DAbc_123'))).toBe('instagram_token_invalid');
   });
 
   it('refuses everything while Instagram is off', async () => {
