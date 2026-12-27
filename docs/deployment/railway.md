@@ -2845,6 +2845,13 @@ Flows as a file, server side (A06 127): no migration, no worker job, one new var
 - **Check:** in a test workspace save a flow with a tag, a member and an API step to a file. The file shows the tag's name, no member, and no value of the API step. Load it in a second test workspace: a draft is made and the answer lists what must be filled in. Setting it live is refused, with the step and the field, until each of these is filled in or confirmed.
 - **Rollback:** unset it. Loaded drafts stay and work like any other flow; one with fields still to fill in cannot go live before they are. No migration rollback.
 
+WhatsApp username of a number (A06 107): no migration, no worker job, one new variable, `WHATSAPP_USERNAME_ENABLED`, default off, web only.
+
+- **Off (default):** `/api/whatsapp/numbers/[id]/username` answers 404 and the menu of a number has no **Username**.
+- **Turning it on:** `WHATSAPP_USERNAME_ENABLED=true` (exactly) on Bodhinox-Web. The worker does not read it. It needs the permission `whatsapp_business_management`, which connected numbers already gave, and no new webhook field.
+- **Check:** with a test number, Settings > Channels > the menu of the number > **Username** shows the same name as WhatsApp Manager. A number that is also in the WhatsApp Business app shows only a hint. Reserving a name is a real change at Meta (at most 2 in 14 days for a number, 10 while names come back as reserved), so try it only with a number and a name you want to keep.
+- **Rollback:** unset it. Names stay at Meta; change or delete them in WhatsApp Manager.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
