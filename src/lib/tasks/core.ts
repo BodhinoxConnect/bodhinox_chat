@@ -254,7 +254,11 @@ export async function openSystemTask(
   return inserted > 0;
 }
 
-export async function updateTask(tx: TenantTransaction, accountId: string, id: string, raw: unknown): Promise<TaskRow> {
+/** The title an edit stores. A closing reminder is named after its deal: only a member with the area Deals changes it, a title another one sends is ignored. */
+const editedTitle = (b: Record<string, unknown>, current: TaskRow, seesDeals: boolean) =>
+  b.title === undefined || (!seesDeals && current.kind === 'deal_closing') ? current.title : title(b);
+
+export async function updateTask(tx: TenantTransaction, accountId: string, id: string, raw: unknown, seesDeals = true): Promise<TaskRow> {
   const b = body(raw);
   const [current] = await tx.$queryRawUnsafe<TaskRow[]>(`SELECT ${COLUMNS} FROM tasks WHERE account_id=$1::uuid AND id=$2::uuid AND ${VISIBLE} FOR UPDATE`, accountId, id);
   if (!current) throw new AppointmentError('not_found');
@@ -262,7 +266,7 @@ export async function updateTask(tx: TenantTransaction, accountId: string, id: s
   if (!(TASK_STATUSES as readonly unknown[]).includes(status)) throw new AppointmentFieldError('status');
   const [row] = await tx.$queryRawUnsafe<TaskRow[]>(`UPDATE tasks SET title=$3, due_at=$4, assigned_to=$5::uuid, status=$6, updated_at=now()
     WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`, accountId, id,
-    b.title === undefined ? current.title : title(b),
+    editedTitle(b, current, seesDeals),
     b.due_at === undefined ? current.due_at : optDate(b, 'due_at'),
     b.assigned_to === undefined ? current.assigned_to : optId(b, 'assigned_to'),
     status).catch((e) => dbError(e, 'assigned_to'));
@@ -273,7 +277,7 @@ export async function updateTask(tx: TenantTransaction, accountId: string, id: s
  * Change a task from /tasks. An appointment's task is not found here: it changes through the appointment route, which
  * checks appointments.manage. What the task is about never changes. A new reminder time reminds again.
  */
-export async function updateLeadTask(tx: TenantTransaction, accountId: string, id: string, raw: unknown): Promise<LeadTaskRow> {
+export async function updateLeadTask(tx: TenantTransaction, accountId: string, id: string, raw: unknown, seesDeals = true): Promise<LeadTaskRow> {
   const b = body(raw);
   const [current] = await tx.$queryRawUnsafe<LeadTaskRow[]>(`SELECT ${LEAD_COLUMNS} FROM tasks
     WHERE account_id=$1::uuid AND id=$2::uuid AND appointment_id IS NULL AND ${VISIBLE} FOR UPDATE`, accountId, id);
@@ -285,7 +289,7 @@ export async function updateLeadTask(tx: TenantTransaction, accountId: string, i
   const [row] = await tx.$queryRawUnsafe<LeadTaskRow[]>(`UPDATE tasks SET title=$3, note=$4, due_at=$5, remind_at=$6, reminded_at=$7,
       assigned_to=$8::uuid, status=$9, updated_at=now()
     WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${LEAD_COLUMNS}`, accountId, id,
-    b.title === undefined ? current.title : title(b),
+    editedTitle(b, current, seesDeals),
     b.note === undefined ? current.note : note(b),
     b.due_at === undefined ? current.due_at : optDate(b, 'due_at'),
     remindAt, reminded,

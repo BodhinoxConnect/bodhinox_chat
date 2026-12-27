@@ -98,7 +98,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
     onMerged(merged.id);
   };
 
-  const moving = preview.state === 'ready' ? SHOWN.filter((k) => preview.counts[k] > 0) : [];
+  const moving = preview.state === 'ready' ? SHOWN.filter((k) => (preview.counts[k] ?? 0) > 0) : [];
 
   return (
     <Dialog open={!!pair} onOpenChange={onOpenChange}>

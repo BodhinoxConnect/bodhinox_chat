@@ -105,9 +105,11 @@ export function MoreMetrics({ extra }: { extra?: ReactNode } = {}) {
   );
 }
 
-function TodayTiles() {
+/** Four tiles, or three without the area Deals: then the last one fills the second row while there are two columns. */
+export function TodayTiles() {
   const t = useTranslations('Dashboard.page');
   const { defaultCurrency, accountId } = useAuth();
+  const seesDeals = useAreaAccess().isOpen('/pipelines');
   const { data, failed, retry } = useWidget(accountId && `today:${accountId}`, () => loadMetrics(createClient(), fetchDashboardCharts(7)));
   if (failed) return <div data-support-area="analytics.today"><WidgetError onRetry={retry} /></div>;
   const change = (now: { current: number; previous: number }) => {
@@ -115,8 +117,9 @@ function TodayTiles() {
     return { sign: delta, label: deltaLabel(delta, t('vsYesterday'), t('noChange', { suffix: t('vsYesterday') })) };
   };
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-busy={!data || undefined} data-support-area="analytics.today">
-      {!data ? Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />) : (
+    <div className={seesDeals ? 'grid grid-cols-2 gap-3 lg:grid-cols-4' : 'grid grid-cols-2 gap-3 max-lg:[&>:last-child]:col-span-2 lg:grid-cols-3'}
+      aria-busy={!data || undefined} data-support-area="analytics.today">
+      {!data ? Array.from({ length: seesDeals ? 4 : 3 }).map((_, i) => <SkeletonCard key={i} />) : (
         <>
           <MetricCard
             title={t('activeConversations')}

@@ -17,8 +17,9 @@ export async function PATCH(request: Request, context: Context) {
     if (limited) return limited;
     if (!isId(id)) throw new AppointmentError('not_found');
     const body = await readJson(request);
-    const item = await inTenantOpen(caller, (tx) => updateTask(tx, caller.accountId, id, body));
-    return json({ item: areaRole(caller, 'deals') ? item : withoutDealTitle(item) });
+    const seesDeals = areaRole(caller, 'deals') !== null;
+    const item = await inTenantOpen(caller, (tx) => updateTask(tx, caller.accountId, id, body, seesDeals));
+    return json({ item: seesDeals ? item : withoutDealTitle(item) });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

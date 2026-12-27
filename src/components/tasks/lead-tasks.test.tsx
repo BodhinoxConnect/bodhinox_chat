@@ -29,6 +29,7 @@ vi.mock('./use-lead-tasks', async (original) => ({
   ...(await original<typeof import('./use-lead-tasks')>()), announceTasksChanged: h.changed, useLeadTasks: () => ({ tasks: h.tasks, failed: false, reload: vi.fn() }),
 }));
 
+import { AuthContext } from '@/hooks/use-auth';
 import { ChatTasksChip } from './chat-tasks-chip';
 import { LeadTaskList, LeadTasks } from './lead-tasks';
 import { TaskForm, type LeadTaskDto } from './task-form';
@@ -115,4 +116,23 @@ it('TaskForm sends what a new task is about, and never with an edit', async () =
     ['/api/tasks', 'POST', { message_id: 'm1', title: '', note: null, assigned_to: null }],
     ['/api/tasks/t1', 'PATCH', { note: null, assigned_to: null }],
   ]);
+});
+
+it('TaskForm: the title of a closing reminder is read-only, with the reason, for a member without the area Deals', async () => {
+  const form = (kind: LeadTaskDto['kind'], deals: 'viewer' | null) => render(
+    <AuthContext.Provider value={{ accountRole: 'agent', access: { name: 'Sales', role: 'agent', levels: { deals } } } as never}>
+      <TaskForm task={task({ kind, title: 'Deal' })} members={[]} timeZone="UTC" onClose={() => {}} onSaved={() => {}} />
+    </AuthContext.Provider>);
+  const title = (html: string) => html.match(/<input[^>]*id="task-title"[^>]*>/)![0];
+  for (const html of [form('manual', null), form('deal_closing', 'viewer')]) {
+    expect(title(html)).not.toMatch(/readonly|aria-describedby/i);
+    expect(html).not.toContain('task-title-hint');
+  }
+  const html = form('deal_closing', null);
+  expect(title(html)).toMatch(/readonly/i);
+  expect(title(html)).toContain('aria-describedby="task-title-hint"');
+  expect(html).toMatch(/id="task-title-hint"[^>]*>This title comes from the deal/);
+  h.forms.at(-1)!.onSubmit!({ preventDefault: () => {} });
+  await vi.waitFor(() => expect(h.send).toHaveBeenCalledTimes(1));
+  expect(sent()[0][2]).toEqual({ note: null, assigned_to: null });
 });

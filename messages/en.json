@@ -32897,6 +32897,7 @@
     },
     "form": {
       "title": "Title",
+      "titleFromDeal": "This title comes from the deal, so it cannot be changed here.",
       "note": "Note",
       "due": "Due date",
       "remindDate": "Remind me on",

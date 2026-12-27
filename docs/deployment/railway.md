@@ -2691,6 +2691,7 @@ Clear messages and Delete chat (A01 225): ten additive migrations. One new varia
 - **Turning it off** (unset it on web, then on the worker): the role routes answer 404 and roles cannot be created, edited or assigned. It never gives access back: members who have a custom role stay limited. Giving them a plain role still works.
 - **Rolling back the code:** a custom member keeps the standing role (agent or viewer), so never more than that, but areas the custom role had closed can open again. Leave the migrations in place.
 - **A member locked out:** `docs/runbooks/custom-role-lockout.md`.
+- **After a deploy that changes what an area covers** (figures and names of deals follow the area Deals): members with a custom role reload the pages they still have open.
 
 Payment failed and refund completed as triggers (backlog 348, `b/feat/b01-payment-events`): four additive migrations (`20270410125000` to `20270410125300`), applied by the normal CI `migrate` job before the code deploys. They add `payment_links.last_failed_at`, a trigger on `customer_refunds` that writes one event and one job, and the two flow trigger names. One new variable, one new job type (`payments.failed_check`).
 - **Behaviour change:** none while the variable is unset. A completed refund is recorded in the event feed also then; its job ends at once, and the contact's timeline does not show it. Turning the switch on fires nothing for earlier refunds.

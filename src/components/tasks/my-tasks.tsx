@@ -20,6 +20,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { MoreMenu, PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useAreaAccess } from '@/hooks/use-area';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { TASK_STATUSES, type TaskStatus } from '@/lib/appointments/types';
@@ -38,6 +39,7 @@ export function MyTasks() {
   const locale = useLocale();
   const linkedId = useSearchParams().get('task');
   const { user, accountRole } = useAuth();
+  const seesDeals = useAreaAccess().isOpen('/pipelines');
   const canWrite = !!accountRole && hasMinRole(accountRole, 'agent');
   const { timeZone, formatDate } = useWorkspaceTime();
   const members = useMembers();
@@ -93,7 +95,7 @@ export function MyTasks() {
   const row = (task: LeadTaskDto) => {
     const links = [
       task.conversation_id && { href: `/inbox?c=${task.conversation_id}`, label: t('links.chat') },
-      task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
+      seesDeals && task.deal_id && { href: `/pipelines?deal=${task.deal_id}`, label: task.deal_title ?? t('links.deal') },
       task.contact_id && { href: `/contacts?contact=${task.contact_id}`, label: safeName(task.contact_name) || t('links.contact') },
       task.appointment_id && { href: `/appointments?id=${task.appointment_id}`, label: t('links.appointment') },
     ].filter((link) => !!link);

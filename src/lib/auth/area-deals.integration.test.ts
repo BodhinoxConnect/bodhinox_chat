@@ -17,6 +17,7 @@ vi.mock('@/lib/rate-limit', async (original) => ({ ...(await original<typeof imp
 const TITLE = 'Kitchen for Asha';
 const STAGE = 'Quote sent';
 const AD = '120330001';
+const CAMPAIGN = '120330000';
 const CARDS = [
   { id: 'deals', measures: ['deals.created', 'deals.value'], group: 'pipeline' },
   { id: 'both', measures: ['contacts.new', 'deals.created'], group: 'time' },
@@ -40,6 +41,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the area Deals in the answers of other 
     operations: () => import('@/app/api/dashboard/operations/route'),
     ads: () => import('@/app/api/meta-ads/ads/route'),
     conversions: () => import('@/app/api/meta-ads/conversions/route'),
+    resolve: () => import('@/app/api/meta-ads/conversions/[id]/resolve/route'),
+    merge: () => import('@/app/api/contacts/merge/route'),
+    settings: () => import('@/app/api/appointments/settings/route'),
     booking: () => import('@/app/api/appointments/[id]/route'),
     bookingDeals: () => import('@/app/api/appointments/[id]/deals/route'),
     dealStages: () => import('@/app/api/appointments/deal-stages/route'),
@@ -150,6 +154,82 @@ describe.skipIf(!fixtureDatabaseUrls())('the area Deals in the answers of other 
     expect(amounts(events.without.body)).toEqual({ deal: [null, null], order: [90, 'INR'] });
   });
 
+  it('ads: a campaign counts the purchases of its ads, and a settled event has no amount without the area', async () => {
+    const connection = await id('INSERT INTO meta_ad_connections(account_id,connected_by) VALUES($1,$2)', [a, admin.userId]);
+    for (const [level, object] of [['campaign', CAMPAIGN], ['ad', AD]])
+      await q(`INSERT INTO meta_ad_insights(account_id,connection_id,level,object_id,campaign_id,name,day,currency,spend,impressions,clicks,leads)
+        VALUES($1,$2,$3,$4,$5,'Kitchens',current_date,'INR',50,1,1,1)`, [a, connection, level, object, CAMPAIGN]);
+    try {
+      const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+      const ads = await ask('ads', `/api/meta-ads/ads?level=campaign&from=${day(-2)}&to=${day(1)}`);
+      expect(ads.builtIn.body.rows).toEqual([expect.objectContaining({ id: CAMPAIGN, purchases: 2 })]);
+      expect(ads.withDeals.body).toEqual(ads.builtIn.body);
+      expect(ads.without.body.rows).toEqual([{ ...ads.builtIn.body.rows[0], purchases: 1 }]);
+    } finally {
+      await q('DELETE FROM meta_ad_insights WHERE account_id=$1', [a]);
+      await q('DELETE FROM meta_ad_connections WHERE account_id=$1', [a]);
+    }
+
+    const settle = async (user: FixtureUser, source = 'deal') => {
+      const event = await id(`INSERT INTO capi_events(account_id,event_name,event_id,source,source_id,contact_id,value,currency,event_time,status)
+        VALUES($1,'Purchase',$2,$3,$2,$4,55,'INR',now(),'unknown')`, [a, `${source}:${randomUUID()}`, source, contact]);
+      const { status, body } = await call(user, 'resolve', `/api/meta-ads/conversions/${event}/resolve`, { id: event }, 'POST', { resolution: 'confirmed_sent' });
+      await q('DELETE FROM capi_events WHERE id=$1', [event]);
+      return [status, body.event.resolution, body.event.value, body.event.currency];
+    };
+    expect(await settle(admin)).toEqual([200, 'confirmed_sent', 55, 'INR']);
+    await give({ deals: 'viewer' });
+    expect(await settle(member)).toEqual([200, 'confirmed_sent', 55, 'INR']);
+    await give({ deals: 'none' });
+    expect(await settle(member)).toEqual([200, 'confirmed_sent', null, null]);
+    expect(await settle(member, 'order')).toEqual([200, 'confirmed_sent', 55, 'INR']);
+  });
+
+  it('booking settings: the stage for completed bookings follows the area Deals, the other settings do not', async () => {
+    const save = (user: FixtureUser, body: object) => call(user, 'settings', '/api/appointments/settings', {}, 'PATCH', body);
+    const stored = async () => (await q('SELECT completed_deal_stage_id::text AS stage, hold_minutes AS hold FROM appointment_settings WHERE account_id=$1', [a]))[0];
+    const stage = pair.a.ids.pipeline_stages;
+    expect((await save(admin, { completed_deal_stage_id: stage, hold_minutes: 20 })).status).toBe(200);
+    await give({ deals: 'none' });
+    for (const completed_deal_stage_id of [null, stage]) expect((await save(member, { completed_deal_stage_id, hold_minutes: 25 })).status).toBe(403);
+    expect(await stored()).toEqual({ stage, hold: 20 });
+    expect(await save(member, { hold_minutes: 30 })).toMatchObject({ status: 200, body: { settings: { hold_minutes: 30 } } });
+    expect(await stored()).toEqual({ stage, hold: 30 });
+    await give({ deals: 'viewer' });
+    expect((await save(member, { completed_deal_stage_id: null })).status).toBe(200);
+    expect(await stored()).toEqual({ stage: null, hold: 30 });
+  });
+
+  it('merging contacts: the number of deals follows the area Deals, and the deals always move', async () => {
+    const person = (phone: string) => id("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Ravi',$3)", [a, admin.userId, phone]);
+    const [keep, extra] = [await person('919811100011'), await person('')];
+    const moving = await id(`INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,contact_id,title,value,currency,status) VALUES($1,$2,$3,$4,$5,'Wardrobe',10,'INR','open')`,
+      [a, admin.userId, pair.a.ids.pipelines, pair.a.ids.pipeline_stages, extra]);
+    const preview = await ask('merge', `/api/contacts/merge?keep_id=${keep}&merge_id=${extra}`);
+    expect(preview.builtIn).toMatchObject({ status: 200, body: { counts: { deals: 1 } } });
+    expect(preview.withDeals.body).toEqual(preview.builtIn.body);
+    const { deals: _deals, ...others } = preview.builtIn.body.counts;
+    void _deals;
+    expect(preview.without).toMatchObject({ status: 200 });
+    expect(preview.without.body).toEqual({ counts: others });
+    const merged = await call(member, 'merge', '/api/contacts/merge', {}, 'POST', { keep_id: keep, merge_id: extra });
+    expect(merged).toMatchObject({ status: 200 });
+    expect(merged.body).toEqual({ counts: others });
+    expect((await q('SELECT contact_id::text AS id FROM deals WHERE id=$1', [moving]))[0].id).toBe(keep);
+    await q('DELETE FROM deals WHERE id=$1', [moving]);
+  });
+
+  it('a custom role with nothing stored for Deals has the access that follows from its base role', async () => {
+    const access = Object.fromEntries(AREAS.filter((area) => area !== 'deals').map((area) => [area, 'admin']));
+    await setCustomRole(member, { base: 'admin', access });
+    for (const [route, url, params] of [['charts', '/api/dashboard/charts?days=7'], ['summary', `/api/contacts/${contact}/summary`, { id: contact }],
+      ['tasks', '/api/tasks?scope=all'], ['conversions', '/api/meta-ads/conversions'], ['bookingDeals', `/api/appointments/${booking}/deals`, { id: booking }]] as const) {
+      const builtIn = await call(admin, route, url, params);
+      expect(builtIn.status).toBe(200);
+      expect((await call(member, route, url, params)).body).toEqual(builtIn.body);
+    }
+  });
+
   it('booking: the linked deal, the deals to link and the stages', async () => {
     const detail = await ask('booking', `/api/appointments/${booking}`, { id: booking });
     expect(detail.builtIn.body.links.deal).toEqual({ id: deal, title: TITLE, status: 'open', stage_name: STAGE });
@@ -206,6 +286,29 @@ describe.skipIf(!fixtureDatabaseUrls())('the area Deals in the answers of other 
     expect((await moved(member)).text).not.toContain(TITLE);
     expect((await moved(admin)).text).toContain(TITLE);
     expect((await q('SELECT title FROM tasks WHERE id=$1', [task]))[0].title).toBe(TITLE);
+  });
+
+  it.each([['task', '/api/tasks'], ['bookingTask', '/api/appointments/tasks']] as const)('the title of a closing reminder (%s): only a member with the area Deals changes it, every other field is saved', async (route, path) => {
+    const stored = async () => (await q('SELECT title FROM tasks WHERE id=$1', [task]))[0].title;
+    const own = await id("INSERT INTO tasks(account_id,contact_id,kind,title,assigned_to) VALUES($1,$2,'manual','Call back',$3)", [a, contact, member.userId]);
+    try {
+      const patch = (user: FixtureUser, body: object, which = task) => call(user, route, `${path}/${which}`, { id: which }, 'PATCH', body);
+      await give({ deals: 'none' });
+      const due = '2027-03-05T00:00:00.000Z';
+      expect(await patch(member, { title: 'Deal', due_at: due })).toMatchObject({ status: 200, body: { item: { title: 'Deal', due_at: due } } });
+      expect(await stored()).toBe(TITLE);
+      expect((await patch(member, { title: 'Something else' })).status).toBe(200);
+      expect(await stored()).toBe(TITLE);
+      expect(await patch(member, { title: 'Call today' }, own)).toMatchObject({ status: 200, body: { item: { title: 'Call today' } } });
+      await give({ deals: 'viewer' });
+      for (const [user, title] of [[member, 'Kitchen, by the member'], [admin, TITLE]] as const) {
+        expect(await patch(user, { title })).toMatchObject({ status: 200, body: { item: { title } } });
+        expect(await stored()).toBe(title);
+      }
+    } finally {
+      await q('DELETE FROM tasks WHERE id=$1', [own]);
+      await q('UPDATE tasks SET title=$2,due_at=NULL WHERE id=$1', [task, TITLE]);
+    }
   });
 
   it('numbers: which ones a custom role may work on follows Chats, and Manage in Channels still manages all of them', async () => {

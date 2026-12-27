@@ -32897,6 +32897,7 @@
     },
     "form": {
       "title": "Título",
+      "titleFromDeal": "Este título viene del negocio, así que no se puede cambiar aquí.",
       "note": "Nota",
       "due": "Fecha de vencimiento",
       "remindDate": "Recordar el",
