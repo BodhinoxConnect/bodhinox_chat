@@ -173,6 +173,9 @@ test('Arabic: the window mirrors and names keep their direction', async ({ page 
   await expect(sheet(page).getByText(tr.reservedHint)).toBeVisible();
   await expect(sheet(page)).toHaveAttribute('data-side', 'left');
   await expect(sheet(page).getByText('@bloom.shop', { exact: true })).toHaveAttribute('dir', 'ltr');
+  // At the start of its row, which is the right side here.
+  expect(await sheet(page).getByText('@bloom.shop', { exact: true }).evaluate((el) =>
+    el.closest('[data-slot="grouped-row"]')!.getBoundingClientRect().right - el.getBoundingClientRect().right)).toBeLessThan(30);
   await shot(page, 'username-7-arabic');
   await sheet(page).getByLabel(tr.field, { exact: true }).fill('bloom.boutique');
   await page.keyboard.press('Enter');
