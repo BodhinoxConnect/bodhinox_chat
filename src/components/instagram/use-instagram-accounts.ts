@@ -15,9 +15,11 @@ export interface InstagramAccountOption {
   status: string;
   /** `@username`, else the account's name or Instagram id. */
   label: string;
+  /** How it was connected ('unified', 'instagram_login', 'facebook_page'). */
+  connectionKind?: string;
 }
 
-interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string }
+interface StatusAccount { id: string; username: string | null; name: string | null; igUserId: string; status: string; connectionKind?: string }
 
 const SHARE_MS = 30_000;
 let cached: Promise<unknown> | null = null;
@@ -31,6 +33,7 @@ export function toAccountOptions(json: unknown): InstagramAccountOption[] {
     username: a.username,
     status: a.status,
     label: a.username ? `@${a.username}` : a.name ?? a.igUserId,
+    connectionKind: a.connectionKind,
   }));
 }
 
@@ -50,17 +53,21 @@ function load(): Promise<InstagramAccountOption[]> {
 }
 
 /** v2.4-h: true when the status says accountInsightsEnabled (IG_INSIGHTS_ENABLED); from the same shared request. */
-export function useAccountInsightsEnabled(): boolean {
+export const useAccountInsightsEnabled = (): boolean => useStatusFlag('accountInsightsEnabled');
+/** A06 (112): the same for INSTAGRAM_COLLAB_INVITES_ENABLED. */
+export const useCollabInvitesEnabled = (): boolean => useStatusFlag('collabInvitesEnabled');
+
+function useStatusFlag(flag: 'accountInsightsEnabled' | 'collabInvitesEnabled'): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let live = true;
     void loadStatus().then((json) => {
-      if (live) setEnabled((json as { accountInsightsEnabled?: unknown } | null)?.accountInsightsEnabled === true);
+      if (live) setEnabled((json as Record<string, unknown> | null)?.[flag] === true);
     });
     return () => {
       live = false;
     };
-  }, []);
+  }, [flag]);
   return enabled;
 }
 

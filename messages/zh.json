@@ -4731,6 +4731,40 @@
       "errors": {
         "pageRefused": "Facebook 拒绝了此主页的这次登录。请使用连接 Ads 的 Facebook 账号重新开始，并接受所有权限。"
       }
+    },
+    "collabInvites": {
+      "title": "合作邀请",
+      "intro": "其他 Instagram 帐号可以邀请你成为其帖子的共同作者。只有在你点击查看时，才会从 Instagram 读取待处理的邀请。",
+      "show": "显示邀请",
+      "again": "重新查看",
+      "loading": "正在询问 Instagram…",
+      "empty": "没有待处理的邀请。",
+      "count": "待处理的邀请：{count}。",
+      "more": "Instagram 还有更多邀请。请先答复这些，再重新查看。",
+      "unknownOwner": "一个 Instagram 帐号",
+      "noText": "没有文字",
+      "accept": "接受",
+      "decline": "拒绝",
+      "acceptTitle": "接受 {owner} 的邀请？",
+      "acceptBody": "该帖子也会显示在你的主页上。",
+      "declineTitle": "拒绝 {owner} 的邀请？",
+      "declineBody": "该帖子不会显示在你的主页上。",
+      "accepted": "已接受邀请。该帖子也会显示在你的主页上。",
+      "declined": "已拒绝邀请。",
+      "gone": "Instagram 不再列出此邀请，说明它已得到答复。",
+      "openSettings": "打开 Instagram 设置",
+      "errors": {
+        "other_login": "Instagram 只向通过 Meta 商务登录连接的帐号提供邀请。请在 Instagram 设置中选择“Connect another account”，然后选择同一个帐号。",
+        "reconnect": "Instagram 不再接受此帐号的连接。请重新连接，然后重试。",
+        "no_permission": "Instagram 不允许 Bodhinox Connect 查看此帐号的邀请。请重新连接并允许所有请求的权限。",
+        "disconnected": "此帐号已断开连接。请先重新连接。",
+        "busy": "此 Instagram 帐号的请求过多。请稍后重试。",
+        "refused": "Instagram 没有接受。未作任何更改。该邀请可能已得到答复或被撤回。请重新查看。",
+        "unclear": "Instagram 没有给出明确答复。我们没有再次发送你的答复。请过几分钟重新查看，然后再决定是否答复。",
+        "read_failed": "无法从 Instagram 读取邀请。请重试。",
+        "not_found": "此帐号未连接到此工作区。",
+        "forbidden": "只有管理员可以查看和答复邀请。"
+      }
     }
   },
   "FailureReasons": {

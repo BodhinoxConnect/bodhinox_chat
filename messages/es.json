@@ -28388,6 +28388,40 @@
       "autoHideSaved": "Reglas guardadas.",
       "autoHiddenLastDay": "{count, plural, one {# comentario ocultado automáticamente en las últimas 24 horas} other {# comentarios ocultados automáticamente en las últimas 24 horas}}",
       "autoHideFooter": "Un comentario oculto no inicia ninguna automatización. Búscalo en Moderar para volver a mostrarlo. En un directo no se ocultan comentarios por enlaces ni palabras."
+    },
+    "collabInvites": {
+      "title": "Invitaciones de colaboración",
+      "intro": "Otra cuenta de Instagram puede pedirte que seas coautor de su publicación. Tus invitaciones abiertas se leen de Instagram cuando las pides.",
+      "show": "Mostrar invitaciones",
+      "again": "Volver a mirar",
+      "loading": "Consultando a Instagram…",
+      "empty": "No hay invitaciones abiertas.",
+      "count": "Invitaciones abiertas: {count}.",
+      "more": "Instagram tiene más. Responde a estas y vuelve a mirar.",
+      "unknownOwner": "Una cuenta de Instagram",
+      "noText": "Sin texto",
+      "accept": "Aceptar",
+      "decline": "Rechazar",
+      "acceptTitle": "¿Aceptar la invitación de {owner}?",
+      "acceptBody": "La publicación también aparecerá en tu perfil.",
+      "declineTitle": "¿Rechazar la invitación de {owner}?",
+      "declineBody": "La publicación no aparecerá en tu perfil.",
+      "accepted": "Invitación aceptada. La publicación también aparece en tu perfil.",
+      "declined": "Invitación rechazada.",
+      "gone": "Instagram ya no muestra esta invitación, así que ya tiene respuesta.",
+      "openSettings": "Abrir los ajustes de Instagram",
+      "errors": {
+        "other_login": "Instagram solo comparte invitaciones con cuentas conectadas con el inicio de sesión empresarial de Meta. En los ajustes de Instagram, elige «Conectar otra cuenta» y selecciona esta misma cuenta.",
+        "reconnect": "Instagram ya no acepta la conexión de esta cuenta. Vuelve a conectarla e inténtalo de nuevo.",
+        "no_permission": "Instagram no permite que Bodhinox Connect vea las invitaciones de esta cuenta. Vuelve a conectarla y permite todo lo que pide.",
+        "disconnected": "Esta cuenta está desconectada. Vuelve a conectarla primero.",
+        "busy": "Demasiadas solicitudes para esta cuenta de Instagram. Inténtalo más tarde.",
+        "refused": "Instagram no lo aceptó. No se cambió nada. Puede que la invitación ya tenga respuesta o se haya retirado. Vuelve a mirar.",
+        "unclear": "Instagram no dio una respuesta clara. No enviamos tu respuesta por segunda vez. Vuelve a mirar en unos minutos antes de responder de nuevo.",
+        "read_failed": "No se pudieron leer las invitaciones de Instagram. Inténtalo de nuevo.",
+        "not_found": "Esta cuenta no está conectada a este espacio de trabajo.",
+        "forbidden": "Solo los administradores pueden ver y responder invitaciones."
+      }
     }
   },
   "AutomationList": {

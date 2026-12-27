@@ -4731,6 +4731,40 @@
       "errors": {
         "pageRefused": "Facebook a refusé cette connexion pour la Page. Recommencez avec le compte Facebook qui a connecté Ads et acceptez toutes les autorisations."
       }
+    },
+    "collabInvites": {
+      "title": "Invitations à collaborer",
+      "intro": "Un autre compte Instagram peut vous demander d’être coauteur de sa publication. Vos invitations en attente sont lues sur Instagram quand vous les demandez.",
+      "show": "Afficher les invitations",
+      "again": "Regarder à nouveau",
+      "loading": "Demande à Instagram…",
+      "empty": "Aucune invitation en attente.",
+      "count": "Invitations en attente : {count}.",
+      "more": "Instagram en a d’autres. Répondez à celles-ci, puis regardez à nouveau.",
+      "unknownOwner": "Un compte Instagram",
+      "noText": "Sans texte",
+      "accept": "Accepter",
+      "decline": "Refuser",
+      "acceptTitle": "Accepter l’invitation de {owner} ?",
+      "acceptBody": "La publication apparaîtra aussi sur votre profil.",
+      "declineTitle": "Refuser l’invitation de {owner} ?",
+      "declineBody": "La publication n’apparaîtra pas sur votre profil.",
+      "accepted": "Invitation acceptée. La publication apparaît aussi sur votre profil.",
+      "declined": "Invitation refusée.",
+      "gone": "Instagram n’affiche plus cette invitation : elle a donc reçu une réponse.",
+      "openSettings": "Ouvrir les réglages Instagram",
+      "errors": {
+        "other_login": "Instagram ne montre les invitations qu’aux comptes connectés avec la connexion professionnelle Meta. Dans les réglages Instagram, choisissez « Connect another account », puis ce même compte.",
+        "reconnect": "Instagram n’accepte plus la connexion de ce compte. Reconnectez-le, puis réessayez.",
+        "no_permission": "Instagram ne laisse pas Bodhinox Connect voir les invitations de ce compte. Reconnectez-le et autorisez tout ce qui est demandé.",
+        "disconnected": "Ce compte est déconnecté. Reconnectez-le d’abord.",
+        "busy": "Trop de demandes pour ce compte Instagram. Réessayez plus tard.",
+        "refused": "Instagram n’a pas accepté. Rien n’a été modifié. L’invitation a peut-être déjà reçu une réponse ou a été retirée. Regardez à nouveau.",
+        "unclear": "Instagram n’a pas donné de réponse claire. Nous n’avons pas envoyé votre réponse une deuxième fois. Regardez à nouveau dans quelques minutes avant de répondre encore.",
+        "read_failed": "Les invitations n’ont pas pu être lues sur Instagram. Réessayez.",
+        "not_found": "Ce compte n’est pas connecté à cet espace de travail.",
+        "forbidden": "Seuls les administrateurs peuvent voir les invitations et y répondre."
+      }
     }
   },
   "FailureReasons": {

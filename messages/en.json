@@ -28388,6 +28388,40 @@
       "autoHideSaved": "Hiding rules saved.",
       "autoHiddenLastDay": "{count, plural, one {# comment hidden automatically in the last 24 hours} other {# comments hidden automatically in the last 24 hours}}",
       "autoHideFooter": "A hidden comment starts no automation. Find it under Moderate to show it again. Comments on a Live are not hidden by links or words."
+    },
+    "collabInvites": {
+      "title": "Collaboration invites",
+      "intro": "Another Instagram account can ask you to be co-author of its post. Your open invites are read from Instagram when you ask for them.",
+      "show": "Show invites",
+      "again": "Look again",
+      "loading": "Asking Instagram…",
+      "empty": "No open invites.",
+      "count": "Open invites: {count}.",
+      "more": "Instagram has more. Answer these, then look again.",
+      "unknownOwner": "An Instagram account",
+      "noText": "No text",
+      "accept": "Accept",
+      "decline": "Decline",
+      "acceptTitle": "Accept the invite from {owner}?",
+      "acceptBody": "The post will also appear on your profile.",
+      "declineTitle": "Decline the invite from {owner}?",
+      "declineBody": "The post will not appear on your profile.",
+      "accepted": "Invite accepted. The post also appears on your profile.",
+      "declined": "Invite declined.",
+      "gone": "Instagram no longer lists this invite, so it has been answered.",
+      "openSettings": "Open Instagram settings",
+      "errors": {
+        "other_login": "Instagram shares invites only with accounts that are connected with the Meta business login. In the Instagram settings, choose “Connect another account” and pick this same account.",
+        "reconnect": "Instagram no longer accepts this account's connection. Connect it again, then try once more.",
+        "no_permission": "Instagram does not let Bodhinox Connect see the invites of this account. Connect it again and allow everything it asks.",
+        "disconnected": "This account is disconnected. Connect it again first.",
+        "busy": "Too many requests for this Instagram account. Try again later.",
+        "refused": "Instagram did not accept this. Nothing was changed. The invite may already be answered or taken back. Look again.",
+        "unclear": "Instagram gave no clear answer. We did not send your answer a second time. Look again in a few minutes before you answer once more.",
+        "read_failed": "The invites could not be read from Instagram. Try again.",
+        "not_found": "This account is not connected to this workspace.",
+        "forbidden": "Only admins can see and answer invites."
+      }
     }
   },
   "AutomationList": {

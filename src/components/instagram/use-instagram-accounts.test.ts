@@ -5,12 +5,12 @@ it('lists every account (disconnected included) with an @label, and nothing whil
   const body = {
     enabled: true,
     accounts: [
-      { id: 'a1', username: 'shop', name: 'Shop', igUserId: '1', status: 'connected', accessToken: 'never-used' },
+      { id: 'a1', username: 'shop', name: 'Shop', igUserId: '1', status: 'connected', connectionKind: 'unified', accessToken: 'never-used' },
       { id: 'a2', username: null, name: 'Studio', igUserId: '2', status: 'disconnected' },
     ],
   };
   expect(toAccountOptions(body)).toEqual([
-    { id: 'a1', username: 'shop', status: 'connected', label: '@shop' },
+    { id: 'a1', username: 'shop', status: 'connected', label: '@shop', connectionKind: 'unified' },
     { id: 'a2', username: null, status: 'disconnected', label: 'Studio' },
   ]);
   expect(toAccountOptions({ enabled: false, accounts: [] })).toEqual([]);

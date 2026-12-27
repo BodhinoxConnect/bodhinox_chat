@@ -28388,6 +28388,40 @@
       "autoHideSaved": "Regras salvas.",
       "autoHiddenLastDay": "{count, plural, one {# comentário ocultado automaticamente nas últimas 24 horas} other {# comentários ocultados automaticamente nas últimas 24 horas}}",
       "autoHideFooter": "Um comentário oculto não inicia nenhuma automação. Encontre-o em Moderar para mostrá-lo de novo. Em uma live, comentários não são ocultados por links ou palavras."
+    },
+    "collabInvites": {
+      "title": "Convites de colaboração",
+      "intro": "Outra conta do Instagram pode pedir que você seja coautor da publicação dela. Seus convites abertos são lidos do Instagram quando você pede.",
+      "show": "Mostrar convites",
+      "again": "Olhar de novo",
+      "loading": "Consultando o Instagram…",
+      "empty": "Nenhum convite aberto.",
+      "count": "Convites abertos: {count}.",
+      "more": "O Instagram tem mais. Responda a estes e olhe de novo.",
+      "unknownOwner": "Uma conta do Instagram",
+      "noText": "Sem texto",
+      "accept": "Aceitar",
+      "decline": "Recusar",
+      "acceptTitle": "Aceitar o convite de {owner}?",
+      "acceptBody": "A publicação também vai aparecer no seu perfil.",
+      "declineTitle": "Recusar o convite de {owner}?",
+      "declineBody": "A publicação não vai aparecer no seu perfil.",
+      "accepted": "Convite aceito. A publicação também aparece no seu perfil.",
+      "declined": "Convite recusado.",
+      "gone": "O Instagram não mostra mais este convite, então ele já foi respondido.",
+      "openSettings": "Abrir as configurações do Instagram",
+      "errors": {
+        "other_login": "O Instagram só mostra convites a contas conectadas com o login empresarial da Meta. Nas configurações do Instagram, escolha “Conectar outra conta” e selecione esta mesma conta.",
+        "reconnect": "O Instagram não aceita mais a conexão desta conta. Reconecte a conta e tente de novo.",
+        "no_permission": "O Instagram não deixa o Bodhinox Connect ver os convites desta conta. Reconecte a conta e permita tudo o que for pedido.",
+        "disconnected": "Esta conta está desconectada. Reconecte-a primeiro.",
+        "busy": "Solicitações demais para esta conta do Instagram. Tente de novo mais tarde.",
+        "refused": "O Instagram não aceitou. Nada foi alterado. O convite pode já ter sido respondido ou retirado. Olhe de novo.",
+        "unclear": "O Instagram não deu uma resposta clara. Não enviamos sua resposta uma segunda vez. Olhe de novo em alguns minutos antes de responder outra vez.",
+        "read_failed": "Não foi possível ler os convites do Instagram. Tente de novo.",
+        "not_found": "Esta conta não está conectada a este espaço de trabalho.",
+        "forbidden": "Só administradores podem ver e responder convites."
+      }
     }
   },
   "AutomationList": {

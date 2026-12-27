@@ -214,6 +214,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "instagram.home.last-7-days": { crumbs: ["Instagram home", "Last 7 days"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
   "instagram.home.defaults": { crumbs: ["Instagram home", "Defaults"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
   "instagram.home.next-moves": { crumbs: ["Instagram home", "Next moves"], files: ["src/app/(dashboard)/instagram/home/page.tsx"] },
+  "instagram.home.collab-invites": { crumbs: ["Instagram home", "Collaboration invites"], files: ["src/components/instagram/collab-invites-card.tsx"] },
   "instagram.comments": { crumbs: ["Comments"], files: ["src/app/(dashboard)/instagram/comments/page.tsx"] },
   "instagram.comments.flows": { crumbs: ["Comments", "Comment flows"], files: ["src/app/(dashboard)/instagram/comments/page.tsx"] },
   "instagram.comments.rules": { crumbs: ["Comments", "Comment rules"], files: ["src/app/(dashboard)/instagram/comments/page.tsx", "src/components/instagram/comment-rules-editor.tsx", "src/components/instagram/comment-accounts.tsx"] },

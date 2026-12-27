@@ -28388,6 +28388,40 @@
       "autoHideSaved": "숨기기 규칙을 저장했습니다.",
       "autoHiddenLastDay": "{count, plural, other {지난 24시간 동안 자동으로 숨긴 댓글 #개}}",
       "autoHideFooter": "숨겨진 댓글은 자동화를 시작하지 않습니다. “댓글 관리”에서 찾아 다시 표시할 수 있습니다. 라이브 댓글은 링크나 단어로 숨기지 않습니다."
+    },
+    "collabInvites": {
+      "title": "공동 작업 초대",
+      "intro": "다른 Instagram 계정이 자신의 게시물에 공동 작성자로 참여해 달라고 요청할 수 있습니다. 대기 중인 초대는 요청할 때만 Instagram에서 불러옵니다.",
+      "show": "초대 보기",
+      "again": "다시 확인",
+      "loading": "Instagram에 확인하는 중…",
+      "empty": "대기 중인 초대가 없습니다.",
+      "count": "대기 중인 초대: {count}.",
+      "more": "Instagram에 초대가 더 있습니다. 먼저 아래 초대에 답한 다음 다시 확인하세요.",
+      "unknownOwner": "Instagram 계정",
+      "noText": "텍스트 없음",
+      "accept": "수락",
+      "decline": "거절",
+      "acceptTitle": "{owner} 님의 초대를 수락할까요?",
+      "acceptBody": "게시물이 내 프로필에도 표시됩니다.",
+      "declineTitle": "{owner} 님의 초대를 거절할까요?",
+      "declineBody": "게시물이 내 프로필에 표시되지 않습니다.",
+      "accepted": "초대를 수락했습니다. 게시물이 내 프로필에도 표시됩니다.",
+      "declined": "초대를 거절했습니다.",
+      "gone": "Instagram 목록에 이 초대가 더 이상 없으므로 이미 답한 것입니다.",
+      "openSettings": "Instagram 설정 열기",
+      "errors": {
+        "other_login": "Instagram은 Meta 비즈니스 로그인으로 연결된 계정에만 초대를 제공합니다. Instagram 설정에서 ‘다른 계정 연결’을 선택한 다음 같은 계정을 고르세요.",
+        "reconnect": "Instagram이 더 이상 이 계정의 연결을 허용하지 않습니다. 계정을 다시 연결한 다음 다시 시도하세요.",
+        "no_permission": "Instagram에서 Bodhinox Connect가 이 계정의 초대를 볼 수 없도록 되어 있습니다. 계정을 다시 연결하고 요청하는 권한을 모두 허용하세요.",
+        "disconnected": "이 계정은 연결이 해제되었습니다. 먼저 다시 연결하세요.",
+        "busy": "이 Instagram 계정에 대한 요청이 너무 많습니다. 나중에 다시 시도하세요.",
+        "refused": "Instagram이 요청을 받아들이지 않았습니다. 변경된 내용은 없습니다. 이미 답했거나 취소된 초대일 수 있습니다. 다시 확인하세요.",
+        "unclear": "Instagram에서 명확한 응답이 없었습니다. 답을 두 번 보내지는 않았습니다. 몇 분 뒤 다시 확인한 다음 답하세요.",
+        "read_failed": "Instagram에서 초대를 불러오지 못했습니다. 다시 시도하세요.",
+        "not_found": "이 계정은 이 워크스페이스에 연결되어 있지 않습니다.",
+        "forbidden": "관리자만 초대를 보고 답할 수 있습니다."
+      }
     }
   },
   "AutomationList": {
