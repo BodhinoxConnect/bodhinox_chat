@@ -28,7 +28,7 @@ import { ReplyQuote } from './reply-quote';
 import { FormattedText } from './chat-tools/formatted-text';
 import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageFailure } from './message-failure';
-import { messageFailureReason, refusalText } from '@/lib/inbox/message-failure';
+import { messageFailureReason, messengerFailure, refusalText } from '@/lib/inbox/message-failure';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -656,6 +656,9 @@ export function MessageBubble({
     message.sender_type === 'agent' || message.sender_type === 'bot';
   const { formatWith } = useWorkspaceTime();
   const time = formatWith(message.created_at, { hour: 'numeric', minute: '2-digit' });
+  const tMessenger = useTranslations('Inbox.messenger');
+  const messengerCode = channel === 'messenger' ? messengerFailure(message) : null;
+  const uncertainText = channel === 'messenger' ? tMessenger('failure.delivery_uncertain') : tc('deliveryUncertain');
   const failure = isAgent ? messageFailureReason(message, channel ?? 'whatsapp') : null;
   const formatter = useFormatter();
   // Tap the bubble for a small card with its delivery state and full date
@@ -773,7 +776,7 @@ export function MessageBubble({
         )}
         {failure && <MessageFailure message={message} channel={channel} className="px-2" />}
         {isAgent && message.status === 'unknown' && (
-          <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{tc('deliveryUncertain')}</p>
+          <p data-delivery-uncertain className="mt-0.5 px-2 text-[10px] leading-tight text-amber-700 dark:text-amber-400">{uncertainText}</p>
         )}
         {reactions && reactions.length > 0 && onToggleReaction && (
           <MessageReactions reactions={reactions} currentUserId={currentUserId} onToggle={onToggleReaction} />
@@ -832,7 +835,7 @@ export function MessageBubble({
         <EditedMark message={message} label={t('edited')} />
         <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
         {isAgent && (
-          <StatusIcon status={message.status} title={failure && (refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={tc('deliveryUncertain')} />
+          <StatusIcon status={message.status} title={failure && (messengerCode ? tMessenger(`failure.${messengerCode}`) : refusalText(message, failure) ?? tReason(`${failure.id}.title`))} uncertainTitle={uncertainText} />
         )}
         {isAgent && played && <Mic role="img" aria-label={t('info.played')} data-message-played className="h-3 w-3 text-blue-400" />}
         <div
@@ -864,7 +867,7 @@ export function MessageBubble({
           data-delivery-uncertain
           className="mt-0.5 px-1 text-[10px] leading-tight text-amber-700 dark:text-amber-400"
         >
-          {tc('deliveryUncertain')}
+          {uncertainText}
         </p>
       )}
       {reactions && reactions.length > 0 && onToggleReaction && (

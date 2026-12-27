@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useCan } from '@/hooks/use-can';
-import { canRetryFailedSend, failureActionFor, isUnclearFailure, messageFailureReason, refusalText, sendAgainOnce, wasSentAgain } from '@/lib/inbox/message-failure';
+import { canRetryFailedSend, failureActionFor, isUnclearFailure, messageFailureReason, messengerFailure, refusalText, sendAgainOnce, wasSentAgain } from '@/lib/inbox/message-failure';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message } from '@/types';
 
@@ -23,6 +23,7 @@ export function MessageFailure({ message, channel, className, onSendTemplate, on
 }) {
   const t = useTranslations('Inbox.bubble');
   const tReason = useTranslations('FailureReasons.reasons');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tAction = useTranslations('FailureReasons.actions');
   const canManage = useCan('edit-settings', 'channels');
   const [pressed, setPressed] = useState(() => wasSentAgain(message.id));
@@ -31,7 +32,8 @@ export function MessageFailure({ message, channel, className, onSendTemplate, on
   const reason = messageFailureReason(message, channel);
   if (!reason) return null;
 
-  const ownWords = refusalText(message, reason);
+  const onMessenger = channel === 'messenger' ? messengerFailure(message) : null;
+  const ownWords = onMessenger ? tMessenger(`failure.${onMessenger}`) : refusalText(message, reason);
   const title = ownWords ?? tReason(`${reason.id}.title`);
   // The catalogue's texts for these two send the reader to the campaign or to this chat.
   const advice = reason.id === 'no_code' ? null

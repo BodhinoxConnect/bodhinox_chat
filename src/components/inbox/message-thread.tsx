@@ -12,7 +12,7 @@ import {
   newTempMessageId,
   confirmedSendUpdate,
 } from '@/lib/inbox/optimistic-messages';
-import { hasNewerCopy, messageFailureReason, sendFailureFields } from '@/lib/inbox/message-failure';
+import { hasNewerCopy, messageFailureReason, messengerSendFailure, sendFailureFields } from '@/lib/inbox/message-failure';
 import {
   matchMessageTemplate,
   templateNamesInMessages,
@@ -461,6 +461,7 @@ export function MessageThread({
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tList = useTranslations('Inbox.conversationList');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
@@ -685,8 +686,12 @@ export function MessageThread({
   // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
   const isWebchat = threadChannel === 'webchat';
   // Messenger (v2.3-f): Instagram's 24-hour window; no automations, AI, templates, reactions, location or opt-out list.
-  // Piece E (sending) opens the reply quote here (onReply) and the box in the composer (cannotReply).
   const isMessenger = threadChannel === 'messenger';
+  // Sending there: while the workspace state carries it, until the server says that it is switched off after all.
+  const messengerState = workspaceChannels?.messenger;
+  const [messengerOff, setMessengerOff] = useState(false);
+  const messengerSending = isMessenger && !!messengerState && !messengerOff;
+  const humanAgent = isMessenger ? messengerState?.humanAgent === true : instagramHumanAgent;
   /** The name of a customer who has none. */
   const nameless = isWebchat ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
   const lastCustomerAt = useMemo(
@@ -702,11 +707,11 @@ export function MessageThread({
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
   const sessionExpired = isWebchat ? false : !sessionWindow?.active;
   // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
-  // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
-  const igWindow = isInstagram
-    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
+  // window or, past it, the 7-day human-agent window (violet); Messenger's hours are the same. A closed window shows in the composer.
+  const igWindow = isInstagram || isMessenger
+    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(sessionNow))
     : null;
-  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram || isMessenger
     ? igWindow && igWindow.kind !== 'closed'
       ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
       : null
@@ -1089,6 +1094,17 @@ export function MessageThread({
     return reason && reason.id !== 'no_code' && reason.id !== 'unlisted_code' ? tFailure(`${reason.id}.title`) : null;
   }, [tFailure, threadChannel]);
 
+  // A refused Messenger send in plain words. False: not Messenger, or no code of ours (the general way then).
+  const messengerRefused = useCallback((answer: unknown, status: number): boolean => {
+    const failure = isMessenger ? messengerSendFailure(answer, status) : null;
+    if (!failure) return false;
+    if ((answer as { code?: unknown }).code === 'channel_not_supported') setMessengerOff(true);
+    const words = tMessenger(`failure.${failure}`);
+    if (failure === 'delivery_uncertain') toast.warning(words);
+    else toast.error(t('sendFailed', { reason: words }));
+    return true;
+  }, [isMessenger, t, tMessenger]);
+
   // A refused card or sticker says why in the member's language (its codes are not in the failure catalogue).
   const extrasAnswer = useCallback((answer: Record<string, unknown>) => {
     const refusal = extrasRefusalOf(answer);
@@ -1156,6 +1172,8 @@ export function MessageThread({
             // Recorded after the send (accepted or edited); never changes it.
             ...(aiSuggestionId ? { ai_suggestion_id: aiSuggestionId } : {}),
             ...(linkPreview ? { link_preview: true } : {}),
+            // Messenger: the same press never sends twice.
+            ...(isMessenger ? { client_request_id: crypto.randomUUID() } : {}),
           }),
         });
 
@@ -1173,11 +1191,11 @@ export function MessageThread({
         if (!res.ok) {
           const reason = plainReason(payload, res.status) ?? (payload?.message || payload?.error || `HTTP ${res.status}`);
           console.error('Failed to send message:', res.status);
-          toast.error(t('sendFailed', { reason }));
+          if (!messengerRefused(payload, res.status)) toast.error(t('sendFailed', { reason }));
           // Mark the optimistic bubble as failed so the user sees what happened.
           // An Instagram send whose outcome is unknown is never shown as failed:
           // it may have been delivered (check Instagram before resending).
-          onUpdateMessage(tempId, failedSendUpdate(payload, res.status));
+          onUpdateMessage(tempId, failedSendUpdate(payload, res.status, threadChannel));
           return false;
         }
 
@@ -1197,7 +1215,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, giveBack, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi]
+    [conversation, giveBack, isMessenger, messengerRefused, onNewMessage, onUpdateMessage, plainReason, replyTo, reloadCustomerName, t, tApi, threadChannel]
   );
 
   const handleSendMedia = useCallback(
@@ -1240,6 +1258,7 @@ export function MessageThread({
             content_text: contentText,
             filename: payload.filename,
             reply_to_message_id: payload.replyToId,
+            ...(isMessenger ? { client_request_id: crypto.randomUUID() } : {}),
           }),
         });
 
@@ -1249,11 +1268,13 @@ export function MessageThread({
         if (!res.ok) {
           const reason = plainReason(data, res.status) ?? (data?.message || data?.error || `HTTP ${res.status}`);
           console.error('Failed to send media:', res.status);
-          toast.error(t('sendFailed', { reason }));
-          const update = failedSendUpdate(data, res.status);
+          if (!messengerRefused(data, res.status)) toast.error(t('sendFailed', { reason }));
+          const update = failedSendUpdate(data, res.status, threadChannel);
           onUpdateMessage(tempId, update);
           // Unclear, on any channel: the provider may have taken the message and still read the file, so keep it.
           if (update.status === 'unknown' || update.failure_reason === 'outcome_unclear') return false;
+          // Messenger stored the failed message (its id came back): the bubble still shows the file.
+          if (isMessenger && update.id) return false;
           // The upload never reached the recipient — GC the orphaned
           // object rather than leaving it in the public bucket forever.
           if (payload.path)
@@ -1274,7 +1295,7 @@ export function MessageThread({
         return false;
       }
     },
-    [conversation, extrasAnswer, onNewMessage, onUpdateMessage, plainReason, t]
+    [conversation, extrasAnswer, isMessenger, messengerRefused, onNewMessage, onUpdateMessage, plainReason, t, threadChannel]
   );
 
   const handleSendInteractive = useCallback(
@@ -2171,7 +2192,7 @@ export function MessageThread({
               delay={150}
               render={<span tabIndex={0} />}
               data-wa-window={isInstagram || isMessenger ? undefined : 'open'}
-              data-messenger-window={isMessenger ? 'open' : undefined}
+              data-messenger-window={isMessenger ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               className={cn(
                 'inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline-2',
@@ -2740,7 +2761,7 @@ export function MessageThread({
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked || isWebchat || isMessenger ? undefined : () => handleStartReply(msg)}
+                        onReply={contactBlocked || isWebchat || (isMessenger && !messengerSending) ? undefined : () => handleStartReply(msg)}
                         onReact={isWebchat || isMessenger ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
@@ -2871,7 +2892,8 @@ export function MessageThread({
         channel={threadChannel}
         lastCustomerAt={lastCustomerAt}
         now={sessionNow}
-        humanAgentEnabled={instagramHumanAgent}
+        humanAgentEnabled={humanAgent}
+        messengerSending={messengerSending}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
         onSendLocation={isInstagram || isWebchat || isMessenger ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
@@ -3021,6 +3043,14 @@ function ThreadSkeleton() {
 }
 
 /** The bubble of a refused send: uncertain, or failed with the reason the route gave (v1.3-l). */
-export function failedSendUpdate(response: unknown, status: number): Partial<Message> {
-  return uncertainSendUpdate(response) ?? { status: 'failed', ...sendFailureFields(response, status) };
+export function failedSendUpdate(response: unknown, status: number, channel: ConversationChannel = 'whatsapp'): Partial<Message> {
+  const uncertain = uncertainSendUpdate(response);
+  const failure = channel === 'messenger' && !uncertain ? messengerSendFailure(response, status) : null;
+  if (failure) {
+    // The same place as in the stored row, which the answer names when there is one.
+    const id = (response as { message_id?: unknown }).message_id;
+    return { status: 'failed', interactive_payload: { messenger: { failure } } as unknown as Message['interactive_payload'],
+      ...(typeof id === 'string' && id ? { id } : {}) };
+  }
+  return uncertain ?? { status: 'failed', ...sendFailureFields(response, status) };
 }

@@ -23,6 +23,7 @@ import en from '../../../messages/en.json';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import type { Contact, Conversation, Message } from '@/types';
 import { ConversationItem, ConversationList } from './conversation-list';
+import { MESSENGER_ACCEPT } from '@/lib/messenger/composer';
 import type { TypedText } from './message-composer';
 import { MessageThread } from './message-thread';
 import { useTranslations } from 'next-intl';
@@ -32,6 +33,7 @@ const render = (node: ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date()} onError={() => {}}><ConfirmProvider>{node}</ConfirmProvider></NextIntlClientProvider>,
 ).replaceAll('&#x27;', "'");
 const noop = () => {};
+const on = { enabled: ['whatsapp'], channels: {}, messenger: { available: true, unavailableReason: null, inUse: true } };
 const PSID = '7012345678901234';
 const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 const chat = (hours = 1, over: Partial<Conversation> = {}) => ({
@@ -93,6 +95,41 @@ describe('the thread of a Messenger chat', () => {
     for (const text of ['data-automation-banner', en.Inbox.messageThread.tileResume, 'data-composer-more'])
       { expect(html, text).not.toContain(text); expect(whatsapp, text).toContain(text); }
     expect(whatsapp).not.toContain('data-composer-read-only');
+  });
+
+  it('can be answered while the workspace state carries Messenger: text, photo, video, audio, document and quick replies only', () => {
+    h.channels = { ...on, composerTools: true };
+    const html = thread(chat());
+    expect(html).not.toContain('data-composer-read-only');
+    expect(html.match(/<textarea[^>]*>/)?.[0]).not.toMatch(/ disabled/);
+    const t = en.Inbox.composer;
+    for (const text of [t.photo, t.video, words.audio, t.document, t.quickReplies]) expect(html, text).toContain(text);
+    for (const accept of Object.values(MESSENGER_ACCEPT)) expect(html).toContain(`accept="${accept}"`);
+    for (const text of [t.sendTemplate, t.interactiveMessage, t.sendForm, t.sendPaymentLink, t.sendProducts, t.sendStorefrontLink, t.voiceNote, t.mediaLibrary, t.location,
+      t.draftWithAI, 'data-composer-templates', 'data-composer-use-template']) expect(html, text).not.toContain(text);
+  });
+
+  it('closes the box after 24 hours, or after 7 days with the Human Agent approval of Messenger', () => {
+    const closed = (html: string) => / disabled/.test(html.match(/<textarea[^>]*>/)?.[0] ?? '');
+    h.channels = on;
+    expect(closed(thread(chat(25)))).toBe(true);
+    expect(thread(chat(25))).not.toContain('data-composer-use-template');
+    h.channels = { ...on, messenger: { ...on.messenger, humanAgent: true } };
+    const late = thread(chat(25));
+    expect(closed(late)).toBe(false);
+    expect(late).toContain('data-messenger-window="human_agent"');
+    expect(closed(thread(chat(24 * 7 + 1)))).toBe(true);
+  });
+
+  it('says why a stored message failed, and never calls an unclear one failed', () => {
+    const ours = (over: Partial<Message>) => message({ id: 'm2', sender_type: 'agent', content_text: 'hi', ...over });
+    const failed = thread(chat(), nobody, false, [ours({ status: 'failed', interactive_payload: { messenger: { failure: 'media_refused' } } as unknown as Message['interactive_payload'] })]);
+    expect(failed).toContain(words.failure.media_refused);
+    expect(failed).not.toContain(en.Inbox.bubble.failure.retry);
+    const unclear = thread(chat(), nobody, false, [ours({ status: 'unknown' })]);
+    expect(unclear).toContain(words.failure.delivery_uncertain);
+    expect(unclear).not.toContain('Instagram');
+    expect(unclear).not.toContain(en.Inbox.bubble.notDelivered);
   });
 
   it('says in Messenger\'s words that a kind of message is not supported, and promises no read ticks', () => {

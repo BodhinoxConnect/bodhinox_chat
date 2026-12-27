@@ -1308,7 +1308,28 @@
       "pageFilter": "Facebook Page",
       "allPages": "All Pages",
       "readOnly": "You can read Messenger chats here. To reply, use your Facebook Page's inbox.",
-      "windowClosed": "The 24-hour reply window is closed. It opens again when the customer writes."
+      "windowClosed": "The 24-hour reply window is closed. It opens again when the customer writes.",
+      "windowClosedShort": "Reply window closed",
+      "audio": "Audio file",
+      "notHere": "Not available on Messenger",
+      "failure": {
+        "messenger_window_closed": "The time to reply is over. You can write again when the customer writes.",
+        "messenger_page_disconnected": "This Facebook Page is disconnected. An admin can connect it again in Settings, Messenger.",
+        "messenger_token_invalid": "Facebook ended the access to this Page. An admin must reconnect it in Settings, Messenger.",
+        "messenger_permission_missing": "A Facebook permission for this Page is missing. An admin must reconnect it in Settings, Messenger.",
+        "contact_blocked": "This contact is blocked. Unblock them to write.",
+        "recipient_unavailable": "This person can't be reached on Messenger now. They may have blocked the Page or closed their account.",
+        "channel_not_supported": "This can't be sent on Messenger from here. Use your Facebook Page's inbox.",
+        "text_too_long": "The message is too long for Messenger. Make it shorter or send it in parts.",
+        "invalid_request": "The message could not be read. Check it and send it again.",
+        "unsupported_media": "This file can't be sent on Messenger. Attach it again or choose another file.",
+        "file_too_large": "The file is too large for Messenger. Send a smaller one.",
+        "media_refused": "Facebook could not use this file. Send it as a document or in another format.",
+        "rate_limited": "Too many messages at the moment. Wait a minute, then send it again.",
+        "meta_error": "Facebook did not accept the message. Try again in a few minutes.",
+        "save_failed": "Something went wrong here and the message was not sent. Send it again.",
+        "delivery_uncertain": "Nobody knows if this message arrived. Check the chat in your Facebook Page's inbox before you write it again."
+      }
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp inbox",
