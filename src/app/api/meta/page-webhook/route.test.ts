@@ -157,6 +157,30 @@ describe('[v2.3-f] Messenger on the same callback', () => {
     expect([h.persist.mock.calls, db.writes]).toEqual([[[PAGE, JSON.parse(PAGE)]], []]);
   });
 
+  it('a mixed delivery whose messages cannot be stored is asked for again, whole, with the same receipt key', async () => {
+    enable();
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    const body = delivery({ id: LIVE, time: 5, changes: [lead], messaging: [message(LIVE)] });
+    db.fail = true;
+    expect((await post(body)).status).toBe(503);
+    expect([h.persist.mock.calls.length, stored()]).toEqual([1, []]);
+    db.fail = false;
+    expect((await post(body)).status).toBe(200);
+    // The lead part is the same call: persistPageWebhook finds its first receipt by the raw body.
+    expect(h.persist.mock.calls[1]).toEqual(h.persist.mock.calls[0]);
+    expect(stored()).toHaveLength(1);
+  });
+
+  it('keeps only the fields that are read: odd keys and depth never reach the database', async () => {
+    messengerOnly();
+    const deep = '['.repeat(20_000) + ']'.repeat(20_000);
+    const odd = JSON.stringify({ mid: 'm_1', text: 'hi', nlp: { 'a\0b': 1 }, '\ud800': 2, attachments: [{ type: 'image', title: 'secret title', payload: { url: 'https://a.test/x', extra: 1 } }] });
+    const event = `{"sender":{"id":"${PSID}","user_ref":"r"},"recipient":{"id":"${LIVE}"},"timestamp":5,"message":${odd.slice(0, -1)},"deep":${deep}}}`;
+    expect((await post(`{"object":"page","entry":[{"id":"${LIVE}","messaging":[${event}]}]}`)).status).toBe(200);
+    expect(stored()[0][1].events).toEqual([{ sender: { id: PSID }, recipient: { id: LIVE }, timestamp: 5,
+      message: { mid: 'm_1', text: 'hi', attachments: [{ type: 'image', payload: { url: 'https://a.test/x' } }] } }]);
+  });
+
   it('answers 200 and stores nothing for a Page without a live connection, for our own echo, and with both switches off', async () => {
     messengerOnly();
     db.live = [];

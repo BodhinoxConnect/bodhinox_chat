@@ -426,8 +426,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Rules into Flows (P3 row 10
     // Only a Messenger chat: nothing starts.
     const only = await contact();
     await q('DELETE FROM conversations WHERE id=$1', [only.conversation]);
-    await messenger(only.id);
+    const chat = await messenger(only.id);
     expect(await start(only.id)).toEqual(['none', 0, 'unavailable', 'unavailable']);
+    // Nor when somebody takes the Messenger chat.
+    const assigned = await liveFlow(A, ownerA, 'conversation_assigned', { agent_id: ownerA }, tagStep('add', marker));
+    await q('UPDATE conversations SET assigned_agent_id=$1 WHERE id=$2', [ownerA, chat]);
+    const jobs = await eventJobs(only.id);
+    expect([jobs.length, await handle(A, jobs[0].payload), await runsOf(assigned)]).toEqual([1, 0, []]);
   });
 
   it('with the flag off: no event is queued and a queued one starts nothing', async () => {

@@ -7,10 +7,20 @@ import { linkIdentity } from '@/lib/contacts/identity-link';
 import { mergeContacts } from '@/lib/contacts/merge';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { handleJob } from '@/lib/jobs/handlers';
-import type { Job } from '@/lib/jobs/queue';
+import { JobHeldError, type Job } from '@/lib/jobs/queue';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture, type TenantPair } from '@/test/tenancy/fixtures';
+
+/** The database refuses this text the first time, as a lost connection would. */
+const breaks = vi.hoisted(() => ({ text: '' }));
+vi.mock('@/lib/whatsapp/ingest', async (original) => {
+  const actual = await original<typeof import('@/lib/whatsapp/ingest')>();
+  return { ...actual, ingestInboundMessageTx: async (...args: Parameters<typeof actual.ingestInboundMessageTx>) => {
+    if (breaks.text && args[1].contentText === breaks.text) { breaks.text = ''; throw new Error('connection lost'); }
+    return actual.ingestInboundMessageTx(...args);
+  } };
+});
 
 const APP = '1659296118988721', SECRET = 'test-only-secret';
 const digits = () => String(randomInt(1e11, 9e11));
@@ -195,12 +205,81 @@ describe.skipIf(!fixtureDatabaseUrls())('receiving Messenger messages on Postgre
     expect(await people()).toMatchObject([{ account: a.accountId }]);
   });
 
-  it('switched off before the job ran: nothing is stored and the body is emptied', async () => {
-    const [id] = await deliver(from(text('private words')));
+  it('a worker without the switch keeps the message waiting and stores it once it is on; after a week it is emptied', async () => {
+    const [id] = await deliver(from(text('private words'))), [old] = await deliver(from(text('private words too')));
     vi.stubEnv('MESSENGER_ENABLED', '');
-    await process(id);
-    expect([await people(), await receipt(id)]).toEqual([[], { status: 'processed', payload: {} }]);
+    const held = await process(id).catch((error) => error);
+    expect(held).toBeInstanceOf(JobHeldError); // No attempt is spent.
+    expect(held.until.getTime()).toBeGreaterThan(Date.now() + 5 * 60_000);
+    expect([await people(), (await receipt(id)).status]).toEqual([[], 'pending']);
+    await sql("UPDATE webhook_receipts SET created_at=now()-interval '8 days' WHERE id=$1", [old]);
+    await process(old);
+    expect([await people(), await receipt(old)]).toEqual([[], { status: 'processed', payload: {} }]);
     expect(await deliver(from(text('x')))).toEqual([]);
+    vi.stubEnv('MESSENGER_ENABLED', 'true');
+    await process(id);
+    const { chat } = await only();
+    expect((await messages(chat.id)).map((m) => m.content_text)).toEqual(['private words']);
+  });
+
+  it('an answer from the Page inbox whose job runs first waits for the message, and ends when that will not come', async () => {
+    const [message] = await deliver(from(text('hello'))), [answer] = await deliver(echo(text('from the Page inbox')));
+    await expect(process(answer)).rejects.toThrow('waits');
+    expect((await receipt(answer)).status).toBe('pending');
+    await process(message);
+    await process(answer);
+    expect((await messages((await only()).chat.id)).map((m) => [m.sender_type, m.content_text])).toEqual([['customer', 'hello'], ['agent', 'from the Page inbox']]);
+    // Another person, whose message is dropped.
+    psid = digits();
+    const [lost] = await deliver(from(text('hello'))), [late] = await deliver(echo(text('late')));
+    await expect(process(late)).rejects.toThrow('waits');
+    await sql("UPDATE webhook_receipts SET status='processed', payload='{}' WHERE id=$1", [lost]);
+    await process(late);
+    expect([await people(), await receipt(late)]).toEqual([[], { status: 'processed', payload: {} }]);
+  });
+
+  it('both jobs at once never lose the answer', async () => {
+    for (let round = 0; round < 12; round++) {
+      psid = digits();
+      const [message] = await deliver(from(text('hello'))), [answer] = await deliver(echo(text('answer')));
+      const [, first] = await Promise.allSettled([process(message), process(answer)]);
+      if (first.status === 'rejected') { expect(String(first.reason)).toContain('waits'); await process(answer); }
+      expect((await messages((await only()).chat.id)).map((m) => m.content_text).sort()).toEqual(['answer', 'hello']);
+    }
+  });
+
+  it('one delivery: an answer before the message is stored after it, and an event that fails holds back no other', async () => {
+    const other = digits();
+    breaks.text = 'breaks once';
+    const [id] = await deliver(echo(text('answer')), from(text('one')), from(text('breaks once')), from(text('somebody else'), other));
+    await expect(process(id)).rejects.toThrow('connection lost');
+    expect((await receipt(id)).status).toBe('pending');
+    const { chat } = await only();
+    expect((await messages(chat.id)).map((m) => m.content_text)).toEqual(['one', 'answer']);
+    expect(await people(other)).toHaveLength(1);
+    await process(id);
+    expect((await messages(chat.id)).map((m) => m.content_text)).toEqual(['one', 'answer', 'breaks once']);
+    expect([(await receipt(id)).status, (await only()).chat.unread_count]).toEqual(['processed', 2]);
+  });
+
+  it('answers from the Page inbox beside a merge or an erasure: no deadlock, no lost answer, nobody is made again', async () => {
+    const admin = { accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const };
+    for (let round = 0; round < 8; round++) {
+      psid = digits();
+      await receive(from(text('one')));
+      const { person, chat } = await only();
+      await sql('DELETE FROM jobs WHERE tenant_id=$1', [a.accountId]);
+      const answers = [await deliver(echo(text('x'))), await deliver(echo(text('y')))].flat();
+      if (round % 2) {
+        const [{ id: target }] = await sql<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Asha') RETURNING id::text AS id", [a.accountId, a.users.owner.userId, `9196${digits().slice(0, 8)}`]);
+        await Promise.all([mergeContacts(admin, target, person.contact_id), ...answers.map(process)]);
+        expect((await people()).map((p) => p.contact_id)).toEqual([target]);
+        expect((await messages(chat.id)).map((m) => m.content_text).sort()).toEqual(['one', 'x', 'y']);
+      } else {
+        await Promise.all([runContactErasure(a.accountId, { contactId: person.contact_id }), ...answers.map(process)]);
+        expect([await people(), await messages(chat.id)]).toEqual([[], []]);
+      }
+    }
   });
 
   it('follows a merge and a link that happened before the next message', async () => {

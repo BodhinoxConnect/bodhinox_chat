@@ -22,13 +22,15 @@ describe('assertStagingRecipient', () => {
   });
 
   it('allows listed recipients and refuses the rest', () => {
-    staging('+91 98765 43210, QA@example.test, @team.example.test, ig:1784, US.1349');
+    staging('+91 98765 43210, QA@example.test, @team.example.test, ig:1784, msgr:2468, US.1349');
     expect(() => assertStagingRecipient('whatsapp', '919876543210')).not.toThrow();
     expect(() => assertStagingRecipient('whatsapp', '+91-98765-43210')).not.toThrow();
     expect(() => assertStagingRecipient('whatsapp', 'US.1349')).not.toThrow();
     expect(() => assertStagingRecipient('email', 'qa@EXAMPLE.test')).not.toThrow();
     expect(() => assertStagingRecipient('email', 'dev@team.example.test')).not.toThrow();
     expect(() => assertStagingRecipient('instagram', '1784')).not.toThrow();
+    expect(() => assertStagingRecipient('messenger', '2468')).not.toThrow();
+    expect(refused(() => assertStagingRecipient('messenger', '1784'))).toBeInstanceOf(StagingSendRefusedError);
     expect(refused(() => assertStagingRecipient('whatsapp', '919999999999'))).toBeInstanceOf(StagingSendRefusedError);
     expect(refused(() => assertStagingRecipient('email', 'dev@evil-team.example.test'))).toBeInstanceOf(StagingSendRefusedError);
     expect(refused(() => assertStagingRecipient('instagram', '1785'))).toBeInstanceOf(StagingSendRefusedError);

@@ -1,5 +1,5 @@
 // v2.3-f piece F on a real PostgreSQL: the WhatsApp send and reaction routes refuse a Messenger chat by every branch before an intent
-// exists, and the reports show it under its own key without a WhatsApp error code. The contact has a phone and the workspace a
+// exists (with the switch on the send route answers text and files on Messenger itself: composer-send.integration.test.ts), and the reports show it under its own key without a WhatsApp error code. The contact has a phone and the workspace a
 // connected default number, so anything that fell back to WhatsApp would really send. Every request is caught here; nothing leaves.
 import { S3Client } from '@aws-sdk/client-s3';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,6 +73,9 @@ describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to Wh
     const before = await traces();
     const file = 'https://example.com/a.png';
     const refused = { status: 409, code: 'channel_not_supported' };
+    // With the switch on these two are Messenger's own: this Page's token cannot be read, and the files are not in our storage.
+    const own: Record<string, unknown> = flag ? { text: { status: 409, code: 'messenger_token_invalid' }, image: { status: 400, code: 'unsupported_media' },
+      document: { status: 400, code: 'unsupported_media' }, audio: { status: 400, code: 'unsupported_media' } } : {};
     const bodies: Record<string, unknown>[] = [
       { message_type: 'text', content_text: 'Hello', channel: 'whatsapp' },
       { message_type: 'image', media_url: file },
@@ -86,7 +89,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a Messenger chat never falls back to Wh
       { message_type: 'ig_template', template_id: form },
     ];
     for (const body of bodies)
-      expect({ type: body.message_type, ...await call(send, '/api/whatsapp/send', { conversation_id: chat, ...body }) }).toEqual({ type: body.message_type, ...refused });
+      expect({ type: body.message_type, ...await call(send, '/api/whatsapp/send', { conversation_id: chat, ...body }) }).toEqual({ type: body.message_type, ...(own[String(body.message_type)] ?? refused) as object });
     // A sticker's file is checked first: this one is a small WebP in this workspace's own storage, so only the channel refuses it.
     const stored = vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({ ContentRange: 'bytes 0-15/16', Body: { transformToByteArray: async () => WEBP } }));
     expect(await call(send, '/api/whatsapp/send', { conversation_id: chat, message_type: 'sticker', media_url: sticker })).toEqual(refused);

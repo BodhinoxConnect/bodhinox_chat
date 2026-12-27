@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { MESSENGER_WEBHOOK_JOB } from './jobs';
-import { cleanText, metaId, parseMessengerEvent } from './parse';
+import { cleanText, keptFields, metaId, parseMessengerEvent } from './parse';
 
 export const MESSENGER_WEBHOOK_PROVIDER = 'meta_messenger';
 
@@ -15,7 +15,7 @@ export interface MessengerReceipt { messengerPageId: string; pageId: string; eve
 /** The app whose own echoes are left out. */
 export const messengerAppId = (): string | null => metaId(process.env.META_APP_ID?.trim());
 
-/** The events worth keeping per Page id: messages, taps and other apps' echoes, nothing else of them. */
+/** The events worth keeping per Page id: messages, taps and other apps' echoes, with the fields the parser reads. */
 function eventsByPage(payload: Record<string, unknown>): Map<string, unknown[]> {
   const pages = new Map<string, unknown[]>(), appId = messengerAppId();
   for (const entry of payload.entry as { id?: unknown; messaging?: unknown }[]) {
@@ -24,10 +24,9 @@ function eventsByPage(payload: Record<string, unknown>): Map<string, unknown[]> 
     for (const raw of entry.messaging) {
       const parsed = parseMessengerEvent(pageId, raw, appId);
       if (parsed.kind === 'ignored') continue;
-      const { timestamp, message, postback } = raw as Record<string, unknown>;
       const [sender, recipient] = parsed.kind === 'echo' ? [pageId, parsed.psid] : [parsed.psid, pageId];
       if (!pages.has(pageId)) pages.set(pageId, []);
-      pages.get(pageId)!.push({ sender: { id: sender }, recipient: { id: recipient }, timestamp, message, postback });
+      pages.get(pageId)!.push({ sender: { id: sender }, recipient: { id: recipient }, ...keptFields(raw) });
     }
   }
   return pages;

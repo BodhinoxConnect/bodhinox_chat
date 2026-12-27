@@ -53,7 +53,8 @@ function sanitize(error: MetaApiError): MetaApiError {
   });
 }
 
-async function failure(response: Response): Promise<never> {
+/** Throws Meta's error answer with its codes only. */
+export async function failure(response: Response): Promise<never> {
   throw sanitize(await readMetaError(response, `Meta API error: ${response.status}`));
 }
 
