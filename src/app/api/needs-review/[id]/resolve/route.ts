@@ -3,7 +3,7 @@
 //   'send_again' retires it and queues its job once more (src/lib/needs-review/review.ts).
 //   For kind voice_dial they mean "it went out" and "call again"; requeued: the person may be called again, after every check.
 //   200 { id, action, requeued }; 400 invalid_request; 404 not_found (also another workspace's id);
-//   409 not_open (already resolved, or its job is sending right now).
+//   409 not_open (already resolved) or not_yet (its job is sending right now, or a phone may still ring).
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';

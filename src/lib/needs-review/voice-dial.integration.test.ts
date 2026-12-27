@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vites
 import type { CustomRole } from '@/lib/auth/custom-roles';
 import { istDay } from '@/lib/billing/reconciliation';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { deleteVoiceCall } from '@/lib/voice/delete-call';
 import { setVoiceLineOutboundTrunk } from '@/lib/voice/lines';
 import { runVoiceDial, runVoiceDialPlace } from '@/lib/voice/outbound-dial';
@@ -51,15 +52,18 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     await q("UPDATE voice_calls SET started_at = started_at - interval '181 seconds', last_event_at = last_event_at - interval '181 seconds' WHERE id = $1", [callId]);
     expect(await runVoiceCallsSweep(a.accountId)).toBe(1);
   };
-  /** One item that a person must decide. */
-  const open = async (attempts?: number) => {
-    const id = await request();
-    if (attempts) await q('UPDATE voice_call_requests SET attempts = $2 WHERE id = $1', [id, attempts - 1]);
+  const later = (item: string, minutes: number) => q("UPDATE outbound_intents SET created_at = created_at - make_interval(mins => $2) WHERE id = $1", [item, minutes]);
+  /** Dialled, unclear, the call closed, and so long ago that nobody can be talking any more. */
+  const over = async (id: string, minutes = 21) => {
     const call = await unclear(id);
     await swept(call.callId);
+    await later(call.item, minutes);
     expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
     return { id, ...call };
   };
+  /** One item that a person must decide. */
+  const open = async (minutes?: number) => over(await request(), minutes);
+  const remove = (callId: string) => deleteVoiceCall({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, callId);
   const busy = (token: string) => postVoice('finish', finish({ outcome: 'not_answered', ended_by: 'service', reason: 'busy' }), token);
   const refusal = (code: string) => ({ name: 'NeedsReviewError', code });
 
@@ -101,10 +105,11 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
   it('lists it with its contact and its call, for its own workspace only, and not while the call runs', async () => {
     const id = await request(), { callId, item } = await unclear(id);
     expect(await list()).toEqual([]);
-    for (const action of ['was_sent', 'send_again'] as const) await expect(decide(item, action)).rejects.toMatchObject(refusal('not_open'));
+    for (const action of ['was_sent', 'send_again'] as const) await expect(decide(item, action)).rejects.toMatchObject(refusal('not_yet'));
     expect(await of(id)).toMatchObject({ state: 'unclear', call_id: callId, number: NUMBER });
     expect(await record(item)).toMatchObject({ status: 'unknown' });
     await swept(callId);
+    await later(item, 21);
     expect(await list()).toEqual([{ id: item, kind: 'voice_dial', reason: 'dial_unclear', contact: { id: contactId, name: 'Asha' }, conversation_id: null,
       created_at: expect.any(String), can_send_again: true, call_id: callId }]);
     expect(await countNeedsReview(member(a))).toBe(1);
@@ -112,6 +117,49 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     expect(await list(member(b))).toEqual([]);
     await expect(decide(item, 'send_again', member(b))).rejects.toMatchObject(refusal('not_found'));
     expect(await record(item)).toMatchObject({ status: 'unknown' });
+  });
+
+  it.each(['the call closed', 'the call deleted', 'the contact deleted', 'the contact erased'])('nothing is decided while the phone may still ring or talk, and its number stays taken: %s', async (how) => {
+    // The sweep closed the call after three minutes, and nobody knows whether the talk goes on.
+    const { id, item, callId } = await open(3);
+    if (how === 'the call deleted') await remove(callId);
+    if (how === 'the contact deleted') await q('DELETE FROM contacts WHERE id = $1', [contactId]);
+    if (how === 'the contact erased') await runContactErasure(a.accountId, { contactId, requestedBy: a.users.owner.userId }, randomUUID());
+    if (how.startsWith('the contact')) contactId = (await q<{ id: string }>("INSERT INTO contacts(account_id, user_id, phone, name) VALUES($1, $2, $3, 'Asha') RETURNING id::text",
+      [a.accountId, a.users.owner.userId, `+${NUMBER}`]))[0].id;
+    const before = await of(id), other = await request(), due = (wish: string) => q("UPDATE voice_call_requests SET next_at = now() - interval '1 second' WHERE id = $1", [wish]);
+    for (const minutes of [0, 16]) {
+      await later(item, minutes);
+      expect(await list()).toEqual([]);
+      expect(await countNeedsReview(member(a))).toBe(0);
+      for (const action of ['was_sent', 'send_again'] as const) await expect(decide(item, action)).rejects.toMatchObject(refusal('not_yet'));
+      expect(await of(id)).toEqual(before);
+      await due(other);
+      await dial(other, allow);
+      expect(await of(other)).toMatchObject({ state: 'waiting', code: 'contact_busy' });
+    }
+    expect([await record(item), await audits(item), dials]).toMatchObject([{ status: 'unknown' }, [], 1]);
+    await later(item, 2);
+    expect(await list()).toMatchObject([{ id: item, can_send_again: how === 'the call closed' }]);
+    await decide(item, 'was_sent');
+    await due(other);
+    await over(other);
+    expect(dials).toBe(2);
+  });
+
+  it('proof settles it also while the phone may still ring', async () => {
+    const { id, item, callId } = await open(3);
+    await q("UPDATE voice_calls SET end_reason = 'busy' WHERE id = $1", [callId]);
+    await expect(decide(item, 'was_sent')).rejects.toMatchObject(refusal('not_open'));
+    expect(await of(id)).toMatchObject({ state: 'waiting', code: 'busy', number: null });
+  });
+
+  it.each(['was_sent', 'send_again'] as const)('no call is promised for a request whose time is over: %s', async (action) => {
+    const { id, item } = await open();
+    await q("UPDATE voice_call_requests SET expires_at = now() - interval '1 minute' WHERE id = $1", [id]);
+    expect(await list()).toMatchObject([{ id: item, can_send_again: false }]);
+    expect(await decide(item, action)).toMatchObject({ requeued: false });
+    expect(await of(id)).toMatchObject({ state: 'cancelled', code: 'expired', number: null, ended: true });
   });
 
   it('"Call again" phones nobody, keeps the key, and the request passes the whole gate again', async () => {
@@ -127,12 +175,11 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     await runVoiceDialPlace(a.accountId, callId, allow);
     expect(dials).toBe(1);
     // The next dial is a new call with a key of its own.
-    const next = await unclear(id);
+    const next = await over(id);
     expect(next.callId).not.toBe(callId);
     expect(next.item).not.toBe(item);
     expect([dials, (await of(id)).attempts]).toEqual([2, 2]);
     // And with the real rules, which allow nothing, there is none.
-    await swept(next.callId);
     await decide(next.item, 'send_again');
     await dial(id);
     expect(await of(id)).toMatchObject({ state: 'cancelled', code: 'rules_missing' });
@@ -140,13 +187,40 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
   });
 
   it('stops at four dials', async () => {
-    const third = await open(3);
-    expect(await decide(third.item, 'send_again')).toMatchObject({ requeued: true });
-    const fourth = await unclear(third.id);
-    await swept(fourth.callId);
-    expect(await of(third.id)).toMatchObject({ attempts: 4 });
-    expect(await decide(fourth.item, 'send_again')).toMatchObject({ requeued: false });
-    expect(await of(third.id)).toMatchObject({ state: 'done', code: 'not_reached', attempts: 4, number: null, ended: true });
+    let last = await open();
+    const { id } = last;
+    for (let n = 2; n <= 4; n++) {
+      expect(await list()).toMatchObject([{ id: last.item, can_send_again: true }]);
+      expect(await decide(last.item, 'send_again')).toMatchObject({ requeued: true });
+      last = await over(id);
+      expect(await of(id)).toMatchObject({ state: 'unclear', attempts: n });
+    }
+    expect(await list()).toMatchObject([{ id: last.item, can_send_again: false }]);
+    expect(await decide(last.item, 'send_again')).toMatchObject({ requeued: false });
+    expect(await of(id)).toMatchObject({ state: 'done', code: 'not_reached', attempts: 4, number: null, ended: true });
+    expect(dials).toBe(4);
+  });
+
+  it('a call that is deleted after "Call again" ends it: nothing shows any more whether somebody answered', async () => {
+    const { id, item, callId } = await open();
+    await decide(item, 'send_again');
+    await remove(callId);
+    await dial(id, allow);
+    expect(await of(id)).toMatchObject({ state: 'cancelled', code: 'call_gone', ended: true });
+    expect(dials).toBe(1);
+  });
+
+  it.each(['was_sent', 'send_again'] as const)('after the retention took the events of the call nobody is phoned again: %s', async (action) => {
+    const { id, item, callId } = await open();
+    await q("UPDATE voice_call_requests SET expires_at = now() + interval '30 days' WHERE id = $1", [id]);
+    await q("UPDATE voice_calls SET started_at = started_at - interval '8 days', ended_at = ended_at - interval '8 days', last_event_at = last_event_at - interval '8 days' WHERE id = $1", [callId]);
+    await q('DELETE FROM voice_call_events WHERE call_id = $1', [callId]);
+    // Nothing shows any more whether somebody answered.
+    expect(await list()).toMatchObject([{ id: item, can_send_again: false }]);
+    expect(await decide(item, action)).toMatchObject({ requeued: false });
+    await dial(id, allow);
+    expect(await of(id)).toMatchObject({ state: 'cancelled', code: 'call_gone', attempts: 1 });
+    expect(dials).toBe(1);
   });
 
   it('"It went out" ends the request for good', async () => {
@@ -200,7 +274,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     const back = await open();
     expect((await postVoice('turns', { turns: [], events: [answered()] }, back.token)).status).toBe(200);
     expect(await list()).toEqual([]);
-    await expect(decide(back.item, 'send_again')).rejects.toMatchObject(refusal('not_open'));
+    await expect(decide(back.item, 'send_again')).rejects.toMatchObject(refusal('not_yet'));
     expect((await postVoice('finish', finish({ outcome: 'ended', ended_by: 'caller', reason: 'caller_hung_up', answered_at_ms: Date.now() - 20_000, duration_seconds: 20 }), back.token)).status).toBe(200);
     expect(await of(back.id)).toMatchObject({ state: 'done', code: 'talked' });
     const late = await open();
@@ -213,12 +287,12 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
 
   it.each(['was_sent', 'send_again'] as const)('works when the call was deleted, and then calls nobody: %s', async (action) => {
     const { id, item, callId } = await open();
-    await deleteVoiceCall({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, callId);
+    await remove(callId);
     const [row] = await list();
     expect(row).toMatchObject({ id: item, contact: null, can_send_again: false });
     expect(row).not.toHaveProperty('call_id');
     expect(await decide(item, action)).toMatchObject({ requeued: false });
-    expect(await of(id)).toMatchObject({ state: 'done', number: null, ended: true });
+    expect(await of(id)).toMatchObject({ state: 'done', code: 'no_word', number: null, ended: true });
     expect(await list()).toEqual([]);
   });
 
@@ -261,7 +335,7 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     const other = (await q<{ id: string }>(`INSERT INTO voice_call_requests(account_id, contact_id, line_id, purpose, state, call_id, phone_number, start_failures)
       VALUES($1, $2, $3, 'service', 'calling', $4, $5, 20) RETURNING id::text`, [a.accountId, contactId, a.lineId, callId, NUMBER]))[0].id;
     await q('UPDATE outbound_intents SET idempotency_key = $2 WHERE id = $1', [item, `${a.accountId}:voice-dial:${other}:${callId}`]);
-    await expect(decide(item, 'send_again')).rejects.toMatchObject(refusal('not_open'));
+    await expect(decide(item, 'send_again')).rejects.toMatchObject(refusal('not_yet'));
     expect(await of(other)).toMatchObject({ state: 'calling', number: NUMBER });
     expect(await record(item)).toMatchObject({ status: 'unknown' });
   });

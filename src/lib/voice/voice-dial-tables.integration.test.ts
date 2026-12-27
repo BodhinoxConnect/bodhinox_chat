@@ -191,7 +191,7 @@ describe.skipIf(!connectionString)('Calls the AI is to make on PostgreSQL (ca3-c
     expect(await set(A, id, "state='calling', attempts=attempts + 1")).toBe(1);
   });
 
-  it('tells the worker which ones are due, of every workspace, oldest first, at most 100, and nothing but ids and times', async () => {
+  it('tells the worker which ones are due, of every workspace, the oldest of each first, at most 100, and nothing but ids and times', async () => {
     const at = (minutes: number) => new Date(Date.now() + minutes * 60_000);
     // Far in the past, so that rows of other test files do not come first.
     const old = at(-60 * 24 * 365 * 20), older = at(-60 * 24 * 365 * 21);
@@ -212,6 +212,12 @@ describe.skipIf(!connectionString)('Calls the AI is to make on PostgreSQL (ca3-c
     for (const limit of [0, -5]) expect(await due(limit), String(limit)).toHaveLength(1);
     await all("INSERT INTO voice_call_requests(account_id,contact_id,line_id,purpose) SELECT $1,$2,$3,'service' FROM generate_series(1,120)", [A, contactA, lineA]);
     for (const limit of [100, 5000, null]) expect(await due(limit), String(limit)).toHaveLength(100);
+    // One workspace with many, all older, does not hide the others: in turn, each with its oldest.
+    await all('UPDATE voice_call_requests SET next_at=$2 WHERE account_id=$1', [A, older]);
+    const last = await wish(B, { next_at: at(-2) });
+    const [turn, places] = [await due(), (id: string) => mine(turn).indexOf(id)];
+    expect(turn.slice(0, 4).map((r) => r.account_id).sort()).toEqual([A, A, B, B].sort());
+    expect(places(first)).toBeLessThan(places(last));
   });
 
   it('another workspace sees and changes nothing, and a row cannot point to a contact, line or call that is not its own', async () => {

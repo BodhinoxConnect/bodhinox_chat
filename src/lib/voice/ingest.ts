@@ -93,12 +93,12 @@ const OUTBOUND_OUTCOMES: Partial<Record<FinishBody['reason'], FinishBody['outcom
   busy: 'not_answered', dial_failed: 'failed', not_dialled: 'failed', voicemail: 'ended',
 };
 
-/** A reason of ca3-c that cannot be true for this call. Stored, "nobody was reached" about an answered call would let the app phone that person again. */
+/** A reason of ca3-c, or a 'not_answered' of a call we make, that cannot be true for this call. Stored, "nobody was reached" about an answered call would let the app phone that person again. */
 function contradicts(call: LockedCall, body: FinishBody): boolean {
-  const outcome = OUTBOUND_OUTCOMES[body.reason];
-  if (!outcome) return false;
+  const outcome = OUTBOUND_OUTCOMES[body.reason], answered = body.answered_at_ms !== null || body.duration_seconds !== null;
+  if (!outcome) return call.direction === 'outbound' && body.outcome !== 'ended' && [body.outcome, body.reason].includes('not_answered') && answered;
   if (call.direction !== 'outbound' || body.outcome !== outcome) return true;
-  return outcome !== 'ended' && (call.answered_at !== null || body.answered_at_ms !== null || body.duration_seconds !== null);
+  return outcome !== 'ended' && (call.answered_at !== null || answered);
 }
 
 const inCall = <T>(ref: TokenRef, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>

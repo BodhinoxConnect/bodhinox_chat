@@ -61,7 +61,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   async function resolve(item: NeedsReviewItem, action: 'was_sent' | 'send_again') {
     if (action === 'send_again') {
       const ok = await confirm(item.kind === 'voice_dial'
-        ? { title: t('confirmCallTitle'), body: t('confirmCallBody'), confirmLabel: t('callAgain'), destructive: true }
+        ? { title: item.contact?.name ? t('confirmCallNamed', { name: item.contact.name }) : t('confirmCallTitle'), body: t('confirmCallBody'), confirmLabel: t('callAgain'), destructive: true }
         : item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
         : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
@@ -74,6 +74,8 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action }),
       });
+      // Still open, but not to be decided now: it stays on the list.
+      if (res.status === 409 && ((await res.json().catch(() => null)) as { code?: unknown } | null)?.code === 'not_yet') { toast.info(t('notYet')); return; }
       if (res.status === 404 || res.status === 409) toast.info(t('gone'));
       else if (!res.ok) throw new Error(String(res.status));
       else {

@@ -173,10 +173,10 @@ export interface Dial {
 
 /**
  * Proof that the phone was not dialled, and the only one dialPhone() gives. The message is the code for the call. `reason`: a setting is missing,
- * our own check refused the input, staging may not phone this number, or what LiveKit answered. It may be logged.
+ * our own check refused the input, staging may not phone this number, the last check was too long ago, or what LiveKit answered. It may be logged.
  */
 export class DialRefusedError extends NotDispatchedError {
-  constructor(readonly reason: 'not_configured' | 'input' | 'staging' | TwirpRefusal) {
+  constructor(readonly reason: 'not_configured' | 'input' | 'staging' | 'too_late' | TwirpRefusal) {
     super('dial_refused');
     this.name = 'DialRefusedError';
   }

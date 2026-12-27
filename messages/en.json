@@ -31292,6 +31292,7 @@
     "confirmNotSentBody": "It leaves this list. Send it again from the chat if it is still needed.",
     "confirmNotSentCommentBody": "It leaves this list. If it is still needed, do it again under Instagram comments.",
     "confirmCallTitle": "Call this person again?",
+    "confirmCallNamed": "Call {name} again?",
     "confirmCallBody": "Call again only when you are sure the phone did not ring. Otherwise the person may be called twice.",
     "doneSent": "Marked as sent",
     "doneHandled": "Marked as handled",
@@ -31303,6 +31304,7 @@
     "doneNoCall": "Closed. Nobody will be called again.",
     "actionFailed": "Could not save. Try again.",
     "gone": "Already handled",
+    "notYet": "This cannot be decided yet. Try again later.",
     "kinds": {
       "order": "Order message",
       "appointment": "Booking message",

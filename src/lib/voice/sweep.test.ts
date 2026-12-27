@@ -11,7 +11,7 @@ vi.mock('@/lib/db/tenant', () => ({
     h.contexts.push(context);
     const note = (s: TemplateStringsArray, values: unknown[]) => { h.sql.push({ sql: s.join('?'), values }); return s.join('?'); };
     return fn({
-      $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => { note(s, values); return h.calls; },
+      $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => (note(s, values).includes('FROM voice_call_requests') ? [] : h.calls),
       $executeRaw: async (s: TemplateStringsArray, ...values: unknown[]) => (note(s, values).includes('INSERT INTO voice_call_events') && h.eventExists ? 0 : 1),
     });
   },

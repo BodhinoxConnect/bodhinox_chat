@@ -20,7 +20,7 @@ vi.mock('react', async (original) => {
     useEffect: (run: () => void) => { if (!h.started) { h.started = true; run(); } },
   };
 });
-vi.mock('next-intl', () => ({ useTranslations: () => (key: string) => key, useLocale: () => 'en' }));
+vi.mock('next-intl', () => ({ useTranslations: () => (key: string, values?: { name?: string }) => (values?.name ? `${key}:${values.name}` : key), useLocale: () => 'en' }));
 vi.mock('sonner', () => ({ toast: h.toast }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async (options: object) => { h.confirm(options); return h.sure; } }));
 vi.mock('@/lib/auth/client', () => ({
@@ -56,9 +56,15 @@ describe('deciding about a call by the AI', () => {
     h.reply.body = { requeued: true };
     await click('send_again');
     await vi.waitFor(() => expect(h.toast.success).toHaveBeenCalledWith('doneCallAgain'));
-    expect(h.confirm).toHaveBeenCalledWith({ title: 'confirmCallTitle', body: 'confirmCallBody', confirmLabel: 'callAgain', destructive: true });
+    expect(h.confirm).toHaveBeenCalledWith({ title: 'confirmCallNamed:Asha', body: 'confirmCallBody', confirmLabel: 'callAgain', destructive: true });
     expect(h.sent).toEqual([{ url: '/api/needs-review/i1/resolve', body: { action: 'send_again' } }]);
     expect(rowOf(panel())).toBeNull();
+  });
+
+  it('asks about "this person" when the contact has no name', async () => {
+    h.item.contact = { id: 'k', name: null };
+    await click('send_again');
+    await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'confirmCallTitle' })));
   });
 
   it('sends nothing without a yes', async () => {
@@ -84,6 +90,14 @@ describe('deciding about a call by the AI', () => {
     h.item.can_send_again = false;
     await click('was_sent');
     await vi.waitFor(() => expect(h.toast.success).toHaveBeenCalledWith('doneNoCall'));
+  });
+
+  it('an item that cannot be decided yet stays on the list, and nobody is told that it was handled', async () => {
+    h.reply = { status: 409, body: { code: 'not_yet' } };
+    await click('was_sent');
+    await vi.waitFor(() => expect(h.toast.info).toHaveBeenCalledWith('notYet'));
+    expect(rowOf(panel())).not.toBeNull();
+    expect(h.toast.info).not.toHaveBeenCalledWith('gone');
   });
 
   it('an item decided meanwhile leaves the list', async () => {

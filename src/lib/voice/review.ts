@@ -39,13 +39,13 @@ export const VOICE_REASONS = [
 /** 'technical' stands for every code without a sentence: the raw code is never sent. */
 export type VoiceReasonKey = (typeof VOICE_REASONS)[number] | 'technical';
 
-type LastCheckCode = 'dispatch_failed' | 'caller_hung_up' | 'too_late' | 'agent_changed' | 'number_changed' | 'no_price' | 'not_configured' | 'no_agent' | 'rent_due';
+type LastCheckCode = 'dispatch_failed' | 'call_gone' | 'contact_busy' | 'caller_hung_up' | 'too_late' | 'agent_changed' | 'number_changed' | 'no_price' | 'not_configured' | 'no_agent' | 'rent_due';
 /**
  * For a call the AI makes: codes that share one sentence, and those whose sentence above speaks of a call coming in. A new code of the gate that is
  * neither here nor above does not compile.
  */
 const OUTBOUND_KEYS: Record<LastCheckCode | Exclude<OutboundRefusal, (typeof VOICE_REASONS)[number]>, (typeof VOICE_REASONS)[number]> = {
-  caller_hung_up: 'person_hung_up', dispatch_failed: 'not_started', too_late: 'not_started', rent_due: 'number_not_paid',
+  caller_hung_up: 'person_hung_up', dispatch_failed: 'not_started', too_late: 'not_started', contact_busy: 'not_started', call_gone: 'request_gone', rent_due: 'number_not_paid',
   no_number: 'number_unusable', number_unclear: 'number_unusable', number_is_ours: 'number_unusable', number_changed: 'number_unusable',
   no_agent: 'line_not_ready', agent_changed: 'line_not_ready', line_gone: 'line_not_ready', line_not_active: 'line_not_ready', line_leaving: 'line_not_ready',
   line_number_unclear: 'line_not_ready', no_trunk: 'line_not_ready', kyc_missing: 'line_not_ready', kyc_stale: 'line_not_ready', declaration_missing: 'line_not_ready',

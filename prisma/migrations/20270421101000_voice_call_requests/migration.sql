@@ -5,7 +5,8 @@
 -- phone_number is there only while a call runs or its result is unclear, in the one spelling of voice_dnc_entries, so two contacts with one
 --   number count as one person: voice_call_requests_live_number_key allows one such row per number, whatever the channel.
 -- call_id: the last call. A deleted call leaves a request that waits or has ended as it is; one that was calling becomes unclear (trigger).
--- crm_due_voice_dials(limit): the waiting requests whose time has come, of all workspaces, oldest first, at most 100. Ids and times only.
+-- crm_due_voice_dials(limit): the waiting requests whose time has come, of all workspaces, at most 100. Ids and times only. The oldest of each workspace first,
+--   then the second of each, so that none takes all places. It reads the due rows only (voice_call_requests_due_idx).
 -- The keys to contacts, voice_lines and voice_calls follow in 20270421101100 to 20270421101300, one parent per file.
 -- If it aborts on lock_timeout: prisma migrate resolve --rolled-back 20270421101000_voice_call_requests.
 BEGIN;
@@ -84,9 +85,10 @@ END $$;
 
 CREATE FUNCTION crm_due_voice_dials(p_limit integer) RETURNS TABLE (account_id uuid, request_id uuid, next_at timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
-  SELECT r.account_id, r.id, r.next_at FROM voice_call_requests r
-  WHERE r.state = 'waiting' AND r.next_at <= now()
-  ORDER BY r.next_at, r.id LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 100)
+  SELECT d.account_id, d.id, d.next_at FROM (
+    SELECT r.account_id, r.id, r.next_at, row_number() OVER (PARTITION BY r.account_id ORDER BY r.next_at, r.id) AS place
+    FROM voice_call_requests r WHERE r.state = 'waiting' AND r.next_at <= now()) d
+  ORDER BY d.place, d.next_at, d.id LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 100)
 $$;
 REVOKE ALL ON FUNCTION crm_due_voice_dials(integer) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_due_voice_dials(integer) TO bodhinox_worker;

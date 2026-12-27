@@ -24,7 +24,7 @@ import { hasSqlState } from './inbound';
 import { createDialRoom, deleteRoom, dialPhone, DialRefusedError, livekitConfig, type Dial, type LivekitConfig } from './livekit';
 import { assertVoiceOutboundAllowed, voiceOutboundCheck } from './outbound-gate';
 import { outboundRules, type OutboundDial, type OutboundRules } from './outbound-rules';
-import { answeredBefore, closeDialIntentTx, DIAL_SENT_KEY, dialKey, refuseRequestTx, settleDialTx } from './outbound-settle';
+import { closeDialIntentTx, DIAL_SENT_KEY, DIALLED, dialKey, neverAgain, phoneMayRing, refuseRequestTx, settleDialTx } from './outbound-settle';
 import { nextVoiceState } from './state';
 import { holdForCall, reserveCheck } from './wallet/hold';
 import { walletMinutePrice } from './wallet/price';
@@ -34,6 +34,8 @@ const DIAL_ATTEMPTS = 5;
 const SCHEDULE_INTERVAL_MS = 60_000;
 /** The agent waits 30 s for the phone, counted from its 'ready'. */
 export const READY_MAX_SECONDS = 15;
+/** A worker that froze after the last check does not send any more. */
+const SEND_WITHIN_MS = 5_000;
 
 const inWorkspace = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 const note = (step: string, code: string) => console.warn('[voice] dial', { step, code });
@@ -67,11 +69,10 @@ export async function scheduleVoiceDials(now: number = Date.now()): Promise<numb
 
 // -------------------------------------------------------------------------------------------------------- a call not dialled
 
-/** Under the call's lock: with this event the phone may have rung. */
+/** Under the call's lock: the phone may have rung. */
 async function dialSent(tx: TenantTransaction, call: LockedCall): Promise<boolean> {
-  const rows = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_events
-    WHERE account_id = ${call.account_id}::uuid AND call_id = ${call.id}::uuid AND event_key = ${DIAL_SENT_KEY}`;
-  return rows.length > 0;
+  const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT ${DIALLED} AS yes FROM voice_calls c WHERE c.account_id = ${call.account_id}::uuid AND c.id = ${call.id}::uuid`;
+  return row?.yes !== false;
 }
 
 /** Ends a call for which it is proven that nobody was phoned. The request follows in callEndedTx. Its room, when the call has ended. */
@@ -96,34 +97,34 @@ async function dropRoom(config: LivekitConfig | null, room: string | null): Prom
 // ----------------------------------------------------------------------------------------------------------------- voice.dial
 
 /**
- * Whether we talk with this person now, in or out, by phone or on WhatsApp. A call that the sweep closed can still be talking: its token then has a place. A call we
- * make whose contact was deleted meanwhile no longer shows whom it is with, so every dial of the workspace waits for its end.
+ * Whether we talk with this person now, in or out, by phone or on WhatsApp, in another call than `callId`. A call that the sweep closed can still be talking:
+ * its token then has a place.
  */
-async function inAnotherCall(tx: TenantTransaction, accountId: string, contactId: string, phoneNumber: string): Promise<boolean> {
+async function inAnotherCall(tx: TenantTransaction, accountId: string, contactId: string, phoneNumber: string, callId: string): Promise<boolean> {
   const spellings = callerSpellings(phoneNumber);
   const [row] = await tx.$queryRaw<{ yes: boolean }[]>`WITH person AS (SELECT id FROM contacts
       WHERE account_id = ${accountId}::uuid AND (id = ${contactId}::uuid OR phone_normalized = ANY(${spellings}::text[])))
-    SELECT EXISTS (SELECT 1 FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.channel <> 'web_test'
-        AND (c.contact_id IN (SELECT id FROM person) OR c.remote_phone = ANY(${spellings}::text[]) OR (c.direction = 'outbound' AND c.contact_id IS NULL))
+    SELECT EXISTS (SELECT 1 FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id <> ${callId}::uuid AND c.channel <> 'web_test'
+        AND (c.contact_id IN (SELECT id FROM person) OR c.remote_phone = ANY(${spellings}::text[]))
         AND (c.ended_at IS NULL OR EXISTS (SELECT 1 FROM voice_call_tokens t WHERE t.account_id = c.account_id AND t.call_id = c.id AND t.slot_until > now())))
       OR EXISTS (SELECT 1 FROM whatsapp_calls w WHERE w.account_id = ${accountId}::uuid AND w.contact_id IN (SELECT id FROM person)
         AND w.status IN ('ringing', 'accepted', 'dialing') AND w.started_at > now() - interval '4 hours') AS yes`;
   return row?.yes !== false;
 }
 
-/** The longest a phone can ring and talk after its dial: 900 s (MAX_CALL_SECONDS), 45 s of ringing, LiveKit's 60 s more, and some spare. */
-const ERASED_DIAL_MINUTES = 20;
 /**
- * A dial of this workspace whose contact was erased while the phone may still ring. Its request and call are gone and nothing holds the number, so nobody can
- * tell whom it was to: every dial waits. The send record stays, with ids only. A contact that was only deleted leaves its call (inAnotherCall), and a
- * deleted call its request.
+ * Whether this phone may still ring or talk from a dial whose contact, and with it the request that held the number, is gone. The send record stays, with ids only.
+ *  - The contact was deleted: its number is on the call now (trigger contacts_voice_calls_keep_number). Only that number waits, and longer than 20 minutes while a
+ *    person is asked about the dial. The last ten digits decide, as for the do-not-call list: the contact may have been saved anew since, in another spelling.
+ *  - It was erased, or the call was deleted too: nobody can tell whom that dial was to, so every dial of the workspace waits.
  */
-async function erasedDialOpen(tx: TenantTransaction, accountId: string): Promise<boolean> {
+async function lostDialOpen(tx: TenantTransaction, accountId: string, phoneNumber: string): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT EXISTS (SELECT 1 FROM outbound_intents i
+    LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid
     WHERE i.account_id = ${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:voice-dial:%`} AND i.status <> 'failed'
-      AND i.created_at > now() - make_interval(mins => ${ERASED_DIAL_MINUTES}::int)
       AND NOT EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = i.account_id AND r.id::text = split_part(i.idempotency_key, ':', 3))
-      AND NOT EXISTS (SELECT 1 FROM voice_calls c WHERE c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid)) AS yes`;
+      AND CASE WHEN c.remote_phone IS NULL THEN ${phoneMayRing('i')}
+        ELSE right(c.remote_phone, 10) = right(${phoneNumber}, 10) AND (${phoneMayRing('i')} OR i.status <> 'accepted') END) AS yes`;
   return row?.yes !== false;
 }
 
@@ -145,11 +146,11 @@ async function startDial(tx: TenantTransaction, accountId: string, requestId: st
   const refuse = async (code: string) => { await refuseRequestTx(tx, accountId, requestId, code); note('start', code); return null; };
 
   if (request.expired) return refuse('expired');
-  if (await answeredBefore(tx, accountId, requestId, request.contact_id)) return refuse('talked');
+  const never = await neverAgain(tx, accountId, requestId);
+  if (never) return refuse(never);
   const target = await voiceOutboundCheck(tx, { accountId, contactId: request.contact_id, lineId: request.line_id, channel: request.channel, purpose: request.purpose }, rules);
   if (typeof target === 'string') return refuse(target);
   if (!config) return refuse('not_configured');
-  if (await inAnotherCall(tx, accountId, request.contact_id, target.phoneNumber)) return refuse('contact_busy');
 
   // From here a refusal takes the new call back. Two requests for one number meet at the unique key: the second waits for the first, and loses.
   await tx.$executeRaw`SAVEPOINT voice_dial`;
@@ -179,16 +180,17 @@ async function newCall(tx: TenantTransaction, accountId: string, request: Reques
     RETURNING id::text`;
   await tx.$executeRaw`INSERT INTO voice_call_events(account_id, call_id, event_key, kind, source, applied, occurred_at)
     VALUES(${accountId}::uuid, ${call.id}::uuid, 'app:dial_started', 'dial_started', 'app', true, ${now}::timestamptz)`;
+  // Before the wallet: this waits for whoever holds the number now, and calls coming in need the wallet.
+  await tx.$executeRaw`UPDATE voice_call_requests SET state = 'calling', call_id = ${call.id}::uuid, phone_number = ${target.phoneNumber}, code = NULL
+    WHERE account_id = ${accountId}::uuid AND id = ${request.id}::uuid`;
+  // After it: a delete or an erasure that ran until now held the number.
+  if (await inAnotherCall(tx, accountId, request.contact_id, target.phoneNumber, call.id) || await lostDialOpen(tx, accountId, target.phoneNumber)) return 'contact_busy';
   const hold = await reserveCheck(tx, accountId, maxSeconds);
   // A call that comes in is free while calls have no price. One that we make never is.
   if (hold === null) return 'no_price';
   if (typeof hold === 'string') return hold;
   await holdForCall(tx, accountId, call.id, hold);
   const { claim } = await createClaim(tx, { callId: call.id, agentId: target.agentId });
-  await tx.$executeRaw`UPDATE voice_call_requests SET state = 'calling', call_id = ${call.id}::uuid, phone_number = ${target.phoneNumber}, code = NULL
-    WHERE account_id = ${accountId}::uuid AND id = ${request.id}::uuid`;
-  // Last: an erasure that ran until now held the number, and the UPDATE waited for it.
-  if (await erasedDialOpen(tx, accountId)) return 'contact_busy';
   return { callId: call.id, room, claim };
 }
 
@@ -229,7 +231,10 @@ async function lastCheck(tx: TenantTransaction, accountId: string, requestId: st
   if (target.phoneNumber !== request.phone_number) throw no('number_changed');
   // The agent that waits in the room is not the line's any more: the gate asked about another one.
   if (target.agentId !== call.agent_id) throw no('agent_changed');
-  if (await answeredBefore(tx, accountId, requestId, request.contact_id)) throw no('talked');
+  const never = await neverAgain(tx, accountId, requestId);
+  if (never) throw no(never);
+  // They may have phoned us since the start.
+  if (await inAnotherCall(tx, accountId, request.contact_id, target.phoneNumber, callId)) throw no('contact_busy');
   const [money] = await tx.$queryRaw<{ held: boolean }[]>`SELECT EXISTS (SELECT 1 FROM voice_wallet_holds
     WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND state = 'open') AS held`;
   if (money?.held !== true || await walletMinutePrice(tx) === null) throw no('no_price');
@@ -246,17 +251,22 @@ async function lastCheck(tx: TenantTransaction, accountId: string, requestId: st
 }
 
 /**
- * After a dial that did not simply work, also one of a run before this. Proof that nobody was phoned: no 'app:dial_sent', or a refusal that dispatchOnce
- * recorded. The call is closed then, and its room is returned. Else the phone may be ringing: call and room are left alone, and the request is unclear.
+ * After a dial that did not simply work, also one of a run before this. Proof that nobody was phoned: no 'app:dial_sent', or the refusal of the request that
+ * this very run sent. A 'failed' send record is none: another run or a person may have written it. The call is closed then, and its room is returned. Else
+ * the phone may be ringing: call and room are left alone, and the request is unclear.
  */
 const afterFailure = (accountId: string, requestId: string, callId: string, code: string | null) => inWorkspace(accountId, async (tx) => {
   const call = await lockCall(tx, callId);
   if (!call) return null;
   const sent = await dialSent(tx, call);
-  const [intent] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM outbound_intents
-    WHERE account_id = ${accountId}::uuid AND idempotency_key = ${`${accountId}:${dialKey(requestId, callId)}`}`;
-  if (!sent || intent?.status === 'failed') {
-    const room = await closeCall(tx, call, code ?? (sent ? 'dial_refused' : 'dispatch_failed'));
+  if (!sent || code === 'dial_refused') {
+    // The call ended before the refusal came, so its end did not know that nobody was phoned.
+    if (sent && call.ended_at) {
+      await tx.$executeRaw`UPDATE voice_calls SET status = 'failed', end_reason = 'dial_refused' WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid AND answered_at IS NULL
+        AND EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = ${accountId}::uuid AND r.call_id = ${callId}::uuid AND r.state = 'unclear')`;
+      await settleDialTx(tx, accountId, callId);
+    }
+    const room = await closeCall(tx, call, code ?? 'dispatch_failed');
     if (!sent) await closeDialIntentTx(tx, accountId, requestId, callId, false);
     return room;
   }
@@ -278,8 +288,16 @@ export async function runVoiceDialPlace(accountId: string, callId: string, rules
   // The contact was deleted, and the wish to phone with it.
   if (!request) return dropRoom(config, await abandon(accountId, callId, 'request_gone'));
   try {
-    await dispatchOnce(accountId, dialKey(request.id, callId),
-      async () => dialPhone(config, await inWorkspace(accountId, (tx) => lastCheck(tx, accountId, request.id, callId, config, rules))));
+    await dispatchOnce(accountId, dialKey(request.id, callId), async () => {
+      let checkedAt = 0;
+      const dial = await inWorkspace(accountId, async (tx) => {
+        const checked = await lastCheck(tx, accountId, request.id, callId, config, rules);
+        checkedAt = Date.now();
+        return checked;
+      });
+      if (Date.now() - checkedAt > SEND_WITHIN_MS) throw new DialRefusedError('too_late');
+      return dialPhone(config, dial);
+    });
   } catch (error) {
     const refused = error instanceof NotDispatchedError;
     if (!refused && !(error instanceof UncertainDispatchError)) throw error;

@@ -256,7 +256,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(ids).not.toContain(fresh.id);
     expect(ids).not.toContain(running.id);
     expect((await listNeedsReview(asA, { kind: 'other' })).items.find((i) => i.id === stuck.id)?.reason).toBe('stuck_sending');
-    await expect(resolveNeedsReview(asA, running.id, 'send_again')).rejects.toMatchObject({ code: 'not_open' });
+    await expect(resolveNeedsReview(asA, running.id, 'send_again')).rejects.toMatchObject({ code: 'not_yet', status: 409 });
+  });
+
+  it('a decision during a send that hangs stays when that send ends as unclear', async () => {
+    const key = `ig_send:${randomUUID()}`;
+    let lose!: (error: Error) => void;
+    const running = dispatchOnce(accountA, key, () => new Promise((_, reject) => { lose = reject; })).catch((error: Error) => error.name);
+    const record = async () => (await db.query('SELECT id::text AS id, status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0] as { id: string; status: string };
+    await vi.waitFor(async () => { expect(await record()).toMatchObject({ status: 'dispatching' }); expect(lose).toBeTypeOf('function'); });
+    // As resolveNeedsReview writes it, ten minutes after the send began.
+    await db.query("UPDATE outbound_intents SET status = 'accepted' WHERE id=$1", [(await record()).id]);
+    lose(new Error('socket closed'));
+    expect(await running).toBe('UncertainDispatchError');
+    expect(await record()).toMatchObject({ status: 'accepted' });
   });
 
   it('a send another screen already resolved is not listed', async () => {

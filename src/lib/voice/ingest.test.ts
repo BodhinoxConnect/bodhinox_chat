@@ -20,6 +20,7 @@ vi.mock('@/lib/db/tenant', () => ({
       }
       if (sql.includes('SELECT event_key')) return (values[2] as string[]).filter((key) => h.events.includes(key)).map((event_key) => ({ event_key }));
       if (sql.includes('SELECT seq')) return [...h.turns].sort((a, b) => a - b).map((seq) => ({ seq }));
+      if (sql.includes('FROM voice_call_requests')) return [];
       return [{ n: sql.includes('voice_call_events') ? h.eventCount : 0 }];
     },
     $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {

@@ -28,10 +28,10 @@ export const DIAL_LADDER_SECONDS = [30 * MINUTE, 120 * MINUTE, 24 * 60 * MINUTE]
 export const MAX_START_FAILURES = 5;
 const LONG_WAIT = 30 * MINUTE;
 
-type DialRefusal = OutboundRefusal | MoneyRefusal | 'no_price' | 'not_configured' | 'contact_busy' | 'workspace_busy' | 'platform_busy' | 'expired' | 'talked';
+type DialRefusal = OutboundRefusal | MoneyRefusal | NeverAgain | 'no_price' | 'not_configured' | 'contact_busy' | 'workspace_busy' | 'platform_busy' | 'expired';
 /** A refusal before the phone was dialled: seconds until the next try, or null when the request ends. It counts neither as a dial nor as a failed start. */
 const AFTER_REFUSAL: Record<DialRefusal, number | null> = {
-  do_not_call: null, contact_blocked: null, no_number: null, number_unclear: null, number_is_ours: null, line_gone: null, expired: null, talked: null,
+  do_not_call: null, contact_blocked: null, no_number: null, number_unclear: null, number_is_ours: null, line_gone: null, expired: null, talked: null, call_gone: null,
   // On purpose: when the rules arrive, nothing old may start to dial.
   rules_missing: null,
   contact_busy: 2 * MINUTE, workspace_busy: 2 * MINUTE, platform_busy: 2 * MINUTE,
@@ -48,19 +48,44 @@ export const DIAL_SENT_KEY = 'app:dial_sent';
 /** dispatchOnce's key of one call's only dial. */
 export const dialKey = (requestId: string, callId: string) => `voice-dial:${requestId}:${callId}`;
 
+const HAS_DIAL_SENT = Prisma.sql`EXISTS (SELECT 1 FROM voice_call_events s WHERE s.account_id = c.account_id AND s.call_id = c.id AND s.event_key = ${DIAL_SENT_KEY})`;
+/**
+ * The phone of call `c` may have rung. "No event" proves the opposite only while the event would still be there: retention.ts deletes the events of a call,
+ * seven days after its start at the earliest (a CHECK). So every older call counts as dialled.
+ */
+export const DIALLED = Prisma.sql`(c.started_at < now() - interval '6 days' OR ${HAS_DIAL_SENT})`;
+
+/**
+ * The phone of an unclear dial may still ring or talk: 900 s (MAX_CALL_SECONDS), 45 s of ringing, LiveKit's 60 s more, and some spare, counted from its send
+ * record (`i` or `r` in the statement). THE ONE CLOCK for all that would free its number without proof: a person's decision (needs-review/review.ts), and a
+ * contact that is gone (outbound-dial.ts). The hourly clean-up below waits for hours.
+ */
+export const phoneMayRing = (record: 'i' | 'r') => Prisma.sql`${Prisma.raw(record)}.created_at > now() - interval '20 minutes'`;
+
 /**
  * Somebody answered call `c`: by the row, by an 'answered' that came too late to change it, or by the phone company, also when our service said busy.
- * An answering machine is nobody.
+ * Its proof can be there before its event is (provider-status.ts), and is an answer unless an event says otherwise. An answering machine is nobody.
  */
-const REACHED = Prisma.sql`(c.end_reason IS DISTINCT FROM 'voicemail' AND (c.answered_at IS NOT NULL OR EXISTS (SELECT 1 FROM voice_call_events e
-  WHERE e.account_id = c.account_id AND e.call_id = c.id AND (e.kind = 'answered' OR (e.source = 'provider' AND e.kind = 'ended')))))`;
+const REACHED = Prisma.sql`(c.end_reason IS DISTINCT FROM 'voicemail' AND (c.answered_at IS NOT NULL OR COALESCE(c.provider_duration_seconds, 0) > 0
+  OR EXISTS (SELECT 1 FROM voice_call_events e WHERE e.account_id = c.account_id AND e.call_id = c.id AND (e.kind = 'answered' OR (e.source = 'provider' AND e.kind = 'ended')))
+  OR (c.provider_confirmed_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM voice_call_events e
+    WHERE e.account_id = c.account_id AND e.call_id = c.id AND e.source = 'provider' AND e.kind IN ('not_answered', 'failed')))))`;
 
-/** Whether somebody answered any call of this request, not only the last one. A merge moves the calls with the contact. */
-export async function answeredBefore(tx: TenantTransaction, accountId: string, requestId: string, contactId: string): Promise<boolean> {
-  const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT EXISTS (SELECT 1 FROM voice_calls c
-    JOIN outbound_intents i ON i.account_id = c.account_id AND i.idempotency_key = ${`${accountId}:${dialKey(requestId, '')}`} || c.id::text
-    WHERE c.account_id = ${accountId}::uuid AND c.contact_id = ${contactId}::uuid AND c.direction = 'outbound' AND ${REACHED}) AS yes`;
-  return row?.yes !== false;
+type NeverAgain = 'talked' | 'call_gone';
+/**
+ * Why this person may not be phoned again for this request, whatever its state says. 'talked': somebody answered any of its calls, not only the last one.
+ * 'call_gone': a call that was dialled, its events or its send record are deleted, so nothing shows any more whether somebody answered. `attempts` counts
+ * the dials, without those that LiveKit or the trunk refused (settle).
+ */
+export async function neverAgain(tx: TenantTransaction, accountId: string, requestId: string): Promise<NeverAgain | null> {
+  const [row] = await tx.$queryRaw<{ talked: boolean; gone: boolean }[]>`SELECT COALESCE(bool_or(${REACHED}), false) AS talked,
+      COALESCE(bool_or(c.id IS NULL AND i.status <> 'failed'), false)
+        OR count(DISTINCT c.id) FILTER (WHERE ${HAS_DIAL_SENT} AND COALESCE(c.end_reason, '') NOT IN ('dial_refused', 'dial_failed'))
+          < (SELECT r.attempts FROM voice_call_requests r WHERE r.account_id = ${accountId}::uuid AND r.id = ${requestId}::uuid) AS gone
+    FROM outbound_intents i LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid
+    WHERE i.account_id = ${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:${dialKey(requestId, '%')}`}`;
+  if (row?.talked !== false) return 'talked';
+  return row.gone === false ? null : 'call_gone';
 }
 
 type Next = { state: 'waiting'; seconds: number } | { state: 'done' | 'cancelled' };
@@ -109,8 +134,7 @@ async function settle(tx: TenantTransaction, accountId: string, callId: string):
   const [request] = await tx.$queryRaw<{ id: string; attempts: number; start_failures: number }[]>`SELECT id::text, attempts::int, start_failures::int
     FROM voice_call_requests WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND state IN ('calling', 'unclear') FOR UPDATE`;
   const [call] = await tx.$queryRaw<{ reason: string | null; confirmed: boolean; reached: boolean; dialled: boolean }[]>`SELECT c.end_reason AS reason,
-      c.provider_confirmed_at IS NOT NULL AS confirmed, ${REACHED} AS reached,
-      EXISTS (SELECT 1 FROM voice_call_events s WHERE s.account_id = c.account_id AND s.call_id = c.id AND s.event_key = ${DIAL_SENT_KEY}) AS dialled
+      c.provider_confirmed_at IS NOT NULL AS confirmed, ${REACHED} AS reached, ${DIALLED} AS dialled
     FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL`;
   if (!request || !call) return;
   const { reason, dialled } = call;
@@ -121,7 +145,11 @@ async function settle(tx: TenantTransaction, accountId: string, callId: string):
   // Also when the talk broke off: whoever was reached is not phoned again by itself.
   if (call.reached) await moveRequest(tx, accountId, request.id, { state: 'done' }, 'talked');
   // Proof that nobody was phoned: the event is written before the request goes out, and only while the call is 'dialing'.
-  else if (!dialled) await (known(reason) ? refuseRequestTx(tx, accountId, request.id, reason) : failedStart(2 * MINUTE));
+  else if (!dialled) {
+    // Swept as 'unknown', it would hold its money for hours, as a call that may have talked.
+    await tx.$executeRaw`UPDATE voice_calls SET status = 'failed' WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid AND status = 'unknown'`;
+    await (known(reason) ? refuseRequestTx(tx, accountId, request.id, reason) : failedStart(2 * MINUTE));
+  }
   // LiveKit said no before it dialled, or the trunk failed before the phone rang (the voice service's rule).
   else if (reason === 'dial_refused' || reason === 'dial_failed') await failedStart(10 * MINUTE, -1);
   else if (reason === 'busy' || reason === 'not_answered' || reason === 'voicemail' || call.confirmed) {

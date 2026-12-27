@@ -10,7 +10,7 @@
 //   - ca2-b: actions of an AI call left 'started' for 10 minutes (voice_action_runs, kind voice_action). No send: either
 //     choice only closes them.
 //   - ca3-c: a call the AI makes that may or may not have gone out (voice-dial:<request>:<call>, kind voice_dial), once that call has
-//     ended. resolveVoiceDial() decides it and nothing else: its key is never freed and no job is queued again.
+//     ended and its phone can neither ring nor talk any more. resolveVoiceDial() decides it and nothing else: its key is never freed and no job is queued again.
 // Only keys dispatchOnce wrote (`<account>:<key>`) are listed; other writers of outbound_intents
 // (the Meta catalogue sync) reconcile their own.
 //
@@ -63,7 +63,7 @@ import { queueCrmSyncTx } from '@/lib/integrations/crm/sync-queue';
 import { voiceCallVisibleSql } from '@/lib/voice/call-list';
 import { lockCall } from '@/lib/voice/call-tokens';
 import { voiceCaptureEnabled } from '@/lib/voice/flag';
-import { DIAL_LADDER_SECONDS, moveRequest, settleDialTx } from '@/lib/voice/outbound-settle';
+import { DIAL_LADDER_SECONDS, moveRequest, neverAgain, phoneMayRing, settleDialTx } from '@/lib/voice/outbound-settle';
 
 export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'crm', 'voice_field', 'voice_action', 'voice_dial', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
@@ -88,7 +88,7 @@ export interface NeedsReviewItem {
   contact: { id: string; name: string | null } | null;
   conversation_id: string | null;
   created_at: string;
-  /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). For a voice_dial: whether that person can be called again. */
+  /** Whether "send again" can queue the job that owns it (false: staff send it from the chat). For a voice_dial: whether that person can be called again (callableAgain). */
   can_send_again: boolean;
   /** An AI call: where a voice_field was heard (`id` is the captured field's), where the agent left an action unfinished (kind voice_action, `id` is the run's), or the call of a voice_dial. */
   call_id?: string;
@@ -104,7 +104,7 @@ export interface NeedsReviewPage {
 }
 
 export class NeedsReviewError extends Error {
-  constructor(readonly code: 'not_found' | 'not_open', readonly status: 404 | 409) {
+  constructor(readonly code: 'not_found' | 'not_open' | 'not_yet', readonly status: 404 | 409) {
     super(code);
     this.name = 'NeedsReviewError';
   }
@@ -254,7 +254,7 @@ function reviewRows(accountId: string, kind: NeedsReviewKind | null, voice: Voic
     LEFT JOIN contacts c ON c.account_id = ${accountId}::uuid AND c.id = COALESCE(o.contact_id, a.contact_id, e.contact_id,
       f.contact_id, br.contact_id, h.contact_id, wc.contact_id, cc.contact_id, ic.contact_id, ml.contact_id, il.contact_id, pl.contact_id, tv.contact_id, tk.contact_id, ac.contact_id, lc.contact_id, vc.contact_id, xv.contact_id, r.customer_id, CASE WHEN r.head IN ('contact-event','crm') THEN r.ref2 END)
     WHERE (${kind}::text IS NULL OR r.kind = ${kind}::text)
-      AND NOT (r.kind = 'voice_dial' AND (NOT ${voice.dials} OR (vc.id IS NOT NULL AND vc.ended_at IS NULL)))
+      AND NOT (r.kind = 'voice_dial' AND (NOT ${voice.dials} OR ${phoneMayRing('r')} OR (vc.id IS NOT NULL AND vc.ended_at IS NULL)))
       AND NOT (r.kind = 'store_event' AND e.resolved_at IS NOT NULL)
       AND NOT (r.kind = 'order' AND EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id = ${accountId}::uuid
         AND m.order_id = r.ref1 AND m.kind = r.part3 AND m.resolved_at IS NOT NULL))
@@ -329,7 +329,8 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
   const kind = options.kind ?? null;
   const page = Math.max(0, Math.trunc(options.page ?? 0));
   const pageSize = Math.min(Math.max(1, Math.trunc(options.pageSize ?? NEEDS_REVIEW_PAGE_SIZE)), NEEDS_REVIEW_PAGE_MAX);
-  return withTenant(ctx, async (tx) => {
+  let dials: string[] = [];
+  const list: NeedsReviewPage = await withTenant(ctx, async (tx) => {
     const voice = await voiceRowsShown(tx, ctx, kind);
     const rows = await tx.$queryRaw<(ListRow & { total: number })[]>(Prisma.sql`
       WITH x AS (${reviewRows(ctx.accountId, kind, voice)})
@@ -342,6 +343,7 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
         WITH x AS (${reviewRows(ctx.accountId, kind, voice)}) SELECT count(*)::int AS total FROM x`);
       total = counted?.total ?? 0;
     }
+    dials = rows.filter((row) => row.kind === 'voice_dial').map((row) => row.id);
     return {
       items: rows.map((row) => ({
         id: row.id,
@@ -353,8 +355,8 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
         created_at: new Date(row.created_at).toISOString(),
         // An AI message: its job had its one turn under the customer message's checkpoint, so it would send nothing.
         // A missed-call message: its job sends nothing once the call is 30 minutes old.
-        // A dial without its contact or its call: nobody is left to call, or nothing shows any more whether somebody answered.
-        can_send_again: row.kind === 'voice_dial' ? row.contact_id !== null : row.kind === 'campaign'
+        // A dial: callableAgain, below.
+        can_send_again: row.kind === 'voice_dial' ? false : row.kind === 'campaign'
           || (row.queueable && row.kind !== 'instagram_comment' && !answeredFromChat(row.k)),
         ...(/^voice-(field|run|dial):[^:]/.test(row.k) ? { call_id: row.k.split(':')[1] } : {}),
         ...(row.kind === 'voice_action' ? { voice_action: row.k.split(':')[2] } : {}),
@@ -364,6 +366,30 @@ export async function listNeedsReview(ctx: ReviewMember, options: { kind?: Needs
       page_size: pageSize,
     };
   });
+  if (dials.length) {
+    const callable = await callableAgain(ctx.accountId, dials);
+    for (const item of list.items) if (callable.has(item.id)) item.can_send_again = true;
+  }
+  return list;
+}
+
+/** ca3-c: why "Call again" would lead to no call, as the code that its request ends with. Null: the person may be called again, if every other check allows it. */
+async function noCallAgain(tx: TenantTransaction, accountId: string, request: { id: string; attempts: number; expired: boolean }): Promise<string | null> {
+  if (request.expired) return 'expired';
+  return request.attempts > DIAL_LADDER_SECONDS.length ? 'not_reached' : neverAgain(tx, accountId, request.id);
+}
+
+/** The dials whose person can be called again, by the rule of resolveVoiceDial. Without its contact a dial has no request any more, and without its call no answer can be seen. */
+async function callableAgain(accountId: string, ids: string[]): Promise<Set<string>> {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const requests = await tx.$queryRaw<{ item: string; id: string; attempts: number; expired: boolean }[]>`SELECT i.id::text AS item, r.id::text, r.attempts::int, r.expires_at <= now() AS expired
+      FROM outbound_intents i JOIN voice_call_requests r ON r.account_id = i.account_id AND r.id::text = split_part(i.idempotency_key, ':', 3)
+        AND r.call_id::text = split_part(i.idempotency_key, ':', 4) AND r.state IN ('calling', 'unclear')
+      WHERE i.account_id = ${accountId}::uuid AND i.id = ANY(${ids}::uuid[])`;
+    const callable = new Set<string>();
+    for (const request of requests) if (await noCallAgain(tx, accountId, request) === null) callable.add(request.item);
+    return callable;
+  }, getWorkerPrisma());
 }
 
 /** How many sends need review (the Settings badge). */
@@ -424,37 +450,39 @@ async function resolveVoiceRun(accountId: string, userId: string, id: string, ac
 }
 
 /**
- * ca3-c: decides whether a call the AI made went out. Null: `id` is no dial. "It went out" ends the request. "Call again" phones nobody: the request
- * waits, and its next dial passes every check again under a key of its own. The key of this dial stays taken, and four dials stay the limit. Only the
- * worker may read requests. Locks as outbound-settle.ts says: call, request, send record (SKIP LOCKED, because an erasure takes those first).
+ * ca3-c: decides whether a call the AI made went out. Null: `id` is no dial. "It went out" ends the request. "Call again" phones nobody: the request waits,
+ * and its next dial passes every check again under a key of its own. The key of this dial stays taken, and four dials stay the limit. Either answer frees the
+ * number, so there is none while the phone may still ring or talk: 'not_yet'. A request that can lead to no call ends as such. Only the worker may read
+ * requests. Locks as outbound-settle.ts says: call, request, send record (SKIP LOCKED, because an erasure takes those first).
  */
-async function resolveVoiceDial(accountId: string, userId: string, id: string, action: NeedsReviewAction): Promise<{ requeued: boolean } | 'not_open' | null> {
+async function resolveVoiceDial(accountId: string, userId: string, id: string, action: NeedsReviewAction): Promise<{ requeued: boolean } | 'not_open' | 'not_yet' | null> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const [seen] = await tx.$queryRaw<{ k: string }[]>`SELECT substr(idempotency_key, 38) AS k FROM outbound_intents
       WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid`;
     const key = seen ? parseReviewKey(seen.k) : null;
     if (key?.kind !== 'voice_dial') return null;
+    const refusal = async () => (await tx.$queryRaw<unknown[]>`SELECT 1 FROM outbound_intents WHERE id = ${id}::uuid AND status IN ('dispatching', 'unknown')`).length ? 'not_yet' : 'not_open';
     const call = key.ref2 ? await lockCall(tx, key.ref2) : null;
-    if (call && !call.ended_at) return 'not_open';
-    // What the call proves by now wins over any opinion, and closes the send record. 'not_open' is returned, not thrown, so that this is kept.
+    if (call && !call.ended_at) return refusal();
+    // What the call proves by now wins over any opinion, and closes the send record. A refusal is returned, not thrown, so that this is kept.
     if (call) await settleDialTx(tx, accountId, call.id);
     // Only while the request still waits for this very call: one that went on since is not this item's to change.
-    const [request] = await tx.$queryRaw<{ id: string; state: string; attempts: number }[]>`SELECT id::text, state, attempts::int FROM voice_call_requests
+    const [request] = await tx.$queryRaw<{ id: string; state: string; attempts: number; expired: boolean }[]>`SELECT id::text, state, attempts::int, expires_at <= now() AS expired FROM voice_call_requests
       WHERE account_id = ${accountId}::uuid AND id = ${key.ref1}::uuid AND state IN ('calling', 'unclear')
         AND call_id IS NOT DISTINCT FROM ${call?.id ?? null}::uuid FOR UPDATE`;
     // The settling failed: the hourly clean-up repeats it first.
-    if (request?.state === 'calling') return 'not_open';
+    if (request?.state === 'calling') return refusal();
     const [open] = await tx.$queryRaw<{ status: string }[]>(Prisma.sql`SELECT i.status FROM outbound_intents i
-      WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} FOR UPDATE OF i SKIP LOCKED`);
-    if (!open) return 'not_open';
+      WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} AND NOT ${phoneMayRing('i')} FOR UPDATE OF i SKIP LOCKED`);
+    if (!open) return refusal();
 
     const sent = action === 'was_sent';
+    // Without the call nothing shows whether somebody answered it, so nobody is phoned again.
+    const end = request && ((call ? await noCallAgain(tx, accountId, request) : 'no_word') ?? (sent ? 'marked_called' : null));
     await tx.$executeRaw`UPDATE outbound_intents SET status = ${sent ? 'accepted' : 'failed'}, result = CASE WHEN ${sent} THEN COALESCE(result, '{}'::jsonb) ELSE result END,
       last_error = ${sent ? 'Marked sent after review' : 'Marked not sent after review'}, updated_at = now() WHERE id = ${id}::uuid`;
-    // Without the call nothing shows whether somebody answered it, so nobody is phoned again.
-    const again = !sent && request !== undefined && call !== null && request.attempts <= DIAL_LADDER_SECONDS.length;
-    if (again) await moveRequest(tx, accountId, request.id, { state: 'waiting', seconds: 0 }, null);
-    else if (request) await moveRequest(tx, accountId, request.id, { state: 'done' }, sent ? 'marked_called' : call ? 'not_reached' : 'no_word');
+    const again = end === null;
+    if (request) await moveRequest(tx, accountId, request.id, again ? { state: 'waiting', seconds: 0 } : { state: end === 'expired' || end === 'call_gone' ? 'cancelled' : 'done' }, end ?? null);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${accountId}::uuid, ${userId}::uuid, ${`needs_review.${action}`}, ${id}, ${JSON.stringify({ kind: 'voice_dial', status: open.status, requeued: again })}::jsonb)`;
     return { requeued: again };
@@ -463,7 +491,7 @@ async function resolveVoiceDial(accountId: string, userId: string, id: string, a
 
 /**
  * Records an admin's decision on one uncertain send. Throws NeedsReviewError not_found (not in this
- * workspace) or not_open (already resolved, or its job is sending right now).
+ * workspace), not_open (already resolved) or not_yet (its job is sending right now, or a phone may still ring).
  */
 export async function resolveNeedsReview(ctx: ReviewMember & { userId: string }, id: string, action: NeedsReviewAction):
   Promise<{ id: string; action: NeedsReviewAction; requeued: boolean }> {
@@ -472,7 +500,7 @@ export async function resolveNeedsReview(ctx: ReviewMember & { userId: string },
   if (voiceArea(ctx)) {
     if (await resolveVoiceRun(accountId, userId, id, action)) return { id, action, requeued: false };
     const dial = await resolveVoiceDial(accountId, userId, id, action);
-    if (dial === 'not_open') throw new NeedsReviewError('not_open', 409);
+    if (typeof dial === 'string') throw new NeedsReviewError(dial, 409);
     if (dial) return { id, action, ...dial };
   }
   return withTenant(ctx, async (tx) => {
@@ -481,9 +509,9 @@ export async function resolveNeedsReview(ctx: ReviewMember & { userId: string },
       SELECT i.id::text AS id, i.status, substr(i.idempotency_key, 38) AS k, i.job_id::text AS job_id
       FROM outbound_intents i WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} FOR UPDATE OF i`);
     if (!row) {
-      const seen = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM outbound_intents
+      const [seen] = await tx.$queryRaw<{ open: boolean }[]>`SELECT status IN ('dispatching', 'unknown') AS open FROM outbound_intents
         WHERE account_id = ${accountId}::uuid AND id = ${id}::uuid AND split_part(idempotency_key, ':', 2) <> 'voice-dial'`;
-      throw seen.length ? new NeedsReviewError('not_open', 409) : new NeedsReviewError('not_found', 404);
+      throw seen ? new NeedsReviewError(seen.open ? 'not_yet' : 'not_open', 409) : new NeedsReviewError('not_found', 404);
     }
     const key = parseReviewKey(row.k);
     // A dial never gets here for a member who may use calls, and is hidden from the others. What follows would free its key.
