@@ -61,11 +61,19 @@ export interface NewVoiceLine {
   sipTrunkId?: string | null;
 }
 
+/** A trunk is for calls in or for calls out. Only the lines of this workspace can be seen here; the live keys stop the same use twice in all of them. */
+async function checkTrunkUse(tx: TenantTransaction, accountId: string, trunk: string, use: 'in' | 'out'): Promise<void> {
+  const other = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_lines WHERE account_id=${accountId}::uuid AND deleted_at IS NULL
+    AND CASE WHEN ${use === 'in'} THEN sip_outbound_trunk_id ELSE sip_trunk_id END = ${trunk} LIMIT 1`;
+  if (other.length) throw new VoiceLineError('already_in_use');
+}
+
 /** The plan feature and room, the line, and its audit row. The caller holds the workspace. */
 async function insertLine(tx: TenantTransaction, ctx: Ctx, line: { label: string; phoneNumber: string; trunk: string | null }, more: object = {}): Promise<{ id: string }> {
   const { accountId, userId } = ctx, { label, phoneNumber, trunk } = line;
   await requireFeature(tx, accountId, 'voice_agent');
   await requireItemRoom(tx, accountId, 'voice_lines');
+  if (trunk !== null) await checkTrunkUse(tx, accountId, trunk, 'in');
   // Row security hides another workspace's line, but both live keys cross workspaces: a conflict inserts nothing.
   const [added] = await tx.$queryRaw<{ id: string }[]>`
     INSERT INTO voice_lines(account_id, label, phone_number, sip_trunk_id, created_by)
@@ -395,6 +403,7 @@ export async function changeVoiceLineTrunk(ctx: Ctx, lineId: string, trunk: stri
     if (line.sip_trunk_id === trunk) return;
     if (line.status === 'active') throw new VoiceLineStepError('wrong_status');
     await checkNoCalls(tx, accountId, lineId);
+    await checkTrunkUse(tx, accountId, trunk, 'in');
     try {
       await tx.$executeRaw`UPDATE voice_lines SET sip_trunk_id=${trunk}, status='pending' WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
     } catch (error) {
@@ -406,7 +415,7 @@ export async function changeVoiceLineTrunk(ctx: Ctx, lineId: string, trunk: stri
 
 /**
  * The LiveKit trunk this line calls out through (ca3-c), whatever its status: calls in do not use it, and it allows no call by itself (outbound-gate.ts).
- * One trunk is never on two live lines, of any workspace. The trunk for calls in is another kind and is refused here. The one it has already changes nothing.
+ * One trunk is never on two live lines, of any workspace. A trunk for calls in is refused. The one it has already changes nothing.
  */
 export async function setVoiceLineOutboundTrunk(ctx: Ctx, lineId: string, trunk: string): Promise<void> {
   if (!TRUNK.test(trunk)) throw new VoiceLineError('invalid_trunk');
@@ -414,7 +423,7 @@ export async function setVoiceLineOutboundTrunk(ctx: Ctx, lineId: string, trunk:
   await withTenant({ accountId, userId, role: 'owner' }, async (tx) => {
     const line = await lockLine(tx, accountId, lineId);
     if (line.sip_outbound_trunk_id === trunk) return;
-    if (line.sip_trunk_id === trunk) throw new VoiceLineError('already_in_use');
+    await checkTrunkUse(tx, accountId, trunk, 'out');
     try {
       await tx.$executeRaw`UPDATE voice_lines SET sip_outbound_trunk_id=${trunk} WHERE account_id=${accountId}::uuid AND id=${lineId}::uuid`;
     } catch (error) {
