@@ -11,6 +11,14 @@ export function messengerEnabled(env: Env = process.env): boolean {
   return env.MESSENGER_ENABLED === 'true';
 }
 
+/** Answering by hand up to 7 days after the customer's last message: only with exactly 'true', once Meta has approved Human Agent. */
+export function messengerHumanAgentEnabled(env: Env = process.env): boolean {
+  return messengerEnabled(env) && env.MESSENGER_HUMAN_AGENT_ENABLED === 'true';
+}
+
+/** Meta's Send API: a text is under 2,000 characters, a file at most 25 MB. */
+export const MESSENGER_LIMITS = { textChars: 1999, fileBytes: 25 * 1024 * 1024 } as const;
+
 export interface MessengerConfig {
   /** META_APP_ID: the login, the Page webhook and lead forms are all of this Meta app. */
   appId: string;

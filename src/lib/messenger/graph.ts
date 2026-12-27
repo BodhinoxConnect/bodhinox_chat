@@ -1,9 +1,11 @@
-// Meta calls for connecting a Facebook Page to Messenger (v2.3-f). Login and code exchange are Facebook Login for Business
+// Meta calls for connecting a Facebook Page to Messenger and sending from it (v2.3-f). Login and code exchange are Facebook Login for Business
 // as Instagram's Unified Login uses it (src/lib/instagram/graph.ts); requests, paging and error cleaning are those of
 // src/lib/meta-ads/graph.ts: a token travels in the Authorization header (debug_token takes the inspected one as the query
 // parameter Meta defines) and an error keeps Meta's codes only. The Page's webhook fields: src/lib/meta/page-subscription.ts.
 import { buildUnifiedLoginUrl, exchangeFacebookLongLived, exchangeUnifiedCode } from '@/lib/instagram/graph';
-import { getAll, request } from '@/lib/meta-ads/graph';
+import { leaseFetch } from '@/lib/jobs/lease';
+import { failure, getAll, GRAPH_BASE, request } from '@/lib/meta-ads/graph';
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import type { MessengerConfig } from './config';
 import { cleanText } from './parse';
@@ -89,4 +91,32 @@ export async function getPersonName(psid: string, pageToken: string): Promise<st
   const { name, first_name, last_name } = await request<Record<string, unknown>>('GET', psid, pageToken, { params: { fields: 'name,first_name,last_name' } });
   const words = typeof name === 'string' && name.trim() ? [name] : [first_name, last_name].filter((part) => typeof part === 'string');
   return cleanText(words.join(' ').slice(0, 500)).trim() || null;
+}
+
+/** One message: a text, or one file that Meta fetches from an https address. */
+export type MessengerContent = { text: string } | { type: 'image' | 'video' | 'audio' | 'file'; url: string };
+
+/**
+ * The Send API. `humanAgentTag`: outside the 24 hours (window.ts decides). Meta fetches a file before it answers, so a file has longer.
+ * Not `request`, which refuses every write on staging: a message goes to the people staging allows (msgr:<id>). A lost answer, and
+ * one without a message id, is never a 4xx, so dispatchOnce records the send as unknown.
+ */
+export async function sendMessage(pageId: string, pageToken: string, psid: string, content: MessengerContent,
+  options: { humanAgentTag: boolean; replyToMid?: string }): Promise<{ messageId: string }> {
+  assertStagingRecipient('messenger', psid);
+  const response = await leaseFetch(`${GRAPH_BASE}/${pageId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${pageToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      recipient: { id: psid },
+      ...(options.humanAgentTag ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : { messaging_type: 'RESPONSE' }),
+      ...(options.replyToMid ? { reply_to: { mid: options.replyToMid } } : {}),
+      message: 'text' in content ? { text: content.text } : { attachment: { type: content.type, payload: { url: content.url } } },
+    }),
+    signal: AbortSignal.timeout('text' in content ? 15_000 : 60_000),
+  });
+  if (!response.ok) await failure(response);
+  const { message_id } = (await response.json()) as { message_id?: unknown };
+  if (typeof message_id !== 'string' || !/^[\x21-\x7e]{1,512}$/.test(message_id)) throw new MetaApiError('Meta API error: send', { httpStatus: 502 });
+  return { messageId: message_id };
 }
