@@ -1093,13 +1093,23 @@ export function MessageThread({
   const openChatRef = useRef(conversationId);
   const composerActions = useRef<ComposerActions>(null);
   // A03 (235): a text the server refused for its length waits here for its chat, in memory only, until the reply box of that chat
-  // is empty: at once, after a note, or when the chat is opened again.
-  const refusedRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }>());
+  // is empty: at once, after a note, or when the chat is opened again. Several come back together. One that came back and was
+  // left untouched when the member opened another chat waits again.
+  const refusedRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }[]>());
+  const givenRef = useRef(new Map<string, { text: string; quote: ReplyDraft | null }>());
   const giveBack = useCallback((id: string) => {
-    const refused = refusedRef.current.get(id);
-    if (!refused || openChatRef.current !== id || !composerActions.current?.takeBack(refused.text)) return;
+    const waiting = refusedRef.current.get(id);
+    if (!waiting?.length || openChatRef.current !== id) return;
+    const refused = { text: waiting.map((one) => one.text).join('\n\n'), quote: waiting[0].quote };
+    if (!composerActions.current?.takeBack(refused.text)) return;
     refusedRef.current.delete(id);
+    givenRef.current.set(id, refused);
     setReplyTo(refused.quote);
+  }, []);
+  const keepRefused = useCallback((id: string, words: string) => {
+    const given = givenRef.current.get(id);
+    givenRef.current.delete(id);
+    if (given && given.text === words) refusedRef.current.set(id, [given, ...(refusedRef.current.get(id) ?? [])]);
   }, []);
   // After the effect above that drops the quote of the chat before.
   useEffect(() => {
@@ -1149,7 +1159,8 @@ export function MessageThread({
         const payload = withName ? { ...answer, error: tApi('send.tooLongWithName', { max: String(answer.max_length) }) } : answer;
         if (withName) {
           reloadCustomerName();
-          refusedRef.current.set(conversation.id, { text, quote });
+          const waiting = refusedRef.current.get(conversation.id) ?? [];
+          if (!waiting.some((one) => one.text === text)) refusedRef.current.set(conversation.id, [...waiting, { text, quote }]);
           giveBack(conversation.id);
         }
 
@@ -1169,7 +1180,8 @@ export function MessageThread({
         // flip status to 'sent' so the UI stops showing "sending".
         onUpdateMessage(tempId, confirmedSendUpdate(payload));
         // Sent after all ("Send again"): it must not come back to be sent twice.
-        if (refusedRef.current.get(conversation.id)?.text === text) refusedRef.current.delete(conversation.id);
+        const waiting = refusedRef.current.get(conversation.id);
+        if (waiting) refusedRef.current.set(conversation.id, waiting.filter((one) => one.text !== text));
         return true;
       } catch (err) {
         console.error('Failed to send message:', err);
@@ -2863,6 +2875,7 @@ export function MessageThread({
         typedTexts={typedTexts}
         actionsRef={composerActions}
         onReplyMode={giveBack}
+        onLeave={keepRefused}
       />}
       </div>
       {notesOpen && (
