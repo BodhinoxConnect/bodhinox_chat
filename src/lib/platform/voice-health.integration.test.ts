@@ -81,7 +81,7 @@ describe.skipIf(!fixtureDatabaseUrls() || !platformUrl)('Voice health on Postgre
     const expected = { confirmed: 0, not_confirmed: 0, cannot_check: 0, waiting: 0, not_needed: 0 };
     for (const input of inputs) {
       await call(a, input);
-      expected[voiceConfirmation({ channel: input.channel ?? 'pstn', ended_at: input.endedMin === null ? null : ago(input.endedMin!),
+      expected[voiceConfirmation({ channel: input.channel ?? 'pstn', direction: 'inbound', status: input.status ?? 'completed', answered_at: null, ended_at: input.endedMin === null ? null : ago(input.endedMin!),
         provider_confirmed_at: input.confirmed ? new Date() : null }, new Date(), new Date(to.getTime() - RECORD_DELAY_SECONDS * 1000))]++;
     }
     expect(expected).toEqual({ confirmed: 1, not_confirmed: 2, cannot_check: 2, waiting: 2, not_needed: 1 });

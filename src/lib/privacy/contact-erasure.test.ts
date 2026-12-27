@@ -185,7 +185,7 @@ describe('[SEC-01] contact erasure', () => {
   it('matches no unlinked AI call by a number that is too short (ca1-a)', async () => {
     h.contact = [{ phone: '123', wa: null }];
     await runContactErasure(A, { contactId: CONTACT }, JOB);
-    expect((h.sql.find((s) => s.sql.includes('DELETE FROM voice_calls'))!.values[0] as Sql).values).toEqual([A, CONTACT, []]);
+    expect((h.sql.find((s) => s.sql.includes('DELETE FROM voice_calls'))!.values[0] as Sql).values).toEqual([A, CONTACT, [], []]);
   });
 
   it('finishes Plivo\'s waiting reports of a call from this number on this workspace\'s own lines, and audits a count only (ca1-d)', async () => {

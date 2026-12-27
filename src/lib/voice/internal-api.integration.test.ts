@@ -874,6 +874,8 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       ['answered', {}], ['answered, and its event was lost', { answered_at_ms: Date.now() - 9_000, duration_seconds: 9 }], ['not answered', { outcome: 'not_answered' }],
     ])('refuses "the trunk failed" for a call we made that was %s; no answer is lost, and the sweep closes it as unclear (ca3-c)', async (name, change) => {
       const ours = await outboundCall(a), wasAnswered = name !== 'not answered';
+      // As the dial writes it: without it nobody was phoned, and the sweep closes the call as failed.
+      await q("INSERT INTO voice_call_events(account_id, call_id, event_key, kind, source, applied, occurred_at) VALUES($1, $2, 'app:dial_sent', 'dial_sent', 'app', false, now())", [a.accountId, ours.callId]);
       if (name === 'answered') await postVoice('turns', { turns: [], events: [answered()] }, ours.token);
       expect(await postVoice('finish', finish({ outcome: 'failed', reason: 'dial_failed', ended_by: 'service', ...change }), ours.token)).toMatchObject({ status: 422, body: { error: 'invalid' } });
       const row = await callRow(ours.callId);

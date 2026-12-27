@@ -199,7 +199,7 @@ When a deletion is cancelled in time, the lines, the request and the link are as
 
 Item **line_provider_mismatch**: the application is no longer accepted, or Plivo has the number somewhere else than in the linked sub-account. Calls go on. Compare Plivo with the link in the console. The same item for **every** line at once means our own credentials or a changed answer of Plivo, not the lines.
 
-With the reason `busy` it is about calls the AI made: see [Five times busy](#five-times-busy).
+With the reason `busy` it is about calls the AI made: see [Ten times busy](#ten-times-busy).
 
 ### The monthly price
 
@@ -407,7 +407,7 @@ Set **`VOICE_DIALING_PAUSED=true` on Bodhinox-Worker**. Every value but empty an
 - Nobody was dialled, because something is missing (switch, money, trunk, a free place): the request waits and tries again.
 - It is not clear whether the phone rang: nobody is phoned again by itself.
 
-The app looks for Plivo's record 3, 10, 30 and 55 minutes after the end of each call. **A record is proof. No record proves nothing:** it never means that the phone did not ring.
+The app looks for Plivo's record 3, 10, 30 and 55 minutes after the end of each call. **A record is proof. No record proves nothing:** it never means that the phone did not ring. When Plivo cannot be reached, the next look asks again; only the last one is repeated. A record that shows another number than our line (Plivo changed the carrier) counts from the look after 30 minutes on.
 
 **Deleting a call that was dialled ends the wish to phone that person**, also when it ended as `busy` or `dial_failed`. Without the call nothing shows any more whether somebody answered. So do not delete such a call while the person is still to be phoned.
 
@@ -427,9 +427,9 @@ Settings > Needs review, in the workspace, for owners and admins who may use cal
 
 **When in doubt, It went out.** "This cannot be decided yet" means: wait some minutes. The audit log gets `needs_review.was_sent` or `needs_review.send_again` with `kind: voice_dial`.
 
-### Five times busy
+### Ten times busy
 
-Console > Billing reconciliation, item `line_provider_mismatch` with the reason `busy`: the last five dials of one line all ended as busy. It comes at most once a day for each line, and changes nothing. A refused sign-in of our outbound trunk and a block by the phone company look the same as a person who talks.
+Console > Billing reconciliation, item `line_provider_mismatch` with the reason `busy`: the last ten dials of one line all ended as busy. It comes at most once a day for each line, and changes nothing. A refused sign-in of our outbound trunk and a block by the phone company look the same as a person who talks, or who declines the call.
 
 1. Look at these calls in Plivo's console. Plivo has them as busy at the person: nothing is wrong, resolve the item.
 2. Plivo does not have them, or refused them: pause the dialling, compare the user name, the password and the number of the outbound trunk at Plivo and LiveKit, and call the owner's phone as in step 7 above. A block: ask Plivo.
@@ -453,7 +453,7 @@ Platform console, Voice health. Ids, codes and counts only.
 | Shown | Meaning | Do |
 |---|---|---|
 | Records complete up to | How far we read Plivo's call records, normally 5 to 7 minutes ago, because a record can appear late. A later call says "cannot check", which is not a suspicion | If it stays old, see the error word below |
-| Not confirmed | We have a call that Plivo does not know, or that Plivo says nobody answered, 15 minutes after its end. Possibly invented, or our matching is broken | Repair, below |
+| Not confirmed | We have a call that Plivo does not know, or that Plivo says nobody answered, 15 minutes after its end. Possibly invented, or our matching is broken. A call the AI made that failed before anybody answered is not counted: often the phone was never dialled | Repair, below |
 | Calls we missed, expected | Plivo has a call we should have a record of. A customer called. On a line that got another trunk: somebody else answered | Look at the web and voice service logs at that time |
 | Calls we missed, other | Voice was off, the line was paused, or the caller left at once. Also the unanswered test call of a line that got another trunk | Normally nothing. After a pause or a change of the switch, look at the web and voice service logs for calls from before it (see Pausing) |
 | Ambiguous | Two calls fit one record | Compare in Plivo's console |

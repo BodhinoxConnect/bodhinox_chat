@@ -63,9 +63,8 @@ export async function runVoiceCallsSweep(accountId: string, now: Date = new Date
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     // Locked before anything is decided: a `finish` that holds a call right now is left alone, a later one waits for us.
     // The columns are those of lockCall() (call-tokens.ts).
-    const calls = await tx.$queryRaw<(LockedCall & { never_dialled: boolean })[]>`SELECT id::text, account_id::text, channel, direction, purpose, status, line_id::text, agent_id::text,
-        contact_id::text, livekit_call_id, max_call_seconds, started_at, answered_at, ended_at, last_event_at, duration_seconds, ended_by, end_reason, created_at,
-        channel = 'pstn' AND direction = 'outbound' AND status = 'dialing' AND NOT ${DIALLED} AS never_dialled
+    const calls = await tx.$queryRaw<LockedCall[]>`SELECT id::text, account_id::text, channel, direction, purpose, status, line_id::text, agent_id::text,
+        contact_id::text, livekit_call_id, max_call_seconds, started_at, answered_at, ended_at, last_event_at, duration_seconds, ended_by, end_reason, created_at
       FROM voice_calls c
       WHERE account_id = ${accountId}::uuid
         AND ((status = 'ringing' AND started_at < ${ago(VOICE_RING_TIMEOUT_SECONDS)}::timestamptz)
@@ -81,7 +80,10 @@ export async function runVoiceCallsSweep(accountId: string, now: Date = new Date
     for (const call of calls) {
       // ca3-c: a call that never dialled has failed, that is no question. Written at once: a second write of the row in this transaction (outbound-settle.ts)
       // would make PostgreSQL lock the contact after the call, and an erasure locks them the other way round.
-      const { transition } = await applyVoiceEvent(tx, call, call.never_dialled ? { type: 'failed', at: now, code: 'no_word' } : { type: 'sweep_timeout', at: now },
+      // Asked now that the call is locked: the statement above can have locked a call whose dial was stored after that statement began.
+      const [dial] = call.channel === 'pstn' && call.direction === 'outbound' && call.status === 'dialing'
+        ? await tx.$queryRaw<{ sent: boolean }[]>`SELECT ${DIALLED} AS sent FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${call.id}::uuid` : [];
+      const { transition } = await applyVoiceEvent(tx, call, dial?.sent === false ? { type: 'failed', at: now, code: 'no_word' } : { type: 'sweep_timeout', at: now },
         { key, source: 'sweep', kind: 'sweep_timeout', now });
       if (!transition) continue;
       await releaseCallSlot(tx, call.id);

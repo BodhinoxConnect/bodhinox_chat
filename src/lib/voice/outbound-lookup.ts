@@ -6,9 +6,10 @@
  * "NO RECORD" IS NEVER "NOT DIALLED": a call without a record stays as it is, and an unclear dial stays with a person.
  *
  * THE LINK: Plivo's record has no field for a key of ours, so it is found by the number we dialled, its direction and the time of 'app:dial_sent', and by the
- * line it shows. Two records that fit decide nothing. After a carrier failover the record shows a number that is no line of ours: taken only when none shows ours.
+ * line it shows. Two records that fit decide nothing. After a carrier failover the record shows a number that is no line of ours: taken only when none shows ours,
+ * and only from the third look on. It can be the failover of another workspace that phoned the same person, and by then that call's own record or ours is there too.
  *
- * Every look queues the next before it asks, so a look that fails for good does not end the row. LOCKS: the call, then the receipts. No lock is held while
+ * Every look queues the next before it asks, so trouble at Plivo does not end the row: only the last look tries again. LOCKS: the call, then the receipts. No lock is held while
  * Plivo answers. The dialled number is never stored here and never logged.
  */
 import { openReconciliationItem, istDay } from '@/lib/billing/reconciliation';
@@ -23,8 +24,10 @@ import { fetchRecordPage, plivoCredentials } from './telephony/plivo-records';
 
 /** A call of ours has ended by then: its longest talk (900 s), the ringing, and what the clocks may differ. */
 const ENDS_WITHIN_MS = 30 * 60_000;
-/** So many dials of one line that all ended as busy, one after another, are shown to staff. */
-export const BUSY_IN_A_ROW = 5;
+/** So many dials of one line that all ended as busy, one after another, are shown to staff. Not fewer: a call that somebody declines is busy too. */
+export const BUSY_IN_A_ROW = 10;
+/** The first look that takes the record of a carrier failover: 30 minutes after the end. */
+const FAILOVER_LOOK = 3;
 
 interface Dialled { sent_at: Date; number: string | null; line_id: string; line_number: string }
 
@@ -70,7 +73,7 @@ async function anyLine(tx: TenantTransaction, record: ProviderEndedCall): Promis
 }
 
 /** One transaction: decides under the call's lock which record is this call's, and hands it to voice.status. */
-async function linkRecord(tx: TenantTransaction, accountId: string, callId: string, records: ProviderEndedCall[]): Promise<void> {
+async function linkRecord(tx: TenantTransaction, accountId: string, callId: string, look: number, records: ProviderEndedCall[]): Promise<void> {
   const call = await lockCall(tx, callId);
   // Erased, deleted, confirmed or live again since: nothing is stored.
   const dial = call ? await dialled(tx, accountId, callId) : null;
@@ -87,7 +90,7 @@ async function linkRecord(tx: TenantTransaction, accountId: string, callId: stri
     if (!taken.length) fits.push(record);
   }
   let chosen = fits.filter((record) => record.lineNumber !== null && sameNumber(record.lineNumber, dial.line_number));
-  if (!chosen.length) for (const record of fits) if (record.lineNumber !== null && !(await anyLine(tx, record))) chosen = [...chosen, record];
+  if (!chosen.length && look >= FAILOVER_LOOK) for (const record of fits) if (record.lineNumber !== null && !(await anyLine(tx, record))) chosen = [...chosen, record];
   if (chosen.length !== 1) return;
 
   // The reader of all records may have stored it already, and Plivo may have sent it to us as well.
@@ -104,7 +107,10 @@ async function linkRecord(tx: TenantTransaction, accountId: string, callId: stri
   }
 }
 
-/** The voice.dial_lookup job. Payload: { callId, look }. Trouble at Plivo is thrown as one word, so the queue tries again. */
+/**
+ * The voice.dial_lookup job. Payload: { callId, look }. Trouble at Plivo ends a look that has a next one, so an outage does not fill the bulk lane with
+ * tries. The last look throws it as one word, and the queue tries again.
+ */
 export async function runVoiceDialLookup(accountId: string, callId: string, look: unknown, assertLease: () => void = () => {}): Promise<void> {
   if (typeof look !== 'number' || !Number.isInteger(look) || look < 1 || look > DIAL_LOOK_MINUTES.length) throw new Error('Invalid voice.dial_lookup payload');
   const worker = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
@@ -123,11 +129,15 @@ export async function runVoiceDialLookup(accountId: string, callId: string, look
   for (const dialledNumber of callerSpellings(dial.number)) {
     assertLease();
     const page = await fetchRecordPage(credentials, { from, to, offset: 0, dialledNumber });
-    if (!page.ok) throw new Error(`voice dial lookup: ${page.error}`);
+    if (!page.ok) {
+      if (look === DIAL_LOOK_MINUTES.length) throw new Error(`voice dial lookup: ${page.error}`);
+      console.warn('[voice] dial', { step: 'lookup', code: page.error });
+      return;
+    }
     // A record we cannot see or read could be the one, or a second one that fits.
     if (page.total > page.count || page.skipped) { console.warn('[voice] dial', { step: 'lookup', code: 'not_all_read' }); return; }
     for (const record of page.calls) records.set(record.callUuid, record);
   }
   assertLease();
-  if (records.size) await worker((tx) => linkRecord(tx, accountId, callId, [...records.values()]));
+  if (records.size) await worker((tx) => linkRecord(tx, accountId, callId, look, [...records.values()]));
 }

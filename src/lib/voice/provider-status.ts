@@ -7,8 +7,9 @@
  * inside withTenant for that workspace, so row security scopes it. A report for a number that is not ours opens no
  * workspace at all.
  *
- * LOCKS: the voice_calls row first (lockCall), then its events, then its tokens, then the receipt, which is written last.
- * Erasure takes the call before the receipt too.
+ * LOCKS: the call's contact first, then the voice_calls row (lockCall), then its events, then its tokens, then the receipt, which is written last.
+ * Erasure takes them in the same order. The contact, because the call's row is written twice here (the proof, then the end), and at the second write
+ * PostgreSQL itself locks the contact: after the call, while an erasure that has the contact waits for the call.
  *
  * PROOF: provider_confirmed_at is written when Plivo's word covers what our row claims. Plivo's "nobody answered" never
  * confirms a call our row says was answered; the report ends as 'disagrees' and the call stays unconfirmed.
@@ -18,7 +19,7 @@
  * state never changes; only the proof and Plivo's duration are added); reports out of order (a call that is still live
  * waits for its own `finish`, which carries the better reason).
  *
- * The job never throws to wait: it counts a look on the receipt and queues the next one in the same transaction (1, 3, 7
+ * The job never throws to wait for a report or a call: it counts a look on the receipt and queues the next one in the same transaction (1, 3, 7
  * and 15 minutes after the first). After the last look a report without a call ends as 'unseen', or as 'erased' when the
  * call was removed before the report came. No voice_calls row is
  * ever created here, and no LiveKit room is touched. Numbers and call ids are never logged.
@@ -239,10 +240,13 @@ async function lookAgain(tx: TenantTransaction, receipt: ReceiptRow, look: numbe
 
 type CandidateRow = MatchCandidate & { id: string };
 
-/** Calls of this workspace as rule c sees them: one by id, or those of a line that started near Plivo's start and belong to no other Plivo call. */
+/**
+ * Calls of this workspace as rule c sees them: one by id, or those of a line that came in, started near Plivo's start and belong to no other Plivo call. A
+ * call we made to the same person at that moment is never one of these: its record is found by outbound-lookup.ts.
+ */
 export async function matchCandidates(tx: TenantTransaction, accountId: string, where: { callId: string } | { lineId: string; callUuid: string; initiatedAt: Date }): Promise<CandidateRow[]> {
   const filter = 'callId' in where ? Prisma.sql`c.id = ${where.callId}::uuid`
-    : Prisma.sql`c.line_id = ${where.lineId}::uuid AND c.channel = 'pstn' AND c.provider_confirmed_at IS NULL
+    : Prisma.sql`c.line_id = ${where.lineId}::uuid AND c.channel = 'pstn' AND c.direction = 'inbound' AND c.provider_confirmed_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM voice_webhook_receipts r WHERE r.call_id = c.id AND r.call_uuid <> ${where.callUuid})
       AND c.started_at BETWEEN ${new Date(where.initiatedAt.getTime() - MATCH_START_BEFORE_SECONDS * 1000)}::timestamptz
         AND ${new Date(where.initiatedAt.getTime() + MATCH_START_AFTER_SECONDS * 1000)}::timestamptz`;
@@ -331,8 +335,12 @@ async function settle(tx: TenantTransaction, accountId: string, lineId: string, 
   if (found.kind === 'ambiguous') { await finish(tx, receipt.id, 'ambiguous'); return; }
   if (found.kind === 'none') return lookAgain(tx, receipt, look, found.contested ? 'ambiguous' : 'unseen');
 
-  // The call row first. Null: not of this workspace, or deleted since.
+  // The contact, then the call row (LOCKS, above). Null: not of this workspace, or deleted since.
+  const [seen] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text FROM voice_calls WHERE account_id = ${accountId}::uuid AND id = ${found.callId}::uuid`;
+  if (seen?.contact_id) await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id = ${accountId}::uuid AND id = ${seen.contact_id}::uuid FOR KEY SHARE`;
   const call = await lockCall(tx, found.callId);
+  // Merged or linked meanwhile: the contact it has now is not locked. The job runs again. One that was deleted needs no lock.
+  if (call?.contact_id && call.contact_id !== seen?.contact_id) throw new Error('voice status contact moved');
   const [now] = call ? await matchCandidates(tx, accountId, { callId: call.id }) : [];
   if (!call || !now) {
     // A linked call that a person deleted since: the report was matched, and never looks for another call.

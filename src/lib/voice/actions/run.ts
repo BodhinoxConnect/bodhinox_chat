@@ -73,7 +73,7 @@ async function usableCall(tx: TenantTransaction, call: LockedCall): Promise<bool
   const [row] = await tx.$queryRaw<{ ended_at: Date | null; provider_confirmed_at: Date | null }[]>`SELECT ended_at, provider_confirmed_at
     FROM voice_calls WHERE account_id=${call.account_id}::uuid AND id=${call.id}::uuid`;
   if (!row) return false;
-  const confirmation = voiceConfirmation({ channel: call.channel, ...row }, new Date(), null);
+  const confirmation = voiceConfirmation({ ...call, ...row }, new Date(), null);
   return confirmation === 'confirmed' || confirmation === 'not_needed';
 }
 

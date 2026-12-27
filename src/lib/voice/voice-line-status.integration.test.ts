@@ -160,6 +160,7 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
   });
 
   describe('the confirmation rule', () => {
+    const OUT = { direction: 'outbound', purpose: 'service' };
     const CASES: [string, Row, VoiceConfirmation][] = [
       ['a browser test', { channel: 'web_test' }, 'not_needed'],
       ['confirmed', { provider_confirmed_at: new Date() }, 'confirmed'],
@@ -167,6 +168,12 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
       ['just under 15 minutes ago', { started_at: ago(20), ended_at: ago(14.8) }, 'waiting'],
       ['just over 15 minutes ago', { started_at: ago(20), ended_at: ago(15.2) }, 'not_confirmed'],
       ['half an hour ago', {}, 'not_confirmed'],
+      ['ca3-c: a call out that failed, often never dialled', { ...OUT, status: 'failed' }, 'waiting'],
+      ['ca3-c: the same, confirmed', { ...OUT, status: 'failed', provider_confirmed_at: new Date() }, 'confirmed'],
+      ['ca3-c: a call out that was answered', { ...OUT, status: 'completed', answered_at: ago(30.5) }, 'not_confirmed'],
+      ['ca3-c: a call out that was answered and then failed', { ...OUT, status: 'failed', answered_at: ago(30.5) }, 'not_confirmed'],
+      ['ca3-c: a call out that no word came for', { ...OUT, status: 'unknown' }, 'not_confirmed'],
+      ['a call that came in and failed', { status: 'failed' }, 'not_confirmed'],
     ];
     const READ_TO: [string, () => Date | null][] = [['read to now', () => new Date()], ['read to before the ends', () => ago(33)],
       ['read past the end, but not for 5 minutes', () => ago(26)], ['never read', () => null]];
@@ -180,7 +187,7 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
         const wanted: Counts = {}, suspicious: string[] = [];
         for (const [name, over] of CASES) {
           const id = await callIn(A, over);
-          const row = await one('SELECT channel, ended_at, provider_confirmed_at FROM voice_calls WHERE id=$1', [id]);
+          const row = await one('SELECT channel, direction, status, answered_at, ended_at, provider_confirmed_at FROM voice_calls WHERE id=$1', [id]);
           const state = voiceConfirmation(row as unknown as Parameters<typeof voiceConfirmation>[0], new Date(), checkedTo);
           if (read && read.getTime() > ago(1).getTime()) expect(state, name).toBe(CASES.find((c) => c[0] === name)![2]);
           wanted[state] = (wanted[state] ?? 0) + 1;
@@ -313,7 +320,7 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
       // Five calls of this test outweigh none or a few of others only when the table has no others.
       const had = Number((await summary()).reply_7d.calls);
       const timed = async (account: string, p50: number | null, p95: number | null, over: Row = {}) => {
-        const id = await callIn(account, { status: 'completed', answered_at: ago(31), ...over });
+        const id = await callIn(account, { status: 'completed', answered_at: ago(30.5), ...over });
         await all('INSERT INTO voice_call_metrics(account_id,call_id,reply_p50_ms,reply_p95_ms) VALUES($1,$2,$3,$4)', [account, id, p50, p95]);
       };
       await timed(A, 600, 900);
@@ -356,7 +363,7 @@ describe.skipIf(!connectionString)("the phone company's reports on PostgreSQL (c
     });
 
     it('never shows a call of another workspace under a report, and at most 100 rows', async () => {
-      const line = await lineIn(A), foreign = await callIn(B, { status: 'completed', answered_at: ago(31), provider_confirmed_at: new Date() });
+      const line = await lineIn(A), foreign = await callIn(B, { status: 'completed', answered_at: ago(30.5), provider_confirmed_at: new Date() });
       await receiptIn(finished('disagrees', { line_id: line.id, call_id: foreign }));
       expect((await problems()).filter((p) => p.account_id === A)).toMatchObject([{ kind: 'disagrees', call_id: null, call_status: null }]);
       for (let i = 0; i < 101; i += 1) await receiptIn(finished('unseen', { line_id: line.id }));

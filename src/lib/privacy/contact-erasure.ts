@@ -264,8 +264,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     await tx.$queryRaw`SELECT 1 FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid FOR UPDATE`;
     // ca1-a: the contact's AI calls, a running one too, and calls from the same number that were never linked to a contact.
     const callNumbers = longEnough(found.contact.phone) ? callerSpellings(found.contact.phone) : [];
+    // ca3-c: only Indian numbers are phoned, and the call of a deleted contact keeps the number with its country code. The person may be saved anew without
+    // it (09000012345 or 9000012345). For calls out alone: of a call that came in nobody can tell whether such a number is the same person's.
+    const local = /^0?([1-9]\d{9})$/.exec(found.contact.phone ?? '');
+    const phonedNumbers = local ? callerSpellings(`91${local[1]}`) : [];
     const theirCalls = Prisma.sql`c.account_id=${accountId}::uuid
-      AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND c.remote_phone = ANY(${callNumbers}::text[])))`;
+      AND (c.contact_id=${contactId}::uuid OR (c.contact_id IS NULL AND (c.remote_phone = ANY(${callNumbers}::text[])
+        OR (c.direction='outbound' AND c.remote_phone = ANY(${phonedNumbers}::text[])))))`;
     await tx.$queryRaw`SELECT 1 FROM voice_calls c WHERE ${theirCalls} ORDER BY c.id FOR UPDATE`;
     // ca3-c: after the lock of the calls and before they go, the order of voice/outbound-settle.ts; a call that goes first would leave its request unclear.
     // One of another contact with the same number stays, as that contact's calls do.

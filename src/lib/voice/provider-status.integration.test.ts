@@ -11,7 +11,7 @@ import type { Job } from '@/lib/jobs/queue';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { issueInboundToken } from '@/lib/voice/call-tokens';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
-import { voiceConfirmation, voiceProvenSql, type VoiceConfirmation } from './confirmation';
+import { voiceConfirmation, voiceProvenSql, type ConfirmableCall, type VoiceConfirmation } from './confirmation';
 import { deleteVoiceCall } from './delete-call';
 import { advanceDeepTo, advanceReadTo, providerCheckState, recordProviderCheck, voiceCheckedTo } from './provider-check';
 import { persistProviderReceipts, receiptDedupeKey, type ProviderEndedCall, type ReceiptSource } from './provider-receipts';
@@ -242,6 +242,25 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       expect((await receipt(rival)).outcome).toBe('unseen');
       expect((await row(known)).provider_confirmed_at).toEqual(confirmedAt);
       expect(await events(known)).toHaveLength(1);
+    });
+
+    it('ca3-c: a call that came in is confirmed also when we phoned the same person from that line at that moment', async () => {
+      const { id, number } = await line(a);
+      for (const ours of [{ status: 'failed', ended_by: 'service', end_reason: 'busy' }, { status: 'unknown', ended_by: 'sweep', end_reason: 'no_word' }]) {
+        const out = await call(a, id, { direction: 'outbound', purpose: 'service', answered_at: null, duration_seconds: null, ...ours }), cameIn = await call(a, id);
+        const receiptId = await store(report(number));
+        await runLooks(receiptId);
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: cameIn });
+        expect((await row(cameIn)).provider_confirmed_at).not.toBeNull();
+        expect(await row(out)).toMatchObject({ status: ours.status, provider_confirmed_at: null, provider_duration_seconds: null });
+        await q('DELETE FROM voice_calls WHERE id=$1', [cameIn]);
+        // Without a call of ours that came in, the report is a call we missed, not our own dial.
+        const lost = await store(report(number));
+        await runLooks(lost);
+        expect(await receipt(lost)).toMatchObject({ outcome: 'unseen', call_id: null });
+        await q('DELETE FROM voice_calls WHERE id=$1', [out]);
+        await q('DELETE FROM voice_webhook_receipts WHERE call_uuid LIKE $1', [`t${seed}-%`]);
+      }
     });
 
     it('shows a disagreement and a duration gap, and changes no final state', async () => {
@@ -674,6 +693,48 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       }
     });
 
+    describe('while somebody else has the contact of the call', () => {
+      const contact = async (phone: string) => (await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,(SELECT owner_user_id FROM accounts WHERE id=$1),$2,'Caller') RETURNING id::text", [a.accountId, phone]))[0].id;
+      /** A swept call, so the proof and the end are two writes of its row. The job runs into the lock of the contact; then `meanwhile` runs and commits. */
+      const during = async (meanwhile: (query: (sql: string, args: unknown[]) => Promise<unknown>, callId: string) => Promise<unknown>) => {
+        const { id, number } = await line(a), contactId = await contact(`+${CALLER}`);
+        const callId = await call(a, id, { contact_id: contactId, remote_phone: null, status: 'unknown', ended_by: 'sweep', end_reason: 'no_word', duration_seconds: null });
+        const receiptId = await store(report(number)), other = await fixtureOwnerPool().connect();
+        try {
+          await other.query('BEGIN');
+          await other.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [contactId]);
+          const job = look(receiptId).then(() => 'done', (error: Error) => error.message);
+          await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'")).not.toEqual([]), { timeout: 10_000, interval: 50 });
+          await meanwhile((sql, args) => other.query(sql, args), callId);
+          await other.query('COMMIT');
+          return { callId, receiptId, result: await job };
+        } finally { other.release(); }
+      };
+      afterEach(async () => { await q("DELETE FROM contacts WHERE account_id=$1 AND name='Caller'", [a.accountId]); });
+
+      it('an erasure can lock the call: the job waits for the contact first, so there is no deadlock', async () => {
+        const { callId, receiptId, result } = await during((query, id) => query('SELECT 1 FROM voice_calls WHERE id=$1 FOR UPDATE', [id]));
+        expect(result).toBe('done');
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched', call_id: callId });
+        expect(await row(callId)).toMatchObject({ status: 'completed' });
+      });
+
+      it('a merge moves the call to another contact: nothing is written, and the job runs again', async () => {
+        const keep = await contact('');
+        const { callId, receiptId, result } = await during((query, id) => query('UPDATE voice_calls SET contact_id=$2 WHERE id=$1', [id, keep]));
+        expect(result).toBe('voice status contact moved');
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'waiting', looks: 0 });
+        expect(await row(callId)).toMatchObject({ status: 'unknown', provider_confirmed_at: null });
+      });
+
+      it('a delete takes the contact off the call: the call is still proven', async () => {
+        const { callId, receiptId, result } = await during((query, id) => query('DELETE FROM contacts WHERE id=(SELECT contact_id FROM voice_calls WHERE id=$1)', [id]));
+        expect(result).toBe('done');
+        expect(await receipt(receiptId)).toMatchObject({ outcome: 'matched' });
+        expect(await row(callId)).toMatchObject({ status: 'completed', contact_id: null });
+      });
+    });
+
     it('a report that comes only after its call was erased or deleted ends as erased, not as a call we missed; the next caller still counts as missed', async () => {
       for (const how of ['erased', 'deleted'] as const) {
         const { id, number } = await line(a);
@@ -740,12 +801,16 @@ describe.skipIf(!fixtureDatabaseUrls())('Plivo reports of AI calls on PostgreSQL
       await ended(3600, { channel: 'web_test', remote_phone: null });
       await call(a, id, { ...live, started_at: ago(100), answered_at: ago(90), last_event_at: ago(90) });
       await call(a, id, { ...live, started_at: ago(100), answered_at: ago(90), last_event_at: ago(90), provider_confirmed_at: ago(10) });
+      // ca3-c: a call we made that nobody answered is never called "not confirmed"; one that was answered is.
+      const out = { direction: 'outbound', purpose: 'service', status: 'failed' };
+      await ended(3600, { ...out, answered_at: null, duration_seconds: null });
+      await ended(3600, out);
       const seen = new Set<VoiceConfirmation>();
       for (const checkedTo of [null, ago(10_000), ago(5400), ago(1800), ago(0)]) {
-        const rows = await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ channel: string; ended_at: Date | null; provider_confirmed_at: Date | null; proven: boolean; now: Date }[]>(
-          Prisma.sql`SELECT c.channel, c.ended_at, c.provider_confirmed_at, ${voiceProvenSql('c')} AS proven, now() AS now
+        const rows = await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => tx.$queryRaw<(ConfirmableCall & { proven: boolean; now: Date })[]>(
+          Prisma.sql`SELECT c.channel, c.direction, c.status, c.answered_at, c.ended_at, c.provider_confirmed_at, ${voiceProvenSql('c')} AS proven, now() AS now
             FROM voice_calls c WHERE c.account_id=${a.accountId}::uuid`), getWorkerPrisma());
-        expect(rows).toHaveLength(9);
+        expect(rows).toHaveLength(11);
         for (const r of rows) {
           const said = voiceConfirmation(r, r.now, checkedTo);
           expect(r.proven).toBe(said === 'confirmed' || said === 'not_needed');

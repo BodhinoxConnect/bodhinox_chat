@@ -47,7 +47,7 @@ const UNSURE = 0.5;
 const MAX_SUMMARY = 2_000;
 
 interface CallRow {
-  channel: string; started_at: Date; answered_at: Date | null; ended_at: Date | null; provider_confirmed_at: Date | null; contact_id: string | null;
+  channel: string; direction: string; status: string; started_at: Date; answered_at: Date | null; ended_at: Date | null; provider_confirmed_at: Date | null; contact_id: string | null;
   conversation_id: string | null; capture_fields: string[] | null; capture_auto_write: boolean | null; done: boolean;
 }
 interface Heard { field: string; value: string; confidence: number; turns: number[]; quote: string }
@@ -57,7 +57,7 @@ const worker = <T>(accountId: string, fn: (tx: TenantTransaction) => Promise<T>)
   withTenant({ accountId, role: 'owner' }, fn, getWorkerPrisma());
 
 async function readCall(tx: TenantTransaction, accountId: string, callId: string): Promise<CallRow | undefined> {
-  const [call] = await tx.$queryRaw<CallRow[]>`SELECT c.channel, c.started_at, c.answered_at, c.ended_at, c.provider_confirmed_at, c.contact_id::text AS contact_id,
+  const [call] = await tx.$queryRaw<CallRow[]>`SELECT c.channel, c.direction, c.status, c.started_at, c.answered_at, c.ended_at, c.provider_confirmed_at, c.contact_id::text AS contact_id,
       c.conversation_id::text AS conversation_id, p.capture_fields, p.capture_auto_write,
       EXISTS (SELECT 1 FROM voice_call_summaries s WHERE s.account_id = c.account_id AND s.call_id = c.id) AS done
     FROM voice_calls c LEFT JOIN voice_agent_profiles p ON p.account_id = c.account_id AND p.agent_id = c.agent_id

@@ -52,7 +52,7 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
     if (filter.sql.includes('c.id =')) return mine.filter((c) => c.id === filter.values[0]).map(candidate);
     const [lineId, uuid, from, to] = filter.values;
     const linked = (c: Row) => [...h.receipts.values()].some((r) => r.call_id === c.id && r.call_uuid !== uuid);
-    return mine.filter((c) => !linked(c) && c.line_id === lineId && c.channel === 'pstn' && c.provider_confirmed_at === null && ms(c.started_at) >= ms(from) && ms(c.started_at) <= ms(to)).map(candidate);
+    return mine.filter((c) => !linked(c) && c.line_id === lineId && c.channel === 'pstn' && c.direction === 'inbound' && c.provider_confirmed_at === null && ms(c.started_at) >= ms(from) && ms(c.started_at) <= ms(to)).map(candidate);
   }
   if (sql.includes("WHERE outcome IN ('waiting', 'ambiguous') AND call_id IS NULL"))
     return [...h.receipts.values()].filter((r) => (r.outcome === 'waiting' || r.outcome === 'ambiguous') && !r.call_id && r.direction === 'inbound' && r.line_number === v[0] && r.call_uuid !== v[1]
@@ -66,6 +66,9 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
   }
   // No report of a call out is linked here: outbound-dial.integration.test.ts has those.
   if (sql.includes('SET call_id = t.call_id')) return [];
+  // The contact of the call, locked before it.
+  if (sql.includes('SELECT contact_id::text FROM voice_calls')) { const c = visible(v[1]); return c && c.account_id === v[0] ? [{ contact_id: c.contact_id }] : []; }
+  if (sql.includes('SELECT 1 FROM contacts')) return [];
   // lockCall (ca1-b).
   if (sql.includes('FROM voice_calls WHERE id=?::uuid FOR UPDATE')) { const c = visible(v[0]); return c ? [{ ...c }] : []; }
   throw new Error(`the stand-in does not know this query: ${sql.slice(0, 90)}`);

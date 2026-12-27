@@ -1122,6 +1122,22 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await heldBack();
     });
 
+    it.each(['0 90000 12345', '90000 12345'])('after a call whose contact was only deleted, and the person is saved anew as %s: the number on that call goes too', async (saved) => {
+      const id = await request(), { callId, token } = await dialled(id);
+      await end(token, busy);
+      await q('DELETE FROM contacts WHERE id = $1', [contactId]);
+      expect(await q('SELECT remote_phone FROM voice_calls WHERE id = $1', [callId])).toEqual([{ remote_phone: NUMBER }]);
+      // The realtime copies of a contact that was only deleted go by age (data-retention.ts).
+      await q('DELETE FROM outbox_events WHERE account_id = $1', [a.accountId]);
+      // Another person: the same last ten digits, in another country.
+      contactId = await contact(a, `+1${NUMBER.slice(2)}`);
+      await erase();
+      expect(await calls()).toHaveLength(1);
+      contactId = await contact(a, saved);
+      await erase();
+      await gone(id, callId);
+    });
+
     it('while the phone rings and the contact has another number by now: the dialled one goes too', async () => {
       const id = await request(), { callId } = await dialled(id);
       await q("UPDATE contacts SET phone = '+919000054321' WHERE id = $1", [contactId]);
@@ -1393,7 +1409,10 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
     it('looks 3, 10, 30 and 55 minutes after the end, also when Plivo is down, and not after 150 minutes', async () => {
       const id = await request(), { callId } = await unclear(id);
       plivo.status = 503;
-      for (let look = 1; look <= 4; look++) await expect(lookup(callId, look)).rejects.toThrow('voice dial lookup: unavailable');
+      // An outage does not fill the lane: only the last look is tried again by the queue.
+      for (let look = 1; look <= 3; look++) await lookup(callId, look);
+      expect(lines.filter((line) => line.includes('"code":"unavailable"'))).toHaveLength(3);
+      await expect(lookup(callId, 4)).rejects.toThrow('voice dial lookup: unavailable');
       const jobs = await q<{ look: number; after: number; max: number }>(`SELECT (j.payload->>'look')::int AS look, round(extract(epoch FROM j.run_at - c.ended_at) / 60)::int AS after, j.max_attempts::int AS max
         FROM jobs j JOIN voice_calls c ON c.id = $2 WHERE j.tenant_id = $1 AND j.type = 'voice.dial_lookup' ORDER BY 1`, [a.accountId, callId]);
       expect(jobs).toEqual([3, 10, 30, 55].map((after, i) => ({ look: i + 1, after, max: 5 })));
@@ -1515,13 +1534,15 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       for (const [name, prepare] of cases) {
         Object.assign(plivo, { records: [], total: null });
         prepare();
-        await lookup(callId);
+        // The last look takes the record of a failover too.
+        for (const look of [1, 4]) await lookup(callId, look);
         await undecided(id, callId).catch((error: Error) => { throw new Error(`${name}: ${error.message}`); });
       }
       // Plivo passed over our filter: nothing says whom these calls were to.
       Object.assign(plivo, { records: [], total: null, unfiltered: true });
       record({ to_number: '919000054321' }, 30);
-      await expect(lookup(callId)).rejects.toThrow('voice dial lookup: bad_reply');
+      await lookup(callId);
+      await expect(lookup(callId, 4)).rejects.toThrow('voice dial lookup: bad_reply');
       await undecided(id, callId);
     });
 
@@ -1531,11 +1552,16 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await persistProviderReceipts('record', [parsePlivoRecord(other)!]);
       await reports();
       await q('UPDATE voice_webhook_receipts SET call_id = gen_random_uuid() WHERE call_uuid = $1', [other.call_uuid]);
-      await lookup(callId);
+      await lookup(callId, 3);
       expect(await proof(callId)).toMatchObject({ confirmed: false });
       expect(await of(id)).toMatchObject({ state: 'unclear' });
       record({ from_number: '918047000002' });
-      await lookup(callId, 2);
+      // Until 30 minutes after the end it can be the failover of another workspace, whose record came first: ours would then make two.
+      for (const look of [1, 2]) await lookup(callId, look);
+      await reports();
+      expect((await receipts()).filter((r) => r.call_id === callId)).toEqual([]);
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+      await lookup(callId, 3);
       await reports();
       expect(await waiting(id, LADDER[0])).toMatchObject({ attempts: 1 });
       expect((await receipts()).filter((r) => r.call_id === callId)).toMatchObject([{ line_number: a.number, outcome: 'matched' }]);
@@ -1559,6 +1585,55 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await reports();
       expect((await receipts()).filter((r) => r.call_id === next.callId).map((r) => [r.source, r.outcome, r.line_number])).toEqual([['record', 'disagrees', a.number], ['webhook', 'disagrees', a.number]]);
       expect(await q("SELECT 1 FROM voice_call_events WHERE call_id = $1 AND source = 'provider'", [next.callId])).toHaveLength(1);
+    });
+
+    it('the report of a call that came in from the same person at that moment proves nothing about our dial', async () => {
+      const id = await request(), { callId } = await unclear(id);
+      const cameIn = record({ call_direction: 'inbound', from_number: NUMBER, to_number: a.number });
+      await persistProviderReceipts('record', [parsePlivoRecord(cameIn)!]);
+      await undecided(id, callId);
+      expect(await receipts()).toMatchObject([{ outcome: 'unseen', call_id: null }]);
+      expect(await intents()).toMatchObject([{ key: callId, status: 'accepted' }]);
+    });
+
+    it('a second look leaves a link that waits for its report alone', async () => {
+      const id = await request(), { callId } = await unclear(id), row = record({}, 30);
+      await lookup(callId);
+      const waits = () => q('SELECT looks::int, outcome, (SELECT count(*)::int FROM jobs WHERE lane_key = $2) AS jobs FROM voice_webhook_receipts WHERE call_uuid = $1', [row.call_uuid, `voice:${row.call_uuid}`]);
+      await q('UPDATE voice_webhook_receipts SET looks = 3 WHERE call_uuid = $1', [row.call_uuid]);
+      const before = await waits();
+      expect(before).toMatchObject([{ looks: 3, outcome: 'waiting' }]);
+      await lookup(callId, 2);
+      expect(await waits()).toEqual(before);
+    });
+
+    it('a report of a call out takes no link from a report of a call that came in', async () => {
+      const id = await request(), { callId } = await unclear(id), row = record({}, 30);
+      await persistProviderReceipts('record', [parsePlivoRecord({ ...row, call_direction: 'inbound', from_number: NUMBER, to_number: a.number })!]);
+      await q("UPDATE voice_webhook_receipts SET call_id = $2, outcome = 'matched', processed_at = now(), caller_number = NULL WHERE call_uuid = $1", [row.call_uuid, callId]);
+      await pushed(row);
+      await reports();
+      expect(await receipts()).toMatchObject([{ source: 'record', outcome: 'matched' }, { source: 'webhook', outcome: 'outbound', call_id: null }]);
+      expect(await proof(callId)).toMatchObject({ confirmed: false });
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+    });
+
+    it('its proof waits for an erasure that has the contact, instead of a deadlock with it', async () => {
+      const id = await request(), { callId } = await dialled(id);
+      await swept(callId);
+      record({}, 30);
+      await lookup(callId);
+      const erasure = await fixtureOwnerPool().connect();
+      try {
+        await erasure.query('BEGIN');
+        await erasure.query('SELECT 1 FROM contacts WHERE id = $1 FOR UPDATE', [contactId]);
+        const proved = reports();
+        await blocked(1);
+        await erasure.query('SELECT 1 FROM voice_calls WHERE id = $1 FOR UPDATE', [callId]);
+        await erasure.query('COMMIT');
+        await proved;
+      } finally { erasure.release(); }
+      expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
     });
 
     it('a report that is being ended as "a call out" at the moment of the link is still applied', async () => {
@@ -1647,7 +1722,7 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       }
     });
 
-    it('five busy dials of one line in a row are shown to staff, once a day', async () => {
+    it('ten busy dials of one line in a row are shown to staff, once a day', async () => {
       const items = () => q<{ detail: object }>("SELECT detail FROM billing_reconciliation_items WHERE account_id = $1 AND kind = 'line_provider_mismatch'", [a.accountId]);
       const one = async (change: object) => {
         const id = await request(), { callId, token } = await dialled(id);
@@ -1656,9 +1731,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
         await q('DELETE FROM voice_call_requests WHERE id = $1', [id]);
         await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
       };
-      for (let i = 0; i < 4; i++) await one(busy);
+      for (let i = 0; i < 9; i++) await one(busy);
       await one({ ...NOBODY, reason: 'not_answered' });
-      for (let i = 0; i < 4; i++) await one(busy);
+      for (let i = 0; i < 9; i++) await one(busy);
       expect(await items()).toEqual([]);
       await one(busy);
       await one(busy);

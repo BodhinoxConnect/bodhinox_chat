@@ -19,6 +19,9 @@ export const RECORD_DELAY_SECONDS = 300;
 /** The voice_calls columns the rule reads. */
 export interface ConfirmableCall {
   channel: string;
+  direction: string;
+  status: string;
+  answered_at: Date | null;
   ended_at: Date | null;
   provider_confirmed_at: Date | null;
 }
@@ -30,6 +33,8 @@ export interface ConfirmableCall {
 export function voiceConfirmation(call: ConfirmableCall, now: Date, checkedTo: Date | null): VoiceConfirmation {
   if (call.channel !== 'pstn') return 'not_needed';
   if (call.provider_confirmed_at) return 'confirmed';
+  // ca3-c: a call we made that failed before anybody answered. Often the phone was never dialled, so Plivo has no record to wait for, and it claims no talk.
+  if (call.direction === 'outbound' && call.status === 'failed' && !call.answered_at) return 'waiting';
   if (!call.ended_at || now.getTime() - call.ended_at.getTime() < CONFIRMATION_GRACE_SECONDS * 1000) return 'waiting';
   if (!checkedTo || checkedTo.getTime() < call.ended_at.getTime()) return 'cannot_check';
   return 'not_confirmed';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  accounts: [] as { account_id: string }[], calls: [] as Record<string, unknown>[], eventExists: false,
+  accounts: [] as { account_id: string }[], calls: [] as Record<string, unknown>[], eventExists: false, sent: undefined as boolean | undefined,
   sql: [] as { sql: string; values: unknown[] }[], contexts: [] as unknown[],
   tenantJobs: vi.fn(), job: vi.fn(), release: vi.fn(), lister: vi.fn(),
 }));
@@ -11,7 +11,10 @@ vi.mock('@/lib/db/tenant', () => ({
     h.contexts.push(context);
     const note = (s: TemplateStringsArray, values: unknown[]) => { h.sql.push({ sql: s.join('?'), values }); return s.join('?'); };
     return fn({
-      $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => (note(s, values).includes('FROM voice_call_requests') ? [] : h.calls),
+      $queryRaw: async (s: TemplateStringsArray, ...values: unknown[]) => {
+        const sql = note(s, values);
+        return sql.includes('FROM voice_call_requests') ? [] : sql.includes('AS sent') ? [{ sent: h.sent }] : h.calls;
+      },
       $executeRaw: async (s: TemplateStringsArray, ...values: unknown[]) => (note(s, values).includes('INSERT INTO voice_call_events') && h.eventExists ? 0 : 1),
     });
   },
@@ -31,7 +34,7 @@ const call = (id: string, change: object) => ({
 
 beforeEach(() => {
   resetVoiceSchedulesForTests();
-  Object.assign(h, { accounts: [{ account_id: A }, { account_id: B }], calls: [], eventExists: false, sql: [], contexts: [] });
+  Object.assign(h, { accounts: [{ account_id: A }, { account_id: B }], calls: [], eventExists: false, sent: undefined, sql: [], contexts: [] });
   vi.stubEnv('PLIVO_AUTH_ID', 'test-id');
   vi.stubEnv('PLIVO_AUTH_TOKEN', 'test-token');
 });
@@ -91,8 +94,22 @@ describe('runVoiceCallsSweep (ca1-d)', () => {
     const { sql, values } = h.sql[0];
     expect(sql).toContain('FOR UPDATE SKIP LOCKED');
     expect(sql).toContain('account_id = ?::uuid');
-    // The first one is the condition "was never dialled" (outbound-settle.ts).
-    expect(values.slice(1)).toEqual([A, ago(90), ago(180), ago(300), 200]);
+    expect(values).toEqual([A, ago(90), ago(180), ago(300), 200]);
+  });
+
+  it('asks whether the phone was dialled after the lock, for calls out only: the dial can be stored while the sweep looks for calls (ca3-c)', async () => {
+    const out = { status: 'dialing', direction: 'outbound' };
+    for (const [sent, status] of [[true, 'unknown'], [false, 'failed'], [undefined, 'unknown']] as const) {
+      Object.assign(h, { sent, sql: [], calls: [call('c1', out)] });
+      await runVoiceCallsSweep(A, new Date(NOW));
+      expect(written().map((values) => values[0]), String(sent)).toEqual([status]);
+      const order = h.sql.map((s) => s.sql), asked = order.findIndex((sql) => sql.includes('AS sent'));
+      expect(asked).toBeGreaterThan(order.findIndex((sql) => sql.includes('FOR UPDATE SKIP LOCKED')));
+      expect(h.sql[asked].values.slice(1)).toEqual([A, 'c1']);
+    }
+    Object.assign(h, { sent: false, sql: [], calls: [call('c1', {}), call('c2', { ...out, channel: 'web_test' }), call('c3', { ...out, status: 'in_progress', answered_at: ago(900) })] });
+    await runVoiceCallsSweep(A, new Date(NOW));
+    expect(written().map((values) => values[0])).toEqual(['unknown', 'unknown', 'unknown']);
   });
 
   it('leaves a call the state machine does not call late, and one already swept in this minute', async () => {

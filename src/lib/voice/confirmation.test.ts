@@ -3,7 +3,7 @@ import { CONFIRMATION_GRACE_SECONDS, RECORD_DELAY_SECONDS, voiceConfirmation, vo
 
 const NOW = new Date('2027-03-20T10:00:00Z');
 const ago = (seconds: number) => new Date(NOW.getTime() - seconds * 1000);
-const call = (change: object = {}) => ({ channel: 'pstn', ended_at: ago(3600), provider_confirmed_at: null, ...change });
+const call = (change: object = {}) => ({ channel: 'pstn', direction: 'inbound', status: 'completed', answered_at: ago(3660), ended_at: ago(3600), provider_confirmed_at: null, ...change });
 
 describe('voiceConfirmation', () => {
   it('needs no confirmation for a call that did not come by phone, whatever else is true', () => {
@@ -43,6 +43,13 @@ describe('voiceConfirmation', () => {
 
   it('is not confirmed only when the records are complete past the end and Plivo knows no such call', () => {
     expect(voiceConfirmation(call(), NOW, ago(60))).toBe('not_confirmed');
+  });
+
+  it('never says so of a call we made that nobody answered; one that was answered, or came in, counts (ca3-c)', () => {
+    const out = { direction: 'outbound', status: 'failed', answered_at: null };
+    for (const checkedTo of [null, ago(60)]) expect(voiceConfirmation(call(out), NOW, checkedTo)).toBe('waiting');
+    expect(voiceConfirmation(call({ ...out, provider_confirmed_at: ago(10) }), NOW, null)).toBe('confirmed');
+    for (const change of [{ answered_at: ago(3660) }, { status: 'unknown' }, { direction: 'inbound' }]) expect(voiceConfirmation(call({ ...out, ...change }), NOW, ago(60))).toBe('not_confirmed');
   });
 });
 
