@@ -4,15 +4,15 @@
 // Instagram composer all read this one registry: the per-channel trigger,
 // node, automation-trigger and automation-step palettes live only here.
 import type { FlowChannelScope, FlowNodeType, FlowTriggerConfig } from '@/lib/flows/types';
-import type { AutomationStepType, AutomationTriggerType, Channel, ConversationChannel } from '@/types';
+import type { AutomationStepType, AutomationTriggerType, Channel, ConversationChannel, FlowChannel } from '@/types';
 import { INSTAGRAM_LIMITS, quickRepliesFit, utf8Bytes } from '@/lib/instagram/graph-limits';
 import { WEBCHAT_MAX_TEXT } from '@/lib/webchat/config';
 
 export type { Channel, ConversationChannel };
 /** The app's channel sections. */
 export const CHANNELS: readonly Channel[] = ['whatsapp', 'instagram'];
-/** left-e: the channels a flow can run on. Website chat is not an app section, so it is not in CHANNELS. */
-export const FLOW_CHANNELS: readonly ConversationChannel[] = ['whatsapp', 'instagram', 'webchat'];
+/** left-e: the channels a flow can run on. Website chat is not an app section, so it is not in CHANNELS. No flow runs on Messenger (v2.3-f). */
+export const FLOW_CHANNELS: readonly FlowChannel[] = ['whatsapp', 'instagram', 'webchat'];
 
 export function isChannel(value: unknown): value is Channel {
   return typeof value === 'string' && (CHANNELS as readonly string[]).includes(value);
@@ -20,15 +20,15 @@ export function isChannel(value: unknown): value is Channel {
 
 /**
  * Does a flow with this scope run on this channel? Absent scope (pre-Phase 11 rows) is WhatsApp. 'any' is
- * WhatsApp and Instagram, never website chat: a legacy flow must not start talking to anonymous visitors.
+ * WhatsApp and Instagram, never website chat or Messenger: a legacy flow must not start talking to anonymous visitors or on a new channel.
  */
 export function scopeIncludes(scope: FlowChannelScope | null | undefined, channel: ConversationChannel): boolean {
   const s = scope ?? 'whatsapp';
-  return s === channel || (s === 'any' && channel !== 'webchat');
+  return s === channel || (s === 'any' && isChannel(channel));
 }
 
 /** The channels a scope covers. */
-export function scopeChannels(scope: FlowChannelScope | null | undefined): ConversationChannel[] {
+export function scopeChannels(scope: FlowChannelScope | null | undefined): FlowChannel[] {
   return FLOW_CHANNELS.filter((c) => scopeIncludes(scope, c));
 }
 
@@ -178,15 +178,18 @@ export const WEBCHAT_NODE_SUPPORT: Record<FlowNodeType, NodeSupport> = {
   google_sheets: 'no',
 };
 
-const NODE_SUPPORT: Record<ConversationChannel, Record<FlowNodeType, NodeSupport>> = {
+/** null: no flow step runs there (Messenger, v2.3-f). */
+const NODE_SUPPORT: Record<ConversationChannel, Record<FlowNodeType, NodeSupport> | null> = {
   whatsapp: WHATSAPP_NODE_SUPPORT,
   instagram: INSTAGRAM_NODE_SUPPORT,
   webchat: WEBCHAT_NODE_SUPPORT,
+  messenger: null,
 };
 
 /** The flow nodes a channel's builder offers ('conditional' ones too: their config decides at publish). */
 export function flowNodesFor(channel: ConversationChannel): FlowNodeType[] {
   const support = NODE_SUPPORT[channel];
+  if (!support) return [];
   return (Object.keys(support) as FlowNodeType[]).filter((node) => support[node] !== 'no');
 }
 
@@ -258,6 +261,7 @@ export function webchatConfigProblem(nodeType: FlowNodeType, config: Record<stri
  */
 export function nodeAvailableOn(nodeType: FlowNodeType, channel: ConversationChannel,
   config: Record<string, unknown> = {}): NodeAvailability {
+  if (channel === 'messenger') return { ok: false, reason: 'unavailable_on_channel' };
   if (channel === 'webchat') {
     if ((WEBCHAT_NODE_SUPPORT[nodeType] ?? 'no') === 'no' || webchatConfigProblem(nodeType, config)) return { ok: false, reason: 'unavailable_on_channel' };
     const text = nodeType === 'collect_input' && typeof config.prompt_text === 'string' ? config.prompt_text : textOf(config);
@@ -370,6 +374,7 @@ export const FLOW_TRIGGERS_BY_CHANNEL: Record<ConversationChannel, readonly Trig
   whatsapp: triggersOn('whatsapp'),
   instagram: triggersOn('instagram'),
   webchat: triggersOn('webchat'),
+  messenger: triggersOn('messenger'),
 };
 
 export function flowTriggersFor(channel: ConversationChannel): readonly TriggerType[] {

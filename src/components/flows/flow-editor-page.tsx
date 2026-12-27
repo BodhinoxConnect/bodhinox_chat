@@ -11,7 +11,7 @@ import { flowEditorPath, flowListPath } from "@/lib/channels/routes";
 import { scopeIncludes } from "@/lib/channels/capabilities";
 import { FlowEditorShell } from "./flow-editor-shell";
 import type { FlowRow, FlowNodeRow } from "@/lib/flows/types";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 
 /**
  * A channel section's flow editor (/whatsapp/flows/[id], /instagram/flows/[id]), and the website chat's
@@ -23,7 +23,7 @@ import type { ConversationChannel } from "@/types";
  * see (RLS), which becomes the "Flow not found" state. The section layout
  * (ChannelGate) leaves the setup/attention banner to this full-height page.
  */
-export function FlowEditorPage({ channel, flowId }: { channel: ConversationChannel; flowId: string }) {
+export function FlowEditorPage({ channel, flowId }: { channel: FlowChannel; flowId: string }) {
   const router = useRouter();
   const t = useTranslations("Flows.edit");
 

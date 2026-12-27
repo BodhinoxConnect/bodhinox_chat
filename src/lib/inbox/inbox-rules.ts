@@ -50,10 +50,10 @@ async function enabledRules(tx: TenantTransaction, accountId: string, result: In
   });
 }
 
-type RuleChat = { channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null; web_widget_id: string | null; spam_at: Date | null };
+type RuleChat = { channel: string; whatsapp_config_id: string | null; instagram_account_id: string | null; web_widget_id: string | null; messenger_page_id?: string | null; spam_at: Date | null };
 const readChat = async (tx: TenantTransaction, accountId: string, conversationId: string): Promise<RuleChat | undefined> =>
   (await tx.$queryRaw<RuleChat[]>`SELECT channel,whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,
-    web_widget_id::text AS web_widget_id,spam_at FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`)[0];
+    web_widget_id::text AS web_widget_id,messenger_page_id::text AS messenger_page_id,spam_at FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`)[0];
 
 /** The rules whose conditions all hold for this message, in their order. */
 async function matching<R extends { conditions: RoutingConditions }>(tx: TenantTransaction, accountId: string, chat: RuleChat, rules: R[],

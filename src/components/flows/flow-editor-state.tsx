@@ -67,7 +67,7 @@ import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosa
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { flowListPath } from "@/lib/channels/routes";
-import type { ConversationChannel } from "@/types";
+import type { FlowChannel } from "@/types";
 import { ADD_NODE_TYPES, NODE_META, STAGE5_ADD_NODE_TYPES, slugify, type BuilderNode, type NodeType } from "./shared";
 import { placeableNodeTypes, withPrivateReplyEntry } from "./nodes/ig-node-config";
 import { useFlowList } from "./forms/use-pickers";
@@ -234,7 +234,7 @@ export interface FlowEditorContextValue {
   channelScope: FlowChannelScope;
   setChannelScope: (next: FlowChannelScope) => void;
   /** The channel section the editor is open in (Stage 1): its back and delete links go there. */
-  section: ConversationChannel;
+  section: FlowChannel;
   /** The steps the add-step menus offer: those every channel of the flow runs (canvas and list). */
   nodeTypes: NodeType[];
   /** The triggers the trigger picker offers, likewise. */
@@ -332,7 +332,7 @@ export function triggerTypesForScope(scope: FlowChannelScope | null | undefined,
 }
 
 /** The section a flow opens in when the page does not say: its own channel, WhatsApp for a legacy 'any' flow. */
-export function defaultSection(scope: FlowChannelScope | null | undefined): ConversationChannel {
+export function defaultSection(scope: FlowChannelScope | null | undefined): FlowChannel {
   return scope === "instagram" || scope === "webchat" ? scope : "whatsapp";
 }
 
@@ -539,7 +539,7 @@ interface ProviderProps {
   /** draft_hash from the page-load GET. */
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
-  section?: ConversationChannel;
+  section?: FlowChannel;
   /** v1.3-f: from the page-load GET; off unless the server says so. */
   sendFailurePath?: boolean;
   /** A05: likewise (extra_steps, entry_limit). */

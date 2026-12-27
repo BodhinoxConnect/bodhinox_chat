@@ -2,7 +2,6 @@
 // validation shared by the API and the inbox. Pure (no I/O) so the client
 // bundle can import it; persistence lives in saved-filters-store.ts.
 
-import type { ConversationChannel } from '@/types';
 import {
   parseInboxFilter,
   parseListCampaign,
@@ -12,6 +11,7 @@ import {
   type InboxFilter,
   type ListCustomField,
   type ListLastBy,
+  type ListChannel,
 } from './inbox-filters';
 import type { InboxScope } from './inbox-scope';
 import type { SessionFilter } from './session';
@@ -41,7 +41,7 @@ export interface InboxFilters {
    * the channel inboxes, unless they filter by a WhatsApp number). A website
    * chat view (v1.2-w3) is offered only in the All view.
    */
-  channel: ConversationChannel | null;
+  channel: ListChannel | null;
   /** v3.0-b filters: present only when set, so views saved earlier compare equal. The filter is stored, never chat ids. */
   lastFrom?: string;
   lastTo?: string;
@@ -120,7 +120,7 @@ export function parseInboxFilters(value: unknown): InboxFilters {
   // A number filter only ever matched WhatsApp conversations, so a view
   // without a channel that filters by number is a WhatsApp view (and one
   // that filters by Instagram account only, an Instagram view).
-  const channel: ConversationChannel | null = input.channel === 'whatsapp' || input.channel === 'instagram' || input.channel === 'webchat'
+  const channel: ListChannel | null = input.channel === 'whatsapp' || input.channel === 'instagram' || input.channel === 'webchat'
     ? input.channel
     : numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null;
   const { lastFrom, lastTo } = parseListDateRange(input.lastFrom, input.lastTo);
@@ -155,10 +155,10 @@ export function parseInboxFilters(value: unknown): InboxFilters {
  */
 export function savedViewChannel(
   scope: InboxScope,
-  channelFilter: ConversationChannel | null,
+  channelFilter: ListChannel | null,
   numberId: string | null,
   instagramAccountId: string | null = null
-): ConversationChannel | null {
+): ListChannel | null {
   if (scope !== 'all') return scope;
   return channelFilter ?? (numberId !== null ? 'whatsapp' : instagramAccountId !== null ? 'instagram' : null);
 }

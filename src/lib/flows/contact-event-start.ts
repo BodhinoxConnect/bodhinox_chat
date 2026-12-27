@@ -35,7 +35,7 @@ import { databaseAdmin } from './admin-client';
 import type { EventRunStart } from './engine/start';
 import { effectiveFlow, loadPublishedVersions } from './versions';
 import { RULES_INTO_FLOWS_TRIGGERS, type FlowRow } from './types';
-import { isWebchat } from '@/lib/webchat/channel-guard';
+import { runsNoAutomation } from '@/lib/webchat/channel-guard';
 
 /** The Rules-into-Flows switch (docs/release/feature-flags.md). Default off. */
 export function rulesIntoFlowsEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -199,7 +199,7 @@ export async function handleFlowContactEvent(accountId: string, payload: Record<
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
   if (!row || !person || person.blocked_at || person.opted_out_at) return 0;
   // Website chat starts no flows (v1.2-w2).
-  if (isWebchat(row.channel)) return 0;
+  if (runsNoAutomation(row.channel)) return 0;
   const channel: Channel = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
   if (channel === 'instagram' && !(await instagramAutomationAllowed(accountId, contactId))) return 0;
 

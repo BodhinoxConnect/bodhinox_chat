@@ -3,6 +3,8 @@ import { withJobScope } from "@/lib/jobs/scope";
 import { resumeAwaitingReply, runAutomationsForTrigger } from "@/lib/automations/engine";
 import { dispatchInboundToFlows, startFlowById } from "@/lib/flows/engine";
 import { flowSend } from "@/lib/flows/channel-send";
+import type { ConversationChannel } from "@/types";
+import { conversationChannelOf } from "@/lib/inbox/inbox-scope";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
 import { instagramAiReadable, instagramAiUnreadable } from "@/lib/instagram/ai-readable";
@@ -127,6 +129,12 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         conversationId:input.conversationId,messageId:input.messageId});
       const run=()=>processInstagramActions(db,{...input,contactId},stage);
       await (input.quiet ? inQuietTurn(run) : run());
+      return;
+    }
+    // Messenger (v2.3-f) has no steps of its own yet: nothing runs, and it never takes the WhatsApp path below. Ids-only log.
+    if(stored.channel==="messenger") {
+      console.info("[inbound-actions] messenger_no_actions",{accountId:input.accountId,
+        conversationId:input.conversationId,messageId:input.messageId});
       return;
     }
     if(stored.channel==="webchat") {
@@ -348,14 +356,14 @@ type Db=ReturnType<typeof createAdminClient>;
 /**
  * The stored conversation's channel and current contact. Only a stored
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
- * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
+ * website chat (v1.2-w2) the website chat path, a Messenger chat (v2.3-f) none; every other row keeps the WhatsApp path.
  */
-async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
+async function storedConversation(db:Db,input:MessageInput): Promise<{channel:ConversationChannel;contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
   const {data,error}=await db.from("conversations").select(spamProtectionEnabled() ? "channel,contact_id,bot_paused,bot_paused_until,spam_at" : "channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null;spam_at?:string|null}|null;
-  const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
+  const channel=conversationChannelOf(row);
   return {channel,contactId:row?.contact_id??null,
     pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row,spam:Boolean(row?.spam_at)};
 }

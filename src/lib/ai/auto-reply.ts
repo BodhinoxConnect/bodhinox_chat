@@ -966,7 +966,8 @@ async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, account
  */
 export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
   isWebchat(channel) ? webchatAiEnabled() && config.webchatAutoReplyEnabled === true
-    : channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
+    // v2.3-f: the AI does not answer Messenger.
+    : channel === 'messenger' ? false : channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
 
 /**
  * A photo, voice note, video, document or location the agent cannot read,

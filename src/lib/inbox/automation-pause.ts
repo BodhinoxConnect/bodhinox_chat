@@ -108,7 +108,7 @@ export async function resumeFromInbox(accountId: string, input: ResumeInput, tx:
   await tx.$executeRaw(Prisma.sql`UPDATE conversations SET assigned_agent_id=NULL, ai_reply_count=0, ai_handoff_summary=NULL
     WHERE ${targetSql(accountId, input)} AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
       AND CASE conversations.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
-        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`);
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled WHEN 'messenger' THEN false ELSE a.auto_reply_enabled END)`);
 }
 
 /**
@@ -122,7 +122,7 @@ export async function handBackOnResolve(tx: TenantTransaction, accountId: string
   if (!ids.length) return [];
   const ai = Prisma.sql`EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
     AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
-      WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)`;
+      WHEN 'webchat' THEN a.webchat_auto_reply_enabled WHEN 'messenger' THEN false ELSE a.auto_reply_enabled END)`;
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE conversations c SET bot_paused=false, ai_autoreply_disabled=false,
       bot_paused_until=NULL, bot_paused_by=NULL,
       assigned_agent_id=CASE WHEN ${ai} THEN NULL ELSE c.assigned_agent_id END,
@@ -166,7 +166,7 @@ export async function clearExpiredPause(accountId: string, conversationId: strin
   const release = Prisma.sql`(c.assigned_agent_id=c.bot_paused_by AND NOT c.ai_autoreply_disabled
     AND EXISTS (SELECT 1 FROM ai_configs a WHERE a.account_id=${accountId}::uuid AND a.is_active
       AND CASE c.channel WHEN 'instagram' THEN a.instagram_auto_reply_enabled
-        WHEN 'webchat' THEN a.webchat_auto_reply_enabled ELSE a.auto_reply_enabled END)
+        WHEN 'webchat' THEN a.webchat_auto_reply_enabled WHEN 'messenger' THEN false ELSE a.auto_reply_enabled END)
     AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=${accountId}::uuid AND m.conversation_id=c.id
       AND m.sender_type='agent' AND m.created_at > c.bot_paused_until))`;
   const cleared = await run(accountId, (t) => t.$executeRaw(Prisma.sql`UPDATE conversations c SET bot_paused=false, updated_at=now(),

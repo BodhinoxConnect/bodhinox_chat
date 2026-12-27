@@ -58,7 +58,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
         SELECT channel, bot_paused, bot_paused_until${spamProtectionEnabled() ? Prisma.sql`, spam_at` : Prisma.empty} FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
-      if (!conversation) return null;
+      if (!conversation || conversation.channel === 'messenger') return null;
       const [messages] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>`
         SELECT max(m.created_at) AS last_customer_at,
           max(m.created_at) FILTER (WHERE upper(m.interactive_payload #>> '{ig,referral,source}')='ADS') AS ad_referral_at

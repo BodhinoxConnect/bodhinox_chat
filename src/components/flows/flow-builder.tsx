@@ -69,7 +69,7 @@ import { authFetch } from '@/lib/auth/client';
 import { channelPath } from '@/lib/channels/routes';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import { CREATABLE_CHANNEL_SCOPES, type FlowChannelScope } from '@/lib/flows/types';
-import type { ConversationChannel } from '@/types';
+import type { FlowChannel } from '@/types';
 import {
   NODE_META,
   NodeIconChip,
@@ -470,7 +470,7 @@ function ChannelScopePanel({
   published: boolean;
   /** Unsaved edits: a split copies the saved draft, so it waits for Save. */
   dirty: boolean;
-  section: ConversationChannel;
+  section: FlowChannel;
   onSaved: (scope: FlowChannelScope) => void;
 }) {
   const t = useTranslations('Flows.channelSection');

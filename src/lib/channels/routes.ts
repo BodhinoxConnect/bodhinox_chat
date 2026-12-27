@@ -6,7 +6,7 @@
 // (broadcasts, templates, forms, ads); Instagram's tools live under
 // /instagram. /inbox stays the all-channels inbox when both are enabled.
 import type { FlowChannelScope } from '@/lib/flows/types';
-import type { Channel, ConversationChannel } from '@/types';
+import type { Channel, FlowChannel } from '@/types';
 
 /** Sections every channel has. */
 export type ChannelSection = 'inbox' | 'flows' | 'automations' | 'automationNew' | 'automationLogs';
@@ -92,7 +92,7 @@ export function channelPath(channel: Channel, section: ChannelSection | WhatsApp
 }
 
 /** left-e: a flow's editor. A website chat flow has no channel section: its editor is /flows/webchat/<id>. */
-export function flowEditorPath(channel: ConversationChannel, id: string): string {
+export function flowEditorPath(channel: FlowChannel, id: string): string {
   return channel === 'webchat' ? `/flows/webchat/${segment(id)}` : channelPath(channel, 'flows', id);
 }
 
@@ -102,7 +102,7 @@ export function isFlowEditorPath(pathname: string): boolean {
 }
 
 /** left-e: where a flow's list is: its channel's section, or Settings > Channels > Website chat. */
-export function flowListPath(channel: ConversationChannel): string {
+export function flowListPath(channel: FlowChannel): string {
   return channel === 'webchat' ? '/settings?tab=webchat' : channelPath(channel, 'flows');
 }
 

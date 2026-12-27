@@ -667,7 +667,7 @@ export async function conversationAccountTx(tx: TenantTransaction, accountId: st
     FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`
   if (!conv) return null
   // v1.5-i: a website chat has no number or Instagram account (never the default WhatsApp number's choices).
-  if (conv.channel === 'webchat') return null
+  if (conv.channel === 'webchat' || conv.channel === 'messenger') return null
   if (conv.channel === 'instagram') return conv.instagram_account_id ? { channel: 'instagram', id: conv.instagram_account_id } : null
   if (conv.whatsapp_config_id) return { channel: 'whatsapp', id: conv.whatsapp_config_id }
   const numbers = await tx.$queryRaw<{ id: string; is_default: boolean }[]>`

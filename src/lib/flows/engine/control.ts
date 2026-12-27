@@ -553,8 +553,8 @@ export async function runActionsNode(db: AdminClient, run: FlowRunRow, node: Flo
   nodes?: ReadonlyMap<string, FlowNodeRow>): Promise<ActionsResult> {
   const actions = actionList(raw);
   const channel = await runChannel(run);
-  if (channel === "webchat") {
-    // left-e: actions can write contact data, consent and WhatsApp sends: none runs for an anonymous visitor.
+  if (channel === "webchat" || channel === "messenger") {
+    // left-e: actions can write contact data, consent and WhatsApp sends: none runs for an anonymous visitor, nor on Messenger.
     const skipped = actions.map((a, index) => ({ index, type: a.type, reason: "unavailable_on_channel" as const }));
     for (const s of skipped) await logEvent(db, run.id, "error", node.node_key, { reason: `action_${s.reason}`, action: s.type, index: s.index });
     return { ran: [], skipped, paused: false };

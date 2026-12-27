@@ -42,7 +42,7 @@ export async function showCustomerTyping(member: TenantContext, conversationId: 
   if (chat.refused || chat.blocked_at || !chat.last_at || !getSessionWindow(chat.last_at.toISOString(), Date.now()).active) return 'skipped';
   try {
     if (chat.channel === 'instagram') return await onInstagram(accountId, conversationId);
-    if (chat.channel === 'webchat' || !readReceiptsEnabled() || !chat.receipts || !chat.wamid || chat.from_phone_app) return 'skipped';
+    if (chat.channel === 'webchat' || chat.channel === 'messenger' || !readReceiptsEnabled() || !chat.receipts || !chat.wamid || chat.from_phone_app) return 'skipped';
     return await onWhatsApp(accountId, conversationId, chat.whatsapp_config_id, chat.wamid);
   } catch {
     return 'skipped';

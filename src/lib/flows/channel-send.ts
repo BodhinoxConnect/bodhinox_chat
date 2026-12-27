@@ -121,7 +121,7 @@ export async function conversationChannel(accountId: string, conversationId: str
     .maybeSingle();
   if (error) throw new Error('Conversation channel lookup failed');
   const channel = (data as { channel?: string | null } | null)?.channel;
-  return channel === 'instagram' || channel === 'webchat' ? channel : 'whatsapp';
+  return channel === 'instagram' || channel === 'webchat' || channel === 'messenger' ? channel : 'whatsapp';
 }
 
 /** The run's conversation channel, read once per loaded run object (a conversation never changes channel). */
@@ -153,6 +153,8 @@ function whatsappSend(send: WhatsAppSend): Promise<FlowSendResult> {
 export async function flowSend(run: RunRef, key: string, send: FlowSend): Promise<FlowSendResult> {
   const channel = await runChannel(run);
   if (channel === 'webchat') return webchatFlowSend(key, send);
+  // v2.3-f: no flow runs on Messenger; refused before any intent, never sent from a WhatsApp number.
+  if (channel === 'messenger') throw new ChannelUnavailableError('interactive');
   if (channel !== 'instagram') {
     // Instagram-only shapes never reach WhatsApp, and no intent is claimed for them.
     if (send.kind === 'cards' || send.kind === 'button_template') throw new ChannelUnavailableError('interactive');

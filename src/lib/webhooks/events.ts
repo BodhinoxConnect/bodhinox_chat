@@ -184,7 +184,8 @@ export const WEBHOOK_CHANNELS = ['whatsapp', 'instagram'] as const;
  * kept out of WEBHOOK_CHANNELS; a stored 'webchat' still reads back.
  */
 export const WEBCHAT_WEBHOOK_CHANNEL = 'webchat' as const;
-export type WebhookChannel = (typeof WEBHOOK_CHANNELS)[number] | typeof WEBCHAT_WEBHOOK_CHANNEL;
+/** 'messenger' (v2.3-f) is only an event's channel for now: no endpoint can opt in, so its events are sent to none. */
+export type WebhookChannel = (typeof WEBHOOK_CHANNELS)[number] | typeof WEBCHAT_WEBHOOK_CHANNEL | 'messenger';
 const ALL_CHANNELS: readonly WebhookChannel[] = [...WEBHOOK_CHANNELS, WEBCHAT_WEBHOOK_CHANNEL];
 
 /**

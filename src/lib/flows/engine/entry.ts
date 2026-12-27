@@ -66,6 +66,8 @@ export async function findEntryFlow(
   // Website chat starts flows only behind WEBCHAT_FLOWS_ENABLED (left-e).
   const webchat = isWebchat(row?.channel);
   if (webchat && !webchatFlowsEnabled()) return null;
+  // Messenger starts none (v2.3-f).
+  if (row?.channel === "messenger") return null;
   const conversation = {
     channel: (webchat ? "webchat" : row?.channel === "instagram" ? "instagram" : "whatsapp") as ConversationChannel,
     whatsappConfigId: row?.whatsapp_config_id ?? null,

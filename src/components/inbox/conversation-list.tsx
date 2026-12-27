@@ -31,6 +31,7 @@ import {
   type InboxFilter,
   type InboxListQuery,
   isArchived,
+  type ListChannel,
 } from '@/lib/inbox/inbox-filters';
 import { FormattedText, WhatsAppFormatting } from '@/components/inbox/chat-tools/formatted-text';
 import { SortMenu, useListSort } from '@/components/inbox/chat-tools/list-sort';
@@ -375,7 +376,7 @@ export function ConversationList({
       // This inbox's own channels have the banner under the header (inbox-view.tsx).
       && !allChannels && kind !== scope
   );
-  const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  const [channelFilter, setChannelFilter] = useState<ListChannel | null>(null);
   // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
   const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   const activeChannelFilter = allChannels ? channelFilter : null;
@@ -824,7 +825,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
+  const channelCounts: Record<'all' | ListChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -1558,14 +1559,14 @@ export function ConversationList({
   // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
   // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
   // shows that channel and that number or account (the same filters the Filter picker sets).
-  const pickChannel = (value: ConversationChannel | null) => {
+  const pickChannel = (value: ListChannel | null) => {
     setChannelFilter(value);
     setNumberFilter(null);
     setAccountFilter(null);
   };
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
-  const channelSubs = (value: ConversationChannel) =>
+  const channelSubs = (value: ListChannel) =>
     value === 'webchat' ? []
     : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []

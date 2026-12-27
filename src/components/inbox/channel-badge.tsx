@@ -7,13 +7,13 @@
 // (v1.2-w3) is always marked.
 import { Camera, Globe, MessageCircle } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import { cn } from '@/lib/utils';
 import type { Conversation, ConversationChannel } from '@/types';
 
 /** The conversation's channel; rows from before Phase 11 are WhatsApp. */
 export function conversationChannel(conversation: Pick<Conversation, 'channel'> | null | undefined): ConversationChannel {
-  if (conversation?.channel === 'instagram') return 'instagram';
-  return conversation?.channel === 'webchat' ? 'webchat' : 'whatsapp';
+  return conversationChannelOf(conversation);
 }
 
 interface ChannelBadgeProps {

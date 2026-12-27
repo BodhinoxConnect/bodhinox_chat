@@ -192,8 +192,11 @@ export type Channel = 'whatsapp' | 'instagram';
  * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
  * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
  * left-e: also the channel a flow runs on (flow scope 'webchat', WEBCHAT_FLOWS_ENABLED).
+ * 'messenger' (v2.3-f Facebook Messenger, MESSENGER_ENABLED) is a conversation channel only too: no flow, automation or AI runs on it.
  */
-export type ConversationChannel = Channel | 'webchat';
+export type ConversationChannel = Channel | 'webchat' | 'messenger';
+/** The channels a flow can run on: every one but Messenger. */
+export type FlowChannel = Exclude<ConversationChannel, 'messenger'>;
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -439,6 +442,8 @@ export interface Conversation {
   instagram_account_id?: string | null;
   /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
   web_widget_id?: string | null;
+  /** v2.3-f: the Facebook Page (messenger_pages.id) of a Messenger chat; set by the server only. */
+  messenger_page_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;

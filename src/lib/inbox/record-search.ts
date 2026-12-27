@@ -57,7 +57,7 @@ export interface RecordSearchResult { people: PersonHit[]; notes: NoteHit[]; tic
 export type RecordSearchContext = RoleHolder & { accountId: string; userId: string };
 
 /** Every channel a chat can have (a new one fails the type check here). */
-const CHANNELS = Object.keys({ whatsapp: true, instagram: true, webchat: true } satisfies Record<ConversationChannel, true>);
+const CHANNELS = Object.keys({ whatsapp: true, instagram: true, webchat: true, messenger: true } satisfies Record<ConversationChannel, true>);
 
 /**
  * SQL: the newest chat of the contact `contactId` that the member may see, as `chat` (id, channel). Join it to rows that

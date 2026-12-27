@@ -13,7 +13,7 @@ import { isUuid } from '@/lib/inbox/saved-filters';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { webchatEnabled } from '@/lib/webchat/config';
 import type { ConversationChannel } from '@/types';
-import { channelOfConversation, conversationChannelOf, inboxRedirectTarget, toSearchParams, type InboxScope } from './inbox-scope';
+import { conversationChannelOf, inboxRedirectTarget, toSearchParams, type InboxScope } from './inbox-scope';
 
 /**
  * The channel of one of this workspace's conversations, or null when the id
@@ -27,7 +27,8 @@ export async function conversationChannelById(tx: TenantTransaction, accountId: 
     SELECT channel FROM conversations WHERE id=${conversationId}::uuid AND account_id=${accountId}::uuid
       AND ${conversationVisible('conversations')}`);
   if (!rows[0]) return null;
-  return webchatEnabled() ? conversationChannelOf(rows[0]) : channelOfConversation(rows[0]);
+  const channel = conversationChannelOf(rows[0]);
+  return channel === 'webchat' && !webchatEnabled() ? 'whatsapp' : channel;
 }
 
 /** The redirect for an inbox page request, or null to render the page. */
