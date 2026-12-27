@@ -14,12 +14,12 @@ const MINUTES_APART = 3;
 /** Telugu has its own two targets. A language we do not know is held to the higher ones. */
 const targets = (language: string | null) => (language === 'te-IN' ? { captured: 75, task: 70 } : { captured: 85, task: 80 });
 
-/** "Too few" comes first, so a figure from few calls is never good. */
+/** "Too few" comes first, so a figure from few calls is never good. Only share() with a target of 100 and the complaints say "not met" before that. */
 const judge = (count: number, met: boolean): VoicePilotState => (!(count >= FEWEST) ? 'few' : met ? 'good' : 'below');
 
-/** Whole numbers are compared, not the rounded percent; and that is rounded away from the target, so 94.96 is never shown as 95. */
+/** Of a target of 100 one miss is proof enough, however few there were. Whole numbers are compared, not the rounded percent; and that is rounded away from the target, so 94.96 is never shown as 95. */
 function share(figure: VoicePilotFigure['figure'], part: number, of: number, target: number): VoicePilotFigure {
-  return { figure, part, of, target, value: of > 0 ? Math.floor((part * 1000) / of) / 10 : null, state: judge(of, part * 100 >= target * of) };
+  return { figure, part, of, target, value: of > 0 ? Math.floor((part * 1000) / of) / 10 : null, state: target === 100 && part < of ? 'below' : judge(of, part * 100 >= target * of) };
 }
 
 function delay(figure: VoicePilotFigure['figure'], ms: number | null, target: number, of: VoicePilotCounts): VoicePilotFigure {

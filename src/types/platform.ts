@@ -935,7 +935,7 @@ export interface PlatformVoiceComplaints { linesOn: boolean; page: number; pageS
 /** The choices of the page, as they stand in its address. */
 export const VOICE_PILOT_DAYS = ['7', '14', '28'] as const;
 export type VoicePilotDays = (typeof VOICE_PILOT_DAYS)[number];
-/** few: under 20 calls or details, whatever the rate is. */
+/** few: under 20 calls or details. A target of 100% (opening, optOut) and complaints are `below` from the first miss. */
 export type VoicePilotState = 'good' | 'below' | 'few';
 
 export interface VoicePilotFigure {

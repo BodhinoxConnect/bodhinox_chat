@@ -27,17 +27,22 @@ describe('the figures of a pilot', () => {
     const cases: [VoicePilotFigure['figure'], (n: number, good: boolean) => Partial<VoicePilotCounts>][] = [
       ['delayP50', (n, good) => ({ calls: 50, delay_calls: n, delay_p50_ms: good ? 500 : 5000 })],
       ['delayP95', (n, good) => ({ calls: 50, delay_calls: n, delay_p95_ms: good ? 500 : 5000 })],
-      ['opening', (n, good) => ({ calls: 50, checks: n, opening_ok: good ? n : 0 })],
       ['task', (n, good) => ({ calls: 50, checks: 50, ...tasks(good ? n : 0, n) })],
       ['captured', (n, good) => ({ calls: 50, checks: 50, asked: n, captured: good ? n : 0 })],
       ['written', (n, good) => ({ calls: 50, checks: 50, written: n, written_right: good ? n : 0 })],
-      ['optOut', (n, good) => ({ calls: 50, checks: 50, ...wishes(good ? n : 0, n) })],
       ['minutes', (n, good) => ({ calls: 50, timed_calls: n, provider_calls: 50, our_seconds: good ? 1000 : 1, provider_seconds: 1000 })],
       ['minutes', (n, good) => ({ calls: 50, timed_calls: 50, provider_calls: n, our_seconds: good ? 1000 : 1, provider_seconds: 1000 })],
     ];
     for (const [figure, counts] of cases)
       expect([one(figure, counts(19, true)), one(figure, counts(19, false)), one(figure, counts(20, true)), one(figure, counts(20, false))].map(([, state]) => state), figure)
         .toEqual(['few', 'few', 'good', 'below']);
+  });
+
+  it('where the target is 100%, one miss is enough to miss it; without a miss 20 are needed', () => {
+    for (const [right, of, wanted] of [[0, 0, [null, 'few']], [0, 1, [0, 'below']], [1, 1, [100, 'few']], [18, 19, [94.7, 'below']], [19, 19, [100, 'few']], [19, 20, [95, 'below']], [20, 20, [100, 'good']]] as const) {
+      expect(one('opening', { calls: 50, checks: of, opening_ok: right }), `${right} of ${of}`).toEqual(wanted);
+      expect(one('optOut', { calls: 50, checks: 50, ...wishes(right, of) }), `${right} of ${of}`).toEqual(wanted);
+    }
   });
 
   it('exactly on the target is good, the smallest step past it is not, and is not shown as if it were', () => {

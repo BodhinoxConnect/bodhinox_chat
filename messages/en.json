@@ -27262,7 +27262,7 @@
         "switchedOff": "Phone lines of other workspaces are switched off on this server. These figures are from our own line or from earlier calls.",
         "help": {
           "period": "Counted are answered phone calls that the phone company confirmed, no browser tests. Take at least 14 days to see the whole weekly sheet of last week.",
-          "few": "With fewer than 20 calls, or 20 details, a figure says \"Too few\", however good it looks.",
+          "few": "With fewer than 20 calls, or 20 details, a figure says \"Too few\", however good it looks. Three targets allow no miss: the opening, do-not-call wishes and complaints. There, one miss already means \"Target not met\".",
           "sheet": "\"From the weekly sheet\" means: a person of the workspace checked the call. Only checked calls are in these figures.",
           "language": "Telugu has its own targets for finished tasks and captured details. Every other language has those of Hindi and English."
         },

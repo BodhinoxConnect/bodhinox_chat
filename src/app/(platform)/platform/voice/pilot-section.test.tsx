@@ -32,7 +32,7 @@ const language = (over: Partial<PlatformVoicePilotLanguage> = {}): PlatformVoice
     { figure: 'task', value: 70, target: 70, part: 14, of: 20, state: 'good' },
     { figure: 'captured', value: 74.9, target: 75, part: 749, of: 1000, state: 'below' },
     { figure: 'written', value: null, target: 95, part: 0, of: 0, state: 'few' },
-    { figure: 'optOut', value: 66.6, target: 100, part: 2, of: 3, state: 'few' },
+    { figure: 'optOut', value: 66.6, target: 100, part: 2, of: 3, state: 'below' },
     { figure: 'minutes', value: 2.4, target: 3, part: 1024, of: 1000, state: 'good' }], ...over });
 const workspace = (over: Partial<PlatformVoicePilotWorkspace> = {}): PlatformVoicePilotWorkspace => ({ accountId: '11111111-1111-4111-8111-111111111111', accountName: 'Acme',
   complaintsOperator: 1, complaintsAuthority: 0, complaintsState: 'below', optOutsVoiceOther: 3, optOutsKeyOther: 4, languages: [language()], ...over });
@@ -54,7 +54,7 @@ describe('the figures', () => {
       task: ['70%', '14 of 20 tasks', '70% or more', 'From the weekly sheet', good],
       captured: ['74.9%', '749 of 1,000 details', '75% or more', 'From the weekly sheet', below],
       written: [T.noValue, '0 of 0 details', '95% or more', 'From the weekly sheet', few],
-      optOut: ['66.6%', '2 of 3 wishes', '100%', 'From the weekly sheet', '2 by voice, 1 by key 9', few],
+      optOut: ['66.6%', '2 of 3 wishes', '100%', 'From the weekly sheet', '2 by voice, 1 by key 9', below],
       minutes: ['2.4%', '1,024 s ours, 1,000 s theirs', '3% apart or less', "Our seconds against the phone company's. Compare the bills by hand once a month.", good],
     })) for (const text of texts) expect(part(page, figure), figure).toContain(text);
     for (const text of ['Acme', 'Telugu', '1,200 calls', '3 by voice, 4 by key 9']) expect(page).toContain(text);
