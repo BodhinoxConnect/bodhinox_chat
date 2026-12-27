@@ -2842,8 +2842,8 @@ Flows as a file, server side (A06 127): no migration, no worker job, one new var
 
 - **Off (default):** `/api/flows/export` and `/api/flows/import` answer 404.
 - **Turning it on:** `FLOW_FILES_ENABLED=true` (exactly) on Bodhinox-Web. The worker does not read it. A file with a step or trigger whose own switch is off is refused, so set the same switches where a file is saved and loaded.
-- **Check:** in a test workspace save a flow with a tag, a member and an API step to a file. The file shows the tag's name, no member, and no value of the API step. Load it in a second test workspace: a draft is made and the answer lists what must be filled in.
-- **Rollback:** unset it. Loaded drafts stay and work like any other flow. No migration rollback.
+- **Check:** in a test workspace save a flow with a tag, a member and an API step to a file. The file shows the tag's name, no member, and no value of the API step. Load it in a second test workspace: a draft is made and the answer lists what must be filled in. Setting it live is refused, with the step and the field, until each of these is filled in or confirmed.
+- **Rollback:** unset it. Loaded drafts stay and work like any other flow; one with fields still to fill in cannot go live before they are. No migration rollback.
 
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
