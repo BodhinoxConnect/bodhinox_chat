@@ -28485,7 +28485,77 @@
     "gridView": "Vista de cuadrícula",
     "convertedDropped": "No se copiaron porque {channel} no los tiene: {triggers}.",
     "convertedBlocking": "{count, plural, one {Hay que reemplazar # paso} other {Hay que reemplazar # pasos}} antes de activarlo.",
-    "filters": "Filtros"
+    "filters": "Filtros",
+    "manage": {
+      "order": {
+        "open": "Orden de respuesta",
+        "title": "Qué flujo responde primero",
+        "desc": "Cuando un mensaje coincide con varios flujos activos, responde el primero de la lista. El orden solo cuenta dentro de un mismo tipo de inicio: un clic en un anuncio sigue yendo antes que una palabra clave, y esta antes que la respuesta predeterminada.",
+        "hint": "Un flujo que se inicia de varias formas tiene un solo lugar para todas. Los flujos que se inician por una etiqueta, una fecha o un evento no tienen orden, y en las palabras clave por significado elige la IA.",
+        "commentNote": "Un flujo para una publicación elegida siempre va antes que uno para todas las publicaciones.",
+        "up": "Subir {name}",
+        "down": "Bajar {name}",
+        "moved": "{name} es ahora el número {position} de {total}",
+        "isFirst": "{name} ya es el primero",
+        "isLast": "{name} ya es el último",
+        "channel": "Canal",
+        "empty": "Aún no hay flujos activos. Activa primero un flujo y luego elige su lugar.",
+        "loading": "Cargando flujos…",
+        "loadError": "No se pudo cargar el orden.",
+        "save": "Guardar orden",
+        "saved": "Orden guardado. Cuenta desde el próximo mensaje.",
+        "cancel": "Cancelar",
+        "discardTitle": "¿Descartar el nuevo orden?",
+        "discard": "Descartar"
+      },
+      "favourites": {
+        "label": "Favoritos",
+        "star": "Favorito: {name}",
+        "empty": "Aún no hay favoritos. Toca la estrella de un flujo para encontrarlo aquí."
+      },
+      "keywords": {
+        "title": "Respuestas por palabra clave en los chats",
+        "onHelp": "Los flujos y las reglas responden cuando un mensaje de chat contiene su palabra clave.",
+        "offHelp": "Ningún flujo ni regla se inicia por una palabra en un mensaje de chat. El mensaje pasa al siguiente activador, a la respuesta predeterminada, a la IA o a tu equipo.",
+        "untouched": "Los comentarios, las respuestas a historias, los botones, las palabras de baja, las que pasan el chat a una persona y los flujos en curso siguen igual.",
+        "offBy": "Desactivadas por {name} el {date}",
+        "onBy": "Activadas por {name} el {date}",
+        "offAt": "Desactivadas el {date}",
+        "onAt": "Activadas el {date}",
+        "stateOn": "Activadas",
+        "stateOff": "Desactivadas",
+        "confirmTitle": "¿Detener todas las respuestas por palabra clave?",
+        "confirm": "Detener respuestas",
+        "turnedOff": "Las respuestas por palabra clave están desactivadas",
+        "turnedOn": "Las respuestas por palabra clave están activas de nuevo",
+        "barTitle": "Las respuestas por palabra clave en los chats están desactivadas.",
+        "barBody": "Ningún flujo ni regla responde a una palabra en un mensaje de chat.",
+        "openKeywords": "Abrir Palabras clave",
+        "turnOn": "Activar de nuevo"
+      },
+      "post": {
+        "searching": "Buscando esta publicación en Instagram…",
+        "chosen": "Flujos para esta publicación",
+        "every": "Se inicia en todas las publicaciones",
+        "none": "No hay ningún flujo para esta publicación ni para todas las publicaciones.",
+        "notFound": "Esta publicación no está entre las 400 más recientes de tus cuentas conectadas.",
+        "accountFailed": "No se pudo buscar en {account}. Revisa su conexión en Ajustes o inténtalo de nuevo en un minuto.",
+        "noAccount": "Conecta primero una cuenta de Instagram para buscar por el enlace de una publicación.",
+        "tip": "También puedes pegar el enlace de una publicación de Instagram."
+      },
+      "errors": {
+        "invalid_settings": "Algo en este cambio no es válido. Recarga la página e inténtalo de nuevo.",
+        "order_too_long": "Como máximo 500 flujos pueden tener un lugar propio. Mueve menos flujos.",
+        "flow_not_found": "Este flujo ya no existe. La lista está actualizada.",
+        "order_changed": "Alguien cambió el orden mientras tanto. Esta es la nueva lista; haz tu cambio de nuevo.",
+        "favourites_limit": "Puedes tener hasta 100 favoritos. Quita antes la estrella de otro flujo.",
+        "too_large": "La lista es demasiado larga para guardarla. Recarga la página e inténtalo de nuevo.",
+        "not_available": "Esta función está desactivada en tu espacio de trabajo por ahora.",
+        "busy": "Demasiados cambios en poco tiempo. Espera un minuto e inténtalo de nuevo.",
+        "forbidden": "No tienes permiso para cambiar esto. Pídeselo a un administrador.",
+        "failed": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campañas",

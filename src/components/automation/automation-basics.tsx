@@ -56,6 +56,7 @@ import { cn } from '@/lib/utils';
 import type { Channel } from '@/types';
 import { automationItems, type AutomationItem, type FlowRow, type RuleRow } from './automation-items';
 import { setLive } from './automation-actions';
+import { KeywordRepliesOffBar, useFlowTools } from './flow-tools';
 import { BASIC_TRIGGER, basicItem, isTriggerBasic, WHATSAPP_BASICS, type TriggerBasic, type WhatsAppBasic } from './basics';
 
 /** The starter that answers story mentions (src/lib/flows/templates.ts). */
@@ -120,6 +121,7 @@ export function AutomationBasics() {
   const [picked, setPicked] = useState<Channel | null>(null);
   // The picked channel, else the one ?channel= asks for, else the first enabled one.
   const channel = [picked, requested].find((c): c is Channel => !!c && (enabled as string[]).includes(c)) ?? enabled[0];
+  const tools = useFlowTools();
   const entries: RailEntry[] = enabled.map((c) => ({ key: c, label: tChannel(c), icon: c, selected: c === channel, onPick: () => setPicked(c) }));
 
   return (
@@ -128,6 +130,7 @@ export function AutomationBasics() {
       <div className="flex min-h-0 flex-1">
         {enabled.length > 0 && <AutomationRail entries={entries} />}
         <div className="flex min-w-0 flex-1 flex-col">
+          <KeywordRepliesOffBar tools={tools} />
           <div data-tuck="" className="border-border bg-card flex min-h-12 shrink-0 items-center gap-3 border-b px-4 py-2">
             {enabled.length > 1 && (
               <div role="radiogroup" aria-label={t('title')} className="relative inline-flex shrink-0 gap-0.5 rounded-xl bg-muted p-[3px] xl:hidden">

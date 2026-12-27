@@ -28485,7 +28485,77 @@
     "gridView": "Visualização em grade",
     "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
     "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar.",
-    "filters": "Filtros"
+    "filters": "Filtros",
+    "manage": {
+      "order": {
+        "open": "Ordem de resposta",
+        "title": "Qual fluxo responde primeiro",
+        "desc": "Quando uma mensagem serve para vários fluxos ativos, responde o primeiro da lista. A ordem só vale dentro de um mesmo tipo de início: um clique em anúncio continua antes de uma palavra-chave, e esta antes da resposta padrão.",
+        "hint": "Um fluxo que começa de várias formas tem um só lugar para todas. Fluxos que começam por etiqueta, data ou evento não têm ordem, e nas palavras-chave por significado a IA escolhe.",
+        "commentNote": "Um fluxo para uma publicação escolhida sempre vem antes de um para todas as publicações.",
+        "up": "Mover {name} para cima",
+        "down": "Mover {name} para baixo",
+        "moved": "{name} agora é o número {position} de {total}",
+        "isFirst": "{name} já é o primeiro",
+        "isLast": "{name} já é o último",
+        "channel": "Canal",
+        "empty": "Ainda não há fluxos ativos aqui. Ative um fluxo primeiro e depois escolha o lugar dele.",
+        "loading": "Carregando fluxos…",
+        "loadError": "Não foi possível carregar a ordem.",
+        "save": "Salvar ordem",
+        "saved": "Ordem salva. Vale a partir da próxima mensagem.",
+        "cancel": "Cancelar",
+        "discardTitle": "Descartar a nova ordem?",
+        "discard": "Descartar"
+      },
+      "favourites": {
+        "label": "Favoritos",
+        "star": "Favorito: {name}",
+        "empty": "Ainda não há favoritos. Toque na estrela de um fluxo para encontrá-lo aqui."
+      },
+      "keywords": {
+        "title": "Respostas por palavra-chave nos chats",
+        "onHelp": "Fluxos e regras respondem quando uma mensagem do chat contém a palavra-chave deles.",
+        "offHelp": "Nenhum fluxo e nenhuma regra começa por causa de uma palavra em uma mensagem do chat. A mensagem segue para o próximo gatilho, a resposta padrão, a IA ou sua equipe.",
+        "untouched": "Comentários, respostas a stories, botões, palavras de descadastro, palavras que passam o chat a uma pessoa e fluxos em andamento continuam como sempre.",
+        "offBy": "Desativadas por {name} em {date}",
+        "onBy": "Ativadas por {name} em {date}",
+        "offAt": "Desativadas em {date}",
+        "onAt": "Ativadas em {date}",
+        "stateOn": "Ativadas",
+        "stateOff": "Desativadas",
+        "confirmTitle": "Parar todas as respostas por palavra-chave?",
+        "confirm": "Parar respostas",
+        "turnedOff": "As respostas por palavra-chave estão desativadas",
+        "turnedOn": "As respostas por palavra-chave estão ativas de novo",
+        "barTitle": "As respostas por palavra-chave nos chats estão desativadas.",
+        "barBody": "Nenhum fluxo e nenhuma regra responde a uma palavra em uma mensagem do chat.",
+        "openKeywords": "Abrir Palavras-chave",
+        "turnOn": "Ativar de novo"
+      },
+      "post": {
+        "searching": "Procurando esta publicação no Instagram…",
+        "chosen": "Fluxos para esta publicação",
+        "every": "Começa em todas as publicações",
+        "none": "Nenhum fluxo está definido para esta publicação nem para todas as publicações.",
+        "notFound": "Esta publicação não está entre as 400 mais recentes das suas contas conectadas.",
+        "accountFailed": "Não foi possível pesquisar em {account}. Verifique a conexão em Configurações ou tente de novo em um minuto.",
+        "noAccount": "Conecte primeiro uma conta do Instagram para pesquisar pelo link de uma publicação.",
+        "tip": "Você também pode colar o link de uma publicação do Instagram."
+      },
+      "errors": {
+        "invalid_settings": "Algo nesta alteração não é válido. Recarregue a página e tente de novo.",
+        "order_too_long": "No máximo 500 fluxos podem ter um lugar próprio. Mova menos fluxos.",
+        "flow_not_found": "Este fluxo não existe mais. A lista está atualizada.",
+        "order_changed": "A ordem foi alterada nesse meio-tempo. Esta é a nova lista; faça sua alteração de novo.",
+        "favourites_limit": "Você pode ter até 100 favoritos. Tire antes a estrela de outro fluxo.",
+        "too_large": "A lista é longa demais para salvar. Recarregue a página e tente de novo.",
+        "not_available": "Este recurso está desativado no seu espaço de trabalho no momento.",
+        "busy": "Muitas alterações em pouco tempo. Espere um minuto e tente de novo.",
+        "forbidden": "Você não tem permissão para alterar isto. Peça a um administrador.",
+        "failed": "Não foi possível salvar. Verifique sua conexão e tente de novo."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campanhas",

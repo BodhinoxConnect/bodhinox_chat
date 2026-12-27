@@ -28485,7 +28485,77 @@
     "gridView": "Grid view",
     "convertedDropped": "Left out because {channel} doesn't have them: {triggers}.",
     "convertedBlocking": "{count, plural, one {# step needs} other {# steps need}} replacing before it can go live.",
-    "filters": "Filters"
+    "filters": "Filters",
+    "manage": {
+      "order": {
+        "open": "Answer order",
+        "title": "Which flow answers first",
+        "desc": "When a message fits several live flows, the first one in the list answers. The order counts only inside one kind of start: an ad click still goes before a keyword, and a keyword before the default reply.",
+        "hint": "A flow that starts in several ways keeps one place for all of them. Flows that start on a tag, a date or an event have no order, and for keywords matched by meaning AI picks.",
+        "commentNote": "A flow for one chosen post always goes before a flow for every post.",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "moved": "{name} is now number {position} of {total}",
+        "isFirst": "{name} is already first",
+        "isLast": "{name} is already last",
+        "channel": "Channel",
+        "empty": "No live flows here yet. Set a flow live first, then choose its place.",
+        "loading": "Loading flows…",
+        "loadError": "Couldn't load the order.",
+        "save": "Save order",
+        "saved": "Order saved. It counts from the next message.",
+        "cancel": "Cancel",
+        "discardTitle": "Discard the new order?",
+        "discard": "Discard"
+      },
+      "favourites": {
+        "label": "Favourites",
+        "star": "Favourite: {name}",
+        "empty": "No favourites yet. Tap the star on a flow to find it here."
+      },
+      "keywords": {
+        "title": "Keyword replies in chats",
+        "onHelp": "Flows and rules answer when a chat message contains their keyword.",
+        "offHelp": "No flow and no rule starts because of a word in a chat message. The message goes on to the next trigger, the default reply, AI or your team.",
+        "untouched": "Comments, story replies, buttons, stop words, words that hand over to a person, and running flows go on as usual.",
+        "offBy": "Turned off by {name} on {date}",
+        "onBy": "Turned on by {name} on {date}",
+        "offAt": "Turned off on {date}",
+        "onAt": "Turned on on {date}",
+        "stateOn": "On",
+        "stateOff": "Off",
+        "confirmTitle": "Stop all keyword replies?",
+        "confirm": "Stop keyword replies",
+        "turnedOff": "Keyword replies are off",
+        "turnedOn": "Keyword replies are on again",
+        "barTitle": "Keyword replies in chats are off.",
+        "barBody": "No flow and no rule answers to a word in a chat message.",
+        "openKeywords": "Open Keywords",
+        "turnOn": "Turn on again"
+      },
+      "post": {
+        "searching": "Looking for this post on Instagram…",
+        "chosen": "Flows for this post",
+        "every": "Runs on every post",
+        "none": "No flow is set for this post, and none runs on every post.",
+        "notFound": "This post is not among the newest 400 posts of your connected accounts.",
+        "accountFailed": "Couldn't search {account}. Check its connection in Settings, or try again in a minute.",
+        "noAccount": "Connect an Instagram account first to search by a post link.",
+        "tip": "You can also paste the link of an Instagram post."
+      },
+      "errors": {
+        "invalid_settings": "Something in this change isn't valid. Reload the page and try again.",
+        "order_too_long": "At most 500 flows can have their own place. Move fewer flows.",
+        "flow_not_found": "This flow no longer exists. The list is up to date again.",
+        "order_changed": "The order was changed meanwhile. This is the new list; make your change again.",
+        "favourites_limit": "You can have up to 100 favourites. Take a star off another flow first.",
+        "too_large": "The list is too long to save. Reload the page and try again.",
+        "not_available": "This is turned off for your workspace at the moment.",
+        "busy": "Too many changes in a short time. Wait a minute and try again.",
+        "forbidden": "You don't have permission to change this. Ask an admin.",
+        "failed": "Couldn't save. Check your connection and try again."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campaigns",
