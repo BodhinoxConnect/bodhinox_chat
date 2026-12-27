@@ -40,8 +40,9 @@ export function idempotencyKeyOf(request: Request): string | null | 'invalid' {
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 40);
 
-/** Which channels a flow's channel_scope runs on. */
+/** Which channels a flow's channel_scope runs on, of those the API starts a flow in: none for a website chat or Messenger flow. */
 export function scopeChannels(scope: unknown): Array<'whatsapp' | 'instagram'> {
+  if (scope === 'webchat' || scope === 'messenger') return [];
   if (scope === 'instagram') return ['instagram'];
   if (scope === 'any') return ['whatsapp', 'instagram'];
   return ['whatsapp'];

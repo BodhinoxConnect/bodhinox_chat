@@ -7,10 +7,11 @@
 // slip between the check and the write.
 import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
-import { scopeChannels } from '@/lib/channels/capabilities';
+import { isOwnScope, scopeChannels } from '@/lib/channels/capabilities';
 import { getWorkspaceChannels, type WorkspaceChannels } from '@/lib/channels/workspace';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { messengerAutomationEnabled } from '@/lib/messenger/config';
 import { webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { ConversationChannel } from '@/types';
 import type { FlowChannelScope } from './types';
@@ -36,13 +37,13 @@ async function lockScope(tx: TenantTransaction, accountId: string, flowId: strin
 }
 
 /**
- * Pure: may a flow move from `current` to `next`? Only a never-published flow may, and (left-e) never into or
- * out of the website chat: its triggers and steps are its own.
+ * Pure: may a flow move from `current` to `next`? Only a never-published flow may, and (left-e, v2.3-g) never into or
+ * out of the website chat or Messenger: their triggers and steps are their own.
  */
 export function scopeChangeAllowed(current: FlowChannelScope | null | undefined, next: FlowChannelScope,
   publishedVersionId: string | null | undefined): boolean {
   const from = current ?? 'whatsapp';
-  return from === next || (from !== 'webchat' && next !== 'webchat' && !publishedVersionId);
+  return from === next || (!isOwnScope(from) && !isOwnScope(next) && !publishedVersionId);
 }
 
 /**
@@ -60,17 +61,20 @@ export async function assertScopeChangeAllowed(tx: TenantTransaction, accountId:
 
 /**
  * Pure: is at least one channel the scope runs on enabled? A legacy 'any' flow needs only one. left-e: the website
- * chat needs its flows switch (`webchat.flows`) and a plan with web chat.
+ * chat needs its flows switch (`webchat.flows`) and a plan with web chat; v2.3-g: Messenger the same (`messenger.automation`).
  */
-export function scopeOpen(scope: FlowChannelScope | null | undefined, channels: Pick<WorkspaceChannels, 'enabled' | 'webchat'>): boolean {
-  return scopeChannels(scope).some((channel) => channel === 'webchat'
-    ? channels.webchat?.flows === true && channels.webchat.available : channels.enabled.includes(channel));
+export function scopeOpen(scope: FlowChannelScope | null | undefined, channels: Pick<WorkspaceChannels, 'enabled' | 'webchat' | 'messenger'>): boolean {
+  return scopeChannels(scope).some((channel) => channel === 'webchat' ? channels.webchat?.flows === true && channels.webchat.available
+    : channel === 'messenger' ? channels.messenger?.automation === true && channels.messenger.available : channels.enabled.includes(channel));
 }
 
-/** left-e: why no website chat flow may be created or listed here now: 'off' (the switch) or 'unavailable' (the plan); null when it may. */
-export async function webchatScopeRefusal(tx: TenantTransaction, accountId: string): Promise<'off' | 'unavailable' | null> {
-  if (!webchatFlowsEnabled()) return 'off';
-  return (await getWorkspaceChannels(tx, accountId)).webchat?.available === true ? null : 'unavailable';
+/** left-e, v2.3-g: whether the switch for flows on the website chat or on Messenger is on. */
+export const ownScopeSwitchOn = (scope: 'webchat' | 'messenger'): boolean => (scope === 'webchat' ? webchatFlowsEnabled() : messengerAutomationEnabled());
+
+/** left-e, v2.3-g: why no such flow may be created here now: 'off' (the switch) or 'unavailable' (the plan); null when it may. */
+export async function ownScopeRefusal(tx: TenantTransaction, accountId: string, scope: 'webchat' | 'messenger'): Promise<'off' | 'unavailable' | null> {
+  if (!ownScopeSwitchOn(scope)) return 'off';
+  return (await getWorkspaceChannels(tx, accountId))[scope]?.available === true ? null : 'unavailable';
 }
 
 /**

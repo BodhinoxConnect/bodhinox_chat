@@ -100,6 +100,8 @@ describe('Idempotency-Key and flow start', () => {
     expect(scopeChannels('instagram')).toEqual(['instagram']);
     expect(scopeChannels('any')).toEqual(['whatsapp', 'instagram']);
     expect(scopeChannels(null)).toEqual(['whatsapp']);
+    // Flows that live inside their own chat are never started from the API.
+    expect([scopeChannels('messenger'), scopeChannels('webchat')]).toEqual([[], []]);
   });
   it('refuses unknown contacts and flows, inactive flows and contacts without a matching conversation', async () => {
     const base = { contacts: { id: CONTACT }, flows: { id: FLOW, status: 'active', channel_scope: 'instagram' },

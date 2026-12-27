@@ -24,7 +24,8 @@ import { normalizeTestUsername } from '@/lib/flows/triggers';
 import { sendFallbackEnabled } from '@/lib/fallback/flag';
 import { smsCampaignsEnabled } from '@/lib/sms/config';
 import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
-import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, ownScopeSwitchOn, scopeChangeAllowed } from '@/lib/flows/channel-section';
+import { isOwnScope } from '@/lib/channels/capabilities';
 
 const t = getT('Api');
 
@@ -299,6 +300,8 @@ export async function PUT(
   const { data: current, error: readError } = await admin.from('flows').select('*').eq('id', id).maybeSingle();
   if (readError) return NextResponse.json({ error: t('common.internalServerError') }, { status: 500 });
   const currentScope = (current as FlowRow | null)?.channel_scope ?? 'whatsapp';
+  // v2.3-g: while Messenger automation is off its flows can be read, paused, archived and deleted, not changed.
+  if (currentScope === 'messenger' && !ownScopeSwitchOn('messenger')) return flowChannelErrorResponse(new FlowChannelError('channel_disabled', 'messenger'))!;
   const channelScope = parseChannelScope(body.channel_scope, currentScope);
   if (channelScope === null) {
     return NextResponse.json({ error: getT('Flows.channelSection')('anyNotAllowed') }, { status: 400 });
@@ -311,8 +314,8 @@ export async function PUT(
   if (testUsernames?.length && (channelScope ?? currentScope) !== 'instagram') {
     return NextResponse.json({ error: getT('Flows.testUsernames')('invalid') }, { status: 400 });
   }
-  // left-e: a website visitor has no number to test with; a website chat draft never runs.
-  if (testNumbers?.length && currentScope === 'webchat') {
+  // left-e, v2.3-g: a website visitor or a Messenger person has no number to test with; such a draft never runs.
+  if (testNumbers?.length && isOwnScope(currentScope)) {
     return NextResponse.json({ error: t('flows.testNumbersInvalid', { max: MAX_TEST_NUMBERS }) }, { status: 400 });
   }
   // A published flow (Phase 12) runs its version, so editing its draft changes nothing live:

@@ -73,7 +73,7 @@ import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { ChannelStatusBanner } from "@/components/channels/channel-gate";
 import { EditorMenuGroup, type EditorMenuParts } from "./editor-menu-group";
 import { navChannels } from "@/components/layout/page-search-navigation";
-import { flowNodesFor, triggerAvailableOn } from "@/lib/channels/capabilities";
+import { flowNodesFor, isOwnScope, triggerAvailableOn } from "@/lib/channels/capabilities";
 import { stackTriggers } from "./triggers/trigger-stack";
 import { OPEN_VERSIONS_EVENT } from "./version-bar";
 import { TestModeFields } from "./flow-settings";
@@ -198,8 +198,8 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   const commentTriggers = stack.filter((tr) => tr.trigger_type === "ig_comment").map((tr) => tr.config as CatchupTrigger);
   const canCatchup = showCommentCatchup({ commentCatchup: channelData?.commentCatchup, section, status: flow.status,
     triggerTypes: stack.map((tr) => tr.trigger_type) });
-  // A website chat flow has steps and triggers of its own: it is never converted, and has no channel state or testers.
-  const channelState = section === "webchat" ? undefined : channelData?.channels?.[section];
+  // A website chat or Messenger flow has steps and triggers of its own: it is never converted, and has no channel state or testers.
+  const channelState = isOwnScope(section) ? undefined : channelData?.channels?.[section];
   const otherChannel = section === "whatsapp" ? "instagram" : section === "instagram" ? "whatsapp" : null;
   // The copy keeps the trigger and steps and drops extra triggers (the duplicate route): offer it only
   // when the other channel has this flow's one trigger and every one of its steps.
@@ -234,7 +234,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
         <FlaskConical className="h-4 w-4" />{tDryRun("open")}
       </DropdownMenuItem>
       {/* AU10: a draft runs only for its test numbers before it goes live. */}
-      {state.status === "draft" && section !== "webchat" && (
+      {state.status === "draft" && !isOwnScope(section) && (
         <DropdownMenuItem onClick={() => setTestOpen(true)}>
           <FlaskConical className="h-4 w-4" />{tTest("menu")}
           {testers > 0 && <span className="ml-auto font-mono text-xs text-muted-foreground">{testers}</span>}

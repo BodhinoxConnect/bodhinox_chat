@@ -8,17 +8,18 @@ import type { FlowTriggerConfig } from '@/lib/flows/types';
 import { orderGroups, orderToSave, placeGroup, wholeOrder } from './flow-order';
 
 const flow = (id: string, kinds: LiveFlow['kinds'] = ['keyword'], channel: LiveFlow['channel'] = 'whatsapp'): LiveFlow => ({ id, name: id, channel, kinds, draft_differs: false });
-const live = [flow('a'), flow('b'), flow('c'), flow('i', ['ig_comment'], 'instagram'), flow('d', ['default_reply', 'keyword'], 'any'), flow('w', ['keyword'], 'webchat')];
-const ids = (order: string[], channel: 'whatsapp' | 'instagram' | 'webchat' = 'whatsapp') =>
+const live = [flow('a'), flow('b'), flow('c'), flow('i', ['ig_comment'], 'instagram'), flow('d', ['default_reply', 'keyword'], 'any'), flow('w', ['keyword'], 'webchat'), flow('m', ['keyword'], 'messenger')];
+const ids = (order: string[], channel: 'whatsapp' | 'instagram' | 'webchat' | 'messenger' = 'whatsapp') =>
   orderGroups(order, live, channel).map((group) => [group.kind, group.flows.map((f) => f.id).join('')]);
 
 describe('flow order', () => {
   it('lists the stored flows first, then the others oldest first, by channel and kind of start', () => {
     const order = wholeOrder(['c', 'gone', 'i'], live);
-    expect(order).toEqual(['c', 'gone', 'i', 'a', 'b', 'd', 'w']);
+    expect(order).toEqual(['c', 'gone', 'i', 'a', 'b', 'd', 'w', 'm']);
     expect(ids(order)).toEqual([['keyword', 'cabd'], ['default_reply', 'd']]);
     expect(ids(order, 'instagram')).toEqual([['ig_comment', 'i'], ['keyword', 'd'], ['default_reply', 'd']]);
     expect(ids(order, 'webchat')).toEqual([['keyword', 'w']]);
+    expect(ids(order, 'messenger')).toEqual([['keyword', 'm']]);
   });
 
   it('moves the flows of one group only; every other id keeps its place', () => {
@@ -34,7 +35,7 @@ describe('flow order', () => {
     expect(order(['b'])).toEqual(['b']);
     expect(order(['b', 'other-screen'])).toEqual(['b', 'other-screen']);
     // Whatever is left out stands the same again when the list is read back.
-    for (const whole of [['b', 'a', 'c', 'i', 'd', 'w'], ['w', 'd', 'i', 'c', 'b', 'a'], ['a', 'c', 'x', 'b', 'i', 'd', 'w']]) {
+    for (const whole of [['b', 'a', 'c', 'i', 'd', 'w', 'm'], ['m', 'w', 'd', 'i', 'c', 'b', 'a'], ['a', 'c', 'x', 'b', 'i', 'd', 'w', 'm']]) {
       expect(wholeOrder(orderToSave(whole, live), live)).toEqual(whole);
     }
   });
