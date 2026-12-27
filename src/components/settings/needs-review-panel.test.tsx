@@ -40,6 +40,19 @@ describe('a row of Needs review', () => {
     expect(row({ kind: 'voice_action', reason: 'unfinished', voice_action: 'gone_action' })).toContain(t.kinds.voice_action);
   });
 
+  it('asks about a call by the AI whether it went out, and never speaks of sending', () => {
+    const html = row({ kind: 'voice_dial', reason: 'dial_unclear', call_id: 'c1' });
+    for (const text of [t.kinds.voice_dial, t.reasons.dial_unclear, 'Asha', 'href="/inbox/calls/ai/c1"', t.wentOut, t.callAgain]) expect(html).toContain(text);
+    for (const text of [t.wasSent, t.sendAgain, t.markNotSent, t.markHandled]) expect(html).not.toContain(text);
+  });
+
+  it('only closes a call by the AI whose contact or call is gone', () => {
+    const html = row({ kind: 'voice_dial', reason: 'dial_unclear', contact: null, can_send_again: false });
+    expect(html).toContain(t.markHandled);
+    expect(html.match(/<button/g)).toHaveLength(1);
+    for (const text of [t.wentOut, t.callAgain, t.openCall]) expect(html).not.toContain(text);
+  });
+
   it('links to a contact or a call only when a custom role opens those pages', () => {
     h.closed = ['/contacts', '/inbox/calls'];
     const html = row({ kind: 'voice_field', reason: 'waiting_approval', can_send_again: false, call_id: 'c1' });

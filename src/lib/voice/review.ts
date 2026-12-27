@@ -15,6 +15,7 @@ import { checkedToFor, toVoiceItem, voiceCallRows, voiceCallVisibleSql, type Voi
 import { VOICE_SETTINGS_DEFAULTS } from './config';
 import { callerListed } from './dnc';
 import { voiceLinesEnabled } from './flag';
+import type { OutboundRefusal } from './outbound-gate';
 import type { EndedBy } from './state';
 
 export class VoiceReviewError extends Error {
@@ -31,12 +32,30 @@ export const VOICE_REASONS = [
   'voice_off', 'ai_off', 'line_off', 'line_paused', 'no_agent', 'plan_off', 'workspace_suspended', 'workspace_busy', 'platform_busy',
   'provider_ended', 'no_word', 'service_never_joined', 'test_cancelled', 'dispatch_failed',
   'no_balance', 'spend_cap', 'rent_due',
+  // ca3-c, only calls the AI makes. From 'person_hung_up' on these are keys of OUTBOUND_KEYS, or codes of the last check.
+  'busy', 'dial_failed', 'not_dialled', 'voicemail', 'dial_refused',
+  'person_hung_up', 'not_started', 'do_not_call', 'contact_blocked', 'request_gone', 'talked', 'number_unusable', 'line_not_ready', 'calls_out_off', 'number_not_paid',
 ] as const;
 /** 'technical' stands for every code without a sentence: the raw code is never sent. */
 export type VoiceReasonKey = (typeof VOICE_REASONS)[number] | 'technical';
 
-export function voiceReasonKey(code: string | null): VoiceReasonKey | null {
+type LastCheckCode = 'dispatch_failed' | 'caller_hung_up' | 'too_late' | 'agent_changed' | 'number_changed' | 'no_price' | 'not_configured' | 'no_agent' | 'rent_due';
+/**
+ * For a call the AI makes: codes that share one sentence, and those whose sentence above speaks of a call coming in. A new code of the gate that is
+ * neither here nor above does not compile.
+ */
+const OUTBOUND_KEYS: Record<LastCheckCode | Exclude<OutboundRefusal, (typeof VOICE_REASONS)[number]>, (typeof VOICE_REASONS)[number]> = {
+  caller_hung_up: 'person_hung_up', dispatch_failed: 'not_started', too_late: 'not_started', rent_due: 'number_not_paid',
+  no_number: 'number_unusable', number_unclear: 'number_unusable', number_is_ours: 'number_unusable', number_changed: 'number_unusable',
+  no_agent: 'line_not_ready', agent_changed: 'line_not_ready', line_gone: 'line_not_ready', line_not_active: 'line_not_ready', line_leaving: 'line_not_ready',
+  line_number_unclear: 'line_not_ready', no_trunk: 'line_not_ready', kyc_missing: 'line_not_ready', kyc_stale: 'line_not_ready', declaration_missing: 'line_not_ready',
+  switch_off: 'calls_out_off', paused: 'calls_out_off', channel_off: 'calls_out_off', lines_off: 'calls_out_off', wallet_off: 'calls_out_off',
+  no_price: 'calls_out_off', not_configured: 'calls_out_off', rules_missing: 'calls_out_off',
+};
+
+export function voiceReasonKey(code: string | null, direction: 'inbound' | 'outbound' = 'inbound'): VoiceReasonKey | null {
   if (code === null) return null;
+  if (direction === 'outbound' && Object.hasOwn(OUTBOUND_KEYS, code)) return OUTBOUND_KEYS[code as keyof typeof OUTBOUND_KEYS];
   // Plivo's own word for the same thing (ca1-d).
   if (code === 'provider_not_answered') return 'not_answered';
   return (VOICE_REASONS as readonly string[]).includes(code) ? (code as VoiceReasonKey) : 'technical';
@@ -82,7 +101,7 @@ export async function voiceCallDetail(ctx: TenantContext, callId: string): Promi
   const now = new Date();
   return {
     ...toVoiceItem(row, mask, await checkedToFor([row], now), now),
-    language: row.language, ended_by: row.ended_by, reason: voiceReasonKey(row.end_reason), recording_seconds: row.recording_seconds,
+    language: row.language, ended_by: row.ended_by, reason: voiceReasonKey(row.end_reason, row.direction), recording_seconds: row.recording_seconds,
     ...extra,
     do_not_call: voiceLinesEnabled() ? await callerListed({ id: row.id, account_id: ctx.accountId }) : null,
     // What POST /api/voice/complaints asks: voice.settings. The call is one this member sees.

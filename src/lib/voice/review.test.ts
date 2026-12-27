@@ -24,6 +24,20 @@ describe('voiceReasonKey', () => {
     // The media block of Plivo is a fault on our side of the call.
     expect(voiceReasonKey('media_left_india')).toBe('technical');
   });
+
+  it('speaks of a call we make in words of its own (ca3-c)', () => {
+    for (const code of ['busy', 'dial_failed', 'not_dialled', 'voicemail', 'dial_refused', 'do_not_call', 'contact_blocked', 'request_gone', 'talked', 'workspace_busy'])
+      expect(voiceReasonKey(code, 'outbound')).toBe(code);
+    expect(voiceReasonKey('caller_hung_up', 'outbound')).toBe('person_hung_up');
+    expect(voiceReasonKey('dispatch_failed', 'outbound')).toBe('not_started');
+    expect(voiceReasonKey('rent_due', 'outbound')).toBe('number_not_paid');
+    expect(voiceReasonKey('kyc_stale', 'outbound')).toBe('line_not_ready');
+    expect(voiceReasonKey('rules_missing', 'outbound')).toBe('calls_out_off');
+    for (const code of ['toString', 'constructor', 'app_new_code']) expect(voiceReasonKey(code, 'outbound')).toBe('technical');
+    // A call that comes in keeps its sentences.
+    expect(voiceReasonKey('caller_hung_up', 'inbound')).toBe('caller_hung_up');
+    expect(voiceReasonKey('rent_due')).toBe('rent_due');
+  });
 });
 
 describe('parseFromSeq', () => {

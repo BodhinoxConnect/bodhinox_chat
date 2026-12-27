@@ -22,6 +22,7 @@ describe('parseReviewKey', () => {
     expect(parseReviewKey(`ig-comment-action:${A}`)).toMatchObject({ kind: 'instagram_comment', ref1: A });
     expect(parseReviewKey(`inbox-template:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });
     expect(parseReviewKey(`campaign-test:${A}:${B}:marketing_api`)).toMatchObject({ kind: 'other', ref1: A });
+    expect(parseReviewKey(`voice-dial:${A}:${B}`)).toMatchObject({ kind: 'voice_dial', ref1: A, ref2: B });
     expect(parseReviewKey('shop-otp:abc')).toMatchObject({ kind: 'other', ref1: null });
   });
 

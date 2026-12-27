@@ -217,7 +217,7 @@ function Details({ call, busy, onReload, onGone, onDelete }: {
           {call.answered_at && <Row label={t('answered')}>{formatDate(call.answered_at, 'datetime')}</Row>}
           {call.ended_at && <Row label={t('ended')}>{formatDate(call.ended_at, 'datetime')}</Row>}
           {call.duration_seconds !== null && <Row label={t('talkTime')}>{formatCallDuration(call.duration_seconds, tLine)}</Row>}
-          {call.ended_by && <Row label={t('endedBy')}>{t(`endedByValues.${call.ended_by}`)}</Row>}
+          {call.ended_by && <Row label={t('endedBy')}>{t(`endedByValues.${call.ended_by === 'caller' && call.direction === 'outbound' ? 'person' : call.ended_by}`)}</Row>}
           {call.reason && <Row label={t('reason')}>{t(`reasons.${call.reason}`)}</Row>}
         </dl>
       </div>

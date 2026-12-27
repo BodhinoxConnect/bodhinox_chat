@@ -65,7 +65,7 @@ export async function answeredBefore(tx: TenantTransaction, accountId: string, r
 
 type Next = { state: 'waiting'; seconds: number } | { state: 'done' | 'cancelled' };
 /** Out of 'calling' and 'unclear' the number goes in the same statement. `dials` and `failures` are added. The caller has locked the request. */
-async function moveRequest(tx: TenantTransaction, accountId: string, requestId: string, next: Next, code: string | null, dials = 0, failures = 0): Promise<void> {
+export async function moveRequest(tx: TenantTransaction, accountId: string, requestId: string, next: Next, code: string | null, dials = 0, failures = 0): Promise<void> {
   const seconds = next.state === 'waiting' ? next.seconds : null;
   await tx.$executeRaw`UPDATE voice_call_requests SET state = ${next.state}, code = ${code}::text, phone_number = NULL,
       next_at = COALESCE(now() + make_interval(secs => ${seconds}::int), next_at), ended_at = CASE WHEN ${seconds}::int IS NULL THEN now() END,
