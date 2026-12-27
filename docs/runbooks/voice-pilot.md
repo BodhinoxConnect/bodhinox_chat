@@ -8,7 +8,7 @@ Rules:
 
 - Our staff never see or hear the words of a call. A person of the workspace opens the call and tells us what we need. Never ask for a recording, a transcript or a screenshot.
 - Never put a phone number, a name or spoken words into a ticket, a chat, a log or a reason in the console.
-- Nothing calls out yet. This page is about calls that come in.
+- Nothing calls out yet ([why](voice-line.md#calls-the-ai-makes-ca3-c)). This page is about calls that come in.
 
 ## Before a pilot customer
 
@@ -93,6 +93,7 @@ Choose the smallest one that helps. When in doubt, take the bigger one. No stop 
 |---|---|---|---|
 | One line | `pause --account <workspace id> --line <line id>` ([the command](voice-line.md#the-command)) | Go on, 15 minutes at most | The message, or the tested staff phone rings |
 | One workspace | `pause` for each of its lines; `list --account <workspace id>` shows them. **Quicker, by the customer:** an admin turns voice off in Settings > AI phone calls. That stops its browser tests too | The same | The same |
+| Only the calls the AI makes (ca3-c, none yet) | `VOICE_DIALING_PAUSED=true` on Bodhinox-Worker, once it has restarted ([more](voice-line.md#to-stop-all-dialling-at-once)) | Go on. A phone that rings goes on ringing, 45 seconds at most | Nothing changes for them |
 | All AI calls | Remove `VOICE_AGENT_ENABLED` on Bodhinox-Web first: that one stops new calls, once the new deployment runs. Then on Bodhinox-Worker | Go on, end by themselves, are stored and settled. A call whose agent crashes meanwhile ends | The message or the staff phone, **as long as `VOICE_LINES_ENABLED` stays on**. Leave it on |
 | Everything now, running calls too | Turn `VOICE_AGENT_ENABLED` off as above, then the owner stops the voice service in LiveKit Cloud | Should be cut. **Not checked**, and neither is the way to stop it: try both once in the LiveKit test project and write the steps here. A new deployment or a rollback is **not** a stop: running calls get up to an hour | Nothing answers, no message either: the voice service speaks it. We expect busy (not checked) |
 
@@ -138,9 +139,9 @@ Words, audio or phone numbers of calls were seen by somebody who may not see the
    |---|---|
    | `VOICE_INTERNAL_SECRET`, `VOICE_INTERNAL_SECRET_NEXT` | Web, voice service. After a theft turn `VOICE_AGENT_ENABLED` off on web first |
    | `SARVAM_API_KEY` and the LiveKit keys of the voice service | Voice service |
-   | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (a pair of its own) | Web |
+   | `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (a pair of its own for each) | Web, worker |
    | `PLIVO_AUTH_TOKEN` | Worker, and web if the webhook is used |
-   | The user name and password between Plivo and LiveKit | Both consoles. Afterwards both outside tests again |
+   | The user name and password between Plivo and LiveKit, for calls in and for calls out | Both consoles. For calls in, afterwards both outside tests again |
    | `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Web and worker. They open every file of the app, not only recordings |
 
 3. **Tell the owner at once**, by phone, also at night and also when it is only a suspicion.

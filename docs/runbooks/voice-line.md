@@ -1,6 +1,6 @@
 # Runbook: AI calling lines
 
-For Bodhinox's own line (ca1-d) and for the lines of customers (ca3-b), with the calling terms, the do-not-call list and complaints (ca3-d1). It covers connecting, activating, pausing and removing a line, giving a number back, what Voice health tells you, and what to do when a call is not confirmed.
+For Bodhinox's own line (ca1-d) and for the lines of customers (ca3-b), with the calling terms, the do-not-call list and complaints (ca3-d1), and for the calls the AI makes (ca3-c, nobody can be phoned yet). It covers connecting, activating, pausing and removing a line, giving a number back, what Voice health tells you, and what to do when a call is not confirmed.
 
 **A customer's line:** go to [A line for a customer](#a-line-for-a-customer-ca3-b). The parts before it are about our own line; steps 7 and 8 and the refusals of `activate` are the same for both.
 
@@ -8,7 +8,7 @@ Rules:
 
 - The owner types every password into Plivo and LiveKit. The app, the voice service and Claude never see them.
 - **No line goes live before both outside tests (steps 7 and 8) have passed.** The `activate` command asks for their times and refuses times older than 24 hours.
-- After any change to a trunk, do steps 7 and 8 again.
+- After any change to a trunk for calls in, do steps 7 and 8 again.
 - Never put a phone number, a password or a token in a ticket, a chat or a log.
 
 ## The command
@@ -40,7 +40,7 @@ Times need a zone, for example `2027-03-20T15:04+05:30`. The command prints the 
 | `no_unanswered_record` | Plivo's call record of an unanswered call on this line, from the last 24 hours, has arrived. This proves that we read Plivo's records and that the number has the right form |
 | `answered_elsewhere` | No record of the last 24 hours shows a call on this line that was answered, but not by our agent, and none is still being checked (up to 15 minutes after the call). If one was answered elsewhere, check in Plivo what the number is connected to, correct it, and activate when that call is more than 24 hours old, with new outside tests. On a line of our own, `remove` and `add` of the same number skip this wait, but the new line still needs both outside tests. **Never do that with a customer's line** (see [Removing](#removing)) |
 
-Every step leaves an audit row without the number: `voice.line.created`, `voice.line.activated` (with the two test times), `voice.line.paused` and `voice.line.removed`. `via: operator_command` in it shows that this command made it.
+Every step leaves an audit row without the number: `voice.line.created`, `voice.line.activated` (with the two test times), `voice.line.paused`, `voice.line.outbound_trunk_changed` (from `trunk-out`) and `voice.line.removed`. `via: operator_command` in it shows that this command made it.
 
 ## Connecting the line
 
@@ -171,7 +171,7 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 1. The owner of the workspace asks for it in the app. Within about an hour the item `release_asked` opens. The line works on until we act, **and so does its monthly price**; the owner can take the wish back until then. Confirm it with the owner before the next step.
 2. `pause`, wait until the calls have ended, `remove`. This closes the `release_asked` item; the item of the removal takes its place.
 3. Plivo: unlink the number from the trunk, then give it back. This cannot be undone.
-4. LiveKit: delete the trunk.
+4. LiveKit: delete the trunk, and the outbound one when the line has one.
 5. Console: resolve the item of the removal. With a later daily check a `not_found` item comes: look in Plivo that the number is really gone, then resolve that one too. **Until then the number never counts as given back.**
 
 `remove` itself gives nothing back. It opens the item **Phone number to check or give back at Plivo** (Console > Billing reconciliation; permission billing, so support does not see it). The item says where the number is.
@@ -189,7 +189,7 @@ To stop every forward at once: remove `VOICE_SIP_TRANSFER_DOMAIN` at the voice s
 
 1. Look on the Lines page that no live line uses the number and that no other workspace is linked to the sub-account.
 2. Give back every number in the sub-account, also one that was rented but never added here.
-3. Delete the trunks in LiveKit.
+3. Delete the trunks in LiveKit, the outbound ones too.
 4. Delete the application and the sub-account at Plivo: they hold data of the customer.
 5. Resolve the items.
 
@@ -198,6 +198,8 @@ When a deletion is cancelled in time, the lines, the request and the link are as
 ### A number in the wrong place
 
 Item **line_provider_mismatch**: the application is no longer accepted, or Plivo has the number somewhere else than in the linked sub-account. Calls go on. Compare Plivo with the link in the console. The same item for **every** line at once means our own credentials or a changed answer of Plivo, not the lines.
+
+With the reason `busy` it is about calls the AI made: see [Five times busy](#five-times-busy).
 
 ### The monthly price
 
@@ -351,6 +353,98 @@ A number that is on the list already is not listed twice. When its contact was e
 Call our own line from an Indian mobile whose number no contact has. Then look with a read-only query at `length(remote_phone)` and `left(remote_phone, 2)` of that row in `voice_calls`: it must be 12 digits that start with 91.
 
 If it is ten digits, Plivo sends the number without the country code, and the list would hold it in that form. Stop, and tell a developer: 91 has to be added for calls on Indian lines only, never by a general rule, because numbers of other countries can have ten digits too. **This must be settled before anything calls out.**
+
+## Calls the AI makes (ca3-c)
+
+**Nobody can be phoned yet.** Four things stop it, each on its own:
+
+- Nothing in the app may create a request to phone somebody, and the database gives no role the right to.
+- The rules for whom the AI may phone are not built: their place refuses every call (`rules_missing`), whatever the settings say.
+- `VOICE_OUTBOUND_ENABLED` is not set.
+- No line has an outbound trunk.
+
+The second half of ca3-d opens it. Until then this part is only for preparing. **Nothing here has been checked with a real call.**
+
+### What the owner sets up before the first call
+
+| # | Who | Step |
+|---|---|---|
+| 1 | Owner | The line is active, its application is accepted at Plivo, and a super admin has recorded the [filing for calls out](#who-does-what) at the line. Our own line needs both too |
+| 2 | Owner | Plivo: an outbound trunk, with a user name and password of its own |
+| 3 | Owner | LiveKit, in the project of the voice service: an outbound trunk to that Plivo trunk, with the same user name and password and **only this line's number**. One outbound trunk for each line, and never the trunk for calls in |
+| 4 | Operator | On the worker: `npx tsx src/lib/voice/line-cli.ts trunk-out --account <workspace id> --line <line id> --trunk <LiveKit outbound trunk id>` |
+| 5 | Owner | On Bodhinox-Worker the four LiveKit settings: `NEXT_PUBLIC_VOICE_LIVEKIT_URL` and `VOICE_LIVEKIT_AGENT_NAME` as on the web, `LIVEKIT_API_KEY` and `LIVEKIT_API_SECRET` as a pair of its own |
+| 6 | Owner | Calls have a price and the workspace has money. Without a price nobody is phoned. The limits `VOICE_MAX_LIVE_CALLS` and `VOICE_MAX_LIVE_CALLS_PER_WORKSPACE` are at least 2: one place always stays free for a caller |
+| 7 | Owner | One call from the outbound trunk to the owner's own phone with LiveKit's command line tool, without our app: it rings, shows the line's number, and Plivo has its record. Then the same with a phone that is busy, declines, does not answer, is switched off, and has an answering machine |
+
+`trunk-out` switches nothing on, needs no pause and no new outside tests, and calls that come in go on. The same command with another id changes the trunk. It refuses a wrong id (`invalid_trunk`), a trunk that is in use on another line or for calls in (`already_in_use`) and an unknown line (`line_not_found`). It leaves the audit row `voice.line.outbound_trunk_changed`, without the trunk. No command takes the trunk away again: to stop calls out, see below.
+
+### The switches, in this order
+
+Only after the second half of ca3-d is live. Each one after the one before was checked.
+
+1. `VOICE_AGENT_ENABLED`, `VOICE_WALLET_ENABLED` and `VOICE_LINES_ENABLED` are on and proved with calls that come in ([deployment](../deployment/railway.md)).
+2. The app is deployed, then the voice service in the version that knows these calls.
+3. `VOICE_DIALING_PAUSED=true` on Bodhinox-Worker.
+4. `VOICE_OUTBOUND_ENABLED=true` on Bodhinox-Worker.
+5. Remove `VOICE_DIALING_PAUSED`. From here the AI phones people. The first request is to a phone of the owner.
+
+### To stop all dialling at once
+
+Set **`VOICE_DIALING_PAUSED=true` on Bodhinox-Worker**. Every value but empty and `false` pauses, a mistyped one too. It counts once the worker has restarted, not in the same second.
+
+- It is asked again right before each dial, so a call that is prepared already is not dialled.
+- A phone that rings goes on ringing (45 seconds at most), and a talk goes on to its end.
+- **Requests wait and are not deleted.** After the pause the AI phones for them again, except for those whose time is over by then (7 days unless set otherwise). Turning `VOICE_OUTBOUND_ENABLED` off does the same.
+- Neither switch decides an unclear dial. The look at Plivo's record and the review list go on.
+
+**One workspace, without a restart:** an admin turns voice off in Settings > AI phone calls. **One line:** `pause`. Both count from the next dial on, and both also stop the agent for calls that come in.
+
+### After a dial
+
+- Busy, not answered or an answering machine: the person is phoned again after 30 minutes, 2 hours and 24 hours. After four dials it ends.
+- Somebody answered: the request ends, also when the talk broke off.
+- Nobody was dialled, because something is missing (switch, money, trunk, a free place): the request waits and tries again.
+- It is not clear whether the phone rang: nobody is phoned again by itself.
+
+The app looks for Plivo's record 3, 10, 30 and 55 minutes after the end of each call. **A record is proof. No record proves nothing:** it never means that the phone did not ring.
+
+**Deleting a call that was dialled ends the wish to phone that person**, also when it ended as `busy` or `dial_failed`. Without the call nothing shows any more whether somebody answered. So do not delete such a call while the person is still to be phoned.
+
+### The item "Call made by the AI"
+
+Settings > Needs review, in the workspace, for owners and admins who may use calls and see contacts. It means: the app asked for a call, got no clear answer, and does not know whether the phone rang. It appears **20 minutes after the dial** at the earliest, and only when the call has ended: before that the phone could still ring or talk. When Plivo's record comes meanwhile, the item closes by itself.
+
+1. Open the call from the item. Is there a talk, or an end?
+2. Not clear: compare with Plivo's console, by line and time. Our staff do that; the customer cannot.
+3. Decide:
+
+| Button | When | Then |
+|---|---|---|
+| **It went out** | The phone rang, or you are not sure | Nobody is phoned again for this request |
+| **Call again** | You are sure that the phone did not ring. No record at Plivo alone is not enough | The AI phones again if every check allows it, the do-not-call list too. Four dials stay the limit |
+| **Mark as handled** (the only button) | The person cannot be called again: somebody answered, four dials are over, the request has expired, or the call or the contact is gone | The item closes, nobody is phoned |
+
+**When in doubt, It went out.** "This cannot be decided yet" means: wait some minutes. The audit log gets `needs_review.was_sent` or `needs_review.send_again` with `kind: voice_dial`.
+
+### Five times busy
+
+Console > Billing reconciliation, item `line_provider_mismatch` with the reason `busy`: the last five dials of one line all ended as busy. It comes at most once a day for each line, and changes nothing. A refused sign-in of our outbound trunk and a block by the phone company look the same as a person who talks.
+
+1. Look at these calls in Plivo's console. Plivo has them as busy at the person: nothing is wrong, resolve the item.
+2. Plivo does not have them, or refused them: pause the dialling, compare the user name, the password and the number of the outbound trunk at Plivo and LiveKit, and call the owner's phone as in step 7 above. A block: ask Plivo.
+3. Resolve the item.
+
+### When a contact is deleted or erased
+
+Its requests go with it, so nobody is phoned for one afterwards. A phone that rings at that moment can go on ringing. For 20 minutes after the last dial to that person:
+
+- **Deleted:** only the number that was dialled waits, also when another contact has it. While an unclear dial to it is open in Needs review, it waits longer: decide the item.
+- **Erased** ("Erase all data"): **every new call of the workspace waits**, because nothing shows any more which phone it was. An unclear dial stays in the list without the person and the call, with **Mark as handled** only.
+
+Merging two contacts moves the requests to the one that stays.
+
+**How long requests are kept:** 365 days after their end, then the hourly clean-up deletes them. They hold no words, and a number only while a call runs or is unclear. More: [data requests](data-requests.md).
 
 ## What Voice health means
 

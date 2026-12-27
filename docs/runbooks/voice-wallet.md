@@ -168,7 +168,7 @@ Amounts are in paise: 100 paise are 1 rupee. In Razorpay, look first whether the
 | `wallet_mismatch` | Balance and history differ | See "The balance differs from its history" |
 | `wallet_left` | A deleted workspace had money left | See "Money left when a workspace is deleted" |
 | `line_rent_unpaid` | A customer's number has not been paid for 30 days | See "The monthly price of a number" |
-| `line_left`, `line_provider_mismatch` | A phone number to check or give back at Plivo, or one in the wrong place | See [voice-line](voice-line.md#giving-a-number-back) |
+| `line_left`, `line_provider_mismatch` | A phone number to check or give back at Plivo, or one in the wrong place. With the reason `busy`: five calls of the AI in a row ended as busy | See [voice-line](voice-line.md#giving-a-number-back), for `busy` [there](voice-line.md#five-times-busy) |
 | `invoice_unissued` with a `topup_id` | The money was added, but its GST invoice could not be made, for example because the buyer's billing details changed after the payment began, or the seller's state is not set | The customer keeps the money. Correct the cause for the next payment. No button makes this invoice: have the accountant make it, then resolve |
 
 "Re-fetch from provider" is about subscriptions, so these kinds, except `invoice_unissued`, do not show it.
