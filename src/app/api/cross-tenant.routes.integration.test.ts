@@ -28,6 +28,10 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
   // An admin's number disconnect tells Meta (best effort): never the network here.
   unsubscribeWabaFromApp: async () => undefined,
   deregisterPhoneNumber: async () => undefined,
+  // A number's WhatsApp username (A06): the positive control reads one.
+  getNumberUsername: async () => ({ username: null, state: 'none' }),
+  getUsernameSuggestions: async () => [],
+  setNumberUsername: async () => { throw new Error('never reached with a foreign number or role'); },
   // WhatsApp Pay re-check and cancel (v2.1-b): counted, never the network.
   getPaymentStatus: async (...args: unknown[]) => { wpCalls.push(['lookup', args]); return null; },
   sendOrderStatusMessage: async (...args: unknown[]) => { wpCalls.push(['status', args]); return { messageId: `wamid.p15.${randomUUID()}` }; },
@@ -107,6 +111,7 @@ const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 // Inbox writing tools (A02): files in saved replies and template stars answer 404 while the switch is off.
 const FLOW_MANAGE_ON = { FLOW_MANAGE_TOOLS_ENABLED: 'true' };
 const FLOW_FILES_ON = { FLOW_FILES_ENABLED: 'true' };
+const USERNAME_ON = { WHATSAPP_USERNAME_ENABLED: 'true' };
 const CLOSE_TOOLS_ON = { INBOX_CLOSE_TOOLS_ENABLED: 'true' };
 const INBOX_RULES_ON = { INBOX_RULES_ENABLED: 'true' };
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
@@ -489,6 +494,9 @@ export const CASES: Case[] = [
   { route: 'whatsapp/numbers/[id]/marketing-route', method: 'GET', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },
   { route: 'whatsapp/numbers/[id]/marketing-route', method: 'PUT', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' }, body: () => ({ enabled: true }) },
   { route: 'whatsapp/numbers/[id]/marketing-route', method: 'POST', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },
+  // A06 (107): another workspace's number has no username to read or set; Meta is never asked.
+  { route: 'whatsapp/numbers/[id]/username', method: 'GET', params: id('whatsappConfigId'), env: USERNAME_ON },
+  { route: 'whatsapp/numbers/[id]/username', method: 'PUT', params: id('whatsappConfigId'), env: USERNAME_ON, body: () => ({ username: 'p15.tamper' }) },
   // P3 row 11: another workspace's number has no date calendar to read or set up (nothing is made for either).
   { route: 'whatsapp/numbers/[id]/date-calendar', method: 'GET', params: id('whatsappConfigId') },
   { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', params: id('whatsappConfigId'), as: 'agent' },
@@ -1264,6 +1272,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'inbox/close-reasons/[id]', method: 'PATCH', as: 'agent', params: extra('closeReason'), body: () => ({ name: 'p15 tamper' }), env: CLOSE_TOOLS_ON, target: extra('closeReason') },
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
     { route: 'flows/export', method: 'POST', as: 'agent', params: () => ({}), body: (_a, b) => ({ flow_ids: [b.ids.flows] }), env: FLOW_FILES_ON, target: () => ({}) },
+    { route: 'whatsapp/numbers/[id]/username', method: 'PUT', as: 'agent', params: id('whatsappConfigId'), body: () => ({ username: 'p15.tamper' }), env: USERNAME_ON, target: id('whatsappConfigId') },
     { route: 'flows/import', method: 'POST', as: 'viewer', params: () => ({}), body: () => ({}), env: FLOW_FILES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
