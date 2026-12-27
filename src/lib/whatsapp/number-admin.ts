@@ -35,6 +35,8 @@ export type WhatsAppNumberDto = Omit<
   accessible?: boolean;
   /** GET /api/whatsapp/numbers only, for a number whose finish-setup checklist is showing. */
   setup?: SetupProgress | null;
+  /** GET /api/whatsapp/numbers only: the caller may open the number's WhatsApp username (A06, WHATSAPP_USERNAME_ENABLED). */
+  username?: boolean;
 };
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
