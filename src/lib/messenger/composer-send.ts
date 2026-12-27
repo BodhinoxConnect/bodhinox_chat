@@ -6,9 +6,10 @@
 //      Instagram, and the message row as 'sending'. A refusal up to here throws and leaves nothing behind;
 //   3. dispatchOnceOrUncertain('msgr_send:<message row>') -> sender.ts;
 //   4. the row becomes 'sent' with Meta's mid, 'failed' (its reason in interactive_payload.messenger.failure) or 'unknown'. An unknown
-//      one is never sent again and never cleared by itself: somebody looks in Facebook's inbox first.
+//      one is never sent again: somebody looks in Facebook's inbox first. Only the send record can clear it, when it has Meta's mid.
 // `requestId` (a uuid of the browser's, one per press on Send) makes a repeated request answer for the first message.
 import { appOrigin } from '@/lib/auth/csrf';
+import type { TenantTransaction } from '@/lib/db/tenant';
 import { pauseForAgentReply } from '@/lib/inbox/automation-pause';
 import { asWorker } from '@/lib/instagram/connection';
 import { dispatchOnceOrUncertain, UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -41,27 +42,30 @@ export interface MessengerComposerInput {
 
 export interface MessengerComposerResult { messageId: string; /** Meta's mid. */ providerMessageId: string }
 
-interface StoredContent { content: MessengerContent; type: string; text: string | null; mediaUrl: string | null }
+interface Stored { type: string; text: string | null; mediaUrl: string | null }
 
-async function contentOf(input: MessengerComposerInput): Promise<StoredContent> {
-  const { messageType, contentText, mediaUrl, member } = input;
+/** What the message row will say. Asks nobody, so a repeated request is known by it also when its file is gone. */
+function storedOf({ messageType, contentText, mediaUrl }: MessengerComposerInput): Stored {
   const text = typeof contentText === 'string' ? cleanText(contentText) : '';
-  if (messageType === 'text') return { content: { text }, type: 'text', text, mediaUrl: null };
+  if (messageType === 'text') return { type: 'text', text, mediaUrl: null };
   if (typeof messageType !== 'string' || !Object.hasOwn(FILES, messageType)) throw new MessengerError('channel_not_supported');
-  const { type, mime } = FILES[messageType as keyof typeof FILES];
   // Messenger has no words on a file: refused, not dropped. A document's text is its name, shown in our own chat only.
   if (messageType !== 'document' && text.trim()) throw new MessengerError('invalid_request');
+  // Written as every message carries it, whatever address the browser gave: who may read the file is found by it.
+  const address = typeof mediaUrl === 'string' && URL.canParse(mediaUrl, appOrigin()) ? new URL(mediaUrl, appOrigin()).searchParams : null;
+  const bucket = address?.get('bucket'), key = address?.get('key');
+  if (!bucket || !key) throw new MessengerError('unsupported_media');
+  return { type: messageType, text: text.trim().slice(0, 255) || null, mediaUrl: mediaObjectUrl(bucket, key) };
+}
+
+async function contentOf({ member, mediaUrl }: MessengerComposerInput, stored: Stored): Promise<MessengerContent> {
+  if (stored.type === 'text') return { text: stored.text! };
+  const { type, mime } = FILES[stored.type as keyof typeof FILES];
   // Only a file of ours: its size and type are known, and Meta gets an address that ends after 15 minutes.
   const file = await getMediaHead(member, mediaUrl);
   if (!file || !mime.test(file.contentType)) throw new MessengerError('unsupported_media');
   if (file.size > MESSENGER_LIMITS.fileBytes) throw new MessengerError('file_too_large');
-  const { searchParams } = new URL(mediaUrl as string, appOrigin());
-  return {
-    content: { type, url: await providerMediaUrl(member.accountId, mediaUrl as string) },
-    type: messageType, text: text.trim().slice(0, 255) || null,
-    // Written as every message carries it, whatever address the browser gave: who may read the file is found by it.
-    mediaUrl: mediaObjectUrl(searchParams.get('bucket')!, searchParams.get('key')!),
-  };
+  return { type, url: await providerMediaUrl(member.accountId, mediaUrl as string) };
 }
 
 const optionalId = (value: unknown): string | null => {
@@ -73,27 +77,63 @@ const optionalId = (value: unknown): string | null => {
 interface Row { id: string; status: string; message_id: string | null; failure: MessengerErrorCode | null; same: boolean }
 
 /** What became of the message this request already made. Still 'sending' is unclear as well: it may be on its way. */
-function outcomeOf(row: Row): MessengerComposerResult {
+async function outcomeOf(row: Row, accountId: string, conversationId: string): Promise<MessengerComposerResult> {
   if (!row.same) throw new MessengerError('invalid_request');
   if (row.status === 'failed') throw new MessengerError(row.failure ?? 'meta_error', row.id);
+  if (row.status === 'sending' || row.status === 'unknown') {
+    // The send record can know more: Meta took the message, and then our server stopped or could not store it.
+    const [accepted] = await asWorker(accountId, (tx) => tx.$queryRaw<{ mid: string | null }[]>`SELECT result->>'messageId' AS mid FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${sendKey(row.id)}`} AND status='accepted'`);
+    if (accepted?.mid) return settle(accountId, conversationId, row.id, accepted.mid, null);
+  }
   if (row.status === 'sending' || row.status === 'unknown' || !row.message_id) throw new MessengerError('delivery_uncertain', row.id);
   return { messageId: row.id, providerMessageId: row.message_id };
+}
+
+const sendKey = (id: string) => `msgr_send:${id}`;
+
+const markUnknown = (accountId: string, id: string) => asWorker(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status='unknown'
+  WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='sending'`);
+
+/** Meta has the message: the row gets its mid. `preview`: the chat's last message; null when it is settled later, as newer ones may have come. */
+async function settle(accountId: string, conversationId: string, id: string, mid: string, preview: string | null): Promise<MessengerComposerResult> {
+  try {
+    await asWorker(accountId, async (tx) => {
+      // Meta's echo of this message can come first, or right now. storeEcho takes this row before it writes, so it is before this (and replaced) or after (and skipped).
+      await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
+      await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND message_id=${mid}
+        AND id<>${id}::uuid AND sender_type='agent' AND interactive_payload#>>'{messenger,external_echo}'='true'`;
+      await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid} WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status IN ('sending','unknown')`;
+      if (preview !== null) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview}, last_message_at=now(), updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+    });
+  } catch {
+    // Meta has it: "not sent" would make somebody send it twice.
+    console.error('[messenger] outcome of a send not saved');
+    await markUnknown(accountId, id).catch(() => undefined);
+    throw new MessengerError('delivery_uncertain', id);
+  }
+  return { messageId: id, providerMessageId: mid };
 }
 
 export async function sendMessengerFromComposer(input: MessengerComposerInput): Promise<MessengerComposerResult> {
   const { member, conversationId } = input, { accountId, userId } = member;
   if (!UUID.test(conversationId)) throw new MessengerError('not_found');
   const replyTo = optionalId(input.replyToMessageId), requestId = optionalId(input.requestId);
-  const { content, ...stored } = await contentOf(input);
+  const stored = storedOf(input);
   const id = stableUuid(`messenger:${accountId}:${userId}:${conversationId}:${requestId ?? crypto.randomUUID()}`);
-  const send: MessengerSend = { accountId, conversationId, sender: 'staff', member, content };
+  const find = async (tx: TenantTransaction) => (await tx.$queryRaw<Row[]>`SELECT id::text AS id, status, message_id, interactive_payload#>>'{messenger,failure}' AS failure,
+      (content_type=${stored.type} AND content_text IS NOT DISTINCT FROM ${stored.text} AND media_url IS NOT DISTINCT FROM ${stored.mediaUrl}
+        AND reply_to_message_id IS NOT DISTINCT FROM ${replyTo}::uuid) AS same
+    FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${id}::uuid`)[0];
+  const known = requestId ? await asWorker(accountId, find) : undefined;
+  if (known) return outcomeOf(known, accountId, conversationId);
+  const send: MessengerSend = { accountId, conversationId, sender: 'staff', member, content: await contentOf(input, stored) };
 
   const earlier = await asWorker(accountId, async (tx) => {
-    const find = async () => (await tx.$queryRaw<Row[]>`SELECT id::text AS id, status, message_id, interactive_payload#>>'{messenger,failure}' AS failure,
-        (content_type=${stored.type} AND content_text IS NOT DISTINCT FROM ${stored.text} AND media_url IS NOT DISTINCT FROM ${stored.mediaUrl}) AS same
-      FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${id}::uuid`)[0];
-    const known = requestId ? await find() : undefined;
-    if (known) return known;
+    // Again: the same request may have come while the file was read.
+    const meanwhile = requestId ? await find(tx) : undefined;
+    if (meanwhile) return meanwhile;
     await checkMessengerSend(tx, send);
     if (replyTo) {
       const [quoted] = await tx.$queryRaw<{ message_id: string | null }[]>`SELECT message_id FROM messages
@@ -106,40 +146,25 @@ export async function sendMessengerFromComposer(input: MessengerComposerInput): 
       ON CONFLICT (id) DO NOTHING`;
     if (!added) {
       // The same request a moment ago: the insert waited until it had committed.
-      const first = await find();
+      const first = await find(tx);
       if (!first) throw new MessengerError('invalid_request');
       return first;
     }
     await pauseForAgentReply(tx, accountId, conversationId, userId);
     return null;
   });
-  if (earlier) return outcomeOf(earlier);
+  if (earlier) return outcomeOf(earlier, accountId, conversationId);
 
   let mid: string;
   try {
-    mid = (await dispatchOnceOrUncertain(accountId, `msgr_send:${id}`, () => sendMessengerMessage(send))).messageId;
+    mid = (await dispatchOnceOrUncertain(accountId, sendKey(id), () => sendMessengerMessage(send))).messageId;
   } catch (error) {
     const code = error instanceof UncertainDispatchError ? 'delivery_uncertain' : error instanceof MessengerNotSentError ? error.code : messengerRefusal(error);
-    await asWorker(accountId, (tx) => code === 'delivery_uncertain'
-      ? tx.$executeRaw`UPDATE messages SET status='unknown' WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='sending'`
-      : tx.$executeRaw`UPDATE messages SET status='failed', interactive_payload=${JSON.stringify({ messenger: { failure: code } })}::jsonb
-          WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='sending'`)
+    await (code === 'delivery_uncertain' ? markUnknown(accountId, id)
+      : asWorker(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status='failed', interactive_payload=${JSON.stringify({ messenger: { failure: code } })}::jsonb
+          WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='sending'`))
       .catch(() => console.error('[messenger] outcome of a send not saved'));
     throw new MessengerError(code, id);
   }
-
-  await asWorker(accountId, async (tx) => {
-    // Meta's echo of this message can come first, or right now. Storing it holds this chat's row, so it is before this (and replaced) or after (and skipped).
-    await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
-    await tx.$executeRaw`DELETE FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND message_id=${mid}
-      AND id<>${id}::uuid AND sender_type='agent' AND interactive_payload#>>'{messenger,external_echo}'='true'`;
-    await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid} WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status='sending'`;
-    await tx.$executeRaw`UPDATE conversations SET last_message_text=${stored.type === 'text' ? stored.text : `[${stored.type}]`}, last_message_at=now(), updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
-  }).catch(() => {
-    // Meta has it: "not sent" would make somebody send it twice.
-    console.error('[messenger] outcome of a send not saved');
-    throw new MessengerError('delivery_uncertain', id);
-  });
-  return { messageId: id, providerMessageId: mid };
+  return settle(accountId, conversationId, id, mid, stored.type === 'text' ? stored.text : `[${stored.type}]`);
 }
