@@ -41,7 +41,7 @@ export async function loadMarketingSettingsTx(tx: TenantTransaction, accountId: 
 export async function marketingEmailRefusalTx(tx: TenantTransaction, accountId: string, contact: { id: string; email: string | null; blocked_at: Date | null }): Promise<string | null> {
   const [prefs] = await tx.$queryRaw<{ opted_in_at: Date | null; unsubscribed_at: Date | null }[]>`SELECT p.opted_in_at, COALESCE(p.unsubscribed_at,
       (SELECT min(o.unsubscribed_at) FROM contacts c JOIN shop_email_prefs o ON o.account_id=c.account_id AND o.contact_id=c.id
-        WHERE c.account_id=${accountId}::uuid AND btrim(COALESCE(c.email, '')) <> '' AND lower(btrim(c.email))=lower(btrim(${contact.email}::text)))) AS unsubscribed_at
+        WHERE c.account_id=${accountId}::uuid AND o.unsubscribed_at IS NOT NULL AND btrim(COALESCE(c.email, '')) <> '' AND lower(btrim(c.email))=lower(btrim(${contact.email}::text)))) AS unsubscribed_at
     FROM shop_email_prefs p WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contact.id}::uuid`;
   return emailRefusal(contact, prefs ?? null);
 }
