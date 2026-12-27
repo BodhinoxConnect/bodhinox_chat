@@ -2856,8 +2856,8 @@ Instagram ref links for people who already have a chat (A06 100, second part): n
 
 Contact table, tags, archive and addresses (A07): four new variables, all default off (exactly `true` turns one on), read at run time.
 
-- **Migration:** `20270415200000_contact_views`, one new empty table with forced row-level security. If it fails, its header has the command. The table can stay after a rollback.
-- **`CONTACT_TOOLS_ENABLED`** on Bodhinox-Worker first, restart, then on Bodhinox-Web. Off: nothing changes, `/api/contacts/views` answers 404. On the worker it adds `wa_username` and `instagram_usernames` to the contact in `contact.*` webhooks; on web to every contact of the public API, and two last columns to the contact export. Tell customers whose tools refuse unknown fields first.
+- **Migrations:** `20270415200000_contact_views`, one new empty table with forced row-level security; `20270415200100_tags_emoji_description`, two empty columns on `tags` under a short lock. If one fails, its header has the command. Table and columns can stay after a rollback.
+- **`CONTACT_TOOLS_ENABLED`** on Bodhinox-Worker first, restart, then on Bodhinox-Web. Off: nothing changes, `/api/contacts/views` and `/api/tags` answer 404. A deleted tag cannot be brought back, also not by turning the switch off. On the worker it adds `wa_username` and `instagram_usernames` to the contact in `contact.*` webhooks; on web to every contact of the public API, and two last columns to the contact export. Tell customers whose tools refuse unknown fields first.
 - **`CONTACT_ARCHIVE_ENABLED`** (worker first, then web), **`CONTACT_BULK_SEQUENCE_ENABLED`** (web) and **`CONTACT_ADDRESSES_ENABLED`** (web): no code uses them yet; leave them unset.
 - **Rollback:** unset them on web first, then on the worker. What was stored stays.
 

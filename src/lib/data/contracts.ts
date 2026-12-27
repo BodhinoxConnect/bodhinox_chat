@@ -659,6 +659,9 @@ export function validateWrite(
     // Tags too: readable so pickers can leave archived ones out.
     if (browser && (name === 'conversations' || name === 'tags') && field === 'archived_at')
       throw new ContractError(`Field ${field} is server-managed`);
+    // A07 (150): a tag's emoji and description are checked by /api/tags (src/lib/contacts/tag-manage.ts).
+    if (browser && name === 'tags' && ['emoji', 'description'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')
