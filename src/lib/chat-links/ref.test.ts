@@ -47,6 +47,8 @@ describe('what is kept of a click', () => {
       'Apache-HttpClient/4.5.14 (Java/17.0.2)', 'meta-externalagent/1.1', 'meta-externalfetcher/1.1', 'meta-webindexer/1.1', '', ' ', null].map((ua): [string | null, string] => [ua, 'bot']),
     // A browser inside an app that names the app is a person.
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 WhatsApp/24.1', 'mobile'],
+    ...['okhttp/4.12.0', 'Go-http-client/2.0', 'axios/1.7.2', 'node-fetch/1.0', 'undici', 'node', 'Java/17.0.2', 'Apache-HttpClient/4.5.14'].map((name): [string, string] =>
+      [`Mozilla/5.0 (Linux; Android 14; Pixel 9) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36 ${name}`, 'mobile']),
     ['Mozilla/5.0 (Linux; Android 14; Nodetech Java/1) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', 'mobile'], ['something', 'other'],
   ])('classifies %j as %s', (ua, device) => expect(classifyDevice(ua)).toBe(device));
 

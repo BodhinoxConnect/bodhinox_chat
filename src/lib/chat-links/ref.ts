@@ -23,11 +23,12 @@ export function withoutRef(text: string): string {
 
 /**
  * Link-preview fetchers and programs included. "CUBOT" is a phone brand, not a robot. WhatsApp's preview sends a text that begins with
- * "WhatsApp/"; a browser that only names WhatsApp somewhere is a person. Meta's own crawlers: facebookexternalhit, meta-external...,
+ * "WhatsApp/"; a browser that only names WhatsApp somewhere is a person, and so is one that names a program (okhttp, axios, ...)
+ * after its own text. Meta's own crawlers: facebookexternalhit, meta-external...,
  * meta-webindexer (developers.facebook.com/docs/sharing/webmasters/web-crawlers).
  */
-const BOT = new RegExp(String.raw`(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|meta-external|meta-webindexer|^\s*whatsapp\/|curl\/`
-  + String.raw`|wget|python|headless|monitor|okhttp|go-http-client|axios|node-fetch|undici|^\s*node\b|^\s*java\/|apache-httpclient`, 'i');
+const BOT = new RegExp(String.raw`(?<!cu)bot|crawl|spider|slurp|preview|facebookexternalhit|facebookcatalog|meta-external|meta-webindexer|curl\/|wget|python`
+  + String.raw`|headless|monitor|^\s*(whatsapp\/|okhttp|go-http-client|axios|node\b|undici|java\/|apache-httpclient)`, 'i');
 
 /** A device class worked out in memory; the User-Agent itself is never stored or logged. */
 export function classifyDevice(userAgent: string | null | undefined): Device {

@@ -130,8 +130,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
       const response = await open(tokens[1]);
       expect([response.status, response.headers.get('location')]).toEqual([302, LINK]);
     } finally { await q('GRANT INSERT ON broadcast_clicks TO bodhinox_worker'); }
-    expect(log).toHaveBeenLastCalledWith('[click] not recorded', { category: expect.any(String), code: '42501' });
-    // Rolled back as a whole: not half a click, and the next tap counts.
+    expect(log).toHaveBeenLastCalledWith('[click] not recorded', { category: expect.any(String), code: '42501', clicks: 1 });
+    // Rolled back as a whole: not half a click. Another error than a held row is never repeated; the next tap counts.
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
     expect(await clicks(id)).toBe(1);
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/203\.0\.113|shop\.example|iPhone/);
     await open(tokens[1]);
@@ -199,22 +200,39 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     expect((await places(id))[0].people).toBeLessThanOrEqual(80);
   });
 
-  it('lets the visitor go on after a few seconds when the campaign itself is held; the next tap counts', async () => {
-    const { id, tokens } = await crowd(1);
+  it('counts every click exactly once after the campaign itself was held for longer than a tap waits', async () => {
+    const { id, tokens } = await crowd(60);
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const holder = new pg.Client({ connectionString: ownerUrl });
     await holder.connect();
+    const answers: Promise<Response>[] = [];
+    let released = 0;
     try {
       await holder.query('BEGIN');
+      // As the release of an A/B winner and "Cancel remaining" do.
       await holder.query('SELECT 1 FROM broadcasts WHERE id=$1 FOR UPDATE', [id]);
-      const started = Date.now();
-      expect((await open(tokens[0])).headers.get('location')).toBe(LINK);
-      expect(Date.now() - started).toBeLessThan(8_000);
-      expect(log).toHaveBeenCalledWith('[click] not recorded', { category: expect.any(String), code: '55P03' });
+      const end = Date.now() + 5_000;
+      for (const token of tokens) {
+        answers.push(open(token));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      // The first visitors go on although the row is still held.
+      expect((await answers[0]).headers.get('location')).toBe(LINK);
+      expect(Date.now()).toBeLessThan(end);
+      expect(await clicks(id)).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, end - Date.now()));
+      released = Date.now();
     } finally { await holder.query('ROLLBACK'); await holder.end(); }
-    expect(await clicks(id)).toBe(0);
-    await open(tokens[0]);
-    expect(await clicks(id)).toBe(1);
+    for (const answer of await Promise.all(answers)) expect([answer.status, answer.headers.get('location')]).toEqual([302, LINK]);
+    await soon(async () => expect(await clicks(id)).toBe(60));
+    // Nothing comes twice afterwards.
+    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    expect(await clicks(id)).toBe(60);
+    expect(await q('SELECT count(*)::int AS n, count(DISTINCT recipient_id)::int AS people FROM broadcast_clicks WHERE broadcast_id=$1', [id])).toEqual([{ n: 60, people: 60 }]);
+    await soon(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 60)]));
+    // A click recorded later keeps the time of the tap.
+    expect((await q('SELECT count(*)::int AS n FROM broadcast_clicks WHERE broadcast_id=$1 AND clicked_at < to_timestamp($2::float8 / 1000)', [id, released - 1_000]))[0].n).toBeGreaterThan(0);
+    expect(log).not.toHaveBeenCalled();
   });
 
   it('forces row security and has both keys validated', async () => {
