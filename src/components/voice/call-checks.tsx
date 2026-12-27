@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { CalendarCheck, ChevronLeft, Loader2, Lock } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { voiceCallsShown } from '@/components/calls/call-history/call-api';
@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { formatDate } from '@/lib/format/date';
 import type { CheckCall, CheckInput, CheckSheet, CheckView } from '@/lib/voice/checks';
 import { CHECK_MAX, CHECK_OPT_OUTS, CHECK_TASKS } from '@/lib/voice/config';
 import { refusal, useFocus, useSend } from './line-onboarding';
@@ -46,13 +47,11 @@ export function CallChecks() {
   );
 }
 
-/** Noon, so that the day is the same in the time zone of the workspace. */
-const noon = (day: string, plus = 0) => new Date(Date.parse(`${day}T12:00:00Z`) + plus * 86_400_000).toISOString();
 const SHEET = 'call-checks';
 
 export function Sheet() {
   const t = useTranslations('Voice.checks');
-  const { formatDate } = useWorkspaceTime();
+  const locale = useLocale();
   const focus = useFocus();
   const [sheet, setSheet] = useState<CheckSheet | General | null>(null);
   /** A call left the sheet while it was being checked. */
@@ -86,14 +85,18 @@ export function Sheet() {
     if (turn === asked.current) setSheet(found);
     const call = found.calls.find((one) => one.id === id);
     if (call) return call;
+    // Also when somebody saved another call meanwhile and `found` is too old to show.
+    setSheet((now) => (now && typeof now !== 'string' ? { ...now, calls: now.calls.filter((one) => one.id !== id) } : now));
     setGone(true);
     focus(SHEET);
     return 'gone';
   };
+  /** A day of the week in India, whatever the time zone of the workspace. */
+  const day = (plus: number) => formatDate(Date.parse(sheet.week) + plus * 86_400_000, { locale, timeZone: 'UTC' });
   return (
     <div id={SHEET} role="group" aria-label={t('list')} tabIndex={-1} className="space-y-4 outline-none">
       <div className="space-y-1 text-sm">
-        <p>{t('week', { from: formatDate(noon(sheet.week), 'date'), to: formatDate(noon(sheet.week, 6), 'date') })}</p>
+        <p>{t('week', { from: day(0), to: day(6) })}</p>
         <p className="font-medium" data-checked={sheet.calls.filter((call) => call.check).length}>{t('count', { checked: sheet.calls.filter((call) => call.check).length, total: sheet.calls.length })}</p>
         <p className="text-muted-foreground">{t('keep', { days: sheet.retention_days })}</p>
       </div>

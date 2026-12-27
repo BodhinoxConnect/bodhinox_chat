@@ -32,7 +32,7 @@ vi.mock('react', async (original) => {
 vi.mock('next-intl', async (original) => {
   const real = await original<typeof import('next-intl')>();
   const { default: messages } = await import('../../../messages/en.json');
-  return { ...real, useTranslations: (namespace: never) => (h.on ? real.createTranslator({ locale: 'en', messages, namespace }) : real.useTranslations(namespace)) };
+  return { ...real, useLocale: () => (h.on ? 'en' : real.useLocale()), useTranslations: (namespace: never) => (h.on ? real.createTranslator({ locale: 'en', messages, namespace }) : real.useTranslations(namespace)) };
 });
 vi.mock('sonner', () => ({ toast: { success: h.success, error: vi.fn() } }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: h.fetch }));
@@ -497,7 +497,7 @@ describe('the weekly check sheet (ca3-f)', () => {
     answer(200, sheetOf([row('c1'), row('c2', { check: CHECK }), row('c3')]));
     const it = await shown(Sheet, undefined as never);
     expect(it.text()).toContain('1 of 3 checked');
-    expect(it.text()).toContain('Calls from 2027-01-04 to 2027-01-10, India time');
+    expect(it.text()).toMatch(/Calls from Jan 4(, 2027)? to Jan 10(, 2027)?, India time/);
     expect(it.text()).toContain('90 days');
     rowOf(it, 'c1').onSaved(CHECK);
     expect(it.text()).toContain('2 of 3 checked');
@@ -514,6 +514,23 @@ describe('the weekly check sheet (ca3-f)', () => {
     expect(it.text()).toContain(words.gone);
     expect(it.all().filter((e) => e.type === CheckRow)).toHaveLength(2);
     expect(rowOf(it, 'c3')).toBeDefined();
+    // Said until the next save.
+    rowOf(it, 'c2').onSaved(CHECK);
+    expect(it.text()).not.toContain(words.gone);
+  });
+  it.each([['still there', [row('c1'), row('c2')], 2], ['gone', [row('c2'), row('c3')], 1]] as const)('a look that began before another save does not undo it, the call being %s', async (_, calls, left) => {
+    answer(200, sheetOf([row('c1'), row('c2')]));
+    const it = await shown(Sheet, undefined as never);
+    let reply: (response: Response) => void = () => {};
+    h.fetch.mockReturnValueOnce(new Promise<Response>((resolve) => { reply = resolve; }));
+    const looking = rowOf(it, 'c1').onAgain();
+    rowOf(it, 'c2').onSaved(CHECK);
+    reply(Response.json(sheetOf([...calls])));
+    const found = await looking;
+    expect(it.text()).toContain(`1 of ${left} checked`);
+    expect(rowOf(it, 'c2').call.check).toEqual(CHECK);
+    expect(found === 'gone').toBe(left === 1);
+    expect(it.all().some((e) => e.type === CheckRow && (e.props.call as CheckCall).id === 'c1')).toBe(left === 2);
   });
   it.each([[403, words.forbidden], [500, words.failed], [200, words.nothing]])('an answer %s without calls says why', async (status, text) => {
     answer(status, status === 200 ? sheetOf([]) : {});

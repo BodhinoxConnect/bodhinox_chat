@@ -27262,7 +27262,7 @@
         "switchedOff": "Phone lines of other workspaces are switched off on this server. These figures are from our own line or from earlier calls.",
         "help": {
           "period": "Counted are answered phone calls that the phone company confirmed, no browser tests. Take at least 14 days to see the whole weekly sheet of last week.",
-          "few": "With fewer than 20 calls, or 20 details, a figure says \"Too few\", however good it looks. Three targets allow no miss: the opening, do-not-call wishes and complaints. There, one miss already means \"Target not met\".",
+          "few": "A figure says \"Too few\" below 20 of what it counts, however good it looks: calls, checked calls, checked calls with a task, details or do-not-call wishes. Three targets allow no miss: the opening, do-not-call wishes and complaints. There, one miss already means \"Target not met\".",
           "sheet": "\"From the weekly sheet\" means: a person of the workspace checked the call. Only checked calls are in these figures.",
           "language": "Telugu has its own targets for finished tasks and captured details. Every other language has those of Hindi and English."
         },
@@ -27323,8 +27323,8 @@
         "noLanguage": "Language not known",
         "optOuts": "{voice, number} by voice, {key, number} by key 9",
         "listed": "Put on the do-not-call list in all these calls: {entries}",
-        "missing": "Of {calls, plural, one {# call} other {# calls}}, our length is missing for {ours, number} and theirs for {theirs, number}.",
-        "otherOptOuts": "Do-not-call wishes without a counted call (deleted or not confirmed)",
+        "missing": "Of {calls, plural, one {# call} other {# calls}}, our length is missing for {ours, number} and theirs for {theirs, number}. Calls without both lengths are left out of the comparison.",
+        "otherOptOuts": "Do-not-call wishes without a counted call (deleted, not confirmed or begun before the period)",
         "complaints": {
           "label": "Complaints from the phone company or an authority",
           "counts": "{operator, number} from the phone company, {authority, number} from an authority",
@@ -35317,10 +35317,10 @@
       "wordsUntil": "Words and recording are deleted after {date}",
       "wordsGone": "The time to keep the words and recording is over. Check this call only if you heard it before.",
       "nothing": "No calls to check",
-      "nothingBody": "Last week had no answered phone calls that you can open. Look again on Monday.",
+      "nothingBody": "Last week has no calls on the sheet that you can open. Look again on Monday.",
       "forbidden": "You are not allowed to check calls",
       "failed": "The sheet could not be loaded.",
-      "gone": "This call is no longer on the sheet, so it was not saved. The others are as they were.",
+      "gone": "This call is no longer on the sheet. What you filled in for it may not have been saved. The others are as they were.",
       "checked": "Checked",
       "open": "Open call (new tab)",
       "openCall": "Open call (new tab), {time}",

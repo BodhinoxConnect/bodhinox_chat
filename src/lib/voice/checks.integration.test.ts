@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { setRouteHeader } from '@/lib/auth/route-header';
 import { disconnectDatabases } from '@/lib/db/prisma';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, signedRequest, type FixtureUser, type SignedRequestOptions, type TenantFixture } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type SignedRequestOptions, type TenantFixture } from '@/test/tenancy/fixtures';
 import { callRoute } from '@/test/tenancy/request-scope';
 import { q } from '@/test/tenancy/voice';
 import { checkSheet, saveCheck, weekStart, type CheckInput, type CheckSheet } from './checks';
@@ -116,6 +116,26 @@ describe.skipIf(!fixtureDatabaseUrls())('the weekly check sheet on PostgreSQL (c
     expect(await ids()).toEqual(before);
     expect(await save(late[0])).toEqual(NOT_FOUND);
     expect((await save(before[19], { asked: 5 })).status).toBe(200);
+  });
+
+  it.each([['new check', false], ['correction', true]])('a call deleted while its %s is being saved is not found', async (_, checked) => {
+    const id = await newCall();
+    if (checked) expect((await save(id)).status).toBe(200);
+    const db = await fixtureOwnerPool().connect();
+    try {
+      await db.query('BEGIN');
+      await db.query('DELETE FROM voice_calls WHERE id = $1', [id]);
+      const going = save(id, { asked: 7 });
+      // The save has found the call and waits for the delete.
+      await vi.waitFor(async () => expect(await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%INSERT INTO voice_call_checks%'")).toHaveLength(1),
+        { timeout: 15_000, interval: 50 });
+      await db.query('COMMIT');
+      expect(await going).toEqual(NOT_FOUND);
+    } finally {
+      await db.query('ROLLBACK');
+      db.release();
+    }
+    expect(await stored()).toEqual([]);
   });
 
   it('leaves out browser tests and calls that were not answered or not confirmed, and refuses a check of them', async () => {

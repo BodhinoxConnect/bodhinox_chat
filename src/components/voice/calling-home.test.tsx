@@ -12,6 +12,9 @@ vi.mock('@/hooks/use-can', () => ({ useCan: (action: string, area?: string) => a
 vi.mock('@/hooks/use-area', () => ({ useAreaAccess: () => ({ isOpen: (href: string) => !h.closed || !href.startsWith(h.closed) }) }));
 vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: h.data }) }));
 
+import CallingAgentPage from '@/app/(dashboard)/calling-agent/page';
+import CheckPage from '@/app/(dashboard)/calling-agent/check/page';
+import { CallChecks } from './call-checks';
 import { CallingHome } from './calling-home';
 
 const render = (captures = false, checks = false) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}><CallingHome captures={captures} checks={checks} /></NextIntlClientProvider>);
@@ -59,6 +62,24 @@ describe('Calling agent page', () => {
     h.isAgent = false;
     expect(links(false, true)).not.toContain('/calling-agent/check');
     h.isAgent = true;
+  });
+
+  it('without VOICE_LINES_ENABLED the check page is not found and nothing links to it', () => {
+    for (const name of ['VOICE_AGENT_ENABLED', 'NEXT_PUBLIC_VOICE_AGENT_ENABLED', 'VOICE_LINES_ENABLED']) vi.stubEnv(name, 'true');
+    h.data = { voice: { available: true } };
+    const home = () => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}><CallingAgentPage /></NextIntlClientProvider>);
+    expect(home()).toContain('/calling-agent/check');
+    expect(CheckPage().type).toBe(CallChecks);
+    vi.stubEnv('VOICE_LINES_ENABLED', '');
+    expect(home()).toContain('/inbox/calls');
+    expect(home()).not.toContain('/calling-agent/check');
+    expect(() => CheckPage()).toThrow('not_found');
+    vi.stubEnv('VOICE_LINES_ENABLED', 'true');
+    for (const off of ['VOICE_AGENT_ENABLED', 'NEXT_PUBLIC_VOICE_AGENT_ENABLED']) {
+      vi.stubEnv(off, '');
+      expect(() => CheckPage(), off).toThrow('not_found');
+      vi.stubEnv(off, 'true');
+    }
   });
 
   it('waits for the channel state, then is not found without AI phone calls', () => {
