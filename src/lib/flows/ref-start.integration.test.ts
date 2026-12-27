@@ -85,7 +85,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
   const tap = (who: { igsid: string }, ref: string, o: { at?: unknown; referral?: object; igUser?: string } = {}) => deliver({ sender: { id: who.igsid },
     ...('at' in o ? { timestamp: o.at } : { timestamp: Date.now() - 1_000 }), referral: { ref, source: 'SHORTLINKS', type: 'OPEN_THREAD', ...o.referral } }, o.igUser);
 
-  type Row = Job & { payload: { ref: string; at: number } };
+  type Row = Job & { dedupe_key: string; payload: { ref: string; at: number } };
   const jobs = (who: Person): Promise<Row[]> => q("SELECT * FROM jobs WHERE type='flow.ref_start' AND payload->>'identityId'=$1 ORDER BY created_at,id", [who.identity]) as Promise<Row[]>;
   /** Runs the person's starts (or only the newest) through the worker's handler and gives their outcomes. */
   async function work(who: Person, newest = false): Promise<string[]> {
@@ -197,7 +197,7 @@ describe.skipIf(!fixtureDatabaseUrls())('Ref links for people who already have a
       [target, a, pair.a.users.owner.userId, who.contact, who.conversation]);
     // It died before the start event, and then after it.
     expect(await work(who)).toEqual(['flow_running']);
-    await q("INSERT INTO flow_run_events(account_id,flow_run_id,event_type,payload) VALUES($1,$2,'started',$3)", [a, run, { meta_message_id: (job as Job & { dedupe_key: string }).dedupe_key }]);
+    await q("INSERT INTO flow_run_events(account_id,flow_run_id,event_type,payload) VALUES($1,$2,'started',$3)", [a, run, { meta_message_id: job.dedupe_key }]);
     expect(await work(who)).toEqual(['already_started']);
     await q("UPDATE flow_runs SET status='completed',ended_at=now() WHERE id=$1", [run]);
     expect(await work(who)).toEqual(['already_started']);
