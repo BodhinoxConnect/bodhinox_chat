@@ -23,7 +23,9 @@ vi.mock('@/lib/db/tenant', () => ({
     $executeRaw: async (sql: TemplateStringsArray, ...v: unknown[]) => {
       if (h.saveFails) throw new Error('db down')
       const accepted = sql[0].includes("'accepted'")
-      h.intents.set(String(v.at(-1)), accepted ? { status: 'accepted', result: JSON.parse(String(v[0])) } : { status: String(v[0]), result: null })
+      // The id is the last text: a condition may follow it.
+      const id = v.filter((x) => typeof x === 'string').at(-1) as string
+      h.intents.set(id, accepted ? { status: 'accepted', result: JSON.parse(String(v[0])) } : { status: String(v[0]), result: null })
       return 1
     },
   }),
