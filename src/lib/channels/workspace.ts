@@ -26,6 +26,7 @@ import { customerTypingEnabled, whatsappExtrasEnabled } from '@/lib/inbox/whatsa
 import { chatDeleteEnabled } from '@/lib/inbox/chat-delete';
 import { chatToolsEnabled, forwardEnabled } from '@/lib/inbox/chat-tools-flag';
 import { hideMessagesEnabled } from '@/lib/inbox/hidden-message';
+import { messengerConfig } from '@/lib/messenger/config';
 import { webchatEnabled, webchatFlowsEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -112,6 +113,8 @@ export interface ChannelFacts {
   instagramPlan: boolean;
   /** The plan includes the 'web_chat' feature (V1.2 website chat). */
   webchatPlan?: boolean;
+  /** The plan includes the 'messenger' feature (v2.3-f). */
+  messengerPlan?: boolean;
 }
 
 function unavailableReason(channel: Channel, facts: ChannelFacts): ChannelUnavailableReason | null {
@@ -189,6 +192,7 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
     instagramPlatform,
     instagramPlan,
     webchatPlan,
+    messengerPlan: entitlements.features.messenger === true,
   };
 }
 
@@ -203,6 +207,11 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
     ...(whatsappExtrasEnabled(env) ? { whatsappExtras: true } : {}), ...(customerTypingEnabled(env) ? { customerTyping: true } : {}), ...(igCommentCatchupEnabled(env) ? { commentCatchup: true } : {}),
     ...(chatToolsEnabled(env) ? { chatTools: true } : {}), ...(forwardEnabled(env) ? { forwardMessages: true } : {}),
     ...(findToolsEnabled(env) ? { findTools: true } : {}), ...(teamToolsEnabled(env) ? { teamTools: true } : {}) };
+  if (messengerConfig(env)) {
+    const [pages] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
+      SELECT 1 FROM messenger_pages WHERE account_id=${accountId}::uuid) AS in_use`);
+    state.messenger = { available: facts.messengerPlan === true, unavailableReason: facts.messengerPlan ? null : 'plan', inUse: pages?.in_use === true };
+  }
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

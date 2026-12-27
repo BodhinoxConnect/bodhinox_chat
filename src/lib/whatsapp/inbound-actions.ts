@@ -71,6 +71,7 @@ function validatePayload(input: InboundActionsPayload): void {
     (input.interactiveReplyId!==null && typeof input.interactiveReplyId!=="string") ||
     (input.contextMetaId!==undefined && (typeof input.contextMetaId!=="string" || input.contextMetaId.length>256)) ||
     (input.templateQuickReply!==undefined && input.templateQuickReply!==true) ||
+    (input.channel!==undefined && input.channel!=="messenger") ||
     [input.spam,input.contactCard,input.ignored,input.quiet,input.opened].some(flag=>flag!==undefined && flag!==true))) throw new Error("Invalid message actions contract");
   if (input.kind==="message" && input.adReferral!==undefined && !validAdReferral(input.adReferral)) throw new Error("Invalid message actions contract");
   if (input.kind==="status" && !["sent","delivered","read","failed"].includes(input.status)) throw new Error("Invalid status actions contract");
@@ -111,8 +112,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     const stored=await storedConversation(db,input);
     // A website chat message (wc_ id, v1.2-w2) whose conversation is gone runs nothing: it must never
     // fall back to the WhatsApp path (webhooks, automations) for a phone-less web contact. Ids-only log.
-    if(stored.missing&&input.metaMessageId.startsWith("wc_")) {
-      console.info("[inbound-actions] webchat_conversation_missing",{accountId:input.accountId,
+    // The same for a Messenger message (v2.3-f), which its job names.
+    if(stored.missing&&(input.channel==="messenger"||input.metaMessageId.startsWith("wc_"))) {
+      console.info(`[inbound-actions] ${input.channel??"webchat"}_conversation_missing`,{accountId:input.accountId,
         conversationId:input.conversationId,messageId:input.messageId});
       return;
     }
@@ -131,10 +133,8 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       await (input.quiet ? inQuietTurn(run) : run());
       return;
     }
-    // Messenger (v2.3-f) has no steps of its own yet: nothing runs, and it never takes the WhatsApp path below. Ids-only log.
     if(stored.channel==="messenger") {
-      console.info("[inbound-actions] messenger_no_actions",{accountId:input.accountId,
-        conversationId:input.conversationId,messageId:input.messageId});
+      await processMessengerActions(db,{...input,contactId:stored.contactId??input.contactId},stage);
       return;
     }
     if(stored.channel==="webchat") {
@@ -356,7 +356,7 @@ type Db=ReturnType<typeof createAdminClient>;
 /**
  * The stored conversation's channel and current contact. Only a stored
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
- * website chat (v1.2-w2) the website chat path, a Messenger chat (v2.3-f) none; every other row keeps the WhatsApp path.
+ * website chat (v1.2-w2) the website chat path and a Messenger chat (v2.3-f) its own; every other row keeps the WhatsApp path.
  */
 async function storedConversation(db:Db,input:MessageInput): Promise<{channel:ConversationChannel;contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
   const {data,error}=await db.from("conversations").select(spamProtectionEnabled() ? "channel,contact_id,bot_paused,bot_paused_until,spam_at" : "channel,contact_id,bot_paused,bot_paused_until")
@@ -418,6 +418,28 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
   },...webhookSourceOptions(null,{channel:"webchat"})));
+}
+
+/**
+ * Messenger inbound (v2.3-f): the conversation.created webhook, lifecycle, routing and alerts unless the contact is blocked, and
+ * the message.received webhook, each webhook behind its own stage checkpoint and sent only to endpoints that opted into
+ * 'messenger'. Nothing answers by itself: no flow, automation, AI, away message or stop word; STOP is just text here.
+ */
+async function processMessengerActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
+  const about={conversation_id:input.conversationId,contact_id:input.contactId,channel:"messenger"};
+  const options=webhookSourceOptions(null,{channel:"messenger"});
+  if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",about,...options));
+  const {data:contact,error}=await db.from("contacts").select("blocked_at")
+    .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
+  if(error) throw new Error("Contact lookup failed");
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+      messageId:input.messageId,text:input.contentText??""});
+    await alertTeam(input);
+  }
+  await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
+    ...about,messenger_message_id:input.metaMessageId,content_type:input.contentType,content_text:input.contentText,
+  },...options));
 }
 
 /**

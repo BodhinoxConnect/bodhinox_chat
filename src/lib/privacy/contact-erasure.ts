@@ -9,7 +9,8 @@
 //      it as unavailable; erasing somebody who only got a copy leaves it, unless no other message has it any more;
 //   2. deletes processed raw WhatsApp webhook copies (webhook_receipts) that name the
 //      contact's number on a phone number only this workspace has ever held (receipts on a
-//      number that moved between workspaces are left to the 30-day retention sweep);
+//      number that moved between workspaces are left to the 30-day retention sweep); takes the contact's events out of Messenger
+//      copies that still wait for their job, by (our Page connection, Page-scoped id): a processed one is empty (v2.3-f);
 //   3. clears finished job payloads of this workspace that mention the contact and
 //      cancels its still-pending outbound webhook deliveries that name the contact's id; deletes, whatever their status,
 //      the instagram.comment_received deliveries naming one of its Instagram ids (also the second id of Unified Login);
@@ -150,9 +151,12 @@ export async function runContactErasure(accountId: string, payload: Record<strin
       UNION SELECT e.from_igsid FROM instagram_comment_events e JOIN own
         ON e.instagram_account_id=own.instagram_account_id AND e.dm_igsid=own.external_id
         WHERE e.account_id=${accountId}::uuid AND e.from_igsid IS NOT NULL`;
+    // v2.3-f: how waiting Messenger deliveries name this contact.
+    const messenger = await tx.$queryRaw<{ page: string; psid: string }[]>`SELECT messenger_page_id::text AS page, external_id AS psid
+      FROM contact_channel_identities WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND messenger_page_id IS NOT NULL`;
     const urls = new Set([...media.map((r) => r.media_url), ...revoked.map((r) => mediaObjectUrl(MEDIA_BUCKET, r.object_key))]);
     return { contact: contact[0], media: [...urls], phoneNumberIds: numbers.map((r) => r.phone_number_id),
-      commenterIds: commenters.map((r) => r.id) };
+      commenterIds: commenters.map((r) => r.id), messenger };
   }, worker);
   if (!found) {
     // A retry after the erasure committed: the step after it may not have run.
@@ -186,7 +190,7 @@ export async function runContactErasure(accountId: string, payload: Record<strin
 
   // 2. Raw inbound webhook copies on this workspace's numbers only (processed ones; never another tenant's).
   const ids = [found.contact.phone, found.contact.wa].filter((v): v is string => !!v && v.replace(/\D/g, '').length >= MIN_NUMBER_DIGITS);
-  const webhookReceipts = ids.length && found.phoneNumberIds.length ? await worker.$executeRaw`
+  let webhookReceipts = ids.length && found.phoneNumberIds.length ? await worker.$executeRaw`
     DELETE FROM webhook_receipts r WHERE r.provider='meta' AND r.status='processed' AND EXISTS (
       SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.payload->'entry')='array' THEN r.payload->'entry' ELSE '[]'::jsonb END) e,
         jsonb_array_elements(CASE WHEN jsonb_typeof(e->'changes')='array' THEN e->'changes' ELSE '[]'::jsonb END) ch
@@ -197,6 +201,13 @@ export async function runContactErasure(accountId: string, payload: Record<strin
                WHERE mm->>'from' = ANY(${ids}::text[]))
           OR EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(ch->'value'->'statuses')='array' THEN ch->'value'->'statuses' ELSE '[]'::jsonb END) s
                WHERE s->>'recipient_id' = ANY(${ids}::text[]))))` : 0;
+
+  // Before the contact goes: the job of such a copy creates nobody whose events are no longer in it (messenger/process-webhook.ts).
+  for (const { page, psid } of found.messenger) webhookReceipts += await worker.$executeRaw`UPDATE webhook_receipts r
+    SET payload=jsonb_set(r.payload, '{events}', COALESCE((SELECT jsonb_agg(e ORDER BY n) FROM jsonb_array_elements(r.payload->'events') WITH ORDINALITY AS x(e, n)
+      WHERE e->'sender'->>'id'<>${psid} AND e->'recipient'->>'id'<>${psid}), '[]'::jsonb))
+    WHERE r.provider='meta_messenger' AND r.status<>'processed' AND r.payload->>'messengerPageId'=${page}
+      AND (r.payload @> ${JSON.stringify({ events: [{ sender: { id: psid } }] })}::jsonb OR r.payload @> ${JSON.stringify({ events: [{ recipient: { id: psid } }] })}::jsonb)`;
 
   // 3. Job payloads of this workspace that mention the contact (finished: cleared; pending deliveries: cancelled).
   // A number matches only as a whole token (never inside a longer number, id or timestamp), and a

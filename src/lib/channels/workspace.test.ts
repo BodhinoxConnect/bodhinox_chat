@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ instagramFeature: true, webchatFeature: false }));
+const h = vi.hoisted(() => ({ instagramFeature: true, webchatFeature: false, messengerFeature: false }));
 vi.mock('@/lib/billing/entitlements', () => ({
-  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature, web_chat: h.webchatFeature }, limits: {} }),
+  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature, web_chat: h.webchatFeature, messenger: h.messengerFeature }, limits: {} }),
 }));
 
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -41,7 +41,7 @@ const code = (fn: () => unknown) => {
 
 /** A transaction double that answers the three fact queries and records every statement. */
 function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { usable: number; attention: number };
-  ig?: { live: number; attention: number }; widgets?: boolean } = {}) {
+  ig?: { live: number; attention: number }; widgets?: boolean; pages?: boolean } = {}) {
   const calls: { sql: string; values: unknown[] }[] = [];
   const text = (q: { strings?: readonly string[]; sql?: string }) => q.sql ?? (q.strings ?? []).join('?');
   const tx = {
@@ -52,6 +52,7 @@ function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { 
       if (sql.includes('FROM whatsapp_config')) return [state.wa ?? { usable: 0, attention: 0 }];
       if (sql.includes('FROM instagram_accounts')) return [state.ig ?? { live: 0, attention: 0 }];
       if (sql.includes('FROM web_widgets')) return [{ in_use: state.widgets === true }];
+      if (sql.includes('FROM messenger_pages')) return [{ in_use: state.pages === true }];
       throw new Error(`unexpected query ${sql}`);
     }),
     $executeRaw: vi.fn(async (q: { sql: string; values: unknown[] }) => {
@@ -128,7 +129,7 @@ describe('reading the facts', () => {
       wa: { usable: 2, attention: 1 }, ig: { live: 1, attention: 0 } });
     const read = await readChannelFacts(tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true' });
     expect(read).toEqual({ rows: { instagram: true }, connections: { whatsapp: 'attention', instagram: 'live' }, instagramPlatform: true, instagramPlan: true,
-      webchatPlan: false });
+      webchatPlan: false, messengerPlan: false });
     // Every fact query is scoped to the workspace and never selects a token.
     for (const call of calls) {
       expect(call.sql).toContain('account_id=');
@@ -331,5 +332,28 @@ describe('WhatsApp extras and customer typing switches (A02)', () => {
     const off = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, {});
     for (const value of ['', '1', 'TRUE', ' true']) expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: value })).toEqual(off);
     expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { [name]: 'true' })).toEqual({ ...off, [key]: true });
+  });
+});
+
+describe('Facebook Messenger state (v2.3-f)', () => {
+  const on = { MESSENGER_ENABLED: 'true', META_APP_ID: '1', META_APP_SECRET: 'test-only', MESSENGER_LOGIN_CONFIG_ID: '2',
+    META_PAGE_WEBHOOK_VERIFY_TOKEN: 'test-only', APP_URL: 'https://app.test' };
+
+  it('adds nothing and reads no Page while the switch is off or the login is not configured', async () => {
+    h.messengerFeature = true;
+    for (const env of [{}, { ...on, MESSENGER_ENABLED: 'TRUE' }, { ...on, MESSENGER_LOGIN_CONFIG_ID: '' }]) {
+      const { tx, calls } = fakeTx({ pages: true });
+      expect(await getWorkspaceChannels(tx, ACCOUNT, env)).not.toHaveProperty('messenger');
+      expect(calls.some((call) => call.sql.includes('messenger_pages'))).toBe(false);
+    }
+  });
+
+  it('says whether the plan has it and whether a Page is or was connected, beside website chat', async () => {
+    h.messengerFeature = true;
+    expect((await getWorkspaceChannels(fakeTx({ pages: true }).tx, ACCOUNT, on)).messenger).toEqual({ available: true, unavailableReason: null, inUse: true });
+    h.messengerFeature = false;
+    const state = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { ...on, WEBCHAT_ENABLED: 'true' });
+    expect(state).toMatchObject({ messenger: { available: false, unavailableReason: 'plan', inUse: false }, webchat: { inUse: false } });
+    expect(Object.keys(state.channels)).toEqual(['whatsapp', 'instagram']);
   });
 });

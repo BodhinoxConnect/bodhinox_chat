@@ -24,7 +24,7 @@
 // is subscribed to that Page), then saveConnection with kind 'unified',
 // the encrypted token, client_business_id and config_id. The token never
 // reaches a browser API, a URL or a log.
-import { releasePageFor, subscribePageFor } from '@/lib/meta/page-subscription';
+import { subscribePageFor } from '@/lib/meta/page-subscription';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { PlanLimitError } from '@/lib/billing/entitlements';
@@ -303,17 +303,39 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
   const dmReady = missingScopes(grant.scopes, 'dm').length === 0;
   const status: InstagramAccountStatus = dmReady ? 'active' : 'permission_missing';
   let subscribed = false;
-  let page: FacebookPageLink | null = null;
   let step = 'subscribe_account';
+  const save = (page: FacebookPageLink | null, undoPage?: () => Promise<void>) => {
+    step = 'save';
+    // A no-Page account is saved as connected, but Meta may not deliver its DMs: the line says which case this was.
+    logUnified('connect_ok', { status, subscribed, linkedPage: page !== null });
+    return saveConnection(actor, {
+      me: { userId: account.id, username: account.username, name: null },
+      token: grant.token,
+      expiresAt: new Date(grant.tokenExpiresAt ?? Date.now() + NEVER_EXPIRES_MS),
+      scopes: grant.scopes,
+      status,
+      subscribed,
+      kind: 'unified',
+      facebookPageId: page?.pageId ?? null,
+      clientBusinessId: grant.clientBusinessId,
+      configId: grant.configId,
+      release: async () => {
+        await onConnection('unified', () => unsubscribe(account.id, grant.token));
+        await undoPage?.();
+      },
+    });
+  };
   if (dmReady) {
     try {
       await onConnection('unified', () => subscribe(account.id, grant.token, webhookFieldsFor(grant.scopes)));
       subscribed = true;
       step = 'linked_page';
-      page = await linkedPage(grant.token, account.id);
+      const page = await linkedPage(grant.token, account.id);
       step = 'subscribe_page';
-      if (page) await subscribePageFor(actor.accountId, page, 'unified');
+      // Saved while the Page is still locked, so a disconnect elsewhere sees this account and leaves its fields alone.
+      if (page) return await subscribePageFor(actor.accountId, page, 'unified', (undo) => save(page, undo));
     } catch (error) {
+      if (step === 'save') throw error;
       // An account this workspace already holds keeps its subscription: its messages still arrive on the old login.
       if (subscribed && !owner) await onConnection('unified', () => unsubscribe(account.id, grant.token)).catch(() => undefined);
       const failure = metaFailure(error);
@@ -321,23 +343,5 @@ async function connectAssigned(actor: InstagramActor, grant: UnifiedGrant, accou
       throw failure;
     }
   }
-  // A no-Page account is saved as connected, but Meta may not deliver its DMs: the line says which case this was.
-  logUnified('connect_ok', { status, subscribed, linkedPage: page !== null });
-  const linked = page;
-  return saveConnection(actor, {
-    me: { userId: account.id, username: account.username, name: null },
-    token: grant.token,
-    expiresAt: new Date(grant.tokenExpiresAt ?? Date.now() + NEVER_EXPIRES_MS),
-    scopes: grant.scopes,
-    status,
-    subscribed,
-    kind: 'unified',
-    facebookPageId: linked?.pageId ?? null,
-    clientBusinessId: grant.clientBusinessId,
-    configId: grant.configId,
-    release: async () => {
-      await onConnection('unified', () => unsubscribe(account.id, grant.token));
-      if (linked) await releasePageFor(actor.accountId, linked, 'instagram');
-    },
-  });
+  return save(null);
 }

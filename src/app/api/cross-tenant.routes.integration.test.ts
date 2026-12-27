@@ -67,6 +67,11 @@ const INSTAGRAM_ON = {
 // Ignore replies under comments (igp-a): the settings route answers 503 unless this switch is on too, before any lookup.
 const THREAD_REPLIES_ON = { ...INSTAGRAM_ON, INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: 'true' };
 
+// Facebook Messenger (v2.3-f): every route answers 404 while it is off or not configured, before any lookup.
+const MESSENGER_ON = {
+  MESSENGER_ENABLED: 'true', META_APP_ID: '1000000001', META_APP_SECRET_PRIMARY: 'tenancy-test-secret', MESSENGER_LOGIN_CONFIG_ID: '1000000002',
+  META_PAGE_WEBHOOK_VERIFY_TOKEN: 'tenancy-test-verify',
+};
 // Spam and Block on WhatsApp (spam-a): the routes answer 404 while their switch is off, before any lookup.
 const SPAM_ON = { WHATSAPP_SPAM_PROTECTION_ENABLED: 'true' }, BLOCK_ON = { WHATSAPP_BLOCK_USERS_ENABLED: 'true' };
 // Website pop-ups (v2.2-f) answer 404 while either switch is off, before any lookup.
@@ -185,6 +190,9 @@ export const CASES: Case[] = [
   { route: 'instagram/message-templates/[id]', method: 'PATCH', params: extra('igTemplate'), env: INSTAGRAM_ON,
     body: () => ({ name: 'p15 taken over', kind: 'button', payload: { text: 'x', buttons: [{ type: 'reply', title: 'Hi' }] } }) },
   { route: 'instagram/message-templates/[id]', method: 'DELETE', params: extra('igTemplate'), env: INSTAGRAM_ON },
+  // Facebook Pages for Messenger (v2.3-f): another workspace's Page is not_found. The stored token is no real one, so Meta is not asked.
+  { route: 'messenger/pages/[id]/health', method: 'POST', params: extra('messengerPage'), env: MESSENGER_ON },
+  { route: 'messenger/pages/[id]', method: 'DELETE', params: extra('messengerPage'), env: MESSENGER_ON },
   // Automation settings of an Instagram account (igp-a): another workspace's account is not_found.
   { route: 'instagram/accounts/[id]/settings', method: 'GET', params: extra('igAccount'), env: THREAD_REPLIES_ON },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: THREAD_REPLIES_ON,
@@ -1273,6 +1281,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'appointments/[id]', method: 'PATCH', as: 'viewer', permission: 'appointments.manage', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }), target: id('appointmentId') },
     { route: 'appointments/services/[id]', method: 'PATCH', as: 'agent', permission: 'appointments.settings', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }), target: rid('appointment_services') },
     { route: 'whatsapp/forms/[id]', method: 'DELETE', as: 'agent', params: extra('form'), target: extra('form') },
+    { route: 'messenger/pages/[id]', method: 'DELETE', as: 'agent', params: extra('messengerPage'), env: MESSENGER_ON, target: extra('messengerPage') },
     { route: 'whatsapp/numbers/[id]', method: 'DELETE', as: 'agent', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
     { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', as: 'viewer', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },

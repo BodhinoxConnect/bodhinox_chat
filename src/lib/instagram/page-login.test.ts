@@ -243,6 +243,13 @@ describe('when enabled', () => {
       expect(conn.saveConnection).not.toHaveBeenCalled();
     });
 
+    it('gives the Page up under the lock it still holds when the save is refused, and passes the reason on', async () => {
+      meta();
+      conn.saveConnection.mockImplementation(async (_actor: unknown, input: { release: () => Promise<void> }) => { await input.release(); throw new InstagramError('limit_reached'); });
+      expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841400000000001' }))).toBe('limit_reached');
+      expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'DELETE').map(([url]) => new URL(String(url)).pathname)).toEqual([expect.stringContaining('/501/subscribed_apps')]);
+    });
+
     it('refuses an account the person\'s Pages do not link, a malformed id, a stale cookie, and subscribes nothing', async () => {
       meta();
       expect(await codeOf(connectPageAccount(admin, { pickCookie: pick(), instagramUserId: '17841499999999999' }))).toBe('not_found');
