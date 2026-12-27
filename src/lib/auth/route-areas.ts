@@ -145,6 +145,7 @@ export const ROUTE_AREAS: readonly (readonly [prefix: string, area: RouteArea])[
   ['ai', 'ai'],
   ['whatsapp', 'channels'],
   ['instagram', 'channels'],
+  ['messenger', 'channels'],
   ['webchat', 'channels'],
   ['sms', 'channels'],
   ['integrations', 'settings'],
