@@ -162,7 +162,7 @@ export async function startTagAddedFlows(input: {
   const [conversation, contact] = await Promise.all([
     input.conversationId
       ? conversationQuery.eq("id", input.conversationId).maybeSingle()
-      : conversationQuery.order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      : conversationQuery.neq("channel", "messenger").order("last_message_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     db.from("contacts").select("id, blocked_at, opted_out_at").eq("account_id", input.accountId).eq("id", input.contactId).maybeSingle(),
   ]);
   if (conversation.error || contact.error) throw new Error("Tag flow ownership lookup failed");

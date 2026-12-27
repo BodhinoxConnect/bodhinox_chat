@@ -109,6 +109,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('manual orders on PostgreSQL
     expect((await db.query('SELECT reserved FROM inventory_levels WHERE account_id=$1 AND variant_id=$2', [B, variantB])).rows[0].reserved).toBe(0);
   });
 
+  it("puts the order on the customer's WhatsApp chat, not on a newer Messenger one (v2.3-f)", async () => {
+    const chat = async (id: string, page: string | null) => (await db.query(`INSERT INTO conversations(account_id,user_id,contact_id,channel,messenger_page_id,last_message_at)
+      VALUES($1,$2,$3,$4,$5,now()+$6::interval) RETURNING id`, [A, ownerA, id, page ? 'messenger' : 'whatsapp', page, page ? '1 minute' : '0'])).rows[0].id as string;
+    const page = (await db.query(`INSERT INTO messenger_pages(account_id,page_id,page_name,page_token_enc,scopes,status)
+      VALUES($1,$2,'Shop','enc',ARRAY['pages_messaging'],'active') RETURNING id`, [A, `${Date.now()}`])).rows[0].id as string;
+    const person = randomUUID();
+    await db.query("INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$2,$3,'Meera','14155550177')", [person, A, ownerA]);
+    const [whatsapp] = [await chat(person, null), await chat(person, page)];
+    const { orderId } = await createManualOrder(agent, body([{ variant_id: variantA, qty: 1 }], { contact_id: person }));
+    expect((await db.query('SELECT conversation_id::text AS id FROM orders WHERE id=$1', [orderId])).rows).toEqual([{ id: whatsapp }]);
+    await transitionOrder(agent, orderId, { from: 'confirmed', to: 'cancelled' });
+  });
+
   it('a viewer cannot create a manual order', async () => {
     expect(await code(createManualOrder(viewer, body([{ variant_id: variantA, qty: 1 }])))).toBe('forbidden');
   });

@@ -190,7 +190,7 @@ export async function handleFlowContactEvent(accountId: string, payload: Record<
   const [conversation, contact] = await Promise.all([
     conversationId
       ? conversationQuery.eq('id', conversationId).maybeSingle()
-      : conversationQuery.order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+      : conversationQuery.neq('channel', 'messenger').order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
     db.from('contacts').select('id, blocked_at, opted_out_at').eq('account_id', accountId).eq('id', contactId).maybeSingle(),
   ]);
   if (conversation.error || contact.error) throw new Error('Event flow ownership lookup failed');
@@ -331,7 +331,7 @@ export async function handleFlowDateStart(accountId: string, payload: Record<str
   if (!flow.data || !person || person.blocked_at || person.opted_out_at) return 'unavailable';
   const tied = (flow.data as { whatsapp_config_id?: string | null }).whatsapp_config_id ?? null;
   let query = db.from('conversations').select('id, channel').eq('account_id', accountId).eq('contact_id', contactId)
-    .neq('channel', 'instagram');
+    .neq('channel', 'instagram').neq('channel', 'messenger');
   if (tied) query = query.eq('whatsapp_config_id', tied);
   const conversation = await query.order('last_message_at', { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
   if (conversation.error) throw new Error('Date flow conversation lookup failed');
