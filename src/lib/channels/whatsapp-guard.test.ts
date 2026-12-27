@@ -30,6 +30,9 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
   return { ...actual, applyInstagramConsent: h.igConsent, workerConsentSettings: async () => ({ ...actual.DEFAULT_CONSENT_SETTINGS }) };
 });
 
+// No START came after the STOP (SQL in consent-order.integration.test.ts).
+vi.mock('@/lib/contacts/consent-order', async (original) => ({
+  ...(await original<typeof import('@/lib/contacts/consent-order')>()), stopOvertaken: async () => false }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker' }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_context: unknown, op: (tx: unknown) => unknown) => op({
