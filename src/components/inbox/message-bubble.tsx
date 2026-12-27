@@ -783,7 +783,7 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('relative flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
         onClick={toggleInfo}
         className={cn(
@@ -823,7 +823,8 @@ export function MessageBubble({
         )}
         <span className="sr-only">{time}</span>
       </div>
-      <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+      {/* The card opens under this line; on a failed message under the whole message, so it never covers "Send again". */}
+      <div data-message-time className={cn(!failure && 'relative', 'flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
         {starred && <StarMark />}
         {showSentAs && <SentAs message={message} />}
         <EditedMark message={message} label={t('edited')} />
