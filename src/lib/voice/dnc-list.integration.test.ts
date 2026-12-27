@@ -140,6 +140,16 @@ describe.skipIf(!fixtureDatabaseUrls())('the do-not-call list on PostgreSQL (ca3
     expect((await voiceCallDetail(member(a.users.admin, 'admin'), id)).do_not_call).toBeNull();
   });
 
+  it('the call page offers a complaint to those the route takes one from, also without a number, but not for a browser test or with the switch off', async () => {
+    const hidden = await newCall(), known = await newCall({ contact: true }), test = await newCall({ channel: 'web_test' });
+    const offers = async (role: 'admin' | 'agent' | 'owner', id: string) => (await voiceCallDetail(member(a.users[role], role), id)).can_complain;
+    expect([await offers('admin', hidden), await offers('owner', hidden), await offers('admin', known), await offers('agent', known), await offers('admin', test)]).toEqual([true, true, true, false, false]);
+    await q("INSERT INTO role_permission_restrictions(account_id, role, permission, created_by) VALUES($1, 'admin', 'voice.settings', $2)", [a.accountId, a.users.owner.userId]);
+    expect([await offers('admin', hidden), await offers('owner', hidden)]).toEqual([false, true]);
+    vi.stubEnv('VOICE_LINES_ENABLED', '');
+    expect(await offers('owner', hidden)).toBe(false);
+  });
+
   it('a known caller: the number the contact has now goes on the list, and the answer says it is that one', async () => {
     const person = await newContact(`+${CALLER}`), id = await newCall({ contact: person });
     await q('UPDATE contacts SET phone = $2 WHERE id = $1', [person, `+${OTHER}`]);
