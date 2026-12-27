@@ -65,7 +65,6 @@ import { lockInstagramSender } from '@/lib/contacts/identity-link';
 import { isOwnComment, ownCommentsKnown, ownCommentTold } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
-import { queueRefStart } from '@/lib/flows/ref-start';
 import { liveCommentMatches } from '@/lib/flows/triggers';
 import { normalizeInboundRef } from './ref-links';
 import { isEmojiOnly } from './ai-readable';
@@ -592,10 +591,12 @@ async function storeReferralOnly(owner: Owner, event: Extract<ParsedEvent, { kin
   const ref = refOf(event.referral);
   const start = instagramRefReturningEnabled() ? tappedAt : null;
   if (!ref && !start) return;
+  // Loaded only when it is needed, before the transaction.
+  const queue = start ? (await import('@/lib/flows/ref-start')).queueRefStart : null;
   await tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, event.igsid);
     if (ref) await saveLastRef(tx, owner, event.igsid, ref, event.createdAt);
-    if (start) await queueRefStart(tx, { ...owner, igsid: event.igsid }, event.referral, start);
+    if (queue && start) await queue(tx, { ...owner, igsid: event.igsid }, event.referral, start);
   });
 }
 
