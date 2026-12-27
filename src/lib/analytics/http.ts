@@ -12,7 +12,7 @@
 import { NextResponse } from 'next/server';
 
 import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
-import { areaRole, requireAreaRole } from '@/lib/auth/custom-roles';
+import { areaRole, requireAreaRole, type RoleHolder } from '@/lib/auth/custom-roles';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import type { Area } from '@/lib/auth/route-areas';
 import { requireSession } from '@/lib/auth/session';
@@ -46,6 +46,8 @@ export interface ReportContext {
   params: URLSearchParams;
   /** The member's current role (from the live session), for figures shown to some roles only. */
   role: AccountRole;
+  /** Only for a member with a custom role: areaRole() gives their role in another area. */
+  customRole?: RoleHolder['customRole'];
   userId: string;
 }
 
@@ -117,7 +119,7 @@ export async function analyticsReport<T extends object>(
         if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
         await assertReportChannels(tx, session.accountId, params);
-        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, userId: session.userId })) };
+        return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role, customRole: session.customRole, userId: session.userId })) };
       },
     );
     const body = await (heavy ? withHeavyReport(read, request.signal) : read());

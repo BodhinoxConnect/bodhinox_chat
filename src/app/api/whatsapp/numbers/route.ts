@@ -6,7 +6,8 @@
 // those out. Never includes access or verify tokens: the list comes from
 // listNumbers' fixed select and toNumberDto's allow-list. Each entry also says
 // whether the caller may work on it (`accessible`, per-channel team access): the
-// new-message "Send from" picker lists only those; the send route enforces it.
+// new-message "Send from" picker lists only those; the send route enforces it. A custom role is judged by its
+// Chats level, as in the inbox; ids and names of every number stay listed, so they can be managed.
 // `display_phone_number` (the number itself, digits only, for the chat link and
 // QR card) is sent only for numbers the caller may access; null otherwise.
 // A number connected through Embedded Signup whose finish-setup checklist is
@@ -20,6 +21,7 @@
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, toErrorResponse, type AccountContext } from '@/lib/auth/account';
+import { areaRole } from '@/lib/auth/custom-roles';
 import { requireSession } from '@/lib/auth/session';
 import { tenantOf } from '@/lib/audience/http';
 import { isPlatformAdmin } from '@/lib/billing/prices';
@@ -41,7 +43,7 @@ export async function GET(request: Request) {
     const connectedOnly = ['1', 'true'].includes(new URL(request.url).searchParams.get('connected') ?? '');
     const tenant = tenantOf(ctx);
     const numbers = await withTenant(tenant, async (tx) => {
-      const access = await loadChannelAccess(tx, tenant);
+      const access = await loadChannelAccess(tx, { ...tenant, role: areaRole(ctx, 'chats') ?? 'viewer' });
       const rows = await listNumbers(tx, ctx.accountId);
       const progress = await loadSetupProgress(tx, ctx.accountId, rows.filter(needsSetupChecklist));
       return rows.map((n) => {

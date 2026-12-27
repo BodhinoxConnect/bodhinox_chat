@@ -113,6 +113,6 @@ it('TaskForm sends what a new task is about, and never with an edit', async () =
   await vi.waitFor(() => expect(h.send).toHaveBeenCalledTimes(2));
   expect(sent()).toEqual([
     ['/api/tasks', 'POST', { message_id: 'm1', title: '', note: null, assigned_to: null }],
-    ['/api/tasks/t1', 'PATCH', { title: 'Call', note: null, assigned_to: null }],
+    ['/api/tasks/t1', 'PATCH', { note: null, assigned_to: null }],
   ]);
 });

@@ -159,7 +159,8 @@ export async function getAppointmentMeeting(tx: TenantTransaction, accountId: st
   };
 }
 
-export async function getAppointmentDetail(tx: TenantTransaction, accountId: string, id: string): Promise<AppointmentDetail> {
+/** `seesDeals`: the member has the area Deals; without it `links.deal` is null, also for a linked booking. */
+export async function getAppointmentDetail(tx: TenantTransaction, accountId: string, id: string, seesDeals = true): Promise<AppointmentDetail> {
   if (!isUuid(id) || !(await getAppointment(tx, accountId, id))) throw new AppointmentError('not_found');
   const [appointment] = await tx.$queryRawUnsafe<ScheduleRow[]>(`SELECT ${PREFIXED}, ${CONTACT_COLUMNS}
     FROM appointments a ${CONTACT_JOIN} WHERE a.account_id=$1::uuid AND a.id=$2::uuid`, accountId, id);
@@ -169,7 +170,7 @@ export async function getAppointmentDetail(tx: TenantTransaction, accountId: str
     FROM appointment_messages WHERE account_id=${accountId}::uuid AND appointment_id=${id}::uuid ORDER BY created_at, id`;
   const tasks = await listTasks(tx, accountId, { appointmentId: id });
   const meeting = await getAppointmentMeeting(tx, accountId, id);
-  const links = await getAppointmentLinks(tx, accountId, appointment);
+  const links = await getAppointmentLinks(tx, accountId, seesDeals ? appointment : { ...appointment, deal_id: null });
   const calendar = await getAppointmentCalendar(tx, accountId, id);
   const meet = await getAppointmentMeet(tx, accountId, id);
   return { appointment, events, messages, tasks, meeting, links, calendar, ...(meet && { meet }) };

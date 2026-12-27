@@ -19,9 +19,9 @@ export function kindAvailable(kind: string, callsOn: boolean, ticketsOn = false)
   return (kind !== CALL_SUMMARY_KIND || callsOn) && (kind !== TICKET_SUMMARY_KIND || ticketsOn);
 }
 
-/** The kinds the request and schedule menus offer. */
-export function requestableKinds(callsOn: boolean, ticketsOn = false): ReportKind[] {
-  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn));
+/** The kinds the request and schedule menus offer; `managesChats`: the member has Manage in Chats (everyChannelKind). */
+export function requestableKinds(callsOn: boolean, ticketsOn = false, managesChats = true): ReportKind[] {
+  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn, ticketsOn) && (managesChats || !everyChannelKind(kind)));
 }
 
 /**

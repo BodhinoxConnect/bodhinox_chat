@@ -83,7 +83,8 @@ export interface ShopStats {
 export interface ContactCommerceSummary {
   orders: Block<SummaryOrder> | null;
   payments: Block<SummaryPayment> | null;
-  deals: Block<SummaryDeal>;
+  /** Null for a member without the area Deals. */
+  deals: Block<SummaryDeal> | null;
   /** Null for a viewer; absent while CONTACT_SHOP_STATS_ENABLED is off. */
   shop_stats?: ShopStats | null;
 }
@@ -170,7 +171,7 @@ async function shopStatsTx(tx: TenantTransaction, a: string, contactId: string):
 }
 
 /** Newest few orders, payments and deals with their counts, in one statement; the shop figures add a second when switched on. Null when the contact is not in this workspace. */
-export async function contactCommerceSummary(ctx: TenantContext, contactId: string): Promise<ContactCommerceSummary | null> {
+export async function contactCommerceSummary(ctx: TenantContext, contactId: string, seesDeals = true): Promise<ContactCommerceSummary | null> {
   const commerce = canSeeCommerce(ctx);
   const a = ctx.accountId;
   // 340: a cart finished in the Shopify store is counted once, as the store order it became.
@@ -208,7 +209,7 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
           }
         : null,
       payments: commerce ? { count: Number(row.payment_count), items: (row.payments ?? []).map(toPayment) } : null,
-      deals: { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) },
+      deals: seesDeals ? { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) } : null,
       ...(contactShopStatsEnabled() && { shop_stats: commerce ? await shopStatsTx(tx, a, contactId) : null }),
     };
   });

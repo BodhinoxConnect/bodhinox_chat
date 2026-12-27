@@ -10,6 +10,7 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { AppointmentFieldError, isUuid } from '@/lib/appointments/config';
+import { getT } from '@/lib/i18n/translate';
 import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import {
@@ -128,6 +129,11 @@ export interface LeadTaskFilter {
 
 /** A contact without a name may be listed under its number: never shown here, so number masking cannot leak. */
 const nameOnly = (value: string | null) => (value && !PHONE_LIKE.test(value.trim()) ? value : null);
+
+/** A task for a member without the area Deals: no deal title (a closing reminder is named after its deal). */
+export const withoutDealTitle = <T extends TaskRow>(task: T): T => ({
+  ...task, ...('deal_title' in task && { deal_title: null }), ...(task.kind === 'deal_closing' && { title: getT('Tasks')('dealFallbackTitle') }),
+});
 
 /** Tasks for /tasks, with the contact's name and the deal's title. An unknown status means every status. */
 export async function listLeadTasks(tx: TenantTransaction, accountId: string, filter: LeadTaskFilter = {}): Promise<LeadTaskListRow[]> {

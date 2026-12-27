@@ -2,7 +2,8 @@
 //   appointments.manage. 200 { item }.
 export const runtime = 'nodejs';
 
-import { updateTask } from '@/lib/appointments/tasks';
+import { areaRole } from '@/lib/auth/custom-roles';
+import { updateTask, withoutDealTitle } from '@/lib/appointments/tasks';
 import { AppointmentError } from '@/lib/appointments/types';
 import { appointmentErrorResponse, inTenantOpen, isId, json, mutationLimit, readJson, staffCaller } from '../../_lib/http';
 
@@ -16,7 +17,8 @@ export async function PATCH(request: Request, context: Context) {
     if (limited) return limited;
     if (!isId(id)) throw new AppointmentError('not_found');
     const body = await readJson(request);
-    return json({ item: await inTenantOpen(caller, (tx) => updateTask(tx, caller.accountId, id, body)) });
+    const item = await inTenantOpen(caller, (tx) => updateTask(tx, caller.accountId, id, body));
+    return json({ item: areaRole(caller, 'deals') ? item : withoutDealTitle(item) });
   } catch (error) {
     return appointmentErrorResponse(error);
   }

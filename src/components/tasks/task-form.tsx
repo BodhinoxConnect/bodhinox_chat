@@ -76,11 +76,11 @@ export function TaskForm({ task, link, members, timeZone, onClose, onSaved }: {
     event.preventDefault();
     const remindAt = remindDay && remindTime ? zonedStartIso(remindDay, minutesOf(remindTime), timeZone) : null;
     if (remindDay && !remindAt) return setError('failed');
-    // Only what changed: an untouched reminder keeps its exact time and is not sent again.
+    // Only what changed: an untouched reminder keeps its exact time and is not sent again, and the title may be a neutral one.
     const remindChanged = remindDay !== (reminder?.date ?? '') || (!!remindDay && remindTime !== reminder?.hhmm);
     const body = {
       ...(task ? {} : link),
-      title: title.trim(),
+      ...(title.trim() !== task?.title ? { title: title.trim() } : {}),
       note: note.trim() || null,
       assigned_to: assignee || null,
       ...(due !== initialDue ? { due_at: dueAtFromDay(due) } : {}),
