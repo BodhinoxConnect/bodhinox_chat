@@ -104,8 +104,10 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
  * `templateIds`: the templates the pass will send. They are locked first, as createCampaign does, because "Retry failed"
  * starts a finished campaign, which does not hold up a template's delete (template-delete-job.ts): either that job sees
  * the campaign sending and stops, or this finds the template gone and nothing is sent.
+ *
+ * `retry`: a pass of failed people only. The others of a campaign that waits for the next day (backlog 79) still wait then.
  */
-export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = []): Promise<boolean> {
+export async function claimBroadcastStart(accountId: string, broadcastId: string, templateIds: readonly string[] = [], retry = false): Promise<boolean> {
   const wanted = [...new Set(templateIds)];
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     if (wanted.length) {
@@ -116,8 +118,10 @@ export async function claimBroadcastStart(accountId: string, broadcastId: string
         return false;
       }
     }
+    const waits = Prisma.sql`${retry}::boolean AND waiting_reason='daily_limit' AND waiting_until > ${new Date()}`;
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', waiting_until=NULL, waiting_reason=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', waiting_until=CASE WHEN ${waits} THEN waiting_until END,
+        waiting_reason=CASE WHEN ${waits} THEN waiting_reason END, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid AND status NOT IN ('cancelled','paused')
         AND (status<>'scheduled' OR scheduled_at<=now())
       RETURNING id`;

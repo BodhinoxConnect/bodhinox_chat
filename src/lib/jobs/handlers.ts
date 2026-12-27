@@ -452,7 +452,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         const templates = [{ versionId: null as string | null, row: plan.templateRow },
           ...[...(plan.versions ?? [])].map(([versionId, version]) => ({ versionId, row: version.templateRow }))]
           .flatMap(({ versionId, row }) => (row?.id ? [{ versionId, templateId: row.id }] : []));
-        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId)))) {
+        if (!(await claimBroadcastStart(accountId, broadcastId, templates.map((t) => t.templateId), scope === 'failed'))) {
           // Cancelled, paused or not due: nothing to do. Its template deleted since the plan: the campaign ends visibly.
           const pending = scope !== 'failed' || pendingAfter;
           const ended = await failDeletedTemplatePeople(accountId, broadcastId, templates, { pending, assertLease });
