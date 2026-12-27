@@ -252,6 +252,7 @@ html[data-mode="dark"] {
   /* Channels in charts keep one colour in every accent theme. */
   --viz-whatsapp: #26a84a;
   --viz-instagram: #bf5af2;
+  --viz-messenger: #4c8dff;
   /* Parts of a custom chart, in this order (checked for colour blindness next to each other, light and dark). */
   --viz-1: #3a94ff;
   --viz-2: #d97a0f;
@@ -306,6 +307,7 @@ html[data-mode="light"] {
   --chart-5: #af52de;
   --viz-whatsapp: #1e9e4a;
   --viz-instagram: #af52de;
+  --viz-messenger: #0866ff;
   --viz-1: #007aff;
   --viz-2: #d97400;
   --viz-3: #0a8f9c;
