@@ -38,7 +38,8 @@
 //     person has deleted their account; the row itself stays;
 //   - runs of the product sync (backlog 333), per workspace: finished ones older than 14 days;
 //   - Meta's WhatsApp figures per number, and the days read (backlog 321), per workspace: older than 25 months;
-//   - when members were online, away or busy (backlog 315), per workspace: ended lines older than 400 days;
+//   - when members were online, away or busy (backlog 315), per workspace: lines that ended more than 400 days ago, also
+//     those left open by somebody who has not been here since;
 //   - status page (v1.4-n), no workspace: subscribers who never confirmed after 7 days; email send records after 90 days;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
@@ -342,10 +343,13 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     numberCosts += await step('cost_reads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM whatsapp_cost_reads WHERE ctid IN (
       SELECT ctid FROM whatsapp_cost_reads WHERE account_id=${accountId}::uuid
         AND day < (now() - make_interval(months => ${DATA_RETENTION.numberCostMonths}::int))::date LIMIT ${batchSize})`, db)));
-    // One index probe per member (by person and start), not a read of the whole history. An open line stays: it is the member's present one.
+    // One index probe per member (by person and start), not a read of the whole history. A line still open ended at the
+    // member's last report, once that is so old: somebody who never came back.
     presenceSpans += await step('presence_spans', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM member_presence_spans WHERE id IN (
-      SELECT o.id FROM account_memberships m CROSS JOIN LATERAL (SELECT s.id FROM member_presence_spans s WHERE s.account_id=m.account_id AND s.user_id=m.user_id
-        AND s.started_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int) AND s.ended_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)) o
+      SELECT o.id FROM account_memberships m LEFT JOIN member_presence p ON p.account_id=m.account_id AND p.user_id=m.user_id
+        CROSS JOIN LATERAL (SELECT s.id FROM member_presence_spans s WHERE s.account_id=m.account_id AND s.user_id=m.user_id
+          AND s.started_at < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)
+          AND COALESCE(s.ended_at, p.last_seen_at, s.started_at) < now() - make_interval(days => ${DATA_RETENTION.presenceSpanDays}::int)) o
       WHERE m.account_id=${accountId}::uuid LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts

@@ -14,10 +14,10 @@ it('uses the same time to offline as the rest of the app', () => {
   for (const [, value] of seconds) expect(Number(value) * 1000).toBe(OFFLINE_AFTER_MS);
 });
 
-it('keeps heartbeats out by a WHEN, catches every error and waits at most half a second', () => {
+it('keeps heartbeats out by a WHEN, catches the errors of ending and of starting each, and waits at most half a second for a lock', () => {
   const body = trigger.slice(trigger.indexOf('CREATE FUNCTION record_presence_span'), trigger.indexOf('REVOKE ALL ON FUNCTION record_presence_span'));
   expect(body).toMatch(/SECURITY DEFINER\s+SET search_path = public, pg_temp SET lock_timeout = '500ms'/);
-  expect(body.match(/EXCEPTION WHEN OTHERS THEN/g)).toHaveLength(1);
+  expect(body.match(/EXCEPTION WHEN OTHERS THEN/g)).toHaveLength(2);
   expect(body.slice(0, body.indexOf('BEGIN\n  BEGIN'))).not.toContain(':='); // no default that could fail outside the block
   expect(trigger).toMatch(/AFTER UPDATE ON member_presence\s+FOR EACH ROW WHEN \(/);
 });
