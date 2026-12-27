@@ -8821,7 +8821,24 @@
     "paymentsDescription": "Connect a provider to take payments in chats and in your store.",
     "paneForward": "Forward",
     "advanced": "Advanced",
-    "searchSettings": "Search settings"
+    "searchSettings": "Search settings",
+    "presenceRecording": {
+      "title": "Availability",
+      "switch": "Record when members are online, away or busy",
+      "onSince": "On since {date}",
+      "offSince": "Off since {date}",
+      "hint": "Owners, admins and roles that manage reports see everyone's times in Analytics > Team; other members see only their own. While it is on, every member sees a note on their profile. Times are deleted after 400 days, and when someone leaves.",
+      "lawHint": "In some countries you must tell or ask your staff before you start.",
+      "memberNote": "Since {date}, this workspace records when you have Bodhinox open and when you are set to Away or Busy. Owners, admins and roles that manage reports can see it. You always see your own times below.",
+      "ownPast": "Recording has been off since {date}. Your times from before are kept for up to 400 days, or until an owner or admin deletes them.",
+      "delete": "Delete recorded times",
+      "deleteTitle": "Delete all recorded times?",
+      "deleteBody": "The recorded times of every member are deleted. This cannot be undone.",
+      "deleted": "Recorded times deleted",
+      "turnedOn": "Recording is on",
+      "turnedOff": "Recording is off",
+      "failed": "Could not save. Try again."
+    }
   },
   "SignupPage": {
     "passwordsMismatch": "Passwords do not match",
@@ -11127,7 +11144,9 @@
     },
     "presence": {
       "invalid_status": "Choose available, busy or away.",
-      "unknown_member": "That person is not a member of this workspace."
+      "unknown_member": "That person is not a member of this workspace.",
+      "invalid_recording": "Send whether recording is on or off.",
+      "recording_on": "Turn recording off first."
     }
   },
   "Api": {
@@ -21656,7 +21675,26 @@
         "title": "No conversations in this period",
         "text": "Pick a longer period or another channel. New chats show up here."
       },
-      "captionDays": "{from} to {to}."
+      "captionDays": "{from} to {to}.",
+      "availability": {
+        "title": "Availability",
+        "sub": "How long Bodhinox was open for each person. This is time in the app, not working time.",
+        "online": "Online",
+        "away": "Away",
+        "busy": "Busy",
+        "minutes": "{name} (minutes)",
+        "day": "Day",
+        "first": "First seen",
+        "last": "Last seen",
+        "since": "Measured since {date}.",
+        "earlier": "It was off for a time before that, so days can be missing.",
+        "stopped": "Recording stopped on {date}.",
+        "meaning": "Online: Bodhinox was open, also in a background tab, and the person had not set Away or Busy. Away and Busy: the status they had set. The channel filter does not change these times.",
+        "empty": "No time recorded in this period",
+        "off": "Recording is off",
+        "offHint": "Turn it on in Settings > Team. Your team then sees a note on their profile.",
+        "openSettings": "Open team settings"
+      }
     },
     "openRecords": "Open {name}",
     "openRecordsLabel": "Open the records behind {chart}",
