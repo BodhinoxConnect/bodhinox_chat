@@ -139,7 +139,7 @@ export async function chooseTemplateRoute(ctx: {
       keepState(cache, null);
     }
   }
-  return { marketing: shouldUseMarketingRoute({ switchOn: true, category, recipient, number: cache.state, now: new Date() }), cache };
+  return { marketing: shouldUseMarketingRoute({ switchOn: true, category, recipient, number: cache.state ?? null, now: new Date() }), cache };
 }
 
 const templateKey = (name: string, language: string | undefined) => `${name}:${language ?? ''}`;
