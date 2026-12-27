@@ -63,16 +63,16 @@ export function resolveChannelAccess(role: string | null | undefined, scoped: bo
   return { restricted: true, whatsapp, instagram, messenger, webchat };
 }
 
-/** The conversation's channel ids, as the conversations row carries them. */
+/** The conversation's channel ids, as the conversations row carries them. The Page must be named, so no query forgets it. */
 export interface ConversationChannelRef {
   channel?: string | null;
   whatsapp_config_id?: string | null;
   instagram_account_id?: string | null;
-  messenger_page_id?: string | null;
+  messenger_page_id: string | null | undefined;
 }
 
 /** Pure twin of memberChannelAllowsSql: may a member with `access` work on this conversation? */
-export function allowsConversation(access: ChannelAccess, conversation: ConversationChannelRef): boolean {
+export function allowsConversation(access: ChannelAccess, conversation: Partial<ConversationChannelRef>): boolean {
   if (!access.restricted) return true;
   if (conversation.channel === 'webchat') return access.webchat;
   if (conversation.channel === 'instagram')
@@ -166,10 +166,12 @@ export function parseChannelAccessInput(body: unknown): ChannelAccessInput {
   if (input.mode !== 'selected') throw new ChannelAccessError('invalid_request', 400);
   const whatsapp = idList(input.whatsapp);
   const instagram = idList(input.instagram);
-  const messenger = idList(input.messenger);
+  // Messenger (v2.3-f): while the switch is off the key is ignored like any unknown one.
+  const named = messengerEnabled() ? input.messenger : undefined;
+  const messenger = idList(named);
   if (!whatsapp || !instagram || !messenger) throw new ChannelAccessError('invalid_request', 400);
   // Website chat (v1.2-w3): only a boolean counts; anything else is ignored (as every unknown key was before).
-  return { mode: 'selected', whatsapp, instagram, ...(input.messenger === undefined ? {} : { messenger }),
+  return { mode: 'selected', whatsapp, instagram, ...(named === undefined ? {} : { messenger }),
     ...(typeof input.webchat === 'boolean' ? { webchat: input.webchat } : {}) };
 }
 

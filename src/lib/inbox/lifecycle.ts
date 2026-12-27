@@ -104,7 +104,7 @@ export function isAssigneeRefusal(error: unknown): boolean {
 type ConversationRow = {
   status: string; lifecycle_state: LifecycleState; assigned_agent_id: string | null; bot_paused: boolean;
   whatsapp_config_id: string | null; instagram_account_id: string | null; reopened_count: number; channel: string;
-  web_widget_id: string | null; messenger_page_id?: string | null;
+  web_widget_id: string | null; messenger_page_id: string | null;
   /** Read only with spam protection on. */
   spam_at?: Date | null;
 };
@@ -203,7 +203,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     const channel = conversationChannelOf(row);
     const fromLink = linkMayAssign(channel)
       ? (phase: 'message' | 'routing') => assignFromChatLink(tx, { accountId, conversationId, messageId: input.messageId, phase,
-          conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id } })
+          conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id, messenger_page_id: row.messenger_page_id } })
       : null;
     // A link set to 'always' takes the chat from its owner or a bot. A refusal (see below) undoes the pick; the chat then
     // goes on as if the link had none.
