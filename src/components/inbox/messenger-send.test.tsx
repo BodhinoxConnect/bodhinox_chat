@@ -96,7 +96,7 @@ describe('the thread', () => {
   });
 
   it('gives it back only in its own chat', async () => {
-    let refuse = (_: Response) => {};
+    let refuse: (response: Response) => void = () => {};
     h.authFetch.mockImplementation((url: string) => (url === '/api/whatsapp/send' ? new Promise((resolve) => { refuse = resolve; }) : Promise.resolve(Response.json({}))));
     const t = thread();
     const sending = t.composer().onSend('For c1');

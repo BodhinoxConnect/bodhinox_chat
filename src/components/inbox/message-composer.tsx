@@ -1564,7 +1564,7 @@ export function MessageComposer({
             </p>
           )}
           {replyOff ? (
-            <p data-composer-read-only className="px-0.5 py-1.5 text-sm leading-5 text-muted-foreground">{tm(messengerReply === "off" || messengerReply === "open" || messengerReply === "loading" ? "readOnly" : `failure.${messengerReply}`)}</p>
+            <p data-composer-read-only className="px-0.5 py-1.5 text-sm leading-5 text-muted-foreground">{tm(messengerReply === "off" ? "readOnly" : `failure.${messengerReply}`)}</p>
           ) : (
           <textarea
             aria-label={noteMode ? t("noteLabel") : t("messageLabel")}
