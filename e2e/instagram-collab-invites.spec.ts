@@ -186,6 +186,9 @@ test('Arabic: the card mirrors and names keep their direction', async ({ page })
   // The picture stands at the start of its row, which is the right side here.
   const box = async (locator: ReturnType<Page['locator']>) => (await locator.boundingBox())!;
   expect((await box(card(page).getByRole('listitem').first().locator('img'))).x).toBeGreaterThan((await box(owner)).x);
+  // An English text keeps its direction and still stands under its owner.
+  const right = async (locator: ReturnType<Page['locator']>) => { const { x, width } = await box(locator); return x + width; };
+  expect(Math.abs(await right(card(page).getByText('Behind the scenes')) - await right(card(page).getByText('@studio.pune', { exact: true })))).toBeLessThan(3);
   await card(page).scrollIntoViewIfNeeded();
   await shot(page, 'collab-6-arabic');
   await card(page).getByRole('button', { name: `${tr.accept}: @rose.and.thorn`, exact: true }).click();

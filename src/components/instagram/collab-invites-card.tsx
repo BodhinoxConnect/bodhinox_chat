@@ -179,7 +179,7 @@ export function InviteItem({ invite, busy, disabled, onAnswer }: {
         <div className="space-y-0.5">
           <p className="text-body font-medium break-all">{invite.owner ? <Ltr>{owner}</Ltr> : owner}</p>
           {invite.caption
-            ? <p dir="auto" className="text-sm break-words whitespace-pre-line text-muted-foreground">{invite.caption}</p>
+            ? <p className="text-sm break-words whitespace-pre-line text-muted-foreground"><Bdi>{invite.caption}</Bdi></p>
             : <p className="text-sm text-muted-foreground">{t('noText')}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
