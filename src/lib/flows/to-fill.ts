@@ -93,8 +93,11 @@ export function carryToFill<C extends object>(before: unknown, after: C): C {
     const old = new Map(spots(before, pattern).map((spot) => [spot.path, spot]));
     const marked = paths.flatMap((path) => old.get(path) ?? []);
     const values = new Set(['', ...marked.map((spot) => print(spot.value))]), types = new Set(marked.map((spot) => spot.type));
+    // Fewer entries in a list do not fill in the missing one; a new entry does.
+    const entries = new Set(marked.flatMap((spot) => (Array.isArray(spot.value) ? spot.value.map(print) : [])));
+    const asBefore = (value: unknown) => values.has(print(value)) || (Array.isArray(value) && value.every((item) => entries.has(print(item))));
     for (const spot of spots(after, pattern)) {
-      if (!values.has(print(spot.value)) || (marked.length && !types.has(spot.type))) continue;
+      if (!asBefore(spot.value) || (marked.length && !types.has(spot.type))) continue;
       const then = old.get(spot.path);
       const same = !!then && print(then.value) === print(spot.value) && print(then.entry) === print(spot.entry);
       const known = Object.hasOwn(was, spot.path);

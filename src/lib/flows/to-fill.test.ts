@@ -35,8 +35,8 @@ describe('[SEC-03][DUR-01] a mark "still to fill in"', () => {
     for (const [url, left] of [['https://hooks.example/services ', ['url']], ['', ['url']], ['https://hooks.example/services/T/B', []]] as const) expect(open(cut, { url })).toEqual(left);
     // A list that lost an entry: another choice fills it in, the same or an empty one does not.
     const audience = (excludeTagIds?: string[]) => ({ audience: { type: 'all', excludeTagIds } });
-    const lost = { ...audience(['t1']), to_fill: { 'audience.excludeTagIds': true } };
-    for (const [ids, left] of [[['t1'], 1], [[], 1], [undefined, 1], [['t1', 't2'], 0]] as const) expect(open(lost, audience(ids as string[]))).toHaveLength(left);
+    const lost = { ...audience(['t1', 't3']), to_fill: { 'audience.excludeTagIds': true } };
+    for (const [ids, left] of [[['t1', 't3'], 1], [['t3'], 1], [[], 1], [undefined, 1], [['t1', 't2'], 0]] as const) expect(open(lost, audience(ids as string[]))).toHaveLength(left);
     expect(open(lost, {})).toEqual(['audience.excludeTagIds']);
     expect(open(lost, { audience: { type: 'tags', tagIds: ['t9'] } })).toEqual(['audience.excludeTagIds']);
   });
