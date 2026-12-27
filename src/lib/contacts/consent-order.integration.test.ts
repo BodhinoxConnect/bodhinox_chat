@@ -277,10 +277,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     });
 
     it.each(['same second', 'changed nothing', 'did not run', 'sent before an edit into the STOP'])('a STOP that is tried again counts when the START after it does not: %s', async (why) => {
-      const c = customer(channel), message = await c.write(why.startsWith('sent') ? 'hello' : 'STOP', at(60));
+      const c = customer(channel), second = at(60), message = await c.write(why.startsWith('sent') ? 'hello' : 'STOP', second);
       const stop = await claim();
       await failOnce(stop);
-      const start = await c.write('START', at(why === 'same second' ? 60 : 30));
+      const start = await c.write('START', why === 'same second' ? second : at(30));
       const job = await claim();
       if (why === 'did not run') await failOnce(job);
       else {
@@ -441,6 +441,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     for (const job of jobs) job.payload.contactId = stop.contact;
     for (const job of jobs.sort((a) => (textOf(a) === first ? -1 : 1))) await run(job);
     expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([true, true]);
+  });
+
+  it('Instagram gives milliseconds: a START after a STOP in the same second opts in', async () => {
+    const c = customer('instagram'), second = at(30), { contact } = await c.write('STOP', second + 0.25);
+    await run(await claim());
+    expect(await out(contact, 'instagram')).toBe(true);
+    await c.write('START', second + 0.5);
+    await run(await claim());
+    expect(await out(contact, 'instagram')).toBe(false);
   });
 
   it.each([true, false])('a STOP on Instagram and an older START on WhatsApp, STOP on every channel: %s', async (all) => {
