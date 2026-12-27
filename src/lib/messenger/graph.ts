@@ -6,6 +6,7 @@ import { buildUnifiedLoginUrl, exchangeFacebookLongLived, exchangeUnifiedCode } 
 import { getAll, request } from '@/lib/meta-ads/graph';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import type { MessengerConfig } from './config';
+import { cleanText } from './parse';
 
 /** What a Page needs before it can be connected: Meta permissions, and the person's (or system user's) tasks on the Page. */
 export const MESSENGER_PERMISSIONS = ['pages_show_list', 'pages_manage_metadata', 'pages_messaging'] as const;
@@ -81,4 +82,11 @@ export async function listSharedPages(token: string): Promise<SharedPage[]> {
       missingTasks: PAGE_TASKS.filter((task) => !tasks.includes(task)),
     }];
   });
+}
+
+/** The name on a person's Messenger profile; null when Meta gives none (it answers {} without the approval for names). */
+export async function getPersonName(psid: string, pageToken: string): Promise<string | null> {
+  const { name, first_name, last_name } = await request<Record<string, unknown>>('GET', psid, pageToken, { params: { fields: 'name,first_name,last_name' } });
+  const words = typeof name === 'string' && name.trim() ? [name] : [first_name, last_name].filter((part) => typeof part === 'string');
+  return cleanText(words.join(' ').slice(0, 500)).trim() || null;
 }

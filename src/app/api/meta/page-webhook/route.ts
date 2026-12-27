@@ -1,15 +1,20 @@
 // GET  /api/meta/page-webhook — Meta's subscription check (hub.verify_token).
-// POST /api/meta/page-webhook — signed Page webhook deliveries (leadgen).
+// POST /api/meta/page-webhook — signed Page webhook deliveries: lead forms (`changes`) and Messenger (`messaging`, v2.3-f).
 //
 // Separate from the WhatsApp webhook so that route and its verify-token lookup
 // stay untouched. The signature is checked on the raw bytes before parsing,
-// even while the feature is off. While META_ADS_ENABLED is off or unconfigured
-// a signed delivery is acknowledged and nothing is stored. Nothing from the
-// body (Page or lead ids) is logged.
+// even while both features are off. While META_ADS_ENABLED is off or unconfigured
+// no lead part is stored, while MESSENGER_ENABLED is off no message; what is not
+// stored is still acknowledged, because Meta ends the subscription of the whole
+// app after an hour of errors: only a failed store answers 503. Messages are kept
+// for a Page with a live Messenger connection only, and never in the lead receipt.
+// Nothing from the body (ids, names or text) is logged.
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature';
 import { metaAdsConfig } from '@/lib/meta-ads/config';
 import { persistPageWebhook } from '@/lib/meta-ads/leads';
+import { messengerEnabled } from '@/lib/messenger/config';
+import { persistMessengerWebhook } from '@/lib/messenger/webhook';
 
 export const runtime = 'nodejs';
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -21,7 +26,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const token = params.get('hub.verify_token');
   const challenge = params.get('hub.challenge');
-  const expected = metaAdsConfig()?.pageWebhookVerifyToken;
+  const expected = metaAdsConfig()?.pageWebhookVerifyToken ?? (messengerEnabled() ? process.env.META_PAGE_WEBHOOK_VERIFY_TOKEN?.trim() : null);
   if (!expected || params.get('hub.mode') !== 'subscribe' || !token || token.length > 512 || !challenge || !CHALLENGE.test(challenge))
     return forbidden();
   // Equal-length digests, so the comparison time does not depend on the token.
@@ -47,15 +52,26 @@ async function readCapped(request: Request): Promise<string | null> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
-function validPayload(payload: unknown): payload is Record<string, unknown> {
+type Entry = Record<string, unknown>;
+
+function validPayload(payload: unknown): payload is { entry: Entry[] } & Record<string, unknown> {
   if (!payload || typeof payload !== 'object') return false;
   const p = payload as { object?: unknown; entry?: unknown };
-  if (p.object !== 'page' || !Array.isArray(p.entry) || p.entry.length > 100) return false;
+  if (p.object !== 'page' || !Array.isArray(p.entry) || p.entry.length > 1000) return false;
+  // Meta puts up to 1,000 updates in one delivery; the lead path takes 100 entries of them.
+  if (p.entry.filter((entry: Entry | null) => !Array.isArray(entry?.messaging) || entry.changes !== undefined).length > 100) return false;
   return p.entry.every((entry: unknown) => {
     if (!entry || typeof entry !== 'object') return false;
     const changes = (entry as { changes?: unknown }).changes;
     return changes === undefined || (Array.isArray(changes) && changes.length <= 100);
   });
+}
+
+/** The delivery without its messages, or null when nothing else is in it. One without messages is passed on as it came. */
+function withoutMessages(payload: { entry: Entry[] } & Record<string, unknown>): Record<string, unknown> | null {
+  if (!payload.entry.some((entry) => 'messaging' in entry || 'standby' in entry)) return payload;
+  const entry = payload.entry.filter((e) => e.changes !== undefined).map(({ id, time, changes }) => ({ id, time, changes }));
+  return entry.length ? { object: payload.object, entry } : null;
 }
 
 export async function POST(request: Request) {
@@ -71,10 +87,13 @@ export async function POST(request: Request) {
     return new Response('Invalid payload', { status: 400 });
   }
   if (!validPayload(payload)) return new Response('Invalid payload', { status: 400 });
-  if (!metaAdsConfig()) return Response.json({ status: 'ignored' });
+  const leads = metaAdsConfig() ? withoutMessages(payload) : null;
   try {
-    const receiptId = await persistPageWebhook(raw, payload);
-    return Response.json({ status: 'received', receipt_id: receiptId });
+    // Two stores: when the second fails Meta sends all of it again, and the first finds its own receipt.
+    const receiptId = leads ? await persistPageWebhook(raw, leads) : null;
+    const messages = messengerEnabled() ? await persistMessengerWebhook(raw, payload) : 0;
+    if (!receiptId && !messages) return Response.json({ status: 'ignored' });
+    return Response.json({ status: 'received', ...(receiptId ? { receipt_id: receiptId } : {}) });
   } catch {
     return new Response('Persistence unavailable; retry delivery', { status: 503 });
   }

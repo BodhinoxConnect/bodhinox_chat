@@ -269,6 +269,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
   if (job.type === 'instagram.webhook')
     // One verified Instagram webhook delivery; each entry is resolved to its workspace by entry[].id.
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
+  if (job.type === 'messenger.webhook')
+    // One Page's Messenger events of a verified delivery (v2.3-f); resolved to its workspace by Page id.
+    return (await import('@/lib/messenger/jobs')).handleMessengerWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
     return;
@@ -1092,6 +1095,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
+    else if (job.type.startsWith('messenger.'))
+      // The name of a new Messenger contact (v2.3-f); returns early while Messenger is off.
+      await (await import('@/lib/messenger/jobs')).handleMessengerJob(accountId, job.type, job.payload);
     else if (job.type.startsWith('meta.'))
       // Click-to-WhatsApp ads: lead fetch/backfill, insights sync and Conversions API sends.
       await (await import('@/lib/meta-ads/jobs')).handleMetaAdsJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
