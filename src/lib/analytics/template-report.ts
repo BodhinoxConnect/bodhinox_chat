@@ -117,8 +117,8 @@ export async function templateReport(tx: TenantTransaction, accountId: string, r
 
   await withoutJit(tx);
   const from = Prisma.sql`${range.from.toISOString()}::timestamptz`, to = Prisma.sql`${range.to.toISOString()}::timestamptz`;
-  // `m` is the message in the chat: its own row, or the one a campaign wrote for the recipient. Meta's price report is on it. It is
-  // looked up per send by index (LATERAL with LIMIT), so a wrong estimate cannot turn it into a second scan of all messages.
+  // `m` is the message in the chat: its own row, or the one a campaign wrote for the recipient. Meta's price report is on it. The
+  // person's number is read through the chat's own contact: found by a computed id, every send scanned all contacts (8 s, load test).
   const message = Prisma.sql`SELECT p.conversation_id, p.sender_type, p.sender_id, p.ai_generated, p.coexistence_origin, p.interactive_payload,
     p.pricing_billable, p.pricing_type, p.pricing_category FROM messages p WHERE p.account_id=${acc}`;
   const sent = await tx.$queryRaw<TemplateReportRow[]>(Prisma.sql`
