@@ -123,7 +123,7 @@ export async function notifyInboundAlertsTx(tx: TenantTransaction, input: Inboun
     JOIN conversations c ON c.account_id = p.account_id AND c.id = ${conversationId}::uuid
     WHERE p.account_id = ${accountId}::uuid AND p.event IN ('new_message_any','new_lead')
       AND (p.in_app OR p.email OR p.push)
-      AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)
+      AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id)
     ORDER BY (m.role NOT IN ('owner','admin')), m.user_id, p.event
     LIMIT 400`;
   if (!candidates.length) return EMPTY;

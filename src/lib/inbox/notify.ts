@@ -222,7 +222,7 @@ export async function createNotification(
       -- About a conversation: only members who may see its channel (per-channel team access).
       AND (${conversationId}::uuid IS NULL OR EXISTS (SELECT 1 FROM conversations c
         WHERE c.account_id=m.account_id AND c.id=${conversationId}::uuid
-          AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
+          AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id, c.messenger_page_id)))
     ORDER BY m.user_id`;
 
   const emailNow = input.emailNow === true;

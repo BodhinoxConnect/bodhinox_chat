@@ -9,7 +9,7 @@ import { membersWithChannelAccess, type ConversationChannelRef } from './channel
 import { membersOnShift } from './hours';
 import { maskContactIdentifier, resolvePhoneMask } from './masking-apply';
 import { notSpamSql } from './spam/config';
-import { AUTO_ASSIGN_MODES, type AutoAssignMethod, type AutoAssignMode } from '@/types';
+import { AUTO_ASSIGN_MODES, type AutoAssignMethod, type AutoAssignMode, type ConversationChannel } from '@/types';
 import { webchatEnabled } from '@/lib/webchat/config';
 
 /**
@@ -233,11 +233,13 @@ export interface RoutingContext {
    * matches no rule with a channel condition, so a conversation is never
    * routed by a guess at its channel.
    */
-  channel?: 'whatsapp' | 'instagram' | 'webchat';
+  channel?: ConversationChannel;
   /** The Instagram account of an Instagram conversation: per-channel team access skips members without it. */
   instagramAccountId?: string | null;
   /** The website widget of a web chat (v1.2-w7). */
   webWidgetId?: string | null;
+  /** The Facebook Page (messenger_pages.id) of a Messenger chat (v2.3-f), for per-channel team access. */
+  messengerPageId?: string | null;
   withinWorkingHours: boolean;
   /** v3.0-d: whose fields contact_fields conditions compare; pickRoutingRule loads `contact` from it when a rule needs it. */
   contactId?: string;
@@ -246,7 +248,8 @@ export interface RoutingContext {
 
 /** The conversation's channel ids for per-channel team access (channel-access.ts). */
 function channelRef(context: RoutingContext): ConversationChannelRef {
-  return { channel: context.channel ?? 'whatsapp', whatsapp_config_id: context.whatsappConfigId, instagram_account_id: context.instagramAccountId ?? null };
+  return { channel: context.channel ?? 'whatsapp', whatsapp_config_id: context.whatsappConfigId, instagram_account_id: context.instagramAccountId ?? null,
+    messenger_page_id: context.messengerPageId ?? null };
 }
 
 /** One contact field condition; a custom field that no longer exists never holds, whatever the comparison. */
@@ -788,7 +791,7 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const conversation = await tx.$queryRaw<({ status: string; assigned_agent_id: string | null; reopened_count: number; answered: boolean } & ConversationChannelRef)[]>`
       SELECT c.status,c.assigned_agent_id::text AS assigned_agent_id,c.reopened_count,c.channel,
-        c.whatsapp_config_id::text AS whatsapp_config_id,c.instagram_account_id::text AS instagram_account_id,
+        c.whatsapp_config_id::text AS whatsapp_config_id,c.instagram_account_id::text AS instagram_account_id,c.messenger_page_id::text AS messenger_page_id,
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${new Date(job.assignedAt)}) AS answered
       FROM conversations c

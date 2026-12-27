@@ -14,6 +14,7 @@ import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { errorCode } from '@/lib/ops/error-scrub';
 import { notHolding } from './holding-mark';
 import { isOpen, workingHoursV2Enabled } from './hours';
+import { conversationChannelOf } from './inbox-scope';
 import { readInboxSettings } from './inbox-settings';
 import { readyContactOwner, routedContactOwner } from './owner-route';
 import { pickRoutingRule, queueReassign, type RoutingContext } from './routing';
@@ -103,7 +104,7 @@ export function isAssigneeRefusal(error: unknown): boolean {
 type ConversationRow = {
   status: string; lifecycle_state: LifecycleState; assigned_agent_id: string | null; bot_paused: boolean;
   whatsapp_config_id: string | null; instagram_account_id: string | null; reopened_count: number; channel: string;
-  web_widget_id: string | null;
+  web_widget_id: string | null; messenger_page_id?: string | null;
   /** Read only with spam protection on. */
   spam_at?: Date | null;
 };
@@ -133,7 +134,7 @@ async function supersededByCustomer(tx: TenantTransaction, { accountId, conversa
 
 /** What routing rules and inbox rules compare for a message: the contact's tags, the words, the number or account, and the hours at `at`. */
 export async function inboundRuleContext(tx: TenantTransaction, accountId: string,
-  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id'>,
+  chat: Pick<ConversationRow, 'channel' | 'whatsapp_config_id' | 'instagram_account_id' | 'web_widget_id' | 'messenger_page_id'>,
   message: { conversationId: string; contactId: string; text: string }, at: Date): Promise<RoutingContext> {
   const settings = await readInboxSettings(tx, accountId);
   const tags = await tx.$queryRaw<{ tag_id: string }[]>`SELECT tag_id::text AS tag_id FROM contact_tags
@@ -142,9 +143,10 @@ export async function inboundRuleContext(tx: TenantTransaction, accountId: strin
     tagIds: new Set(tags.map((tag) => tag.tag_id.toLowerCase())),
     text: message.text,
     whatsappConfigId: chat.whatsapp_config_id,
-    channel: chat.channel === 'instagram' ? 'instagram' : chat.channel === 'webchat' ? 'webchat' : 'whatsapp',
+    channel: conversationChannelOf(chat),
     instagramAccountId: chat.instagram_account_id,
     webWidgetId: chat.web_widget_id,
+    messengerPageId: chat.messenger_page_id,
     // v3.0-d: rules on contact fields read them from here.
     contactId: message.contactId,
     // v3.0-c: the chat's own hours (number, team, workspace, holidays) while the switch is on.
@@ -164,7 +166,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const rows = await tx.$queryRaw<ConversationRow[]>`SELECT status,lifecycle_state,assigned_agent_id::text AS assigned_agent_id,bot_paused,
         whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,reopened_count,channel,
-        web_widget_id::text AS web_widget_id${spamProtectionEnabled() ? Prisma.sql`,spam_at` : Prisma.empty}
+        web_widget_id::text AS web_widget_id,messenger_page_id::text AS messenger_page_id${spamProtectionEnabled() ? Prisma.sql`,spam_at` : Prisma.empty}
       FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
     const row = rows[0];
     const result: InboundLifecycleResult = {
@@ -198,7 +200,7 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
     // After an AI turn that ended without an answer, an AI message is only the holding message: a person is needed.
     result.botOwned = handled[0]?.flow === true || (handled[0]?.ai === true && aiTurn !== 'ended' && aiTurn !== 'unanswered');
     result.botReplied = handled[0]?.replied === true;
-    const channel = row.channel === 'instagram' ? 'instagram' as const : row.channel === 'webchat' ? 'webchat' as const : 'whatsapp' as const;
+    const channel = conversationChannelOf(row);
     const fromLink = linkMayAssign(channel)
       ? (phase: 'message' | 'routing') => assignFromChatLink(tx, { accountId, conversationId, messageId: input.messageId, phase,
           conversation: { channel, whatsapp_config_id: row.whatsapp_config_id, instagram_account_id: row.instagram_account_id } })

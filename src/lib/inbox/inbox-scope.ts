@@ -7,6 +7,7 @@
 // notification deep links) goes to the one enabled channel's inbox, and a
 // ?c=<id> link to a conversation of another channel goes to that
 // conversation's inbox, so every old link still opens its conversation.
+import { isChannel } from '@/lib/channels/capabilities';
 import { ALL_INBOXES_PATH, channelPath } from '@/lib/channels/routes';
 import type { WorkspaceChannel } from '@/lib/channels/workspace';
 import type { Channel, Conversation, ConversationChannel } from '@/types';
@@ -20,12 +21,12 @@ export function channelOfConversation(conversation: Pick<Conversation, 'channel'
 }
 
 /**
- * A conversation's channel including website chat (v1.2-w3). Web chats have no channel inbox of
- * their own: they are listed only in the All view.
+ * A conversation's channel including website chat (v1.2-w3) and Messenger (v2.3-f). Those have no channel inbox
+ * of their own: they are listed only in the All view.
  */
 export function conversationChannelOf(conversation: { channel?: string | null } | null | undefined): ConversationChannel {
-  if (conversation?.channel === 'instagram') return 'instagram';
-  return conversation?.channel === 'webchat' ? 'webchat' : 'whatsapp';
+  const channel = conversation?.channel;
+  return channel === 'instagram' || channel === 'webchat' || channel === 'messenger' ? channel : 'whatsapp';
 }
 
 /** Whether a conversation belongs in an inbox of this scope (a web chat: the All view only). */
@@ -49,7 +50,7 @@ const withSearch = (path: string, search: URLSearchParams) => {
  * channel and does not redirect a conversation whose channel is off).
  */
 export function conversationInboxPath(channel: ConversationChannel, enabled: readonly Channel[], conversationId: string): string {
-  return channel !== 'webchat' && enabled.includes(channel)
+  return isChannel(channel) && enabled.includes(channel)
     ? channelPath(channel, 'inbox', conversationId)
     : `${ALL_INBOXES_PATH}?c=${encodeURIComponent(conversationId)}`;
 }
@@ -76,14 +77,14 @@ export function inboxRedirectTarget(input: {
 }): string | null {
   const { scope, enabled, conversationChannel, search } = input;
   if (scope === 'all') {
-    if (input.webchatInUse || conversationChannel === 'webchat') return null;
+    if (input.webchatInUse || conversationChannel === 'webchat' || conversationChannel === 'messenger') return null;
     if (enabled.length !== 1) return null;
     const only = enabled[0];
     if (conversationChannel && conversationChannel !== only) return null;
     return withSearch(inboxPath(only), search);
   }
   if (!conversationChannel || conversationChannel === scope) return null;
-  const target = conversationChannel !== 'webchat' && enabled.includes(conversationChannel)
+  const target = isChannel(conversationChannel) && enabled.includes(conversationChannel)
     ? inboxPath(conversationChannel) : ALL_INBOXES_PATH;
   return withSearch(target, search);
 }
@@ -188,7 +189,8 @@ export function conversationVisibleSql(alias: string, userSql = SESSION_USER_SQL
 // channel id (legacy rows) is visible only to unlimited members. The same rule
 // is the SQL function member_channel_allows, which the assignment trigger uses.
 // Website chat (v1.2-w3): a limited member sees web chats only when their scope
-// row has webchat = true (every widget together).
+// row has webchat = true (every widget together). Messenger (v2.3-f): only the chats of the
+// Facebook Pages ticked for them.
 
 const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
 
@@ -207,6 +209,7 @@ export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: 
       THEN EXISTS (SELECT 1 FROM member_channel_scopes mcw WHERE mcw.account_id = ${alias}.account_id AND mcw.user_id = ${userSql} AND mcw.webchat)
       ELSE EXISTS (SELECT 1 FROM member_channel_grants mcg WHERE mcg.account_id = ${alias}.account_id AND mcg.user_id = ${userSql}
         AND CASE WHEN ${alias}.channel = 'instagram' THEN mcg.instagram_account_id = ${alias}.instagram_account_id
+                 WHEN ${alias}.channel = 'messenger' THEN mcg.messenger_page_id = ${alias}.messenger_page_id
                  ELSE mcg.whatsapp_config_id = ${alias}.whatsapp_config_id END)
     END))`;
 }
