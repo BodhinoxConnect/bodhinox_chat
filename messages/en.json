@@ -27786,7 +27786,7 @@
       "loadFailed": "Couldn’t load your ref links. Try again.",
       "extraData": "Extra data (optional)",
       "extraDataHelp": "Added to every link below, so your flow can tell for example partners apart. Up to {max} letters, numbers, hyphens and underscores. Anyone can change it in the link: do not put names or phone numbers in it, and check before you pay a commission.",
-      "extraDataBad": "Use only the letters A to Z, numbers, hyphens and underscores.",
+      "extraDataBad": "Use only the letters A to Z, numbers, hyphens and underscores, at most {max} characters.",
       "qrPng": "QR code (PNG)",
       "qrSvg": "QR code (SVG)"
     },
@@ -28516,7 +28516,9 @@
         "saved": "Order saved. It counts from the next message.",
         "cancel": "Cancel",
         "discardTitle": "Discard the new order?",
-        "discard": "Discard"
+        "discard": "Discard",
+        "sameWord": "Same word in {count, plural, one {# other} other {# others}}",
+        "sameWordHint": "The same word is also in: {names}"
       },
       "favourites": {
         "label": "Favourites",
@@ -28541,22 +28543,26 @@
         "barTitle": "Keyword replies in chats are off.",
         "barBody": "No flow and no rule answers to a word in a chat message.",
         "openKeywords": "Open Keywords",
-        "turnOn": "Turn on again"
+        "turnOn": "Turn on again",
+        "loadError": "Couldn't load the switch for keyword replies. They may be turned off."
       },
       "post": {
         "searching": "Looking for this post on Instagram…",
         "chosen": "Flows for this post",
         "every": "Runs on every post",
-        "none": "No flow is set for this post, and none runs on every post.",
+        "none": "No live or stopped flow is set for this post, and none runs on every post.",
         "notFound": "This post is not among the newest 400 posts of your connected accounts.",
         "accountFailed": "Couldn't search {account}. Check its connection in Settings, or try again in a minute.",
         "noAccount": "Connect an Instagram account first to search by a post link.",
-        "tip": "You can also paste the link of an Instagram post."
+        "tip": "You can also paste the link of an Instagram post.",
+        "busy": "Too many searches in a short time, so not every account was searched. Try again in a minute.",
+        "accountsFailed": "Couldn't load your Instagram accounts, so nothing was searched.",
+        "found": "{count, plural, one {# flow found} other {# flows found}}"
       },
       "errors": {
         "invalid_settings": "Something in this change isn't valid. Reload the page and try again.",
-        "order_too_long": "At most 500 flows can have their own place. Move fewer flows.",
-        "flow_not_found": "This flow no longer exists. The list is up to date again.",
+        "order_too_long": "Only the first 500 places can be set.",
+        "flow_not_found": "This flow no longer exists.",
         "order_changed": "The order was changed meanwhile. This is the new list; make your change again.",
         "favourites_limit": "You can have up to 100 favourites. Take a star off another flow first.",
         "too_large": "The list is too long to save. Reload the page and try again.",

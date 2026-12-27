@@ -20,7 +20,7 @@ vi.mock("@/components/flows/triggers/ig-post-picker", async (original) => ({
 
 import { refLinkVariables } from "@/components/flows/forms/variable-picker";
 import { IgRefTriggerFields } from "@/components/flows/triggers/ig-trigger-fields";
-import { RefDataField, refDataOk, RefQrButtons } from "./ref-link-extras";
+import { RefDataField, refDataOk, RefQrButtons, refQrName } from "./ref-link-extras";
 
 beforeEach(() => { h.editor = null; });
 
@@ -36,6 +36,9 @@ describe("extra data", () => {
     expect(field("ok")).not.toContain('aria-invalid="true"');
     expect(field("ok")).not.toContain('role="alert"');
     expect(field("a=b")).toContain('aria-invalid="true"');
+    // A long paste is refused, not cut: a cut label would be valid and wrong on a printed code.
+    expect(field("ok")).not.toMatch(/maxlength/i);
+    expect(field("x".repeat(80))).toContain('role="alert"');
     expect(field("a=b")).toMatch(/id="ref-link-data-bad" role="alert"/);
   });
 });
@@ -45,6 +48,13 @@ describe("QR code", () => {
     const html = renderToStaticMarkup(<RefQrButtons link="https://ig.me/m/shop?ref=summer" name="summer" />);
     expect(html).toContain('aria-label="Instagram.refLinks.qrPng: summer"');
     expect(html).toContain('aria-label="Instagram.refLinks.qrSvg: summer"');
+  });
+
+  it("names the account only where several accounts have the same key", () => {
+    const row = (key: string, username: string | null) => ({ key, username });
+    const rows = [row("summer", "one.shop"), row("summer", "two_shop"), row("winter", "one.shop"), row("spring", "one.shop"), row("spring", null)];
+    expect(rows.slice(0, 4).map((r) => refQrName(r, rows))).toEqual(["one.shop-summer", "two_shop-summer", "winter", "spring"]);
+    expect([refQrName(rows[1], rows, "p-42"), refQrName(rows[2], rows, "p-42")]).toEqual(["two_shop-summer-p-42", "winter-p-42"]);
   });
 
   it("shows in the trigger form only while the switch is on", () => {

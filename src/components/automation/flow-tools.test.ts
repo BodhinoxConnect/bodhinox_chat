@@ -5,7 +5,6 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import en from '../../../messages/en.json';
 import { searchPost } from '@/components/flows/use-post-search';
-import { flowItem, postFit, type FlowRow } from './automation-items';
 import { flowToolsErrorKey } from './flow-tools';
 
 describe('flowToolsErrorKey', () => {
@@ -20,26 +19,24 @@ describe('flowToolsErrorKey', () => {
 describe('search by a post link', () => {
   const accounts = [{ id: 'a1', label: '@one' }, { id: 'a2', label: '@two' }, { id: 'a3', label: '@three' }];
 
-  it('asks every account; one with a fault is named and the others count', async () => {
+  it('asks every account and takes the flows the server names; one with a fault and one over the limit are told apart', async () => {
     const fetcher = vi.fn(async (url: string) => {
-      if (url.includes('/a1/')) return Response.json({ post: { id: '17' } });
+      if (url.includes('/a1/')) return Response.json({ post: { id: '17' }, flows: [{ id: 'f1', fit: 'chosen' }, { id: 'f2', fit: 'every' }] });
       if (url.includes('/a2/')) return Response.json({ error: 'instagram_token_invalid' }, { status: 409 });
-      return Response.json({ post: null });
+      return Response.json({ error: 'x' }, { status: 429 });
     });
-    expect(await searchPost('https://instagram.com/p/DAbc123/?x=1&y=2', accounts, fetcher as never)).toEqual({ hits: [{ accountId: 'a1', postId: '17' }], failed: ['@two'], asked: 3 });
+    const first = await searchPost('https://instagram.com/p/DAbc123/?x=1&y=2', accounts, undefined, fetcher as never);
+    expect(first).toEqual({ found: true, flows: { f1: 'chosen', f2: 'every' }, failed: [accounts[1]], busy: [accounts[2]], asked: 3 });
     expect(fetcher.mock.calls[0][0]).toBe('/api/instagram/accounts/a1/media?link=https%3A%2F%2Finstagram.com%2Fp%2FDAbc123%2F%3Fx%3D1%26y%3D2');
+
+    // Asked again, only those two, and their answers are added. A flow chosen on one account of a joint post stays chosen.
+    const again = vi.fn(async (url: string) => (url.includes('/a2/') ? Response.json({ post: { id: '99' }, flows: [{ id: 'f1', fit: 'every' }, { id: 'f2', fit: 'chosen' }] }) : Response.json({ post: null, flows: [] })));
+    expect(await searchPost('x', [...first.failed, ...first.busy], first, again as never)).toEqual({ found: true, flows: { f1: 'chosen', f2: 'chosen' }, failed: [], busy: [], asked: 3 });
+    expect(again).toHaveBeenCalledTimes(2);
   });
 
-  it('tells flows chosen for the post from those on every post', () => {
-    const fit = (config: object, extra_triggers: unknown[] = [], trigger_type = 'ig_comment') =>
-      postFit(flowItem({ id: 'f', name: 'F', status: 'active', trigger_type, trigger_config: config, extra_triggers } as unknown as FlowRow), [{ accountId: 'a1', postId: '17' }]);
-    expect(fit({ post_scope: 'specific', media_ids: ['16', '17'] })).toBe('chosen');
-    expect(fit({ post_scope: 'specific', media_ids: ['16'] })).toBeNull();
-    expect(fit({ post_scope: 'next', resolved_media_id: '17' })).toBe('chosen');
-    expect(fit({ post_scope: 'any' })).toBe('every');
-    expect(fit({ post_scope: 'any', instagram_account_id: 'a2' })).toBeNull();
-    expect(fit({ post_scope: 'ad', any_ad: true })).toBeNull();
-    expect(fit({ keywords: ['x'] }, [{ trigger_type: 'ig_comment', config: { post_scope: 'specific', media_ids: ['17'] } }], 'ig_story_reply')).toBe('chosen');
-    expect(postFit(flowItem({ id: 'f', name: 'F', status: 'active', trigger_type: 'ig_comment', trigger_config: { post_scope: 'any' } } as unknown as FlowRow), [])).toBeNull();
+  it('a post nobody has is not found, and no answer at all is a fault', async () => {
+    expect(await searchPost('x', [accounts[0]], undefined, (async () => Response.json({ post: null, flows: [] })) as never)).toEqual({ found: false, flows: {}, failed: [], busy: [], asked: 1 });
+    expect((await searchPost('x', [accounts[0]], undefined, (async () => { throw new Error('offline'); }) as never)).failed).toEqual([accounts[0]]);
   });
 });

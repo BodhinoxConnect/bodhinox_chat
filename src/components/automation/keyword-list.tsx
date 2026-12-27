@@ -7,7 +7,7 @@
  * whether that automation is live. A word that starts two live automations on the same channel
  * is flagged, so one message does not set off both. "Add keyword" makes a flow that starts on
  * the word and opens it. A06, while its switch is on: the one switch for all keyword replies in chats, and at a clash of
- * flows a button to the window that says which one answers first. Reads the same APIs as the Automation list; they enforce role and tenancy.
+ * flows, as far as it is live, a button to the window that says which one answers first. Reads the same APIs as the Automation list; they enforce role and tenancy.
  */
 
 import { SlidingPill } from '@/components/ui/sliding-pill';
@@ -39,7 +39,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Input } from '@/components/ui/input';
 import { PageLoading } from '@/components/ui/page-loading';
 import { FlowOrderDialog, type FlowOrderRequest } from '@/components/flows/flow-order-dialog';
-import { KeywordRepliesCard, useFlowTools } from './flow-tools';
+import { KeywordRepliesCard, useFlowToolsState } from './flow-tools';
 import { automationItems, type FlowRow, type RuleRow } from './automation-items';
 import { keywordRows, type KeywordPlace, type KeywordRow } from './keyword-rows';
 
@@ -55,7 +55,9 @@ export function KeywordList() {
   const tGate = useTranslations('GatedButton');
   const tManage = useTranslations('AutomationList.manage');
   const router = useRouter();
-  const tools = useFlowTools();
+  const { tools, failed: toolsFailed, retry: retryTools } = useFlowToolsState(true);
+  // Live flows whose draft starts on the same as what is live. This table shows drafts, so only their clashes are sure.
+  const sure = new Set(tools?.settings.live_flows?.filter((flow) => !flow.draft_differs).map((flow) => flow.id));
   const admin = useCan('edit-settings');
   const [ordering, setOrdering] = useState<FlowOrderRequest | null>(null);
   const canCreate = useCan('send-messages');
@@ -165,6 +167,7 @@ export function KeywordList() {
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
             {tools && <KeywordRepliesCard tools={tools} />}
+            {toolsFailed && <InlineError message={tManage('keywords.loadError')} onRetry={retryTools} className="border-border border-b py-4" />}
             {empty ? (
               <div className="p-4 sm:p-6">
                 <EmptyState icon={Type} title={t('emptyTitle')} body={t('emptyBody')}
@@ -197,10 +200,10 @@ export function KeywordList() {
                               <span className="max-w-full truncate rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-semibold text-foreground">{row.keyword}</span>
                               {row.clashes.length > 0 && (
                                 <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400"
-                                  title={t('clashHint', { names: row.clashes.map((c) => c.name).join(', ') })}>
+                                  title={tools ? tManage('order.sameWordHint', { names: row.clashes.map((c) => c.name).join(', ') }) : t('clashHint', { names: row.clashes.map((c) => c.name).join(', ') })}>
                                   <AlertTriangle className="h-3 w-3" aria-hidden />
                                   {/* Tablet-wide tables keep the word whole: the badge shows its icon, the words stay for readers. */}
-                                  <span className="lg:max-xl:sr-only">{t('clash', { count: row.clashes.length })}</span>
+                                  <span className="lg:max-xl:sr-only">{tools ? tManage('order.sameWord', { count: row.clashes.length }) : t('clash', { count: row.clashes.length })}</span>
                                 </span>
                               )}
                             </span>
@@ -225,7 +228,7 @@ export function KeywordList() {
                         </span>
                         <ChevronRight className="col-start-2 row-start-1 h-4 w-4 justify-self-end text-muted-foreground lg:col-start-auto lg:row-start-auto" aria-hidden />
                       </button>
-                      {tools && admin && row.item.flow && row.clashes.some((other) => other.flow) && (
+                      {admin && row.item.flow && sure.has(row.item.id) && row.clashes.some((other) => other.flow && sure.has(other.id)) && (
                         <Button variant="link" className="ms-12 min-h-11 px-2 text-[13px] sm:min-h-8" aria-label={`${tManage('order.title')}: ${row.keyword}`}
                           onClick={() => setOrdering({ channel: row.channel, kind: PLACE_KIND[row.place] })}>{tManage('order.title')}</Button>
                       )}

@@ -27786,7 +27786,7 @@
       "loadFailed": "Não foi possível carregar seus links ref. Tente novamente.",
       "extraData": "Dados extras (opcional)",
       "extraDataHelp": "Entram em todos os links abaixo, para seu fluxo diferenciar, por exemplo, seus parceiros. Até {max} letras, números, hifens e sublinhados. Qualquer pessoa pode mudá-los no link: não coloque nomes nem números de telefone e confira antes de pagar uma comissão.",
-      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados.",
+      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados, no máximo {max} caracteres.",
       "qrPng": "Código QR (PNG)",
       "qrSvg": "Código QR (SVG)"
     },
@@ -28516,7 +28516,9 @@
         "saved": "Ordem salva. Vale a partir da próxima mensagem.",
         "cancel": "Cancelar",
         "discardTitle": "Descartar a nova ordem?",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "sameWord": "A mesma palavra em {count, plural, one {mais #} other {mais #}}",
+        "sameWordHint": "A mesma palavra também está em: {names}"
       },
       "favourites": {
         "label": "Favoritos",
@@ -28541,22 +28543,26 @@
         "barTitle": "As respostas por palavra-chave nos chats estão desativadas.",
         "barBody": "Nenhum fluxo e nenhuma regra responde a uma palavra em uma mensagem do chat.",
         "openKeywords": "Abrir Palavras-chave",
-        "turnOn": "Ativar de novo"
+        "turnOn": "Ativar de novo",
+        "loadError": "Não foi possível carregar o controle das respostas por palavra-chave. Elas podem estar desativadas."
       },
       "post": {
         "searching": "Procurando esta publicação no Instagram…",
         "chosen": "Fluxos para esta publicação",
         "every": "Começa em todas as publicações",
-        "none": "Nenhum fluxo está definido para esta publicação nem para todas as publicações.",
+        "none": "Nenhum fluxo ativo ou parado está definido para esta publicação nem para todas as publicações.",
         "notFound": "Esta publicação não está entre as 400 mais recentes das suas contas conectadas.",
         "accountFailed": "Não foi possível pesquisar em {account}. Verifique a conexão em Configurações ou tente de novo em um minuto.",
         "noAccount": "Conecte primeiro uma conta do Instagram para pesquisar pelo link de uma publicação.",
-        "tip": "Você também pode colar o link de uma publicação do Instagram."
+        "tip": "Você também pode colar o link de uma publicação do Instagram.",
+        "busy": "Muitas pesquisas em pouco tempo, então nem todas as contas foram pesquisadas. Tente de novo em um minuto.",
+        "accountsFailed": "Não foi possível carregar suas contas do Instagram, então nada foi pesquisado.",
+        "found": "{count, plural, one {# fluxo encontrado} other {# fluxos encontrados}}"
       },
       "errors": {
         "invalid_settings": "Algo nesta alteração não é válido. Recarregue a página e tente de novo.",
-        "order_too_long": "No máximo 500 fluxos podem ter um lugar próprio. Mova menos fluxos.",
-        "flow_not_found": "Este fluxo não existe mais. A lista está atualizada.",
+        "order_too_long": "Só é possível definir os primeiros 500 lugares.",
+        "flow_not_found": "Este fluxo não existe mais.",
         "order_changed": "A ordem foi alterada nesse meio-tempo. Esta é a nova lista; faça sua alteração de novo.",
         "favourites_limit": "Você pode ter até 100 favoritos. Tire antes a estrela de outro fluxo.",
         "too_large": "A lista é longa demais para salvar. Recarregue a página e tente de novo.",

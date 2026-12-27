@@ -10,7 +10,7 @@
 
 import type { Channel } from '@/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
-import type { FlowChannelScope, FlowTriggerType, IgCommentTriggerConfig } from '@/lib/flows/types';
+import type { FlowChannelScope, FlowTriggerType } from '@/lib/flows/types';
 
 export type AutomationKind = 'flow' | 'rule' | 'sequence';
 export const AUTOMATION_KINDS: readonly AutomationKind[] = ['flow', 'rule', 'sequence'];
@@ -195,23 +195,6 @@ export function triggerOptions(items: AutomationItem[]): Record<Channel, string[
 export function parseTriggerFilter(value: string): { channel: Channel; key: string } | null {
   const match = /^(whatsapp|instagram):(.+)$/.exec(value);
   return match ? { channel: match[1] as Channel, key: match[2] } : null;
-}
-
-/** A post a link belongs to, on one of the workspace's Instagram accounts. */
-export interface PostHit { accountId: string; postId: string }
-
-/** How a flow listens on one of these posts: chosen for it, on every post, or not at all. */
-export function postFit(item: AutomationItem, hits: readonly PostHit[]): 'chosen' | 'every' | null {
-  let every = false;
-  for (const { trigger_type, config } of item.flow ? effectiveTriggers(item.flow) : []) {
-    if (trigger_type !== 'ig_comment') continue;
-    const cfg = config as Partial<IgCommentTriggerConfig>;
-    const here = hits.filter((hit) => !cfg.instagram_account_id || cfg.instagram_account_id === hit.accountId);
-    if (here.some(({ postId }) => (cfg.post_scope === 'specific' && cfg.media_ids?.includes(postId))
-      || (cfg.post_scope === 'next' && cfg.resolved_media_id === postId))) return 'chosen';
-    if (cfg.post_scope === 'any' && cfg.any_ad !== true && here.length > 0) every = true;
-  }
-  return every ? 'every' : null;
 }
 
 export interface ItemFilters {

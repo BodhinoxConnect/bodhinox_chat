@@ -31,7 +31,10 @@ export function FlowOrderDialog({ request, onClose }: { request: FlowOrderReques
   const t = useTranslations('AutomationList.manage.order');
   const confirm = useConfirm();
   const dirty = useRef(false);
+  // A save on its way cannot be taken back, so the window stays until its answer is there.
+  const saving = useRef(false);
   const close = async () => {
+    if (saving.current) return;
     if (dirty.current && !(await confirm({ title: t('discardTitle'), confirmLabel: t('discard'), destructive: true }))) return;
     dirty.current = false;
     onClose();
@@ -43,14 +46,14 @@ export function FlowOrderDialog({ request, onClose }: { request: FlowOrderReques
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>{t('desc')}</DialogDescription>
         </DialogHeader>
-        {request && <OrderForm request={request} onDirty={(value) => { dirty.current = value; }} onCancel={() => void close()}
+        {request && <OrderForm request={request} onDirty={(value) => { dirty.current = value; }} onSaving={(value) => { saving.current = value; }} onCancel={() => void close()}
           onSaved={() => { dirty.current = false; onClose(); }} />}
       </DialogContent>
     </Dialog>
   );
 }
 
-function OrderForm({ request, onDirty, onCancel, onSaved }: { request: FlowOrderRequest; onDirty: (dirty: boolean) => void; onCancel: () => void; onSaved: () => void }) {
+function OrderForm({ request, onDirty, onSaving, onCancel, onSaved }: { request: FlowOrderRequest; onDirty: (dirty: boolean) => void; onSaving: (saving: boolean) => void; onCancel: () => void; onSaved: () => void }) {
   const t = useTranslations('AutomationList.manage.order');
   const tErrors = useTranslations('AutomationList.manage.errors');
   const tChannel = useTranslations('Inbox.channel');
@@ -60,6 +63,7 @@ function OrderForm({ request, onDirty, onCancel, onSaved }: { request: FlowOrder
   const [picked, setPicked] = useState<OrderChannel | null>(request.channel ?? null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  /** Also while the list loads again after a refusal: a move made then would be lost. */
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const [said, setSaid] = useState('');
@@ -81,6 +85,8 @@ function OrderForm({ request, onDirty, onCancel, onSaved }: { request: FlowOrder
         setFailed(false);
       } catch {
         if (live) setFailed(true);
+      } finally {
+        if (live) setSaving(false);
       }
     })();
     return () => { live = false; };
@@ -93,8 +99,9 @@ function OrderForm({ request, onDirty, onCancel, onSaved }: { request: FlowOrder
   if (failed) return <InlineError message={t('loadError')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />;
   if (!loaded) return <p role="status" className="text-muted-foreground flex min-h-24 items-center justify-center gap-2"><Loader2 className="size-4 animate-spin" aria-hidden />{t('loading')}</p>;
 
-  const channels = ORDER_CHANNELS.filter((channel) => orderGroups(order, loaded.live, channel).length > 0);
-  const channel = picked && channels.includes(picked) ? picked : channels[0];
+  // The channel that was asked for stays, also without a live flow: another one's flows must not stand in for it.
+  const channels = ORDER_CHANNELS.filter((channel) => channel === request.channel || channel === picked || orderGroups(order, loaded.live, channel).length > 0);
+  const channel = picked ?? channels[0];
   const groups = channel ? orderGroups(order, loaded.live, channel) : [];
   const changed = order.join() !== wholeOrder(loaded.stored, loaded.live).join();
 
@@ -121,18 +128,20 @@ function OrderForm({ request, onDirty, onCancel, onSaved }: { request: FlowOrder
 
   const save = async () => {
     setSaving(true);
+    onSaving(true);
     setProblem('');
     const answer = await putFlowTools<FlowSettings>('settings', { flow_order: orderToSave(order, loaded.live), previous_order: loaded.stored });
-    setSaving(false);
+    onSaving(false);
     if (answer.ok) { toast.success(t('saved')); onSaved(); return; }
     setProblem(tErrors(answer.error));
     // Somebody else's order, or a flow that is gone: the list as it is now.
-    if (answer.error === 'order_changed' || answer.error === 'flow_not_found') { onDirty(false); setAttempt((n) => n + 1); }
+    if (answer.error === 'order_changed' || answer.error === 'flow_not_found') { onDirty(false); setAttempt((n) => n + 1); return; }
+    setSaving(false);
   };
 
   return (
     <>
-      {channels.length > 1 && (
+      {channels.length > 0 && (
         <div role="group" aria-label={t('channel')} className="bg-muted flex w-fit max-w-full flex-wrap gap-0.5 rounded-xl p-[3px]">
           {channels.map((value) => (
             <button key={value} type="button" aria-pressed={value === channel} onClick={() => setPicked(value)}

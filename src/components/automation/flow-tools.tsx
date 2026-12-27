@@ -2,7 +2,7 @@
 
 // A06 (123): the workspace's switch for keyword replies and the member's own favourite flows, from GET /api/flows/settings.
 // While FLOW_MANAGE_TOOLS_ENABLED is off the route answers 404 and nothing here shows. The routes enforce role and tenancy.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import { MessageSquareOff } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -43,34 +43,49 @@ export interface FlowTools {
   setSettings: (change: (current: FlowToolsSettings) => FlowToolsSettings) => void;
 }
 
-/** Null while loading, while the switch is off and on failure: the page is then as it was without these tools. */
-export function useFlowTools(): FlowTools | null {
+/**
+ * `tools` is null while loading, while the switch is off (404) and on failure: the page is then as it was without these tools.
+ * `failed` tells the last one apart. `withFlows` also reads the live flows.
+ */
+export function useFlowToolsState(withFlows = false): { tools: FlowTools | null; failed: boolean; retry: () => void } {
   const [settings, setSettings] = useState<FlowToolsSettings | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
-    authFetch('/api/flows/settings', { cache: 'no-store' })
-      .then(async (res) => { if (res.ok && live) setSettings(await res.json() as FlowToolsSettings); })
-      .catch(() => {});
+    (async () => {
+      try {
+        const res = await authFetch(`/api/flows/settings${withFlows ? '?flows=1' : ''}`, { cache: 'no-store' });
+        if (!res.ok && res.status !== 404) throw new Error(String(res.status));
+        const read = res.ok ? await res.json() as FlowToolsSettings : null;
+        if (live) setSettings(read);
+      } catch {
+        if (live) setFailed(true);
+      }
+    })();
     return () => { live = false; };
-  }, []);
+  }, [withFlows, attempt]);
   const change = useCallback<FlowTools['setSettings']>((next) => setSettings((current) => (current ? next(current) : current)), []);
-  return settings && { settings, setSettings: change };
+  const retry = useCallback(() => { setFailed(false); setAttempt((n) => n + 1); }, []);
+  return { tools: settings && { settings, setSettings: change }, failed, retry };
 }
+export const useFlowTools = (): FlowTools | null => useFlowToolsState().tools;
 
-/** Saves the switch, for admins; turning it off asks first. */
+/** Saves the switch, for admins; turning it off asks first. True once it is saved. */
 function useKeywordReplies(tools: FlowTools) {
   const t = useTranslations('AutomationList.manage');
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
-  const save = async (on: boolean) => {
-    if (busy) return;
-    if (!on && !(await confirm({ title: t('keywords.confirmTitle'), body: `${t('keywords.offHelp')} ${t('keywords.untouched')}`, confirmLabel: t('keywords.confirm'), destructive: true }))) return;
+  const save = async (on: boolean): Promise<boolean> => {
+    if (busy) return false;
+    if (!on && !(await confirm({ title: t('keywords.confirmTitle'), body: `${t('keywords.offHelp')} ${t('keywords.untouched')}`, confirmLabel: t('keywords.confirm'), destructive: true }))) return false;
     setBusy(true);
     const answer = await putFlowTools<FlowSettings>('settings', { keyword_replies_off: !on });
     setBusy(false);
-    if (!answer.ok) { toast.error(t(`errors.${answer.error}`)); return; }
+    if (!answer.ok) { toast.error(t(`errors.${answer.error}`)); return false; }
     tools.setSettings((current) => ({ ...current, ...answer.body }));
     toast.success(t(on ? 'keywords.turnedOn' : 'keywords.turnedOff'));
+    return true;
   };
   return { busy, save };
 }
@@ -111,10 +126,13 @@ export function KeywordRepliesCard({ tools }: { tools: FlowTools }) {
 
 /** The yellow bar on the other Automation pages while the switch is off, so nobody looks for a fault. */
 export function KeywordRepliesOffBar({ tools }: { tools: FlowTools | null }) {
-  return tools?.settings.keyword_replies_off ? <OffBar tools={tools} /> : null;
+  // Stays when the bar goes, so the keyboard's place on the page is not lost with the button.
+  const place = useRef<HTMLDivElement>(null);
+  if (!tools) return null;
+  return <div ref={place} tabIndex={-1} className="shrink-0 outline-none">{tools.settings.keyword_replies_off && <OffBar tools={tools} place={place} />}</div>;
 }
 
-function OffBar({ tools }: { tools: FlowTools }) {
+function OffBar({ tools, place }: { tools: FlowTools; place: RefObject<HTMLDivElement | null> }) {
   const t = useTranslations('AutomationList.manage.keywords');
   const admin = useCan('edit-settings');
   const { busy, save } = useKeywordReplies(tools);
@@ -125,7 +143,8 @@ function OffBar({ tools }: { tools: FlowTools }) {
       <p className="text-foreground min-w-0 flex-1 basis-60"><strong className="font-semibold">{t('barTitle')}</strong> {t('barBody')} <span className="text-muted-foreground"><ChangedBy settings={tools.settings} /></span></p>
       <span className="flex flex-wrap items-center gap-2">
         <Link href="/automation/keywords" className={buttonVariants({ variant: 'ghost' })}>{t('openKeywords')}</Link>
-        {admin && <Button variant="outline" disabled={busy} onClick={() => void save(true)}>{t('turnOn')}</Button>}
+        {admin && <Button variant="outline" focusableWhenDisabled className="aria-disabled:opacity-50" disabled={busy}
+          onClick={() => { const box = place.current; void save(true).then((saved) => { if (saved) box?.focus(); }); }}>{t('turnOn')}</Button>}
       </span>
     </div>
   );

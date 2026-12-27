@@ -98,7 +98,6 @@ import {
   itemMatches,
   KIND_TABS,
   parseTriggerFilter,
-  postFit,
   SEQUENCE_TRIGGER,
   STATUS_FILTERS,
   triggerOptions,
@@ -122,7 +121,7 @@ import { itemSentences, TriggerSentence } from "@/components/automation/trigger-
 import { isEventTriggerType } from "@/lib/events/types";
 import { sequenceApi, sequenceErrorKey } from "@/components/sequences/sequence-api";
 import { sequencePath } from "@/components/sequences/sequence-format";
-import { useInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
+import { useInstagramAccountsState } from "@/components/instagram/use-instagram-accounts";
 import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 
 /**
@@ -237,7 +236,8 @@ export function FlowList({ channel, kind }: {
   // A flow tied to one number or Instagram account names it, with 2+ of that kind only.
   const tNumbers = useTranslations("whatsappNumbers");
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
-  const igAccounts = useInstagramAccounts();
+  const instagram = useInstagramAccountsState();
+  const igAccounts = instagram.accounts;
   const ownerLabel = (flow: FlowRow): string | null => {
     const owner = flowOwner(flow);
     if (owner?.kind === "number" && whatsappNumbers.length > 1) {
@@ -333,14 +333,15 @@ export function FlowList({ channel, kind }: {
   const chosenTrigger = parseTriggerFilter(triggerFilter);
   // A pasted post link is searched on Instagram, not in the names.
   const postLink = tools && flowKind && instagramOn && canCreate && postLinkCode(query) ? query.trim() : null;
-  const postSearch = usePostSearch(postLink, igAccounts.filter((account) => account.status !== "disconnected"));
+  const postAccounts = instagram.state === "ready" ? igAccounts.filter((account) => account.status !== "disconnected") : null;
+  const { search: postSearch, retry: retryPostSearch } = usePostSearch(postLink, postAccounts);
   const visibleItems = useMemo(
     () => items.filter((item) => itemMatches(item, {
-      kind: kindTab, status: statusFilter, trigger: chosenTrigger?.key ?? "all", folder: folderFilter, query: postLink ? "" : query,
+      kind: kindTab, status: statusFilter, trigger: chosenTrigger?.key ?? "all", folder: folderFilter, query,
       channel: chosenTrigger?.channel ?? channelFilter,
     // Archived flows are the Trash: they show only when the Trash (the Archived status) is picked.
     }) && (statusFilter === "archived" || item.status !== "archived")),
-    [items, kindTab, statusFilter, chosenTrigger?.key, chosenTrigger?.channel, folderFilter, query, postLink, channelFilter],
+    [items, kindTab, statusFilter, chosenTrigger?.key, chosenTrigger?.channel, folderFilter, query, channelFilter],
   );
   // The trigger filter's choices, grouped by channel (only the channel filter's, while one is chosen).
   const triggerChoices = useMemo(() => {
@@ -348,10 +349,11 @@ export function FlowList({ channel, kind }: {
     const channels = (unified ? enabledChannels : [channel as Channel]).filter((c) => channelFilter === "all" || c === channelFilter);
     return channels.flatMap((c) => byChannel[c].map((key) => ({ value: `${c}:${key}`, key, channel: c })));
   }, [items, unified, enabledChannels, channel, channelFilter]);
-  const fits = (item: AutomationItem) => postFit(item, postSearch?.hits ?? []);
-  const shownItems = [...visibleItems.filter((item) => !starred || statusFilter === "archived" || starred.has(item.id) || favourites.has(item.id))
-    .filter((item) => !postLink || fits(item) !== null)]
-    .sort((a, b) => (postLink ? Number(fits(a) === "every") - Number(fits(b) === "every") : 0));
+  // Found by a post link: what the server says listens on the post, whatever the filters are, chosen flows first.
+  const fits = (item: AutomationItem) => (item.flow && postSearch?.flows[item.id]) || null;
+  const shownItems = postLink
+    ? items.filter((item) => item.status !== "archived" && fits(item)).sort((a, b) => Number(fits(a) === "every") - Number(fits(b) === "every"))
+    : visibleItems.filter((item) => !starred || statusFilter === "archived" || starred.has(item.id) || favourites.has(item.id));
   const folderName = useMemo(() => new Map(folders.map((folder) => [folder.id, folder.name])), [folders]);
   const filtered = query.trim() !== "" || statusFilter !== "all" || triggerFilter !== "all" || folderFilter !== "all"
     || channelFilter !== "all" || (!kind && kindTab !== "all") || starred !== null;
@@ -860,7 +862,8 @@ export function FlowList({ channel, kind }: {
       key: "trash", label: tList("trash"), icon: Trash2, count: items.filter((item) => item.status === "archived").length,
       selected: inTrash, onPick: () => setStatusFilter("archived"),
     }] : []),
-  ];
+    // While a post link is searched no filter counts, so none shows as picked, and picking one ends the search.
+  ].map((entry) => (postLink ? { ...entry, selected: false, onPick: () => { setQuery(""); entry.onPick(); } } : entry));
   // Filters panel: what is picked, as removable chips. Channel and folder are also the rail's (desktop), so their chips show below xl only.
   const pickedTrigger = triggerChoices.find((choice) => choice.value === triggerFilter);
   const pickedChips: Array<{ key: string; label: string; clear: () => void; testId?: string; railToo?: boolean }> = [
@@ -923,8 +926,8 @@ export function FlowList({ channel, kind }: {
         <AutomationRail
           entries={railEntries}
           folders={foldersOn ? folders : null}
-          folderActive={folderFilter}
-          onPickFolder={(value) => { setFolderFilter(value); setStarred(null); if (inTrash) setStatusFilter("all"); }}
+          folderActive={postLink ? "all" : folderFilter}
+          onPickFolder={(value) => { if (postLink) setQuery(""); setFolderFilter(value); setStarred(null); if (inTrash) setStatusFilter("all"); }}
           canEdit={canCreate}
           onNew={() => setFolderDialog({ mode: "create" })}
           onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
@@ -1075,7 +1078,7 @@ export function FlowList({ channel, kind }: {
         )}
         <span className={cn("contents", inHeader)}>{newButton("sr-only sm:not-sr-only")}</span>
       </div>
-      {!empty && pickedChips.length > 0 && (
+      {!empty && !postLink && pickedChips.length > 0 && (
         // What the Filters panel picked, each one removable (a ?kind= link from a rule's Back button shows here too).
         <div data-tuck="" className={cn("border-border bg-card flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2", onlyRailChips && "xl:hidden")} data-testid="active-filters">
           {pickedChips.map((chip) => (
@@ -1104,7 +1107,7 @@ export function FlowList({ channel, kind }: {
         </div>
       ) : (
         <>
-          {statusFilter === "archived" && (kind === undefined || kind === "flow") && (
+          {inTrash && !postLink && (kind === undefined || kind === "flow") && (
             <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/60 px-4 py-1.5 text-[13px] text-muted-foreground sm:px-5" data-testid="trash-note">
               <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
               <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
@@ -1112,8 +1115,9 @@ export function FlowList({ channel, kind }: {
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
-          {postLink && <PostSearchNote search={postSearch} accounts={igAccounts.length} found={shownItems.length} />}
-          {postLink && shownItems.length === 0 ? null : shownItems.length === 0 && starred && !inTrash && favourites.size === 0 && !query.trim() ? (
+          {postLink && <PostSearchNote search={postSearch} accounts={postAccounts} failed={instagram.state === "failed"} shown={shownItems.length}
+            onRetry={instagram.state === "failed" ? instagram.retry : retryPostSearch} />}
+          {postLink && !Object.keys(postSearch?.flows ?? {}).length ? null : shownItems.length === 0 && starred && !inTrash && favourites.size === 0 && !query.trim() ? (
             <div className="p-4 sm:p-6"><UiEmptyState icon={Star} title={tManage("favourites.empty")}
               action={<Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button>} /></div>
           ) : shownItems.length === 0 && emptyFolder ? (
@@ -1234,16 +1238,35 @@ export function FlowList({ channel, kind }: {
 }
 
 /** What the search for a post link found. An account with a fault is named; the others were still searched. */
-function PostSearchNote({ search, accounts, found }: { search: PostSearch | null; accounts: number; found: number }) {
+function PostSearchNote({ search, accounts, failed, shown, onRetry }: {
+  search: PostSearch | null;
+  /** Null while they load, and when that failed (`failed`). */
+  accounts: readonly unknown[] | null;
+  failed: boolean;
+  shown: number;
+  onRetry: () => void;
+}) {
   const t = useTranslations("AutomationList.manage.post");
-  const lines = !search ? [] : [
-    ...search.failed.map((account) => t("accountFailed", { account })),
-    ...(accounts === 0 ? [t("noAccount")] : search.hits.length > 0 ? (found === 0 ? [t("none")] : []) : search.failed.length < search.asked ? [t("notFound")] : []),
+  const tUi = useTranslations("UiPrimitives");
+  const box = useRef<HTMLDivElement>(null);
+  const flows = Object.keys(search?.flows ?? {}).length;
+  const silent = search ? search.failed.length + search.busy.length : 0;
+  const lines = failed ? [t("accountsFailed")] : accounts?.length === 0 ? [t("noAccount")] : !search ? null : [
+    ...search.failed.map(({ label }) => t("accountFailed", { account: label })),
+    ...(search.busy.length > 0 ? [t("busy")] : []),
+    ...(search.found ? (flows === 0 ? [t("none")] : []) : silent < search.asked ? [t("notFound")] : []),
   ];
   return (
-    <div role="status" data-testid="post-search" className="px-4 text-[13px] text-foreground">
-      {search ? lines.map((line) => <p key={line} className="pt-3">{line}</p>)
-        : <p className="flex items-center gap-2 pt-3"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("searching")}</p>}
+    <div ref={box} tabIndex={-1} data-testid="post-search" className="px-4 text-[13px] text-foreground outline-none">
+      <div role="status">
+        {lines ? lines.map((line) => <p key={line} className="pt-3">{line}</p>)
+          : <p className="flex items-center gap-2 pt-3"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("searching")}</p>}
+        {shown > 0 && <p className="sr-only">{t("found", { count: shown })}</p>}
+      </div>
+      {(failed || silent > 0) && (
+        // The button goes once every account has answered, so the focus waits on the box.
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => { box.current?.focus(); onRetry(); }}>{tUi("retry")}</Button>
+      )}
     </div>
   );
 }

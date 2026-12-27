@@ -17,6 +17,12 @@ const DATA_MAX = 64;
 /** Whether what was typed may go into a link; empty is a link without data. */
 export const refDataOk = (data: string): boolean => data === "" || IG_REF_DATA.test(data);
 
+/** A link's name for its QR code: the key and the data, and the account too when another account's link has the same key. */
+export function refQrName(row: { key: string; username: string | null }, rows: readonly { key: string; username: string | null }[], data = ""): string {
+  const shared = rows.some((other) => other.key === row.key && other.username !== null && other.username !== row.username);
+  return `${shared && row.username ? `${row.username}-` : ""}${row.key}${data ? `-${data}` : ""}`;
+}
+
 /** The two downloads of a link's QR code. `name` says which link: it ends the button's spoken name and the file name. */
 export function RefQrButtons({ link, name, disabled }: { link: string; name: string; disabled?: boolean }) {
   const t = useTranslations("Instagram.refLinks");
@@ -37,17 +43,17 @@ export function RefQrButtons({ link, name, disabled }: { link: string; name: str
   );
 }
 
-/** "Extra data": only changes the links shown on the page. A space becomes a hyphen, as in a key. */
+/** "Extra data": only changes the links shown on the page. Too much is refused, never cut: it may be pasted. A space becomes a hyphen, as in a key. */
 export function RefDataField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   const t = useTranslations("Instagram.refLinks");
   const bad = !refDataOk(value);
   return (
     <div className="mb-4 max-w-xl space-y-1">
       <label htmlFor="ref-link-data" className="text-foreground block text-sm font-medium">{t("extraData")}</label>
-      <Input id="ref-link-data" dir="ltr" value={value} maxLength={DATA_MAX} autoComplete="off" autoCapitalize="none" spellCheck={false}
+      <Input id="ref-link-data" dir="ltr" value={value} autoComplete="off" autoCapitalize="none" spellCheck={false}
         placeholder={IG_REF_DATA_EXAMPLE} aria-invalid={bad || undefined} aria-describedby={bad ? "ref-link-data-bad ref-link-data-help" : "ref-link-data-help"}
         onChange={(e) => onChange(e.target.value.replace(/\s/g, "-"))} />
-      {bad && <p id="ref-link-data-bad" role="alert" className="text-destructive text-xs">{t("extraDataBad")}</p>}
+      {bad && <p id="ref-link-data-bad" role="alert" className="text-destructive text-xs">{t("extraDataBad", { max: DATA_MAX })}</p>}
       <p id="ref-link-data-help" className="text-muted-foreground text-xs">{t("extraDataHelp", { max: DATA_MAX })}</p>
     </div>
   );

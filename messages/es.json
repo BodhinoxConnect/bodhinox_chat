@@ -27786,7 +27786,7 @@
       "loadFailed": "No se pudieron cargar tus enlaces ref. Inténtalo de nuevo.",
       "extraData": "Datos adicionales (opcional)",
       "extraDataHelp": "Se añaden a todos los enlaces de abajo, para que tu flujo distinga, por ejemplo, a tus socios. Hasta {max} letras, números, guiones y guiones bajos. Cualquiera puede cambiarlos en el enlace: no pongas nombres ni números de teléfono y compruébalos antes de pagar una comisión.",
-      "extraDataBad": "Usa solo letras de la A a la Z sin acentos, números, guiones y guiones bajos.",
+      "extraDataBad": "Usa solo letras de la A a la Z sin acentos, números, guiones y guiones bajos, como máximo {max} caracteres.",
       "qrPng": "Código QR (PNG)",
       "qrSvg": "Código QR (SVG)"
     },
@@ -28516,7 +28516,9 @@
         "saved": "Orden guardado. Cuenta desde el próximo mensaje.",
         "cancel": "Cancelar",
         "discardTitle": "¿Descartar el nuevo orden?",
-        "discard": "Descartar"
+        "discard": "Descartar",
+        "sameWord": "La misma palabra en {count, plural, one {# más} other {# más}}",
+        "sameWordHint": "La misma palabra también está en: {names}"
       },
       "favourites": {
         "label": "Favoritos",
@@ -28541,22 +28543,26 @@
         "barTitle": "Las respuestas por palabra clave en los chats están desactivadas.",
         "barBody": "Ningún flujo ni regla responde a una palabra en un mensaje de chat.",
         "openKeywords": "Abrir Palabras clave",
-        "turnOn": "Activar de nuevo"
+        "turnOn": "Activar de nuevo",
+        "loadError": "No se pudo cargar el interruptor de las respuestas por palabra clave. Puede que estén desactivadas."
       },
       "post": {
         "searching": "Buscando esta publicación en Instagram…",
         "chosen": "Flujos para esta publicación",
         "every": "Se inicia en todas las publicaciones",
-        "none": "No hay ningún flujo para esta publicación ni para todas las publicaciones.",
+        "none": "Ningún flujo activo o detenido está configurado para esta publicación ni para todas las publicaciones.",
         "notFound": "Esta publicación no está entre las 400 más recientes de tus cuentas conectadas.",
         "accountFailed": "No se pudo buscar en {account}. Revisa su conexión en Ajustes o inténtalo de nuevo en un minuto.",
         "noAccount": "Conecta primero una cuenta de Instagram para buscar por el enlace de una publicación.",
-        "tip": "También puedes pegar el enlace de una publicación de Instagram."
+        "tip": "También puedes pegar el enlace de una publicación de Instagram.",
+        "busy": "Demasiadas búsquedas en poco tiempo, así que no se buscó en todas las cuentas. Inténtalo de nuevo en un minuto.",
+        "accountsFailed": "No se pudieron cargar tus cuentas de Instagram, así que no se buscó nada.",
+        "found": "{count, plural, one {# flujo encontrado} other {# flujos encontrados}}"
       },
       "errors": {
         "invalid_settings": "Algo en este cambio no es válido. Recarga la página e inténtalo de nuevo.",
-        "order_too_long": "Como máximo 500 flujos pueden tener un lugar propio. Mueve menos flujos.",
-        "flow_not_found": "Este flujo ya no existe. La lista está actualizada.",
+        "order_too_long": "Solo se pueden fijar los primeros 500 lugares.",
+        "flow_not_found": "Este flujo ya no existe.",
         "order_changed": "Alguien cambió el orden mientras tanto. Esta es la nueva lista; haz tu cambio de nuevo.",
         "favourites_limit": "Puedes tener hasta 100 favoritos. Quita antes la estrella de otro flujo.",
         "too_large": "La lista es demasiado larga para guardarla. Recarga la página e inténtalo de nuevo.",

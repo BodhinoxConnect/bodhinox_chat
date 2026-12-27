@@ -16,7 +16,7 @@ import { Copy, Link2, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { RefDataField, refDataOk, RefQrButtons } from '@/components/instagram/ref-link-extras';
+import { RefDataField, refDataOk, RefQrButtons, refQrName } from '@/components/instagram/ref-link-extras';
 import { createInstagramFlow } from '@/components/instagram/use-instagram-flows';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -133,7 +133,7 @@ export default function InstagramRefLinksPage() {
                         <Copy className="size-3.5" />
                         {t('copy')}
                       </Button>
-                      {extras && <RefQrButtons link={row.url} name={data && dataOk ? `${row.key}-${data}` : row.key} disabled={!dataOk} />}
+                      {extras && <RefQrButtons link={row.url} name={refQrName(row, shown, dataOk ? data : '')} disabled={!dataOk} />}
                     </div>
                   ) : (
                     <p className="text-muted-foreground text-xs">{t('noUsername')}</p>
