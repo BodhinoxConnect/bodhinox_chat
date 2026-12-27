@@ -130,10 +130,11 @@ export async function templateReport(tx: TenantTransaction, accountId: string, r
   // person's number is read through the chat's own contact: found by a computed id, every send scanned all contacts (8 s, load test).
   const message = Prisma.sql`SELECT p.conversation_id, p.sender_type, p.sender_id, p.ai_generated, p.coexistence_origin, p.interactive_payload,
     p.pricing_billable, p.pricing_type, p.pricing_category FROM messages p WHERE p.account_id=${acc}`;
-  // The failed message a retried person stands for in templateSendsCte: the newest of the campaign in their chats that is no other person's.
+  // The failed message a retried person stands for in templateSendsCte: the newest of the campaign in their chats that is no other person's. The
+  // channel is named for its index: without it every retried person scanned all chats.
   const failedMessage = (contact: Prisma.Sql, broadcast: Prisma.Sql) => Prisma.sql`SELECT n.error_code AS code, true AS found
     FROM conversations o JOIN messages n ON n.account_id=o.account_id AND n.conversation_id=o.id
-    WHERE o.account_id=${acc} AND o.contact_id=${contact} AND n.status='failed' AND n.interactive_payload->>'broadcast_id'=${broadcast}::text
+    WHERE o.account_id=${acc} AND o.contact_id=${contact} AND o.channel='whatsapp' AND n.status='failed' AND n.interactive_payload->>'broadcast_id'=${broadcast}::text
       AND NOT EXISTS (SELECT 1 FROM broadcast_recipients w WHERE w.account_id=${acc} AND w.whatsapp_message_id=n.message_id)`;
   const sent = await tx.$queryRaw<TemplateReportRow[]>(Prisma.sql`
     WITH ${templateSendsCte(accountId, range, names)}, x AS (
