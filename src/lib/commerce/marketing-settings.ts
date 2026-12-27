@@ -13,7 +13,7 @@ import {
   cartReminderSeriesEnabled, CART_SERIES_LIMITS as LIMITS, CART_SERIES_MAX_STEPS, type CartSeriesStep, type CartSeriesView, type CartStepStatus,
 } from './cart-series-config';
 import { emailConnected } from './email-send';
-import type { MarketingSettingsInput } from './email-rules';
+import { emailRefusal, type MarketingSettingsInput } from './email-rules';
 import { minorFromDb } from './money';
 import { auditStoreChange, StoreError } from './store-settings';
 
@@ -34,6 +34,16 @@ export async function loadMarketingSettingsTx(tx: TenantTransaction, accountId: 
     FROM shop_marketing_settings WHERE account_id=${accountId}::uuid`;
   const base = row ? { ...row, referral_reward_minor: minorFromDb(row.referral_reward_minor) ?? 0 } : DEFAULT_MARKETING_SETTINGS;
   return { ...base, email_connected: emailConnected() };
+}
+
+/** Why this contact may not get a marketing email now (null: may): emailRefusal, asked just before a send. An unsubscribe counts for the address: also one
+ * that another contact of the workspace with the same address made. */
+export async function marketingEmailRefusalTx(tx: TenantTransaction, accountId: string, contact: { id: string; email: string | null; blocked_at: Date | null }): Promise<string | null> {
+  const [prefs] = await tx.$queryRaw<{ opted_in_at: Date | null; unsubscribed_at: Date | null }[]>`SELECT p.opted_in_at, COALESCE(p.unsubscribed_at,
+      (SELECT min(o.unsubscribed_at) FROM contacts c JOIN shop_email_prefs o ON o.account_id=c.account_id AND o.contact_id=c.id
+        WHERE c.account_id=${accountId}::uuid AND o.unsubscribed_at IS NOT NULL AND btrim(COALESCE(c.email, '')) <> '' AND lower(btrim(c.email))=lower(btrim(${contact.email}::text)))) AS unsubscribed_at
+    FROM shop_email_prefs p WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contact.id}::uuid`;
+  return emailRefusal(contact, prefs ?? null);
 }
 
 export function getMarketingSettings(ctx: TenantContext): Promise<MarketingSettings> {

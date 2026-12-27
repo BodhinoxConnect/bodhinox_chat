@@ -6,10 +6,9 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { SmsReasonCode, SmsStatus } from '@/lib/sms/types';
-import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
-import { fallbackEmailKey, queueFallbackEmail } from './email-queue';
+import { emailLane, fallbackEmailKey, queueFallbackEmail } from './email-queue';
 import { emailStepOf, sendFallbackEmailEnabled, type FallbackEmailReason } from './flag';
-import { readFallbackRule } from './rule';
+import { readFallbackRule, type FallbackKind } from './rule';
 
 /** Why a backup did not go. An SMS that was refused before the call gives its own reason code instead. */
 export type FallbackStop =
@@ -29,8 +28,9 @@ export const lockFallbackContact = (tx: TenantTransaction, accountId: string, sm
   WHERE account_id=${accountId}::uuid AND id=(SELECT contact_id FROM sms_messages WHERE account_id=${accountId}::uuid AND id=${smsMessageId}::uuid AND source='fallback') FOR KEY SHARE`;
 
 /** v2.3-e: is the SMS certainly over without reaching the person, so that an email may follow? One allow list: it failed (the provider's report or its clear
- * refusal), or this person cannot get one. Accepted, unclear, or stopped for a reason that is about the message itself: no. */
-const EMAIL_AFTER_SKIP: ReadonlySet<string | null> = new Set(['no_phone', 'no_consent', 'opted_out', 'daily_limit'] satisfies SmsReasonCode[]);
+ * refusal), this person cannot get one, or the workspace can send none (its key was refused, no connection, not in the plan, the template archived). sendSms
+ * reads the send record before it skips, so a skipped one never went out. Accepted, unclear, or stopped for a reason that is about the message itself: no. */
+const EMAIL_AFTER_SKIP: ReadonlySet<string | null> = new Set(['no_phone', 'no_consent', 'opted_out', 'daily_limit', 'key_invalid', 'not_connected', 'not_in_plan', 'template_archived'] satisfies SmsReasonCode[]);
 export const emailMayFollow = (sms: { status: SmsStatus; reason: string | null }): boolean => sms.status === 'failed' || (sms.status === 'skipped' && EMAIL_AFTER_SKIP.has(sms.reason));
 
 /** Ends open backups without (another) attempt. An SMS or email that is being sent at this moment still settles its step afterwards. One whose SMS was tried
@@ -50,7 +50,7 @@ export async function stopFallbacks(tx: TenantTransaction, accountId: string, id
  * email, which is queued here in the transaction that ends the SMS; or its email has settled it. A step that exists is never opened again.
  */
 async function goesOnByEmail(tx: TenantTransaction, accountId: string, id: string, sms: { status: SmsStatus; reason: string | null }): Promise<boolean> {
-  const [row] = await tx.$queryRaw<{ state: string; rule: unknown; reason_code: number | null; expired: boolean; email: string | null; reviewed: boolean }[]>`SELECT f.state, f.rule, f.reason_code,
+  const [row] = await tx.$queryRaw<{ state: string; source_kind: FallbackKind; rule: unknown; reason_code: number | null; expired: boolean; email: string | null; reviewed: boolean }[]>`SELECT f.state, f.source_kind, f.rule, f.reason_code,
       COALESCE(f.expires_at <= now(), true) AS expired, (SELECT s.state FROM message_fallback_steps s WHERE s.account_id=f.account_id AND s.fallback_id=f.id AND s.channel='email') AS email,
       EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=f.account_id AND starts_with(i.idempotency_key, ${`${accountId}:${fallbackSmsKey(id)}#reviewed:`})) AS reviewed
     FROM message_fallbacks f WHERE f.account_id=${accountId}::uuid AND f.id=${id}::uuid`;
@@ -68,7 +68,7 @@ async function goesOnByEmail(tx: TenantTransaction, accountId: string, id: strin
   await tx.$executeRaw`INSERT INTO message_fallback_steps(account_id, fallback_id, channel, position, state, reason_code)
     VALUES(${accountId}::uuid, ${id}::uuid, 'email', 1, ${row.reviewed ? 'skipped' : 'queued'}, ${row.reviewed ? 'earlier_unclear' : null})`;
   if (row.reviewed) return false;
-  await queueFallbackEmail(tx, accountId, id, { marketing: rule.marketing || row.reason_code === MARKETING_LIMIT_CODE, due: new Date(), dedupe: fallbackEmailKey(id) });
+  await queueFallbackEmail(tx, accountId, id, { lane: emailLane(row.source_kind, rule, row.reason_code), due: new Date(), dedupe: fallbackEmailKey(id) });
   return true;
 }
 

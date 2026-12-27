@@ -48,10 +48,18 @@ export class FallbackRuleError extends Error {
 export const fallbackValueEntries = (rule: { steps: FallbackSteps }): [string, FallbackValue][] => rule.steps.flatMap((s) =>
   Object.entries(s.values).map(([name, v]): [string, FallbackValue] => [`${s.channel === 'email' ? 'email.' : ''}values.${name}`, v]));
 
+/** The email field of a refused body that is empty, too long or not plain text, so the member reads about the email and not about the SMS. */
+function emailFault(raw: unknown): string | null {
+  const steps = (raw as { steps?: unknown } | null)?.steps;
+  const mail = Array.isArray(steps) ? steps.find((s) => s?.channel === 'email') : null;
+  const part = mail ? email.safeParse(mail).error?.issues[0]?.path[0] : null;
+  return part === 'subject' || part === 'text' ? `email.${part}` : null;
+}
+
 /** A rule from a browser body. Throws FallbackRuleError. Not enough to save it: checkFallbackRule must pass too. */
 export function parseFallbackRule(raw: unknown, kind: FallbackKind, marketing: boolean): FallbackRule {
   const parsed = input.safeParse(raw);
-  if (!parsed.success) throw new FallbackRuleError('invalid_rule');
+  if (!parsed.success) throw new FallbackRuleError('invalid_rule', emailFault(raw));
   for (const [field, v] of fallbackValueEntries(parsed.data))
     if (kind === 'campaign' ? v.type === 'field' && !(CAMPAIGN_FIELDS as readonly string[]).includes(v.value) : v.type === 'custom_field')
       throw new FallbackRuleError('invalid_rule', field);
