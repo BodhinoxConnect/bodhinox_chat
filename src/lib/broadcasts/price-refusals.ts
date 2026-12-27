@@ -17,6 +17,7 @@
  * Codes checked in Meta's documentation on 26 December 2026. It shows 131062 and 131066 as answers to the request, and does
  * not say it for 131061 and 131065, nor whether any also comes later as a status, so both ways are handled (broadcast-core, ingest).
  */
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { personNumberSql } from './several-numbers';
 import { shouldUseMarketingRoute, marketingApiEnabled } from '@/lib/whatsapp/marketing-route';
@@ -57,8 +58,9 @@ export function priceRefusal(code: number | null | undefined, ctx: {
  * Whether the last person of this campaign (same A/B version) refused with 131061 stands with nobody reached after them and no
  * Resume since. Read from the database, so it also holds across passes: an API campaign may add one person per request.
  * `late`: the answers come as statuses, so only a delivery shows that someone was reached; else Meta accepting a message does.
+ * `before`: the start of a pass with several messages under way (backlog 81). What it sent itself, it knows in the right order.
  */
-export async function priceRefusedBefore(tx: TenantTransaction, accountId: string, ref: { broadcastId: string; recipientId: string; late: boolean }): Promise<boolean> {
+export async function priceRefusedBefore(tx: TenantTransaction, accountId: string, ref: { broadcastId: string; recipientId: string; late: boolean; before?: Date }): Promise<boolean> {
   const key = `${accountId}:broadcast:${ref.broadcastId}:`;
   const reached = ref.late ? ['delivered', 'read', 'replied'] : ['sent', 'delivered', 'read', 'replied'];
   const [row] = await tx.$queryRaw<{ before: boolean }[]>`
@@ -84,10 +86,18 @@ export async function priceRefusedBefore(tx: TenantTransaction, accountId: strin
     )
     SELECT EXISTS(SELECT 1 FROM last WHERE last.at IS NOT NULL
       AND NOT EXISTS(SELECT 1 FROM broadcast_recipients d WHERE d.account_id=${accountId}::uuid AND d.broadcast_id=${ref.broadcastId}::uuid
-        AND d.variant_id IS NOT DISTINCT FROM last.variant_id AND COALESCE(d.whatsapp_config_id, last.main) IS NOT DISTINCT FROM last.number AND d.status = ANY(${reached}::text[]) AND d.sent_at > last.at)
+        AND d.variant_id IS NOT DISTINCT FROM last.variant_id AND COALESCE(d.whatsapp_config_id, last.main) IS NOT DISTINCT FROM last.number AND d.status = ANY(${reached}::text[]) AND d.sent_at > last.at ${ref.before ? Prisma.sql`AND d.sent_at < ${ref.before}` : Prisma.empty})
       AND NOT EXISTS(SELECT 1 FROM audit_logs a WHERE a.account_id=${accountId}::uuid AND a.created_at > last.at
         AND a.action='campaigns.resumed' AND a.resource_id=${ref.broadcastId})) AS before`;
   return row?.before === true;
+}
+
+/**
+ * With several messages under way the answers do not come in the order of the people. This puts the time of a refusal behind
+ * everyone accepted before that person and in front of everyone accepted after them, as if they had been sent to one by one.
+ */
+export async function refusedAt(tx: TenantTransaction, accountId: string, intentKey: string, at: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE outbound_intents SET updated_at=${at} WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${intentKey}`} AND status='failed'`;
 }
 
 /** The same for an answer that came later as a failed status. Null for another code, a normal chat message or the switch off. */

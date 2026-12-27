@@ -44,6 +44,7 @@ import {
 } from '@/lib/broadcasts/schedule';
 import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { checkCampaignMediaLinks, LINK_RECHECK_DELAY_MS } from '@/lib/broadcasts/person-media';
+import { parallelSends } from '@/lib/broadcasts/parallel-sends';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { waitsWithoutPass } from '@/lib/broadcasts/several-numbers';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
@@ -511,6 +512,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           pace: (phoneNumberId) => paceBulkSend(accountId, phoneNumberId),
           ...(claimCost ? { claimCost } : {}),
           ...(control ? { control } : {}),
+          parallel: parallelSends(),
         });
         // It can send again, or something else than Meta's rate limit stopped it (tryAgainLater counts from the first failed try).
         if (timed && (result.sent > 0 || !result.throttled)) delete job.payload.notSending;

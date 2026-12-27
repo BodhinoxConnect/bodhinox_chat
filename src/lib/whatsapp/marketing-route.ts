@@ -116,6 +116,11 @@ export interface MarketingRouteCache {
   termsAlerted?: boolean;
 }
 
+/** The first read counts: several messages of a pass can read at the same moment, and a refusal is noted on the state in use. */
+function keepState(cache: MarketingRouteCache, state: MarketingNumberState | null): void {
+  if (cache.state === undefined) cache.state = state;
+}
+
 /**
  * The route of a send that has no intent of its own (inbox, public API, campaign test), decided once before anything is
  * claimed or sent. False without a database read when the switch, the category or the recipient already rules it out;
@@ -128,10 +133,10 @@ export async function chooseTemplateRoute(ctx: {
   if (!marketingApiEnabled() || !isMarketing(category) || isBusinessScopedUserId(recipient)) return { marketing: false, cache };
   if (cache.state === undefined) {
     try {
-      cache.state = await loadMarketingNumberState(ctx.accountId, ctx.phoneNumberId);
+      keepState(cache, await loadMarketingNumberState(ctx.accountId, ctx.phoneNumberId));
     } catch {
       console.warn('[marketing-route] number state not read');
-      cache.state = null;
+      keepState(cache, null);
     }
   }
   return { marketing: shouldUseMarketingRoute({ switchOn: true, category, recipient, number: cache.state, now: new Date() }), cache };
@@ -161,7 +166,7 @@ export async function sendTemplateRouted(
   if (cache.refusedTemplates?.has(template)) return sendTemplateMessage(args);
   if (cache.state === undefined) {
     try {
-      cache.state = await loadMarketingNumberState(ctx.accountId, args.phoneNumberId);
+      keepState(cache, await loadMarketingNumberState(ctx.accountId, args.phoneNumberId));
     } catch {
       // Nothing was sent: a failed read means the normal route, not a send that needs review.
       console.warn('[marketing-route] number state not read');
