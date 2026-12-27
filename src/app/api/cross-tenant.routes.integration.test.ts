@@ -346,6 +346,12 @@ export const CASES: Case[] = [
   { route: 'contacts/views/[id]', method: 'PATCH', params: extra('contactView'), body: () => ({ name: 'p15 taken over' }), env: CONTACT_TOOLS_ON },
   { route: 'contacts/views/[id]', method: 'DELETE', params: extra('contactView'), env: CONTACT_TOOLS_ON },
   { route: 'contacts/views', method: 'PUT', params: () => ({}), body: (_a, b) => ({ ids: [b.extra.contactView] }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/[id]', method: 'PATCH', params: rid('tags'), body: () => ({ name: 'p15 taken over', emoji: '😀', description: 'p15' }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/[id]', method: 'DELETE', params: rid('tags'), env: CONTACT_TOOLS_ON },
+  { route: 'tags/bulk', method: 'GET', params: () => ({}), query: (b) => `ids=${b.ids.tags}`, env: CONTACT_TOOLS_ON },
+  // The own tag beside the foreign one must stay too: the request is refused as a whole.
+  { route: 'tags/bulk', method: 'POST', params: () => ({}), body: (a, b) => ({ ids: [a.ids.tags, b.ids.tags], action: { type: 'delete' } }), env: CONTACT_TOOLS_ON },
+  { route: 'tags/bulk', method: 'POST', params: () => ({}), body: (_a, b) => ({ ids: [b.ids.tags], action: { type: 'update', color: '#000000' } }), env: CONTACT_TOOLS_ON },
   { route: 'tickets/fields/[id]', method: 'PATCH', params: extra('ticketField'), body: () => ({ name: 'p15 taken over' }), env: TICKETS_ON },
   { route: 'tickets/fields/[id]', method: 'DELETE', params: extra('ticketField'), env: TICKETS_ON },
   { route: 'appointments/contact/[contactId]', method: 'GET', params: (b) => ({ contactId: b.contactId }) },
