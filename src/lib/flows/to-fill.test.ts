@@ -8,7 +8,7 @@ import { canonicalDefinition } from './versions';
 
 const api = (headers: [string, string][], marks: string[] = [], more: object = {}) =>
   ({ method: 'GET', url: 'https://a.example', headers: headers.map(([key, value]) => ({ key, value })), ...more, ...(marks.length ? { to_fill: Object.fromEntries(marks.map((path) => [path, true])) } : {}) });
-const bare = <T extends object>(config: T) => { const rest: Record<string, unknown> = { ...config }; delete rest.to_fill; return rest; };
+const bare = <T extends object>(config: T) => { const rest = { ...config } as Record<string, unknown>; delete rest.to_fill; return rest; };
 const stored = (over: Partial<StoredDraft> = {}): StoredDraft => ({ trigger_type: 'keyword', trigger_config: { keywords: ['a'] }, extra_triggers: [], fallback_policy: {}, nodes: [], ...over });
 /** What is open after an editor that knows nothing of the marks (and drops them) saved `after` over `before`. */
 const open = (before: object, after: object) => openToFill(carryToFill(before, bare(after)));
@@ -36,7 +36,7 @@ describe('[SEC-03][DUR-01] a mark "still to fill in"', () => {
     // A list that lost an entry: another choice fills it in, the same or an empty one does not.
     const audience = (excludeTagIds?: string[]) => ({ audience: { type: 'all', excludeTagIds } });
     const lost = { ...audience(['t1', 't3']), to_fill: { 'audience.excludeTagIds': true } };
-    for (const [ids, left] of [[['t1', 't3'], 1], [['t3'], 1], [[], 1], [undefined, 1], [['t1', 't2'], 0]] as const) expect(open(lost, audience(ids as string[]))).toHaveLength(left);
+    for (const [ids, left] of [[['t1', 't3'], 1], [['t3'], 1], [[], 1], [undefined, 1], [['t1', 't2'], 0]] as const) expect(open(lost, audience(ids && [...ids]))).toHaveLength(left);
     expect(open(lost, {})).toEqual(['audience.excludeTagIds']);
     expect(open(lost, { audience: { type: 'tags', tagIds: ['t9'] } })).toEqual(['audience.excludeTagIds']);
   });

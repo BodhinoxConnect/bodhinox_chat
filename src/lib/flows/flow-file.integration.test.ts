@@ -252,7 +252,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
   it('finds every kind of thing by its name, only while it can still be chosen', async () => {
     const ids = async (side: TenantFixture, sku: string) => {
       const [config] = await q("INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status) VALUES($1,$2,$3,$3,'x','connected') RETURNING id::text", [side.accountId, side.users.owner.userId, `f6-${side.accountId.slice(0, 13)}`]);
-      const catalog = await named('whatsapp_catalogs', side, String(BigInt(`0x${side.accountId.slice(0, 8)}`) + 1_000_000n), { whatsapp_config_id: config.id }, 'catalog_id');
+      const catalog = await named('whatsapp_catalogs', side, String(parseInt(side.accountId.slice(0, 8), 16) + 1_000_000), { whatsapp_config_id: config.id }, 'catalog_id');
       await named('products', side, 'F6 Mug', { catalog_row_id: catalog, retailer_id: sku });
       await q("INSERT INTO workspace_attributes(account_id,key,value) VALUES($1,'f6_open','v') ON CONFLICT DO NOTHING", [side.accountId]);
       await named('message_templates', side, 'f6_offer', { ...by(side), body_text: 'T', category: 'Marketing' });

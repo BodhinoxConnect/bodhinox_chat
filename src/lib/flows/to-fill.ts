@@ -26,7 +26,7 @@ export const openToFill = (config: unknown): string[] => Object.entries(toFillOf
 
 /** The config with exactly these marks; without any it has no key at all. */
 export function withToFill<C extends object>(config: C, marks: Marks): C {
-  const rest: Json = { ...config };
+  const rest = { ...config } as Json;
   delete rest[TO_FILL];
   return (Object.keys(marks).length ? { ...rest, [TO_FILL]: marks } : rest) as C;
 }
