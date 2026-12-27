@@ -2,6 +2,7 @@
 // again without proof that nobody was reached. LiveKit is a fake fetch that counts the requests which would make a phone ring. The rules that allow a
 // call exist only here, as an argument, and the tables' owner writes the requests. Every id, number and price is invented.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { istDay } from '@/lib/billing/reconciliation';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
@@ -938,10 +939,62 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       expect(dials()).toHaveLength(3);
     });
 
+    it.each(['', '+919000054321'])('the number that was dialled waits, also when the contact had "%s" by then', async (phone) => {
+      await dialled(await request());
+      await q('UPDATE contacts SET phone = $2 WHERE id = $1', [contactId, phone]);
+      await drop();
+      expect(await q('SELECT contact_id, remote_phone FROM voice_calls WHERE account_id = $1', [a.accountId])).toEqual([{ contact_id: null, remote_phone: NUMBER }]);
+      await busyNow(await request({ contact_id: await contact(a, `+${NUMBER}`) }), 'the dialled one');
+      await dialled(await request({ contact_id: await contact(a, '+919000054321') }));
+      expect(dials()).toHaveLength(2);
+    });
+
+    it('what its call proves later closes the send record, so nobody is asked and the number is free; without proof it waits for a person or a record', async () => {
+      const lost = async () => {
+        livekit.dial = async () => { throw new Error('connection lost'); };
+        const call = await dialled(await request());
+        livekit.dial = null;
+        await drop();
+        contactId = await contact(a, `+${NUMBER}`);
+        return call;
+      };
+      const first = await lost();
+      await end(first.token, busy);
+      expect(await intents()).toEqual([{ key: first.callId, status: 'accepted' }]);
+      await later('21 minutes');
+      const second = await lost();
+      expect(dials()).toHaveLength(2);
+      await end(second.token, { outcome: 'failed', ended_by: 'service', reason: 'service_error' });
+      expect((await intents()).at(-1)).toEqual({ key: second.callId, status: 'unknown' });
+      expect((await openJobs('voice.dial_lookup')).filter((job) => job.payload.callId === second.callId)).toHaveLength(1);
+      await later('21 minutes');
+      await busyNow(await request(), 'no proof yet');
+      await q('UPDATE voice_calls SET provider_confirmed_at = now(), provider_duration_seconds = 30 WHERE id = $1', [second.callId]);
+      await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => callEndedTx(tx, a.accountId, second.callId), getWorkerPrisma());
+      expect((await intents()).at(-1)).toEqual({ key: second.callId, status: 'accepted' });
+    });
+
+    it('send records are found by the index on their key, and one with an odd key stops the dials instead of failing', async () => {
+      const plan = (condition: string) => withTenant({ accountId: a.accountId, role: 'owner' }, async (tx) => {
+        return JSON.stringify(await tx.$queryRawUnsafe(`EXPLAIN SELECT 1 FROM outbound_intents i WHERE i.account_id = '${a.accountId}' AND ${condition}`));
+      }, getWorkerPrisma());
+      // A workspace with many sends, so that the index of the workspace alone is not good enough.
+      await q("INSERT INTO outbound_intents(account_id, idempotency_key, status) SELECT $1::uuid, $1 || ':message:' || n, 'accepted' FROM generate_series(1, 20000) n", [a.accountId]);
+      await q('ANALYZE outbound_intents');
+      expect(await plan(`starts_with(i.idempotency_key, '${a.accountId}:voice-dial:')`)).toMatch(/Index Cond: [^"]*idempotency_key ~?>=/);
+      expect(await plan(`i.idempotency_key LIKE '${a.accountId}:voice-dial:%'`)).not.toMatch(/Index Cond: [^"]*idempotency_key ~?>=/);
+      const source = readFileSync('src/lib/voice/outbound-settle.ts', 'utf8') + readFileSync('src/lib/voice/outbound-dial.ts', 'utf8');
+      expect(source).not.toMatch(/idempotency_key LIKE/);
+
+      const id = await request();
+      await q("INSERT INTO outbound_intents(account_id, idempotency_key, status) VALUES($1, $2, 'unknown')", [a.accountId, `${a.accountId}:voice-dial:odd:key`]);
+      await busyNow(id, 'an odd key');
+    });
+
     it('without a number on the call nobody can tell whom it was to: the whole workspace waits, for 20 minutes', async () => {
       await dialled(await request());
-      await q("UPDATE contacts SET phone = '' WHERE id = $1", [contactId]);
       await drop();
+      await q('UPDATE voice_calls SET remote_phone = NULL WHERE account_id = $1', [a.accountId]);
       const other = await request({ contact_id: await contact(a, '+919000054321') });
       await busyNow(other, 'at once');
       await later('21 minutes');
@@ -1067,6 +1120,13 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await gone(id, callId);
       expect(await q('SELECT status, result FROM outbound_intents WHERE account_id = $1', [a.accountId])).toEqual([{ status: 'accepted', result: {} }]);
       await heldBack();
+    });
+
+    it('while the phone rings and the contact has another number by now: the dialled one goes too', async () => {
+      const id = await request(), { callId } = await dialled(id);
+      await q("UPDATE contacts SET phone = '+919000054321' WHERE id = $1", [contactId]);
+      await erase();
+      await gone(id, callId);
     });
 
     it('while it is unclear, also when the call has ended', async () => {

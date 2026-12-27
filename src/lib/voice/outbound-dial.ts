@@ -24,7 +24,7 @@ import { hasSqlState } from './inbound';
 import { createDialRoom, deleteRoom, dialPhone, DialRefusedError, livekitConfig, type Dial, type LivekitConfig } from './livekit';
 import { assertVoiceOutboundAllowed, voiceOutboundCheck } from './outbound-gate';
 import { outboundRules, type OutboundDial, type OutboundRules } from './outbound-rules';
-import { closeDialIntentTx, DIAL_SENT_KEY, DIALLED, dialKey, neverAgain, phoneMayRing, refuseRequestTx, settleDialTx } from './outbound-settle';
+import { closeDialIntentTx, DIAL_SENT_KEY, DIALLED, dialKey, dialKeyId, neverAgain, phoneMayRing, refuseRequestTx, settleDialTx } from './outbound-settle';
 import { nextVoiceState } from './state';
 import { holdForCall, reserveCheck } from './wallet/hold';
 import { walletMinutePrice } from './wallet/price';
@@ -114,17 +114,18 @@ async function inAnotherCall(tx: TenantTransaction, accountId: string, contactId
 
 /**
  * Whether this phone may still ring or talk from a dial whose contact, and with it the request that held the number, is gone. The send record stays, with ids only.
- *  - The contact was deleted: its number is on the call now (trigger contacts_voice_calls_keep_number). Only that number waits, and longer than 20 minutes while a
+ *  - The contact was deleted: the number that was dialled is on the call now (trigger voice_call_requests_keep_number). Only that number waits, and longer than 20 minutes while a
  *    person is asked about the dial. The last ten digits decide, as for the do-not-call list: the contact may have been saved anew since, in another spelling.
  *  - It was erased, or the call was deleted too: nobody can tell whom that dial was to, so every dial of the workspace waits.
  */
 async function lostDialOpen(tx: TenantTransaction, accountId: string, phoneNumber: string): Promise<boolean> {
   const [row] = await tx.$queryRaw<{ yes: boolean }[]>`SELECT EXISTS (SELECT 1 FROM outbound_intents i
-    LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid
-    WHERE i.account_id = ${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:voice-dial:%`} AND i.status <> 'failed'
-      AND NOT EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = i.account_id AND r.id::text = split_part(i.idempotency_key, ':', 3))
+    LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = ${dialKeyId(4)}
+    WHERE i.account_id = ${accountId}::uuid AND starts_with(i.idempotency_key, ${`${accountId}:voice-dial:`}) AND i.status <> 'failed'
+      AND (${phoneMayRing('i')} OR i.status <> 'accepted')
+      AND NOT EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = i.account_id AND r.id = ${dialKeyId(3)})
       AND CASE WHEN c.remote_phone IS NULL THEN ${phoneMayRing('i')}
-        ELSE right(c.remote_phone, 10) = right(${phoneNumber}, 10) AND (${phoneMayRing('i')} OR i.status <> 'accepted') END) AS yes`;
+        ELSE right(c.remote_phone, 10) = right(${phoneNumber}, 10) END) AS yes`;
   return row?.yes !== false;
 }
 

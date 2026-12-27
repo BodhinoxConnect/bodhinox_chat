@@ -42,14 +42,14 @@ describe.skipIf(!fixtureDatabaseUrls())('stuck AI calls on PostgreSQL (ca1-d)', 
   const jobs = (t: TenantFixture) => q<Job>("SELECT * FROM jobs WHERE tenant_id=$1 AND type='voice.calls_sweep'", [t.accountId]);
   const listed = async () => (await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT account_id::text FROM crm_accounts_for_voice_sweep()`).map((r) => r.account_id);
 
-  it('closes each kind of call after its own time, browser tests included, as unknown and only once', async () => {
+  it('closes each kind of call after its own time, browser tests included, as unknown and only once, but as failed when its phone was never dialled', async () => {
     const late = [await call(a, 'ringing', 95), await call(a, 'dialing', 185), await call(a, 'in_progress', 605), await call(a, 'ringing', 95, 'web_test')];
     const live = [[await call(a, 'ringing', 80), 'ringing'], [await call(a, 'dialing', 170), 'dialing'], [await call(a, 'in_progress', 590), 'in_progress']];
     expect(await listed()).toContain(a.accountId);
     expect(await runVoiceCallsSweep(a.accountId)).toBe(4);
     for (const id of late) {
       expect((await q('SELECT status, ended_by, end_reason, ended_at IS NOT NULL AS ended FROM voice_calls WHERE id=$1', [id]))[0])
-        .toEqual({ status: 'unknown', ended_by: 'sweep', end_reason: 'no_word', ended: true });
+        .toEqual({ ...(id === late[1] ? { status: 'failed', ended_by: 'service' } : { status: 'unknown', ended_by: 'sweep' }), end_reason: 'no_word', ended: true });
       const events = await q<{ event_key: string }>('SELECT event_key, kind, source, applied FROM voice_call_events WHERE call_id=$1', [id]);
       expect(events).toMatchObject([{ kind: 'sweep_timeout', source: 'sweep', applied: true }]);
       expect(events[0].event_key).toMatch(/^sweep:timeout:\d+$/);

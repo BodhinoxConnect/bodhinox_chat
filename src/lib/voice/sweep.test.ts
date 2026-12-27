@@ -91,7 +91,8 @@ describe('runVoiceCallsSweep (ca1-d)', () => {
     const { sql, values } = h.sql[0];
     expect(sql).toContain('FOR UPDATE SKIP LOCKED');
     expect(sql).toContain('account_id = ?::uuid');
-    expect(values).toEqual([A, ago(90), ago(180), ago(300), 200]);
+    // The first one is the condition "was never dialled" (outbound-settle.ts).
+    expect(values.slice(1)).toEqual([A, ago(90), ago(180), ago(300), 200]);
   });
 
   it('leaves a call the state machine does not call late, and one already swept in this minute', async () => {

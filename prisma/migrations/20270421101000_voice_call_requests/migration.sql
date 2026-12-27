@@ -5,6 +5,8 @@
 -- phone_number is there only while a call runs or its result is unclear, in the one spelling of voice_dnc_entries, so two contacts with one
 --   number count as one person: voice_call_requests_live_number_key allows one such row per number, whatever the channel.
 -- call_id: the last call. A deleted call leaves a request that waits or has ended as it is; one that was calling becomes unclear (trigger).
+-- A request that goes with its contact while a number is on it leaves that number on its call (trigger): the phone it was dialled on may still ring, and the
+--   contact may have got another number since. An erasure removes the requests while their calls still have their contact, and then the calls: nothing stays.
 -- crm_due_voice_dials(limit): the waiting requests whose time has come, of all workspaces, at most 100. Ids and times only. The oldest of each workspace first,
 --   then the second of each, so that none takes all places. It reads the due rows only (voice_call_requests_due_idx).
 -- The keys to contacts, voice_lines and voice_calls follow in 20270421101100 to 20270421101300, one parent per file.
@@ -75,6 +77,17 @@ END $$;
 REVOKE ALL ON FUNCTION voice_call_requests_guard() FROM PUBLIC;
 CREATE TRIGGER voice_call_requests_guard BEFORE UPDATE ON voice_call_requests
   FOR EACH ROW EXECUTE FUNCTION voice_call_requests_guard();
+
+-- As crm_voice_calls_keep_number(), which ran just before for the contact: its owner may write there under FORCE RLS (policy voice_call_unlink_owner).
+CREATE FUNCTION voice_call_requests_keep_number() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public,pg_temp AS $$
+BEGIN
+  UPDATE voice_calls SET remote_phone = OLD.phone_number WHERE account_id = OLD.account_id AND id = OLD.call_id AND contact_id IS NULL;
+  RETURN OLD;
+END $$;
+REVOKE ALL ON FUNCTION voice_call_requests_keep_number() FROM PUBLIC;
+CREATE TRIGGER voice_call_requests_keep_number BEFORE DELETE ON voice_call_requests
+  FOR EACH ROW WHEN (OLD.phone_number IS NOT NULL) EXECUTE FUNCTION voice_call_requests_keep_number();
 
 -- FORCE RLS binds the owner of the function below too: without this policy it would find nothing. Skipped when the owner bypasses RLS anyway.
 DO $$ BEGIN

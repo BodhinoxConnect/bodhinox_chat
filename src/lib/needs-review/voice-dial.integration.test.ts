@@ -12,7 +12,7 @@ import { runVoiceDial, runVoiceDialPlace } from '@/lib/voice/outbound-dial';
 import type { OutboundRules } from '@/lib/voice/outbound-rules';
 import { clearLostDials } from '@/lib/voice/outbound-settle';
 import { runVoiceCallsSweep } from '@/lib/voice/sweep';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { answered, finish, postVoice, q, ready, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { countNeedsReview, listNeedsReview, resolveNeedsReview, type NeedsReviewAction } from './review';
 
@@ -314,6 +314,22 @@ describe.skipIf(!fixtureDatabaseUrls())('a person decides whether a call by the 
     expect(await list()).toMatchObject([{ id: item, contact: null, can_send_again: false }]);
     expect(await decide(item, 'send_again')).toMatchObject({ requeued: false });
     expect(await record(item)).toEqual({ key: before.key, status: 'failed' });
+  });
+
+  it('two people at once when only the send record is left: the second is told that it is closed', async () => {
+    const { item, callId } = await open();
+    await q('DELETE FROM voice_call_requests WHERE call_id = $1', [callId]);
+    await q('DELETE FROM voice_calls WHERE id = $1', [callId]);
+    // The first click, not committed yet.
+    const first = await fixtureOwnerPool().connect();
+    try {
+      await first.query('BEGIN');
+      await first.query("UPDATE outbound_intents SET status = 'failed' WHERE id = $1", [item]);
+      const second = decide(item, 'send_again').then(() => 'decided', (error: { code?: string }) => error.code);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      await first.query('COMMIT');
+      expect(await second).toBe('not_open');
+    } finally { first.release(); }
   });
 
   it('an item of an earlier call does not touch the call that runs now', async () => {

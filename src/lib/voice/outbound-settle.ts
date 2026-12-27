@@ -48,6 +48,15 @@ export const DIAL_SENT_KEY = 'app:dial_sent';
 /** dispatchOnce's key of one call's only dial. */
 export const dialKey = (requestId: string, callId: string) => `voice-dial:${requestId}:${callId}`;
 
+/**
+ * Part 3 (the request) or 4 (the call) of a dial's send record `i`, or null when it is no id. Look such records up with starts_with(), never with LIKE: under
+ * row security only that can use the index on the key, and LIKE reads every send of every workspace.
+ */
+export const dialKeyId = (part: 3 | 4) => {
+  const text = Prisma.raw(`split_part(i.idempotency_key, ':', ${part})`);
+  return Prisma.sql`CASE WHEN ${text} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}' THEN left(${text}, 36)::uuid END`;
+};
+
 const HAS_DIAL_SENT = Prisma.sql`EXISTS (SELECT 1 FROM voice_call_events s WHERE s.account_id = c.account_id AND s.call_id = c.id AND s.event_key = ${DIAL_SENT_KEY})`;
 /**
  * The phone of call `c` may have rung. "No event" proves the opposite only while the event would still be there: retention.ts deletes the events of a call,
@@ -82,8 +91,8 @@ export async function neverAgain(tx: TenantTransaction, accountId: string, reque
       COALESCE(bool_or(c.id IS NULL AND i.status <> 'failed'), false)
         OR count(DISTINCT c.id) FILTER (WHERE ${HAS_DIAL_SENT} AND COALESCE(c.end_reason, '') NOT IN ('dial_refused', 'dial_failed'))
           < (SELECT r.attempts FROM voice_call_requests r WHERE r.account_id = ${accountId}::uuid AND r.id = ${requestId}::uuid) AS gone
-    FROM outbound_intents i LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = left(split_part(i.idempotency_key, ':', 4), 36)::uuid
-    WHERE i.account_id = ${accountId}::uuid AND i.idempotency_key LIKE ${`${accountId}:${dialKey(requestId, '%')}`}`;
+    FROM outbound_intents i LEFT JOIN voice_calls c ON c.account_id = i.account_id AND c.id = ${dialKeyId(4)}
+    WHERE i.account_id = ${accountId}::uuid AND starts_with(i.idempotency_key, ${`${accountId}:${dialKey(requestId, '')}`})`;
   if (row?.talked !== false) return 'talked';
   return row.gone === false ? null : 'call_gone';
 }
@@ -135,17 +144,35 @@ export async function closeDialIntentTx(tx: TenantTransaction, accountId: string
  */
 export async function settleDialTx(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
   // Without a lock: a call coming in has no request, and that is nearly every call.
-  const open = await tx.$queryRaw<unknown[]>`SELECT 1 FROM voice_call_requests
-    WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND state IN ('calling', 'unclear')`;
-  if (!open.length) return;
+  const [seen] = await tx.$queryRaw<{ open: boolean; lost: boolean }[]>`SELECT EXISTS (SELECT 1 FROM voice_call_requests r
+      WHERE r.account_id = c.account_id AND r.call_id = c.id AND r.state IN ('calling', 'unclear')) AS open, c.direction = 'outbound' AND c.contact_id IS NULL AS lost
+    FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid`;
+  if (!seen?.open && !seen?.lost) return;
   await tx.$executeRaw`SAVEPOINT voice_dial_settle`;
   try {
-    await settle(tx, accountId, callId);
+    await (seen.open ? settle : settleLost)(tx, accountId, callId);
     await tx.$executeRaw`RELEASE SAVEPOINT voice_dial_settle`;
   } catch (error) {
     await tx.$executeRaw`ROLLBACK TO SAVEPOINT voice_dial_settle`;
     console.error('[voice] a dial was not settled', { error: errorName(error) });
   }
+}
+
+/**
+ * The contact was deleted, and its request with it. The call is still looked up, and what it proves closes the send record: else its number would wait for a
+ * person (outbound-dial.ts).
+ */
+async function settleLost(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
+  const [call] = await tx.$queryRaw<{ confirmed: boolean; dialled: boolean; proven: boolean }[]>`SELECT c.provider_confirmed_at IS NOT NULL AS confirmed, ${DIALLED} AS dialled,
+      (${REACHED} OR c.provider_confirmed_at IS NOT NULL OR COALESCE(c.end_reason, '') IN ('busy', 'not_answered', 'voicemail', 'dial_refused', 'dial_failed')) AS proven
+    FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL`;
+  if (!call) return;
+  if (call.dialled && !call.confirmed) await queueDialLookup(tx, accountId, callId, 1);
+  if (call.dialled && !call.proven) return;
+  const [record] = await tx.$queryRaw<{ request_id: string }[]>`SELECT ${dialKeyId(3)}::text AS request_id FROM outbound_intents i
+    WHERE i.account_id = ${accountId}::uuid AND starts_with(i.idempotency_key, ${`${accountId}:voice-dial:`}) AND ${dialKeyId(4)} = ${callId}::uuid
+      AND NOT EXISTS (SELECT 1 FROM voice_call_requests r WHERE r.account_id = i.account_id AND r.id = ${dialKeyId(3)})`;
+  if (record?.request_id) await closeDialIntentTx(tx, accountId, record.request_id, callId, call.dialled);
 }
 
 async function settle(tx: TenantTransaction, accountId: string, callId: string): Promise<void> {
@@ -167,7 +194,7 @@ async function settle(tx: TenantTransaction, accountId: string, callId: string):
   if (call.reached) await moveRequest(tx, accountId, request.id, { state: 'done' }, 'talked');
   // Proof that nobody was phoned: the event is written before the request goes out, and only while the call is 'dialing'.
   else if (!dialled) {
-    // Swept as 'unknown', it would hold its money for hours, as a call that may have talked.
+    // Swept as 'unknown' (an older sweep), it would hold its money for hours, as a call that may have talked.
     await tx.$executeRaw`UPDATE voice_calls SET status = 'failed' WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid AND status = 'unknown'`;
     await (known(reason) ? refuseRequestTx(tx, accountId, request.id, reason) : failedStart(2 * MINUTE));
   }

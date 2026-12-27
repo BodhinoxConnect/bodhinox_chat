@@ -324,6 +324,29 @@ describe.skipIf(!connectionString)('Calls the AI is to make on PostgreSQL (ca3-c
     await all('DELETE FROM voice_lines WHERE id=$1', [second]);
   });
 
+  it('a request that goes with its contact leaves the dialled number on the call, also when row security binds the owner of the tables', async () => {
+    const contact = await newContact(A, '+919000054321'), id = await wish(A, { contact_id: contact });
+    await start(A, id);
+    const call = (await request(id))!.call_id, role = `dial_owner_${randomUUID().slice(0, 8)}`, db = await pool.connect();
+    const kept = async () => { await db.query('DELETE FROM contacts WHERE id = $1', [contact]); return (await db.query('SELECT remote_phone FROM voice_calls WHERE id = $1', [call])).rows[0].remote_phone; };
+    try {
+      await db.query('BEGIN');
+      await db.query(`CREATE ROLE ${role} NOLOGIN`);
+      await db.query(`GRANT USAGE ON SCHEMA public TO ${role}`);
+      for (const table of ['contacts', 'voice_calls', 'voice_call_requests']) await db.query(`ALTER TABLE ${table} OWNER TO ${role}`);
+      for (const name of ['crm_voice_calls_keep_number', 'voice_call_requests_keep_number']) await db.query(`ALTER FUNCTION ${name}() OWNER TO ${role}`);
+      await db.query('UPDATE voice_calls SET contact_id = $2 WHERE id = $1', [call, contact]);
+      // The role is really bound: without the policies that the migrations give such an owner it sees nothing.
+      await db.query(`SET LOCAL ROLE ${role}`);
+      expect((await db.query('SELECT 1 FROM voice_calls WHERE id = $1', [call])).rows).toEqual([]);
+      await db.query('RESET ROLE');
+      await db.query(`CREATE POLICY dial_test_update ON voice_calls FOR UPDATE TO ${role} USING (true) WITH CHECK (true)`);
+      await db.query(`CREATE POLICY dial_test_read ON voice_calls FOR SELECT TO ${role} USING (true)`);
+      expect(await kept()).toBe(NUMBER);
+    } finally { await db.query('ROLLBACK'); db.release(); }
+    await all('DELETE FROM contacts WHERE id = $1', [contact]);
+  });
+
   it('every key and check covers every row, the trigger is on, and the indexes are valid', async () => {
     expect(await all(`SELECT conname FROM pg_constraint WHERE NOT convalidated AND conrelid = ANY('{voice_call_requests,voice_lines}'::regclass[])`)).toEqual([]);
     expect(await all(`SELECT conname AS name, confrelid::regclass::text AS parent, confdeltype AS on_delete FROM pg_constraint WHERE contype='f' AND conrelid='voice_call_requests'::regclass ORDER BY 1`)).toEqual([
@@ -333,8 +356,9 @@ describe.skipIf(!connectionString)('Calls the AI is to make on PostgreSQL (ca3-c
       { name: 'voice_call_requests_line_fkey', parent: 'voice_lines', on_delete: 'c' },
     ]);
     expect(await all(`SELECT p.proname AS name, t.tgenabled AS on, p.prosecdef AS definer, p.proconfig AS config, has_function_privilege('public', p.oid, 'EXECUTE') AS everyone
-      FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgrelid='voice_call_requests'::regclass`)).toEqual(
-      [{ name: 'voice_call_requests_guard', on: 'O', definer: false, config: ['search_path=public, pg_temp'], everyone: false }]);
+      FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgrelid='voice_call_requests'::regclass ORDER BY 1`)).toEqual(
+      [{ name: 'voice_call_requests_guard', on: 'O', definer: false, config: ['search_path=public, pg_temp'], everyone: false },
+        { name: 'voice_call_requests_keep_number', on: 'O', definer: true, config: ['search_path=public, pg_temp'], everyone: false }]);
     const indexes = ['voice_call_requests_call_idx', 'voice_call_requests_contact_idx', 'voice_call_requests_due_idx', 'voice_call_requests_live_number_key', 'voice_lines_live_outbound_trunk_key'];
     expect((await all('SELECT c.relname AS name FROM pg_index i JOIN pg_class c ON c.oid=i.indexrelid WHERE i.indisvalid AND c.relname=ANY($1) ORDER BY 1', [indexes])).map((r) => r.name)).toEqual(indexes);
   });

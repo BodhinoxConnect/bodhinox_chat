@@ -453,7 +453,8 @@ async function resolveVoiceRun(accountId: string, userId: string, id: string, ac
  * ca3-c: decides whether a call the AI made went out. Null: `id` is no dial. "It went out" ends the request. "Call again" phones nobody: the request waits,
  * and its next dial passes every check again under a key of its own. The key of this dial stays taken, and four dials stay the limit. Either answer frees the
  * number, so there is none while the phone may still ring or talk: 'not_yet'. A request that can lead to no call ends as such. Only the worker may read
- * requests. Locks as outbound-settle.ts says: call, request, send record (SKIP LOCKED, because an erasure takes those first).
+ * requests. Locks as outbound-settle.ts says: call, request, send record (SKIP LOCKED, because an erasure takes those first). With only the send record left
+ * it is the one lock, so a second click waits for the first and is told that the item is closed.
  */
 async function resolveVoiceDial(accountId: string, userId: string, id: string, action: NeedsReviewAction): Promise<{ requeued: boolean } | 'not_open' | 'not_yet' | null> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
@@ -473,7 +474,7 @@ async function resolveVoiceDial(accountId: string, userId: string, id: string, a
     // The settling failed: the hourly clean-up repeats it first.
     if (request?.state === 'calling') return refusal();
     const [open] = await tx.$queryRaw<{ status: string }[]>(Prisma.sql`SELECT i.status FROM outbound_intents i
-      WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} AND NOT ${phoneMayRing('i')} FOR UPDATE OF i SKIP LOCKED`);
+      WHERE i.id = ${id}::uuid AND ${openIntent(accountId)} AND NOT ${phoneMayRing('i')} FOR UPDATE OF i ${call || request ? Prisma.sql`SKIP LOCKED` : Prisma.empty}`);
     if (!open) return refusal();
 
     const sent = action === 'was_sent';
