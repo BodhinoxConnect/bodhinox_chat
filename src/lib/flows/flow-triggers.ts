@@ -50,3 +50,21 @@ export function effectiveTriggers(flow: FlowTriggerSource): FlowTriggerConfig[] 
 export function effectiveTriggerTypes(flow: FlowTriggerSource): FlowTriggerType[] {
   return [...new Set(effectiveTriggers(flow).map((t) => t.trigger_type))];
 }
+
+/**
+ * The kinds of start whose flows have an order (A06), first asked first, as triggers.ts byPrecedence asks them; a tap on a
+ * template's button and on any other button is one. Comments have their own ranking (comment-matching.ts). Runs beside the
+ * chat (tag, date, event) have none, and among keywords matched by meaning the AI picks.
+ */
+export const ORDER_KINDS = [
+  'ig_comment', 'ig_live_comment', 'order_received', 'ad_click', 'ig_ref', 'button_reply', 'ig_story_mention', 'ig_share_to_story',
+  'ig_shared_post', 'ig_story_reply', 'keyword', 'contact_created', 'first_inbound_message', 'outside_hours', 'default_reply',
+] as const satisfies readonly FlowTriggerType[];
+export type OrderKind = (typeof ORDER_KINDS)[number];
+
+/** The ORDER_KINDS entry a trigger is asked in, or null when it has no order. */
+export function orderKind({ trigger_type, config }: FlowTriggerConfig): OrderKind | null {
+  if (trigger_type === 'keyword' && (config as { match_type?: unknown }).match_type === 'intent') return null;
+  const type = trigger_type === 'template_reply' ? 'button_reply' : trigger_type;
+  return ORDER_KINDS.find((kind) => kind === type) ?? null;
+}

@@ -482,6 +482,20 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       await expect(q('UPDATE member_preferences SET favourite_flows=$3 WHERE account_id=$1 AND user_id=$2', [A(), viewer.userId, ids])).rejects.toThrow('member_preferences_favourite_flows_check');
     });
 
+    it('live flows come only when asked for, oldest first, with the kinds of start that are live, not those of the draft', async () => {
+      const read = async (user = owner) => (await answer(await callRoute(getSettings, await signedRequest(user, 'GET', '/api/flows/settings?flows=1')))).body.live_flows;
+      const word1 = await flow('Word', 'keyword', word('zebra'), { extra: [{ trigger_type: 'template_reply', config: { template_name: 'x' } }, { trigger_type: 'button_reply', config: { reply_ids: ['1'] } }] });
+      await flow('Meaning', 'keyword', { match_type: 'intent', intent: 'price' });
+      await flow('Tag', 'tag_added', {});
+      await flow('Draft', 'keyword', word('zebra'), { status: 'draft' });
+      await flow('Paused', 'keyword', word('zebra'), { status: 'paused' });
+      const web = await flow('Web', 'default_reply', {}, { scope: 'webchat' });
+      await q("UPDATE flows SET trigger_type='ad_click',trigger_config='{}',extra_triggers='[]' WHERE id=$1", [word1]);
+      expect(await read(viewer)).toEqual([{ id: word1, name: 'Word', channel: 'whatsapp', kinds: ['keyword', 'button_reply'] }, { id: web, name: 'Web', channel: 'webchat', kinds: ['default_reply'] }]);
+      expect(await read(t.b.users.owner)).not.toContainEqual(expect.objectContaining({ id: word1 }));
+      expect((await settings()).body).not.toHaveProperty('live_flows');
+    });
+
     it('a member who left: their name goes, the switch stays', async () => {
       const { admin } = t.a.users;
       await save({ keyword_replies_off: true }, admin);

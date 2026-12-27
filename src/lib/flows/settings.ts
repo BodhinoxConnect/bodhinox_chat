@@ -13,6 +13,8 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { flowManageToolsEnabled } from './extra-steps-flag';
+import { effectiveTriggers, orderKind, type OrderKind } from './flow-triggers';
+import type { FlowChannelScope } from './types';
 
 /** The table's checks hold the same numbers. */
 export const MAX_FLOW_ORDER = 500;
@@ -80,6 +82,9 @@ export interface FlowSettings {
   flow_order: string[];
 }
 
+/** A live flow as the order window lists it. `kinds`: what starts it (ORDER_KINDS), read from the version that is live. */
+export interface LiveFlow { id: string; name: string; channel: FlowChannelScope; kinds: OrderKind[] }
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = () => new FlowSettingsError('invalid_settings');
 
@@ -124,15 +129,28 @@ async function countFlows(tx: TenantTransaction, accountId: string, ids: string[
   return count;
 }
 
+/** Every live flow that has a place in an order, oldest first: the order the engine asks them in when none is set. */
+async function readLiveFlows(tx: TenantTransaction, accountId: string): Promise<LiveFlow[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; channel: FlowChannelScope; trigger_type: string; trigger_config: unknown; extra_triggers: unknown }[]>`
+    SELECT f.id::text AS id,f.name,COALESCE(v.channel_scope,f.channel_scope) AS channel,COALESCE(v.trigger_type,f.trigger_type) AS trigger_type,
+      COALESCE(v.trigger_config,f.trigger_config) AS trigger_config,COALESCE(v.extra_triggers,f.extra_triggers) AS extra_triggers
+    FROM flows f LEFT JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
+    WHERE f.account_id=${accountId}::uuid AND f.status='active' ORDER BY f.created_at,f.id`;
+  return rows.map(({ id, name, channel, ...row }) => ({ id, name, channel,
+    kinds: [...new Set(effectiveTriggers(row).map(orderKind).filter((kind) => kind !== null))] })).filter((flow) => flow.kinds.length > 0);
+}
+
 function member(tenant: TenantContext): string {
   if (!tenant.userId) throw new Error('A member identity is required');
   return tenant.userId;
 }
 
-export async function loadFlowSettings(tenant: TenantContext): Promise<FlowSettings & { favourite_flows: string[] }> {
+/** `withFlows`: also the live flows, from the same moment as the order. */
+export async function loadFlowSettings(tenant: TenantContext, withFlows = false): Promise<FlowSettings & { favourite_flows: string[]; live_flows?: LiveFlow[] }> {
   const userId = member(tenant);
   return withTenant(tenant, async (tx) => ({
     ...await readSettings(tx, tenant.accountId), favourite_flows: await readFavourites(tx, tenant.accountId, userId),
+    ...(withFlows ? { live_flows: await readLiveFlows(tx, tenant.accountId) } : {}),
   }));
 }
 
