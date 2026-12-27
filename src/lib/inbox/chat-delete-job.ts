@@ -354,8 +354,11 @@ async function removeMessages(r: Request, messages: DoomedMessage[], instagram: 
     await noteCustomerOnIntents(tx, r);
     // What the message would still start: its job holds the text too. One that runs right now is left to the last look.
     await tx.$executeRaw`DELETE FROM jobs WHERE tenant_id=${accountId}::uuid AND type='inbound.actions' AND status<>'running' AND ${lookedAt(waiting)} AND dedupe_key=ANY(${ids.map((id) => `inbound:${id}`)}::text[])`;
+    // The messages before the contact, which the insert below locks: a START of this chat takes them in that order (recordStart).
+    await tx.$queryRaw`SELECT 1 FROM messages WHERE account_id=${accountId}::uuid AND conversation_id=${r.conversationId}::uuid AND id=ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
     // When a customer who is opted out sent their STOP goes with its message (contacts/consent-order.ts), so the consent history keeps it:
-    // a START they sent before it may still be waiting in another chat, or arrive late.
+    // a START they sent before it may still be waiting in another chat, or arrive late. The history then shows the opt-out twice: this
+    // row (source system, when the STOP was sent) and its own (keyword, when it was recorded); one more for each further batch with a STOP.
     await tx.$executeRaw`INSERT INTO contact_consent_events(account_id, contact_id, channel, kind, state, source, created_at)
       SELECT c.account_id, c.contact_id, c.channel, 'marketing', 'opted_out', 'system', max((s.context->>'at')::timestamptz)
       FROM inbound_action_steps s JOIN conversations c ON c.account_id=s.account_id AND c.id=${r.conversationId}::uuid
