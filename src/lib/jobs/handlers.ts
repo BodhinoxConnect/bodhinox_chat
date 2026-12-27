@@ -349,8 +349,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       const nextPassAt = () => new Date(Date.now() + 2_000);
       // A links pass of "Retry failed" carries the pass of pending people that must wait for it (`pendingAfter`).
       const pendingAfter = job.payload.pendingAfter === true;
-      // The numbers a limited member who asked for this "Retry failed" may use (resume route). Without them: every number.
-      const allowed = Array.isArray(job.payload.allowedNumbers) ? job.payload.allowedNumbers.map(String) : undefined;
+      // The numbers a limited member who asked for this "Retry failed" may use (resume route). Without them, and for any other pass: every number.
+      const allowed = scope === 'failed' && Array.isArray(job.payload.allowedNumbers) ? job.payload.allowedNumbers.map(String) : undefined;
       // Backlog 92: a campaign with a time per person goes on by its people's times (lib/broadcasts/local-time); null for every other one.
       let timed: Awaited<ReturnType<typeof timedCampaign>> = null;
       let failed = false;
