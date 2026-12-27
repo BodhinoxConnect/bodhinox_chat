@@ -2854,6 +2854,12 @@ Instagram ref links for people who already have a chat (A06 100, second part): n
 - **Watch:** `[ref start] done` says in a fixed word why a tap started nothing (`too_old`, `flow_running`, `contact_opted_out`, `no_flow` and so on). Many `too_old` mean that the worker is more than 30 minutes behind. `[ref start] not queued` says why a notice queued nothing (`no_time`, `other_source`, `no_key`, `no_chat`, `repeated`). A STOP that Meta delivers only after the start cannot be seen by it; it ends the run when it arrives. The same goes for a STOP in a delivery that failed for good.
 - **Rollback:** unset it on both services, in any order. Starts that are queued then end without sending. A flow that a tap already started goes on, but its next message needs one of the customer's within 24 hours. The field may stay subscribed: older releases only save the key too. A subscription job that was still waiting ends within an hour. **Before going back to an older release** unset it and wait until this returns 0: `SELECT count(*) FROM jobs WHERE type='flow.ref_start' AND status IN ('pending','running');`. An older worker does not know the job: it tries each one 5 times, sends nothing and leaves it as failed. No migration rollback.
 
+Contact table, tags, archive and addresses (A07): four new variables, all default off (exactly `true` turns one on), read at run time.
+
+- **`CONTACT_TOOLS_ENABLED`** on Bodhinox-Worker first, restart, then on Bodhinox-Web. Off: nothing changes, `/api/contacts/views` answers 404.
+- **`CONTACT_ARCHIVE_ENABLED`** (worker first, then web), **`CONTACT_BULK_SEQUENCE_ENABLED`** (web) and **`CONTACT_ADDRESSES_ENABLED`** (web): no code uses them yet; leave them unset.
+- **Rollback:** unset them on web first, then on the worker. What was stored stays.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
