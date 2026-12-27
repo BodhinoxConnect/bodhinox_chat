@@ -15,6 +15,7 @@ from test_signing import VECTORS
 
 from voice_service import phrases, prompt
 from voice_service.engine.base import LANGUAGES, Caller, EngineNotReady
+from voice_service.quiet_logs import set_call
 
 OPENING = "I am calling on behalf of Test Shop. Is this a good time to talk?"
 PHONE = {"sip.callStatus": "ringing", "sip.phoneNumber": MARKED_NUMBER, "sip.callID": "SCL_marked"}
@@ -113,9 +114,6 @@ async def test_nothing_is_heard_or_subscribed_until_the_phone_is_picked_up(app):
 @pytest.mark.parametrize("case", VECTORS["outbound_finish"], ids=lambda case: case["name"])
 @fast
 async def test_every_end_of_the_contract(app, case):
-    if case["disconnect_reason"] == "SIP_TRUNK_FAILURE" and case["phone"] == "ringing":
-        if case["finish"]["reason"] == "dial_failed":
-            pytest.skip("the contract is being changed: a phone that rang gives service_error")
     if case["phone"] == "never_joined":
         kit = dial(app)
         result = await unanswered(kit)
@@ -500,6 +498,23 @@ async def test_no_more_calls_works_as_on_a_call_in(app, way):
     kit.room.leave()
     await kit.over()
     assert app.problems == []
+
+
+def test_a_lost_wish_is_logged_with_the_id_of_the_call(app, caplog):
+    @fast
+    async def run():
+        app.grant["call_id"] = VECTORS["claim_reply"]["call_id"]
+        kit = await talking(app)
+        app.always["turns"] = refuse(422, "invalid")
+        kit.engine.events.stop_calls()
+        await asyncio.sleep(3)
+        kit.room.leave()
+        await kit.over()
+
+    set_call(None)
+    run()
+    [lost] = [line for line in caplog.messages if "code=opt_out_lost" in line]
+    assert f"call={VECTORS['claim_reply']['call_id']} " in lost
 
 
 def test_every_outbound_sentence_exists_and_thanks_nobody_for_calling():

@@ -6,6 +6,7 @@ from datetime import date
 import pytest
 from fakes import T0, fast, now
 from fakes_app import CLAIM, GOALS, MEMORY, NO_CONNECTION, NO_REPLY, SECRET, TOKEN, WORDS, Say, refuse
+from test_signing import VECTORS
 
 from voice_service import signing
 from voice_service.app_client import AppClient, NoReply, Refused, _session_info, encode
@@ -158,6 +159,25 @@ async def test_claim_returns_time_zero(app):
     grant = await app.client().claim(CLAIM)
     assert (grant.channel, grant.started_at_ms, grant.reissued) == ("web_test", app.started_at_ms, False)
     assert app.problems == []
+
+
+@fast
+async def test_the_claim_reply_of_the_vectors_is_read(app):
+    reply = VECTORS["claim_reply"]
+    app.next["claim"] = [Say(200, reply)]
+    grant = await app.client().claim(CLAIM)
+    assert (grant.call_id, grant.direction, grant.purpose) == (reply["call_id"], "outbound", "service")
+
+
+@pytest.mark.parametrize(
+    "more",
+    [{}, {"call_id": None}, {"call_id": 7}, {"call_id": "SCL_1"}, {"call_id": "5b1d9a52-7a55-4e0e-9b39"}],
+    ids=str,
+)
+@fast
+async def test_a_missing_or_malformed_call_id_is_ignored(app, more):
+    app.grant |= more
+    assert (await app.client().claim(CLAIM)).call_id is None
 
 
 @pytest.mark.parametrize(
