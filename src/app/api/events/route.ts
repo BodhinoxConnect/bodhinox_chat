@@ -47,6 +47,8 @@ const tables = new Set([
   // Note events carry ids only (src/lib/realtime/projection.ts).
   'conversation_notes',
 ]);
+/** Still accepted, for a tab opened before a release, but nothing is sent: no page listens to them and the campaign pages read again by themselves. */
+const silent = new Set(['broadcasts', 'broadcast_recipients']);
 /**
  * One live-update stream per browser tab (the client multiplexes every
  * subscription onto it). A stream sleeps until a NOTIFY for its account wakes
@@ -179,7 +181,7 @@ export async function GET(request: Request) {
           // Stage 5: a restricted agent's stream carries no event of a conversation they may not see.
           // A custom role (v3.2-a): the chats level decides which chats, and tables of an area without access are left out.
           const reader = current.customRole ? { ...current, role: areaRole(current, 'chats') ?? 'viewer' } : current;
-          const readable = current.customRole ? requested.filter((table) => tableRole(current, table)) : requested;
+          const readable = requested.filter((table) => !silent.has(table) && (!current.customRole || tableRole(current, table)));
           const restricted = visibilityRestricted(reader.role);
           const rows = await withTenant(reader, async (tx) => {
             if (mask === undefined) mask = await loadPhoneMask(tx, reader);

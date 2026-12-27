@@ -69,9 +69,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (!RECONCILE_RESOLUTIONS.includes(resolution) || !Array.isArray(recipientIds) || recipientIds.length === 0
       || recipientIds.length > MAX_RECONCILE_BATCH || !recipientIds.every((r) => typeof r === 'string' && UUID.test(r)))
       return NextResponse.json({ error: `Choose sent or not_sent for 1 to ${MAX_RECONCILE_BATCH} recipients` }, { status: 400 });
-    const result = await withTenant(tenantOf(caller), (tx) => reconcileBroadcastRecipients(tx, {
+    const result = await withTenant(tenantOf(caller), async (tx) => (await campaignUsable(tx, caller.accountId, id)) ? reconcileBroadcastRecipients(tx, {
       accountId: caller.accountId, userId: caller.userId, broadcastId: id, recipientIds: recipientIds as string[], resolution,
-    }));
+    }) : null);
+    if (!result) return notFound();
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof ReconcileError) return notFound();

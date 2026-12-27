@@ -113,6 +113,12 @@ describe('POST /api/whatsapp/broadcast/[id]/reconcile', () => {
     expect(h.calls).toEqual([['reconcile', { accountId: ACCT, userId: USER, broadcastId: BID, recipientIds: [R1], resolution: 'not_sent' }]]);
   });
 
+  it("follows the member's channel access: 404 like an unknown campaign, nothing recorded", async () => {
+    h.usable = false;
+    expect((await post({ resolution: 'sent', recipientIds: [R1] })).status).toBe(404);
+    expect(h.calls).toEqual([]);
+  });
+
   it('refuses an agent, a member without campaigns.send, and a cross-site request', async () => {
     h.role = 'agent';
     expect((await post({ resolution: 'sent', recipientIds: [R1] })).status).toBe(403);

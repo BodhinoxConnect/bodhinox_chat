@@ -5,6 +5,8 @@
 // sent has no sent time, so it counts on the day it was queued, as in the daily campaign report (lib/analytics/reports.ts).
 
 import { Prisma } from '@prisma/client';
+import { withoutJit } from '@/lib/analytics/queries';
+import { campaignUsableSql } from '@/lib/analytics/usable-channels';
 import { MAX_ROWS, type MeasureId } from './catalogue';
 import { fromSql, toSql, whenKey, whereSql, type ExploreSource, type SourceQuery, type SourceRow } from './source';
 
@@ -25,11 +27,15 @@ const RANK: Record<CampaignMeasure, Prisma.Sql> = {
   'campaigns.readRate': Prisma.sql`g.read::numeric / nullif(g.delivered, 0)`,
 };
 
-/** The default number (CTE `dn`) and the campaigns with the number they were sent from, both as in campaignFunnel. */
+/**
+ * The default number (CTE `dn`) and the campaigns the member may see, with the number they were sent from, both as in campaignFunnel.
+ * Every figure here covers these campaigns only, also the total of a period.
+ */
 const campaigns = (accountId: string) => Prisma.sql`dn AS (
   SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
   FROM whatsapp_config w WHERE w.account_id=${accountId}::uuid), b AS (
-  SELECT id, name, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts WHERE account_id=${accountId}::uuid)`;
+  SELECT id, name, COALESCE(whatsapp_config_id, (SELECT id FROM dn)) AS number_id FROM broadcasts
+  WHERE account_id=${accountId}::uuid AND ${campaignUsableSql(accountId)})`;
 
 /** The reply rule of campaignFunnel, word for word (a test keeps them equal). */
 const replied = (accountId: string) => Prisma.sql`r.contact_id IS NOT NULL AND COALESCE(r.sent_at, r.delivered_at) IS NOT NULL AND EXISTS (
@@ -54,6 +60,7 @@ export const campaignsSource: ExploreSource = {
     const named = q.group === 'campaign';
     const columns = Prisma.sql`r.broadcast_id, r.contact_id, r.whatsapp_config_id, r.status, r.sent_at, r.delivered_at, r.read_at`;
 
+    await withoutJit(q.tx);
     // Two reads instead of one COALESCE, so the first keeps using the (account_id, sent_at) index.
     // The row without a key is the whole period; it sorts first, so the limit never drops it.
     const found = await q.tx.$queryRaw<Row[]>(Prisma.sql`

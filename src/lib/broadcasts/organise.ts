@@ -18,7 +18,7 @@ import { NextResponse } from 'next/server';
 import { Prisma } from '@prisma/client';
 
 import { withoutJit } from '@/lib/analytics/queries';
-import { campaignIdUsableSql } from '@/lib/analytics/usable-channels';
+import { campaignIdUsableSql, campaignUsableSql } from '@/lib/analytics/usable-channels';
 import { toErrorResponse } from '@/lib/auth/account';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { likePrefix } from '@/lib/flows/replay';
@@ -54,9 +54,10 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
       ${JSON.stringify({ broadcast_id: broadcastId })}::jsonb)`;
 }
 
+/** A campaign the member may not see is answered like an unknown one. */
 async function campaignRow(tx: TenantTransaction, accountId: string, id: string): Promise<{ status: string; archived_at: Date | null }> {
   const [row] = await tx.$queryRaw<{ status: string; archived_at: Date | null }[]>`
-    SELECT status, archived_at FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+    SELECT status, archived_at FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND ${campaignUsableSql(accountId)}`;
   if (!row) throw new OrganiseError('not_found', 404);
   return row;
 }
@@ -78,6 +79,7 @@ function openSend(accountId: string, broadcastId: string): Prisma.Sql {
 export async function archiveBroadcast(scope: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new OrganiseError('not_found', 404);
   await withTenant(scope, async (tx) => {
+    await campaignRow(tx, scope.accountId, id);
     const done = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`UPDATE broadcasts b SET archived_at=now()
       WHERE b.account_id=${scope.accountId}::uuid AND b.id=${id}::uuid AND b.archived_at IS NULL
         AND b.status = ANY(${[...ARCHIVABLE_STATUSES]}::text[])
@@ -95,10 +97,10 @@ export async function archiveBroadcast(scope: TenantContext, id: string): Promis
 export async function unarchiveBroadcast(scope: TenantContext, id: string): Promise<void> {
   if (!isUuid(id)) throw new OrganiseError('not_found', 404);
   await withTenant(scope, async (tx) => {
+    await campaignRow(tx, scope.accountId, id);
     const changed = await tx.$executeRaw`UPDATE broadcasts SET archived_at=NULL
       WHERE account_id=${scope.accountId}::uuid AND id=${id}::uuid AND archived_at IS NOT NULL`;
     if (changed) await audit(tx, scope, 'broadcast.unarchived', id);
-    else await campaignRow(tx, scope.accountId, id);
   });
 }
 

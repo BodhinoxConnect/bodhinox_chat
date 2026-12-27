@@ -12,6 +12,7 @@ import { encodeQuery } from '@/lib/data/transport';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { sequenceSubscriptions } from '@/lib/sequences/subscriptions';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { ALREADY_PAID_SKIP_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import {
   apiKeyRequest, cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, setCustomRole, signedRequest,
   type FixtureUser, type TenantPair,
@@ -22,7 +23,7 @@ const seed = String(Date.now()).slice(-6);
 const INSTAGRAM = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '123456', INSTAGRAM_APP_SECRET: 'test-only-secret', INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'test-only-verify',
 };
-const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED'];
+const SWITCHES = ['CAMPAIGN_MULTI_NUMBER_ENABLED', 'CAMPAIGN_AB_TEST_ENABLED', 'CAMPAIGN_ORGANISE_ENABLED', 'CAMPAIGN_PAYMENT_RESULTS_ENABLED', 'CAMPAIGN_COST_CAP_ENABLED', 'AUDIENCE_TOOLS_ENABLED', 'TEMPLATE_ORGANISE_ENABLED'];
 
 describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on PostgreSQL', { timeout: 180_000 }, () => {
   let pair: TenantPair;
@@ -58,12 +59,15 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
     '/api/broadcasts/ID/pause': () => import('@/app/api/broadcasts/[id]/pause/route'),
     '/api/broadcasts/ID/cancel-remaining': () => import('@/app/api/broadcasts/[id]/cancel-remaining/route'),
     '/api/broadcasts/ID/schedule': () => import('@/app/api/broadcasts/[id]/schedule/route'),
-    '/api/broadcasts/drafts/ID': () => import('@/app/api/broadcasts/drafts/[id]/route'),
+    '/api/broadcasts/ID/archive': () => import('@/app/api/broadcasts/[id]/archive/route'),
+    '/api/broadcasts/ID/labels': () => import('@/app/api/broadcasts/[id]/labels/route'),
     '/api/broadcasts/estimate': () => import('@/app/api/broadcasts/estimate/route'),
     '/api/broadcasts/sales': () => import('@/app/api/broadcasts/sales/route'),
     '/api/broadcasts/organise': () => import('@/app/api/broadcasts/organise/route'),
     '/api/audience/retarget-options': () => import('@/app/api/audience/retarget-options/route'),
     '/api/dashboard/operations': () => import('@/app/api/dashboard/operations/route'),
+    '/api/whatsapp/templates/sent': () => import('@/app/api/whatsapp/templates/sent/route'),
+    '/api/analytics/explore': () => import('@/app/api/analytics/explore/route'),
     '/api/whatsapp/health': () => import('@/app/api/whatsapp/health/route'),
     '/api/v1/broadcasts/ID': () => import('@/app/api/v1/broadcasts/[id]/route'),
   };
@@ -75,8 +79,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
     return answer(await callRoute((await routes[name]())[method] as never, request, { id }));
   };
   /** What the pages read through the data API. */
-  const read = async (user: FixtureUser, resource: string, filter?: [string, string]) => {
-    const { url } = encodeQuery({ resource, operation: 'select', filters: filter ? [{ field: filter[0], op: 'eq', value: filter[1] }] : [] });
+  const read = async (user: FixtureUser, resource: string, filter?: [string, string], sort?: string) => {
+    const { url } = encodeQuery({ resource, operation: 'select', filters: filter ? [{ field: filter[0], op: 'eq', value: filter[1] }] : [], ...(sort && { orders: [{ field: sort, ascending: false }] }) });
     const path = url.split('?')[0];
     const request = await signedRequest(user, 'GET', url);
     setRouteHeader(request.headers, path);
@@ -198,8 +202,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       await q("UPDATE broadcasts SET status='failed' WHERE id=$1", [id]);
       await q("UPDATE broadcast_recipients SET status='failed' WHERE broadcast_id=$1", [id]);
       expect(await resume(agent, 'failed')).toMatchObject({ status: 403, body: { code: 'instagram_not_allowed' } });
-      // Only the people on their own account are left.
-      await q("UPDATE broadcast_recipients SET status='sent' WHERE broadcast_id=$1 AND conversation_id=$2", [id, onY]);
+      // Only the people on their own account are left: a person who paid is never sent to again.
+      await q('UPDATE broadcast_recipients SET error_code=$3 WHERE broadcast_id=$1 AND conversation_id=$2', [id, onY, ALREADY_PAID_SKIP_CODE]);
       expect((await resume(agent, 'failed')).status).toBe(202);
       for (const [action, status] of [['pause', 'sending'], ['cancel-remaining', 'paused']]) {
         const other = await paused();
@@ -335,8 +339,8 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await seen(agent)).toEqual([onA, onB, split].sort());
     });
 
-    it('labels, orders, Home and a draft follow too', async () => {
-      const draft = await campaign(B, [], { status: 'draft' });
+    it('labels, orders and Home follow too', async () => {
+      const newest = await campaign(B);
       const eid = async (user: FixtureUser) => (await call(user, 'GET', `/api/broadcasts/organise?ids=${onA},${onB}&label=eid`)).body;
       const latest = async (user: FixtureUser) => (await call(user, 'GET', '/api/dashboard/operations')).body.latestBroadcast?.id;
       const orders = async (id: string) => (await call(agent, 'GET', `/api/broadcasts/sales?ids=${id}`)).body.sales[id];
@@ -344,15 +348,68 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(await eid(agent)).toMatchObject({ by_campaign: { [onA]: ['Eid'] }, ids: [onA] });
       expect(Object.keys((await eid(agent)).by_campaign)).toEqual([onA]);
       expect(await latest(agent)).toBe(onA);
-      expect((await call(agent, 'GET', '/api/broadcasts/drafts/ID', undefined, draft)).status).toBe(404);
       expect(await orders(onB)).toEqual({ orders: 0, revenue: [] });
       await free();
       for (const user of [owner, agent]) {
         expect(Object.keys((await eid(user)).by_campaign).sort()).toEqual([onA, onB].sort());
         expect((await eid(user)).ids).toHaveLength(3);
-        expect(await latest(user)).toBe(draft);
-        expect((await call(user, 'GET', '/api/broadcasts/drafts/ID', undefined, draft)).status).toBe(200);
+        expect(await latest(user)).toBe(newest);
       }
+    });
+
+    it('My dashboards count and name the same campaigns', async () => {
+      const sent = async (user: FixtureUser, group: string, where: object[] = []) => {
+        const cards = JSON.stringify([{ id: 'c', measures: ['campaigns.sent'], group, where }]);
+        const { status, body } = await call(user, 'GET', `/api/analytics/explore?preset=7d&cards=${encodeURIComponent(cards)}`);
+        expect([status, body.cards[0].status], JSON.stringify(body)).toEqual([200, 'ok']);
+        return { ids: body.cards[0].rows.map((row: { key: string }) => row.key), total: body.cards[0].totals[0] };
+      };
+      const [{ n }] = await q("SELECT count(*)::int AS n FROM broadcast_recipients WHERE account_id=$1 AND status='sent'", [account()]);
+      for (const user of [owner, admin, agent]) {
+        expect((await sent(user, 'campaign')).ids).toEqual(expect.arrayContaining([onA, onB, split]));
+        expect((await sent(user, 'day')).total).toBe(n);
+      }
+      await only(A);
+      const { ids, total } = await sent(agent, 'campaign');
+      expect(ids).toContain(onA);
+      expect(ids).not.toContain(onB);
+      expect(ids).not.toContain(split);
+      expect((await sent(agent, 'day')).total, 'the same total by day').toBe(total);
+      expect(total).toBeLessThan(n);
+      expect((await sent(agent, 'day', [{ group: 'campaign', keys: [onB] }])).total).toBe(0);
+      expect((await sent(agent, 'day', [{ group: 'campaign', keys: [onA] }])).total).toBe(2);
+    });
+
+    it('changing the cost cap, the archive and the labels need the same access', async () => {
+      const cap = await campaign(B), known = await campaign(A), unknown = randomUUID();
+      const stored = async (id: string) => (await q(`SELECT cost_cap_minor::int AS cap, archived_at IS NOT NULL AS archived,
+        ARRAY(SELECT l.name FROM broadcast_labels l WHERE l.broadcast_id=b.id) AS labels FROM broadcasts b WHERE id=$1`, [id]))[0];
+      const changes: [string, string, unknown?][] = [['PATCH', '/api/broadcasts/ID/cost-cap', { capMinor: 5000 }], ['PUT', '/api/broadcasts/ID/labels', { labels: ['Diwali'] }],
+        ['POST', '/api/broadcasts/ID/archive'], ['DELETE', '/api/broadcasts/ID/archive']];
+      await only(A);
+      for (const [method, path, body] of changes) {
+        const missing = await call(agent, method, path, body, unknown);
+        expect(missing.status, path).toBe(404);
+        if (method === 'DELETE') await q('UPDATE broadcasts SET archived_at=now() WHERE id=$1', [cap]);
+        const before = await stored(cap);
+        expect(await call(agent, method, path, body, cap), `${method} ${path}`).toEqual(missing);
+        expect(await stored(cap), `${method} ${path}`).toEqual(before);
+        expect((await call(agent, method, path, body, known)).status, `${method} ${path}`).toBe(200);
+      }
+      expect(await stored(known)).toEqual({ cap: 5000, archived: false, labels: ['Diwali'] });
+      await free();
+      for (const user of [owner, admin, agent])
+        for (const [method, path, body] of changes) expect((await call(user, method, path, body, cap)).status, `${method} ${path}`).toBe(200);
+    });
+
+    it('an archived template is drawn for a campaign the member may see', async () => {
+      const name = `kept_${seed}`;
+      await q("INSERT INTO message_templates(account_id,user_id,name,language,body_text,status,archived_at) VALUES($1,$2,$3,'en','Hi','APPROVED',now())", [account(), owner.userId, name]);
+      await q('UPDATE broadcasts SET template_name=$2 WHERE id = ANY($1::uuid[])', [[onA, onB, split], name]);
+      const drawn = async (user: FixtureUser, id: string) => (await call(user, 'GET', `/api/whatsapp/templates/sent?broadcast=${id}&name=${name}`)).body.templates.length;
+      for (const user of [owner, admin, agent]) for (const id of [onA, onB, split]) expect(await drawn(user, id)).toBe(1);
+      await only(A);
+      expect([await drawn(agent, onA), await drawn(agent, onB), await drawn(agent, split), await drawn(agent, randomUUID())]).toEqual([1, 0, 0, 0]);
     });
 
     it('pausing, stopping and taking off the schedule stay possible, and the public API reads every campaign', async () => {
@@ -380,6 +437,24 @@ describe.skipIf(!fixtureDatabaseUrls())('the channel access of a member, on Post
       expect(seen[B]).toMatchObject(FIGURES);
       expect((await call(agent, 'GET', '/api/whatsapp/health')).body).toEqual({ state: 'connected', numberId: A, displayPhoneNumber: null, quality: 'UNKNOWN', limit: null });
       expect((await call(agent, 'GET', `/api/whatsapp/health?number=${B}`)).body).toMatchObject({ state: 'connected', quality: 'GREEN' });
+    });
+
+    it('filtering and sorting by them follow too', async () => {
+      const ids = async (user: FixtureUser, filter?: [string, string], sort?: string) => (await read(user, 'whatsapp_config', filter, sort)).map((row) => row.id);
+      await q("UPDATE whatsapp_config SET quality_rating='RED' WHERE id=$1", [A]);
+      try {
+        for (const user of [owner, admin, agent]) {
+          expect(await ids(user, ['quality_rating', 'GREEN'])).toEqual([B]);
+          expect(await ids(user, undefined, 'quality_rating')).toEqual([A, B]);
+        }
+        await only(A);
+        expect(await ids(agent, ['quality_rating', 'GREEN'])).toEqual([]);
+        expect(await ids(agent, ['messaging_limit_tier', 'TIER_1K'])).toEqual([A]);
+        // An unknown value comes first in descending order.
+        expect(await ids(agent, undefined, 'quality_rating')).toEqual([B, A]);
+      } finally {
+        await q("UPDATE whatsapp_config SET quality_rating='GREEN' WHERE id=$1", [A]);
+      }
     });
 
     it('are as before for owners, admins and members without a limit', async () => {
