@@ -4303,7 +4303,8 @@
         "savedAs": "Salvo como {key}",
         "reason": "Motivo: {reason}",
         "next": "Próximo: {step}",
-        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado."
+        "backupSms": "O WhatsApp recusou esta mensagem. Em vez disso, o SMS de reserva foi iniciado.",
+        "backup": "O WhatsApp recusou esta mensagem. A mensagem de reserva foi iniciada no lugar."
       },
       "emptyHint": "Cada vez que alguém iniciar este fluxo, a execução aparecerá aqui."
     },
@@ -10717,7 +10718,14 @@
       "smsNoStopLinkAdmin": "Um SMS promocional precisa dizer como parar. Use o link de descadastro ou peça a um administrador para ativar este fluxo.",
       "smsNotPromotional": "Esta mensagem do WhatsApp é de marketing, por isso o SMS de reserva precisa de um modelo promocional.",
       "backupSmsInvalid": "O SMS de reserva desta etapa não está completo. Configure-o novamente.",
-      "backupSmsOff": "O SMS de reserva está desativado nesta instalação. Esta etapa não envia nenhuma reserva no momento."
+      "backupSmsOff": "O SMS de reserva está desativado nesta instalação. Esta etapa não envia nenhuma reserva no momento.",
+      "emailSenderMissing": "Um e-mail de reserva precisa do nome do remetente e do endereço postal. Preencha-os primeiro nas configurações de e-mail da loja.",
+      "backupEmailInvalid": "O e-mail de reserva desta etapa não está completo. Configure-o novamente.",
+      "backupEmailOff": "O e-mail de reserva está desativado nesta instalação. Esta etapa não envia e-mail de reserva agora.",
+      "backupEmailNeedsSubject": "Digite um assunto para o e-mail.",
+      "backupEmailNeedsText": "Digite o texto do e-mail.",
+      "backupEmailTooLong": "Este texto é longo demais. Encurte-o.",
+      "backupEmailValue": "Este texto cita um valor que não pode ser usado aqui. Remova-o ou insira o valor de novo."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -19488,7 +19496,9 @@
     "orderBackup": {
       "title": "SMS de reserva para mensagens de pedidos",
       "help": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS no lugar. Configure para cada mensagem.",
-      "productName": "Nome do produto"
+      "productName": "Nome do produto",
+      "titleAny": "SMS e e-mail de reserva para mensagens de pedidos",
+      "helpAny": "Se o WhatsApp não conseguir entregar uma mensagem de pedido, o cliente pode receber um SMS ou um e-mail no lugar. Configure para cada mensagem."
     }
   },
   "Payments": {
@@ -27840,7 +27850,7 @@
       "loadFailed": "Não foi possível carregar seus links ref. Tente novamente.",
       "extraData": "Dados extras (opcional)",
       "extraDataHelp": "Entram em todos os links abaixo, para seu fluxo diferenciar, por exemplo, seus parceiros. Até {max} letras, números, hifens e sublinhados. Qualquer pessoa pode mudá-los no link: não coloque nomes nem números de telefone e confira antes de pagar uma comissão.",
-      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados.",
+      "extraDataBad": "Use apenas letras de A a Z sem acentos, números, hifens e sublinhados, no máximo {max} caracteres.",
       "qrPng": "Código QR (PNG)",
       "qrSvg": "Código QR (SVG)"
     },
@@ -28583,7 +28593,83 @@
     "gridView": "Visualização em grade",
     "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
     "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar.",
-    "filters": "Filtros"
+    "filters": "Filtros",
+    "manage": {
+      "order": {
+        "open": "Ordem de resposta",
+        "title": "Qual fluxo responde primeiro",
+        "desc": "Quando uma mensagem serve para vários fluxos ativos, responde o primeiro da lista. A ordem só vale dentro de um mesmo tipo de início: um clique em anúncio continua antes de uma palavra-chave, e esta antes da resposta padrão.",
+        "hint": "Um fluxo que começa de várias formas tem um só lugar para todas. Fluxos que começam por etiqueta, data ou evento não têm ordem, e nas palavras-chave por significado a IA escolhe.",
+        "commentNote": "Um fluxo para uma publicação escolhida sempre vem antes de um para todas as publicações.",
+        "up": "Mover {name} para cima",
+        "down": "Mover {name} para baixo",
+        "moved": "{name} agora é o número {position} de {total}",
+        "isFirst": "{name} já é o primeiro",
+        "isLast": "{name} já é o último",
+        "channel": "Canal",
+        "empty": "Ainda não há fluxos ativos aqui. Ative um fluxo primeiro e depois escolha o lugar dele.",
+        "loading": "Carregando fluxos…",
+        "loadError": "Não foi possível carregar a ordem.",
+        "save": "Salvar ordem",
+        "saved": "Ordem salva. Vale a partir da próxima mensagem.",
+        "cancel": "Cancelar",
+        "discardTitle": "Descartar a nova ordem?",
+        "discard": "Descartar",
+        "sameWord": "A mesma palavra em {count, plural, one {mais #} other {mais #}}",
+        "sameWordHint": "A mesma palavra também está em: {names}"
+      },
+      "favourites": {
+        "label": "Favoritos",
+        "star": "Favorito: {name}",
+        "empty": "Ainda não há favoritos. Toque na estrela de um fluxo para encontrá-lo aqui."
+      },
+      "keywords": {
+        "title": "Respostas por palavra-chave nos chats",
+        "onHelp": "Fluxos e regras respondem quando uma mensagem do chat contém a palavra-chave deles.",
+        "offHelp": "Nenhum fluxo e nenhuma regra começa por causa de uma palavra em uma mensagem do chat. A mensagem segue para o próximo gatilho, a resposta padrão, a IA ou sua equipe.",
+        "untouched": "Comentários, respostas a stories, botões, palavras de descadastro, palavras que passam o chat a uma pessoa e fluxos em andamento continuam como sempre.",
+        "offBy": "Desativadas por {name} em {date}",
+        "onBy": "Ativadas por {name} em {date}",
+        "offAt": "Desativadas em {date}",
+        "onAt": "Ativadas em {date}",
+        "stateOn": "Ativadas",
+        "stateOff": "Desativadas",
+        "confirmTitle": "Parar todas as respostas por palavra-chave?",
+        "confirm": "Parar respostas",
+        "turnedOff": "As respostas por palavra-chave estão desativadas",
+        "turnedOn": "As respostas por palavra-chave estão ativas de novo",
+        "barTitle": "As respostas por palavra-chave nos chats estão desativadas.",
+        "barBody": "Nenhum fluxo e nenhuma regra responde a uma palavra em uma mensagem do chat.",
+        "openKeywords": "Abrir Palavras-chave",
+        "turnOn": "Ativar de novo",
+        "loadError": "Não foi possível carregar o controle das respostas por palavra-chave. Elas podem estar desativadas."
+      },
+      "post": {
+        "searching": "Procurando esta publicação no Instagram…",
+        "chosen": "Fluxos para esta publicação",
+        "every": "Começa em todas as publicações",
+        "none": "Nenhum fluxo ativo ou parado está definido para esta publicação nem para todas as publicações.",
+        "notFound": "Esta publicação não está entre as 400 mais recentes das suas contas conectadas.",
+        "accountFailed": "Não foi possível pesquisar em {account}. Verifique a conexão em Configurações ou tente de novo em um minuto.",
+        "noAccount": "Conecte primeiro uma conta do Instagram para pesquisar pelo link de uma publicação.",
+        "tip": "Você também pode colar o link de uma publicação do Instagram.",
+        "busy": "Muitas pesquisas em pouco tempo, então nem todas as contas foram pesquisadas. Tente de novo em um minuto.",
+        "accountsFailed": "Não foi possível carregar suas contas do Instagram, então nada foi pesquisado.",
+        "found": "{count, plural, one {# fluxo encontrado} other {# fluxos encontrados}}"
+      },
+      "errors": {
+        "invalid_settings": "Algo nesta alteração não é válido. Recarregue a página e tente de novo.",
+        "order_too_long": "Só é possível definir os primeiros 500 lugares.",
+        "flow_not_found": "Este fluxo não existe mais.",
+        "order_changed": "A ordem foi alterada nesse meio-tempo. Esta é a nova lista; faça sua alteração de novo.",
+        "favourites_limit": "Você pode ter até 100 favoritos. Tire antes a estrela de outro fluxo.",
+        "too_large": "A lista é longa demais para salvar. Recarregue a página e tente de novo.",
+        "not_available": "Este recurso está desativado no seu espaço de trabalho no momento.",
+        "busy": "Muitas alterações em pouco tempo. Espere um minuto e tente de novo.",
+        "forbidden": "Você não tem permissão para alterar isto. Peça a um administrador.",
+        "failed": "Não foi possível salvar. Verifique sua conexão e tente de novo."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -31202,7 +31288,8 @@
       "instagram_comment": "Ação em comentário do Instagram",
       "crm": "Contato enviado ao seu CRM",
       "sms": "SMS",
-      "other": "Mensagem"
+      "other": "Mensagem",
+      "email": "E-mail de reserva"
     },
     "reasons": {
       "outcome_unknown": "Sem resposta do provedor",
@@ -34668,7 +34755,34 @@
         "not_sent": "{count, number} não enviados"
       },
       "noTap": "O SMS não tem botões de resposta, então o fluxo termina para quem o recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
-      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado."
+      "failedPath": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez do SMS. Se a falha for informada depois, o SMS é enviado.",
+      "emailTitle": "Se o SMS também falhar, enviar um e-mail",
+      "emailTitleAlone": "Se o WhatsApp não conseguir entregar, enviar um e-mail",
+      "emailHint": "O e-mail só sai quando é certo que o SMS falhou ou não podia ir para esta pessoa.",
+      "emailHintAlone": "O e-mail sai cerca de 2 minutos depois que o WhatsApp informa que não conseguiu entregar. Em casos raros, a pessoa recebe as duas mensagens.",
+      "emailService": "Escreva só sobre o pedido ou a solicitação, sem propaganda.",
+      "emailMarketing": "Vai só para quem aceitou receber e-mails. Nós incluímos seu endereço postal e um link para cancelar a inscrição.",
+      "emailSubject": "Assunto",
+      "emailText": "Texto do e-mail",
+      "insertValue": "Inserir valor",
+      "insertInSubject": "Inserir valor no assunto",
+      "insertInText": "Inserir valor no texto do e-mail",
+      "emailEmptyValue": "Uma pessoa sem algum destes valores não recebe e-mail.",
+      "emailPreview": "Prévia do e-mail",
+      "unsubscribeLink": "Link para cancelar a inscrição",
+      "senderMissing": "Um e-mail de reserva precisa do seu nome de remetente e do seu endereço postal.",
+      "senderMissingAsk": "Um e-mail de reserva precisa de um nome de remetente e de um endereço postal. Peça a um administrador para preencher.",
+      "openEmailSettings": "Abrir configurações de e-mail",
+      "emailSwitchedOff": "O e-mail de reserva não está disponível agora. Desative-o aqui para continuar.",
+      "backupIncomplete": "A mensagem de reserva não está completa. Verifique ou desative-a aqui.",
+      "marketingLimitHintAny": "A Meta limita quantas mensagens de marketing uma pessoa recebe de todas as empresas. Com isto ativado, quem passar desse limite recebe a mensagem de reserva no lugar.",
+      "maxAny": "Máximo de pessoas com mensagem de reserva",
+      "maxHintAny": "Depois deste número de pessoas, nenhuma outra mensagem de reserva é enviada, nem por SMS nem por e-mail. Seu provedor de SMS cobra pelos SMS, e eles não contam no limite de custo desta campanha.",
+      "peopleEmail": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um e-mail.",
+      "peopleBoth": "Até {count, plural, one {# pessoa pode} other {# pessoas podem}} receber um SMS da sua própria conta de SMS, ou um e-mail.",
+      "lineEmail": "E-mail de reserva: {parts}",
+      "noTapAny": "A mensagem de reserva não tem botões de resposta, então o fluxo termina para quem a recebe no lugar. Defina um tempo limite e a próxima etapa, e o fluxo continua para essas pessoas.",
+      "failedPathAny": "Se o caminho de falha estiver conectado e o WhatsApp recusar a mensagem na hora, esse caminho é executado em vez da mensagem de reserva. Se a falha for informada depois, a mensagem de reserva é enviada."
     }
   },
   "ChatTools": {

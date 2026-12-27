@@ -3,8 +3,8 @@
 //
 // Judged wherever a flow goes live, like the template of a Send SMS step. Server only (validate.ts also runs in the browser).
 import type { TenantTransaction } from '@/lib/db/tenant';
-import { sendFallbackEnabled } from '@/lib/fallback/flag';
-import { checkFallbackRule, countsAsMarketing, FallbackRuleError } from '@/lib/fallback/rule';
+import { emailStepOf, sendFallbackEmailEnabled, sendFallbackEnabled } from '@/lib/fallback/flag';
+import { checkFallbackRule, countsAsMarketing, FallbackRuleError, fallbackValueEntries, readFallbackRule } from '@/lib/fallback/rule';
 import { FallbackSaveError, parseSavedRule } from '@/lib/fallback/save';
 import { getT } from '@/lib/i18n/translate';
 import { pickTemplateRow } from '@/lib/whatsapp/template-body';
@@ -28,17 +28,18 @@ export async function flowFallbackIssues(tx: TenantTransaction, accountId: strin
       issues.push({ severity, scope: 'node', node_key: node.node_key, field: field ? `fallback_rule.${field}` : 'fallback_rule', message: t(key, values) });
     try {
       const rule = parseSavedRule(raw, 'flow');
-      const field = Object.entries(rule.steps[0].values).find(([, v]) => v.type === 'field');
-      if (field) throw new FallbackSaveError('invalid_rule', `values.${field[0]}`);
+      const field = fallbackValueEntries(rule).find(([, v]) => v.type === 'field');
+      if (field) throw new FallbackSaveError('invalid_rule', field[0]);
       const rows = await tx.$queryRaw<{ language: string; category: string | null }[]>`SELECT language, category FROM message_templates
         WHERE account_id=${accountId}::uuid AND name=${String(node.config?.template_name ?? '')}`;
       const template = pickTemplateRow(rows, typeof node.config?.language === 'string' ? node.config.language : null);
       const { noStopLink } = await checkFallbackRule(tx, accountId, { ...rule, marketing: countsAsMarketing(template?.category) });
       if (noStopLink) at(admin ? 'warning' : 'error', admin ? 'smsNoStopLink' : 'smsNoStopLinkAdmin', 'values');
       if (!sendFallbackEnabled()) at('warning', 'backupSmsOff');
+      else if (emailStepOf(rule) && !sendFallbackEmailEnabled()) at('warning', 'backupEmailOff', 'email');
     } catch (error) {
       if (!(error instanceof FallbackSaveError || error instanceof FallbackRuleError)) throw error;
-      at(sendFallbackEnabled() ? 'error' : 'warning', error.code === 'invalid_rule' ? 'backupSmsInvalid' : error.code, error.field, { name: error.field?.replace(/^values\./, '') ?? '' });
+      at(sendFallbackEnabled() ? 'error' : 'warning', error.code === 'invalid_rule' ? (error.field?.startsWith('email') ? 'backupEmailInvalid' : 'backupSmsInvalid') : error.code, error.field, { name: error.field?.replace(/^values\./, '') ?? '' });
     }
   }
   return issues;
@@ -46,7 +47,9 @@ export async function flowFallbackIssues(tx: TenantTransaction, accountId: strin
 
 /** Whether a save would add or change a rule while the switch is off: refused, as for a step that is not turned on. One the draft has stays. */
 export function addsFallbackWhileOff(nodes: ReadonlyArray<StepNode>, before: ReadonlyArray<StepNode>): boolean {
-  if (sendFallbackEnabled()) return false;
-  const kept = new Map(before.map((node) => [node.node_key, canonicalJson(ruleOf(node))]));
-  return nodes.some((node) => ruleOf(node) !== null && kept.get(node.node_key) !== canonicalJson(ruleOf(node)));
+  if (sendFallbackEmailEnabled()) return false;
+  // With only the email switched off, only the email part counts. A part that cannot be read is no email that could go out.
+  const part = (node: StepNode) => (sendFallbackEnabled() ? emailStepOf(readFallbackRule(ruleOf(node))) ?? null : ruleOf(node));
+  const kept = new Map(before.map((node) => [node.node_key, canonicalJson(part(node))]));
+  return nodes.some((node) => part(node) !== null && kept.get(node.node_key) !== canonicalJson(part(node)));
 }

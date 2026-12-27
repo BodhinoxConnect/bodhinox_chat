@@ -2,7 +2,7 @@
 import { SlidingPill } from '@/components/ui/sliding-pill';
 import { authFetch } from "@/lib/auth/client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -25,6 +25,7 @@ import {
   FolderPlus,
   Layers,
   LayoutGrid,
+  ListOrdered,
   List as ListIcon,
   MoreHorizontal,
   RotateCcw,
@@ -32,8 +33,13 @@ import {
   PenLine,
   X,
   SlidersHorizontal,
+  Star,
 } from "lucide-react";
 
+import { FlowOrderDialog, type FlowOrderRequest } from "@/components/flows/flow-order-dialog";
+import { usePostSearch, type PostSearch } from "@/components/flows/use-post-search";
+import { KeywordRepliesOffBar, putFlowTools, useFlowTools } from "@/components/automation/flow-tools";
+import { postLinkCode } from "@/lib/instagram/post-link";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useCan } from "@/hooks/use-can";
 import { useFeature } from "@/hooks/use-feature";
@@ -115,7 +121,7 @@ import { itemSentences, TriggerSentence } from "@/components/automation/trigger-
 import { isEventTriggerType } from "@/lib/events/types";
 import { sequenceApi, sequenceErrorKey } from "@/components/sequences/sequence-api";
 import { sequencePath } from "@/components/sequences/sequence-format";
-import { useInstagramAccounts } from "@/components/instagram/use-instagram-accounts";
+import { useInstagramAccountsState } from "@/components/instagram/use-instagram-accounts";
 import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/use-whatsapp-numbers";
 
 /**
@@ -130,6 +136,10 @@ import { numberLabel, useWhatsAppNumbers } from "@/components/settings/numbers/u
  * and opens it). The row menu opens, duplicates, renames, moves (flow
  * folders), splits (a legacy flow on both channels), restores (archived
  * flows), shows a rule's logs and deletes.
+ *
+ * A06, while its switch is on: a star on each flow and a Favourites view, the
+ * "Answer order" window for admins, a yellow bar while keyword replies are
+ * off, and the search box takes the link of an Instagram post.
  *
  * A single channel (`whatsapp` / `instagram`) keeps the earlier per-channel
  * flows list with folders. Deleting a flow that was ever live archives it
@@ -207,6 +217,7 @@ export function FlowList({ channel, kind }: {
   const sectionOf = (item: { channel: Channel | "any" }): Channel =>
     unified ? (item.channel === "instagram" ? "instagram" : "whatsapp") : channel;
   const canCreate = useCan("send-messages");
+  const admin = useCan("edit-settings");
   const t = useTranslations("Flows.list");
   const tRow = useTranslations("Flows.listRow");
   const tFolders = useTranslations("Flows.folders");
@@ -214,6 +225,7 @@ export function FlowList({ channel, kind }: {
   const tChannelName = useTranslations("Inbox.channel");
   const tGate = useTranslations("GatedButton");
   const tList = useTranslations("AutomationList");
+  const tManage = useTranslations("AutomationList.manage");
   const tBuilder = useTranslations("Flows.builder");
   const tUi = useTranslations("UiKit");
   const headerActions = useHeaderActions();
@@ -224,7 +236,8 @@ export function FlowList({ channel, kind }: {
   // A flow tied to one number or Instagram account names it, with 2+ of that kind only.
   const tNumbers = useTranslations("whatsappNumbers");
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
-  const igAccounts = useInstagramAccounts();
+  const instagram = useInstagramAccountsState();
+  const igAccounts = instagram.accounts;
   const ownerLabel = (flow: FlowRow): string | null => {
     const owner = flowOwner(flow);
     if (owner?.kind === "number" && whatsappNumbers.length > 1) {
@@ -234,6 +247,13 @@ export function FlowList({ channel, kind }: {
     if (owner?.kind === "account" && igAccounts.length > 1) return igAccounts.find((a) => a.id === owner.id)?.label ?? null;
     return null;
   };
+  // A06: null while its switch is off, and then nothing below shows.
+  const tools = useFlowTools();
+  const flowKind = kind === undefined || kind === "flow";
+  const favourites = new Set(tools?.settings.favourite_flows);
+  // The Favourites view: what was starred when it was opened, so a star taken off by mistake can be put back. Null is off.
+  const [starred, setStarred] = useState<ReadonlySet<string> | null>(null);
+  const [ordering, setOrdering] = useState<FlowOrderRequest | null>(null);
   const [rules, setRules] = useState<RuleRow[]>([]);
   const [sequences, setSequences] = useState<SequenceRow[]>([]);
   const [folders, setFolders] = useState<FolderRow[]>([]);
@@ -311,6 +331,10 @@ export function FlowList({ channel, kind }: {
   const folderChannel: Channel | null = !unified ? channel : channelFilter !== "all" ? channelFilter : null;
   const foldersOn = folderChannel !== null && (kind === undefined || kind === "flow");
   const chosenTrigger = parseTriggerFilter(triggerFilter);
+  // A pasted post link is searched on Instagram, not in the names.
+  const postLink = tools && flowKind && instagramOn && canCreate && postLinkCode(query) ? query.trim() : null;
+  const postAccounts = instagram.state === "ready" ? igAccounts.filter((account) => account.status !== "disconnected") : null;
+  const { search: postSearch, retry: retryPostSearch } = usePostSearch(postLink, postAccounts);
   const visibleItems = useMemo(
     () => items.filter((item) => itemMatches(item, {
       kind: kindTab, status: statusFilter, trigger: chosenTrigger?.key ?? "all", folder: folderFilter, query,
@@ -325,9 +349,14 @@ export function FlowList({ channel, kind }: {
     const channels = (unified ? enabledChannels : [channel as Channel]).filter((c) => channelFilter === "all" || c === channelFilter);
     return channels.flatMap((c) => byChannel[c].map((key) => ({ value: `${c}:${key}`, key, channel: c })));
   }, [items, unified, enabledChannels, channel, channelFilter]);
+  // Found by a post link: what the server says listens on the post, whatever the filters are, chosen flows first.
+  const fits = (item: AutomationItem) => (item.flow && postSearch?.flows[item.id]) || null;
+  const shownItems = postLink
+    ? items.filter((item) => item.status !== "archived" && fits(item)).sort((a, b) => Number(fits(a) === "every") - Number(fits(b) === "every"))
+    : visibleItems.filter((item) => !starred || statusFilter === "archived" || starred.has(item.id) || favourites.has(item.id));
   const folderName = useMemo(() => new Map(folders.map((folder) => [folder.id, folder.name])), [folders]);
   const filtered = query.trim() !== "" || statusFilter !== "all" || triggerFilter !== "all" || folderFilter !== "all"
-    || channelFilter !== "all" || (!kind && kindTab !== "all");
+    || channelFilter !== "all" || (!kind && kindTab !== "all") || starred !== null;
 
   const loadFolders = useCallback(async () => {
     // Folders belong to one channel; with every channel shown there are none.
@@ -654,6 +683,17 @@ export function FlowList({ channel, kind }: {
     return true;
   }
 
+  /** Stars or unstars at once; a refusal puts the star back and says why. */
+  async function toggleFavourite(flowId: string, favourite: boolean) {
+    const mark = (on: boolean) => tools?.setSettings((current) => ({ ...current,
+      favourite_flows: [...current.favourite_flows.filter((id) => id !== flowId), ...(on ? [flowId] : [])] }));
+    mark(favourite);
+    const answer = await putFlowTools("favourites", { flow_id: flowId, favourite });
+    if (answer.ok) return;
+    mark(!favourite);
+    toast.error(tManage(`errors.${answer.error}`));
+  }
+
   /**
    * A flow that was ever live is archived (restorable); a draft or an archived
    * flow is deleted. A rule is deleted; a sequence is archived.
@@ -760,6 +800,7 @@ export function FlowList({ channel, kind }: {
     setFolderFilter("all");
     setChannelFilter("all");
     setKindTab(kind ?? "all");
+    setStarred(null);
   };
 
   if (loading) {
@@ -786,6 +827,7 @@ export function FlowList({ channel, kind }: {
   const pageTitle = kind ? tList(`pages.${kind}.title`) : unified ? t("unifiedTitle") : tSection(channel === "instagram" ? "instagramTitle" : "whatsappTitle");
   const moreActions = [
     ...(foldersOn && canCreate ? [{ label: tFolders("new"), icon: FolderPlus, onSelect: () => setFolderDialog({ mode: "create" as const }) }] : []),
+    ...(tools && admin && flowKind ? [{ label: tManage("order.open"), icon: ListOrdered, onSelect: () => setOrdering({ channel: folderChannel ?? undefined }) }] : []),
     // ManyChat's Trash: deleted flows that were live wait here and can be restored.
     ...(kind === undefined || kind === "flow" ? [{ label: tList("trash"), icon: Trash2, onSelect: () => setStatusFilter("archived") }] : []),
   ];
@@ -798,34 +840,40 @@ export function FlowList({ channel, kind }: {
   const emptyFolder = isEmptyFolderView({
     folderId: folderChannel ? newAutomationFolder({ foldersOn, folderFilter, folderChannel, channel: folderChannel }) : null,
     query, statusFilter, triggerFilter, kindTab,
-  });
+  }) && !starred;
   const channelCount = (value: "all" | Channel) =>
     items.filter((item) => item.status !== "archived" && itemMatches(item, { kind: kindTab, status: "all", trigger: "all", folder: "all", query: "", channel: value })).length;
   const pickChannel = (value: "all" | Channel) => {
-    setChannelFilter(value); setFolderFilter("all"); setTriggerFilter("all");
+    setChannelFilter(value); setFolderFilter("all"); setTriggerFilter("all"); setStarred(null);
     if (inTrash) setStatusFilter("all");
   };
   const railEntries: RailEntry[] = [
     { key: "all", label: kind && kind !== "flow" ? pageTitle : tFolders("all"), icon: Layers, count: channelCount("all"),
-      selected: !inTrash && channelFilter === "all" && folderFilter === "all", onPick: () => pickChannel("all") },
+      selected: !inTrash && !starred && channelFilter === "all" && folderFilter === "all", onPick: () => pickChannel("all") },
     ...(unified && enabledChannels.length > 1 ? enabledChannels.map((value) => ({
       key: value, label: tChannelName(value), icon: value, count: channelCount(value),
-      selected: !inTrash && channelFilter === value && folderFilter === "all", onPick: () => pickChannel(value),
+      selected: !inTrash && !starred && channelFilter === value && folderFilter === "all", onPick: () => pickChannel(value),
     })) : []),
+    ...(tools && flowKind ? [{
+      key: "favourites", label: tManage("favourites.label"), icon: Star, count: items.filter((item) => item.status !== "archived" && favourites.has(item.id)).length,
+      selected: !inTrash && starred !== null, onPick: () => { pickChannel("all"); setStarred(new Set(favourites)); },
+    }] : []),
     ...(kind === undefined || kind === "flow" ? [{
       key: "trash", label: tList("trash"), icon: Trash2, count: items.filter((item) => item.status === "archived").length,
       selected: inTrash, onPick: () => setStatusFilter("archived"),
     }] : []),
-  ];
+    // While a post link is searched no filter counts, so none shows as picked, and picking one ends the search.
+  ].map((entry) => (postLink ? { ...entry, selected: false, onPick: () => { setQuery(""); entry.onPick(); } } : entry));
   // Filters panel: what is picked, as removable chips. Channel and folder are also the rail's (desktop), so their chips show below xl only.
   const pickedTrigger = triggerChoices.find((choice) => choice.value === triggerFilter);
   const pickedChips: Array<{ key: string; label: string; clear: () => void; testId?: string; railToo?: boolean }> = [
     ...(!kind && kindTab !== "all" ? [{ key: "kind", label: kindLabel(kindTab), clear: () => setKindTab("all"), testId: "kind-filter" }] : []),
-    ...(channelFilter !== "all" ? [{ key: "channel", label: tChannelName(channelFilter), clear: () => { setChannelFilter("all"); setFolderFilter("all"); setTriggerFilter("all"); }, railToo: true }] : []),
+    ...(channelFilter !== "all" ? [{ key: "channel", label: tChannelName(channelFilter), clear: () => { setChannelFilter("all"); setFolderFilter("all"); setTriggerFilter("all"); }, railToo: !starred }] : []),
     ...(foldersOn && folderFilter !== "all" ? [{
       key: "folder", label: folderFilter === "none" ? tFolders("noFolder") : folderName.get(folderFilter) ?? tFolders("filterLabel"),
-      clear: () => setFolderFilter("all"), railToo: true,
+      clear: () => setFolderFilter("all"), railToo: !starred,
     }] : []),
+    ...(starred && !inTrash ? [{ key: "favourites", label: tManage("favourites.label"), clear: () => setStarred(null), railToo: true }] : []),
     ...(!inTrash && statusFilter !== "all" ? [{ key: "status", label: statusLabel(statusFilter), clear: () => setStatusFilter("all") }] : []),
     ...(pickedTrigger ? [{ key: "trigger", label: triggerKeyLabel(pickedTrigger.key, tRow, tRules, tList), clear: () => setTriggerFilter("all") }] : []),
   ];
@@ -837,6 +885,7 @@ export function FlowList({ channel, kind }: {
     setFolderFilter("all");
     setChannelFilter("all");
     setKindTab(kind ?? "all");
+    setStarred(null);
   };
   const showRulesBanner = kind === "rule" && rulesIntoFlows.enabled;
   const searchWords = kind ? tList(`pages.${kind}.search`) : unified ? tList("searchPlaceholder") : t("searchPlaceholder");
@@ -877,8 +926,8 @@ export function FlowList({ channel, kind }: {
         <AutomationRail
           entries={railEntries}
           folders={foldersOn ? folders : null}
-          folderActive={folderFilter}
-          onPickFolder={(value) => { setFolderFilter(value); if (inTrash) setStatusFilter("all"); }}
+          folderActive={postLink ? "all" : folderFilter}
+          onPickFolder={(value) => { if (postLink) setQuery(""); setFolderFilter(value); setStarred(null); if (inTrash) setStatusFilter("all"); }}
           canEdit={canCreate}
           onNew={() => setFolderDialog({ mode: "create" })}
           onRename={(folder) => setFolderDialog({ mode: "rename", folder })}
@@ -887,6 +936,7 @@ export function FlowList({ channel, kind }: {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
+      <KeywordRepliesOffBar tools={tools} />
       {showRulesBanner && <RulesMovingBanner canAct={canCreate} />}
       <div data-tuck="" data-support-area="automation.list.toolbar" className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-4 py-2">
         {/* Only the filters scroll sideways on a phone; More and New stay in reach. */}
@@ -926,6 +976,11 @@ export function FlowList({ channel, kind }: {
                         <FolderChip key={status} active={statusFilter === status} onClick={() => setStatusFilter(status)} label={statusLabel(status)} />
                       ))}
                     </div>
+                  </div>
+                )}
+                {tools && flowKind && !inTrash && (
+                  <div className="flex">
+                    <FolderChip active={starred !== null} onClick={() => setStarred(starred ? null : new Set(favourites))} label={tManage("favourites.label")} />
                   </div>
                 )}
                 {foldersOn && folders.length > 0 && (
@@ -986,6 +1041,11 @@ export function FlowList({ channel, kind }: {
             ))}
           </div>
         )}
+        {!empty && tools && admin && flowKind && (
+          <Button variant="outline" size="sm" className="shrink-0 max-sm:hidden" onClick={() => setOrdering({ channel: folderChannel ?? undefined })} data-testid="flow-order-open">
+            <ListOrdered className="size-4" aria-hidden />{tManage("order.open")}
+          </Button>
+        )}
         {(kind === "flow" || kind === "rule") && <HealthLink className={cn(moreActions.length > 0 && "max-sm:hidden")} />}
         {moreActions.length > 0 && (
           <DropdownMenu>
@@ -1018,7 +1078,7 @@ export function FlowList({ channel, kind }: {
         )}
         <span className={cn("contents", inHeader)}>{newButton("sr-only sm:not-sr-only")}</span>
       </div>
-      {!empty && pickedChips.length > 0 && (
+      {!empty && !postLink && pickedChips.length > 0 && (
         // What the Filters panel picked, each one removable (a ?kind= link from a rule's Back button shows here too).
         <div data-tuck="" className={cn("border-border bg-card flex shrink-0 flex-wrap items-center gap-1.5 border-b px-4 py-2", onlyRailChips && "xl:hidden")} data-testid="active-filters">
           {pickedChips.map((chip) => (
@@ -1047,7 +1107,7 @@ export function FlowList({ channel, kind }: {
         </div>
       ) : (
         <>
-          {statusFilter === "archived" && (kind === undefined || kind === "flow") && (
+          {inTrash && !postLink && (kind === undefined || kind === "flow") && (
             <div className="border-border flex shrink-0 flex-wrap items-center justify-between gap-2 border-b bg-muted/60 px-4 py-1.5 text-[13px] text-muted-foreground sm:px-5" data-testid="trash-note">
               <span className="inline-flex items-center gap-2"><Trash2 className="h-4 w-4" aria-hidden />{tList("trashNote")}</span>
               <Button variant="ghost" size="sm" onClick={() => setStatusFilter("all")}>{tList("leaveTrash")}</Button>
@@ -1055,7 +1115,12 @@ export function FlowList({ channel, kind }: {
           )}
 
           <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
-          {visibleItems.length === 0 && emptyFolder ? (
+          {postLink && <PostSearchNote search={postSearch} accounts={postAccounts} failed={instagram.state === "failed"} shown={shownItems.length}
+            onRetry={instagram.state === "failed" ? instagram.retry : retryPostSearch} />}
+          {postLink && !Object.keys(postSearch?.flows ?? {}).length ? null : shownItems.length === 0 && starred && !inTrash && favourites.size === 0 && !query.trim() ? (
+            <div className="p-4 sm:p-6"><UiEmptyState icon={Star} title={tManage("favourites.empty")}
+              action={<Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button>} /></div>
+          ) : shownItems.length === 0 && emptyFolder ? (
             <div className="p-4 sm:p-6" data-testid="empty-folder"><UiEmptyState
               icon={FolderOpen}
               title={tFolders("emptyTitle", { name: folderName.get(folderFilter) ?? "" })}
@@ -1064,10 +1129,11 @@ export function FlowList({ channel, kind }: {
                 <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" />{tFolders("emptyCreate")}</Button>
               ) : undefined}
             /></div>
-          ) : visibleItems.length === 0 ? (
+          ) : shownItems.length === 0 ? (
             <div className="p-4 sm:p-6"><UiEmptyState
               icon={inTrash && !query.trim() ? Trash2 : Search}
               title={statusFilter === "archived" && !query.trim() ? tList("trashEmpty") : unified ? tList("noMatches") : t("noMatches")}
+              body={tools && flowKind && instagramOn && canCreate && !inTrash ? tManage("post.tip") : undefined}
               action={filtered && !(inTrash && !query.trim()) ? <Button variant="outline" size="sm" onClick={clearFilters}>{tList("clearFilters")}</Button> : undefined}
             /></div>
           ) : (
@@ -1094,9 +1160,14 @@ export function FlowList({ channel, kind }: {
                 <span className="sr-only">{tRow("actions")}</span>
               </div>
               <ul data-support-area="automation.list.items" className={view === "grid" ? "grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-3 2xl:grid-cols-4" : "space-y-px px-2 py-1.5"}>
-                {visibleItems.map((item) => (
+                {shownItems.map((item, index) => (
+                  <Fragment key={item.key}>
+                  {postLink && (index === 0 || fits(item) !== fits(shownItems[index - 1])) && (
+                    <li className="col-span-full px-2 pt-2 pb-1"><h2 className="text-sm font-semibold text-foreground">{tManage(`post.${fits(item) ?? "every"}`)}</h2></li>
+                  )}
                   <AutomationRow
-                    key={item.key}
+                    favourite={tools && item.kind === "flow" && item.status !== "archived" ? favourites.has(item.id) : null}
+                    onFavourite={(on) => void toggleFavourite(item.id, on)}
                     item={item}
                     folder={item.folderId ? folderName.get(item.folderId) ?? null : null}
                     owner={item.flow ? ownerLabel(item.flow) : null}
@@ -1119,6 +1190,7 @@ export function FlowList({ channel, kind }: {
                     onCopyToFlow={item.kind === "rule" && item.rule && rulesIntoFlows.enabled && canCreate
                       ? () => setCopyingRule({ id: item.id, name: item.name, isActive: item.rule!.is_active }) : undefined}
                   />
+                  </Fragment>
                 ))}
               </ul>
             </div>
@@ -1156,12 +1228,47 @@ export function FlowList({ channel, kind }: {
       <RenameDialog item={renaming} onCancel={() => setRenaming(null)} onSave={saveRename} />
       <CopyToFlowDialog rule={copyingRule} canTurnOff={canCreate} onClose={() => setCopyingRule(null)}
         onRuleTurnedOff={(id) => setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: false } : r)))} />
+      <FlowOrderDialog request={ordering} onClose={() => setOrdering(null)} />
       <MoveDialog flow={moving} folders={folders} onCancel={() => setMoving(null)} onMove={(flow, id) => void moveFlow(flow, id)} />
       <FolderNameDialog state={folderDialog} onCancel={() => setFolderDialog(null)} onSave={(name) => void saveFolder(name)} />
     </div>
   );
 
   return list;
+}
+
+/** What the search for a post link found. An account with a fault is named; the others were still searched. */
+function PostSearchNote({ search, accounts, failed, shown, onRetry }: {
+  search: PostSearch | null;
+  /** Null while they load, and when that failed (`failed`). */
+  accounts: readonly unknown[] | null;
+  failed: boolean;
+  shown: number;
+  onRetry: () => void;
+}) {
+  const t = useTranslations("AutomationList.manage.post");
+  const tUi = useTranslations("UiPrimitives");
+  const box = useRef<HTMLDivElement>(null);
+  const flows = Object.keys(search?.flows ?? {}).length;
+  const silent = search ? search.failed.length + search.busy.length : 0;
+  const lines = failed ? [t("accountsFailed")] : accounts?.length === 0 ? [t("noAccount")] : !search ? null : [
+    ...search.failed.map(({ label }) => t("accountFailed", { account: label })),
+    ...(search.busy.length > 0 ? [t("busy")] : []),
+    ...(search.found ? (flows === 0 ? [t("none")] : []) : silent < search.asked ? [t("notFound")] : []),
+  ];
+  return (
+    <div ref={box} tabIndex={-1} data-testid="post-search" className="px-4 text-[13px] text-foreground outline-none">
+      <div role="status">
+        {lines ? lines.map((line) => <p key={line} className="pt-3">{line}</p>)
+          : <p className="flex items-center gap-2 pt-3"><Loader2 className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />{t("searching")}</p>}
+        {shown > 0 && <p className="sr-only">{t("found", { count: shown })}</p>}
+      </div>
+      {(failed || silent > 0) && (
+        // The button goes once every account has answered, so the focus waits on the box.
+        <Button variant="outline" size="sm" className="mt-2" onClick={() => { box.current?.focus(); onRetry(); }}>{tUi("retry")}</Button>
+      )}
+    </div>
+  );
 }
 
 const FILTER_SELECT = "w-auto max-w-full rounded-lg px-2.5 text-[13px] font-medium data-[size=sm]:h-8";
@@ -1442,7 +1549,7 @@ function useStartsWhen(item: AutomationItem): string[] {
 }
 
 function AutomationRow({
-  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs, onCopyToFlow,
+  item, folder, owner, creator, canCreate, busy, showChannel, grid, view = "list", favourite, onFavourite, onOpen, onToggleLive, onRename, onDuplicate, onSplit, onDelete, onRestore, onMove, onConvert, onLogs, onCopyToFlow,
 }: {
   item: AutomationItem;
   folder: string | null;
@@ -1457,6 +1564,9 @@ function AutomationRow({
   grid: string;
   /** A row of columns, or a card in the grid. */
   view?: ListView;
+  /** A06: whether the member starred the flow; null shows no star. */
+  favourite: boolean | null;
+  onFavourite: (on: boolean) => void;
   onOpen: () => void;
   onToggleLive: (on: boolean) => void;
   onRename: () => void;
@@ -1605,6 +1715,14 @@ function AutomationRow({
       {item.name}
     </button>
   );
+  const tFavourites = useTranslations("AutomationList.manage.favourites");
+  const star = favourite !== null && (
+    <button type="button" aria-pressed={favourite} aria-label={tFavourites("star", { name: item.name })} title={tFavourites("label")} onClick={() => onFavourite(!favourite)}
+      className={cn("relative inline-flex size-8 shrink-0 items-center justify-center rounded-full transition-[background-color,opacity] duration-150 after:absolute after:-inset-1.5 hover:bg-muted focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-primary motion-reduce:transition-none",
+        favourite ? "text-amber-500" : "text-muted-foreground not-focus-visible:not-group-hover/item:[@media(hover:hover)]:w-0 not-focus-visible:not-group-hover/item:[@media(hover:hover)]:opacity-0")}>
+      <Star className={cn("size-4", favourite && "fill-current")} aria-hidden />
+    </button>
+  );
   const bothChip = both && (
     <span
       title={tSection("bothChannelsHelp")}
@@ -1620,7 +1738,7 @@ function AutomationRow({
     // A card: avatar, name and menu on top, what starts it, then status, figures and the switch at the foot.
     return (
       <li
-        className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-shadow duration-150 hover:shadow-md"
+        className="group/item flex min-w-0 flex-col gap-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm transition-shadow duration-150 hover:shadow-md"
         data-flow-row={item.kind === "flow" ? item.id : undefined}
         data-automation-row={item.key}
       >
@@ -1641,7 +1759,7 @@ function AutomationRow({
               <span title={format.dateTime(new Date(item.updatedAt), { dateStyle: "medium", timeStyle: "short" })}>{tRow("modified", { time: modified })}</span>
             </p>
           </div>
-          <span className="-mt-1 -mr-1.5 shrink-0">{menu}</span>
+          <span className="-mt-1 -mr-1.5 flex shrink-0 items-center gap-1">{star}{menu}</span>
         </div>
         <div className="min-h-9 rounded-xl bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">{startsWhen}</div>
         <div className="mt-auto flex min-w-0 items-center gap-3">
@@ -1672,7 +1790,7 @@ function AutomationRow({
 
   return (
     <li
-      className={cn("grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60", grid)}
+      className={cn("group/item grid grid-cols-[minmax(0,1fr)_auto_34px] items-center gap-3.5 rounded-xl px-2 py-2.5 transition-colors duration-150 hover:bg-muted/60", grid)}
       data-flow-row={item.kind === "flow" ? item.id : undefined}
       data-automation-row={item.key}
     >
@@ -1706,6 +1824,7 @@ function AutomationRow({
             </p>
           </div>
         </div>
+        {star}
       </div>
       <div className="hidden min-w-0 text-[13px] text-muted-foreground lg:block">{startsWhen}</div>
       <span className="hidden lg:flex"><StatusPill status={item.status} label={stateLabel} /></span>

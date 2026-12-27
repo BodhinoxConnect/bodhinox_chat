@@ -95,23 +95,14 @@ export function sendSuppression(contact: ConsentState | null | undefined, kind: 
   return stopped ? 'Contact opted out' : null;
 }
 
-/** Records a keyword opt-out or clears it on opt-in. Idempotent. */
-export async function applyConsentKeyword(
-  db: DataClient,
-  accountId: string,
-  contactId: string,
-  keyword: ConsentKeyword
-): Promise<void> {
-  const query = db
+/** Records a WhatsApp STOP; the first opt-out stays. Idempotent. A START goes through recordStart (./consent-order). */
+export async function applyConsentKeyword(db: DataClient, accountId: string, contactId: string): Promise<void> {
+  const { error } = await db
     .from('contacts')
-    .update(
-      keyword === 'opt_out'
-        ? { opted_out_at: new Date().toISOString(), opt_out_source: 'keyword' }
-        : { opted_out_at: null, opt_out_source: null, opted_in_at: new Date().toISOString(), opt_in_source: 'keyword' }
-    )
+    .update({ opted_out_at: new Date().toISOString(), opt_out_source: 'keyword' })
     .eq('id', contactId)
-    .eq('account_id', accountId);
-  const { error } = await (keyword === 'opt_out' ? query.is('opted_out_at', null) : query);
+    .eq('account_id', accountId)
+    .is('opted_out_at', null);
   if (error) throw new Error('Contact consent update failed');
 }
 

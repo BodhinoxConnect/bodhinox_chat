@@ -4303,7 +4303,8 @@
         "savedAs": "Guardado como {key}",
         "reason": "Motivo: {reason}",
         "next": "Siguiente: {step}",
-        "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo."
+        "backupSms": "WhatsApp rechazó este mensaje. En su lugar se inició el SMS de respaldo.",
+        "backup": "WhatsApp rechazó este mensaje. En su lugar se inició el mensaje de respaldo."
       },
       "emptyHint": "Cada vez que alguien inicie este flujo, la ejecución aparecerá aquí."
     },
@@ -10717,7 +10718,14 @@
       "smsNoStopLinkAdmin": "Un SMS promocional debe decir cómo darse de baja. Usa el enlace de baja o pide a un administrador que active este flujo.",
       "smsNotPromotional": "Este mensaje de WhatsApp es de marketing, así que su SMS de respaldo necesita una plantilla promocional.",
       "backupSmsInvalid": "El SMS de respaldo de este paso no está completo. Vuelve a configurarlo.",
-      "backupSmsOff": "El SMS de respaldo está desactivado en esta instalación. Este paso no envía ningún respaldo por ahora."
+      "backupSmsOff": "El SMS de respaldo está desactivado en esta instalación. Este paso no envía ningún respaldo por ahora.",
+      "emailSenderMissing": "Un correo de respaldo necesita el nombre del remitente y la dirección postal. Complétalos primero en los ajustes de correo de la tienda.",
+      "backupEmailInvalid": "El correo de respaldo de este paso no está completo. Configúralo de nuevo.",
+      "backupEmailOff": "El correo de respaldo está desactivado en esta instalación. Este paso no envía ningún correo de respaldo por ahora.",
+      "backupEmailNeedsSubject": "Escribe un asunto para el correo.",
+      "backupEmailNeedsText": "Escribe el texto del correo.",
+      "backupEmailTooLong": "Este texto es demasiado largo. Acórtalo.",
+      "backupEmailValue": "Este texto nombra un valor que no se puede usar aquí. Quítalo o inserta el valor de nuevo."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -19488,7 +19496,9 @@
     "orderBackup": {
       "title": "SMS de respaldo para mensajes de pedidos",
       "help": "Si WhatsApp no puede entregar un mensaje de pedido, el cliente puede recibir un SMS en su lugar. Configúralo para cada mensaje.",
-      "productName": "Nombre del producto"
+      "productName": "Nombre del producto",
+      "titleAny": "SMS y correo de respaldo para mensajes de pedidos",
+      "helpAny": "Si WhatsApp no puede entregar un mensaje de pedido, el cliente puede recibir un SMS o un correo en su lugar. Configúralo para cada mensaje."
     }
   },
   "Payments": {
@@ -27840,7 +27850,7 @@
       "loadFailed": "No se pudieron cargar tus enlaces ref. Inténtalo de nuevo.",
       "extraData": "Datos adicionales (opcional)",
       "extraDataHelp": "Se añaden a todos los enlaces de abajo, para que tu flujo distinga, por ejemplo, a tus socios. Hasta {max} letras, números, guiones y guiones bajos. Cualquiera puede cambiarlos en el enlace: no pongas nombres ni números de teléfono y compruébalos antes de pagar una comisión.",
-      "extraDataBad": "Usa solo letras de la A a la Z sin acentos, números, guiones y guiones bajos.",
+      "extraDataBad": "Usa solo letras de la A a la Z sin acentos, números, guiones y guiones bajos, como máximo {max} caracteres.",
       "qrPng": "Código QR (PNG)",
       "qrSvg": "Código QR (SVG)"
     },
@@ -28583,7 +28593,83 @@
     "gridView": "Vista de cuadrícula",
     "convertedDropped": "No se copiaron porque {channel} no los tiene: {triggers}.",
     "convertedBlocking": "{count, plural, one {Hay que reemplazar # paso} other {Hay que reemplazar # pasos}} antes de activarlo.",
-    "filters": "Filtros"
+    "filters": "Filtros",
+    "manage": {
+      "order": {
+        "open": "Orden de respuesta",
+        "title": "Qué flujo responde primero",
+        "desc": "Cuando un mensaje coincide con varios flujos activos, responde el primero de la lista. El orden solo cuenta dentro de un mismo tipo de inicio: un clic en un anuncio sigue yendo antes que una palabra clave, y esta antes que la respuesta predeterminada.",
+        "hint": "Un flujo que se inicia de varias formas tiene un solo lugar para todas. Los flujos que se inician por una etiqueta, una fecha o un evento no tienen orden, y en las palabras clave por significado elige la IA.",
+        "commentNote": "Un flujo para una publicación elegida siempre va antes que uno para todas las publicaciones.",
+        "up": "Subir {name}",
+        "down": "Bajar {name}",
+        "moved": "{name} es ahora el número {position} de {total}",
+        "isFirst": "{name} ya es el primero",
+        "isLast": "{name} ya es el último",
+        "channel": "Canal",
+        "empty": "Aún no hay flujos activos. Activa primero un flujo y luego elige su lugar.",
+        "loading": "Cargando flujos…",
+        "loadError": "No se pudo cargar el orden.",
+        "save": "Guardar orden",
+        "saved": "Orden guardado. Cuenta desde el próximo mensaje.",
+        "cancel": "Cancelar",
+        "discardTitle": "¿Descartar el nuevo orden?",
+        "discard": "Descartar",
+        "sameWord": "La misma palabra en {count, plural, one {# más} other {# más}}",
+        "sameWordHint": "La misma palabra también está en: {names}"
+      },
+      "favourites": {
+        "label": "Favoritos",
+        "star": "Favorito: {name}",
+        "empty": "Aún no hay favoritos. Toca la estrella de un flujo para encontrarlo aquí."
+      },
+      "keywords": {
+        "title": "Respuestas por palabra clave en los chats",
+        "onHelp": "Los flujos y las reglas responden cuando un mensaje de chat contiene su palabra clave.",
+        "offHelp": "Ningún flujo ni regla se inicia por una palabra en un mensaje de chat. El mensaje pasa al siguiente activador, a la respuesta predeterminada, a la IA o a tu equipo.",
+        "untouched": "Los comentarios, las respuestas a historias, los botones, las palabras de baja, las que pasan el chat a una persona y los flujos en curso siguen igual.",
+        "offBy": "Desactivadas por {name} el {date}",
+        "onBy": "Activadas por {name} el {date}",
+        "offAt": "Desactivadas el {date}",
+        "onAt": "Activadas el {date}",
+        "stateOn": "Activadas",
+        "stateOff": "Desactivadas",
+        "confirmTitle": "¿Detener todas las respuestas por palabra clave?",
+        "confirm": "Detener respuestas",
+        "turnedOff": "Las respuestas por palabra clave están desactivadas",
+        "turnedOn": "Las respuestas por palabra clave están activas de nuevo",
+        "barTitle": "Las respuestas por palabra clave en los chats están desactivadas.",
+        "barBody": "Ningún flujo ni regla responde a una palabra en un mensaje de chat.",
+        "openKeywords": "Abrir Palabras clave",
+        "turnOn": "Activar de nuevo",
+        "loadError": "No se pudo cargar el interruptor de las respuestas por palabra clave. Puede que estén desactivadas."
+      },
+      "post": {
+        "searching": "Buscando esta publicación en Instagram…",
+        "chosen": "Flujos para esta publicación",
+        "every": "Se inicia en todas las publicaciones",
+        "none": "Ningún flujo activo o detenido está configurado para esta publicación ni para todas las publicaciones.",
+        "notFound": "Esta publicación no está entre las 400 más recientes de tus cuentas conectadas.",
+        "accountFailed": "No se pudo buscar en {account}. Revisa su conexión en Ajustes o inténtalo de nuevo en un minuto.",
+        "noAccount": "Conecta primero una cuenta de Instagram para buscar por el enlace de una publicación.",
+        "tip": "También puedes pegar el enlace de una publicación de Instagram.",
+        "busy": "Demasiadas búsquedas en poco tiempo, así que no se buscó en todas las cuentas. Inténtalo de nuevo en un minuto.",
+        "accountsFailed": "No se pudieron cargar tus cuentas de Instagram, así que no se buscó nada.",
+        "found": "{count, plural, one {# flujo encontrado} other {# flujos encontrados}}"
+      },
+      "errors": {
+        "invalid_settings": "Algo en este cambio no es válido. Recarga la página e inténtalo de nuevo.",
+        "order_too_long": "Solo se pueden fijar los primeros 500 lugares.",
+        "flow_not_found": "Este flujo ya no existe.",
+        "order_changed": "Alguien cambió el orden mientras tanto. Esta es la nueva lista; haz tu cambio de nuevo.",
+        "favourites_limit": "Puedes tener hasta 100 favoritos. Quita antes la estrella de otro flujo.",
+        "too_large": "La lista es demasiado larga para guardarla. Recarga la página e inténtalo de nuevo.",
+        "not_available": "Esta función está desactivada en tu espacio de trabajo por ahora.",
+        "busy": "Demasiados cambios en poco tiempo. Espera un minuto e inténtalo de nuevo.",
+        "forbidden": "No tienes permiso para cambiar esto. Pídeselo a un administrador.",
+        "failed": "No se pudo guardar. Revisa tu conexión e inténtalo de nuevo."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campañas",
@@ -31202,7 +31288,8 @@
       "instagram_comment": "Acción en un comentario de Instagram",
       "crm": "Contacto enviado a tu CRM",
       "sms": "SMS",
-      "other": "Mensaje"
+      "other": "Mensaje",
+      "email": "Correo de respaldo"
     },
     "reasons": {
       "outcome_unknown": "Sin respuesta del proveedor",
@@ -34668,7 +34755,34 @@
         "not_sent": "{count, number} no enviados"
       },
       "noTap": "El SMS no tiene botones de respuesta, así que el flujo termina para quienes lo reciben en su lugar. Define un tiempo de espera y su paso siguiente, y el flujo continuará para ellos.",
-      "failedPath": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del SMS. Si el fallo se notifica más tarde, sale el SMS."
+      "failedPath": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del SMS. Si el fallo se notifica más tarde, sale el SMS.",
+      "emailTitle": "Si el SMS también falla, enviar un correo",
+      "emailTitleAlone": "Si WhatsApp no puede entregar, enviar un correo",
+      "emailHint": "El correo sale solo cuando es seguro que el SMS falló o no podía enviarse a esta persona.",
+      "emailHintAlone": "El correo sale unos 2 minutos después de que WhatsApp informe de que no pudo entregar. En raros casos una persona recibe ambos mensajes.",
+      "emailService": "Escribe solo sobre el pedido o la solicitud, sin publicidad.",
+      "emailMarketing": "Llega solo a personas que aceptaron recibir correos. Añadimos tu dirección postal y un enlace para darse de baja.",
+      "emailSubject": "Asunto",
+      "emailText": "Texto del correo",
+      "insertValue": "Insertar valor",
+      "insertInSubject": "Insertar valor en el asunto",
+      "insertInText": "Insertar valor en el texto del correo",
+      "emailEmptyValue": "Una persona sin alguno de estos valores no recibe ningún correo.",
+      "emailPreview": "Vista previa del correo",
+      "unsubscribeLink": "Enlace para darse de baja",
+      "senderMissing": "Un correo de respaldo necesita tu nombre de remitente y tu dirección postal.",
+      "senderMissingAsk": "Un correo de respaldo necesita un nombre de remitente y una dirección postal. Pide a un administrador que los complete.",
+      "openEmailSettings": "Abrir ajustes de correo",
+      "emailSwitchedOff": "El correo de respaldo no está disponible ahora. Desactívalo aquí para continuar.",
+      "backupIncomplete": "El mensaje de respaldo no está completo. Revísalo o desactívalo aquí.",
+      "marketingLimitHintAny": "Meta limita cuántos mensajes de marketing recibe una persona de todas las empresas. Con esta opción activada, quienes superen ese límite reciben el mensaje de respaldo.",
+      "maxAny": "Máximo de personas con mensaje de respaldo",
+      "maxHintAny": "Al llegar a este número de personas no salen más mensajes de respaldo, ni por SMS ni por correo. Tu proveedor de SMS te cobra los SMS y no cuentan en el límite de costo de esta campaña.",
+      "peopleEmail": "Hasta {count, plural, one {# persona puede} other {# personas pueden}} recibir un correo.",
+      "peopleBoth": "Hasta {count, plural, one {# persona puede} other {# personas pueden}} recibir un SMS desde tu propia cuenta de SMS, o un correo.",
+      "lineEmail": "Correo de respaldo: {parts}",
+      "noTapAny": "El mensaje de respaldo no tiene botones de respuesta, así que el flujo termina para quienes lo reciben en su lugar. Define un tiempo de espera y su paso siguiente, y el flujo continuará para ellos.",
+      "failedPathAny": "Si la ruta de fallo está conectada y WhatsApp rechaza el mensaje en el momento, se ejecuta esa ruta en lugar del mensaje de respaldo. Si el fallo se notifica más tarde, sale el mensaje de respaldo."
     }
   },
   "ChatTools": {

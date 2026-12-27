@@ -117,7 +117,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
     await handleSmsReportJob(a.accountId, { connectionId: sms.connection_id, messageId: sms.id, providerMessageId: sms.provider_message_id, state, providerCode: null, reason: null });
   };
   const worker = <T,>(work: Parameters<typeof withTenant<T>>[1]) => withTenant({ accountId: a.accountId, role: 'owner' }, work, getWorkerPrisma());
-  const summary = (broadcast: string) => withTenant(a.users.agent.context, (tx) => campaignFallbackSummary(tx, a.accountId, broadcast));
+  const summary = (broadcast: string) => withTenant(a.users.agent.context, async (tx) => (await campaignFallbackSummary(tx, a.accountId, broadcast)).counts);
   /** A person whose message has failed, with the backup waiting. */
   const failedNow = async (options: { rule?: FallbackRule; campaign?: Record<string, unknown>; contact?: Record<string, unknown>; code?: number } = {}) => {
     const broadcast = await campaign(options.rule ?? rule(await template()), options.campaign);
@@ -866,7 +866,7 @@ describe.skipIf(!fixtureDatabaseUrls())('backup SMS (v2.3-d, real database)', { 
       await report(who.wamid, 'failed', CANNOT);
       await handleFallbackRunJob(b.accountId, { fallbackId: (await rows(who.id))[0].id }, TURN);
       expect([sent, (await rows(who.id))[0].state]).toEqual([[], 'waiting']);
-      expect(await withTenant(b.users.owner.context, (tx) => campaignFallbackSummary(tx, a.accountId, broadcast))).toMatchObject({ waiting: 0 });
+      expect(await withTenant(b.users.owner.context, async (tx) => (await campaignFallbackSummary(tx, a.accountId, broadcast)).counts)).toMatchObject({ waiting: 0 });
     });
 
     it('a rule is saved only with a usable template of the workspace, and a promotional one for marketing', async () => {

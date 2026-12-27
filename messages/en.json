@@ -4303,7 +4303,8 @@
         "savedAs": "Saved as {key}",
         "reason": "Reason: {reason}",
         "next": "Next: {step}",
-        "backupSms": "WhatsApp refused this message. The backup SMS was started instead."
+        "backupSms": "WhatsApp refused this message. The backup SMS was started instead.",
+        "backup": "WhatsApp refused this message. The backup was started instead."
       },
       "emptyHint": "A run appears here each time someone starts this flow."
     },
@@ -10717,7 +10718,14 @@
       "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "smsNotPromotional": "This WhatsApp message is marketing, so its backup SMS needs a promotional template.",
       "backupSmsInvalid": "The backup SMS of this step is not complete. Set it up again.",
-      "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now."
+      "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now.",
+      "emailSenderMissing": "A backup email needs the sender name and postal address. Fill them in under the store's email settings first.",
+      "backupEmailInvalid": "The backup email of this step is not complete. Set it up again.",
+      "backupEmailOff": "Backup email is switched off on this deployment. This step sends no backup email now.",
+      "backupEmailNeedsSubject": "Enter a subject for the email.",
+      "backupEmailNeedsText": "Enter the text of the email.",
+      "backupEmailTooLong": "This text is too long. Shorten it.",
+      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -19488,7 +19496,9 @@
     "orderBackup": {
       "title": "Backup SMS for order messages",
       "help": "If WhatsApp cannot deliver an order message, the customer can get an SMS instead. Set it up for each message.",
-      "productName": "Product name"
+      "productName": "Product name",
+      "titleAny": "Backup SMS and email for order messages",
+      "helpAny": "If WhatsApp cannot deliver an order message, the customer can get an SMS or an email instead. Set it up for each message."
     }
   },
   "Payments": {
@@ -27840,7 +27850,7 @@
       "loadFailed": "Couldn’t load your ref links. Try again.",
       "extraData": "Extra data (optional)",
       "extraDataHelp": "Added to every link below, so your flow can tell for example partners apart. Up to {max} letters, numbers, hyphens and underscores. Anyone can change it in the link: do not put names or phone numbers in it, and check before you pay a commission.",
-      "extraDataBad": "Use only the letters A to Z, numbers, hyphens and underscores.",
+      "extraDataBad": "Use only the letters A to Z, numbers, hyphens and underscores, at most {max} characters.",
       "qrPng": "QR code (PNG)",
       "qrSvg": "QR code (SVG)"
     },
@@ -28583,7 +28593,83 @@
     "gridView": "Grid view",
     "convertedDropped": "Left out because {channel} doesn't have them: {triggers}.",
     "convertedBlocking": "{count, plural, one {# step needs} other {# steps need}} replacing before it can go live.",
-    "filters": "Filters"
+    "filters": "Filters",
+    "manage": {
+      "order": {
+        "open": "Answer order",
+        "title": "Which flow answers first",
+        "desc": "When a message fits several live flows, the first one in the list answers. The order counts only inside one kind of start: an ad click still goes before a keyword, and a keyword before the default reply.",
+        "hint": "A flow that starts in several ways keeps one place for all of them. Flows that start on a tag, a date or an event have no order, and for keywords matched by meaning AI picks.",
+        "commentNote": "A flow for one chosen post always goes before a flow for every post.",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "moved": "{name} is now number {position} of {total}",
+        "isFirst": "{name} is already first",
+        "isLast": "{name} is already last",
+        "channel": "Channel",
+        "empty": "No live flows here yet. Set a flow live first, then choose its place.",
+        "loading": "Loading flows…",
+        "loadError": "Couldn't load the order.",
+        "save": "Save order",
+        "saved": "Order saved. It counts from the next message.",
+        "cancel": "Cancel",
+        "discardTitle": "Discard the new order?",
+        "discard": "Discard",
+        "sameWord": "Same word in {count, plural, one {# other} other {# others}}",
+        "sameWordHint": "The same word is also in: {names}"
+      },
+      "favourites": {
+        "label": "Favourites",
+        "star": "Favourite: {name}",
+        "empty": "No favourites yet. Tap the star on a flow to find it here."
+      },
+      "keywords": {
+        "title": "Keyword replies in chats",
+        "onHelp": "Flows and rules answer when a chat message contains their keyword.",
+        "offHelp": "No flow and no rule starts because of a word in a chat message. The message goes on to the next trigger, the default reply, AI or your team.",
+        "untouched": "Comments, story replies, buttons, stop words, words that hand over to a person, and running flows go on as usual.",
+        "offBy": "Turned off by {name} on {date}",
+        "onBy": "Turned on by {name} on {date}",
+        "offAt": "Turned off on {date}",
+        "onAt": "Turned on on {date}",
+        "stateOn": "On",
+        "stateOff": "Off",
+        "confirmTitle": "Stop all keyword replies?",
+        "confirm": "Stop keyword replies",
+        "turnedOff": "Keyword replies are off",
+        "turnedOn": "Keyword replies are on again",
+        "barTitle": "Keyword replies in chats are off.",
+        "barBody": "No flow and no rule answers to a word in a chat message.",
+        "openKeywords": "Open Keywords",
+        "turnOn": "Turn on again",
+        "loadError": "Couldn't load the switch for keyword replies. They may be turned off."
+      },
+      "post": {
+        "searching": "Looking for this post on Instagram…",
+        "chosen": "Flows for this post",
+        "every": "Runs on every post",
+        "none": "No live or stopped flow is set for this post, and none runs on every post.",
+        "notFound": "This post is not among the newest 400 posts of your connected accounts.",
+        "accountFailed": "Couldn't search {account}. Check its connection in Settings, or try again in a minute.",
+        "noAccount": "Connect an Instagram account first to search by a post link.",
+        "tip": "You can also paste the link of an Instagram post.",
+        "busy": "Too many searches in a short time, so not every account was searched. Try again in a minute.",
+        "accountsFailed": "Couldn't load your Instagram accounts, so nothing was searched.",
+        "found": "{count, plural, one {# flow found} other {# flows found}}"
+      },
+      "errors": {
+        "invalid_settings": "Something in this change isn't valid. Reload the page and try again.",
+        "order_too_long": "Only the first 500 places can be set.",
+        "flow_not_found": "This flow no longer exists.",
+        "order_changed": "The order was changed meanwhile. This is the new list; make your change again.",
+        "favourites_limit": "You can have up to 100 favourites. Take a star off another flow first.",
+        "too_large": "The list is too long to save. Reload the page and try again.",
+        "not_available": "This is turned off for your workspace at the moment.",
+        "busy": "Too many changes in a short time. Wait a minute and try again.",
+        "forbidden": "You don't have permission to change this. Ask an admin.",
+        "failed": "Couldn't save. Check your connection and try again."
+      }
+    }
   },
   "Campaigns": {
     "title": "Campaigns",
@@ -31202,7 +31288,8 @@
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
       "sms": "SMS",
-      "other": "Message"
+      "other": "Message",
+      "email": "Backup email"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
@@ -34668,7 +34755,34 @@
         "not_sent": "{count, number} not sent"
       },
       "noTap": "The SMS has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
-      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out."
+      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out.",
+      "emailTitle": "If the SMS also fails, send an email",
+      "emailTitleAlone": "If WhatsApp cannot deliver, send an email",
+      "emailHint": "The email goes out only when it is certain that the SMS failed or could not go to this person.",
+      "emailHintAlone": "The email goes out about 2 minutes after WhatsApp reports that it could not deliver. In rare cases a person gets both messages.",
+      "emailService": "Write only about the order or the request, no advertising.",
+      "emailMarketing": "It goes only to people with email consent. We add your postal address and an unsubscribe link.",
+      "emailSubject": "Subject",
+      "emailText": "Email text",
+      "insertValue": "Insert value",
+      "insertInSubject": "Insert value in the subject",
+      "insertInText": "Insert value in the email text",
+      "emailEmptyValue": "A person without one of these values gets no email.",
+      "emailPreview": "Preview of the email",
+      "unsubscribeLink": "Unsubscribe link",
+      "senderMissing": "A backup email needs your sender name and postal address.",
+      "senderMissingAsk": "A backup email needs a sender name and a postal address. Ask an admin to fill them in.",
+      "openEmailSettings": "Open email settings",
+      "emailSwitchedOff": "Backup email is not available now. Switch it off here to go on.",
+      "backupIncomplete": "The backup is not complete. Check it, or switch it off here.",
+      "marketingLimitHintAny": "Meta limits how many marketing messages a person gets from all businesses. With this on, people over that limit get the backup instead.",
+      "maxAny": "Most people to send a backup to",
+      "maxHintAny": "After this number of people no more backups go out, by SMS or email. Your SMS provider charges you for the SMS, and they do not count in the cost limit of this campaign.",
+      "peopleEmail": "Up to {count, plural, one {# person} other {# people}} may get an email.",
+      "peopleBoth": "Up to {count, plural, one {# person} other {# people}} may get an SMS from your own SMS account, or an email.",
+      "lineEmail": "Backup email: {parts}",
+      "noTapAny": "The backup has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
+      "failedPathAny": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the backup. If the failure is reported later, the backup goes out."
     }
   },
   "ChatTools": {

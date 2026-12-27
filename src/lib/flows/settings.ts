@@ -13,6 +13,8 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
 import { flowManageToolsEnabled } from './extra-steps-flag';
+import { effectiveTriggers, orderKind, type OrderKind } from './flow-triggers';
+import type { FlowChannelScope } from './types';
 
 /** The table's checks hold the same numbers. */
 export const MAX_FLOW_ORDER = 500;
@@ -49,9 +51,9 @@ export function placeIn(order: readonly string[]): (flowId: string) => number {
   return (flowId) => places.get(flowId) ?? order.length;
 }
 
-/** placeIn for a caller with its own transaction (comments); without a query while the switch is off. */
-export async function flowPlaces(tx: TenantTransaction, accountId: string): Promise<(flowId: string) => number> {
-  return placeIn(flowManageToolsEnabled() ? (await engineSettings(tx, accountId)).flowOrder : []);
+/** The own order for a caller with its own transaction (comments); empty, without a query, while the switch is off. */
+export async function flowOrderOf(tx: TenantTransaction, accountId: string): Promise<readonly string[]> {
+  return flowManageToolsEnabled() ? (await engineSettings(tx, accountId)).flowOrder : [];
 }
 
 // ---------------------------------------------------------------- the screens
@@ -79,6 +81,12 @@ export interface FlowSettings {
   /** Flow ids of all channels, first first. */
   flow_order: string[];
 }
+
+/**
+ * A live flow as the order window lists it. `kinds`: what starts it (ORDER_KINDS), read from the version that is live.
+ * `draft_differs`: its draft has other triggers than that version, so a screen that shows drafts does not show what is live.
+ */
+export interface LiveFlow { id: string; name: string; channel: FlowChannelScope; kinds: OrderKind[]; draft_differs: boolean }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = () => new FlowSettingsError('invalid_settings');
@@ -124,15 +132,29 @@ async function countFlows(tx: TenantTransaction, accountId: string, ids: string[
   return count;
 }
 
+/** Every live flow that has a place in an order, oldest first: the order the engine asks them in when none is set. */
+async function readLiveFlows(tx: TenantTransaction, accountId: string): Promise<LiveFlow[]> {
+  const rows = await tx.$queryRaw<{ id: string; name: string; channel: FlowChannelScope; draft_differs: boolean; trigger_type: string; trigger_config: unknown; extra_triggers: unknown }[]>`
+    SELECT f.id::text AS id,f.name,COALESCE(v.channel_scope,f.channel_scope) AS channel,COALESCE(v.trigger_type,f.trigger_type) AS trigger_type,
+      COALESCE(v.trigger_config,f.trigger_config) AS trigger_config,COALESCE(v.extra_triggers,f.extra_triggers) AS extra_triggers,
+      v.id IS NOT NULL AND (v.trigger_type,v.trigger_config,v.extra_triggers) IS DISTINCT FROM (f.trigger_type,f.trigger_config,f.extra_triggers) AS draft_differs
+    FROM flows f LEFT JOIN flow_versions v ON v.account_id=f.account_id AND v.id=f.published_version_id AND v.flow_id=f.id
+    WHERE f.account_id=${accountId}::uuid AND f.status='active' ORDER BY f.created_at,f.id`;
+  return rows.map(({ id, name, channel, draft_differs, ...row }) => ({ id, name, channel, draft_differs,
+    kinds: [...new Set(effectiveTriggers(row).map(orderKind).filter((kind) => kind !== null))] })).filter((flow) => flow.kinds.length > 0);
+}
+
 function member(tenant: TenantContext): string {
   if (!tenant.userId) throw new Error('A member identity is required');
   return tenant.userId;
 }
 
-export async function loadFlowSettings(tenant: TenantContext): Promise<FlowSettings & { favourite_flows: string[] }> {
+/** `withFlows`: also the live flows, from the same moment as the order. */
+export async function loadFlowSettings(tenant: TenantContext, withFlows = false): Promise<FlowSettings & { favourite_flows: string[]; live_flows?: LiveFlow[] }> {
   const userId = member(tenant);
   return withTenant(tenant, async (tx) => ({
     ...await readSettings(tx, tenant.accountId), favourite_flows: await readFavourites(tx, tenant.accountId, userId),
+    ...(withFlows ? { live_flows: await readLiveFlows(tx, tenant.accountId) } : {}),
   }));
 }
 

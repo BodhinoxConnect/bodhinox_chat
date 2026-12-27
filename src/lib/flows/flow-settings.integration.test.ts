@@ -16,6 +16,7 @@ import { persistInstagramWebhook } from '@/lib/instagram/webhook';
 import { processInstagramWebhookJob } from '@/lib/instagram/process-webhook';
 import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
+import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import type { ExportSink } from '@/lib/account/export';
 import { buildWorkspaceExport } from '@/lib/jobs/workspace-export';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -84,13 +85,13 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
     return { conversationId: conversation.id, contactId: contact.id, channel, phone };
   }
   /** A customer's WhatsApp message through the worker's job; no text is a voice note. */
-  async function receive(c: Chat, text?: string, isFirstInboundMessage = false) {
-    const metaMessageId = `wamid.in-${randomUUID()}`, contentType = text === undefined ? 'audio' : 'text';
+  async function receive(c: Chat, text?: string, isFirstInboundMessage = false, tapId: string | null = null) {
+    const metaMessageId = `wamid.in-${randomUUID()}`, contentType = tapId ? 'interactive' : text === undefined ? 'audio' : 'text';
     const [row] = await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url,message_id) VALUES($1,$2,'customer',$3,$4,$5,$6) RETURNING id`,
       [A(), c.conversationId, contentType, text ?? null, text === undefined ? 'https://lookaside.fbsbx.com/voice' : null, metaMessageId]);
     const job = { id: randomUUID(), type: 'inbound.actions', tenant_id: A(), attempts: 1, max_attempts: 5, payload: {
       kind: 'message', accountId: A(), userId: owner.userId, conversationId: c.conversationId, contactId: c.contactId, messageId: row.id, metaMessageId,
-      contentType, contentText: text ?? null, interactiveReplyId: null, whatsappConfigId: t.a.whatsappConfigId,
+      contentType, contentText: text ?? null, interactiveReplyId: tapId, whatsappConfigId: t.a.whatsappConfigId,
       wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage } } as unknown as Job;
     return { ...c, messageId: row.id as string, job };
   }
@@ -282,6 +283,30 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       expect((await q('SELECT reason FROM ai_reply_events WHERE conversation_id=$1', [refund.conversationId])).map((r) => r.reason)).toContain('handoff_keyword');
     });
 
+    it('a tap on a button the AI wrote counts as a tap, for flows and rules, on WhatsApp and Instagram', async () => {
+      vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true');
+      for (const channel of ['whatsapp', 'instagram'] as const) {
+        await flow(`Flow ${channel}`, 'keyword', word('zebra'), { scope: channel });
+        await rule(`Rule ${channel}`, 'giraffe', channel);
+      }
+      await set(true);
+      const wa = await chat(), ig = await chat('instagram');
+      // The rule first: the flow's send fails on this test's Instagram account, and then a person has the chat.
+      for (const text of ['Giraffe', 'Zebra']) {
+        await handleJob((await receive(wa, text, false, 'ai:b1')).job);
+        const { messageId } = await ingestInboundMessage({ accountId: A(), userId: owner.userId, contactId: ig.contactId, conversationId: ig.conversationId, metaMessageId: `mid.${randomUUID()}`,
+          contentType: 'text', contentText: text, mediaUrl: null, mediaType: null, interactiveReplyId: null, interactivePayload: { ig: { quick_reply: true, ai_quick_reply: true } },
+          replyToMessageId: null, createdAt: new Date(), wasContactCreated: false, wasConversationCreated: false });
+        await handleJob((await q('SELECT * FROM jobs WHERE dedupe_key=$1', [`inbound:${messageId}`]))[0] as Job);
+      }
+      expect([await started(wa), await rulesRun(wa), await started(ig), await rulesRun(ig)]).toEqual([['Flow whatsapp'], 1, ['Flow instagram'], 1]);
+      // The same words typed are words.
+      const typed = await chat();
+      await say(typed, 'Zebra');
+      await say(typed, 'Giraffe');
+      expect([await started(typed), await rulesRun(typed)]).toEqual([[], 0]);
+    });
+
     it('a setting that cannot be read is never "on": nothing starts, and the job tries again', async () => {
       await flow('Flow answer', 'keyword', word('zebra'));
       await rule('Rule answer', 'giraffe');
@@ -291,6 +316,9 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       await q('REVOKE SELECT ON automation_settings FROM bodhinox_worker');
       try {
         for (const m of [byFlow, byRule, stillOff]) await expect(handleJob(m.job)).rejects.toThrow('Automation settings lookup failed');
+        // A message no rule fits does not ask for the setting.
+        expect(await withJobScope({ accountId: A(), role: 'owner' }, () => runAutomationsForTrigger({ accountId: A(), channel: 'whatsapp', triggerType: 'keyword_match',
+          contactId: chats[0].contactId, context: { message_text: 'okapi', conversation_id: chats[0].conversationId } }))).toBe(false);
       } finally { await q('GRANT SELECT ON automation_settings TO bodhinox_worker'); }
       for (const c of chats) expect([await started(c), await rulesRun(c), (await aiAsked(c)).length]).toEqual([[], 0, 0]);
       expect(heard()).toEqual([]);
@@ -380,6 +408,15 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       expect([await offered(media), await offered(digits('17'), 'live_comments')]).toEqual([[exact, younger, older], [live2, live1]]);
       vi.stubEnv(SWITCH, '');
       expect([await offered(media), await offered(digits('17'), 'live_comments')]).toEqual([[exact, older, younger], [live1, live2]]);
+      // More flows than the engine reads for one comment: the one put first is among them, however young it is.
+      vi.stubEnv(SWITCH, 'true');
+      await q(`WITH many AS (INSERT INTO flows(account_id,user_id,name,trigger_type,trigger_config,channel_scope,created_at)
+          SELECT $1,$2,'Many','ig_comment','{"post_scope":"any"}','instagram',now()-interval '2 days' FROM generate_series(1,121) RETURNING id),
+        versions AS (INSERT INTO flow_versions(account_id,flow_id,version,trigger_type,trigger_config,channel_scope,entry_node_id,fallback_policy,nodes,published_by)
+          SELECT $1,id,1,'ig_comment','{"post_scope":"any"}','instagram','start','{}','[]',$2 FROM many RETURNING id) SELECT 1`, [A(), owner.userId]);
+      await q("UPDATE flows f SET status='active',published_version_id=v.id FROM flow_versions v WHERE v.flow_id=f.id AND f.account_id=$1 AND f.name='Many'", [A()]);
+      await set(false, [younger]);
+      expect((await offered(digits('17')))[0]).toBe(younger);
     });
   });
 
@@ -480,6 +517,21 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03] keyword replies, flow 
       await star(ids[5], false, viewer);
       expect((await star(ids[100], true, viewer)).body.favourite_flows).toHaveLength(100);
       await expect(q('UPDATE member_preferences SET favourite_flows=$3 WHERE account_id=$1 AND user_id=$2', [A(), viewer.userId, ids])).rejects.toThrow('member_preferences_favourite_flows_check');
+    });
+
+    it('live flows come only when asked for, oldest first, with the kinds of start that are live, not those of the draft', async () => {
+      const read = async (user = owner) => (await answer(await callRoute(getSettings, await signedRequest(user, 'GET', '/api/flows/settings?flows=1')))).body.live_flows;
+      const word1 = await flow('Word', 'keyword', word('zebra'), { extra: [{ trigger_type: 'template_reply', config: { template_name: 'x' } }, { trigger_type: 'button_reply', config: { reply_ids: ['1'] } }] });
+      await flow('Meaning', 'keyword', { match_type: 'intent', intent: 'price' });
+      await flow('Tag', 'tag_added', {});
+      await flow('Draft', 'keyword', word('zebra'), { status: 'draft' });
+      await flow('Paused', 'keyword', word('zebra'), { status: 'paused' });
+      const web = await flow('Web', 'default_reply', {}, { scope: 'webchat' });
+      await q("UPDATE flows SET trigger_type='ad_click',trigger_config='{}',extra_triggers='[]' WHERE id=$1", [word1]);
+      expect(await read(viewer)).toEqual([{ id: word1, name: 'Word', channel: 'whatsapp', kinds: ['keyword', 'button_reply'], draft_differs: true },
+        { id: web, name: 'Web', channel: 'webchat', kinds: ['default_reply'], draft_differs: false }]);
+      expect(await read(t.b.users.owner)).not.toContainEqual(expect.objectContaining({ id: word1 }));
+      expect((await settings()).body).not.toHaveProperty('live_flows');
     });
 
     it('a member who left: their name goes, the switch stays', async () => {

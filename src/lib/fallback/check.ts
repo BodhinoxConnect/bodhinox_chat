@@ -1,13 +1,13 @@
 // v2.3-d: may this backup still go? Asked by the job before it writes the SMS, and again by sendSms in the transaction just before the call
 // (lib/sms/send.ts), after the wait for a slot. It needs proof that WhatsApp failed: when the message or the person's row is gone, nothing goes.
-// Consent, stop, block, hours, daily limit, plan, connection and template are sendSms's own checks.
+// Consent, stop, block, hours, daily limit, plan, connection and template are sendSms's own checks; for an email (v2.3-e) those of ./email.
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { SmsCategory } from '@/lib/sms/types';
 import type { OrderFollowupKind } from '@/lib/commerce/order-followup';
 import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { MARKETING_LIMIT_CODE } from '@/lib/whatsapp/send-refusal-codes';
 import { mayFallBack } from './codes';
-import { sendFallbackEnabled } from './flag';
+import { sendFallbackEnabled, smsStepOf } from './flag';
 import { readFallbackRule, type FallbackKind, type FallbackRule } from './rule';
 import type { FallbackStop } from './settle';
 
@@ -53,8 +53,9 @@ async function sourceStop(tx: TenantTransaction, accountId: string, row: Row, ma
   return newer.length ? 'newer_reminder' : null;
 }
 
-/** Locks the WhatsApp message and then the backup, as a delivery report does: a report that is being recorded is waited for. Null: no such backup here. */
-export async function checkFallback(tx: TenantTransaction, accountId: string, id: string): Promise<CheckedFallback | null> {
+/** Locks the WhatsApp message and then the backup, as a delivery report does: a report that is being recorded is waited for. Null: no such backup here. For
+ * an email the SMS template is not asked about: that step is over, or there is none. */
+export async function checkFallback(tx: TenantTransaction, accountId: string, id: string, channel: 'sms' | 'email' = 'sms'): Promise<CheckedFallback | null> {
   const [found] = await tx.$queryRaw<{ provider_id: string | null }[]>`SELECT provider_message_id AS provider_id FROM message_fallbacks WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
   if (!found) return null;
   const messages = found.provider_id ? await tx.$queryRaw<{ status: string | null; code: number | null; reached: boolean; created_at: Date }[]>`
@@ -107,11 +108,12 @@ export async function checkFallback(tx: TenantTransaction, accountId: string, id
   const [now] = await tx.$queryRaw<{ replied: boolean; category: SmsCategory | null }[]>`SELECT
     EXISTS (SELECT 1 FROM conversations c JOIN messages m ON m.account_id=c.account_id AND m.conversation_id=c.id
       WHERE c.account_id=${accountId}::uuid AND c.contact_id=${row.contact_id}::uuid AND m.sender_type='customer' AND m.created_at > ${since}) AS replied,
-    (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.steps[0].template_id}::uuid) AS category`;
+    (SELECT category FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${smsStepOf(rule)?.template_id ?? null}::uuid) AS category`;
   if (now.replied) return stop('person_replied');
   // It may have waited since last night.
   const stopped = await sourceStop(tx, accountId, row, rule.marketing);
   if (stopped) return stop(stopped);
+  if (channel === 'email') return result(null);
   if (!now.category) return stop('template_missing');
   // Changed after the rule was saved: a marketing message by any other kind of SMS would pass by the SMS consent, the stop and the hours.
   if ((rule.marketing || row.reason_code === MARKETING_LIMIT_CODE) && now.category !== 'promotional') return stop('not_promotional');

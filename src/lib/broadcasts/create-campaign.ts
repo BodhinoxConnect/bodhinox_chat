@@ -28,8 +28,8 @@ import { campaignCostCapEnabled, COST_CAP_LIMITS } from './cost-cap-flag';
 import { inrPriceExists } from './cost-cap';
 import { fallbackMaxSchema, parseCampaignFallback } from './campaign-fallback';
 import { checkFallbackInput } from '@/lib/fallback/save';
-import { countsAsMarketing } from '@/lib/fallback/rule';
-import { sendFallbackEnabled } from '@/lib/fallback/flag';
+import { countsAsMarketing, fallbackValueEntries } from '@/lib/fallback/rule';
+import { sendFallbackEnabled, smsStepOf } from '@/lib/fallback/flag';
 import { campaignFallbackValuesEnabled, campaignMediaPerPersonEnabled, MISSING_VALUE_SKIP_MESSAGE, type MissingValueMode } from './personalise-flag';
 import { PERSON_MEDIA_MESSAGES, personMediaLinkProblem } from './person-media';
 import { isMediaHeaderKind } from '@/lib/whatsapp/media-header-types';
@@ -479,7 +479,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const extras=parseCampaignSendExtras(input.sendExtras,(scheduledAt??now).getTime());
     if(!extras.ok)invalid(extras.error);
     const fieldIds=[...keys.flatMap(key=>input.variables[key].type==='custom_field'?[input.variables[key].value]:[]),...(input.audience.customField?[input.audience.customField.fieldId]:[]),
-      ...Object.values(fallback?.rule.steps[0].values??{}).flatMap(v=>v.type==='custom_field'?[v.value]:[])];
+      ...(fallback?fallbackValueEntries(fallback.rule):[]).flatMap(([,v])=>v.type==='custom_field'?[v.value]:[])];
     await assertOwnedIds(tx,scope.accountId,'tags',[...(input.audience.tagIds??[]),...(input.audience.excludeTagIds??[])]);
     await assertOwnedIds(tx,scope.accountId,'custom_fields',fieldIds);
     // Each person's own file: the campaign itself has no header link, so nobody can get a shared one instead of theirs.
@@ -633,9 +633,10 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;
     if(tooLong.found)invalid('A resolved template value exceeds 1024 characters');
     await tx.$executeRaw`UPDATE broadcasts SET total_recipients=${total} WHERE id=${id}::uuid`;
-    if(fallbackRule&&fallback!.optOutInText)
+    const backupSms=smsStepOf(fallbackRule);
+    if(backupSms&&fallback!.optOutInText)
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.sms_opt_out_in_text',${id},${JSON.stringify({broadcast_id:id,template_id:fallbackRule.steps[0].template_id})}::jsonb)`;
+        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.sms_opt_out_in_text',${id},${JSON.stringify({broadcast_id:id,template_id:backupSms.template_id})}::jsonb)`;
     if(awaiting){
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.awaiting_template',${id},${JSON.stringify({broadcast_id:id,template_id:template.id})}::jsonb)`;

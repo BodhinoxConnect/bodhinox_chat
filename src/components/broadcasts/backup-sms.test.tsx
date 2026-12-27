@@ -39,12 +39,13 @@ import { elements, find, text } from '@/test/drawn';
 import { mount } from '@/test/hook-runner';
 import type { MessageTemplate } from '@/types';
 import type { FallbackForm } from '@/components/sms/fallback-rule';
-import { BackupSmsCounts, BackupSmsLine } from './backup-sms';
+import { BackupSmsCounts, BackupSmsLine, CampaignBackupForm } from './backup-sms';
 import { Step4ScheduleSend } from './step4-schedule-send';
 
 const ID = '6f1f3b8a-1c2d-4e5f-8a9b-0c1d2e3f4a5b', SMS = '7f1f3b8a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
 const TEMPLATE = { id: '8f1f3b8a-1c2d-4e5f-8a9b-0c1d2e3f4a5b', name: 'promo', status: 'APPROVED', category: 'MARKETING', language: 'en_US', body_text: 'Hi' } as unknown as MessageTemplate;
 const SAVED = { rule: { steps: [{ channel: 'sms', template_id: SMS, values: { Name: { type: 'field', value: 'name' }, Stop: { type: 'stop_link' } } }], on_marketing_limit: true }, max: 250 };
+const EMAIL = { channel: 'email', subject: 'Offer', text: 'Hi {{name}}', values: { name: { type: 'field', value: 'name' } } };
 const FORM: FallbackForm = { templateId: SMS, values: SAVED.rule.steps[0].values as never, onMarketingLimit: true, max: '250', optOutInText: false };
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -146,6 +147,39 @@ describe('the wizard', () => {
     expect((await wizard(`from=${ID}`)).last().backup!.form.props.value).toBeNull();
     expect(h.error).toHaveBeenCalledOnce();
   });
+  it('tells the form that the email of a campaign is always marketing, also with a Utility template (v2.3-e)', () => {
+    const form = mount(() => CampaignBackupForm({ value: null, onChange: vi.fn(), category: 'UTILITY', refusal: null, sample: { contact: null, customValues: new Map() } }));
+    expect(find(elements(form.result()), 'FallbackRuleForm')!.props).toMatchObject({ marketing: false, emailMarketing: true });
+  });
+  it('a copy keeps the email of its campaign only while the email is switched on (v2.3-e)', async () => {
+    h.row = { id: ID, name: 'Diwali', channel: 'whatsapp', template_name: 'promo', template_language: 'en_US', template_variables: {}, audience_filter: { type: 'all' } };
+    const copy = async (steps: unknown[]) => {
+      h.backup = { fallback: { ...SAVED, rule: { ...SAVED.rule, steps } }, marketing: true, counts: {} };
+      return (await wizard(`from=${ID}`)).last().backup!.form.props.value;
+    };
+    const both = [SAVED.rule.steps[0], EMAIL];
+    expect(await copy(both)).toEqual(FORM);
+    expect(await copy([EMAIL])).toBeNull();
+    vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', 'true');
+    expect(await copy(both)).toEqual({ ...FORM, email: EMAIL });
+    expect(await copy([EMAIL])).toMatchObject({ smsOff: true, email: EMAIL });
+  });
+  it('sends an email alone, says who gets what, and does not lose half an email in a draft (v2.3-e)', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_EMAIL_ENABLED', 'true');
+    const { page, last } = await wizard();
+    expect(last().backup).toMatchObject({ by: 'sms' });
+    last().backup!.form.props.onChange({ ...FORM, email: EMAIL as never }); await page.settle();
+    expect(last().backup).toMatchObject({ by: 'both' });
+    const alone = { ...FORM, templateId: '', values: {}, smsOff: true as const, email: EMAIL as never };
+    last().backup!.form.props.onChange(alone); await page.settle();
+    expect(last().backup).toMatchObject({ by: 'email' });
+    await last().onSend();
+    expect(sent('/api/broadcasts/create')[0].fallback).toEqual({ rule: { steps: [EMAIL], on_marketing_limit: true }, max: 250 });
+    last().backup!.form.props.onChange({ ...alone, email: { ...EMAIL, subject: '' } as never }); await page.settle();
+    await last().onSaveDraft(); await page.settle();
+    expect(sent('/api/broadcasts/drafts')).toHaveLength(0);
+    expect(last().backup!.form.props.refusal).toEqual({ code: 'backupEmailNeedsSubject', field: 'email.subject' });
+  });
   it('has nothing of it while the switch is off: no form, no request, no field', async () => {
     vi.stubEnv('NEXT_PUBLIC_SEND_FALLBACK_ENABLED', '');
     h.draft = { name: 'x', channel: 'whatsapp', templateId: TEMPLATE.id, audience: { type: 'all' }, fallback: SAVED };
@@ -172,6 +206,10 @@ describe('the wizard', () => {
     expect(await shown(null)).toEqual([undefined, undefined]);
     expect(await shown(25)).toEqual(['people {"count":25}', 'people {"count":25}']);
     expect(await shown(1000)).toEqual(['people {"count":40}', 'people {"count":40}']);
+    const by = async (way: 'email' | 'both') => { const noop = vi.fn(); const page = mount(() => Step4ScheduleSend({ name: 'x', onNameChange: noop, template: TEMPLATE, audience: AUDIENCE, onSend: noop, variables: {}, later: false, onLaterChange: noop, scheduleAt: '',
+      onScheduleAtChange: noop, fromNumberId: null, onFromNumberChange: noop, sendWindow: null, onSendWindowChange: noop, onBack: noop, isProcessing: false, backup: { form: null, max: 25, by: way, check: () => true } })); await page.settle(); return text(page.result()); };
+    expect(await by('email')).toContain('peopleEmail {"count":25}');
+    expect(await by('both')).toContain('peopleBoth {"count":25}');
     // The confirmation opens only when the rule is complete.
     for (const complete of [false, true]) {
       const page = await people(25, () => complete);
@@ -189,11 +227,22 @@ describe('the campaign page', () => {
     expect(html(<BackupSmsCounts counts={{ waiting: 0, sent: 0, delivered: 0, failed: 0, needs_review: 2, not_sent: 3 }} />)).toContain('>Backup SMS: 2\u00a0need\u00a0review, 3\u00a0not\u00a0sent<');
     expect(html(<BackupSmsCounts counts={{ waiting: 0, sent: 0, delivered: 0, failed: 0, needs_review: 0, not_sent: 0 }} />)).toContain('>Backup SMS: none yet<');
   });
+  it('has a line of its own for the email, and none for an SMS that is not in the rule (v2.3-e)', async () => {
+    const email_counts = { waiting: 3, sent: 40, failed: 2, needs_review: 0, not_sent: 0 };
+    expect(html(<BackupSmsCounts counts={email_counts} line="lineEmail" />)).toContain('>Backup email: 3\u00a0waiting, 40\u00a0sent, 2\u00a0failed<');
+    const lines = async (steps: unknown[]) => {
+      h.backup = { fallback: { ...SAVED, rule: { ...SAVED.rule, steps } }, marketing: true, counts, email_counts };
+      const page = mount(() => BackupSmsLine({ broadcastId: ID, loaded: LOADED })); await page.settle();
+      return elements(page.result()).filter((e) => e.name === 'BackupSmsCounts').map((e) => e.props);
+    };
+    expect(await lines([EMAIL])).toEqual([{ counts: email_counts, line: 'lineEmail' }]);
+    expect(await lines([SAVED.rule.steps[0], EMAIL])).toEqual([{ counts }, { counts: email_counts, line: 'lineEmail' }]);
+  });
   it('is there only for a campaign with a rule, and asks nothing while the switch is off', async () => {
     const line = async () => { const page = mount(() => BackupSmsLine({ broadcastId: ID, loaded: LOADED })); await page.settle(); return page.result(); };
     expect(await line()).toBeNull();
     h.backup = { fallback: SAVED, marketing: true, counts };
-    expect((await line())?.props).toEqual({ counts });
+    expect(elements(await line()).filter((e) => e.name === 'BackupSmsCounts').map((e) => e.props)).toEqual([{ counts }]);
     h.backup = 'down';
     expect(await line()).toBeNull();
     h.fetch.mockClear();

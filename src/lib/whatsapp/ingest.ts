@@ -68,6 +68,8 @@ export interface MessageActionsPayload {
   spam?: true;
   /** A02: contact cards. contentText is null (the names are only in the message): no keyword, flow, automation, away message or AI answers them. */
   contactCard?: true;
+  /** A06: a tap on a quick reply the AI wrote (Instagram stores it as text): no typed word while keyword replies are off. */
+  aiButtonTap?: true;
   /** A04, set only while INBOX_RULES_ENABLED is on. A rule keeps the chat closed: like spam, only a stop or start word is still handled. */
   ignored?: true;
   /** A04: an Instagram message without words of a kind the workspace keeps quiet; flows and automations still run. */
@@ -167,6 +169,7 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     isFirstInboundMessage: first[0].is_first,
     ...(spam ? { spam: true as const } : {}),
     ...(contactCard ? { contactCard: true as const } : {}),
+    ...((input.interactivePayload?.ig as { ai_quick_reply?: unknown } | undefined)?.ai_quick_reply === true ? { aiButtonTap: true as const } : {}),
     ...(silenced ? { [silenced]: true as const } : {}),
     ...(rulesOn && !spam && !silenced && (first[0].is_first || conversation[0].status === "closed") ? { opened: true as const } : {}),
   };

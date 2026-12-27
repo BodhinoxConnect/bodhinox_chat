@@ -82,19 +82,23 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
       </div>
       <div className="space-y-2">
         {paths.map((path, i) => (
-          <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
+          <div key={path.id} className="grid grid-cols-[2rem_minmax(0,1fr)_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
-            <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={t("weight")}
+            <input id={id(`share-${path.id}`)} type="range" min={0} max={100} step={1} value={path.weight} aria-label={`${t("path", { id: path.id })} · ${t("weight")}`}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}
-              className="accent-[var(--primary)]" />
+              className="w-full min-w-0 accent-[var(--primary)]" />
             <div className="flex items-center gap-1">
               <Input id={id(`weight-${path.id}`)} type="number" inputMode="numeric" min={0} max={100} value={String(path.weight)}
                 aria-label={`${t("path", { id: path.id })} · ${t("weight")}`} className="h-8 bg-muted px-1.5 text-xs"
                 onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)) } : p)))} />
               <span className="text-xs text-muted-foreground">%</span>
             </div>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
-              onClick={() => save(removePath(paths, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("path", { id: path.id })} · ${tf("removeButton")}`} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
+              onClick={() => {
+                // The bin goes with its row, so the keyboard's place moves to the next path first.
+                document.getElementById(id(`share-${(paths[i + 1] ?? paths[i - 1]).id}`))?.focus();
+                save(removePath(paths, i));
+              }} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
               <Trash2 className="size-3.5" />
             </Button>
             <div className="col-span-4">

@@ -77,7 +77,7 @@ function hasPhone(text: string, fromCustomer: boolean): boolean {
   });
 }
 
-const hasContactDetails = (value: string, fromCustomer: boolean): boolean => { const text = plain(value); return hasLink(text) || hasPhone(text, fromCustomer); };
+export const hasContactDetails = (value: string, fromCustomer: boolean): boolean => { const text = plain(value); return hasLink(text) || hasPhone(text, fromCustomer); };
 
 /** Written exactly as a phone reads it: a browser would also accept a backslash, a missing or third slash and an invisible character. */
 function allowedLink(value: string, host: string | null): boolean {

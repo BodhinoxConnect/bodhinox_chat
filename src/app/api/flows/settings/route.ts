@@ -2,6 +2,8 @@
 // 404 not_available while FLOW_MANAGE_TOOLS_ENABLED is off.
 // GET (any member): 200 { keyword_replies_off, keyword_replies_changed_at, keyword_replies_changed_by, flow_order, favourite_flows }.
 //   flow_order holds flow ids of all channels, first first; favourite_flows the caller's own stars. Flows that are gone are left out.
+//   ?flows=1 adds live_flows, oldest first: { id, name, channel, kinds } of each live flow that can have an order, as published,
+//   and draft_differs: whether the triggers of its draft are others.
 // PUT (admins and owners), exactly one of:
 //   { keyword_replies_off: boolean }
 //   { flow_order, previous_order }: the whole new list (at most 500) and the list the screen read.
@@ -21,11 +23,11 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 /** Two lists of 500 ids are about 39 KB. */
 const MAX_BYTES = 48 * 1024;
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const ctx = await requireRole('viewer');
     if (!flowManageToolsEnabled()) return flowToolsOff();
-    return NextResponse.json(await loadFlowSettings(tenantOf(ctx)), { headers: noStore });
+    return NextResponse.json(await loadFlowSettings(tenantOf(ctx), new URL(request.url).searchParams.get('flows') === '1'), { headers: noStore });
   } catch (error) {
     return flowSettingsError(error);
   }

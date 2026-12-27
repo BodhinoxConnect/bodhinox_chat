@@ -398,7 +398,8 @@ export interface SendTemplateNodeConfig extends SendFailurePort {
   /** Carousel templates: one list of body values per card, like body_params. */
   card_params?: string[][];
   /** v2.3-d: the backup SMS when WhatsApp cannot deliver (fallback-step.ts); lib/fallback/rule names the shape. Marketing or not is never kept here. */
-  fallback_rule?: { steps: Array<{ channel: "sms"; template_id: string; values: Record<string, { type: "static"; value: string } | { type: "stop_link" }> }>; on_marketing_limit?: boolean };
+  fallback_rule?: { steps: Array<{ channel: "sms"; template_id: string; values: Record<string, { type: "static"; value: string } | { type: "stop_link" }> }
+    | { channel: "email"; subject: string; text: string; values: Record<string, { type: "static"; value: string }> }>; on_marketing_limit?: boolean };
 }
 
 /** Calls an external HTTP API, maps the JSON reply into run variables and routes on the status. */
@@ -1701,6 +1702,8 @@ export type ParsedInbound = (
       text: string;
       /** Meta's `messages[0].id` — used for idempotency. */
       meta_message_id: string;
+      /** A tap on a button the AI wrote: matched as its label, but not a typed word (A06, keyword replies off). */
+      tap?: true;
     }
   | {
       kind: "interactive_reply";

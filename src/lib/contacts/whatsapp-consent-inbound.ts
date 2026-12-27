@@ -3,7 +3,7 @@
 //
 //   1. resolve: built-in words plus the workspace's own (whole message only, opt-out wins), a template
 //      quick-reply opt-out, or a tap on the Resubscribe button this workspace sent to this contact.
-//   2. recordWhatsAppConsent: local and replay safe, on one channel or on all of them.
+//   2. recordWhatsAppConsent: local and replay safe, on one channel or on all of them; a START that a later STOP overtook changes nothing (consent-order.ts).
 //   3. replyToWhatsAppConsent, after the caller ended the contact's flows and queued the webhook: the one confirmation through an outbound intent keyed to the inbound message, inside a stage
 //      checkpoint. An unclear result waits for review and is never sent again.
 import { engineSendText } from '@/lib/automations/meta-send';
@@ -18,6 +18,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { applyConsentAllChannels } from './channel-consent';
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword } from './consent';
+import { recordStart } from './consent-order';
 import {
   parseResubscribeButtonId,
   RESUBSCRIBE_DEFAULT_LABEL,
@@ -67,21 +68,26 @@ export async function resubscribeTapValid(accountId: string, contactId: string, 
   return rows.length > 0;
 }
 
-/** Records the consent. Sends nothing, so an unclear confirmation can never hold back what a STOP must do. */
-export async function recordWhatsAppConsent(db: DataClient, input: MessageActionsPayload, resolved: ResolvedWhatsAppConsent, stage: Stage): Promise<void> {
-  const { keyword } = resolved;
-  if (!keyword) return;
-  if (keyword === 'opt_out') await recordConsent(db, input, keyword, resolved);
-  // Once per message: the job can run again long after (a retry, or an admin's "send again"), and a replayed
-  // START must not undo a STOP the customer sent in between. Local writes only, so a failure releases the stage.
-  else await stage('consent_opt_in', async () => {
-    try {
-      await recordConsent(db, input, keyword, resolved);
-      return 'recorded';
-    } catch {
-      throw new NotDispatchedError('Contact consent update failed');
-    }
-  });
+/**
+ * Records the consent. Sends nothing, so an unclear confirmation can never hold back what a STOP must do. False for a
+ * START that a later opt-out overtook (./consent-order): it changed nothing and gets no confirmation.
+ */
+export async function recordWhatsAppConsent(db: DataClient, input: MessageActionsPayload, { keyword, via, settings }: ResolvedWhatsAppConsent): Promise<boolean> {
+  const { accountId, contactId } = input;
+  if (keyword === 'opt_out') {
+    if (settings.all_channels) await applyConsentAllChannels(accountId, contactId, 'opted_out', 'whatsapp');
+    else await applyConsentKeyword(db, accountId, contactId);
+  }
+  if (keyword !== 'opt_in') return true;
+  if (!await recordStart(input, 'whatsapp', settings.all_channels)) return false;
+  if (via !== 'resubscribe_button') return true;
+  // opt_in_source stays 'keyword'; this row says it was the button. One per tap, also when the job is replayed.
+  const metadata = JSON.stringify({ channel: 'whatsapp', state: 'opted_in', source: 'resubscribe_button', message_id: input.messageId });
+  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
+    SELECT ${accountId}::uuid, NULL::uuid, 'contact.consent_changed', ${contactId}::text, ${metadata}::jsonb
+    WHERE NOT EXISTS (SELECT 1 FROM audit_logs WHERE account_id=${accountId}::uuid AND action='contact.consent_changed'
+      AND resource_id=${contactId}::text AND metadata->>'message_id'=${input.messageId}::text)`, getWorkerPrisma());
+  return true;
 }
 
 /** Sends the workspace's confirmation (if it has one) at most once per inbound message. Call it last: an unclear send throws. */
@@ -89,19 +95,6 @@ export async function replyToWhatsAppConsent(input: MessageActionsPayload, { key
   if (!keyword) return;
   const reply = keyword === 'opt_out' ? settings.opt_out_reply : settings.opt_in_reply;
   if (reply) await stage(`consent_reply:${keyword}`, () => sendWhatsAppConsentReply(input, keyword, reply, settings));
-}
-
-async function recordConsent(db: DataClient, input: MessageActionsPayload, keyword: ConsentKeyword, { via, settings }: ResolvedWhatsAppConsent): Promise<void> {
-  const { accountId, contactId } = input;
-  if (settings.all_channels) await applyConsentAllChannels(accountId, contactId, keyword === 'opt_out' ? 'opted_out' : 'opted_in', 'whatsapp');
-  else await applyConsentKeyword(db, accountId, contactId, keyword);
-  if (via !== 'resubscribe_button') return;
-  // opt_in_source stays 'keyword'; this row says it was the button. One per tap, also when the job is replayed.
-  const metadata = JSON.stringify({ channel: 'whatsapp', state: 'opted_in', source: 'resubscribe_button', message_id: input.messageId });
-  await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
-    SELECT ${accountId}::uuid, NULL::uuid, 'contact.consent_changed', ${contactId}::text, ${metadata}::jsonb
-    WHERE NOT EXISTS (SELECT 1 FROM audit_logs WHERE account_id=${accountId}::uuid AND action='contact.consent_changed'
-      AND resource_id=${contactId}::text AND metadata->>'message_id'=${input.messageId}::text)`, getWorkerPrisma());
 }
 
 type SkipCode = 'contact_blocked' | 'workspace_suspended' | 'number_unavailable' | 'provider_rejected' | 'staging_refused';

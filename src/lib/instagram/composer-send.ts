@@ -267,6 +267,9 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
   }
 
   await tenant(input.accountId, async (tx) => {
+    // The chat before the message, as hiding, editing and erasing one lock them.
+    await tx.$executeRaw`UPDATE conversations SET last_message_text=${plan.preview}, last_message_at=now(), updated_at=now()
+      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
     // If the echo of this send was processed first it stored the same mid as an
     // external-echo row; this send's own row is the one to keep.
     await tx.$executeRaw`DELETE FROM messages WHERE account_id=${input.accountId}::uuid
@@ -274,8 +277,6 @@ export async function sendInstagramFromComposer(input: InstagramComposerInput): 
       AND sender_type='agent' AND interactive_payload->'ig'->>'external_echo'='true'`;
     await tx.$executeRaw`UPDATE messages SET status='sent', message_id=${mid}
       WHERE account_id=${input.accountId}::uuid AND id=${messageId}::uuid AND status='sending'`;
-    await tx.$executeRaw`UPDATE conversations SET last_message_text=${plan.preview}, last_message_at=now(), updated_at=now()
-      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
     // The active flow run on this conversation yields to the agent, as on WhatsApp.
     await tx.$executeRaw`UPDATE flow_runs SET status='paused_by_agent', ended_at=now(), end_reason='agent_replied'
       WHERE account_id=${input.accountId}::uuid AND contact_id=${target.contactId}::uuid
