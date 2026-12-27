@@ -70,10 +70,11 @@ END $$;
 -- One row per workspace that has any of these figures. The counted calls are answered phone calls that the phone company confirmed and that began in
 -- the period; no browser tests.
 --   languages: one object per language of the counted calls (null when a call has none), all of it about those calls:
---     calls; delay_calls with a reply time, and delay_p50_ms, delay_p95_ms, the middle over the calls of each call's own p50 and p95 (null without one);
---     timed_calls, our_seconds, and provider_calls, provider_seconds from the phone company's own reports, as in crm_platform_voice_usage (kept 30 days);
+--     calls; delay_calls with a reply time, and delay_p50_ms, delay_p95_ms, the middle over the calls of each call's own p50 and p95 (null without one; p95 only of calls with a p50);
+--     timed_calls with our length, provider_calls with one in the phone company's own reports (as in crm_platform_voice_usage, kept 30 days), both_calls
+--     with both; our_seconds and provider_seconds, each over both_calls only, so a length missing on one side is no difference;
 --     checks and the sums of voice_call_checks, by the day of the call and not of the check; opt_outs_voice, opt_outs_key: do-not-call entries.
---   opt_outs_voice_other, opt_outs_key_other: entries of the period without a counted call (deleted, erased, not confirmed). In no language, so
+--   opt_outs_voice_other, opt_outs_key_other: entries of the period without a counted call (deleted, erased, not confirmed, or begun before the period). In no language, so
 --     all entries are these plus those in languages.
 --   complaints_operator, complaints_authority: received in the period, open or closed. A complaint has no language.
 CREATE FUNCTION crm_platform_voice_pilot(p_days integer)
@@ -104,9 +105,11 @@ BEGIN
     SELECT c.account_id, c.language, jsonb_build_object('language', c.language, 'calls', count(*),
       'delay_calls', count(m.reply_p50_ms),
       'delay_p50_ms', round(percentile_cont(0.5) WITHIN GROUP (ORDER BY m.reply_p50_ms)),
-      'delay_p95_ms', round(percentile_cont(0.5) WITHIN GROUP (ORDER BY m.reply_p95_ms)),
-      'timed_calls', count(c.duration_seconds), 'our_seconds', COALESCE(sum(c.duration_seconds), 0),
-      'provider_calls', count(r.seconds), 'provider_seconds', COALESCE(sum(r.seconds), 0),
+      'delay_p95_ms', round(percentile_cont(0.5) WITHIN GROUP (ORDER BY m.reply_p95_ms) FILTER (WHERE m.reply_p50_ms IS NOT NULL)),
+      'timed_calls', count(c.duration_seconds), 'provider_calls', count(r.seconds),
+      'both_calls', count(*) FILTER (WHERE c.duration_seconds IS NOT NULL AND r.seconds IS NOT NULL),
+      'our_seconds', COALESCE(sum(c.duration_seconds) FILTER (WHERE r.seconds IS NOT NULL), 0),
+      'provider_seconds', COALESCE(sum(r.seconds) FILTER (WHERE c.duration_seconds IS NOT NULL), 0),
       'checks', count(k.call_id), 'opening_ok', count(*) FILTER (WHERE k.opening_ok),
       'task_done', count(*) FILTER (WHERE k.task = 'done'), 'task_not_done', count(*) FILTER (WHERE k.task = 'not_done'),
       'asked', COALESCE(sum(k.asked), 0), 'captured', COALESCE(sum(k.captured), 0),

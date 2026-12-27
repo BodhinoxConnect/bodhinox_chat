@@ -576,7 +576,7 @@ export async function platformVoiceDncRemove(input: { accountId: string; phone: 
 // ---------------------------------------------------------------- the pilot of AI calls (ca3-f)
 /** One language of crm_platform_voice_pilot, as the database names it; the migration 20270421100900 says what each count is. */
 export type VoicePilotCounts = { language: string | null; delay_p50_ms: number | null; delay_p95_ms: number | null }
-  & Record<'calls' | 'delay_calls' | 'timed_calls' | 'our_seconds' | 'provider_calls' | 'provider_seconds' | 'checks' | 'opening_ok' | 'task_done' | 'task_not_done'
+  & Record<'calls' | 'delay_calls' | 'timed_calls' | 'provider_calls' | 'both_calls' | 'our_seconds' | 'provider_seconds' | 'checks' | 'opening_ok' | 'task_done' | 'task_not_done'
     | 'asked' | 'captured' | 'written' | 'written_right' | 'opt_out_honoured' | 'opt_out_missed' | 'opt_outs_voice' | 'opt_outs_key', number>;
 export interface VoicePilotRow { accountId: string; accountName: string; complaintsOperator: number; complaintsAuthority: number; optOutsVoiceOther: number;
   optOutsKeyOther: number; languages: VoicePilotCounts[] }

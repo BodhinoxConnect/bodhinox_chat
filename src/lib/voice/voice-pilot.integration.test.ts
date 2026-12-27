@@ -153,13 +153,13 @@ describe.skipIf(!fixtureDatabaseUrls())('Checked calls and the pilot figures on 
   describe('the figures for the console', () => {
     const figures = async (days: number) => (await run('platform', null, 'SELECT * FROM crm_platform_voice_pilot($1)', [days])).rows.filter((row) => both().includes(row.account_id));
     const mine = async (days: number, t = a) => (await figures(days)).find((row) => row.account_id === t.accountId);
-    const metrics = (t: TenantFixture, call_id: string, reply_p50_ms: number, reply_p95_ms: number) => q(...insert('voice_call_metrics', { account_id: t.accountId, call_id, reply_p50_ms, reply_p95_ms }));
+    const metrics = (t: TenantFixture, call_id: string, reply_p50_ms: number | null, reply_p95_ms: number) => q(...insert('voice_call_metrics', { account_id: t.accountId, call_id, reply_p50_ms, reply_p95_ms }));
     const receipt = (call_id: string, call_uuid: string, source: string, duration_seconds: number) => q(...insert('voice_webhook_receipts',
       { source, dedupe_key: randomBytes(32).toString('hex'), call_uuid, direction: 'inbound', initiated_at: new Date(), ended_at: new Date(), duration_seconds, call_id }));
     const wish = (source: string, phone_number: string, over: Row = {}) => q(...insert('voice_dnc_entries', { account_id: a.accountId, phone_number, source, ...over }));
     const complaint = (source: string, over: Row = {}) => q(...insert('voice_complaints', { account_id: a.accountId, kind: 'unwanted_call', source, ...over }));
     const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
-    const NOTHING = { delay_calls: 0, delay_p50_ms: null, delay_p95_ms: null, timed_calls: 0, our_seconds: 0, provider_calls: 0, provider_seconds: 0, checks: 0, opening_ok: 0,
+    const NOTHING = { delay_calls: 0, delay_p50_ms: null, delay_p95_ms: null, timed_calls: 0, provider_calls: 0, both_calls: 0, our_seconds: 0, provider_seconds: 0, checks: 0, opening_ok: 0,
       task_done: 0, task_not_done: 0, asked: 0, captured: 0, written: 0, written_right: 0, opt_out_honoured: 0, opt_out_missed: 0, opt_outs_voice: 0, opt_outs_key: 0 };
 
     it('runs for the platform role only, and for 7, 14 or 28 days only', async () => {
@@ -178,6 +178,8 @@ describe.skipIf(!fixtureDatabaseUrls())('Checked calls and the pilot figures on 
       const first = await newCall(a, 1, { duration_seconds: 100 }), second = await newCall(a, 2, { duration_seconds: 60 }), third = await newCall(a, 6.9);
       const telugu = await newCall(a, 10, { language: 'te-IN', duration_seconds: 50 }), silent = await newCall(a, 20, { language: null, duration_seconds: 5 });
       await metrics(a, first, 800, 1500); await metrics(a, second, 1000, 1900); await metrics(a, third, 1400, 3000);
+      // Without the middle there is no reply time to count, so its p95 alone is none either.
+      await metrics(a, telugu, null, 9000);
       // The webhook and the record of one call are one report. Our own note of a removed call is none.
       for (const source of ['webhook', 'record']) await receipt(first, 'pilot-call-0001', source, 95);
       await receipt(second, 'pilot-call-0002', 'record', 61);
@@ -205,22 +207,37 @@ describe.skipIf(!fixtureDatabaseUrls())('Checked calls and the pilot figures on 
       const english = [await newCall(b, 1, { language: 'en-IN', duration_seconds: 10 }), await newCall(b, 1, { language: 'en-IN', duration_seconds: 11 })];
       await metrics(b, english[0], 900, 2000); await metrics(b, english[1], 1002, 2100);
 
-      const hindi = { language: 'hi-IN', calls: 3, delay_calls: 3, delay_p50_ms: 1000, delay_p95_ms: 1900, timed_calls: 2, our_seconds: 160, provider_calls: 3, provider_seconds: 186,
+      const hindi = { language: 'hi-IN', calls: 3, delay_calls: 3, delay_p50_ms: 1000, delay_p95_ms: 1900, timed_calls: 2, provider_calls: 3, both_calls: 2, our_seconds: 160, provider_seconds: 156,
         checks: 3, opening_ok: 2, task_done: 1, task_not_done: 1, asked: 7, captured: 6, written: 3, written_right: 2, opt_out_honoured: 1, opt_out_missed: 1, opt_outs_voice: 1, opt_outs_key: 1 };
-      const te = { ...NOTHING, language: 'te-IN', calls: 1, timed_calls: 1, our_seconds: 50, checks: 1, opening_ok: 1, task_done: 1, asked: 6, captured: 5, written: 2, written_right: 1 };
-      const none = { ...NOTHING, language: null, calls: 1, timed_calls: 1, our_seconds: 5 };
+      const te = { ...NOTHING, language: 'te-IN', calls: 1, timed_calls: 1, checks: 1, opening_ok: 1, task_done: 1, asked: 6, captured: 5, written: 2, written_right: 1 };
+      const none = { ...NOTHING, language: null, calls: 1, timed_calls: 1 };
       const workspace = { account_id: a.accountId, account_name: expect.any(String), complaints_operator: '2', complaints_authority: '0', opt_outs_voice_other: '2', opt_outs_key_other: '1' };
       expect(await mine(7)).toEqual({ ...workspace, languages: [hindi] });
       expect(await mine(14)).toEqual({ ...workspace, complaints_authority: '1', languages: [hindi, te] });
       expect(await mine(28)).toEqual({ ...workspace, complaints_authority: '1', languages: [hindi, te, none] });
       expect(await mine(7, b)).toEqual({ account_id: b.accountId, account_name: expect.any(String), complaints_operator: '0', complaints_authority: '0', opt_outs_voice_other: '0', opt_outs_key_other: '0',
-        languages: [{ ...NOTHING, language: 'en-IN', calls: 2, delay_calls: 2, delay_p50_ms: 951, delay_p95_ms: 2050, timed_calls: 2, our_seconds: 21 }] });
+        languages: [{ ...NOTHING, language: 'en-IN', calls: 2, delay_calls: 2, delay_p50_ms: 951, delay_p95_ms: 2050, timed_calls: 2 }] });
       const said = JSON.stringify(await figures(28));
       for (const secret of [NUMBER, first, silent, 'pilot-call', a.users.agent.userId]) expect(said).not.toContain(secret);
 
       // The call goes: its check and seconds too, and its wishes have no language any more.
       await run('worker', a, 'DELETE FROM voice_calls WHERE id=$1', [second]);
-      expect(await mine(7)).toMatchObject({ opt_outs_voice_other: '3', opt_outs_key_other: '2', languages: [{ calls: 2, checks: 2, our_seconds: 100, provider_seconds: 125, opt_outs_voice: 0, opt_outs_key: 0 }] });
+      expect(await mine(7)).toMatchObject({ opt_outs_voice_other: '3', opt_outs_key_other: '2', languages: [{ calls: 2, checks: 2, our_seconds: 100, provider_seconds: 95, opt_outs_voice: 0, opt_outs_key: 0 }] });
+    });
+
+    it('compares the seconds of the calls with both lengths only', async () => {
+      const calls = async (ours: (number | null)[], theirs: (number | null)[]) => {
+        for (const [i, duration_seconds] of ours.entries()) {
+          const id = await newCall(a, 1, { duration_seconds });
+          if (theirs[i] !== null) await receipt(id, `pilot-both-${randomUUID().slice(0, 8)}`, 'record', theirs[i]);
+        }
+      };
+      // One lost report of our service in 25 equal calls is a missing length, not 4% difference.
+      await calls([null, ...Array(24).fill(100)], Array(25).fill(100));
+      expect((await mine(7))!.languages).toMatchObject([{ calls: 25, timed_calls: 24, provider_calls: 25, both_calls: 24, our_seconds: 2400, provider_seconds: 2400 }]);
+      // One missing on each side, in different calls: their sums would be equal, and nothing was compared.
+      await calls([null, 70], [70, null]);
+      expect((await mine(7))!.languages).toMatchObject([{ calls: 27, timed_calls: 25, provider_calls: 26, both_calls: 24, our_seconds: 2400, provider_seconds: 2400 }]);
     });
 
     it('shows a workspace that has only a complaint or only a wish, and none for what is not a figure', async () => {
