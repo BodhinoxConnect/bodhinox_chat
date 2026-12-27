@@ -67,6 +67,26 @@ describe('message_edit (A04)', () => {
   });
 });
 
+describe('messaging_referral (A06)', () => {
+  it('is subscribed only while its switch is on, for accounts without the comments scope too, and turning it on queues every workspace once more', async () => {
+    h.accounts = [{ account_id: ACCOUNT }];
+    h.rows = [row('1', DM), row('2', [...DM, COMMENTS])];
+    vi.stubEnv('INSTAGRAM_REF_RETURNING_ENABLED', 'TRUE');
+    expect(webhookFieldsFor(DM)).toEqual(['messages', 'messaging_postbacks']);
+    await scheduleInstagramResubscribe(1_000, true);
+    vi.stubEnv('INSTAGRAM_REF_RETURNING_ENABLED', 'true');
+    await scheduleInstagramResubscribe(1_000, true);
+    vi.stubEnv('INSTAGRAM_MESSAGE_EDIT_ENABLED', 'true');
+    await scheduleInstagramResubscribe(1_000, true);
+    expect(h.queued.map((args) => args.flat().find((value) => String(value).startsWith('igresub:'))))
+      .toEqual(['', '-ref', '-edit-ref'].map((suffix) => `igresub:${RESUBSCRIBE_VERSION}${suffix}:${ACCOUNT}`));
+    vi.stubEnv('INSTAGRAM_MESSAGE_EDIT_ENABLED', '');
+    expect(await runResubscribe(ACCOUNT)).toEqual({ subscribed: 2, skipped: 0, failures: 0 });
+    expect(h.subscribe.mock.calls.map(([, , fields]) => fields)).toEqual([
+      ['messages', 'messaging_postbacks', 'messaging_referral'], ['messages', 'messaging_postbacks', 'comments', 'live_comments', 'messaging_referral']]);
+  });
+});
+
 describe('runResubscribe', () => {
   it('subscribes each active account that holds the comments scope with the full field list', async () => {
     h.rows = [row('1', [...DM, COMMENTS]), row('2', DM)];

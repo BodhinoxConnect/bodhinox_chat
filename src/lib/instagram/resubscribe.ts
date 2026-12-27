@@ -12,12 +12,13 @@
 // account only), deduped forever per field-set version (RESUBSCRIBE_VERSION:
 // raise it when the list of fields changes again), so a workspace is resubscribed
 // once and an unconnected workspace never gets an Instagram call.
-// runResubscribe handles each active account that holds the comments scope; a
+// runResubscribe handles each active account that holds the comments scope (every
+// one while a field that needs no comments scope is switched on); a
 // token Meta rejects goes through the health path, a throttle, an error on Meta's
 // side or no answer retries the job, and one account's other failure is logged by code only and does not stop the
 // others. Nothing runs while Instagram is off. No token, id or Meta text is logged.
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { instagramConfig, instagramMessageEditEnabled } from './config';
+import { instagramConfig, instagramMessageEditEnabled, instagramRefReturningEnabled } from './config';
 import { asWorker, errorCodeOf, readToken, webhookFieldsFor } from './connection';
 import { recordHealthTx } from './health';
 import { INSTAGRAM_RESUBSCRIBE_JOB } from './jobs';
@@ -26,8 +27,8 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 
 /** Bump when the webhook field list changes again, to queue every workspace once more. */
 export const RESUBSCRIBE_VERSION = 'v1';
-/** A04: turning INSTAGRAM_MESSAGE_EDIT_ENABLED on adds message_edit, so every workspace is queued once more. */
-const version = () => (instagramMessageEditEnabled() ? `${RESUBSCRIBE_VERSION}-edit` : RESUBSCRIBE_VERSION);
+/** Turning on INSTAGRAM_MESSAGE_EDIT_ENABLED (A04) or INSTAGRAM_REF_RETURNING_ENABLED (A06) adds a field, so every workspace is queued once more. */
+const version = () => `${RESUBSCRIBE_VERSION}${instagramMessageEditEnabled() ? '-edit' : ''}${instagramRefReturningEnabled() ? '-ref' : ''}`;
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;
 
 let lastSchedule = Number.NEGATIVE_INFINITY;
@@ -73,8 +74,8 @@ export async function runResubscribe(accountId: string): Promise<ResubscribeSumm
   for (const row of rows) {
     const fields = webhookFieldsFor(row.scopes ?? []);
     const token = readToken(row);
-    // Without the comments scope (and message_edit) the field list has not changed; without a readable token nothing can be sent.
-    if (!token || !(fields.includes('live_comments') || fields.includes('message_edit'))) {
+    // Without the comments scope (and message_edit or messaging_referral) the field list has not changed; without a readable token nothing can be sent.
+    if (!token || !(['live_comments', 'message_edit', 'messaging_referral'] as const).some((field) => fields.includes(field))) {
       summary.skipped++;
       continue;
     }
