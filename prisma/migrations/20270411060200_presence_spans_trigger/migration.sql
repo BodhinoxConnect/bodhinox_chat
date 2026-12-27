@@ -1,0 +1,89 @@
+-- Backlog 315: the triggers that write member_presence_spans.
+--
+-- record_presence_span()        on member_presence. A heartbeat every 30 seconds must cost nothing, so the WHEN lets only three things in:
+--   Away or Busy set or taken back, a report more than 75 seconds after the last one (Bodhinox was closed in between: the line ends at
+--   the last report and a new one starts), and a last report set back (1970: offline). It reads manual_away and manual_busy, never
+--   status: that one also turns to away by itself in a hidden tab, so two open tabs would write two lines a minute.
+--   It must never stop a heartbeat: any error is caught (only its SQLSTATE is logged) and it waits at most half a second for a lock.
+--   A line that could not be written is missing until the next change.
+-- presence_recording_changed()  on presence_recording. Turned on: whoever is here now gets a line, as their next heartbeats write none.
+--   Turned off: every open line ends. record_presence_span holds the workspace's row FOR SHARE, so a change waits for it and no line
+--   stays open after turning off.
+--
+-- Rollback: DROP TRIGGER member_presence_span_insert ON member_presence; DROP TRIGGER member_presence_span_update ON member_presence;
+-- the functions and tables can stay. If this fails, nothing is applied:
+-- prisma migrate resolve --rolled-back 20270411060200_presence_spans_trigger, then deploy again.
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+
+CREATE FUNCTION record_presence_span() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+  SET search_path = public, pg_temp SET lock_timeout = '500ms' AS $$
+DECLARE
+  v_on boolean;
+  v_at timestamptz;
+  v_here boolean;
+  v_status text;
+  v_open member_presence_spans%ROWTYPE;
+BEGIN
+  BEGIN
+    SELECT r.enabled INTO v_on FROM presence_recording r WHERE r.account_id = NEW.account_id FOR SHARE;
+    IF v_on IS NOT TRUE THEN RETURN NULL; END IF;
+    v_at := clock_timestamp();
+    -- Was the member still here until now? (An insert has no OLD row: no.)
+    v_here := COALESCE(OLD.last_seen_at >= v_at - interval '75 seconds', false);
+    IF NEW.last_seen_at >= v_at - interval '75 seconds' THEN
+      v_status := CASE WHEN NEW.manual_away THEN 'away' WHEN NEW.manual_busy THEN 'busy' ELSE 'online' END;
+    END IF;
+    SELECT * INTO v_open FROM member_presence_spans s
+      WHERE s.account_id = NEW.account_id AND s.user_id = NEW.user_id AND s.ended_at IS NULL;
+    IF FOUND THEN
+      IF v_here AND v_open.status = v_status THEN RETURN NULL; END IF;
+      UPDATE member_presence_spans SET ended_at = GREATEST(v_open.started_at, CASE WHEN v_here THEN v_at ELSE OLD.last_seen_at END)
+        WHERE id = v_open.id;
+    END IF;
+    IF v_status IS NOT NULL THEN
+      INSERT INTO member_presence_spans(account_id, user_id, status, started_at) VALUES (NEW.account_id, NEW.user_id, v_status, v_at);
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE LOG 'record_presence_span: not recorded (%)', SQLSTATE;
+  END;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION record_presence_span() FROM PUBLIC;
+
+CREATE FUNCTION presence_recording_changed() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_at timestamptz := clock_timestamp();
+BEGIN
+  IF NEW.enabled THEN
+    INSERT INTO member_presence_spans(account_id, user_id, status, started_at)
+      SELECT p.account_id, p.user_id, CASE WHEN p.manual_away THEN 'away' WHEN p.manual_busy THEN 'busy' ELSE 'online' END, v_at
+      FROM member_presence p JOIN account_memberships m ON m.account_id = p.account_id AND m.user_id = p.user_id
+      WHERE p.account_id = NEW.account_id AND p.last_seen_at >= v_at - interval '75 seconds'
+    ON CONFLICT DO NOTHING;
+  ELSE
+    UPDATE member_presence_spans s SET ended_at = GREATEST(s.started_at, (SELECT CASE WHEN p.last_seen_at >= v_at - interval '75 seconds' THEN v_at
+        ELSE p.last_seen_at END FROM member_presence p WHERE p.account_id = s.account_id AND p.user_id = s.user_id))
+      WHERE s.account_id = NEW.account_id AND s.ended_at IS NULL;
+  END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION presence_recording_changed() FROM PUBLIC;
+
+CREATE TRIGGER presence_recording_insert AFTER INSERT ON presence_recording -- additive-exception: a table of this release, nothing writes it yet
+  FOR EACH ROW EXECUTE FUNCTION presence_recording_changed();
+CREATE TRIGGER presence_recording_update AFTER UPDATE OF enabled ON presence_recording -- additive-exception: a table of this release, nothing writes it yet
+  FOR EACH ROW WHEN (OLD.enabled IS DISTINCT FROM NEW.enabled) EXECUTE FUNCTION presence_recording_changed();
+
+-- presence_recording_changed() reads who is here as the owner.
+DO $$ BEGIN
+  EXECUTE format('CREATE POLICY presence_spans_owner_read ON member_presence FOR SELECT TO %I USING (true)', current_user); -- additive-exception: owner-only read policy for presence_recording_changed(), brief lock on a small table
+END $$;
+CREATE TRIGGER member_presence_span_insert AFTER INSERT ON member_presence -- additive-exception: AFTER ROW trigger, brief lock on a small table (lock_timeout 5s); runs on a member's first report only and never raises
+  FOR EACH ROW EXECUTE FUNCTION record_presence_span();
+CREATE TRIGGER member_presence_span_update AFTER UPDATE ON member_presence -- additive-exception: AFTER ROW trigger, brief lock on a small table (lock_timeout 5s); the WHEN keeps normal heartbeats out and it never raises
+  FOR EACH ROW WHEN (OLD.manual_away IS DISTINCT FROM NEW.manual_away OR OLD.manual_busy IS DISTINCT FROM NEW.manual_busy
+    OR NEW.last_seen_at > OLD.last_seen_at + interval '75 seconds' OR NEW.last_seen_at < OLD.last_seen_at - interval '75 seconds')
+  EXECUTE FUNCTION record_presence_span();
+
+COMMIT;

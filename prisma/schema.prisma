@@ -923,6 +923,30 @@ model member_presence {
   @@id([account_id, user_id])
 }
 
+/// Backlog 315 (20270411060000): whether the workspace records when its members are online, away or busy. No row: never turned on.
+model presence_recording {
+  account_id String @db.Uuid @id @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  enabled Boolean
+  /// When it was last turned on.
+  since DateTime @db.Timestamptz(6) @default(now())
+  changed_at DateTime @db.Timestamptz(6) @default(now())
+  changed_by String? @db.Uuid
+}
+
+/// Backlog 315 (20270411060000): one line per stretch of one state of a member. Only the triggers of 20270411060200 write it.
+/// (account_id, user_id) references account_memberships: whoever leaves takes their lines with them.
+model member_presence_spans {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  user_id String @db.Uuid
+  /// online, away or busy.
+  status String
+  started_at DateTime @db.Timestamptz(6)
+  /// Empty: still open (one per member, member_presence_spans_open_key).
+  ended_at DateTime? @db.Timestamptz(6)
+  @@index([account_id, user_id, started_at], map: "member_presence_spans_member_idx")
+}
+
 model api_keys {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
