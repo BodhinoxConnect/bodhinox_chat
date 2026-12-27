@@ -1,6 +1,7 @@
 // v2.3-f: the messenger.profile_fetch job: the display name of a new Messenger contact, nothing else of the profile. The contact
 // takes it only while it has no name, so one that staff typed stays. Without a name (Meta has not approved Business Asset User
 // Profile Access, or the person has no profile) both stay empty: the screens then say "Facebook user" in the reader's language.
+import { lockMessengerSender } from '@/lib/contacts/identity-link';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { readToken } from '@/lib/instagram/connection';
@@ -29,10 +30,18 @@ export async function handleProfileFetchJob(accountId: string, payload: Record<s
   });
   if (!name) return;
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
-    // The contact the identity is on now: it can have moved while Meta answered.
-    const [identity] = await tx.$queryRaw<{ contact_id: string }[]>`UPDATE contact_channel_identities SET display_name=${name}
-      WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid RETURNING contact_id::text AS contact_id`;
-    if (identity) await tx.$executeRaw`UPDATE contacts SET name=${name}, updated_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${identity.contact_id}::uuid AND COALESCE(btrim(name),'')=''`;
+    // The locks of a merge, a link and an erasure in their order, before the first change. The contact is the one the identity is on now:
+    // it can have moved, or be gone, while Meta answered.
+    const [sender] = await tx.$queryRaw<{ page: string; psid: string }[]>`SELECT messenger_page_id::text AS page, external_id AS psid
+      FROM contact_channel_identities WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid AND messenger_page_id IS NOT NULL`;
+    if (!sender) return;
+    await lockMessengerSender(tx, sender.page, sender.psid);
+    const [contact] = await tx.$queryRaw<{ id: string }[]>`SELECT ct.id::text AS id FROM contact_channel_identities i
+      JOIN contacts ct ON ct.account_id=i.account_id AND ct.id=i.contact_id
+      WHERE i.account_id=${accountId}::uuid AND i.id=${identityId}::uuid FOR NO KEY UPDATE OF ct`;
+    if (!contact) return;
+    await tx.$executeRaw`UPDATE contact_channel_identities SET display_name=${name} WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid`;
+    await tx.$executeRaw`UPDATE contacts SET name=${name}, updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contact.id}::uuid AND COALESCE(btrim(name),'')=''`;
   }, getWorkerPrisma());
 }

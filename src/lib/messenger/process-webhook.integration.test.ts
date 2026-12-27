@@ -282,6 +282,45 @@ describe.skipIf(!fixtureDatabaseUrls())('receiving Messenger messages on Postgre
     }
   });
 
+  it('the name job beside an erasure or a merge: it waits for the contact before it changes anything', async () => {
+    meta.profile = { first_name: 'Asha', last_name: 'Rao' };
+    // Held on purpose: the erasure has the contact's row and has not yet reached the identity.
+    await receive(from(text('one')));
+    const { person: held } = await only(), erasing = await fixtureOwnerPool().connect();
+    try {
+      await erasing.query('BEGIN');
+      const [{ pid }] = (await erasing.query('SELECT pg_backend_pid() AS pid')).rows;
+      await erasing.query('SELECT 1 FROM contacts WHERE id=$1 FOR UPDATE', [held.contact_id]);
+      const named = work('messenger.profile_fetch', { accountId: a.accountId, identityId: held.id }, a.accountId).then(() => 'done', (error: unknown) => String(error));
+      await vi.waitFor(async () => expect(await sql('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).toHaveLength(1), { timeout: 20_000, interval: 20 });
+      await erasing.query("SET LOCAL lock_timeout='300ms'");
+      await erasing.query('DELETE FROM contacts WHERE id=$1', [held.contact_id]);
+      await erasing.query('COMMIT');
+      expect(await named).toBe('done');
+    } finally {
+      await erasing.query('ROLLBACK');
+      erasing.release();
+    }
+    expect(await people()).toEqual([]);
+    // The real ones, as they fall.
+    const admin = { accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' as const };
+    for (let round = 0; round < 12; round++) {
+      psid = digits();
+      await receive(from(text('one')));
+      const { person } = await only();
+      await sql('DELETE FROM jobs WHERE tenant_id=$1', [a.accountId]);
+      const name = work('messenger.profile_fetch', { accountId: a.accountId, identityId: person.id }, a.accountId);
+      if (round % 2) {
+        const [{ id: target }] = await sql<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Typed') RETURNING id::text AS id", [a.accountId, a.users.owner.userId, `9196${digits().slice(0, 8)}`]);
+        await Promise.all([mergeContacts(admin, target, person.contact_id), name]);
+        expect(await people()).toMatchObject([{ contact_id: target, name: 'Typed', display_name: 'Asha Rao' }]);
+      } else {
+        await Promise.all([runContactErasure(a.accountId, { contactId: person.contact_id }), name]);
+        expect(await people()).toEqual([]);
+      }
+    }
+  });
+
   it('follows a merge and a link that happened before the next message', async () => {
     await receive(from(text('one')));
     const { person, chat } = await only();
