@@ -79,7 +79,7 @@ const TIMELINE_PREVIEW = 5;
 
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
 /** The brand name of a chat's channel. */
-const chatName = (channel: unknown) => (channel === 'instagram' ? 'Instagram' : channel === 'messenger' ? 'Messenger' : 'WhatsApp');
+const chatName = (channel: unknown, webchat: string) => (channel === 'instagram' ? 'Instagram' : channel === 'messenger' ? 'Messenger' : channel === 'webchat' ? webchat : 'WhatsApp');
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
 /**
@@ -97,6 +97,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
   const tp = useTranslations('Contacts.page');
   const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
+  const tList = useTranslations('Inbox.conversationList');
+  const tChannel = useTranslations('Inbox.channel');
   const tOrder = useTranslations('Commerce.orders.statuses');
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
@@ -495,7 +497,8 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
     return <PageLoading rows={6} />;
   }
 
-  const displayName = safeName(contact.name) || contactHandle(contact) || tp('unnamed');
+  const displayName = safeName(contact.name) || contactHandle(contact)
+    || (overview?.conversations.some((c) => c.channel === 'messenger') ? tList('facebookUser') : tp('unnamed'));
   const firstName = safeName(contact.name).split(' ')[0] || displayName;
   const lastSeen = overview?.conversations.reduce<string | null>((max, c) => (c.last_message_at && (!max || c.last_message_at > max) ? c.last_message_at : max), null) ?? null;
   const ownerOptionMissing = !!contact.owner_id && members.length > 0 && !members.some((m) => m.user_id === contact.owner_id);
@@ -799,11 +802,11 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
                 key={c.id}
                 href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
                 leading={<ChannelGlyph channel={conversationChannelOf(c)} className="size-7" />}
-                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || chatName(c.channel)}
+                title={c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text === HIDDEN_PREVIEW ? tl('hiddenMessage') : c.last_message_text || chatName(c.channel, tChannel('webchat'))}
                 subtitle={
                   <span className="flex min-w-0 items-center gap-1.5 text-xs">
                     <span className="shrink-0">
-                      {[chatName(c.channel), c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
+                      {[chatName(c.channel, tChannel('webchat')), c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
                     </span>
                     {c.channel === 'instagram'
                       ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
@@ -924,7 +927,7 @@ export function ContactProfile({ contactId, shopStats = false, embedded = false,
       case 'created':
         return t('timeline.created');
       case 'conversation_started':
-        return t('timeline.conversation', { channel: chatName(d.channel) });
+        return t('timeline.conversation', { channel: chatName(d.channel, tChannel('webchat')) });
       case 'order_placed':
         return t('timeline.order');
       case 'tag_added':
