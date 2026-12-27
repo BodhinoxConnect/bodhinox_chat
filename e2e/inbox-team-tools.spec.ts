@@ -47,6 +47,9 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 const phone = { width: 390, height: 844 };
 const dark = (page: Page) => page.evaluate(() => { document.documentElement.dataset.mode = 'dark'; });
 
+/** This workspace has no number: the banner that says so comes once, late, and moves everything below it, also between a press and its release. */
+const bannerShown = (page: Page) => expect(page.getByText(en.Inbox.page.whatsappNotConnected)).toBeVisible();
+
 test.describe('team tools', () => {
   test.use({ actionTimeout: 60_000, viewport: { width: 1440, height: 900 } });
   test.beforeEach(clear);
@@ -174,6 +177,7 @@ test.describe('team tools', () => {
     const row = (id: string) => page.locator(`button[data-conversation-id="${id}"]`);
     const quote = page.getByRole('button', { name: en.Inbox.replyQuote.cancelReply });
     await expect(page.locator('[data-composer-name]')).toBeVisible();
+    await bannerShown(page);
 
     // Every send waits until the test lets the refusal go.
     let refuse: () => void = () => {};
@@ -232,6 +236,7 @@ test.describe('team tools', () => {
       await expect(page.getByRole('heading', { name: `${name} ${fixtures().runId}` }).first()).toBeVisible();
     };
     await expect(page.locator('[data-composer-name]')).toBeVisible();
+    await bannerShown(page);
     const waiting: (() => void)[] = [];
     await page.route('**/api/whatsapp/send', async (route) => {
       await new Promise<void>((resolve) => { waiting.push(resolve); });
@@ -279,11 +284,13 @@ test.describe('team tools', () => {
     await expect(box).toBeVisible();
     await settled(page);
     // The answer that changes the address waits until the test lets it go.
-    let release: () => void = () => {};
-    let held = 0;
+    // One change of address can take more than one request, so after that all of them pass.
+    let holding = true;
+    const held: { chat: string | null; go: () => void }[] = [];
+    const holds = (id: string | null) => expect.poll(() => held.some((one) => one.chat === id)).toBe(true);
+    const release = () => { holding = false; for (const one of held.splice(0)) one.go(); };
     await page.route((url) => url.pathname === '/whatsapp/inbox' && url.searchParams.has('_rsc'), async (route) => {
-      held += 1;
-      await new Promise<void>((resolve) => { release = resolve; });
+      if (holding) await new Promise<void>((go) => { held.push({ chat: new URL(route.request().url()).searchParams.get('c'), go }); });
       await route.continue();
     });
     // The list is read again, as when the browser tab comes back into view.
@@ -296,7 +303,7 @@ test.describe('team tools', () => {
 
     await page.locator(`button[data-conversation-id="${other}"]`).click();
     await expect(title('Other chat')).toBeVisible();
-    await expect.poll(() => held).toBe(1);
+    await holds(other);
     await box.fill('For the other chat');
     await reread();
     await expect(title('Other chat')).toBeVisible();
@@ -309,9 +316,10 @@ test.describe('team tools', () => {
 
     // Closed on a phone: it does not open again.
     await page.setViewportSize(phone);
+    holding = true;
     await page.getByRole('button', { name: en.Inbox.messageThread.backToConversations, exact: true }).click();
     await expect(box).toHaveCount(0);
-    await expect.poll(() => held).toBe(2);
+    await holds(null);
     await reread();
     await expect(box).toHaveCount(0);
     release();
