@@ -66,6 +66,11 @@ export interface WorkspaceChannels {
     /** left-e: present only while WEBCHAT_FLOWS_ENABLED is on; the Website chat settings then list its flows. */
     flows?: true;
   };
+  /**
+   * v2.3-f Facebook Messenger: present only while MESSENGER_ENABLED is on and the login is configured (the /api/messenger
+   * routes answer then). Like website chat not a Channel. inUse: a Page is or was connected, so its chats are in the All view.
+   */
+  messenger?: { available: boolean; unavailableReason: 'plan' | null; inUse: boolean };
   /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
   tasks?: true;
   /** v2.2-d: present only while CUSTOMER_TICKETS_ENABLED is on; the contact panel then lists tickets and a message can open one. */

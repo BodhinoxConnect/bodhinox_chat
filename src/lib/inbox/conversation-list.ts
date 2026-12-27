@@ -153,7 +153,7 @@ export function folderSql(filter: InboxFilter): Prisma.Sql {
   }
 }
 
-/** The narrowing beside the view: channel tab, number, Instagram account, agent, tags, company, consent, the v3.0-b filters, search. */
+/** The narrowing beside the view: channel tab, number, Instagram account, Facebook Page, agent, tags, company, consent, the v3.0-b filters, search. */
 export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma.Sql {
   const parts: Prisma.Sql[] = [];
   if (query.channel) parts.push(Prisma.sql`c.channel = ${query.channel}`);
@@ -161,6 +161,7 @@ export function narrowingSql(query: InboxListQuery, maskPhones: boolean): Prisma
   else if (query.numberId) parts.push(Prisma.sql`(c.channel = 'whatsapp' AND c.whatsapp_config_id = ${query.numberId}::uuid)`);
   if (query.instagramAccountId === 'none') parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id IS NULL)`);
   else if (query.instagramAccountId) parts.push(Prisma.sql`(c.channel = 'instagram' AND c.instagram_account_id = ${query.instagramAccountId}::uuid)`);
+  if (query.messengerPageId) parts.push(Prisma.sql`(c.channel = 'messenger' AND c.messenger_page_id = ${query.messengerPageId}::uuid)`);
   if (query.agent?.mode === 'handled') parts.push(handledBySql(query.agent.memberId));
   else if (query.agent) parts.push(Prisma.sql`c.assigned_agent_id = ${query.agent.memberId}::uuid`);
   if (query.tagIds.length)

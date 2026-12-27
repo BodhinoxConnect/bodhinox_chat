@@ -694,6 +694,7 @@
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
       "loadingMore": "Loading more",
       "websiteVisitor": "Website visitor",
+      "facebookUser": "Facebook user",
       "lastMessage": "Last message",
       "lastMessageFrom": "From",
       "lastMessageTo": "To",
@@ -1298,7 +1299,16 @@
       "openSettings": "Open Instagram settings",
       "webchat": "Website chat",
       "webchatFileTypes": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB)",
-      "notOnWebchat": "Not available in website chat"
+      "notOnWebchat": "Not available in website chat",
+      "messenger": "Messenger",
+      "messengerUnsupported": "This Messenger message type isn't supported yet",
+      "messengerMediaUnavailable": "Media no longer available on Messenger"
+    },
+    "messenger": {
+      "pageFilter": "Facebook Page",
+      "allPages": "All Pages",
+      "readOnly": "You can read Messenger chats here. To reply, use your Facebook Page's inbox.",
+      "windowClosed": "The 24-hour reply window is closed. It opens again when the customer writes."
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp inbox",
@@ -6393,7 +6403,8 @@
         "badge": "{count, plural, one {# channel} other {# channels}}",
         "badgeNone": "No channels",
         "webchat": "Website chat",
-        "webchatAll": "All website chats"
+        "webchatAll": "All website chats",
+        "messenger": "Facebook Pages"
       },
       "loginPhone": {
         "menu": "Login phone",
@@ -8049,6 +8060,7 @@
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
       "channelWebchat": "Website chat",
+      "channelMessenger": "Messenger",
       "widget": "Website widget",
       "anyWidget": "Any widget",
       "deletedWidget": "deleted widget",
@@ -21299,7 +21311,8 @@
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
       "whatsappOnlyNote": "Campaign and template figures are WhatsApp only.",
-      "webchat": "Website chat"
+      "webchat": "Website chat",
+      "messenger": "Messenger"
     },
     "insights": {
       "chart": {
@@ -22490,6 +22503,7 @@
           "whatsapp": "WhatsApp",
           "instagram": "Instagram",
           "webchat": "Web chat",
+          "messenger": "Messenger",
           "none": "Not known"
         },
         "member": {

@@ -9,7 +9,7 @@
 // conversation's inbox, so every old link still opens its conversation.
 import { isChannel } from '@/lib/channels/capabilities';
 import { ALL_INBOXES_PATH, channelPath } from '@/lib/channels/routes';
-import type { WorkspaceChannel } from '@/lib/channels/workspace';
+import type { WorkspaceChannel, WorkspaceChannels } from '@/lib/channels/workspace';
 import type { Channel, ConversationChannel } from '@/types';
 
 /** The inbox a page shows: one channel, or every channel (the All view). */
@@ -27,6 +27,11 @@ export function conversationChannelOf(conversation: { channel?: string | null } 
 /** Whether a conversation belongs in an inbox of this scope (a web chat: the All view only). */
 export function inScope(scope: InboxScope, conversation: { channel?: string | null } | null | undefined): boolean {
   return scope === 'all' || conversationChannelOf(conversation) === scope;
+}
+
+/** Whether the workspace has chats that only the All view lists (website chat, Messenger): Inbox then opens it, even with one channel. */
+export function allViewInUse(channels: Pick<WorkspaceChannels, 'webchat' | 'messenger'> | null | undefined): boolean {
+  return channels?.webchat?.inUse === true || channels?.messenger?.inUse === true;
 }
 
 /** The inbox page's own path. */
@@ -60,19 +65,19 @@ export function conversationInboxPath(channel: ConversationChannel, enabled: rea
  *   it); with both enabled, the All view stays.
  * - /{channel}/inbox?c= of a conversation on the other channel: that
  *   conversation's inbox (see conversationInboxPath).
- * - Website chat (v1.2-w3): while `webchatInUse`, /inbox stays the All view (web chats are listed
- *   only there), and a web chat's ?c= in a channel inbox goes to the All view.
+ * - Website chat (v1.2-w3) and Messenger (v2.3-f): while `allViewInUse`, /inbox stays the All view (their chats are
+ *   listed only there), and such a chat's ?c= in a channel inbox goes to the All view.
  */
 export function inboxRedirectTarget(input: {
   scope: InboxScope;
   enabled: readonly Channel[];
   conversationChannel: ConversationChannel | null;
   search: URLSearchParams;
-  webchatInUse?: boolean;
+  allViewInUse?: boolean;
 }): string | null {
   const { scope, enabled, conversationChannel, search } = input;
   if (scope === 'all') {
-    if (input.webchatInUse || conversationChannel === 'webchat' || conversationChannel === 'messenger') return null;
+    if (input.allViewInUse || conversationChannel === 'webchat' || conversationChannel === 'messenger') return null;
     if (enabled.length !== 1) return null;
     const only = enabled[0];
     if (conversationChannel && conversationChannel !== only) return null;

@@ -6,6 +6,7 @@ import {
   conversationChannelOf,
   conversationInboxPath,
   inboxPath,
+  allViewInUse,
   inboxRedirectTarget,
   inScope,
   toSearchParams,
@@ -165,7 +166,9 @@ describe('website chat in the inbox scope (v1.2-w3)', () => {
 
   it('never sends the All view away while the workspace uses website chat', () => {
     const search = new URLSearchParams({ c: ID });
-    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search, webchatInUse: true })).toBeNull();
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search, allViewInUse: allViewInUse({ messenger: { available: true, unavailableReason: null, inUse: true } }) })).toBeNull();
+    expect(allViewInUse({ webchat: { available: true, unavailableReason: null, inUse: true } })).toBe(true);
+    for (const none of [null, {}, { messenger: { available: true, unavailableReason: null, inUse: false } }]) expect(allViewInUse(none)).toBe(false);
     expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: 'webchat', search })).toBeNull();
     // Unchanged without website chat: one channel still redirects to its inbox.
     expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search: new URLSearchParams() }))

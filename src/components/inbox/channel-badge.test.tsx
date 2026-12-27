@@ -23,6 +23,16 @@ describe('website chat marks (v1.2-w3)', () => {
     expect(render(<ChannelBadge channel="whatsapp" />)).toBe('');
   });
 
+  it('gives Messenger its own mark, with its name (v2.3-f)', () => {
+    expect(conversationChannel({ channel: 'messenger' })).toBe('messenger');
+    const badge = render(<ChannelBadge channel="messenger" compact />);
+    expect(badge).toContain('aria-label="Messenger"');
+    expect(badge).toContain('dark:text-blue-300');
+    const glyph = render(<ChannelGlyph channel="messenger" title="Messenger" />);
+    expect(glyph).toContain('bg-[#0866FF]');
+    expect(glyph).toContain('aria-label="Messenger"');
+  });
+
   it('draws the globe on sky blue', () => {
     expect(render(<ChannelGlyph channel="webchat" />)).toContain('bg-sky-600');
     expect(render(<ChannelGlyph channel="whatsapp" />)).not.toContain('bg-sky-600');

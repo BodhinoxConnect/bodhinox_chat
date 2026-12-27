@@ -14,6 +14,7 @@ import { ChannelStatusBanner } from '@/components/channels/channel-gate';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import {
+  allViewInUse,
   conversationChannelOf,
   channelStatusBanners,
   conversationInboxPath,
@@ -127,8 +128,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const basePath = inboxPath(scope);
   const { data: workspaceChannels } = useWorkspaceChannels();
   const enabledChannels = workspaceChannels?.enabled;
-  // Website chat (v1.2-w3): web chats are listed only here in the All view, which then stays.
-  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
+  // Website chat (v1.2-w3) and Messenger (v2.3-f): their chats are listed only here in the All view, which then stays.
+  const allViewStays = allViewInUse(workspaceChannels);
   /**
    * `?c=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
@@ -286,7 +287,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // v2.1-k: ?compose=1 opens New message once with the number filled in, then leaves the URL.
   const composeParam = searchParams.get('compose');
   // Waits for the role, and in the All view for the channels: with one channel the effect below moves to that inbox, keeping the query.
-  const composeWaits = !accountRole || (scope === 'all' && (!enabledChannels || (!deepLinkConvId && !webchatInUse && enabledChannels.length === 1)));
+  const composeWaits = !accountRole || (scope === 'all' && (!enabledChannels || (!deepLinkConvId && !allViewStays && enabledChannels.length === 1)));
   useEffect(() => {
     if (!composeParam || composeHandledRef.current || composeWaits) return;
     composeHandledRef.current = true;
@@ -302,10 +303,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // covers a request it could not resolve (an access cookie refreshed later).
   // A ?c= link stays: the All view lists and opens that conversation.
   useEffect(() => {
-    if (scope !== 'all' || deepLinkConvId || webchatInUse || enabledChannels?.length !== 1) return;
+    if (scope !== 'all' || deepLinkConvId || allViewStays || enabledChannels?.length !== 1) return;
     const query = searchParams.toString();
     router.replace(`${inboxPath(enabledChannels[0])}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [scope, deepLinkConvId, webchatInUse, enabledChannels, router, searchParams]);
+  }, [scope, deepLinkConvId, allViewStays, enabledChannels, router, searchParams]);
 
   /**
    * Synchronous mirror of the conversation ids currently in `conversations`

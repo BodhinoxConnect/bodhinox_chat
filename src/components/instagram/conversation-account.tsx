@@ -1,6 +1,6 @@
 'use client';
 
-// Which Instagram account a conversation is on, for the inbox list, its account
+// Which Instagram account (or, v2.3-f, Facebook Page) a conversation is on, for the inbox list, its account
 // filter, the thread header and the contact screens: the Instagram twin of
 // ConversationNumberBadge. Shown only when the workspace has two or more
 // Instagram accounts; with one account nothing changes on screen.
@@ -13,10 +13,11 @@ import type { InstagramAccountOption } from './use-instagram-accounts';
 /** Filter value for Instagram conversations whose account is gone. */
 export const NO_ACCOUNT = 'none';
 
-type OnAccount = { channel?: string | null; instagram_account_id?: string | null };
+type OnAccount = { channel?: string | null; instagram_account_id?: string | null; messenger_page_id?: string | null };
 
 export function conversationAccountId(conversation: object): string | null {
-  return (conversation as OnAccount).instagram_account_id ?? null;
+  const row = conversation as OnAccount;
+  return (row.channel === 'messenger' ? row.messenger_page_id : row.instagram_account_id) ?? null;
 }
 
 /**
@@ -40,20 +41,22 @@ export function accountOptionLabel(a: Pick<InstagramAccountOption, 'label' | 'st
   return a.status === 'disconnected' ? t('disconnectedSuffix', { name: a.label }) : a.label;
 }
 
-/** The badge's text, or null when it is not shown (one account or fewer, or not an Instagram chat). */
+/** The badge's text, or null when it is not shown (one account or fewer, or a chat without accounts). */
 export function conversationAccountLabel(
   conversation: object,
   accounts: Pick<InstagramAccountOption, 'id' | 'label'>[],
   noAccount: string
 ): string | null {
-  if (accounts.length < 2 || (conversation as OnAccount).channel !== 'instagram') return null;
+  const { channel } = conversation as OnAccount;
+  if (accounts.length < 2 || (channel !== 'instagram' && channel !== 'messenger')) return null;
   const id = conversationAccountId(conversation);
   return (id ? accounts.find((a) => a.id === id)?.label : undefined) ?? noAccount;
 }
 
 interface ConversationAccountBadgeProps {
   conversation: object;
-  accounts: InstagramAccountOption[];
+  /** The accounts of the chat's channel: Instagram accounts, or the Facebook Pages of a Messenger chat. */
+  accounts: Pick<InstagramAccountOption, 'id' | 'label'>[];
   className?: string;
 }
 

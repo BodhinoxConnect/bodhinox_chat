@@ -4,8 +4,8 @@
 // always marked; WhatsApp, the default, is marked only when the workspace also
 // has Instagram conversations (`showWhatsApp`), so single-channel inboxes look
 // as before. The channel comes from the conversation row. A website chat
-// (v1.2-w3) is always marked.
-import { Camera, Globe, MessageCircle } from 'lucide-react';
+// (v1.2-w3) and a Messenger chat (v2.3-f) are always marked.
+import { Camera, Globe, MessageCircle, MessageCircleMore } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { conversationChannelOf } from '@/lib/inbox/inbox-scope';
 import { cn } from '@/lib/utils';
@@ -29,7 +29,7 @@ export function ChannelBadge({ channel, showWhatsApp = false, compact = false, c
   const t = useTranslations('Inbox.channel');
   if (channel === 'whatsapp' && !showWhatsApp) return null;
   const label = t(channel);
-  const Icon = channel === 'instagram' ? Camera : channel === 'webchat' ? Globe : MessageCircle;
+  const Icon = channel === 'instagram' ? Camera : channel === 'webchat' ? Globe : channel === 'messenger' ? MessageCircleMore : MessageCircle;
   return (
     <span
       data-channel={channel}
@@ -42,7 +42,9 @@ export function ChannelBadge({ channel, showWhatsApp = false, compact = false, c
           ? 'bg-pink-500/10 text-pink-700 dark:text-pink-300'
           : channel === 'webchat'
             ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300'
-            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+            : channel === 'messenger'
+              ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+              : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
         className
       )}
     >
