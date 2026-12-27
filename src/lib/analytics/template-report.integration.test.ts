@@ -217,7 +217,7 @@ describe.skipIf(!fixtureDatabaseUrls())('template report on PostgreSQL', { timeo
   const reasonsOf = (f: TemplateFigures) => Object.fromEntries(f.reasons.filter((r) => r.refused + r.failed > 0).map((r) => [r.reason, [r.refused, r.failed]]));
 
   it('tells the failure of a message from the refusal of its retry', () => during(OTHER, async (broadcastId) => {
-    const failedThen = async (phone: string, first: number, r: Parameters<typeof recipient>[2]) => {
+    const failedThen = async (phone: string, first: number, r: Partial<Parameters<typeof recipient>[2]>) => {
       const p = await person(phone, main);
       await message(p.chat, { template: OTHER, mid: `r.${phone}.${broadcastId}`, payload: { broadcast_id: broadcastId }, status: 'failed', code: first });
       await recipient(broadcastId, p.contact, { sent: true, status: 'failed', ...r });
