@@ -4,7 +4,7 @@ import { getT } from '@/lib/i18n/translate';
 import { INSTAGRAM_LIMITS } from '@/lib/instagram/graph-limits';
 import { MESSENGER_LIMITS, messengerMediaAllowed, messengerQuickRepliesFit } from '@/lib/messenger/limits';
 import { NODE_REGISTRY } from './node-registry';
-import { FLOW_TRIGGER_TYPES, type FlowNodeType } from './types';
+import { FLOW_ACTION_TYPES, FLOW_TRIGGER_TYPES, type FlowNodeType } from './types';
 import { validateFlowForActivation } from './validate';
 
 // v2.3-g, piece B: what a Facebook Messenger flow may have, and what publishing says about the rest.
@@ -49,6 +49,46 @@ describe('steps on Messenger', () => {
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(1, 'x'.repeat(19)) })).toContain(t('issueList', { max: 13, chars: 20 }));
     // The wording with the unknown-step text is for steps Messenger does not have at all.
     expect(errors('send_list', { text: 'Pick', button_label: 'See', ...rows(14) }).join()).not.toContain('is not available');
+  });
+
+  it('publishes a list of 13 and refuses 14, once; WhatsApp stays at 10', () => {
+    const list = (n: number, channel_scope = 'messenger') => errors('send_list', { text: 'Pick', button_label: 'See',
+      sections: [{ rows: rows(n).sections[0].rows.map((row) => ({ ...row, next_node_key: 'start' })) }] }, { channel_scope });
+    expect(list(13)).toEqual([]);
+    expect(list(14)).toEqual([t('issueList', { max: 13, chars: 20 })]);
+    const tooMany = getT('Validation.flows')('tooManyRows', { max: 10 });
+    for (const scope of ['whatsapp', 'instagram', 'any']) {
+      expect(list(10, scope), scope).toEqual([]);
+      expect(list(11, scope), scope).toContain(tooMany);
+    }
+  });
+
+  const ID = '11111111-1111-4111-8111-111111111111';
+  const label = getT('Flows.nodes.actions');
+  const REFUSED: [string, Record<string, unknown>][] = [
+    ...(['instagram', 'whatsapp'] as const).flatMap((channel) => (['opted_in', 'opted_out'] as const).map((state): [string, Record<string, unknown>] =>
+      [channel === 'whatsapp' ? label('recordConsent') : label('types.set_channel_consent'), { type: 'set_channel_consent', channel, state }])),
+    [label('types.log_conversion'), { type: 'log_conversion', event_type_id: ID }],
+    [label('types.subscribe_sequence'), { type: 'subscribe_sequence', sequence_id: ID }],
+    [label('types.unsubscribe_sequence'), { type: 'unsubscribe_sequence', sequence_id: ID }],
+  ];
+  const ALLOWED: Record<string, unknown>[] = [
+    { type: 'add_tag', tag_id: ID }, { type: 'remove_tag', tag_id: ID }, { type: 'set_field', target: 'contact_field', key: 'name', value: 'x' },
+    { type: 'set_workspace_field', key: 'count', mode: 'increment', value: '1' }, { type: 'start_flow', flow_id: ID }, { type: 'stop_flow', flow_id: ID },
+    { type: 'pause_automations', minutes: null }, { type: 'resume_automations' }, { type: 'set_conversation_status', status: 'closed' },
+    { type: 'notify_team', target: 'admins' }, { type: 'create_deal', pipeline_id: ID, stage_id: ID, title: 'Lead' }, { type: 'move_deal_stage', pipeline_id: ID, stage_id: ID },
+  ];
+  it.each([
+    ['the Actions step', 'actions.0', (action: unknown) => ({ node_type: 'actions', config: { actions: [action], next_node_key: 'start' } })],
+    ['a question\'s actions on a valid answer', 'on_success_actions.0', (action: unknown) => ({ node_type: 'collect_input',
+      config: { prompt_text: 'Name?', var_key: 'n', next_node_key: 'start', on_success_actions: [action] } })],
+  ] as const)('refuses consent, conversion and sequence actions by name in %s, and takes the others', (_holder, field, step) => {
+    const found = (action: unknown, channel_scope = 'messenger') => validate(step(action), { channel_scope }).filter((i) => i.severity === 'error' && i.node_key === 'hi').map((i) => [i.node_key, i.field, i.message]);
+    for (const [name, action] of REFUSED) expect(found(action), JSON.stringify(action)).toEqual([['hi', field, t('issueAction', { action: name })]]);
+    for (const action of ALLOWED) expect(found(action), JSON.stringify(action)).toEqual([]);
+    // Every action type but the Mailchimp one (its button rule has tests of its own) is in one of the two lists.
+    expect(new Set([...REFUSED.map(([, a]) => a.type), ...ALLOWED.map((a) => a.type), 'add_to_email_list'])).toEqual(new Set(FLOW_ACTION_TYPES));
+    expect(found({ type: 'log_conversion', event_type_id: ID }, 'instagram')).toEqual([]);
   });
 
   it('sends only the file types Messenger takes', () => {

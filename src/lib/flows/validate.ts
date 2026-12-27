@@ -244,7 +244,7 @@ export function validateFlowForActivation(
   // Per-node rules (Meta limits + dead-end + edge resolution).
   const runTimeoutHours = flow.fallback_policy === undefined ? undefined : resolveFallbackPolicy(flow.fallback_policy).on_timeout_hours;
   for (const n of nodes) {
-    issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
+    issues.push(...validateNode(n, keys, flow.channel_scope), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2, stepOptions: context.stepOptions }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
@@ -787,6 +787,7 @@ function validateTrigger(
 function validateNode(
   node: NodeInput,
   knownKeys: Set<string>,
+  scope?: FlowChannelScope | null,
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
 
@@ -1051,7 +1052,8 @@ function validateNode(
           message: t("sendListNeedsRow"),
         });
       }
-      if (totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
+      // v2.3-g: on Messenger a list goes out as up to 13 quick replies; messenger-validation.ts refuses more.
+      if (scope !== "messenger" && totalRows > INTERACTIVE_LIMITS.maxListRowsTotal) {
         issues.push({
           severity: "error",
           scope: "node",

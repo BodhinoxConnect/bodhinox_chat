@@ -6344,10 +6344,11 @@
     },
     "messenger": {
       "issueTextTooLong": "Messenger messages are limited to {max} characters. Shorten this one.",
-      "issueMediaType": "Messenger can send a picture (PNG, JPEG or GIF), an MP4 video, a sound file (M4A, AAC, WAV or MP3), a PDF, an Office file or a text file. Choose another file.",
+      "issueMediaType": "Messenger can send a picture (PNG, JPEG or GIF), an MP4 video, a PDF, an Office file or a text file. Choose another file.",
       "issueList": "Messenger shows a list as quick replies: at most {max} options, each with a title of up to {chars} characters.",
       "issueButtonText": "On Messenger the text above the buttons, with its header and footer, can have at most {max} characters. Shorten it.",
-      "issueBuyButton": "Buy buttons don't work on Messenger. Remove this button."
+      "issueBuyButton": "Buy buttons don't work on Messenger. Remove this button.",
+      "issueAction": "The action \"{action}\" doesn't work on Messenger. Remove it."
     },
     "contactTimezone": {
       "label": "Use the contact's own time zone",

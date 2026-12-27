@@ -16,6 +16,7 @@ import {
   FLOW_STEP_LIMITS,
   PAUSE_MINUTES_CHOICES,
   SYSTEM_FACTS,
+  type FlowActionType,
   type FlowChannelScope,
 } from "./types";
 
@@ -26,6 +27,13 @@ const tDelay = getT("Flows.nodes.smartDelay");
 const tSheets = getT("Flows.nodes.googleSheets");
 const tGoals = getT("Flows.aiGoals");
 const tSaveTo = getT("Flows.saveTo");
+const tMessenger = getT("Flows.messenger");
+
+/**
+ * v2.3-g: actions a Messenger flow may not have. Consent is WhatsApp's or Instagram's own and must never change from a Messenger chat,
+ * conversions are logged for those two channels only (analytics/conversion-log.ts), and there are no sequences on Messenger.
+ */
+export const MESSENGER_REFUSED_ACTIONS: ReadonlySet<FlowActionType> = new Set(["set_channel_consent", "log_conversion", "subscribe_sequence", "unsubscribe_sequence"]);
 
 export interface Stage5Issue {
   severity: "error" | "warning";
@@ -71,6 +79,8 @@ export function actionProblem(raw: unknown, flowId?: string, consent: ConsentSte
   if (!raw || typeof raw !== "object") return tActions("invalid");
   const a = raw as Record<string, unknown>;
   if (!(FLOW_ACTION_TYPES as readonly unknown[]).includes(a.type)) return tActions("invalid");
+  if (consent.channelScope === "messenger" && MESSENGER_REFUSED_ACTIONS.has(a.type as FlowActionType))
+    return tMessenger("issueAction", { action: tActions(a.type === "set_channel_consent" && a.channel === "whatsapp" ? "recordConsent" : `types.${a.type as FlowActionType}`) });
   switch (a.type) {
     case "add_tag":
     case "remove_tag":
