@@ -31292,6 +31292,7 @@
     "confirmNotSentBody": "Sale de esta lista. Envíalo de nuevo desde el chat si todavía hace falta.",
     "confirmNotSentCommentBody": "Sale de esta lista. Si todavía hace falta, repite la acción en los comentarios de Instagram.",
     "confirmCallTitle": "¿Llamar de nuevo a esta persona?",
+    "confirmCallNamed": "¿Llamar de nuevo a {name}?",
     "confirmCallBody": "Llama de nuevo solo si estás seguro de que el teléfono no sonó. Si no, la persona puede recibir dos llamadas.",
     "doneSent": "Marcado como enviado",
     "doneHandled": "Marcado como resuelto",
@@ -31303,6 +31304,7 @@
     "doneNoCall": "Cerrado. No se volverá a llamar a nadie.",
     "actionFailed": "No se pudo guardar. Inténtalo de nuevo.",
     "gone": "Ya resuelto",
+    "notYet": "Esto todavía no se puede decidir. Inténtalo más tarde.",
     "kinds": {
       "order": "Mensaje de pedido",
       "appointment": "Mensaje de reserva",
