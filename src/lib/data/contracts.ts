@@ -639,9 +639,9 @@ export function validateWrite(
     // v3.1-d: a template is archived and marked for deletion only through POST /api/whatsapp/templates/organise (audited) and its job.
     if (browser && name === 'message_templates' && ['archived_at', 'archived_by', 'delete_requested_at', 'delete_error'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // A conversation's channel, Instagram account and website chat widget are fixed by
+    // A conversation's channel, Instagram account, website chat widget and Messenger Page are fixed by
     // the inbound pipeline that created it; every send route derives the channel from the row.
-    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))
+    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id', 'messenger_page_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the

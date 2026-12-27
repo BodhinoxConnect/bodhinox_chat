@@ -156,7 +156,7 @@ model conversations {
   reopened_count Int  @default(0)
   /// Start of the current cycle when the conversation was reopened (lifecycle trigger, 20261116060000).
   reopened_at DateTime? @db.Timestamptz(6)
-  /// Phase 11: 'whatsapp' | 'instagram' (| 'webchat' from V1.2). Server-managed; an Instagram row names instagram_account_id and never a number.
+  /// Phase 11: 'whatsapp' | 'instagram' (| 'webchat' from V1.2, 'messenger' from V2.3). Server-managed; an Instagram row names instagram_account_id and never a number.
   channel String @default("whatsapp")
   instagram_account_id String? @db.Uuid
   // 20261109101100/101200: partial unique indexes idx_conversations_wa_contact_number (WhatsApp, NULLS NOT DISTINCT)
@@ -175,6 +175,10 @@ model conversations {
   /// 20270204200200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
   /// WHERE channel = 'webchat', built CONCURRENTLY by the SQL.
   web_widget_id String? @db.Uuid
+  /// v2.3-f (20270415100300): the Facebook Page of a 'messenger' conversation; NULL on every other channel. Server-managed. The composite
+  /// foreign key and the wider conversations_channel_sender_check are owned by the SQL; 20270415100400: partial unique index
+  /// idx_conversations_messenger_contact_page (account_id, contact_id, messenger_page_id) WHERE channel = 'messenger'.
+  messenger_page_id String? @db.Uuid
   /// spam-a (20270220300000): the chat is in the Spam view, why, and when a person chose "Not spam". Server-managed;
   /// conversations_spam_reason_check is owned by the SQL.
   spam_at DateTime? @db.Timestamptz(6)
@@ -3600,8 +3604,12 @@ model contact_channel_identities {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   contact_id String @db.Uuid
+  /// 'instagram' or 'messenger' (20270415100100): the check contact_channel_identities_channel_check wants exactly the matching account column.
   channel String @default("instagram")
-  instagram_account_id String @db.Uuid
+  instagram_account_id String? @db.Uuid
+  /// 20270415100100: the Facebook Page of a Messenger sender; external_id is then the Page-scoped id. 20270415100200: partial unique index
+  /// contact_channel_identities_messenger_key (account_id, messenger_page_id, external_id), built CONCURRENTLY by the SQL.
+  messenger_page_id String? @db.Uuid
   external_id String
   username String?
   display_name String?
@@ -7643,4 +7651,29 @@ model order_message_fallbacks {
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, kind])
+}
+
+/// v2.3-f (20270415100000_messenger_pages): a Facebook Page connected for Messenger chats. Written only by the worker role; the app role reads
+/// every column but page_token_enc (encrypted Page token). Owned by the SQL: the partial unique index messenger_pages_live_page (page_id)
+/// WHERE status <> 'disconnected' (one live workspace per Page), messenger_pages_live_token_check, forced RLS and the worker-only lookups
+/// crm_resolve_messenger_page, crm_messenger_page_owner and crm_page_subscription_uses.
+model messenger_pages {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  page_id String
+  page_name String?
+  page_token_enc String?
+  scopes String[] @default([])
+  /// active, token_invalid, permission_missing, disconnected
+  status String @default("active")
+  webhook_subscribed_at DateTime? @db.Timestamptz(6)
+  last_webhook_at DateTime? @db.Timestamptz(6)
+  last_error_code String?
+  connected_by_user_id String? @db.Uuid
+  connected_at DateTime @default(now()) @db.Timestamptz(6)
+  disconnected_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, page_id])
 }

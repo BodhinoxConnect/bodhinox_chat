@@ -79,6 +79,8 @@ export const EXPORT_DOMAINS = [
   { file: 'web_widgets', table: 'web_widgets', key: ['id'] },
   { file: 'web_visitors', table: 'web_visitors', key: ['id'] },
   { file: 'web_chat_sessions', table: 'web_chat_sessions', key: ['id'] },
+  // v2.3-f: the Facebook Pages that chats name (page_token_enc is dropped by EXCLUDED_COLUMN).
+  { file: 'messenger_pages', table: 'messenger_pages', key: ['id'], skipWhenEmpty: true },
   // v2.1-h: which CRM record is which contact, with the copied fields. The connection itself holds credentials and stays out.
   // Left out of the archive (no file, no manifest count) when the workspace has none, so exports are unchanged until a CRM is used.
   { file: 'crm_record_links', table: 'crm_record_links', key: ['id'], skipWhenEmpty: true },
