@@ -16069,7 +16069,7 @@
         "nullable": false,
         "default": "'instagram'",
         "reference": null,
-        "definition": "channel text NOT NULL DEFAULT 'instagram' CHECK (channel IN ('instagram'))"
+        "definition": "channel text NOT NULL DEFAULT 'instagram'"
       },
       {
         "name": "instagram_account_id",
@@ -16081,7 +16081,7 @@
           "column": "id",
           "onDelete": "NO ACTION"
         },
-        "definition": "instagram_account_id uuid NOT NULL"
+        "definition": "instagram_account_id uuid"
       },
       {
         "name": "external_id",
