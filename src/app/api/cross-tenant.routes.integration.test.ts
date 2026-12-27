@@ -112,6 +112,7 @@ const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const FLOW_MANAGE_ON = { FLOW_MANAGE_TOOLS_ENABLED: 'true' };
 const FLOW_FILES_ON = { FLOW_FILES_ENABLED: 'true' };
 const USERNAME_ON = { WHATSAPP_USERNAME_ENABLED: 'true' };
+const COLLAB_ON = { ...INSTAGRAM_ON, INSTAGRAM_COLLAB_INVITES_ENABLED: 'true' };
 const CLOSE_TOOLS_ON = { INBOX_CLOSE_TOOLS_ENABLED: 'true' };
 const INBOX_RULES_ON = { INBOX_RULES_ENABLED: 'true' };
 const COMPOSER_ON = { INBOX_COMPOSER_TOOLS_ENABLED: 'true' };
@@ -201,6 +202,9 @@ export const CASES: Case[] = [
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
     env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
     body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true, auto_hide_hourly_limit: 1000 }) },
+  // A06 (112): another workspace's account has no invites to read or answer; the fixture's token is made up, so Meta is never asked.
+  { route: 'instagram/accounts/[id]/collaboration-invites', method: 'GET', params: extra('igAccount'), env: COLLAB_ON },
+  { route: 'instagram/accounts/[id]/collaboration-invites', method: 'POST', params: extra('igAccount'), env: COLLAB_ON, body: () => ({ media_id: '1', accept: true }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },
@@ -1273,6 +1277,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'flows/settings', method: 'PUT', as: 'agent', params: () => ({}), body: () => ({ keyword_replies_off: true }), env: FLOW_MANAGE_ON, target: () => ({}) },
     { route: 'flows/export', method: 'POST', as: 'agent', params: () => ({}), body: (_a, b) => ({ flow_ids: [b.ids.flows] }), env: FLOW_FILES_ON, target: () => ({}) },
     { route: 'whatsapp/numbers/[id]/username', method: 'PUT', as: 'agent', params: id('whatsappConfigId'), body: () => ({ username: 'p15.tamper' }), env: USERNAME_ON, target: id('whatsappConfigId') },
+    { route: 'instagram/accounts/[id]/collaboration-invites', method: 'GET', as: 'agent', params: extra('igAccount'), env: COLLAB_ON, target: extra('igAccount') },
+    { route: 'instagram/accounts/[id]/collaboration-invites', method: 'POST', as: 'agent', params: extra('igAccount'), body: () => ({ media_id: '1', accept: true }), env: COLLAB_ON, target: extra('igAccount') },
     { route: 'flows/import', method: 'POST', as: 'viewer', params: () => ({}), body: () => ({}), env: FLOW_FILES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'GET', as: 'agent', params: () => ({}), env: INBOX_RULES_ON, target: () => ({}) },
     { route: 'inbox/rules', method: 'POST', as: 'agent', params: () => ({}), body: () => ({ name: 'p15 rule', conditions: {}, result: 'label' }), env: INBOX_RULES_ON, target: () => ({}) },
