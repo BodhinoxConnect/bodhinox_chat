@@ -1,7 +1,8 @@
 // Staff linking of channel identities (Phase 11, CRM-02). Identities are never
 // linked automatically: not by phone, name, username, email or picture. A link
-// is an audited admin decision that moves an Instagram identity, and its
-// Instagram conversation, to another contact. Both conversation histories are
+// is an audited admin decision that moves an Instagram or Messenger (v2.3-f)
+// identity, and its conversation, to another contact. A Messenger identity is known
+// by (Facebook Page, Page-scoped id) only: the same person on another Page is another identity. Both conversation histories are
 // kept, and the move can be undone (unlink). Runs on the app role inside the
 // caller's tenant transaction, so RLS decides who may write: identities and
 // link history are admin-only writes (20261109100500_contact_channel_identities).
@@ -25,10 +26,15 @@ export interface IdentityLinkActor {
   role: AccountRole;
 }
 
+export type IdentityChannel = 'instagram' | 'messenger';
+
 export interface ContactIdentityView {
   id: string;
-  channel: 'instagram';
-  instagramAccountId: string;
+  channel: IdentityChannel;
+  /** Set for an Instagram identity. */
+  instagramAccountId: string | null;
+  /** Set for a Messenger identity: messenger_pages.id. */
+  messengerPageId: string | null;
   username: string | null;
   displayName: string | null;
   createdAt: Date;
@@ -53,13 +59,14 @@ function normaliseNote(note: string | null | undefined): string | null {
   return value || null;
 }
 
-/** The Instagram identities of a contact (any member may read them). */
+/** The Instagram and Messenger identities of a contact (any member may read them). */
 export async function listContactIdentities(actor: IdentityLinkActor, contactId: string): Promise<ContactIdentityView[]> {
   if (!UUID.test(contactId)) throw new IdentityLinkError('not_found');
   return withTenant(tenant(actor), async (tx) => {
-    const rows = await tx.$queryRaw<{ id: string; instagram_account_id: string; username: string | null; display_name: string | null;
-      created_at: Date; last_kind: string | null; last_to: string | null }[]>(Prisma.sql`
-      SELECT i.id::text AS id, i.instagram_account_id::text AS instagram_account_id, i.username, i.display_name, i.created_at,
+    const rows = await tx.$queryRaw<{ id: string; channel: IdentityChannel; instagram_account_id: string | null; messenger_page_id: string | null;
+      username: string | null; display_name: string | null; created_at: Date; last_kind: string | null; last_to: string | null }[]>(Prisma.sql`
+      SELECT i.id::text AS id, i.channel, i.instagram_account_id::text AS instagram_account_id,
+        i.messenger_page_id::text AS messenger_page_id, i.username, i.display_name, i.created_at,
         l.kind AS last_kind, l.to_contact_id::text AS last_to
       FROM contact_channel_identities i
       LEFT JOIN LATERAL (SELECT kind, to_contact_id FROM contact_identity_links h
@@ -74,8 +81,9 @@ export async function listContactIdentities(actor: IdentityLinkActor, contactId:
     }
     return rows.map((row) => ({
       id: row.id,
-      channel: 'instagram' as const,
+      channel: row.channel,
       instagramAccountId: row.instagram_account_id,
+      messengerPageId: row.messenger_page_id,
       username: row.username,
       displayName: row.display_name,
       createdAt: new Date(row.created_at),
@@ -87,7 +95,9 @@ export async function listContactIdentities(actor: IdentityLinkActor, contactId:
 interface LockedIdentity {
   id: string;
   contact_id: string;
-  instagram_account_id: string;
+  channel: IdentityChannel;
+  instagram_account_id: string | null;
+  messenger_page_id: string | null;
   username: string | null;
   display_name: string | null;
 }
@@ -102,23 +112,30 @@ export async function lockInstagramSender(tx: TenantTransaction, instagramAccoun
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`igsid:${instagramAccountId.toLowerCase()}:${igsid}`}))`;
 }
 
+/** The same lock for one Messenger sender (messenger_pages.id, Page-scoped id): webhook ingest, link/unlink and merge (merge.ts). */
+export async function lockMessengerSender(tx: TenantTransaction, messengerPageId: string, psid: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`msgr:${messengerPageId.toLowerCase()}:${psid}`}))`;
+}
+
 /**
  * Takes the sender lock of an identity before any row lock. An identity's
- * (instagram account, IGSID) never changes, so the unlocked read is safe;
+ * (account or Page, sender id) never changes, so the unlocked read is safe;
  * another workspace's id is not found.
  */
 async function lockSenderOf(tx: TenantTransaction, accountId: string, identityId: string): Promise<void> {
-  const [row] = await tx.$queryRaw<{ instagram_account_id: string; external_id: string }[]>(Prisma.sql`
-    SELECT instagram_account_id::text AS instagram_account_id, external_id FROM contact_channel_identities
+  const [row] = await tx.$queryRaw<{ instagram_account_id: string | null; messenger_page_id: string | null; external_id: string }[]>(Prisma.sql`
+    SELECT instagram_account_id::text AS instagram_account_id, messenger_page_id::text AS messenger_page_id, external_id FROM contact_channel_identities
     WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid`);
   if (!row) throw new IdentityLinkError('not_found');
-  await lockInstagramSender(tx, row.instagram_account_id, row.external_id);
+  if (row.messenger_page_id) await lockMessengerSender(tx, row.messenger_page_id, row.external_id);
+  else await lockInstagramSender(tx, row.instagram_account_id!, row.external_id);
 }
 
 /** Locks the identity; another workspace's id, or one not on `contactId`, is not found. */
 async function lockIdentity(tx: TenantTransaction, accountId: string, identityId: string, contactId: string): Promise<LockedIdentity> {
   const [identity] = await tx.$queryRaw<LockedIdentity[]>(Prisma.sql`
-    SELECT id::text AS id, contact_id::text AS contact_id, instagram_account_id::text AS instagram_account_id, username, display_name
+    SELECT id::text AS id, contact_id::text AS contact_id, channel, instagram_account_id::text AS instagram_account_id,
+      messenger_page_id::text AS messenger_page_id, username, display_name
     FROM contact_channel_identities WHERE account_id=${accountId}::uuid AND id=${identityId}::uuid FOR UPDATE`);
   if (!identity || identity.contact_id !== contactId) throw new IdentityLinkError('not_found');
   return identity;
@@ -133,24 +150,28 @@ async function lockContacts(tx: TenantTransaction, accountId: string, ids: strin
 }
 
 /**
- * Moves the identity and its Instagram conversation from `fromContactId` to
+ * Moves the identity and its conversation from `fromContactId` to
  * `toContactId`, after the conflict and busy checks. The conversation keeps
  * every message; nothing is sent and no WhatsApp row is touched.
  */
 async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, identity: LockedIdentity,
   fromContactId: string, toContactId: string): Promise<void> {
   const accountId = actor.accountId;
-  // The target may not already hold this Instagram account: the conversation key
-  // (contact, instagram account) is unique and a send picks the contact's identity on that account.
+  // The target may not already hold this Instagram account or Facebook Page: the conversation key
+  // (contact, account or Page) is unique and a send picks the contact's identity on it.
+  const messenger = identity.channel === 'messenger';
+  const place = messenger ? Prisma.sql`messenger_page_id=${identity.messenger_page_id}::uuid`
+    : Prisma.sql`instagram_account_id=${identity.instagram_account_id}::uuid`;
+  const chat = messenger ? Prisma.sql`channel='messenger' AND ${place}` : Prisma.sql`channel='instagram' AND ${place}`;
   const [conflict] = await tx.$queryRaw<{ found: boolean }[]>(Prisma.sql`
     SELECT (EXISTS(SELECT 1 FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${toContactId}::uuid
-        AND channel='instagram' AND instagram_account_id=${identity.instagram_account_id}::uuid)
+        AND ${chat})
       OR EXISTS(SELECT 1 FROM contact_channel_identities WHERE account_id=${accountId}::uuid AND contact_id=${toContactId}::uuid
-        AND instagram_account_id=${identity.instagram_account_id}::uuid)) AS found`);
+        AND ${place})) AS found`);
   if (conflict?.found) throw new IdentityLinkError('identity_conflict');
   const conversations = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT id::text AS id FROM conversations WHERE account_id=${accountId}::uuid AND contact_id=${fromContactId}::uuid
-      AND channel='instagram' AND instagram_account_id=${identity.instagram_account_id}::uuid FOR UPDATE`);
+      AND ${chat} FOR UPDATE`);
   const conversationIds = conversations.map((row) => row.id);
   if (conversationIds.length) {
     // An active run is keyed by (contact, conversation); moving the conversation would orphan it.
@@ -170,7 +191,7 @@ async function moveIdentity(tx: TenantTransaction, actor: IdentityLinkActor, ide
   if (conversationIds.length)
     await tx.$executeRaw(Prisma.sql`UPDATE conversations SET contact_id=${toContactId}::uuid, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (${Prisma.join(conversationIds.map((id) => Prisma.sql`${id}::uuid`))})
-        AND channel='instagram'`);
+        AND ${chat}`);
 }
 
 async function recordDecision(tx: TenantTransaction, actor: IdentityLinkActor, kind: 'link' | 'unlink', identityId: string,
@@ -187,7 +208,7 @@ async function recordDecision(tx: TenantTransaction, actor: IdentityLinkActor, k
   return row.id;
 }
 
-/** Admin: move an Instagram identity (and its conversation) from `contactId` to `targetContactId`. */
+/** Admin: move an identity (and its conversation) from `contactId` to `targetContactId`. */
 export async function linkIdentity(actor: IdentityLinkActor,
   input: { contactId: string; identityId: string; targetContactId: string; note?: string | null }): Promise<{ linkId: string }> {
   requireAdmin(actor);

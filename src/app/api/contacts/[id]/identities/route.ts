@@ -1,5 +1,5 @@
 // GET /api/contacts/{id}/identities (any member)
-//   The contact's Instagram identities (display fields only, never an IGSID or
+//   The contact's Instagram and Messenger identities (display fields only, never an IGSID, PSID or
 //   token) and whether each can be unlinked. `enabled` says whether Instagram is
 //   on, so the contact page offers link/unlink only then. While off it lists
 //   nothing and makes no query. Members whose phone numbers are masked get the
@@ -35,6 +35,7 @@ export async function GET(request: Request, context: IdentityRouteContext) {
         id: identity.id,
         channel: identity.channel,
         instagram_account_id: identity.instagramAccountId,
+        ...(identity.messengerPageId ? { messenger_page_id: identity.messengerPageId } : {}),
         username: identity.username,
         display_name: identity.displayName,
         created_at: identity.createdAt.toISOString(),

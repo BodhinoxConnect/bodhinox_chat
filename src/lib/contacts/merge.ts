@@ -112,9 +112,23 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
       await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('igsid:' || s.ia || ':' || s.external_id)) FROM (
         SELECT DISTINCT lower(instagram_account_id::text) AS ia, external_id FROM contact_channel_identities
         WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND instagram_account_id IS NOT NULL ORDER BY 1, 2) s`);
+      // v2.3-f: then the Messenger sender locks (lockMessengerSender's key text).
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext('msgr:' || s.page || ':' || s.external_id)) FROM (
+        SELECT DISTINCT lower(messenger_page_id::text) AS page, external_id FROM contact_channel_identities
+        WHERE account_id=${actor.accountId}::uuid AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL ORDER BY 1, 2) s`);
       await tx.$queryRaw(Prisma.sql`SELECT 1 FROM contacts
         WHERE account_id=${actor.accountId}::uuid AND id IN (${keepId}::uuid, ${mergedId}::uuid) ORDER BY id FOR UPDATE`);
     }
+    // Messenger (v2.3-f): two people who each wrote to the same Facebook Page have two Page-scoped ids, so an answer could reach
+    // the wrong one. Asked under the locks above, for a link that came meanwhile; crm_merge_contacts knows only Instagram's rule.
+    const [samePage] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`
+      WITH pages AS (
+        SELECT contact_id, messenger_page_id FROM contact_channel_identities WHERE account_id=${actor.accountId}::uuid
+          AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL
+        UNION SELECT contact_id, messenger_page_id FROM conversations WHERE account_id=${actor.accountId}::uuid
+          AND contact_id IN (${keepId}::uuid, ${mergedId}::uuid) AND messenger_page_id IS NOT NULL
+      ) SELECT EXISTS(SELECT 1 FROM pages GROUP BY messenger_page_id HAVING count(*) > 1) AS clash`);
+    if (samePage?.clash) throw new MergeError('identity_conflict');
     const [carry] = apply ? await tx.$queryRaw<MergedConsent[]>(Prisma.sql`
       SELECT sms_opted_in_at, sms_opted_out_at, privacy_consent_at, privacy_policy_version, messages_removed_at FROM contacts
       WHERE account_id=${actor.accountId}::uuid AND id=${mergedId}::uuid
