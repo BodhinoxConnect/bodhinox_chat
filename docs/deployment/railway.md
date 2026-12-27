@@ -2852,6 +2852,14 @@ WhatsApp username of a number (A06 107): no migration, no worker job, one new va
 - **Check:** with a test number, Settings > Channels > the menu of the number > **Username** shows the same name as WhatsApp Manager. A number that is also in the WhatsApp Business app shows only a hint. Reserving a name is a real change at Meta (at most 2 in 14 days for a number, 10 while names come back as reserved), so try it only with a number and a name you want to keep.
 - **Rollback:** unset it. Names stay at Meta; change or delete them in WhatsApp Manager.
 
+Instagram collaboration invites (A06 112): no migration, no worker job, one new variable, `INSTAGRAM_COLLAB_INVITES_ENABLED`, default off, web only.
+
+- **Off (default):** `/api/instagram/accounts/[id]/collaboration-invites` answers 404 and Instagram > Home has no **Collaboration invites**.
+- **Turning it on:** `INSTAGRAM_COLLAB_INVITES_ENABLED=true` (exactly) on Bodhinox-Web, where `INSTAGRAM_ENABLED` and Unified Login (`INSTAGRAM_UNIFIED_CONFIG_ID`) are already set. It uses the permission `instagram_basic`, which Unified Login already asks for; no new permission or webhook field. Meta's page asks for a "user access token" and does not mention the system user token of Unified Login, so check one account before telling customers.
+- **Check:** from a second Instagram account invite a test account (connected with Unified Login) as collaborator of a post. Instagram > Home > **Collaboration invites** > **Show invites** lists it. Decline it, then invite again and accept: the post appears on the test account's profile. If Meta refuses with "does not let Bodhinox Connect see the invites", unset the variable.
+- **Limits:** Meta allows 300 reads and 50 answers per account in 24 hours. Ours are 20 reads and 10 answers an hour, so someone who uses them hour after hour can still reach Meta's; the card then says to try later.
+- **Rollback:** unset it. Accepted posts stay; leave a collaboration in the Instagram app.
+
 Clear messages and Delete chat (A01 225): ten additive migrations. One new variable, `INBOX_CHAT_DELETE_ENABLED` (off), and one new worker job, `inbox.chat_delete`.
 
 - **Migrations:** `20270410120000_messages_reply_to_idx`, `20270410120100_flow_runs_prompt_message_idx` and `20270410120200_ad_referrals_message_idx`, each one partial index built CONCURRENTLY (reads and writes go on; the first one reads all of `messages`). If a build is interrupted, drop the invalid index and mark the migration rolled back, as its file says.
