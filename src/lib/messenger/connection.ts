@@ -162,12 +162,12 @@ async function connectPage(actor: MessengerActor, page: SharedPage, scopes: read
   if (!pageToken || page.missingTasks.length) throw new MessengerError('messenger_permission_missing');
   // Asked before Meta too, so a Page that cannot be connected is never subscribed.
   await asWorker(actor.accountId, (tx) => admitTx(tx, actor.accountId, pageId));
-  let saving = false;
+  let saving = false, savedId: string | null = null;
   try {
     return await subscribePageFor(actor.accountId, { pageId, pageToken }, 'messenger', async (undo) => {
       saving = true;
       try {
-        return await asWorker(actor.accountId, (tx) => savePageTx(tx, actor, { pageId, pageToken, name: page.name, scopes }));
+        return (savedId = await asWorker(actor.accountId, (tx) => savePageTx(tx, actor, { pageId, pageToken, name: page.name, scopes })));
       } catch (error) {
         // Gives up only what no live connection needs: a Page we held before, or another workspace now holds, keeps all.
         await undo().catch((failure) => metaFailure('undo', failure));
@@ -175,6 +175,11 @@ async function connectPage(actor: MessengerActor, page: SharedPage, scopes: read
       }
     });
   } catch (error) {
+    // The Page is stored; only the transaction that held its lock ended badly.
+    if (savedId) {
+      console.error('[messenger] Page lock ended badly after the save', error instanceof Error ? error.name : 'unknown');
+      return savedId;
+    }
     // Another workspace connected the Page since the check above (messenger_pages_live_page).
     if (isUniqueViolation(error)) throw new MessengerError('page_in_use');
     throw saving ? error : metaFailure('subscribe', error);

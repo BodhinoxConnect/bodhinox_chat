@@ -1,7 +1,7 @@
 // Connecting Facebook Pages for Messenger (v2.3-f) on a real PostgreSQL. Meta is a stubbed fetch with one field list per Page.
 import { randomInt } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
+import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { dataError } from '@/lib/data/errors';
 import { withTenant } from '@/lib/db/tenant';
 import { sealPick as sealInstagramPick } from '@/lib/instagram/page-login';
@@ -15,14 +15,14 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const actor = (t: TenantFixture, role: 'admin' | 'agent' = 'admin') => ({ accountId: t.accountId, userId: t.users[role].userId, role });
 const token = (t: TenantFixture, pair: TenantPair) => `EAAG-test-only-${t === pair.a ? 'A' : 'B'}`;
 
-const meta = { fields: new Map<string, string[]>(), pages: [] as { id: string; tasks?: string[] }[], scopes: SCOPES, page: {} as Record<string, unknown>,
+const meta = { fields: new Map<string, string[]>(), pages: [] as { id: string; tasks?: string[] | null }[], scopes: SCOPES, page: {} as Record<string, unknown>,
   refuse: null as null | { code: number; status: number }, tokens: [] as string[], onWrite: null as null | (() => Promise<void>) };
 const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   const url = new URL(String(input)), method = init?.method ?? 'GET';
   const bearer = String((init?.headers as Record<string, string>)?.Authorization ?? '').replace('Bearer ', '');
   if (url.pathname.endsWith('/oauth/access_token')) return json({ access_token: url.searchParams.get('code') });
   if (url.pathname.endsWith('/debug_token')) return json({ data: { is_valid: true, app_id: APP, type: 'SYSTEM_USER', scopes: meta.scopes, ...(url.searchParams.get('input_token')!.includes('page') ? meta.page : {}) } });
-  if (url.pathname.endsWith('/me/accounts')) return json({ data: meta.pages.map(({ id, tasks }) => ({ id, name: `Shop ${id}`, access_token: `${bearer}-page-${id}`, tasks: tasks ?? ['MESSAGING', 'MODERATE'] })) });
+  if (url.pathname.endsWith('/me/accounts')) return json({ data: meta.pages.map(({ id, tasks }) => ({ id, name: `Shop ${id}`, access_token: `${bearer}-page-${id}`, ...(tasks === null ? {} : { tasks: tasks ?? ['MESSAGING', 'MODERATE'] }) })) });
   const page = /\/(\d+)\/subscribed_apps$/.exec(url.pathname)?.[1];
   if (!page) return json({ error: { code: 100 } }, 400);
   meta.tokens.push(bearer);
@@ -192,6 +192,30 @@ describe.skipIf(!fixtureDatabaseUrls())('Messenger Pages on PostgreSQL', { timeo
     expect(await row(pair.a, free)).toBeUndefined();
     expect((await disconnectPage(actor(pair.a), before.id)).status).toBe('disconnected');
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/EAAG|text about/);
+  });
+
+  it('a Page whose tasks Meta leaves out counts as lacking both: shown, not connectable, Meta not asked', async () => {
+    meta.pages = [{ id: page, tasks: null }];
+    const pick = await signIn(pair.a);
+    expect(await listChoices(actor(pair.a), pick)).toEqual([{ pageId: page, name: `Shop ${page}`, connectable: false, missingTasks: ['MESSAGING', 'MODERATE'] }]);
+    expect(await connectPages(actor(pair.a), { pickCookie: pick, pageIds: [page] })).toEqual({ connected: [], failed: [{ pageId: page, code: 'messenger_permission_missing' }] });
+    expect([meta.tokens, await row(pair.a)]).toEqual([[], undefined]);
+  });
+
+  it('a Page that is stored is reported as connected, though the transaction that held its lock ended badly', async () => {
+    const real = getWorkerPrisma(), run = real.$transaction.bind(real) as (work: unknown, options?: { timeout?: number }) => Promise<unknown>;
+    // Only the lock's transaction has two minutes.
+    const spy = vi.spyOn(real, '$transaction').mockImplementation((async (work: unknown, options?: { timeout?: number }) => {
+      const result = await run(work, options);
+      if (options?.timeout === 120_000) throw new Error('Transaction already closed');
+      return result;
+    }) as never);
+    try {
+      const outcome = await connect(pair.a);
+      expect(spy.mock.calls.some(([, options]) => (options as { timeout?: number } | undefined)?.timeout === 120_000)).toBe(true);
+      expect(outcome).toEqual({ connected: [{ id: (await row(pair.a)).id, pageId: page }], failed: [] });
+    } finally { spy.mockRestore(); }
+    expect([(await row(pair.a)).status, uses()]).toEqual(['active', MESSENGER]);
   });
 
   it('needs the permissions and the tasks MESSAGING and MODERATE, and only takes Pages the sign-in shared', async () => {
