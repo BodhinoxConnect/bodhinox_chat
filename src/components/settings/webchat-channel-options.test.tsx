@@ -36,6 +36,15 @@ describe('website chat options in Settings', () => {
     expect(webhookChannelOptions(false, ['webchat'])).toEqual(['whatsapp', 'instagram', 'webchat']);
   });
 
+  it('webhooks show the Messenger box under the same condition, and never drop it (v2.3-f)', () => {
+    expect(webhookChannelOptions(false, ['whatsapp'], true)).toEqual(['whatsapp', 'instagram', 'messenger']);
+    // Switch off again: an endpoint that has it keeps it when another box changes (options are what a change is made of).
+    expect(webhookChannelOptions(false, ['whatsapp', 'messenger'])).toEqual(['whatsapp', 'instagram', 'messenger']);
+    expect(webhookChannelOptions(true, ['webchat', 'messenger'])).toEqual(['whatsapp', 'instagram', 'webchat', 'messenger']);
+    expect(en.Settings.webhooks.channels.messenger).toBeTruthy();
+    expect(en.Settings.webhooks.channels.messengerNote).toBeTruthy();
+  });
+
   it('has the new strings in en, es, ko and pt', () => {
     for (const messages of [en, es, ko, pt]) {
       expect(messages.Settings.routingRules.channelWebchat).toBeTruthy();

@@ -31,6 +31,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import {
   CALL_WEBHOOK_EVENTS,
+  MESSENGER_WEBHOOK_CHANNEL,
   WEBCHAT_WEBHOOK_CHANNEL,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
@@ -75,9 +76,12 @@ export function WebhooksSettings() {
   const { data: workspaceChannels } = useWorkspaceChannels();
   // Website chat (v1.2-w2): only while the workspace state carries it (WEBCHAT_ENABLED), or an endpoint already lists it.
   const workspaceWebchat = Boolean(workspaceChannels?.webchat);
+  // Messenger (v2.3-f): the same way.
+  const workspaceMessenger = Boolean(workspaceChannels?.messenger);
   const showChannels = Boolean(workspaceChannels?.channels.instagram.enabled)
     || webhooks.some((w) => w.channels.includes('instagram'))
-    || workspaceWebchat || webhooks.some((w) => w.channels.includes(WEBCHAT_WEBHOOK_CHANNEL));
+    || workspaceWebchat || webhooks.some((w) => w.channels.includes(WEBCHAT_WEBHOOK_CHANNEL))
+    || workspaceMessenger || webhooks.some((w) => w.channels.includes(MESSENGER_WEBHOOK_CHANNEL));
 
   const load = useCallback(async () => {
     try {
@@ -219,6 +223,7 @@ export function WebhooksSettings() {
                         idPrefix={`webhook-${w.id}`}
                         value={w.channels}
                         webchat={workspaceWebchat}
+                        messenger={workspaceMessenger}
                         disabled={!canEditSettings || busy === w.id}
                         onChange={(channels) => setChannels(w, channels)}
                       />
@@ -262,7 +267,7 @@ export function WebhooksSettings() {
       )}
 
       <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels}
-        webchat={workspaceWebchat} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} sourceEvents={sourceEvents} />
+        webchat={workspaceWebchat} messenger={workspaceMessenger} crmEvents={crmEvents} tickets={workspaceChannels?.tickets === true} sourceEvents={sourceEvents} />
       {logFor && <DeliveryLogDialog key={logFor.id} hook={logFor} onClose={() => setLogFor(null)} />}
     </section>
   );
@@ -358,9 +363,13 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
 // Create dialog — form → one-time secret reveal.
 // ------------------------------------------------------------
 
-/** The channel boxes: website chat (v1.2-w2) only while the workspace state carries it, or the endpoint already lists it. */
-export function webhookChannelOptions(webchat: boolean, value: readonly WebhookChannel[]): WebhookChannel[] {
-  return webchat || value.includes(WEBCHAT_WEBHOOK_CHANNEL) ? [...WEBHOOK_CHANNELS, WEBCHAT_WEBHOOK_CHANNEL] : [...WEBHOOK_CHANNELS];
+/** The channel boxes: website chat (v1.2-w2) and Messenger (v2.3-f) only while the workspace state carries them, or the endpoint already lists them. */
+export function webhookChannelOptions(webchat: boolean, value: readonly WebhookChannel[], messenger = false): WebhookChannel[] {
+  return [
+    ...WEBHOOK_CHANNELS,
+    ...(webchat || value.includes(WEBCHAT_WEBHOOK_CHANNEL) ? [WEBCHAT_WEBHOOK_CHANNEL] : []),
+    ...(messenger || value.includes(MESSENGER_WEBHOOK_CHANNEL) ? [MESSENGER_WEBHOOK_CHANNEL] : []),
+  ];
 }
 
 /**
@@ -371,6 +380,7 @@ function ChannelChecks({
   idPrefix,
   value,
   webchat = false,
+  messenger = false,
   disabled,
   onChange,
 }: {
@@ -378,11 +388,13 @@ function ChannelChecks({
   value: WebhookChannel[];
   /** Offer website chat (the workspace state carries it); an endpoint that lists it always shows it. */
   webchat?: boolean;
+  /** The same for Messenger. */
+  messenger?: boolean;
   disabled: boolean;
   onChange: (channels: WebhookChannel[]) => void;
 }) {
   const t = useTranslations('Settings.webhooks.channels');
-  const options = webhookChannelOptions(webchat, value);
+  const options = webhookChannelOptions(webchat, value, messenger);
   return (
     <fieldset className="mt-1.5 space-y-1">
       <legend className="text-muted-foreground text-xs">{t('label')}</legend>
@@ -409,6 +421,7 @@ function ChannelChecks({
         {value.includes('instagram') ? t('instagramNote') : t('help')}
       </p>
       {value.includes(WEBCHAT_WEBHOOK_CHANNEL) && <p className="text-muted-foreground text-xs">{t('webchatNote')}</p>}
+      {value.includes(MESSENGER_WEBHOOK_CHANNEL) && <p className="text-muted-foreground text-xs">{t('messengerNote')}</p>}
     </fieldset>
   );
 }
@@ -439,6 +452,7 @@ function CreateWebhookDialog({
   onCreated,
   showChannels,
   webchat,
+  messenger,
   crmEvents,
   tickets,
   sourceEvents,
@@ -448,6 +462,7 @@ function CreateWebhookDialog({
   onCreated: () => void;
   showChannels: boolean;
   webchat: boolean;
+  messenger: boolean;
   crmEvents: boolean;
   tickets: boolean;
   sourceEvents: boolean;
@@ -565,7 +580,7 @@ function CreateWebhookDialog({
                 </div>
               </div>
               {showChannels && (
-                <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} disabled={submitting} onChange={setChannels} />
+                <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} messenger={messenger} disabled={submitting} onChange={setChannels} />
               )}
             </div>
             <SettingsSheetFooter>
