@@ -52,15 +52,18 @@ CREATE POLICY worker_delete ON voice_call_requests FOR DELETE TO bodhinox_worker
 GRANT SELECT, UPDATE (state, code, attempts, start_failures, next_at, call_id, phone_number, ended_at, updated_at), DELETE
   ON voice_call_requests TO bodhinox_worker;
 
--- For every role. An ended request never waits or calls again, and none starts to call without its call: nothing would ever end it.
+-- For every role. An ended request never waits or calls again. None starts to call without a call of its own, new for each attempt: nothing
+-- would ever end it, or an earlier attempt's call would stand for this one.
 CREATE FUNCTION voice_call_requests_guard() RETURNS trigger
 LANGUAGE plpgsql SET search_path=public,pg_temp AS $$
 BEGIN
   IF OLD.ended_at IS NOT NULL AND NEW.state <> OLD.state THEN
     RAISE EXCEPTION 'voice_call_request_ended' USING ERRCODE = '22023';
   END IF;
-  IF NEW.call_id IS NULL AND NEW.state = 'calling' THEN
-    IF OLD.state <> 'calling' THEN RAISE EXCEPTION 'voice_call_request_no_call' USING ERRCODE = '22023'; END IF;
+  IF NEW.state = 'calling' AND OLD.state <> 'calling' AND (NEW.call_id IS NULL OR NEW.call_id IS NOT DISTINCT FROM OLD.call_id) THEN
+    RAISE EXCEPTION 'voice_call_request_no_call' USING ERRCODE = '22023';
+  END IF;
+  IF NEW.state = 'calling' AND NEW.call_id IS NULL THEN
     -- The foreign key took the call away. Nobody knows whether the phone rang, so the number stays taken.
     NEW.state := 'unclear';
     NEW.code := 'call_gone';

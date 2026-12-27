@@ -170,6 +170,27 @@ describe.skipIf(!connectionString)('Calls the AI is to make on PostgreSQL (ca3-c
     expect(await one("SELECT updated_at > now() - interval '5 minutes' AS now FROM voice_call_requests WHERE id=$1", [id])).toEqual({ now: true });
   });
 
+  it('each attempt needs a new call: neither a waiting nor an unclear one calls with the call it had, for the owner of the table neither', async () => {
+    const id = await wish(A), first = await newCall(A);
+    const again = `UPDATE voice_call_requests SET state='calling', phone_number='${NUMBER}'`;
+    expect(await start(A, id, NUMBER, first)).toBe(1);
+    for (const left of [WAIT, "state='unclear'"]) {
+      expect(await set(A, id, left), left).toBe(1);
+      const before = await request(id);
+      expect(before.call_id, left).not.toBeNull();
+      expect(await start(A, id, NUMBER, before.call_id as string), left).toBe(REFUSED);
+      for (const sql of [again, `${again}, call_id=NULL`]) {
+        expect(await outcome(run('worker', A, `${sql} WHERE id=$1`, [id])), `${left}: ${sql}`).toBe(REFUSED);
+        await expect(all(`${sql} WHERE id=$1`, [id]), `${left}: ${sql}`).rejects.toMatchObject({ code: REFUSED, message: 'voice_call_request_no_call' });
+      }
+      expect(await request(id), left).toEqual(before);
+      expect(await start(A, id), left).toBe(1);
+      expect((await request(id)).call_id, left).not.toBe(before.call_id);
+    }
+    // While it calls, the same call stays.
+    expect(await set(A, id, "state='calling', attempts=attempts + 1")).toBe(1);
+  });
+
   it('tells the worker which ones are due, of every workspace, oldest first, at most 100, and nothing but ids and times', async () => {
     const at = (minutes: number) => new Date(Date.now() + minutes * 60_000);
     // Far in the past, so that rows of other test files do not come first.
