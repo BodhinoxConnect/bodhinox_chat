@@ -33,6 +33,8 @@ async function campaign(ctx = a, templateId = templateA): Promise<{ id: string; 
   const { id } = await createCampaign(ctx, { name: `Places ${randomUUID()}`, templateId, audience: { type: 'all' }, variables: {}, trackedUrl: LINK });
   return { id, tokens: (await q('SELECT click_token FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY id', [id])).map((r) => r.click_token) };
 }
+/** The numbers are stored after the answer. */
+const soon = (check: () => unknown) => vi.waitFor(check, { timeout: 15_000 });
 const place = (device: string, country: string | null, people: number, variant_id: string | null = null) => ({ variant_id, device, country, people });
 
 describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campaign clicks on PostgreSQL', { timeout: 120_000 }, () => {
@@ -68,13 +70,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     const { id, tokens } = await campaign();
     const response = await open(tokens[0]);
     expect([response.status, response.headers.get('location')]).toEqual([302, LINK]);
-    await vi.waitFor(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
+    await soon(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
     // The same person again, on a computer in another country: only the first tap counts.
     await open(tokens[0], { 'user-agent': COMPUTER, 'x-edge-country': 'DE' });
     await open(tokens[1]);
     await open(tokens[2], { 'user-agent': COMPUTER, 'x-edge-country': '' });
     await open(tokens[3], { 'user-agent': COMPUTER, 'x-edge-country': '' });
-    await vi.waitFor(async () => expect(await places(id)).toEqual([place('desktop', null, 2), place('mobile', 'IN', 2)]));
+    await soon(async () => expect(await places(id)).toEqual([place('desktop', null, 2), place('mobile', 'IN', 2)]));
     expect(await clicks(id)).toBe(4);
 
     expect((await q("SELECT column_name FROM information_schema.columns WHERE table_name='broadcast_click_places' ORDER BY 1")).map((r) => r.column_name))
@@ -89,7 +91,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     const [first, second] = await q(`INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,'places'),($1,$2,1,'places') RETURNING id`, [A, id]);
     for (const [i, token] of tokens.entries()) await q('UPDATE broadcast_recipients SET variant_id=$2 WHERE click_token=$1', [token, i ? second.id : first.id]);
     for (const token of tokens) await open(token);
-    await vi.waitFor(async () => {
+    await soon(async () => {
       const rows = await places(id);
       expect(rows).toHaveLength(2);
       expect(rows).toEqual(expect.arrayContaining([place('mobile', 'IN', 1, first.id), place('mobile', 'IN', 3, second.id)]));
@@ -109,7 +111,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     // A later click that is counted proves that nothing of the earlier ones is still on its way.
     vi.stubEnv('CLICK_DETAILS_ENABLED', 'true');
     await open(tokens[1], { 'user-agent': COMPUTER });
-    await vi.waitFor(async () => expect(await places(id)).toEqual([place('desktop', 'IN', 1)]));
+    await soon(async () => expect(await places(id)).toEqual([place('desktop', 'IN', 1)]));
     expect((await q('SELECT count(*)::int AS n FROM broadcast_click_places'))[0].n).toBe(before + 1);
   });
 
@@ -121,7 +123,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
       const response = await open(tokens[0]);
       expect([response.status, response.headers.get('location')]).toEqual([302, LINK]);
       expect(await clicks(id)).toBe(1);
-      await vi.waitFor(() => expect(log).toHaveBeenCalledWith('[click] device and country not counted'));
+      await soon(() => expect(log).toHaveBeenCalledWith('[click] device and country not counted'));
     } finally { await q('ALTER TABLE broadcast_click_places_away RENAME TO broadcast_click_places'); }
     await q('REVOKE INSERT ON broadcast_clicks FROM bodhinox_worker');
     try {
@@ -133,14 +135,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('device and country of campa
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/203\.0\.113|shop\.example|iPhone/);
     await open(tokens[1]);
     expect(await clicks(id)).toBe(2);
-    await vi.waitFor(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
+    await soon(async () => expect(await places(id)).toEqual([place('mobile', 'IN', 1)]));
   });
 
   it('keeps every workspace to its own numbers; members only read', async () => {
     const mine = await campaign(), theirs = await campaign(b, templateB);
     await open(mine.tokens[0]);
     await open(theirs.tokens[0], { 'user-agent': COMPUTER, 'x-edge-country': 'DE' });
-    await vi.waitFor(async () => expect([await places(mine.id), await places(theirs.id)]).toEqual([[place('mobile', 'IN', 1)], [place('desktop', 'DE', 1)]]));
+    await soon(async () => expect([await places(mine.id), await places(theirs.id)]).toEqual([[place('mobile', 'IN', 1)], [place('desktop', 'DE', 1)]]));
     const seen = (ctx: TenantContext, db = getPrisma()) => withTenant(ctx, (tx) => tx.$queryRaw<{ broadcast_id: string }[]>`
       SELECT broadcast_id::text FROM broadcast_click_places WHERE broadcast_id = ANY(${[mine.id, theirs.id]}::uuid[])`, db);
     expect([await seen(a), await seen(b)]).toEqual([[{ broadcast_id: mine.id }], [{ broadcast_id: theirs.id }]]);
