@@ -134,6 +134,12 @@ describe('the email part', () => {
     expect(marketing).toContain('1 Main Road, Pune');
     expect(marketing).toContain(words.unsubscribeLink + '</span>');
     expect(marketing).toContain(words.marketingLimitHintAny);
+    // A campaign's email is marketing also with a Utility template; Meta's marketing limit still follows the template.
+    const campaign = draw({ marketing: false, emailMarketing: true });
+    expect(campaign).toContain(words.emailMarketing);
+    expect(campaign).not.toContain(words.emailService);
+    expect(campaign).toContain(words.unsubscribeLink + '</span>');
+    expect(campaign).not.toContain(words.marketingLimitHintAny);
   });
   it('offers the values of its place, counts down, and previews', () => {
     const html = draw({ sampleOf: (v) => (v.type === 'field' ? 'Asha' : '') });

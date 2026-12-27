@@ -116,6 +116,8 @@ export interface FallbackRuleFormProps {
   onChange: (value: FallbackForm | null) => void;
   /** The WhatsApp message counts as marketing (countsAsMarketing): only promotional templates fit, and the tick for Meta's limit shows. */
   marketing: boolean;
+  /** The email counts as marketing whatever the WhatsApp message is: a campaign. Without it `marketing` decides. */
+  emailMarketing?: boolean;
   /** What may fill a variable here, as the server allows it for this parent. */
   kinds: readonly FallbackValue['type'][];
   /** For the kind 'field'. */
@@ -181,7 +183,7 @@ export function FallbackRuleForm(props: FallbackRuleFormProps) {
       {smsOn && <SmsFields {...props} value={value} refusal={elsewhere ? null : refusal} refusedText={elsewhere ? null : refusedText} customFields={customFields} valueText={valueText} common={withEmail ? null : common} />}
       {!smsOn && !elsewhere && refusedText && <GeneralError text={refusedText} />}
       {withEmail && (
-        <FallbackEmailPart email={email} afterSms={smsOn} marketing={props.marketing} customLoaded={customFields !== null} said={said} valueText={valueText} renderPicker={renderPicker} disabled={disabled}
+        <FallbackEmailPart email={email} afterSms={smsOn} marketing={props.emailMarketing ?? props.marketing} customLoaded={customFields !== null} said={said} valueText={valueText} renderPicker={renderPicker} disabled={disabled}
           sources={renderPicker ? null : emailSources(fields, (customFields ?? []).map((f) => ({ id: f.id, name: f.field_name, label: `${tp('typeCustom')}: ${f.field_name}` })))}
           onChange={(next) => {
             if (next) return onChange({ ...(value ?? { ...start, smsOff: true }), email: next });

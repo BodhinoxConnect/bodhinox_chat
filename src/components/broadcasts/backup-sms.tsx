@@ -24,7 +24,7 @@ export function CampaignBackupForm({ value, onChange, category, refusal, sample 
   const tp = useTranslations('Broadcasts.wizard.personalize');
   const tf = useTranslations('Contacts.redesign.fields');
   return (
-    <FallbackRuleForm value={value} onChange={onChange} marketing={countsAsMarketing(category)} kinds={KINDS} withMax refusal={refusal}
+    <FallbackRuleForm value={value} onChange={onChange} marketing={countsAsMarketing(category)} emailMarketing kinds={KINDS} withMax refusal={refusal}
       fields={CAMPAIGN_FIELDS.map((f) => ({ value: f, tag: TAG_OF[f], label: `${tp('typeContact')}: ${f === 'company' ? tf('company') : tp(`fieldMap.${f}`)}` }))}
       sampleOf={(v) => sampleValue(v, { ...sample, origin: typeof window === 'undefined' ? '' : window.location.origin })} />
   );
@@ -43,10 +43,10 @@ export function BackupSmsLine({ broadcastId, loaded }: { broadcastId: string; lo
     return () => { live = false; };
   }, [broadcastId, loaded]);
   return counts && (
-    <>
+    <div className="space-y-1">
       {counts.counts && <BackupSmsCounts counts={counts.counts} />}
       {counts.email_counts && <BackupSmsCounts counts={counts.email_counts} line="lineEmail" />}
-    </>
+    </div>
   );
 }
 

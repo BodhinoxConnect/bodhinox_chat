@@ -141,7 +141,7 @@ export function FallbackEmailPart({ email, onChange, afterSms, marketing, source
           <Switch checked={!!email} disabled={disabled || (closed && !email)} aria-describedby={`${id}-closed ${id}-error`} onCheckedChange={(on) => onChange(on ? EMPTY_EMAIL : undefined)} />
         </label>
         {closed && (
-          <div id={`${id}-closed`} className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
+          <div id={`${id}-closed`} className="flex flex-wrap items-center gap-x-3 gap-y-2 pt-1 text-sm text-muted-foreground">
             <p className="min-w-0 flex-[1_1_14rem]">{t(admin ? 'senderMissing' : 'senderMissingAsk')}</p>
             {admin && <Link href={EMAIL_SETTINGS_PATH} className={buttonVariants({ variant: 'outline', size: 'sm', className: 'min-h-11 sm:min-h-8' })}><Settings aria-hidden />{t('openEmailSettings')}</Link>}
           </div>
@@ -193,7 +193,7 @@ function EmailBox({ id, part, value, used, onChange, error, sources, renderPicke
       <div className="flex min-h-6 items-center justify-between gap-3">
         {disabled ? <span /> : renderPicker ? <Picker render={renderPicker} id={`${id}-value`} onInsert={insert} /> : (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" aria-label={t(part === 'subject' ? 'insertInSubject' : 'insertInText')} />}>
+            <DropdownMenuTrigger render={<Button type="button" variant="secondary" size="sm" className="min-h-11 sm:min-h-8" aria-label={t(part === 'subject' ? 'insertInSubject' : 'insertInText')} />}>
               <Braces aria-hidden />{t('insertValue')}
             </DropdownMenuTrigger>
             <DropdownMenuContent finalFocus={ref} className="max-h-72 w-auto max-w-[calc(100vw-2rem)] overflow-y-auto">

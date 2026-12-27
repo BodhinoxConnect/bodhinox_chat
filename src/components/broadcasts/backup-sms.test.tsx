@@ -39,7 +39,7 @@ import { elements, find, text } from '@/test/drawn';
 import { mount } from '@/test/hook-runner';
 import type { MessageTemplate } from '@/types';
 import type { FallbackForm } from '@/components/sms/fallback-rule';
-import { BackupSmsCounts, BackupSmsLine } from './backup-sms';
+import { BackupSmsCounts, BackupSmsLine, CampaignBackupForm } from './backup-sms';
 import { Step4ScheduleSend } from './step4-schedule-send';
 
 const ID = '6f1f3b8a-1c2d-4e5f-8a9b-0c1d2e3f4a5b', SMS = '7f1f3b8a-1c2d-4e5f-8a9b-0c1d2e3f4a5b';
@@ -146,6 +146,10 @@ describe('the wizard', () => {
     h.backup = 'down';
     expect((await wizard(`from=${ID}`)).last().backup!.form.props.value).toBeNull();
     expect(h.error).toHaveBeenCalledOnce();
+  });
+  it('tells the form that the email of a campaign is always marketing, also with a Utility template (v2.3-e)', () => {
+    const form = mount(() => CampaignBackupForm({ value: null, onChange: vi.fn(), category: 'UTILITY', refusal: null, sample: { contact: null, customValues: new Map() } }));
+    expect(find(elements(form.result()), 'FallbackRuleForm')!.props).toMatchObject({ marketing: false, emailMarketing: true });
   });
   it('a copy keeps the email of its campaign only while the email is switched on (v2.3-e)', async () => {
     h.row = { id: ID, name: 'Diwali', channel: 'whatsapp', template_name: 'promo', template_language: 'en_US', template_variables: {}, audience_filter: { type: 'all' } };
