@@ -36,6 +36,14 @@ describe('assertStagingRecipient', () => {
     expect(refused(() => assertStagingRecipient('whatsapp', null))).toBeInstanceOf(StagingSendRefusedError);
   });
 
+  it('a phone call the AI makes needs its number on the list, whatever else is there', () => {
+    staging('+91 98765 43210, ig:919999999999, US.1349');
+    expect(() => assertStagingRecipient('voice', '919876543210')).not.toThrow();
+    for (const other of ['919999999999', 'US.1349', '', null]) expect(refused(() => assertStagingRecipient('voice', other))).toBeInstanceOf(StagingSendRefusedError);
+    staging('');
+    expect(refused(() => assertStagingRecipient('voice', '919876543210'))).toBeInstanceOf(StagingSendRefusedError);
+  });
+
   it('comment replies need ig:comments', () => {
     staging('ig:comments');
     expect(() => assertStagingRecipient('instagram_comment', 'comments')).not.toThrow();

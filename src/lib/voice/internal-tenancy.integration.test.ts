@@ -6,7 +6,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import {
-  answered, claimedCall, finish, grantCall, inboundBody, metrics, postVoice, q, recording, resetVoice, setUpVoice, TOKEN_ROUTE_BODIES, TOKEN_ROUTES, turn,
+  answered, claimedCall, finish, grantCall, inboundBody, metrics, outboundCall, postVoice, q, ready, recording, resetVoice, setUpVoice, TOKEN_ROUTE_BODIES, TOKEN_ROUTES, turn,
   VOICE_TEST_SECRET, type GrantedCall, type VoiceTenant,
 } from '@/test/tenancy/voice';
 
@@ -83,6 +83,27 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API keeps workspaces and
     expect(own.voice_call_recordings).toHaveLength(1);
     for (const table of CALL_TABLES)
       expect(await q(`SELECT DISTINCT account_id::text AS id FROM ${table} WHERE call_id = $1`, [intruder.callId])).toEqual([{ id: other().accountId }]);
+  });
+
+  it.each([['another workspace', () => b], ['the same workspace', () => a]])('a call we make is not dialled, ended or read through a call of %s (ca3-c)', async (_name, other) => {
+    const target = await outboundCall(a), before = await snapshot(target.callId);
+    const intruder = await claimedCall(other(), 'pstn', true);
+    const granted = await postVoice('claim', { claim: intruder.claim, service_version: '1' });
+    expect(granted).toMatchObject({ status: 200, body: { call_id: intruder.callId } });
+    const post = (route: 'turns' | 'finish', body: object) => postVoice(route, body, granted.body.token);
+    const over = finish({ outcome: 'not_answered', reason: 'busy' });
+    // No request can name the other call, although the reply to "claim" now has such an id.
+    expect((await post('turns', { turns: [], events: [ready()], call_id: target.callId })).status).toBe(422);
+    expect((await post('turns', { turns: [], events: [{ ...ready(), call_id: target.callId }] })).status).toBe(422);
+    expect((await post('finish', { ...over, call_id: target.callId })).status).toBe(422);
+    expect((await postVoice('claim', { claim: target.claim, service_version: '1' })).body).toEqual({ error: 'claim_used' });
+    for (const reply of [granted, await post('turns', { turns: [], events: [ready()] }), await post('finish', over)]) {
+      expect(reply.status).toBe(200);
+      expect(JSON.stringify(reply.body)).not.toContain(target.callId);
+    }
+    expect(await snapshot(target.callId)).toEqual(before);
+    expect(await q("SELECT tenant_id::text AS tenant, payload FROM jobs WHERE dedupe_key = ANY($1::text[])", [[target.callId, intruder.callId].map((id) => `voice-dial-place:${id}`)]))
+      .toEqual([{ tenant: other().accountId, payload: { callId: intruder.callId } }]);
   });
 
   it('gives the last slot of the platform to one of two workspaces', async () => {

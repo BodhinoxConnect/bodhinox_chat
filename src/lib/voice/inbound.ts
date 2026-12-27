@@ -63,6 +63,10 @@ export interface VoiceGrant {
   /** Time zero of the turns. */
   started_at_ms: number;
 }
+export interface ClaimGrant extends VoiceGrant {
+  /** voice_calls.id, for the service's log lines (ca3-c). It opens nothing: no request takes it. */
+  call_id: string;
+}
 export interface InboundGrant extends VoiceGrant {
   /** True only when a new agent process took over after a crash. */
   reissued: boolean;
@@ -188,16 +192,23 @@ async function liveSlotRefusal(tx: TenantTransaction, deadlineMs: number, outbou
  * Swaps the single-use claim of a call the app created for its token. When a gate refuses a browser test or a call we make (ca3-c), the call is
  * closed with the code, so the member learns the reason and nobody is phoned; every other refusal stores nothing. `receivedAt` as in grantInbound.
  *
- * Closing happens while the live-call lock is held, and for a call we make it reaches the row of its request (call-ended.ts). No circle can form:
- * nobody waits for the live-call lock while holding a request.
+ * The live-call lock is given back before a call is closed, as in decideInbound: closing may wait for other rows, and no other workspace may wait for that.
  */
-export async function claimCall(input: ClaimBody, receivedAt: number): Promise<VoiceGrant> {
+export async function claimCall(input: ClaimBody, receivedAt: number): Promise<ClaimGrant> {
   requireVoiceOn();
   const ref = await resolveClaim(voiceSecretHash(input.claim));
   if (!ref) throw refuse('claim_unknown');
   const deadlineMs = receivedAt + GRANT_HOLD_MS;
   const result = await withinHold(ref.accountId, deadlineMs, (tx) => redeemClaim(tx, ref, async (call, agentId) => {
-    const refused = await voiceGateRefusal(tx, ref.accountId, agentId) ?? await liveSlotRefusal(tx, deadlineMs, call.direction === 'outbound');
+    let refused: SetupCode | 'workspace_busy' | 'platform_busy' | null = await voiceGateRefusal(tx, ref.accountId, agentId);
+    if (!refused) {
+      await tx.$executeRaw`SAVEPOINT voice_slot`;
+      refused = await liveSlotRefusal(tx, deadlineMs, call.direction === 'outbound');
+      if (refused) {
+        await tx.$executeRaw`ROLLBACK TO SAVEPOINT voice_slot`;
+        await limitLockWaits(tx, deadlineMs);
+      }
+    }
     if (refused && (call.channel === 'web_test' || call.direction === 'outbound')) {
       await applyVoiceEvent(tx, call, { type: 'failed', at: new Date(), code: refused }, { key: 'app:claim_refused', kind: 'claim_refused', source: 'app' });
       await endCallTokens(tx, call.id);
@@ -208,7 +219,7 @@ export async function claimCall(input: ClaimBody, receivedAt: number): Promise<V
   const { call } = result;
   return {
     token: result.token, expires_at_ms: result.expiresAtMs, max_call_seconds: call.max_call_seconds,
-    channel: call.channel, direction: call.direction, purpose: call.purpose, started_at_ms: call.started_at.getTime(),
+    channel: call.channel, direction: call.direction, purpose: call.purpose, started_at_ms: call.started_at.getTime(), call_id: call.id,
   };
 }
 

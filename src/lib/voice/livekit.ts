@@ -16,6 +16,8 @@
  */
 import { SignJWT } from 'jose';
 import { NotDispatchedError } from '@/lib/jobs/dispatch';
+import { assertJobLease } from '@/lib/jobs/lease';
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { voiceLivekitUrl } from './connect-src';
 
 /** One person per room, so no id is needed. Never the member's id, name or email. */
@@ -109,11 +111,13 @@ type Method = 'RoomService/CreateRoom' | 'RoomService/DeleteRoom' | 'RoomService
 
 /**
  * One Twirp call, sent once. Gives the reply, null when it cannot be read. One that is not 2xx is 'refused', except "not found" where the caller
- * says that counts as done.
+ * says that counts as done. In a job that lost its lease nothing is sent, and the error of the lease comes out as it is.
  */
 async function call(config: LivekitConfig, method: Method, grants: Grants, body: Record<string, unknown>, missingIsFine: boolean,
   headers: Record<string, string> = {}): Promise<unknown> {
   const token = await sign(config, grants, SERVER_TOKEN_SECONDS, new Date());
+  // Right before the request: another worker has the job when this throws.
+  assertJobLease();
   // One limit for the request and its reply together.
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), LIVEKIT_TIMEOUT_MS);
@@ -169,10 +173,10 @@ export interface Dial {
 
 /**
  * Proof that the phone was not dialled, and the only one dialPhone() gives. The message is the code for the call. `reason`: a setting is missing,
- * our own check refused the input, or what LiveKit answered. It may be logged.
+ * our own check refused the input, staging may not phone this number, or what LiveKit answered. It may be logged.
  */
 export class DialRefusedError extends NotDispatchedError {
-  constructor(readonly reason: 'not_configured' | 'input' | TwirpRefusal) {
+  constructor(readonly reason: 'not_configured' | 'input' | 'staging' | TwirpRefusal) {
     super('dial_refused');
     this.name = 'DialRefusedError';
   }
@@ -191,6 +195,7 @@ const DIAL_INPUT: [field: Exclude<keyof Dial, 'maxCallSeconds'>, form: RegExp][]
 export async function dialPhone(config: LivekitConfig | null, dial: Dial): Promise<{ sipCallId: string }> {
   if (!config) throw new DialRefusedError('not_configured');
   if (DIAL_INPUT.some(([field, form]) => !form.test(dial[field])) || !Number.isInteger(dial.maxCallSeconds) || dial.maxCallSeconds < 1) throw new DialRefusedError('input');
+  try { assertStagingRecipient('voice', dial.to); } catch { throw new DialRefusedError('staging'); }
   const reply = await call(config, 'SIP/CreateSIPParticipant', { sip: { call: true } }, {
     sip_trunk_id: dial.trunkId, sip_call_to: `+${dial.to}`,
     // Always: without it LiveKit takes any number of the trunk.

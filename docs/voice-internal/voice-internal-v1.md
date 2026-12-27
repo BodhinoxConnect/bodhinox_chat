@@ -128,7 +128,8 @@ The nonce is used up as soon as it is stored, even if the work then fails. Repea
 Swaps the single-use code of a call the app created for a token. The code lives 60 seconds.
 
 - Request: `claim` (`bvc_` + 43 of `[A-Za-z0-9_-]`), `service_version` (1 to 40 of `[A-Za-z0-9._-]`).
-- Reply: `token`, `expires_at_ms`, `started_at_ms` (time zero of the turns), `max_call_seconds` (60 to 900), `channel` (`web_test` for a browser test, `pstn` for a phone call), `direction` (`inbound`, also for a browser test, or `outbound`), `purpose` (`inbound`, or for `outbound` one of `service`, `transactional` and `promotional`).
+- Reply: `token`, `expires_at_ms`, `started_at_ms` (time zero of the turns), `max_call_seconds` (60 to 900), `channel` (`web_test` for a browser test, `pstn` for a phone call), `direction` (`inbound`, also for a browser test, or `outbound`), `purpose` (`inbound`, or for `outbound` one of `service`, `transactional` and `promotional`), `call_id`.
+- **`call_id` (ca3-c) is the app's own id of the call, a UUID, for log lines only**: it is no secret and holds no number and no room name. Never send it back: a request that holds it is refused (422). An older app leaves it out, and an older service ignores it, so either side can be deployed first. `claim_reply` in the test vectors is a whole reply.
 - **`direction` = `outbound` (ca3-c): the app wants this call made.** Go on as in section 8, not as in a browser test. A direction you do not know: end the room, send no `finish`.
 - 409: `claim_unknown`, `claim_expired`, `claim_used`, `call_closed`, `voice_off`, and the gate codes `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`. If the reply is lost, the call is lost: a second try gets `claim_used`.
 - A gate code closes a browser test, and a call the app wants made, at once, with the code as its reason. The claim cannot be tried again (`call_closed`), and nobody is phoned.
@@ -150,7 +151,7 @@ Asks whether to answer a phone call. **No grant, no answer.** Before the grant, 
 | `attempt` | 1 to 9, one higher on each try |
 | `service_version` | As above |
 
-- Reply: the fields of `claim`, and `reissued` (true only when a new agent took over after a crash), `answered_at_ms` (null while the phone still rings), `next_seq` (the first turn number to use).
+- Reply: the fields of `claim` without `call_id`, and `reissued` (true only when a new agent took over after a crash), `answered_at_ms` (null while the phone still rings), `next_seq` (the first turn number to use).
 - Try up to 3 times, 2.5 s each, 8 s in total. Use only the reply to the newest try. The app drops a request it has held for more than 5 s: 503 `unavailable`.
 - A caller id is never a reason to refuse: the app stores a strange one as withheld.
 - 409, all meaning "no agent may answer": `line_unknown`, `voice_off`, `line_paused`, `line_off`, `no_agent`, `plan_off`, `workspace_suspended`, `workspace_busy`, `platform_busy`, `call_closed`, `stale_attempt`, `no_balance`, `spend_cap`, `rent_due`. `no_agent` also means that the agent, or its voice, is switched off.
@@ -360,6 +361,7 @@ Order: first `finish`, resend `missing_turns`, upload the recording, second `fin
 - **The first `finish` fixes the status, the times and `engine`.** A later one changes only the recording, and only forwards. An `engine` that comes later is ignored.
 - When the phone provider's own end was stored first, that end stays, and the first `finish` with `ended` still adds `duration_seconds`.
 - 422 `invalid` also means `not_answered` for a call that the app knows as answered. Nothing is stored and the token stays open: send `ended` with the answer time and the duration instead.
+- 422 `invalid` also means that a reason only for `outbound` cannot be true: on a call that came in or a browser test, with another `outcome` than in section 8, or, for `busy`, `dial_failed` and `not_dialled`, on a call the app knows as answered or with an `answered_at_ms` or a `duration_seconds` that is not null. The end is not stored and the token stays open. An answer that the body proves is kept, so that nobody is phoned again. Without another `finish` the app closes the call by itself, as unclear.
 - `ended` is `completed` with proof of an answer (an answer time or a duration above 0), else `missed` (`failed` for `outbound`). An answered call that breaks is `ended`, never `failed`.
 - After `uploaded` **and** after `failed` the app looks into storage: a file of the declared size makes the recording `ready`, anything else `failed`. Without an answer from storage it stays `pending`, and the app settles it later.
 - After the first `finish`, records are accepted for 5 more minutes, or until the token expires if that is sooner.
@@ -400,16 +402,19 @@ In `turns`, alone: `{"turns":[],"events":[{"key":"ready","kind":"ready","code":n
 | `session` refused | `not_answered` | `session_refused` | `service` |
 | The engine did not get ready in time or broke before `ready` | `failed` | `provider_error` | `service` |
 | No phone came in time, or the room ended before one came | `failed` | `not_dialled` | `service` |
-| The phone left before the answer, `disconnect_reason` is `USER_REJECTED` (busy or declined) | `not_answered` | `busy` | `caller` |
+| The phone left before the answer, `disconnect_reason` is `USER_REJECTED`, and `sip.callStatus` was never `active` | `not_answered` | `busy` | `caller` |
 | The same with `USER_UNAVAILABLE` (no answer, switched off) | `not_answered` | `not_answered` | `caller` |
-| The same with `SIP_TRUNK_FAILURE` | `failed` | `dial_failed` | `service` |
+| The same with `SIP_TRUNK_FAILURE`, and `sip.callStatus` was never `ringing` or `active` | `failed` | `dial_failed` | `service` |
+| The same with `SIP_TRUNK_FAILURE` after `ringing` | `failed` | `service_error` | `service` |
 | **The same with any other reason, an unknown one or none**: the room was ended, a server stopped, the connection was lost | `failed` | `service_error` | `service` |
 | Still not answered after the 60 s, or the service broke while it rang | `failed` | `service_error` | `service` |
 | An answering machine: hang up at once, leave no message | `ended` | `voicemail` | `agent` |
 | Any other end after the answer, whatever the `disconnect_reason` | `ended` | as on a call that came in | as on a call that came in |
 
+- **Remember every value of `sip.callStatus` from the moment the phone joined.** The last one is not enough: LiveKit can change it again when the call ends. Once it was `active` the call was answered, so its outcome is `ended`, also when the phone leaves at the same moment.
+- **`busy` does not prove a busy phone.** LiveKit gives `USER_REJECTED` for a phone that is busy or declines, and also for the answers 401, 403, 488 and 6xx, so for a login that our trunk was refused and for a block by the phone company.
 - **When in doubt `service_error`, never a guess.** After `busy`, `not_answered`, `voicemail` and `dial_failed` the app may phone the person again by itself. After `service_error` it does not, because the phone may have rung.
 - `not_dialled` says only that no phone came into the room. The app knows whether it had dialled, and then treats it as unclear.
 - With `ended` always send `answered_at_ms` and `duration_seconds`. In the other rows both are null, `last_seq` is -1 and `recording` is `none`.
 - When the app closed the call before (it decided not to dial), the first `finish` is still accepted and the app keeps its own reason: the reply has `status` `failed`.
-- `outbound_ready` and `outbound_finish` in the test vectors hold the body of `ready` and every row of this table from `not_dialled` on, with what the app stores.
+- `outbound_ready` and `outbound_finish` in the test vectors hold the body of `ready` and every row of this table from `not_dialled` on, with what the app stores. `phone` is how far the phone came: `never_joined`, `dialing` (it joined, and was never `ringing`), `ringing`, `active`, or `machine` (`active`, and a machine answered).

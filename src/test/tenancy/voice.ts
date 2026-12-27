@@ -140,6 +140,15 @@ export async function claimedCall(t: VoiceTenant, channel = 'web_test', outbound
   }, getWorkerPrisma());
 }
 
+/** A call we make (ca3-c) whose agent has its token: still dialing, nobody phoned. */
+export async function outboundCall(t: VoiceTenant): Promise<{ callId: string; claim: string; token: string }> {
+  const made = await claimedCall(t, 'pstn', true);
+  const reply = await postVoice('claim', { claim: made.claim, service_version: 'test-1' });
+  if (reply.status !== 200) throw new Error(`claim was refused: ${reply.body.error}`);
+  return { ...made, token: reply.body.token };
+}
+export const ready = (key = 'ready') => ({ key, kind: 'ready', code: null, value_ms: null, at_ms: Date.now() });
+
 export const turn = (seq: number, content = `turn ${seq}`, change: object = {}) => ({
   seq, speaker: seq % 2 ? 'agent' : 'caller', content, started_ms: seq * 500, ended_ms: seq * 500 + 400, language: 'en-IN', interrupted: false, ...change,
 });

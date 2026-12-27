@@ -14,14 +14,15 @@ vi.mock('@/lib/ai/knowledge', async (original) => {
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, signedRequest } from '@/test/tenancy/fixtures';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest } from '@/test/tenancy/fixtures';
 import {
-  answered, claimedCall, finish, grantCall, inboundBody, metrics, nonce, postVoice, privateIn, q, recording, resetVoice, sendVoice, setUpVoice, TOKEN_ROUTE_BODIES,
+  answered, claimedCall, finish, grantCall, inboundBody, metrics, nonce, outboundCall, postVoice, privateIn, q, ready, recording, resetVoice, sendVoice, setUpVoice, TOKEN_ROUTE_BODIES,
   TOKEN_ROUTES, turn, voiceRequest, VOICE_TEST_SECRET, type GrantedCall, type VoiceTenant,
 } from '@/test/tenancy/voice';
 import { applyVoiceEvent } from './apply-event';
 import { endCallTokens, lockCall, releaseCallSlot } from './call-tokens';
 import { grantInbound } from './inbound';
+import { runVoiceCallsSweep } from './sweep';
 
 const callRow = async (id: string) => (await q('SELECT * FROM voice_calls WHERE id = $1', [id]))[0];
 const count = async (table: string, callId: string) => (await q<{ n: number }>(`SELECT count(*)::int AS n FROM ${table} WHERE call_id = $1`, [callId]))[0].n;
@@ -143,7 +144,7 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
     it('swaps a claim for a working token once', async () => {
       const { callId, claim } = await claimedCall(a);
       const reply = await redeem(claim);
-      expect(reply).toMatchObject({ status: 200, body: { token: expect.stringMatching(/^bvt_[A-Za-z0-9_-]{43}$/), max_call_seconds: 300, channel: 'web_test', direction: 'inbound', purpose: 'inbound' } });
+      expect(reply).toMatchObject({ status: 200, body: { call_id: callId, token: expect.stringMatching(/^bvt_[A-Za-z0-9_-]{43}$/), max_call_seconds: 300, channel: 'web_test', direction: 'inbound', purpose: 'inbound' } });
       const [row] = await tokens(callId);
       expect(reply.body.expires_at_ms).toBe(row.expires_at.getTime());
       expect(reply.body.started_at_ms).toBe(((await callRow(callId)).started_at as Date).getTime());
@@ -678,12 +679,10 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       ]);
     });
     it('"ready" on a call we make queues one dial, whatever is repeated; on a call in it is only a record (ca3-c)', async () => {
-      const ready = (key = 'ready') => ({ key, kind: 'ready', code: null, value_ms: null, at_ms: Date.now() });
       const jobs = () => q("SELECT tenant_id::text, payload, dedupe_key, lane_key, max_attempts, status FROM jobs WHERE type = 'voice.dial_place' AND tenant_id = ANY($1::uuid[])", [[a.accountId, b.accountId]]);
       expect((await post([], [ready()])).body).toEqual({ stored: 1, duplicates: 0 });
       expect(await jobs()).toEqual([]);
-      const { callId, claim } = await claimedCall(a, 'pstn', true);
-      const { token } = (await postVoice('claim', { claim, service_version: 'test-1' })).body;
+      const { callId, token } = await outboundCall(a);
       const say = (...events: object[]) => postVoice('turns', { turns: [], events }, token);
       const both = await Promise.all([say(ready()), say(ready())]);
       expect(both.map((r) => r.body.stored).sort()).toEqual([0, 1]);
@@ -694,6 +693,30 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       expect((await postVoice('finish', finish({ outcome: 'failed', reason: 'not_dialled', ended_by: 'service' }), token)).body).toMatchObject({ status: 'failed' });
       expect(await callRow(callId)).toMatchObject({ status: 'failed', end_reason: 'not_dialled', answered_at: null });
       expect(await tokens(callId)).toMatchObject([{ live: null }]);
+    });
+    it.each([['ready', 1], ['finish', 0]] as const)('"ready" and "finish" of a call we make meet, %s first: %i dial is queued, and the call has ended (ca3-c)', async (first, dials) => {
+      const { callId, token } = await outboundCall(a);
+      const send = {
+        ready: () => postVoice('turns', { turns: [], events: [ready()] }, token),
+        finish: () => postVoice('finish', finish({ outcome: 'failed', reason: 'not_dialled', ended_by: 'service' }), token),
+      };
+      const holder = await fixtureOwnerPool().connect(), replies: ReturnType<typeof postVoice>[] = [];
+      try {
+        await holder.query('BEGIN');
+        await holder.query('SELECT 1 FROM voice_calls WHERE id = $1 FOR UPDATE', [callId]);
+        // Both wait for the row of the call, in this order.
+        for (const name of [first, first === 'ready' ? 'finish' : 'ready'] as const) {
+          replies.push(send[name]());
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      } finally {
+        await holder.query('COMMIT');
+        holder.release();
+      }
+      expect((await Promise.all(replies)).map((reply) => reply.status)).toEqual([200, 200]);
+      expect(await q('SELECT payload FROM jobs WHERE dedupe_key = $1', [`voice-dial-place:${callId}`])).toHaveLength(dials);
+      expect(await callRow(callId)).toMatchObject({ status: 'failed', end_reason: 'not_dialled', answered_at: null });
+      expect(await tokens(callId)).toMatchObject([{ live: null, finished_at: expect.any(Date) }]);
     });
     it('a late answered event reopens a swept call, and takes its slot back even above the limit', async () => {
       await q("UPDATE voice_calls SET status = 'unknown', ended_at = now(), ended_by = 'sweep', end_reason = 'no_word' WHERE id = $1", [call.callId]);
@@ -846,6 +869,28 @@ describe.skipIf(!fixtureDatabaseUrls())('internal voice API on PostgreSQL (ca1-b
       expect(await callRow(call.callId)).toMatchObject({ ended_by: 'caller', duration_seconds: 10 });
       // Once there is a result, it is a repeat like any other.
       expect(await end(wrong)).toMatchObject({ status: 200, body: { status: 'completed' } });
+    });
+    it.each([
+      ['answered', {}], ['answered, and its event was lost', { answered_at_ms: Date.now() - 9_000, duration_seconds: 9 }], ['not answered', { outcome: 'not_answered' }],
+    ])('refuses "the trunk failed" for a call we made that was %s; no answer is lost, and the sweep closes it as unclear (ca3-c)', async (name, change) => {
+      const ours = await outboundCall(a), wasAnswered = name !== 'not answered';
+      if (name === 'answered') await postVoice('turns', { turns: [], events: [answered()] }, ours.token);
+      expect(await postVoice('finish', finish({ outcome: 'failed', reason: 'dial_failed', ended_by: 'service', ...change }), ours.token)).toMatchObject({ status: 422, body: { error: 'invalid' } });
+      const row = await callRow(ours.callId);
+      expect(row).toMatchObject({ status: wasAnswered ? 'in_progress' : 'dialing', ended_at: null, end_reason: null, answered_at: wasAnswered ? expect.any(Date) : null });
+      expect(await tokens(ours.callId)).toMatchObject([{ finished_at: null }]);
+      // 300 s for the call and 300 s of grace.
+      expect(await runVoiceCallsSweep(a.accountId, new Date(Date.now() + 605_000))).toBeGreaterThan(0);
+      expect(await callRow(ours.callId)).toMatchObject({ status: 'unknown', end_reason: 'no_word', answered_at: row.answered_at });
+      expect(await tokens(ours.callId)).toMatchObject([{ live: null }]);
+      // The right end still counts.
+      expect((await postVoice('finish', finish({ answered_at_ms: Date.now() - 9_000, duration_seconds: 9 }), ours.token)).body).toMatchObject({ status: 'completed' });
+    });
+    it('refuses a reason of a call we make for a call in (ca3-c)', async () => {
+      for (const [outcome, reason] of [['not_answered', 'busy'], ['failed', 'dial_failed'], ['failed', 'not_dialled'], ['ended', 'voicemail']])
+        expect((await end({ outcome, reason, ended_by: 'service' })).status, reason).toBe(422);
+      expect(await callRow(call.callId)).toMatchObject({ status: 'ringing', end_reason: null });
+      expect((await end({ duration_seconds: 5 })).body.status).toBe('completed');
     });
     it('Plivo first, finish second: the end stays Plivo\'s, the length is the one we measured, once', async () => {
       await q('UPDATE voice_calls SET max_call_seconds = 60 WHERE id = $1', [call.callId]);

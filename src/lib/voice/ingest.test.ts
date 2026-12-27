@@ -204,6 +204,54 @@ describe('the shared vectors of a call we make', () => {
   });
 });
 
+describe('a reason of a call we make that cannot be true (ca3-c)', () => {
+  const at = Date.now() - 20_000;
+  const say = (outcome: string, reason: string, change: object = {}) => finishCall(ref, finishSchema.parse({ outcome, reason, ended_by: 'service', answered_at_ms: null,
+    ended_at_ms: at + 15_000, duration_seconds: null, last_seq: -1, recording: 'none', ...change }));
+  const stored = () => h.writes.filter((w) => w.sql.includes('UPDATE voice_calls SET status')).map((w) => w.values);
+  const refused = { status: 422, code: 'invalid' };
+  const PAIRS = [['not_answered', 'busy'], ['failed', 'dial_failed'], ['failed', 'not_dialled'], ['ended', 'voicemail']];
+  beforeEach(() => { Object.assign(h.call, { direction: 'outbound', status: 'dialing' }); h.ended.mockClear(); });
+
+  it('takes each reason with its own outcome only, and only for a call we make', async () => {
+    for (const [own, reason] of PAIRS) for (const outcome of ['ended', 'not_answered', 'failed']) {
+      Object.assign(h, { events: [], writes: [] });
+      if (outcome === own) await expect(say(outcome, reason), reason).resolves.toMatchObject({ status: 'failed' });
+      else await expect(say(outcome, reason), `${outcome} ${reason}`).rejects.toMatchObject(refused);
+      expect(stored(), `${outcome} ${reason}`).toHaveLength(outcome === own ? 1 : 0);
+    }
+    Object.assign(h.call, { direction: 'inbound', status: 'ringing' });
+    h.ended.mockClear();
+    for (const [outcome, reason] of PAIRS) await expect(say(outcome, reason), reason).rejects.toMatchObject(refused);
+    expect(h.ended).not.toHaveBeenCalled();
+  });
+  it('an answered call never ends as "nobody was reached"; an answering machine is an answer', async () => {
+    Object.assign(h.call, { answered_at: new Date(at) });
+    for (const status of ['in_progress', 'unknown']) for (const [outcome, reason] of PAIRS.slice(0, 3)) {
+      Object.assign(h.call, { status });
+      h.events = [];
+      await expect(say(outcome, reason), `${status} ${reason}`).rejects.toMatchObject(refused);
+    }
+    expect([stored().length, h.ended.mock.calls.length, h.events.length]).toEqual([0, 0, 0]);
+    expect(await say('ended', 'voicemail', { answered_at_ms: at, duration_seconds: 15 })).toMatchObject({ status: 'completed' });
+  });
+  it.each([['its time', { answered_at_ms: at, duration_seconds: 15 }], ['a length alone', { duration_seconds: 15 }]])(
+    'keeps the answer that a refused body proves, by %s', async (_name, change) => {
+      for (const [outcome, reason] of [...PAIRS.slice(0, 3), ['ended', 'busy']]) {
+        Object.assign(h, { events: [], writes: [] });
+        await expect(say(outcome, reason, change), reason).rejects.toMatchObject(refused);
+        expect(h.events).toEqual(['svc:finish_answered']);
+        expect(stored()).toHaveLength(1);
+        expect(stored()[0].slice(0, 4)).toEqual(['in_progress', h.call.started_at, new Date(at), null]);
+      }
+      expect(h.ended).not.toHaveBeenCalled();
+    });
+  it('a length of 0 is refused too, and proves nothing', async () => {
+    await expect(say('failed', 'dial_failed', { duration_seconds: 0 })).rejects.toMatchObject(refused);
+    expect(h.events).toEqual([]);
+  });
+});
+
 describe('finishCall', () => {
   const end = (change: object = {}) => finishCall(ref, {
     outcome: 'ended', ended_by: 'caller', reason: 'caller_hung_up', answered_at_ms: null, ended_at_ms: Date.now() - 1_000, duration_seconds: 5, last_seq: -1,

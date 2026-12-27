@@ -3,6 +3,7 @@
 import { decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { refusedBeforeProvider } from '@/lib/jobs/dispatch';
+import { withLeaseScope } from '@/lib/jobs/lease';
 import {
   BROWSER_TOKEN_SECONDS, browserToken, closeTestRoom, createDialRoom, createTestRoom, deleteRoom, DialRefusedError, dialPhone, LIVEKIT_TIMEOUT_MS, LivekitError, livekitConfig, removeTester,
   TESTER_IDENTITY, type LivekitConfig,
@@ -262,6 +263,29 @@ describe('a call the AI makes (ca3-c)', () => {
       { trunkId: 'ST 1' }, { room: ROOM }, { room: 'out_' }, { callId: 'x\r\ny' }, { maxCallSeconds: 0 }, { maxCallSeconds: Number.NaN }, { maxCallSeconds: 1.5 }])
       await expect(place(change), JSON.stringify(change)).rejects.toMatchObject({ message: 'dial_refused', reason: 'input' });
     expect(sent).toEqual([]);
+  });
+
+  it('on staging it phones only a number of the list, and nothing is sent for another', async () => {
+    const sent = fakeFetch(taken());
+    vi.stubEnv('APP_ENV', 'staging');
+    for (const list of ['', '+91 98765 43211', 'ig:919876543210']) {
+      vi.stubEnv('STAGING_ALLOWED_RECIPIENTS', list);
+      const error = await place().catch((e: unknown) => e) as DialRefusedError;
+      expect([error.message, error.reason, refusedBeforeProvider(error)]).toEqual(['dial_refused', 'staging', true]);
+    }
+    expect(sent).toEqual([]);
+    vi.stubEnv('STAGING_ALLOWED_RECIPIENTS', '+91 98765 43210');
+    expect(await place()).toEqual({ sipCallId: 'SCL_abc123' });
+    vi.unstubAllEnvs();
+  });
+
+  it('a job that lost its lease sends nothing, and gets the error of the lease', async () => {
+    const sent = fakeFetch(taken()), lost = new Error('lease lost');
+    await expect(withLeaseScope(() => { throw lost; }, () => place())).rejects.toBe(lost);
+    await expect(withLeaseScope(() => { throw lost; }, () => createDialRoom(config, { room: OUT, claim: CLAIM }))).rejects.toBe(lost);
+    expect(sent).toEqual([]);
+    await withLeaseScope(() => {}, () => place());
+    expect(sent).toHaveLength(1);
   });
 
   it.each<[string, () => Response, object]>([

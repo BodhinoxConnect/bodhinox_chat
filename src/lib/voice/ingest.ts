@@ -77,7 +77,7 @@ export const finishSchema = z.strictObject({
   outcome: z.enum(['ended', 'not_answered', 'failed']),
   ended_by: z.enum(['caller', 'agent', 'limit', 'service']),
   reason: z.enum(['caller_hung_up', 'agent_ended', 'max_length', 'silence', 'not_answered', 'session_refused', 'provider_error', 'service_error',
-    // ca3-c, only calls we make. The service's word is no proof that nobody was phoned: 'app:dial_sent' of the call decides that.
+    // ca3-c, only calls we make, each with its own outcome (contradicts). The service's word is no proof that nobody was phoned: 'app:dial_sent' decides that.
     'busy', 'dial_failed', 'not_dialled', 'voicemail']),
   answered_at_ms: unixMs.nullable(),
   ended_at_ms: unixMs,
@@ -87,6 +87,19 @@ export const finishSchema = z.strictObject({
   engine: z.string().regex(/^[a-z0-9_]{1,40}$/).optional(),
 });
 export type FinishBody = z.infer<typeof finishSchema>;
+
+/** The one outcome that each reason of ca3-c goes with. All but 'ended' say that nobody was reached. */
+const OUTBOUND_OUTCOMES: Partial<Record<FinishBody['reason'], FinishBody['outcome']>> = {
+  busy: 'not_answered', dial_failed: 'failed', not_dialled: 'failed', voicemail: 'ended',
+};
+
+/** A reason of ca3-c that cannot be true for this call. Stored, "nobody was reached" about an answered call would let the app phone that person again. */
+function contradicts(call: LockedCall, body: FinishBody): boolean {
+  const outcome = OUTBOUND_OUTCOMES[body.reason];
+  if (!outcome) return false;
+  if (call.direction !== 'outbound' || body.outcome !== outcome) return true;
+  return outcome !== 'ended' && (call.answered_at !== null || body.answered_at_ms !== null || body.duration_seconds !== null);
+}
 
 const inCall = <T>(ref: TokenRef, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId: ref.accountId, role: 'owner' }, fn, getWorkerPrisma());
@@ -239,6 +252,12 @@ export async function finishCall(ref: TokenRef, body: FinishBody): Promise<{
       if (at.getTime() !== ms) adjusted = true;
       return at;
     };
+    if (contradicts(call, body)) {
+      // The service sends nothing after a 422, so the proof of an answer in this body is kept, also when its 'answered' event was lost. The sweep ends the call.
+      const answered = body.answered_at_ms ?? (body.duration_seconds ? body.ended_at_ms - body.duration_seconds * 1_000 : null);
+      if (answered !== null) await applyVoiceEvent(tx, call, { type: 'answered', at: time(answered) }, { key: 'svc:finish_answered', source: 'service', now });
+      return null;
+    }
     const at = time(body.ended_at_ms);
     const answeredAt = body.answered_at_ms === null ? null : time(body.answered_at_ms);
     const event: VoiceEvent = body.outcome === 'ended'
@@ -261,6 +280,8 @@ export async function finishCall(ref: TokenRef, body: FinishBody): Promise<{
       WHERE account_id = ${ref.accountId}::uuid AND call_id = ${call.id}::uuid ORDER BY seq`;
     return { status: first.call.status, missing_turns: missingRanges(stored.map((row) => row.seq), body.last_seq), recording, adjusted: adjusted && first.stored };
   });
+  // After the commit, because of the answer.
+  if (!result) throw new VoiceRefusal(422, 'invalid');
   if (result.adjusted) logVoice({ route: 'finish', code: 'time_adjusted', accountId: ref.accountId });
   return { status: result.status, missing_turns: result.missing_turns, recording: result.recording };
 }

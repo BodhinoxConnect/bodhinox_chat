@@ -1,5 +1,7 @@
 // ca1-b, the decisions of `claim` and `inbound` without a database: numbers, the order of the gates, what is stored about a
 // refusal, retries that meet, and the 5 s hold. SQL, locks and row security: inbound.integration.test.ts.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
@@ -68,6 +70,7 @@ const tx = {
   $executeRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.join('?');
     if (sql.includes('INSERT INTO voice_wallet_holds')) steps.push(`held ${values.slice(2).join(' ')}`);
+    else if (sql.includes('SAVEPOINT')) steps.push(sql);
     else if (sql.includes('UPDATE voice_calls SET max_call_seconds')) steps.push(`limit of the call ${values[0]}`);
     else events.push(values);
     return 1;
@@ -381,11 +384,15 @@ describe('claim', () => {
   });
   it('returns the token with the facts of the stored call', async () => {
     expect(await claim()).toEqual({
-      token: 'bvt_c', expires_at_ms: 5, max_call_seconds: 120, channel: 'web_test', direction: 'inbound', purpose: 'inbound', started_at_ms: 1_000,
+      token: 'bvt_c', expires_at_ms: 5, max_call_seconds: 120, channel: 'web_test', direction: 'inbound', purpose: 'inbound', started_at_ms: 1_000, call_id: 'call-1',
     });
-    expect(steps).toEqual(['limit', 'limit', 'live lock']);
+    expect(steps).toEqual(['limit', 'SAVEPOINT voice_slot', 'limit', 'live lock']);
     kind = ours;
-    expect(await claim()).toMatchObject({ channel: 'pstn', direction: 'outbound', purpose: 'service', max_call_seconds: 120 });
+    const reply = await claim();
+    expect(reply).toMatchObject({ channel: 'pstn', direction: 'outbound', purpose: 'service', max_call_seconds: 120 });
+    // The shared vector has exactly the fields we send.
+    const vectors = JSON.parse(readFileSync(join(process.cwd(), 'docs/voice-internal/test-vectors.json'), 'utf8')) as { claim_reply: object };
+    expect(Object.keys(reply).sort()).toEqual(Object.keys(vectors.claim_reply).sort());
   });
   it.each([['a browser test', {}], ['a call we make (ca3-c)', ours]])('a gate refusal closes %s with the code, and commits before it answers', async (_name, what) => {
     kind = what;
@@ -394,6 +401,8 @@ describe('claim', () => {
     expect(h.apply).toHaveBeenCalledExactlyOnceWith(tx, { ...call, ...what }, { type: 'failed', at: expect.any(Date), code: 'workspace_busy' },
       { key: 'app:claim_refused', kind: 'claim_refused', source: 'app' });
     expect(h.tokens.end).toHaveBeenCalledExactlyOnceWith(tx, 'call-1');
+    // The platform-wide lock is given back before the call is closed.
+    expect(steps).toEqual(['limit', 'SAVEPOINT voice_slot', 'limit', 'ROLLBACK TO SAVEPOINT voice_slot', 'limit', 'refusal stored', 'tokens ended']);
     expect(committed).toBe(1);
   });
   it('a call we make leaves the last place free, in the workspace and on the platform; a browser test and a call in do not', async () => {
