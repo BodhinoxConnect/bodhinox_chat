@@ -84,7 +84,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
         {paths.map((path, i) => (
           <div key={path.id} className="grid grid-cols-[2rem_1fr_5rem_auto] items-center gap-2 rounded-xl border border-border/70 p-2">
             <span className="flex size-7 items-center justify-center rounded-md bg-muted text-xs font-semibold">{path.id}</span>
-            <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={t("weight")}
+            <input type="range" min={0} max={100} step={1} value={path.weight} aria-label={`${t("path", { id: path.id })} · ${t("weight")}`}
               onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: Number(e.target.value) } : p)))}
               className="accent-[var(--primary)]" />
             <div className="flex items-center gap-1">
@@ -93,7 +93,7 @@ export function RandomizerForm({ node, allNodes, onUpdateConfig }: { node: Build
                 onChange={(e) => save(paths.map((p, j) => (j === i ? { ...p, weight: e.target.value === "" ? 0 : Math.trunc(Number(e.target.value)) } : p)))} />
               <span className="text-xs text-muted-foreground">%</span>
             </div>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={tf("removeButton")} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
+            <Button type="button" variant="ghost" size="icon-sm" aria-label={`${t("path", { id: path.id })} · ${tf("removeButton")}`} disabled={paths.length <= FLOW_STEP_LIMITS.randomizerPathsMin}
               onClick={() => save(removePath(paths, i))} className="text-red-600 dark:text-red-400 hover:bg-red-500/10 hover:text-red-700 dark:hover:text-red-300">
               <Trash2 className="size-3.5" />
             </Button>

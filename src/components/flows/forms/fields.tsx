@@ -64,7 +64,7 @@ export function ContactTimeZoneField({ node, onChange }: { node: BuilderNode; on
   const id = `contact-zone-${node.node_key}`;
   return (
     <div>
-      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground">
+      <label className="flex min-h-8 cursor-pointer items-center gap-2 text-xs font-medium text-foreground pointer-coarse:min-h-11">
         <Checkbox checked={on} aria-invalid={error ? true : undefined} aria-describedby={`${error ? `${id}-error ` : ""}${id}-help`}
           onCheckedChange={(checked) => onChange(checked === true)} />
         {t("label")}
