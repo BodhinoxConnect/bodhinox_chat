@@ -7131,7 +7131,7 @@ model voice_settings {
 }
 
 /// ca1-a: a phone number the AI answers. The app role updates label and agent_id, and since ca3-b fallback, forward_number and (owner only,
-/// by trigger) the two release_requested columns; it cannot read sip_trunk_id (column grants: a new column must be granted by name). One
+/// by trigger) the two release_requested columns; it cannot read the two trunk columns (column grants: a new column must be granted by name). One
 /// live row per number and per trunk across all workspaces (partial unique indexes in the SQL). (account_id, agent_id) references
 /// ai_agents, ON DELETE SET NULL (agent_id).
 model voice_lines {
@@ -7160,6 +7160,8 @@ model voice_lines {
   rent_paid_to DateTime? @db.Date
   /// When the phone company no longer had the number of a removed line.
   provider_released_at DateTime? @db.Timestamptz(6)
+  /// ca3-c: the trunk for calls out; null = this line cannot call out.
+  sip_outbound_trunk_id String?
   @@unique([account_id, id])
 }
 
@@ -7587,6 +7589,42 @@ model voice_call_checks {
   checked_by String @db.Uuid
   checked_at DateTime @db.Timestamptz(6) @default(now())
   @@id([account_id, call_id])
+}
+
+/// ca3-c (20270421101000_voice_call_requests): a call the AI is to make, over all its attempts. No role can insert a row yet, the app role has
+/// no rights at all, and the worker cannot change contact, line, purpose or channel. One 'calling' or 'unclear' row per number (partial unique
+/// index in the SQL). A trigger keeps an ended one ended and turns a 'calling' one whose call is deleted into 'unclear'. References contacts and
+/// voice_lines, ON DELETE CASCADE, and voice_calls, ON DELETE SET NULL (call_id).
+model voice_call_requests {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  contact_id String @db.Uuid
+  line_id String @db.Uuid
+  /// 'pstn' | 'whatsapp'
+  channel String @default("pstn")
+  /// 'service' | 'transactional' | 'promotional'
+  purpose String
+  created_by String? @db.Uuid
+  /// 'waiting' | 'calling' | 'unclear' | 'done' | 'cancelled'
+  state String @default("waiting")
+  /// Why it waits or how it ended.
+  code String?
+  /// Dials that were sent.
+  attempts Int @db.SmallInt @default(0)
+  /// Tries that ended before a phone rang.
+  start_failures Int @db.SmallInt @default(0)
+  next_at DateTime @db.Timestamptz(6) @default(now())
+  expires_at DateTime @db.Timestamptz(6) @default(dbgenerated("(now() + '7 days'::interval)"))
+  /// The last call.
+  call_id String? @db.Uuid
+  /// Only while 'calling' or 'unclear'; spelled as in voice_dnc_entries.
+  phone_number String?
+  /// Only when 'done' or 'cancelled'.
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, contact_id], map: "voice_call_requests_contact_idx")
 }
 
 // v2.2-e customer tickets, part 2 (prisma/migrations/20270316100200_ticket_part2_tables and the key files after it).

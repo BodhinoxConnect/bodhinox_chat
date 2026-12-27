@@ -807,7 +807,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'email_tool_connections', 'email_tool_pushes', 'indiamart_connections', 'indiamart_leads', 'tickets', 'ticket_events', 'ticket_counters',
   'ticket_fields', 'ticket_field_values', 'ticket_views', 'ticket_settings', 'ticket_customer_notices',
   'voice_settings', 'voice_lines', 'voice_agent_profiles', 'voice_calls', 'voice_call_turns', 'voice_call_events', 'voice_call_tokens', 'voice_call_recordings',
-  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints', 'voice_dnc_entries', 'voice_call_checks',
+  'voice_call_summaries', 'voice_captured_fields', 'voice_action_runs', 'voice_line_requests', 'voice_provider_accounts', 'voice_line_declarations', 'voice_terms_acceptances', 'voice_complaints', 'voice_dnc_entries', 'voice_call_checks', 'voice_call_requests',
   'calendar_connections', 'appointment_calendar_events',
   'external_booking_connections', 'account_roles'];
 
@@ -971,8 +971,11 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     voiceLine: await (async () => {
       await pool.query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email) VALUES($1,'{"voice_agent":true}','{}','p15 voice','ops@example.invalid')
         ON CONFLICT (account_id) DO UPDATE SET features = account_entitlement_overrides.features || EXCLUDED.features`, [a]);
-      return one("INSERT INTO voice_lines(account_id,label,phone_number,sip_trunk_id,status) VALUES($1,'p15 line',$2,$3,'active')",
+      const line = await one("INSERT INTO voice_lines(account_id,label,phone_number,sip_trunk_id,status) VALUES($1,'p15 line',$2,$3,'active')",
         [a, `918${String(randomInt(1e8)).padStart(8, '0')}${LINE_LAST4}`, `ST_${randomUUID().slice(0, 12).replace('-', '')}`]);
+      // ca3-c: a call that waits to be made. No route reaches it.
+      await pool.query("INSERT INTO voice_call_requests(account_id,contact_id,line_id,purpose) VALUES($1,$2,$3,'service')", [a, t.contactId, line]);
+      return line;
     })(),
     voiceLineRequest: await one("INSERT INTO voice_line_requests(account_id,label,legal_name,document_type,emergency_ack_at) VALUES($1,'p15 number',$2,'gst',now())", [a, `p15 legal ${tag}`]),
     voiceCall: await (async () => {
