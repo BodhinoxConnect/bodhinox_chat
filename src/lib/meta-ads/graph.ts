@@ -67,7 +67,7 @@ export function metaErrorCode(error: unknown): string | null {
 /** HTTP 429, or a Meta rate-limit code: retry later. */
 export function isMetaThrottle(error: unknown): boolean {
   if (!(error instanceof MetaApiError)) return false;
-  return error.httpStatus === 429 || [4, 17, 32, 613, 80004].includes(error.code ?? -1);
+  return error.httpStatus === 429 || [4, 17, 32, 613, 80004, 80006].includes(error.code ?? -1);
 }
 
 /** The token is expired or revoked (code 190, or HTTP 401). */

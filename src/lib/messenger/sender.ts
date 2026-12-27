@@ -37,6 +37,9 @@ export class MessengerNotSentError extends NotDispatchedError {
   }
 }
 
+/** Meta refused the permission of a send with the Human Agent tag: without it the time to answer this chat is over. */
+class HumanAgentRefusedError extends MetaApiError {}
+
 interface TargetRow {
   allowed: boolean; messenger_page_id: string; page_id: string; status: string; page_token_enc: string | null;
   psid: string | null; blocked_at: Date | null; last_customer_at: Date | null;
@@ -83,6 +86,8 @@ export async function sendMessengerMessage(send: MessengerSend): Promise<{ messa
   } catch (error) {
     if (error instanceof MetaApiError) {
       console.error('[messenger] send refused', JSON.stringify({ status: error.httpStatus, code: metaErrorCode(error), trace: error.fbtraceId }));
+      // It may be the tag alone that is refused, so it says nothing about the Page: a send inside the 24 hours will.
+      if (ready.humanAgentTag && messengerRefusal(error) === 'messenger_permission_missing') throw new HumanAgentRefusedError(error.message, error);
       await notePage(send.accountId, ready, error);
     }
     throw error;
@@ -106,14 +111,16 @@ const MEDIA_REFUSED = new Set([2018008, 2018047, 2018109, 2018294]);
 /** Meta's refusal in one fixed code (Meta's "Error codes" page, read 27 December 2026). */
 export function messengerRefusal(error: unknown): MessengerErrorCode {
   if (!(error instanceof MetaApiError)) return 'meta_error';
+  if (error instanceof HumanAgentRefusedError) return 'messenger_window_closed';
   const { code, subcode } = error;
   if (isMetaTokenInvalid(error)) return 'messenger_token_invalid';
   if (isMetaThrottle(error)) return 'rate_limited';
-  if (isMetaDmRefusal(error) || (code === 100 && subcode === 2018001)) return 'recipient_unavailable';
+  // 200:2018028: Meta has not approved the app yet, so it may write to its testers only: this person, not the Page.
+  if (isMetaDmRefusal(error) || (code === 100 && subcode === 2018001) || (code === 200 && subcode === 2018028)) return 'recipient_unavailable';
   if (code === 10 && subcode && WINDOW_CLOSED.has(subcode)) return 'messenger_window_closed';
   if (code === 100 && subcode && MEDIA_REFUSED.has(subcode)) return 'media_refused';
   // Other subcodes of 10 and 200 are about one chat or one feature, so they say nothing about the whole Page.
-  if (isPermissionRefusal(error) && (!subcode || subcode === 2018028)) return 'messenger_permission_missing';
+  if (isPermissionRefusal(error) && (!subcode || (code === 10 && subcode === 1404170))) return 'messenger_permission_missing';
   return 'meta_error';
 }
 

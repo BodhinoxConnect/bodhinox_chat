@@ -164,6 +164,9 @@ async function storeEcho(owner: Owner, event: StoredMessengerEvent): Promise<boo
         AND payload @> ${JSON.stringify({ messengerPageId, events: [{ sender: { id: event.psid } }] })}::jsonb LIMIT 1`;
       return !waiting;
     }
+    // Before the first insert, which writes the mid and only then asks for this row: the settle of our own send (composer-send.ts)
+    // holds the row and then writes the same mid, so the other order can deadlock.
+    await tx.$queryRaw`SELECT 1 AS one FROM conversations WHERE account_id=${accountId}::uuid AND id=${chat.id}::uuid FOR NO KEY UPDATE`;
     const replyTo = await quoted(tx, accountId, chat.id, event.replyToMid);
     let preview: string | null = null;
     for (const [index, item] of event.items.entries()) {

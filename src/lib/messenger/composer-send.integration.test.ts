@@ -184,6 +184,27 @@ describe.skipIf(!fixtureDatabaseUrls())('answering a Messenger chat on PostgreSQ
     expect(calls).toHaveLength(3);
   });
 
+  it('a refused Human Agent tag closes this chat only; a refused token still marks the Page', async () => {
+    vi.stubEnv('MESSENGER_HUMAN_AGENT_ENABLED', 'true');
+    await customerWrote(3 * 24 * HOUR);
+    for (const [code, subcode] of [[10], [200], [10, 1404170]]) {
+      metaRefuses(code, subcode, 403);
+      expect(await post()).toMatchObject({ status: 409, error: 'messenger_window_closed', message_id: expect.any(String) });
+      expect(await pageRow()).toEqual({ status: 'active', last_error_code: null });
+    }
+    expect((await answers()).map((m) => [m.status, m.interactive_payload])).toEqual(Array(3).fill(['failed', { messenger: { failure: 'messenger_window_closed' } }]));
+    expect((await intents()).map((i) => i.status)).toEqual(['failed', 'failed', 'failed']);
+    metaRefuses(190);
+    expect((await post()).error).toBe('messenger_token_invalid');
+    expect((await pageRow()).status).toBe('token_invalid');
+  });
+
+  it('a person who may not be written to before the approval of the app does not mark the Page', async () => {
+    metaRefuses(200, 2018028);
+    expect(await post()).toMatchObject({ status: 409, error: 'recipient_unavailable' });
+    expect((await pageRow()).status).toBe('active');
+  });
+
   it('a refused old token does not mark a Page that was connected again meanwhile', async () => {
     metaRefuses(190);
     const refuse = meta;
@@ -215,6 +236,39 @@ describe.skipIf(!fixtureDatabaseUrls())('answering a Messenger chat on PostgreSQ
       expect(answer.status).toBe(200);
       expect((await answers()).filter((m) => m.message_id === mid).map((m) => m.id)).toEqual([answer.message_id]);
     }
+  });
+
+  it('an echo waits for the chat before it writes, so the settle of the same message is never blocked by it', async () => {
+    const mid = `m_${page}_order`, settling = await fixtureOwnerPool().connect();
+    const [{ id }] = await q<{ id: string }>("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status) VALUES($1,$2,'agent','text','x','sending') RETURNING id::text AS id", [a.accountId, chat]);
+    try {
+      // The settle of composer-send.ts, held between its lock and its write until the echo waits for it.
+      await settling.query('BEGIN');
+      const [{ pid }] = (await settling.query('SELECT pg_backend_pid() AS pid')).rows;
+      await settling.query('SELECT 1 FROM conversations WHERE id=$1 FOR UPDATE', [chat]);
+      const echoed = echo(mid).then(() => 'stored', (error: unknown) => String(error));
+      await vi.waitFor(async () => expect(await q('SELECT 1 FROM pg_stat_activity WHERE $1=ANY(pg_blocking_pids(pid))', [pid])).toHaveLength(1), { timeout: 20_000, interval: 20 });
+      // Refused at once, not after the deadlock check, when the echo already holds the mid.
+      await settling.query("SET LOCAL lock_timeout='300ms'");
+      await settling.query("UPDATE messages SET status='sent', message_id=$2 WHERE id=$1", [id, mid]);
+      await settling.query('COMMIT');
+      expect(await echoed).toBe('stored');
+    } finally {
+      await settling.query('ROLLBACK');
+      settling.release();
+    }
+    expect((await answers()).map((m) => [m.id, m.message_id])).toEqual([[id, mid]]);
+  });
+
+  it('a repeated request is answered for its first message, also without its file, and refused with another quote', async () => {
+    const photo = await upload('a.png', 'image/png');
+    const request = { client_request_id: randomUUID(), message_type: 'image', content_text: null, media_url: photo.url };
+    const answer = await post(request);
+    expect(answer.status).toBe(200);
+    await q('DELETE FROM media_objects WHERE object_key=$1', [photo.key]);
+    expect(await post(request)).toEqual(answer);
+    expect(await post({ ...request, reply_to_message_id: first })).toEqual({ status: 400, error: 'invalid_request' });
+    expect(calls).toHaveLength(1);
   });
 
   it('one press on Send that arrives twice sends once', async () => {
@@ -299,6 +353,21 @@ describe.skipIf(!fixtureDatabaseUrls())('answering a Messenger chat on PostgreSQ
     const mid = `m_${page}_taken`;
     await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'bot','text','x',$3)", [a.accountId, chat, mid]);
     meta = () => json({ message_id: mid });
-    expect(await post()).toMatchObject({ status: 409, error: 'delivery_uncertain', message_id: expect.any(String) });
+    const request = { client_request_id: randomUUID() };
+    // Another member: the others' 60 a minute are used up by the tests above.
+    const again = () => post(request, a.users.admin);
+    const answer = await again();
+    expect(answer).toMatchObject({ status: 409, error: 'delivery_uncertain', message_id: expect.any(String) });
+    const ours = async () => (await answers()).map((m) => [m.id, m.status, m.message_id]);
+    expect(await ours()).toEqual([[answer.message_id, 'unknown', null]]);
+    expect(await again()).toEqual(answer);
+    // The send record has Meta's answer: asked again, also after a stop in the middle, the row is settled from it.
+    await q('DELETE FROM messages WHERE conversation_id=$1 AND message_id=$2', [chat, mid]);
+    for (const status of ['unknown', 'sending']) {
+      await q('UPDATE messages SET status=$2, message_id=NULL WHERE id=$1', [answer.message_id, status]);
+      expect(await again()).toMatchObject({ status: 200, message_id: answer.message_id, provider_message_id: mid });
+      expect(await ours()).toEqual([[answer.message_id, 'sent', mid]]);
+    }
+    expect(calls).toHaveLength(1);
   });
 });

@@ -45,10 +45,10 @@ describe('sendMessage', () => {
 });
 
 it.each([
-  [190, 460, 'messenger_token_invalid'], [200, null, 'messenger_permission_missing'], [200, 2018028, 'messenger_permission_missing'], [10, null, 'messenger_permission_missing'],
+  [190, 460, 'messenger_token_invalid'], [200, null, 'messenger_permission_missing'], [200, 2018028, 'recipient_unavailable'], [10, 1404170, 'messenger_permission_missing'], [10, null, 'messenger_permission_missing'],
   [10, 2018278, 'messenger_window_closed'], [10, 2534022, 'messenger_window_closed'], [10, 2018300, 'meta_error'], [10, 1893063, 'meta_error'], [200, 2018021, 'meta_error'],
   [551, null, 'recipient_unavailable'], [200, 1545041, 'recipient_unavailable'], [10, 2018108, 'recipient_unavailable'], [100, 2018001, 'recipient_unavailable'],
-  [100, 2018008, 'media_refused'], [100, 2018047, 'media_refused'], [100, null, 'meta_error'], [613, null, 'rate_limited'],
+  [100, 2018008, 'media_refused'], [100, 2018047, 'media_refused'], [100, null, 'meta_error'], [613, null, 'rate_limited'], [80006, null, 'rate_limited'],
 ] as const)('Meta %s:%s is %s', (code, subcode, expected) => {
   expect(messengerRefusal(new MetaApiError('x', { code, subcode, httpStatus: 400 }))).toBe(expected);
 });
