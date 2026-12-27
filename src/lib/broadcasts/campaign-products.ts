@@ -9,6 +9,7 @@ import { campaignProductIds, isProductTemplateKind, productsFitKind, type Campai
 import { pickTemplateRow } from '@/lib/whatsapp/template-body';
 import { versionStillNeeded } from './ab-variants';
 import { campaignNumberId } from './api-campaign';
+import { numbersInUse } from './several-numbers';
 
 /** The catalogue the inbox sends products from for this number (commerce/catalog-send prepare). */
 async function numberCatalog(tx: TenantTransaction, accountId: string, whatsappConfigId: string | null | undefined) {
@@ -52,13 +53,19 @@ export type CampaignProductsProblem = 'products_missing' | 'products_unavailable
  * a template can get a product kind after the campaign was made (deleted and made again, or found by the sync).
  */
 export async function campaignProductsNow(tx: TenantTransaction, accountId: string,
-  campaign: { kinds: unknown[]; products?: CampaignProducts; whatsappConfigId: string | null | undefined }):
+  /** All numbers it goes out from (backlog 74): the products must be in the same catalogue for each of them. */
+  campaign: { kinds: unknown[]; products?: CampaignProducts; whatsappConfigIds: (string | null | undefined)[] }):
   Promise<{ products?: SendProducts; problem?: CampaignProductsProblem }> {
   const { products: chosen } = campaign;
   const kind = campaign.kinds.find(isProductTemplateKind);
   if (!kind && !chosen) return {};
   if (!kind || !productsFitKind(kind, chosen)) return { problem: 'products_missing' };
-  const products = await resolveCampaignProducts(tx, accountId, campaign.whatsappConfigId, chosen);
+  let products: SendProducts | undefined;
+  for (const id of campaign.whatsappConfigIds) {
+    const here = await resolveCampaignProducts(tx, accountId, id, chosen);
+    if (!here || (products && products.catalogId !== here.catalogId)) return { problem: 'products_unavailable' };
+    products = here;
+  }
   return products ? { products } : { problem: 'products_unavailable' };
 }
 
@@ -75,10 +82,11 @@ export async function campaignProductsProblem(tx: TenantTransaction, accountId: 
   const templates = await tx.$queryRaw<{ name: string; language: string | null; template_kind: string }[]>`
     SELECT name, language, template_kind FROM message_templates
     WHERE account_id=${accountId}::uuid AND name=ANY(${used.map((u) => u.template_name)}::text[])`;
+  const numbers = await numbersInUse(tx, accountId, broadcastId, ['pending', 'held']);
   return (await campaignProductsNow(tx, accountId, {
     // The same copy the sender takes (resolveTemplateRow).
     kinds: used.map((u) => pickTemplateRow(templates.filter((t) => t.name === u.template_name), u.template_language)?.template_kind),
     products: storedCampaignSendExtras(row.template_variables?.[CAMPAIGN_SEND_EXTRAS_KEY]).products,
-    whatsappConfigId: row.whatsapp_config_id,
+    whatsappConfigIds: numbers?.length ? numbers.map((n) => n.id) : [row.whatsapp_config_id],
   })).problem ?? null;
 }

@@ -22,6 +22,7 @@ import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { guardWakeAt, loadActiveSendGuard, quietHoldUntil, type ActiveSendGuard } from '@/lib/send-guard/guard';
 import { contactTimeZone } from '@/lib/send-guard/zone';
 import type { SendTime, SendTimePreview } from './local-time-flag';
+import { notOnSql } from './several-numbers';
 import { insideWindow, localClock, localDay, nextWindowOpening, zonedInstant, type SendWindow } from './send-window';
 
 const BATCH = 1000;
@@ -136,17 +137,18 @@ export const withoutTimeSql = (accountId: string, broadcastId: string) => Prisma
   FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
   WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending' AND r.send_after IS NULL
   ORDER BY r.send_after, r.id LIMIT ${BATCH}`;
-export const dueSql = (accountId: string, broadcastId: string, now: Date) => Prisma.sql`
+// `full`: numbers without a place today (backlog 74); their people wait and the others go on.
+export const dueSql = (accountId: string, broadcastId: string, now: Date, full: readonly string[] = []) => Prisma.sql`
   SELECT r.id::text AS id, r.send_after, ${zoneKeySql} AS zone_key
   FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
   WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status='pending' AND r.send_after <= ${now}
-    AND r.outcome_uncertain_at IS NULL
+    AND r.outcome_uncertain_at IS NULL ${notOnSql(full)}
   ORDER BY r.send_after, r.id LIMIT ${BATCH}`;
-export const nextTimeSql = (accountId: string, broadcastId: string) => Prisma.sql`
+export const nextTimeSql = (accountId: string, broadcastId: string, full: readonly string[] = []) => Prisma.sql`
   SELECT (SELECT r.id FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
       AND r.status='pending' AND r.send_after IS NULL ORDER BY r.send_after, r.id LIMIT 1) IS NOT NULL AS unplanned,
     (SELECT r.send_after FROM broadcast_recipients r WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid
-      AND r.status='pending' AND r.send_after IS NOT NULL AND r.outcome_uncertain_at IS NULL ORDER BY r.send_after, r.id LIMIT 1) AS at`;
+      AND r.status='pending' AND r.send_after IS NOT NULL AND r.outcome_uncertain_at IS NULL ${notOnSql(full)} ORDER BY r.send_after, r.id LIMIT 1) AS at`;
 
 /** Gives every waiting person without a time theirs; false when the time ran out first (the next pass goes on). Best times are not logged. */
 async function giveTimes(accountId: string, broadcastId: string, t: TimedCampaign, { deadline, assertLease }: PassLimits): Promise<boolean> {
@@ -172,14 +174,14 @@ async function giveTimes(accountId: string, broadcastId: string, t: TimedCampaig
   }
 }
 
-interface PassLimits { deadline: number; assertLease: () => void }
+interface PassLimits { deadline: number; assertLease: () => void; full?: readonly string[] }
 
 /** The people of one pass, earliest time first, at most 1,000; empty when nobody's time has come (or the pass ran out of time). */
 export async function dueRecipients(accountId: string, broadcastId: string, t: TimedCampaign, limits: PassLimits): Promise<string[]> {
   if (!(await giveTimes(accountId, broadcastId, t, limits))) return [];
   for (;;) {
     const now = new Date();
-    const rows = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; send_after: Date; zone_key: string }[]>(dueSql(accountId, broadcastId, now)));
+    const rows = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; send_after: Date; zone_key: string }[]>(dueSql(accountId, broadcastId, now, limits.full)));
     const opening = remembered((zone, clock) => nextWindowOpening(now, { start: clock, end: t.latest, timeZone: zone }));
     const late: { id: string; at: Date }[] = [];
     const due: string[] = [];
@@ -217,8 +219,8 @@ export async function moveHeld(accountId: string, broadcastId: string, t: TimedC
 }
 
 /** When the next waiting person's time comes: 'now' when it has come (or a person has no time yet), null when nobody waits. */
-export async function nextTime(accountId: string, broadcastId: string): Promise<Date | 'now' | null> {
-  const [row] = await worker(accountId, (tx) => tx.$queryRaw<{ unplanned: boolean; at: Date | null }[]>(nextTimeSql(accountId, broadcastId)));
+export async function nextTime(accountId: string, broadcastId: string, full: readonly string[] = []): Promise<Date | 'now' | null> {
+  const [row] = await worker(accountId, (tx) => tx.$queryRaw<{ unplanned: boolean; at: Date | null }[]>(nextTimeSql(accountId, broadcastId, full)));
   if (row.unplanned) return 'now';
   return row.at && row.at <= new Date() ? 'now' : row.at;
 }
@@ -241,8 +243,10 @@ export async function queueWaiting(accountId: string, broadcastId: string, paylo
 }
 
 /** After a pass: goes on at once when more people are due, else at the next person's time, and the campaign shows that it waits. */
-export async function queueNextTime(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string, soonMs = 2_000): Promise<void> {
-  const next = await nextTime(accountId, broadcastId);
+export async function queueNextTime(accountId: string, broadcastId: string, payload: Record<string, unknown>, jobId: string, soonMs = 2_000,
+  full: readonly string[] = []): Promise<void> {
+  // Only people of a full number are left: the next pass finds that out and waits for the next day.
+  const next = await nextTime(accountId, broadcastId, full) ?? (full.length ? 'now' : null);
   if (next === null) return;
   // The job comes first, so a crash in between never leaves the campaign waiting without one.
   await queueWaiting(accountId, broadcastId, payload, jobId, next === 'now' ? new Date(Date.now() + soonMs) : guardWakeAt(next));

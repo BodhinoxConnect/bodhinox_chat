@@ -16,3 +16,8 @@ export const reportXlsxEnabled = (env: Record<string, string | undefined> = proc
 export function flowReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.FLOW_REPORTS_ENABLED === 'true';
 }
+
+/** Where a template was sent from, what was not delivered, the cost estimate and templates side by side (backlog 327, TEMPLATE_REPORTS_ENABLED, web only): the template window. */
+export function templateReportsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return env.TEMPLATE_REPORTS_ENABLED === 'true';
+}

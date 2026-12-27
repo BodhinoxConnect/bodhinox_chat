@@ -603,8 +603,10 @@ async function markBroadcastReply(db:Db,input:MessageInput): Promise<boolean> {
   };
   // The one place that says which number sent a campaign (backlog 71 only reads the reply saved below).
   const newest=async(statuses:string[])=>[
-    ids.length ? await latest(q=>q.in("broadcasts.whatsapp_config_id",ids),statuses) : null,
-    legacy ? await latest(q=>q.is("broadcasts.whatsapp_config_id",null),statuses) : null,
+    // Backlog 74: a person with a number of their own was sent to from that one, else from the campaign's.
+    ids.length ? await latest(q=>q.in("whatsapp_config_id",ids),statuses) : null,
+    ids.length ? await latest(q=>q.is("whatsapp_config_id",null).in("broadcasts.whatsapp_config_id",ids),statuses) : null,
+    legacy ? await latest(q=>q.is("whatsapp_config_id",null).is("broadcasts.whatsapp_config_id",null),statuses) : null,
   ].filter((row):row is {id:string;sent_at:string|null}=>row!==null)
     .sort((a,b)=>Date.parse(b.sent_at??"")-Date.parse(a.sent_at??""))[0];
   const recipient=await newest(OPEN_RECIPIENT);

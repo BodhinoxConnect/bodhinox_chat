@@ -22726,6 +22726,23 @@
       "downloadFailed": "The file could not be made. Try again.",
       "tooLong": "This period has too many lines for one file. Choose a shorter one."
     },
+    "templateDetails": {
+      "title": "Sources, delivery and cost",
+      "sentFrom": "Sent from",
+      "messages": "Messages",
+      "notDelivered": "Not delivered",
+      "refused": "Refused",
+      "results": "Results",
+      "unpriced": "Charged, without a list price",
+      "unreported": "Delivered, without a price report, or the contact was deleted",
+      "limited": "The totals above include every phone number. Here only those you have access to are counted.",
+      "compare": "Compare templates",
+      "compareHint": "Choose up to {max} other templates, for up to {days} days.",
+      "refusedNote": "Refused: Meta did not accept the message, so it is not part of Sent. Only campaigns keep refused messages; they count on the day the campaign started. People your own rules skipped are not included.",
+      "lessThan": "less than {amount}",
+      "choicesNote": "Only the first {count} templates by name are listed.",
+      "costNote": "The cost is an estimate, not a bill: messages Meta reported as charged, at today's list price for the customer's country."
+    },
     "inboxReports": {
       "hoursTitle": "After hours",
       "hoursSub": "{count, plural, one {# message received} other {# messages received}}",
@@ -28966,6 +28983,42 @@
       "daysHint": "The number's daily limit is {limit, number} campaign messages, for all its campaigns together. It counts calendar days; Meta counts its own limit over any 24 hours.",
       "tooLong": "This campaign needs about {days, number} days with the number's daily limit of {limit, number}; the most is {max, number} days. Choose a smaller audience or raise the limit on the Campaigns page.",
       "offerTooEarly": "The offer ends before the last day of this campaign. Choose a later end, a smaller audience or a higher daily limit."
+    },
+    "numbers": {
+      "several": "Several numbers",
+      "title": "Numbers",
+      "hint": "Each person gets the campaign from one number and keeps it. Only connected numbers of the same WhatsApp account as the template can share a campaign.",
+      "metaNote": "Several numbers do not raise Meta's daily limit: Meta counts all numbers of a WhatsApp account together. They spread the speed and the risk of complaints.",
+      "mode": {
+        "one": "One number",
+        "split": "Split evenly over the chosen numbers",
+        "own": "Each person's own number"
+      },
+      "ownHint": "The number of their newest WhatsApp chat with you. Everyone else gets it from {number}.",
+      "people": "{count, plural, one {# person} other {# people}}",
+      "waiting": "{count, plural, one {# still waiting} other {# still waiting}}",
+      "tooFew": "Choose at least one more number.",
+      "mainNotUsable": "The number under \"Send from\" cannot share a campaign. Choose a connected number that you can send from.",
+      "cardTitle": "Numbers of this campaign",
+      "notWorking": "Not connected, or Meta refuses its access.",
+      "move": "Send the remaining people from another number",
+      "dialogTitle": "Send the remaining people of {number} from another number",
+      "dialogBody": "{count, plural, one {# person has not got this campaign yet and will get it from the number you choose. Anyone whose message may already have gone out stays and is listed for review.} other {# people have not got this campaign yet and will get it from the number you choose. Anyone whose message may already have gone out stays and is listed for review.}}",
+      "chooseNumber": "Choose a number",
+      "spamWarning": "Meta limited this number because people blocked or reported its messages. The same message can get the next number limited too. Check the audience and the text first.",
+      "confirm": "Move",
+      "confirmGoOn": "Move and go on",
+      "cancel": "Cancel",
+      "moved": "{count, plural, one {# person moved.} other {# people moved.}}",
+      "review": "{count, plural, one {# person needs review.} other {# people need review.}}",
+      "retrySkipped": "{count, plural, one {# failed person stays as is: their number is not connected, or Meta refuses its access.} other {# failed people stay as they are: their number is not connected, or Meta refuses its access.}}",
+      "refused": {
+        "campaign_busy": "This campaign is sending right now. Pause it, wait a minute and try again.",
+        "whatsapp_number_unavailable": "This number cannot be used. Choose another connected number that you can send from.",
+        "products_unavailable": "The products of this campaign are not in that number's catalogue. Choose another number.",
+        "conflict": "Nobody is waiting on this number any more. Reload the page.",
+        "other": "The people could not be moved. Try again."
+      }
     },
     "sendTime": {
       "title": "Time of day",

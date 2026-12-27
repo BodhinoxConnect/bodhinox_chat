@@ -32,6 +32,9 @@ import { AbHoldoutFields } from '@/components/broadcasts/ab-holdout-fields';
 import { CampaignRepliesField, repliesBody, type RepliesChoice } from '@/components/broadcasts/campaign-replies-field';
 import { loadAssignOptions, type AssignOption } from '@/lib/chat-links/assign-options';
 import { SEND_TIME_PROBLEM_ID, SendTimeField, sendTimeProblem } from '@/components/broadcasts/send-time-field';
+import { CampaignNumbersField, chosenNumbers, NUMBERS_PROBLEM_ID, sharedNumbers } from '@/components/broadcasts/campaign-numbers-field';
+import type { NumberChoice } from '@/lib/broadcasts/several-numbers-flag';
+import type { NumberShare } from '@/lib/broadcasts/number-choice';
 import { sendTimeValid, type SendTime, type SendTimePreview } from '@/lib/broadcasts/local-time-flag';
 import { holdoutSplit } from '@/components/broadcasts/ab-test-ui';
 
@@ -70,7 +73,7 @@ interface Step4Props {
    * number chosen under "Send from" (null = the workspace default; the picker
    * only shows when the workspace has two or more numbers).
    */
-  onSend: (scheduledAt?: string, options?: { whatsappConfigId: string | null }) => void;
+  onSend: (scheduledAt?: string, options?: { whatsappConfigId: string | null; numbers?: NumberChoice }) => void;
   /** Variable mappings and header media, so a test send matches the real campaign. */
   variables: Record<string, VariableMapping>;
   headerMediaUrl?: string;
@@ -96,6 +99,8 @@ interface Step4Props {
   onSendWindowChange: (window: { start: number; end: number } | null) => void;
   /** A time where each person is, instead of quiet hours (backlog 92); absent while the server has it switched off. */
   sendTime?: { value: SendTime | null; onChange: (value: SendTime | null) => void };
+  /** Several numbers (backlog 74); absent while the server has it switched off. */
+  several?: { value: NumberChoice | null; onChange: (value: NumberChoice | null) => void };
   /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
   failedTag?: FailedTagChoice | null;
   onFailedTagChange?: (choice: FailedTagChoice | null) => void;
@@ -133,6 +138,7 @@ export function Step4ScheduleSend({
   sendWindow,
   onSendWindowChange,
   sendTime,
+  several,
   failedTag = null,
   onFailedTagChange,
   replies,
@@ -152,6 +158,7 @@ export function Step4ScheduleSend({
   const tl = useTranslations('Campaigns.dailyLimit');
   const tAb = useTranslations('Campaigns.abTest');
   const tn = useTranslations('whatsappNumbers');
+  const tnum = useTranslations('Campaigns.numbers');
   const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
   // A template is approved per WhatsApp Business Account, so only numbers in
@@ -161,7 +168,13 @@ export function Step4ScheduleSend({
   const defaultNumber = allNumbers.find((n) => n.is_default);
   // Shown in the summary and confirmation only when there is a choice to see.
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
-  const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
+  // Backlog 74: the numbers that can share this campaign with the main one, and what the campaign gets.
+  const shared = several ? sharedNumbers(numbers, sendingNumber) : [];
+  const showSeveral = !!several && (shared.length > 1 || !!several.value);
+  const chosen = several ? chosenNumbers(several.value, shared) : null;
+  const numbersMissing = !!several?.value && !chosen;
+  const sendFromLabel = chosen ? chosen.mode === 'own' ? tnum('mode.own') : chosen.ids.flatMap((id) => shared.filter((n) => n.id === id).map((n) => numberLabel(n, tn))).join(', ')
+    : allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
   // The cost cap (ie-e). Without a price for this template's category nothing could be counted, so none is offered.
   const capAvailable = !!costCapInfo?.rate_available[costRateCategory(template.category)];
@@ -269,25 +282,31 @@ export function Step4ScheduleSend({
   // How the people's own times fall (backlog 92); null without them, and while a choice is not valid yet.
   const [times, setTimes] = useState<SendTimePreview | null>(null);
   const timesFor = timed && sendTimeValid(timed) && scheduleValid ? JSON.stringify({ sendTime: timed, ...(scheduledDate ? { scheduledAt: scheduledDate.toISOString() } : {}) }) : null;
+  // How many people each number gets, with its own limit (backlog 74); null with one number.
+  const [shares, setShares] = useState<NumberShare[] | null>(null);
+  const numbersFor = chosen ? JSON.stringify({ numbers: chosen }) : null;
+  const mainNumberId = fromNumberId ?? (chosen ? sendingNumber?.id ?? null : null);
 
   useEffect(() => {
     let live = true;
-    campaignReach(audience, fromNumberId, timesFor ? JSON.parse(timesFor) : null)
+    campaignReach(audience, mainNumberId, timesFor || numbersFor ? { ...JSON.parse(timesFor ?? '{}'), ...JSON.parse(numbersFor ?? '{}') } : null)
       .then((reach) => {
         if (!live) return;
         setEstimatedReach(reach.count);
         setDailyLimit(reach.dailyLimit ?? null);
         setOwnLimit(reach.ownLimit ?? null);
         setTimes(reach.times ?? null);
+        setShares(reach.numbers ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
     return () => { live = false; };
-  }, [audience, fromNumberId, reachAttempt, timesFor]);
+  }, [audience, mainNumberId, reachAttempt, timesFor, numbersFor]);
   // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
   const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
   // With an own limit no more than that goes out today, so Meta's limit is compared with that part.
-  const reachToday = ownLimit ? Math.min(estimatedReach, Math.max(0, ownLimit.perDay - ownLimit.usedToday)) : estimatedReach;
+  const sending = numbersFor && shares ? shares : [{ id: '', people: estimatedReach, ownLimit }];
+  const reachToday = sending.reduce((sum, n) => sum + (n.ownLimit ? Math.min(n.people, Math.max(0, n.ownLimit.perDay - n.ownLimit.usedToday)) : n.people), 0);
   const overDailyLimit = reachState === 'ready' && roomToday !== null && reachToday > roomToday;
   const offerEnds = [sendExtras, versionB?.sendExtras].flatMap((extras) => extras?.offerExpirationTimeMs === undefined ? []
     // The people held back by an A/B test get theirs that much later.
@@ -295,10 +314,11 @@ export function Step4ScheduleSend({
   const shownTimes = timesFor ? times : null;
   const timeProblem = sendTimeProblem(timed, guard?.quiet_hours_enabled && template.category?.toUpperCase() === 'MARKETING'
     ? { start: guard.quiet_start, end: guard.quiet_end } : null, shownTimes, offerEnds);
-  const spread = reachState === 'ready' && ownLimit ? dailyLimitPlan({
-    people: estimatedReach, own: ownLimit, start: scheduledDate ?? new Date(), windowStart: sendWindow?.start ?? null, timeZone: timeZone ?? appZone,
+  // With several numbers: the one that needs the most days.
+  const spread = reachState !== 'ready' ? null : sending.flatMap(({ people, ownLimit: own }) => own ? [{ people, perDay: own.perDay, ...dailyLimitPlan({
+    people, own, start: scheduledDate ?? new Date(), windowStart: sendWindow?.start ?? null, timeZone: timeZone ?? appZone,
     offerEnds, times: shownTimes,
-  }) : null;
+  }) }] : []).sort((a, b) => Number(!!b.refusal) - Number(!!a.refusal) || b.days - a.days)[0] ?? null;
 
   const heldBack = versionB && holdout && reachState === 'ready' ? { held: holdoutSplit(estimatedReach, holdout.percent).held, hours: holdout.waitHours } : null;
 
@@ -357,6 +377,8 @@ export function Step4ScheduleSend({
           />
         </div>
       )}
+
+      {showSeveral && several && <CampaignNumbersField value={several.value} onChange={several.onChange} usable={shared} people={reachState === 'ready' && numbersFor ? shares : null} />}
 
       {/* Summary Card */}
       <div className="rounded-xl border border-border p-4 space-y-3">
@@ -450,7 +472,7 @@ export function Step4ScheduleSend({
             })}
           </p>
         )}
-        {spread && ownLimit && <DailyLimitNote people={estimatedReach} perDay={ownLimit.perDay} metaPerDay={dailyLimit?.perDay ?? null} plan={spread} />}
+        {spread && <DailyLimitNote people={spread.people} perDay={spread.perDay} metaPerDay={dailyLimit?.perDay ?? null} plan={spread} />}
       </div>
 
       {versionB && onHoldoutChange && (
@@ -615,8 +637,8 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (!timed && sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal || timeProblem !== null}
-                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID, timeProblem && SEND_TIME_PROBLEM_ID].filter(Boolean).join(' ') || undefined}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (!timed && sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName) || capInvalid || repliesMissing || !!spread?.refusal || timeProblem !== null || numbersMissing}
+                aria-describedby={[capInvalid && 'campaign-cost-cap-missing', repliesMissing && 'campaign-replies-missing', spread?.refusal && DAILY_LIMIT_REFUSED_ID, timeProblem && SEND_TIME_PROBLEM_ID, numbersMissing && NUMBERS_PROBLEM_ID].filter(Boolean).join(' ') || undefined}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -644,7 +666,7 @@ export function Step4ScheduleSend({
                 {sendFromLabel && (
                   <span className="mt-2 block">{t('scheduleSend.confirmSendFrom', { number: sendFromLabel })}</span>
                 )}
-                {spread && spread.days > 1 && <span className="mt-2 block">{tl('days', { people: estimatedReach, days: spread.days })}</span>}
+                {spread && spread.days > 1 && <span className="mt-2 block">{tl('days', { people: spread.people, days: spread.days })}</span>}
                 {timed && <span className="mt-2 block">{tst(`confirm.${timed.mode}`, { time: formatClock(timed.start), latest: formatClock(timed.latest) })}</span>}
                 {!timed && sendWindow && (
                   <span className="mt-2 block">
@@ -677,7 +699,7 @@ export function Step4ScheduleSend({
               <Button
                 onClick={() => {
                   setShowConfirm(false);
-                  onSend(scheduledDate?.toISOString(), { whatsappConfigId: fromNumberId });
+                  onSend(scheduledDate?.toISOString(), { whatsappConfigId: mainNumberId, ...(chosen ? { numbers: chosen } : {}) });
                 }}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
