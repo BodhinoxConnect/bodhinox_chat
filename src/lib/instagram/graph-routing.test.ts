@@ -10,7 +10,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  connectionKindOf, deleteComment, getAccountInsights, getComment, getFollowersCount, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listMedia, listMediaComments,
+  answerCollabInvite, connectionKindOf, deleteComment, getAccountInsights, getComment, getFollowersCount, getInstagramAccount, getMe, getMediaCommentsEnabled, getProfile, listCollabInvites, listMedia, listMediaComments,
   listMediaPage, onConnection, replyToComment, setCommentHidden, setMediaCommentsEnabled,
   sendAttachment, sendButtonTemplate, sendGenericTemplate, sendPrivateReply, sendQuickReplies, sendReaction, sendText, sendTypingOn,
   setIceBreakers, setPersistentMenu, subscribe, unsubscribe,
@@ -49,6 +49,8 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   setMediaCommentsEnabled: () => setMediaCommentsEnabled('1800001', TOKEN, false),
   getAccountInsights: () => getAccountInsights(IG, TOKEN, { metrics: ['reach'], period: 'day' }),
   getFollowersCount: () => getFollowersCount(IG, TOKEN),
+  listCollabInvites: () => listCollabInvites(IG, TOKEN),
+  answerCollabInvite: () => answerCollabInvite(IG, TOKEN, '1800001', true),
 };
 
 beforeEach(() => {

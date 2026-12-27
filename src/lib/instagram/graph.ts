@@ -30,6 +30,7 @@ import {
   buttonTemplateFits, genericTemplateFits, iceBreakersFit, persistentMenuFits, quickRepliesFit, validCommentReply, validInstagramText,
   type IceBreaker, type IgGenericCard, type IgTemplateButton, type PersistentMenuItem, type QuickReply,
 } from './graph-limits';
+import type { CollabInvitePage } from './collab-invites';
 
 export {
   INSTAGRAM_LIMITS, buttonTemplateFits, genericTemplateFits, iceBreakersFit, persistentMenuFits, quickRepliesFit, utf8Bytes,
@@ -128,7 +129,7 @@ async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, token: st
  * exchange), which JSON.parse would round. Id-valued keys are read as strings.
  */
 function parseIds(text: string): unknown {
-  return JSON.parse(text.replace(/"(user_id|id|recipient_id)"\s*:\s*(\d{1,32})(?=\s*[,}\]])/g, '"$1":"$2"'));
+  return JSON.parse(text.replace(/"(user_id|id|recipient_id|media_id)"\s*:\s*(\d{1,32})(?=\s*[,}\]])/g, '"$1":"$2"'));
 }
 
 // Stage 4: an account connected through a Facebook Page is reached on graph.facebook.com
@@ -1054,6 +1055,38 @@ export function scopesFromUnifiedPermissions(granted: readonly string[]): string
 // Error classification shared with Phase 10 (same MetaApiError shape).
 import { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode } from '@/lib/meta-ads/graph';
 export { isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, metaErrorCode };
+
+// ---------------------------------------------------------------- collaboration invites (A06 112)
+// GET and POST /{ig-user-id}/collaboration_invites (Meta's IG User Collaboration reference, checked 2026-12-27): on
+// graph.facebook.com only, with instagram_basic. Meta allows 300 reads and 50 answers per account in 24 hours.
+const COLLAB_PAGE_SIZE = 25;
+
+/** One page of the open invites. An answer without a list throws: "no invites" must never be a guess. */
+export async function listCollabInvites(igUserId: string, token: string): Promise<CollabInvitePage> {
+  const result = await call<{ data?: unknown; paging?: { next?: unknown } } | null>('GET',
+    graph(`${assertId(igUserId)}/collaboration_invites`, { limit: COLLAB_PAGE_SIZE }), token);
+  if (!Array.isArray(result?.data)) throw new MetaApiError('Meta API error: collaboration invites', { httpStatus: 502 });
+  const invites = result.data.slice(0, COLLAB_PAGE_SIZE).flatMap((raw: unknown) => {
+    const row = (raw ?? {}) as Record<string, unknown>;
+    const mediaId = igId(row.media_id);
+    const picture = instagramPhotoUrl(row.media_url);
+    return mediaId ? [{
+      media_id: mediaId,
+      owner: str(row.media_owner_username, 64),
+      caption: str(row.caption, CAPTION_MAX),
+      // Meta sends the video itself for a reel; that is no picture.
+      picture_url: picture && !/\.(mp4|mov|m4v)$/i.test(new URL(picture).pathname) ? picture : null,
+    }] : [];
+  });
+  return { invites, more: typeof result.paging?.next === 'string' || result.data.length >= COLLAB_PAGE_SIZE };
+}
+
+/** Accept or decline one invite. True only when Meta says it is done; anything else is no clear answer. */
+export async function answerCollabInvite(igUserId: string, token: string, mediaId: string, accept: boolean): Promise<boolean> {
+  const result = await call<{ success?: unknown } | null>('POST',
+    graph(`${assertId(igUserId)}/collaboration_invites`, { media_id: assertId(mediaId), accept: String(accept) }), token);
+  return result?.success === true;
+}
 
 // ---------------------------------------------------------------- account insights (v2.4-h)
 // GET /{ig-user-id}/insights (Meta's Instagram User Insights reference, checked 2026-12-18). Read-only; callers run it

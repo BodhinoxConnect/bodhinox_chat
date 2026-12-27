@@ -94,6 +94,8 @@ export type InstagramStatus =
     commentAutoHideEnabled?: true;
     /** v2.4-h: Instagram › Insights › Account. */
     accountInsightsEnabled?: true;
+    /** A06 (112): Instagram › Home shows invites to be co-author of a post; absent while the switch is off. */
+    collabInvitesEnabled?: true;
     /** v2.4-c: a comment trigger can listen to comments on any of the account's ads; absent while the switch is off. */
     adCommentsEnabled?: true;
     /** v2.4-d: a comment trigger can wait for a post with a caption code; absent while the switch is off. */
@@ -265,6 +267,14 @@ export function instagramInsightsEnabled(env: Env = process.env): boolean {
 }
 
 /**
+ * A06 (112): the card with invites to be co-author of a post on Instagram > Home. Off by default: the card is gone and
+ * its route answers 404, until INSTAGRAM_COLLAB_INVITES_ENABLED=true (with INSTAGRAM_ENABLED). Web only.
+ */
+export function instagramCollabInvitesEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_COLLAB_INVITES_ENABLED === 'true';
+}
+
+/**
  * The customer's Instagram profile photo in the inbox (profile-photo.ts). Off by default: profile_pic is never asked for,
  * no photo is saved and no refresh is queued (a queued one ends without a Meta call), until
  * INSTAGRAM_PROFILE_PHOTOS_ENABLED=true (with INSTAGRAM_ENABLED). Photos already saved stay until their links expire.
@@ -395,6 +405,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
     ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
     ...(instagramInsightsEnabled(env) ? { accountInsightsEnabled: true as const } : {}),
+    ...(instagramCollabInvitesEnabled(env) ? { collabInvitesEnabled: true as const } : {}),
     ...(igAdCommentsEnabled(env) ? { adCommentsEnabled: true as const } : {}),
     ...(igCaptionCodeEnabled(env) ? { captionCodeEnabled: true as const } : {}),
     ...(instagramSharedPostTriggerEnabled(env) ? { sharedPostTriggerEnabled: true as const } : {}),

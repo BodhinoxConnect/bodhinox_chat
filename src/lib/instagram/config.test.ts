@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  igAdCommentsEnabled, igCaptionCodeEnabled, igCommentCatchupEnabled, instagramAvailable, instagramBackupPublicReplyEnabled, instagramCollabInvitesEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramInsightsEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramProfilePhotosEnabled, instagramScheduledAutomationsEnabled, instagramSharedPostTriggerEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -219,6 +219,14 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramInsightsEnabled(on)).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, accountInsightsEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('accountInsightsEnabled');
+  });
+  it('collaboration invites need INSTAGRAM_COLLAB_INVITES_ENABLED and INSTAGRAM_ENABLED (A06 112)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', INSTAGRAM_COLLAB_INVITES_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, { INSTAGRAM_COLLAB_INVITES_ENABLED: 'true' }, { ...on, INSTAGRAM_COLLAB_INVITES_ENABLED: 'TRUE' }])
+      expect(instagramCollabInvitesEnabled(env)).toBe(false);
+    expect(instagramCollabInvitesEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, collabInvitesEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('collabInvitesEnabled');
   });
   it('caption codes need IG_CAPTION_CODE_ENABLED and INSTAGRAM_ENABLED (v2.4-d)', () => {
     const on = { INSTAGRAM_ENABLED: 'true', IG_CAPTION_CODE_ENABLED: 'true' };
