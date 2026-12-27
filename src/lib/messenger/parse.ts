@@ -78,6 +78,31 @@ function itemsOf(message: Record<string, unknown>, messageId: string): Messenger
   });
 }
 
+const leaf = (value: unknown) => (['string', 'number', 'boolean'].includes(typeof value) ? value : undefined);
+const pick = (value: unknown, ...keys: string[]) => {
+  const source = obj(value);
+  return source ? Object.fromEntries(keys.map((key) => [key, leaf(source[key])])) : undefined;
+};
+
+/**
+ * What parseMessengerEvent reads of an event, and nothing else: only this is stored until the job is done. Keys are ours, so no name
+ * or depth that Meta sends can make PostgreSQL refuse the delivery. A field read above must be named here (parse.test.ts compares).
+ */
+export function keptFields(raw: unknown): Record<string, unknown> {
+  const event = obj(raw), message = obj(event?.message);
+  return {
+    timestamp: leaf(event?.timestamp),
+    message: message ? {
+      ...pick(message, 'mid', 'text', 'is_echo', 'is_deleted', 'app_id'),
+      reply_to: pick(message.reply_to, 'mid'),
+      quick_reply: pick(message.quick_reply, 'payload'),
+      attachments: Array.isArray(message.attachments) ? message.attachments.slice(0, MAX_ATTACHMENTS)
+        .map((attachment) => ({ ...pick(attachment, 'type', 'url'), payload: pick(obj(attachment)?.payload, 'url', 'sticker_id') })) : undefined,
+    } : undefined,
+    postback: pick(event?.postback, 'mid', 'title', 'payload'),
+  };
+}
+
 /** `pageId`: the Page whose entry carries the event. `appId`: our Meta app, whose own echoes are ignored (the sender stores its message). */
 export function parseMessengerEvent(pageId: string, raw: unknown, appId: string | null = null, now: Date = new Date()): MessengerEvent {
   const event = obj(raw);

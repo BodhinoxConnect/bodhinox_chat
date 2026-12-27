@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { cleanText, parseMessengerEvent } from './parse';
+import { cleanText, keptFields, parseMessengerEvent } from './parse';
 
 const PAGE = '111', PSID = '9001', APP = '555', NOW = new Date('2027-04-20T10:00:00Z');
 const at = NOW.getTime() - 5_000;
 const inbound = (message: unknown, extra: Record<string, unknown> = {}) => ({ sender: { id: PSID }, recipient: { id: PAGE }, timestamp: at, message, ...extra });
 const echo = (message: Record<string, unknown>) => ({ sender: { id: PAGE }, recipient: { id: PSID }, timestamp: at, message: { is_echo: true, ...message } });
-const parse = (raw: unknown, appId: string | null = APP) => parseMessengerEvent(PAGE, raw, appId, NOW);
+/** Every event of this file is also read from what the webhook stores of it: the same answer. */
+const parse = (raw: unknown, appId: string | null = APP) => {
+  const event = parseMessengerEvent(PAGE, raw, appId, NOW), { sender, recipient } = (raw ?? {}) as Record<string, unknown>;
+  expect(parseMessengerEvent(PAGE, JSON.parse(JSON.stringify({ sender, recipient, ...keptFields(raw) })), appId, NOW)).toEqual(event);
+  return event;
+};
 const items = (raw: unknown) => {
   const event = parse(raw);
   return event.kind === 'ignored' ? null : event.items.map(({ messageId, contentType, text, mediaUrl, interactiveReplyId, extra }) => [messageId, contentType, text, mediaUrl ?? interactiveReplyId, extra]);
