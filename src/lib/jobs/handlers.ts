@@ -712,6 +712,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'voice.dial_place')
       // ca3-c: phones the person once, after the last check; an unclear result is never dialled again.
       await (await import('@/lib/voice/outbound-dial')).runVoiceDialPlace(accountId, uuid(job.payload.callId));
+    else if (job.type === 'voice.dial_lookup')
+      // ca3-c: reads the phone company's record of one call the AI made, as proof. It never dials.
+      await (await import('@/lib/voice/outbound-lookup')).runVoiceDialLookup(accountId, uuid(job.payload.callId), job.payload.look, assertLease);
     else if (job.type === 'voice.topup')
       // ca3-a: a payment event or a look at one top-up; the ledger's key credits it once.
       await (await import('@/lib/billing/voice-topups')).runVoiceTopupJob(accountId, job.payload, assertLease);

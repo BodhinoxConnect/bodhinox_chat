@@ -1,6 +1,6 @@
 /**
  * Queues voice.postcall for one call (ca2-a), in the transaction that ends or confirms it. The statement decides itself: only an
- * answered call that has ended, that the phone company confirmed where it must (confirmation.ts), and that was not read yet.
+ * answered call that has ended, that the phone company confirmed where it must (confirmation.ts), that no answering machine took, and that was not read yet.
  * One job row per call: a running one stays as it is, a waiting one waits anew, and one that ended without a result (a call that was
  * opened again, AI credits used up) gets another turn at the next end or proof.
  */
@@ -23,7 +23,7 @@ export async function queuePostcallTx(tx: TenantTransaction, accountId: string, 
       now() + make_interval(secs => ${WAIT_FOR_TURNS_SECONDS}::int), ${MAX_ATTEMPTS}::int
     FROM voice_calls c
     WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at IS NOT NULL AND c.answered_at IS NOT NULL
-      AND ${voiceProvenSql('c')}
+      AND ${voiceProvenSql('c')} AND c.end_reason IS DISTINCT FROM 'voicemail'
       AND NOT EXISTS (SELECT 1 FROM voice_call_summaries s WHERE s.account_id = c.account_id AND s.call_id = c.id)
     ON CONFLICT (dedupe_key) DO UPDATE SET status = 'pending', attempts = 0, run_at = EXCLUDED.run_at, lease_until = NULL, lease_token = NULL,
       last_error = NULL

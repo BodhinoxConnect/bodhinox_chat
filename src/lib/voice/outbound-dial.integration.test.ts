@@ -8,6 +8,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { handleJob } from '@/lib/jobs/handlers';
 import type { Job } from '@/lib/jobs/queue';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool } from '@/test/tenancy/fixtures';
 import { answered, finish, grantCall, postVoice, q, ready, resetVoice, setUpVoice, VOICE_TEST_SECRET, type VoiceTenant } from '@/test/tenancy/voice';
 import { mergeContacts } from '@/lib/contacts/merge';
@@ -17,10 +18,15 @@ import { lockCall } from './call-tokens';
 import { deleteVoiceCall } from './delete-call';
 import { setVoiceLineOutboundTrunk } from './lines';
 import { runVoiceDial, runVoiceDialPlace, scheduleVoiceDials } from './outbound-dial';
+import { runVoiceDialLookup } from './outbound-lookup';
 import type { OutboundRules } from './outbound-rules';
-import { clearLostDials } from './outbound-settle';
+import { clearLostDials, queueDialLookup } from './outbound-settle';
+import { queuePostcallTx } from './postcall-queue';
+import { persistProviderReceipts } from './provider-receipts';
+import { runVoiceStatus } from './provider-status';
 import { sweepVoiceData } from './retention';
 import { runVoiceCallsSweep } from './sweep';
+import { parsePlivoRecord } from './telephony/plivo-records';
 import { settleWallet } from './wallet/settle';
 
 const STAFF = `dial-${randomUUID().slice(0, 8)}@example.invalid`, REASON = 'Written by a database test';
@@ -38,6 +44,15 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
   const accounts = () => [a.accountId, b.accountId];
   /** What was sent to LiveKit, and what it answers to a dial and to a new room. */
   const livekit = { sent: [] as { method: string; body: Record<string, unknown> }[], dial: null as null | (() => Promise<Response>), room: null as null | (() => Promise<Response>) };
+  /** The phone company's records of calls out, and how it answers. */
+  const plivo = { records: [] as Record<string, unknown>[], asked: [] as string[], status: 200, total: null as number | null, unfiltered: false, before: null as null | (() => Promise<void>) };
+  const readPlivo = async (url: URL, init: RequestInit) => {
+    expect(init.method).toBe('GET');
+    plivo.asked.push(url.pathname);
+    await plivo.before?.();
+    const to = url.searchParams.get('to_number'), found = plivo.records.filter((r) => plivo.unfiltered || String(r.to_number).replace('+', '') === to);
+    return Response.json({ meta: { total_count: plivo.total ?? found.length }, objects: found }, { status: plivo.status });
+  };
   const sentTo = (method: string) => livekit.sent.filter((s) => s.method === method).map((s) => s.body);
   const dials = () => sentTo('CreateSIPParticipant');
   const twirp = (status: number, code: string) => async () => new Response(JSON.stringify({ code }), { status });
@@ -96,7 +111,9 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       LIVEKIT_API_KEY: 'APItestkey0000', LIVEKIT_API_SECRET: 'test-only-livekit-secret-0123456789abcdefghij', VOICE_LIVEKIT_AGENT_NAME: 'bodhinox-voice',
       NEXT_PUBLIC_VOICE_LIVEKIT_URL: 'wss://bodhinox-test.livekit.cloud' })) vi.stubEnv(name, value);
     Object.assign(livekit, { sent: [], dial: null, room: null });
+    Object.assign(plivo, { records: [], asked: [], status: 200, total: null, unfiltered: false, before: null });
     vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (url.startsWith('https://api.plivo.com/')) return readPlivo(new URL(url), init);
       const method = url.split('/').at(-1)!;
       livekit.sent.push({ method, body: JSON.parse(String(init.body)) as Record<string, unknown> });
       if (method === 'CreateSIPParticipant') return livekit.dial ? livekit.dial() : Response.json({ sip_call_id: `SCL_${randomBytes(6).toString('hex')}` });
@@ -1242,6 +1259,363 @@ describe.skipIf(!fixtureDatabaseUrls())('the dial of a call the AI makes on Post
       await dueNow(id);
       await tick();
       expect(await jobs(id)).toHaveLength(2);
+    });
+  });
+
+  describe("the phone company's record (voice.dial_lookup)", () => {
+    const seconds = (n: number) => new Date(Date.now() + n * 1000);
+    const plivoTime = (at: Date) => at.toISOString().slice(0, 19).replace('T', ' ');
+    /** A call out as Plivo lists it. Not answered, unless it has a length. */
+    const record = (change: Record<string, unknown> = {}, length = 0, start = seconds(0)) => {
+      const row = { call_uuid: `dialtest-${randomUUID()}`, call_direction: 'outbound', from_number: a.number, to_number: NUMBER, initiation_time: plivoTime(start),
+        answer_time: length ? plivoTime(start) : null, end_time: plivoTime(new Date(start.getTime() + (length || 1) * 1000)), call_duration: length, hangup_cause_code: length ? 4000 : 3010, hangup_source: 'Callee', ...change };
+      plivo.records.push(row);
+      return row;
+    };
+    const pushed = (row: ReturnType<typeof record>) => persistProviderReceipts('webhook', [parsePlivoRecord(row)!]);
+    const lookup = (callId: string, look = 1) => runVoiceDialLookup(a.accountId, callId, look);
+    /** The voice.status jobs that wait, one after another. */
+    const reports = async () => {
+      for (;;) {
+        const [job] = await q<{ id: string; payload: Record<string, unknown> }>("UPDATE jobs SET status = 'done' WHERE id = (SELECT id FROM jobs WHERE type = 'voice.status' AND status = 'pending' AND lane_key LIKE 'voice:dialtest-%' ORDER BY created_at, id LIMIT 1) RETURNING id::text, payload");
+        if (!job) return;
+        await runVoiceStatus(job.payload);
+      }
+    };
+    const receipts = () => q<{ source: string; outcome: string; call_id: string | null; line_number: string | null; caller_number: string | null }>(
+      "SELECT source, outcome, call_id::text, line_number, caller_number FROM voice_webhook_receipts WHERE call_uuid LIKE 'dialtest-%' ORDER BY source, received_at");
+    const proof = async (callId: string) => (await q<{ confirmed: boolean; length: number | null }>('SELECT provider_confirmed_at IS NOT NULL AS confirmed, provider_duration_seconds AS length FROM voice_calls WHERE id = $1', [callId]))[0];
+    /** The person's phone rang, and our service cannot say how it ended. */
+    const unclear = async (id: string) => {
+      const call = await dialled(id);
+      await end(call.token, { outcome: 'failed', ended_by: 'service', reason: 'service_error' });
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+      return call;
+    };
+    /** Nothing was decided: no link, no proof, and the number stays taken. */
+    const undecided = async (id: string, callId: string) => {
+      await reports();
+      expect((await receipts()).filter((r) => r.call_id !== null)).toEqual([]);
+      expect(await proof(callId)).toMatchObject({ confirmed: false });
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+    };
+
+    beforeEach(async () => {
+      vi.stubEnv('PLIVO_AUTH_ID', 'MATESTTESTTESTTEST00');
+      vi.stubEnv('PLIVO_AUTH_TOKEN', 'test-plivo-token-0000');
+      // Plivo's times are whole seconds: a line made a moment ago would be younger than its call.
+      await q("UPDATE voice_lines SET created_at = created_at - interval '1 hour' WHERE account_id = ANY($1::uuid[])", [accounts()]);
+    });
+    afterEach(async () => { await q("DELETE FROM jobs WHERE type = 'voice.status' AND lane_key LIKE 'voice:dialtest-%'"); });
+
+    it('is looked for after every dial that is not confirmed, once per end, and never for a call that was not dialled', async () => {
+      const never = await request(), { callId: notDialled, token } = await prepared(never);
+      await end(token, { outcome: 'failed', ended_by: 'service', reason: 'dial_failed' });
+      expect(await openJobs('voice.dial_lookup')).toEqual([]);
+      await q('DELETE FROM voice_call_requests WHERE id = $1', [never]);
+      for (const change of [talked(), busy, { outcome: 'failed', ended_by: 'service', reason: 'dial_failed' }, { outcome: 'failed', ended_by: 'service', reason: 'service_error' }]) {
+        const { callId, token: agent } = await dialled(await request());
+        await end(agent, change);
+        const own = async () => (await openJobs('voice.dial_lookup')).filter((job) => job.payload.callId === callId);
+        const [job] = await own();
+        expect(job.payload).toEqual({ callId, look: 1 });
+        // Again: an unclear request is settled anew by a person's click and by the clean-up.
+        await withTenant({ accountId: a.accountId, role: 'owner' }, async (tx) => { await callEndedTx(tx, a.accountId, callId); await queueDialLookup(tx, a.accountId, callId, 1); }, getWorkerPrisma());
+        expect(await own()).toHaveLength(1);
+        await q('DELETE FROM voice_call_requests WHERE call_id = $1', [callId]);
+        // The wish of the call before stays in its send record: the next one is about nobody that waits.
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+      }
+      expect(await lookup(notDialled)).toBeUndefined();
+      expect(plivo.asked).toEqual([]);
+    });
+
+    it('looks 3, 10, 30 and 55 minutes after the end, also when Plivo is down, and not after 150 minutes', async () => {
+      const id = await request(), { callId } = await unclear(id);
+      plivo.status = 503;
+      for (let look = 1; look <= 4; look++) await expect(lookup(callId, look)).rejects.toThrow('voice dial lookup: unavailable');
+      const jobs = await q<{ look: number; after: number; max: number }>(`SELECT (j.payload->>'look')::int AS look, round(extract(epoch FROM j.run_at - c.ended_at) / 60)::int AS after, j.max_attempts::int AS max
+        FROM jobs j JOIN voice_calls c ON c.id = $2 WHERE j.tenant_id = $1 AND j.type = 'voice.dial_lookup' ORDER BY 1`, [a.accountId, callId]);
+      expect(jobs).toEqual([3, 10, 30, 55].map((after, i) => ({ look: i + 1, after, max: 5 })));
+      await undecided(id, callId);
+      const asked = plivo.asked.length;
+      await age('voice_calls', callId, '151 minutes');
+      await lookup(callId);
+      expect(plivo.asked).toHaveLength(asked);
+      for (const bad of [0, 5, 1.5, '1', undefined]) await expect(runVoiceDialLookup(a.accountId, callId, bad)).rejects.toThrow('Invalid voice.dial_lookup payload');
+    });
+
+    it('no record says nothing: the dial stays with a person, the number stays taken, and nobody is phoned', async () => {
+      const id = await request();
+      livekit.dial = async () => { throw new Error('connection lost'); };
+      const { callId } = await dialled(id);
+      await swept(callId);
+      for (let look = 1; look <= 4; look++) await lookup(callId, look);
+      await undecided(id, callId);
+      await age('voice_calls', callId, '4 hours');
+      await clearLostDials(a.accountId);
+      expect(await of(id)).toMatchObject({ state: 'unclear', number: NUMBER });
+      expect(await intents()).toEqual([{ key: callId, status: 'unknown' }]);
+      expect(dials()).toHaveLength(1);
+    });
+
+    it('an answered record ends an unclear request as talked and closes the question to a person', async () => {
+      const id = await request();
+      livekit.dial = async () => { throw new Error('connection lost'); };
+      const { callId } = await dialled(id);
+      await swept(callId);
+      record({}, 30);
+      await lookup(callId);
+      expect(await of(id)).toMatchObject({ state: 'unclear' });
+      await reports();
+      expect(await of(id)).toMatchObject({ state: 'done', code: 'talked', number: null });
+      expect(await proof(callId)).toEqual({ confirmed: true, length: 30 });
+      expect((await calls())[0]).toMatchObject({ status: 'completed', reason: 'provider_ended' });
+      expect(await intents()).toEqual([{ key: callId, status: 'accepted' }]);
+      expect(await receipts()).toEqual([{ source: 'record', outcome: 'matched', call_id: callId, line_number: a.number, caller_number: null }]);
+    });
+
+    it('a record without an answer puts an unclear request on the ladder, and never ends it as talked', async () => {
+      const id = await request();
+      const { callId } = await dialled(id);
+      await swept(callId);
+      record();
+      await lookup(callId);
+      await reports();
+      expect(await waiting(id, LADDER[0])).toMatchObject({ code: 'provider_not_answered', attempts: 1 });
+      expect(await proof(callId)).toEqual({ confirmed: true, length: 0 });
+      expect((await calls())[0]).toMatchObject({ status: 'failed' });
+      // And the next try is a real one: the proof is no answer.
+      await dueNow(id);
+      await dialled(id);
+      expect(dials()).toHaveLength(2);
+    });
+
+    it('a wrong "busy" is corrected: who answered is not phoned again', async () => {
+      for (const change of [{}, { hangup_cause_code: 4590, call_duration: 0 }]) {
+        const id = await request(), { callId, token } = await dialled(id), before = dials().length;
+        await end(token, busy);
+        await waiting(id, LADDER[0]);
+        record(change, 25);
+        await lookup(callId);
+        await reports();
+        expect(await proof(callId)).toMatchObject({ confirmed: true });
+        expect((await receipts()).at(-1)).toMatchObject({ outcome: 'disagrees', call_id: callId });
+        await dueNow(id);
+        await dial(id);
+        expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+        expect(dials()).toHaveLength(before);
+        plivo.records.length = 0;
+      }
+    });
+
+    it('a talk is confirmed and charged once, whatever runs again', async () => {
+      const id = await request(), { callId, token } = await dialled(id);
+      await end(token, talked());
+      await settleWallet(a.accountId);
+      expect(await holds()).toEqual(['open']);
+      await pushed(record({}, 20, seconds(-20)));
+      await q("UPDATE voice_call_events SET occurred_at = now() - interval '21 seconds' WHERE call_id = $1 AND event_key = 'app:dial_sent'", [callId]);
+      for (let look = 1; look <= 3; look++) { await lookup(callId, look); await reports(); await settleWallet(a.accountId); }
+      expect(await holds()).toEqual(['charged']);
+      expect(await q("SELECT seconds::int, amount_paise::int AS paise FROM voice_wallet_ledger WHERE account_id = $1 AND kind = 'call'", [a.accountId])).toEqual([{ seconds: 20, paise: -200 }]);
+      expect(await q("SELECT 1 FROM voice_call_events WHERE call_id = $1 AND source = 'provider'", [callId])).toHaveLength(1);
+      expect((await receipts()).map((r) => [r.source, r.outcome, r.call_id])).toEqual([['record', 'matched', callId], ['webhook', 'matched', callId]]);
+    });
+
+    it('finds the number in both spellings, of the line and of the person', async () => {
+      const zero = (number: string) => `910${number.slice(2)}`;
+      for (const [line, shown, to] of [[a.number, zero(a.number), zero(NUMBER)], [zero(a.number), a.number, NUMBER], [zero(a.number), zero(a.number), `+${NUMBER}`]]) {
+        const id = await request(), { callId } = await dialled(id);
+        await q('UPDATE voice_lines SET phone_number = $2 WHERE id = $1', [a.lineId, line]);
+        await swept(callId);
+        // Plivo's filter compares the text without its plus.
+        record({ from_number: shown, to_number: to }, 30);
+        await lookup(callId);
+        await reports();
+        expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+        expect((await receipts()).at(-1)).toMatchObject({ outcome: 'matched', line_number: line });
+        await q('UPDATE voice_lines SET phone_number = $2 WHERE id = $1', [a.lineId, a.number]);
+        plivo.records.length = 0;
+      }
+    });
+
+    it('decides nothing when it is not sure which record is this call\'s', async () => {
+      const id = await request(), { callId } = await unclear(id);
+      const cases: [string, () => void][] = [
+        ['two fit', () => { record({}, 30); record(); }],
+        ['two fit after a failover', () => { record({ from_number: '918047000001' }, 30); record({ from_number: '918047000002' }); }],
+        ['too early', () => { record({}, 5, seconds(-20)); }],
+        ['too late', () => { record({}, 5, seconds(90)); }],
+        ['the line of another workspace', () => { record({ from_number: b.number }, 30); }],
+        ['no caller id', () => { record({ from_number: 'anonymous' }, 30); }],
+        ['one that cannot be read', () => { record({}, 30); record({ end_time: 'soon' }); }],
+        ['more than one page', () => { record({}, 30); plivo.total = 21; }],
+      ];
+      for (const [name, prepare] of cases) {
+        Object.assign(plivo, { records: [], total: null });
+        prepare();
+        await lookup(callId);
+        await undecided(id, callId).catch((error: Error) => { throw new Error(`${name}: ${error.message}`); });
+      }
+      // Plivo passed over our filter: nothing says whom these calls were to.
+      Object.assign(plivo, { records: [], total: null, unfiltered: true });
+      record({ to_number: '919000054321' }, 30);
+      await expect(lookup(callId)).rejects.toThrow('voice dial lookup: bad_reply');
+      await undecided(id, callId);
+    });
+
+    it('takes the record of a carrier failover only when none shows our line, and none that is another call\'s', async () => {
+      const id = await request(), { callId } = await unclear(id);
+      const other = record({ from_number: '918047000001' }, 30);
+      await persistProviderReceipts('record', [parsePlivoRecord(other)!]);
+      await reports();
+      await q('UPDATE voice_webhook_receipts SET call_id = gen_random_uuid() WHERE call_uuid = $1', [other.call_uuid]);
+      await lookup(callId);
+      expect(await proof(callId)).toMatchObject({ confirmed: false });
+      expect(await of(id)).toMatchObject({ state: 'unclear' });
+      record({ from_number: '918047000002' });
+      await lookup(callId, 2);
+      await reports();
+      expect(await waiting(id, LADDER[0])).toMatchObject({ attempts: 1 });
+      expect((await receipts()).filter((r) => r.call_id === callId)).toMatchObject([{ line_number: a.number, outcome: 'matched' }]);
+    });
+
+    it('a pushed report of a call out changes nothing until it is proven whose it is, before the look or after it', async () => {
+      const id = await request(), { callId } = await unclear(id), row = record({}, 30);
+      await pushed(row);
+      await reports();
+      expect(await receipts()).toMatchObject([{ source: 'webhook', outcome: 'outbound', call_id: null, caller_number: null }]);
+      await undecided(id, callId);
+      await lookup(callId);
+      await reports();
+      expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+      expect((await receipts()).map((r) => [r.source, r.outcome, r.call_id])).toEqual([['record', 'disagrees', callId], ['webhook', 'disagrees', callId]]);
+
+      const second = await request(), next = await unclear(second), later = record({}, 30, seconds(1));
+      plivo.records.shift();
+      await lookup(next.callId);
+      await pushed(later);
+      await reports();
+      expect((await receipts()).filter((r) => r.call_id === next.callId).map((r) => [r.source, r.outcome, r.line_number])).toEqual([['record', 'disagrees', a.number], ['webhook', 'disagrees', a.number]]);
+      expect(await q("SELECT 1 FROM voice_call_events WHERE call_id = $1 AND source = 'provider'", [next.callId])).toHaveLength(1);
+    });
+
+    it('a report that is being ended as "a call out" at the moment of the link is still applied', async () => {
+      const id = await request(), { callId } = await unclear(id), row = record({}, 30);
+      await persistProviderReceipts('record', [parsePlivoRecord(row)!]);
+      const [receipt] = await q<{ id: string }>('SELECT id::text FROM voice_webhook_receipts WHERE call_uuid = $1', [row.call_uuid]);
+      const linking = await fixtureOwnerPool().connect();
+      try {
+        await linking.query('BEGIN');
+        await linking.query('UPDATE voice_webhook_receipts SET call_id = $2, line_number = $3, looks = 1 WHERE id = $1', [receipt.id, callId, a.number]);
+        const old = runVoiceStatus({ receiptId: receipt.id, look: 0 });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await linking.query('COMMIT');
+        await old;
+      } finally { linking.release(); }
+      await runVoiceStatus({ receiptId: receipt.id, look: 1 });
+      expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+      expect(await receipts()).toMatchObject([{ outcome: 'disagrees' }]);
+    });
+
+    it('ends quietly when the call, the request or the contact is gone, and keeps no number of an erased person', async () => {
+      const deleted = await request(), first = await unclear(deleted);
+      record({}, 30);
+      await deleteVoiceCall({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, first.callId);
+      await lookup(first.callId);
+      expect(plivo.asked).toEqual([]);
+      await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+      await q('DELETE FROM voice_call_requests WHERE id = $1', [deleted]);
+
+      const erased = await request(), { callId } = await unclear(erased);
+      // Erased between the question and the answer, and at the same moment as the look.
+      plivo.before = async () => { plivo.before = null; await runContactErasure(a.accountId, { contactId, requestedBy: a.users.owner.userId }, randomUUID()); };
+      await lookup(callId);
+      expect(await receipts()).toEqual([]);
+      for (let round = 0; round < 6; round++) {
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+        contactId = await contact(a, `+${NUMBER}`);
+        plivo.records.length = 0;
+        const next = await unclear(await request());
+        record({}, 30);
+        const erase = () => runContactErasure(a.accountId, { contactId, requestedBy: a.users.owner.userId }, randomUUID());
+        await Promise.all(round % 2 ? [erase(), lookup(next.callId)] : [lookup(next.callId), erase()]);
+        await reports();
+        expect(await calls()).toEqual([]);
+      }
+      expect(await q("SELECT 1 FROM voice_webhook_receipts r WHERE call_uuid LIKE 'dialtest-%' AND r::text LIKE $1", [`%${NUMBER.slice(2)}%`])).toEqual([]);
+      expect(await q("SELECT 1 FROM jobs j WHERE j.type IN ('voice.status', 'voice.dial_lookup') AND j::text LIKE $1", [`%${NUMBER.slice(2)}%`])).toEqual([]);
+    });
+
+    it('a contact that is only deleted: the call still gets its proof, by the number kept on it', async () => {
+      const id = await request(), { callId } = await unclear(id);
+      await q('DELETE FROM contacts WHERE id = $1', [contactId]);
+      record({}, 30);
+      await lookup(callId);
+      await reports();
+      expect(await proof(callId)).toEqual({ confirmed: true, length: 30 });
+    });
+
+    it('two looks, the late end, the sweep, the clean-up and a person\'s click at the same moment leave one clear result, and nobody who answered is phoned', async () => {
+      for (let round = 0; round < 8; round++) {
+        const answer = round % 2 === 0, id = await request(), before = dials().length;
+        livekit.dial = async () => { throw new Error('connection lost'); };
+        const { callId, token } = await dialled(id);
+        await swept(callId);
+        // The list lets a person decide 20 minutes after the dial.
+        await q("UPDATE outbound_intents SET created_at = created_at - interval '21 minutes' WHERE account_id = $1 AND idempotency_key LIKE $2", [a.accountId, `%:${callId}`]);
+        const [{ id: item }] = await q<{ id: string }>('SELECT id::text FROM outbound_intents WHERE account_id = $1 AND idempotency_key LIKE $2', [a.accountId, `%:${callId}`]);
+        record({}, answer ? 30 : 0);
+        const click = () => resolveNeedsReview({ accountId: a.accountId, userId: a.users.owner.userId, role: 'owner' }, item, 'send_again').catch(() => null);
+        const work: (() => Promise<unknown>)[] = [() => lookup(callId).then(reports), () => lookup(callId, 2).then(reports), click, () => runVoiceCallsSweep(a.accountId), () => clearLostDials(a.accountId),
+          () => postVoice('finish', finish({ outcome: 'failed', ended_by: 'service', reason: 'service_error' }), token)];
+        await Promise.all([...work.slice(round % work.length), ...work.slice(0, round % work.length)].map((run) => run()));
+        await reports();
+        expect(await proof(callId)).toMatchObject({ confirmed: true });
+        expect((await receipts()).filter((r) => r.call_id === callId)).toHaveLength(1);
+        expect(['done', 'waiting']).toContain((await of(id)).state);
+        await dueNow(id);
+        await dial(id);
+        if (answer) expect(await of(id)).toMatchObject({ state: 'done', code: 'talked' });
+        expect(dials()).toHaveLength(before + 1);
+        // The next round begins with nobody waiting.
+        await q("UPDATE voice_calls SET status = 'failed', ended_at = now() WHERE account_id = $1 AND ended_at IS NULL", [a.accountId]);
+        await q('DELETE FROM voice_call_requests WHERE id = $1', [id]);
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+        plivo.records.length = 0;
+      }
+    });
+
+    it('five busy dials of one line in a row are shown to staff, once a day', async () => {
+      const items = () => q<{ detail: object }>("SELECT detail FROM billing_reconciliation_items WHERE account_id = $1 AND kind = 'line_provider_mismatch'", [a.accountId]);
+      const one = async (change: object) => {
+        const id = await request(), { callId, token } = await dialled(id);
+        await end(token, change);
+        await lookup(callId);
+        await q('DELETE FROM voice_call_requests WHERE id = $1', [id]);
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+      };
+      for (let i = 0; i < 4; i++) await one(busy);
+      await one({ ...NOBODY, reason: 'not_answered' });
+      for (let i = 0; i < 4; i++) await one(busy);
+      expect(await items()).toEqual([]);
+      await one(busy);
+      await one(busy);
+      expect(await items()).toEqual([{ detail: { reason: 'busy', workspace_id: a.accountId, busy_line_id: a.lineId } }]);
+    });
+
+    it('the words of an answering machine are not read for a summary', async () => {
+      vi.stubEnv('VOICE_CAPTURE_ENABLED', 'true');
+      for (const [reason, read] of [['voicemail', 0], ['caller_hung_up', 1]] as const) {
+        const { callId, token } = await dialled(await request());
+        await end(token, { ...talked(), reason });
+        await q('UPDATE voice_calls SET provider_confirmed_at = now() WHERE id = $1', [callId]);
+        await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => queuePostcallTx(tx, a.accountId, callId), getWorkerPrisma());
+        expect((await openJobs('voice.postcall')).filter((job) => job.payload.callId === callId)).toHaveLength(read);
+        await q('DELETE FROM voice_call_requests WHERE account_id = $1', [a.accountId]);
+        await q('DELETE FROM outbound_intents WHERE account_id = $1', [a.accountId]);
+      }
     });
   });
 });

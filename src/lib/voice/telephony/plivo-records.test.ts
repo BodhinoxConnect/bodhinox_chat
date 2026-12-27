@@ -102,6 +102,16 @@ describe('fetchRecordPage', () => {
     expect((init.headers as Record<string, string>).authorization).toBe(`Basic ${Buffer.from(`${credentials.authId}:${credentials.authToken}`).toString('base64')}`);
   });
 
+  it('asks for the calls out to one number, and refuses a reply about any other call', async () => {
+    const out = (change: object = {}) => record(1, NOW - MINUTE, { call_direction: 'outbound', from_number: LINE, to_number: CALLER, ...change });
+    const ask = (objects: object[]) => { const { fetcher, requests } = plivo(objects as never); return fetchRecordPage(credentials, { ...query, offset: 0, dialledNumber: '919812345678' }, fetcher).then((page) => ({ page, url: requests[0].url })); };
+    const { page, url } = await ask([out(), out({ to_number: '9109812345678' })]);
+    expect(url).toContain('/Zentrunk/Call/?to_number=919812345678&call_direction=outbound&end_time__gte=');
+    expect(page).toMatchObject({ ok: true, count: 2 });
+    expect(JSON.stringify(page)).not.toContain('9812345678');
+    for (const wrong of [{ to_number: '+919812345679' }, { to_number: null }, { call_direction: 'inbound' }]) expect((await ask([out(), out(wrong)])).page).toEqual({ ok: false, error: 'bad_reply' });
+  });
+
   it('sends nothing when the account id could change the address', async () => {
     const fetcher = vi.fn();
     for (const authId of ['../../v1/Other', 'MA TEST', 'MATEST?x=1', 'MATEST/evil', 'x@evil.example.test', ''])

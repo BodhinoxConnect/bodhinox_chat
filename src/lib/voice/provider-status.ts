@@ -83,10 +83,11 @@ export function providerAnswered(facts: Pick<ProviderFacts, 'answeredAt' | 'dura
  * Plivo's facts as an event for the state machine, and the code its event row keeps. end_reason allows no digits, so
  * Plivo's number goes only on the event.
  */
-export function providerEvent(facts: ProviderFacts): { event: VoiceEvent; code: string | undefined } {
+export function providerEvent(facts: ProviderFacts, outbound = false): { event: VoiceEvent; code: string | undefined } {
   const code = facts.hangupCode === null ? undefined : `plivo_${facts.hangupCode}`;
   const at = facts.endedAt;
-  if (facts.hangupCode === INDIA_MEDIA_BLOCK_CODE) return { event: { type: 'failed', at, code: 'media_left_india', source: 'provider' }, code };
+  // Of a call we made the answer counts more: whoever answered is not phoned again (outbound-settle.ts).
+  if (facts.hangupCode === INDIA_MEDIA_BLOCK_CODE && !(outbound && providerAnswered(facts))) return { event: { type: 'failed', at, code: 'media_left_india', source: 'provider' }, code };
   if (!providerAnswered(facts)) return { event: { type: 'not_answered', at, code: 'provider_not_answered', source: 'provider' }, code };
   return {
     event: { type: 'ended', at, by: 'provider', reason: 'provider_ended', answeredAt: facts.answeredAt, durationSeconds: facts.durationSeconds, source: 'provider' },
@@ -106,10 +107,11 @@ function fallbackAnswered(facts: ProviderFacts, fallback: string | null | undefi
 
 /** How Plivo's facts and our call, as it is stored after the event, agree. A final state never changes; the difference is shown. */
 export function receiptOutcome(facts: ProviderFacts,
-  call: { status: string; answered_at: Date | null; duration_seconds: number | null; fallback?: string | null }): MatchedOutcome {
+  call: { status: string; answered_at: Date | null; duration_seconds: number | null; fallback?: string | null; direction?: string }): MatchedOutcome {
   if (call.status === 'missed' && fallbackAnswered(facts, call.fallback)) return 'matched';
   const answered = providerAnswered(facts);
-  if (answered ? call.status === 'missed' : call.answered_at !== null) return 'disagrees';
+  // A call we made that nobody answered, by our own word, is 'failed', never 'missed'.
+  if (answered ? call.status === 'missed' || (call.direction === 'outbound' && call.answered_at === null) : call.answered_at !== null) return 'disagrees';
   if (answered && call.answered_at !== null && call.duration_seconds !== null && facts.durationSeconds !== null
     && Math.abs(call.duration_seconds - facts.durationSeconds) > DURATION_GAP_SECONDS) return 'duration_gap';
   return 'matched';
@@ -194,11 +196,14 @@ const factsOf = (r: Pick<ReceiptRow, 'call_uuid' | 'caller_number' | 'initiated_
 
 type Db = PrismaClient | TenantTransaction;
 
-/** Ends a waiting receipt. The caller's number goes with it (the table's CHECK demands that). False when it was no longer waiting. */
+/**
+ * Ends a waiting receipt. The caller's number goes with it (the table's CHECK demands that). False when it was no longer waiting, or when a report of a call
+ * out was linked to its call a moment ago (outbound-lookup.ts): its next look applies it.
+ */
 async function finish(db: Db, receiptId: string, outcome: FinalOutcome, ids: { lineId?: string; callId?: string } = {}): Promise<boolean> {
   const changed = await db.$executeRaw`UPDATE voice_webhook_receipts SET outcome = ${outcome}, processed_at = now(), caller_number = NULL,
       line_id = COALESCE(${ids.lineId ?? null}::uuid, line_id), call_id = COALESCE(${ids.callId ?? null}::uuid, call_id)
-    WHERE id = ${receiptId}::uuid AND outcome = 'waiting'`;
+    WHERE id = ${receiptId}::uuid AND outcome = 'waiting' AND (${outcome} <> 'outbound' OR call_id IS NULL)`;
   return changed === 1;
 }
 
@@ -235,7 +240,7 @@ async function lookAgain(tx: TenantTransaction, receipt: ReceiptRow, look: numbe
 type CandidateRow = MatchCandidate & { id: string };
 
 /** Calls of this workspace as rule c sees them: one by id, or those of a line that started near Plivo's start and belong to no other Plivo call. */
-async function candidates(tx: TenantTransaction, accountId: string, where: { callId: string } | { lineId: string; callUuid: string; initiatedAt: Date }): Promise<CandidateRow[]> {
+export async function matchCandidates(tx: TenantTransaction, accountId: string, where: { callId: string } | { lineId: string; callUuid: string; initiatedAt: Date }): Promise<CandidateRow[]> {
   const filter = 'callId' in where ? Prisma.sql`c.id = ${where.callId}::uuid`
     : Prisma.sql`c.line_id = ${where.lineId}::uuid AND c.channel = 'pstn' AND c.provider_confirmed_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM voice_webhook_receipts r WHERE r.call_id = c.id AND r.call_uuid <> ${where.callUuid})
@@ -275,7 +280,7 @@ async function findCall(tx: TenantTransaction, accountId: string, lineId: string
 
   // c. Line, caller and time.
   const facts = factsOf(receipt);
-  const near = await candidates(tx, accountId, { lineId, callUuid: receipt.call_uuid, initiatedAt: receipt.initiated_at });
+  const near = await matchCandidates(tx, accountId, { lineId, callUuid: receipt.call_uuid, initiatedAt: receipt.initiated_at });
   const verdicts = near.map((call) => ({ call, verdict: fitsCall(facts, call) }));
   const fits = verdicts.filter((v) => v.verdict === 'fits');
   let [chosen] = fits;
@@ -328,7 +333,7 @@ async function settle(tx: TenantTransaction, accountId: string, lineId: string, 
 
   // The call row first. Null: not of this workspace, or deleted since.
   const call = await lockCall(tx, found.callId);
-  const [now] = call ? await candidates(tx, accountId, { callId: call.id }) : [];
+  const [now] = call ? await matchCandidates(tx, accountId, { callId: call.id }) : [];
   if (!call || !now) {
     // A linked call that a person deleted since: the report was matched, and never looks for another call.
     if (found.rule === 'linked') { await finish(tx, receipt.id, 'matched'); return; }
@@ -365,7 +370,7 @@ async function settle(tx: TenantTransaction, accountId: string, lineId: string, 
     return lookAgain(tx, receipt, look, 'unseen', call.id);
 
   // 4 and 5. One event per Plivo call, whichever source reports it first.
-  const { event, code } = providerEvent(facts);
+  const { event, code } = providerEvent(facts, call.direction === 'outbound');
   const applied = await applyVoiceEvent(tx, call, event, { key: `plivo:${receipt.call_uuid}:ended`, source: 'provider', code, now: applyAt });
   // 6. A proven end frees the slot and closes the tokens; a call that stays live or unknown keeps them. Never revoked.
   if (FINAL.includes(applied.call.status)) await endCallTokens(tx, call.id);
@@ -391,7 +396,14 @@ export async function runVoiceStatus(payload: Record<string, unknown>, assertLea
   if (!receipt || receipt.outcome !== 'waiting') return;
 
   // Step 1: the line, and with it the workspace.
-  if (receipt.direction !== 'inbound') { await finish(db, receipt.id, 'outbound'); return; }
+  // A call we made: voice.dial_lookup links it to our call, or the other receipt of the same Plivo call is linked already. Else it changes nothing.
+  if (receipt.direction !== 'inbound' && receipt.call_id === null) {
+    const [twin] = await db.$queryRaw<Pick<ReceiptRow, 'call_id' | 'line_number'>[]>`UPDATE voice_webhook_receipts r SET call_id = t.call_id, line_number = t.line_number
+      FROM voice_webhook_receipts t WHERE r.id = ${receipt.id}::uuid AND r.outcome = 'waiting' AND r.call_id IS NULL AND t.call_uuid = r.call_uuid AND t.id <> r.id
+        AND t.direction = 'outbound' AND t.call_id IS NOT NULL RETURNING r.call_id::text, r.line_number`;
+    if (!twin) { await finish(db, receipt.id, 'outbound'); return; }
+    Object.assign(receipt, twin);
+  }
   if (receipt.line_number === null) { await finish(db, receipt.id, 'no_line'); return; }
   const lines = await db.$queryRaw<{ account_id: string; line_id: string; line_status: string }[]>`
     SELECT account_id::text, line_id::text, line_status FROM crm_voice_line_for_provider(${receipt.line_number}, ${receipt.initiated_at}::timestamptz)`;

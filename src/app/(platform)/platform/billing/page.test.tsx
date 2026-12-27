@@ -74,6 +74,7 @@ describe('items about phone numbers (ca3-b)', () => {
 
   it('the other kinds say what to do too', () => {
     expect(page('line_provider_mismatch', { reason: 'kyc', kyc_status: 'expired' })).toContain('Plivo no longer accepts the approval');
+    expect(page('line_provider_mismatch', { reason: 'busy', busy_line_id: 'l1' })).toContain('all ended as busy');
     const moved = page('line_provider_mismatch', { reason: 'number', found: 'main_account' });
     expect(moved).toContain('Plivo does not show this number in the sub-account linked');
     expect(moved).toContain('In our main account');

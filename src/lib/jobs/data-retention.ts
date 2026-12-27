@@ -120,7 +120,7 @@ export const SCHEDULE_JOB_TYPES = [
   'deals.closing_reminders',
   'commerce.winback_scan',
   'commerce.link_page_grid',
-  'voice.calls_sweep', 'voice.provider_records', 'voice.wallet', 'voice.rent', 'voice.line_check', 'voice.dial', 'voice.dial_place',
+  'voice.calls_sweep', 'voice.provider_records', 'voice.wallet', 'voice.rent', 'voice.line_check', 'voice.dial', 'voice.dial_place', 'voice.dial_lookup',
   'tickets.due_sweep',
   'analytics.reply_open_times',
   'api_keys.expiry_reminders',

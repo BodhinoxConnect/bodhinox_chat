@@ -93,6 +93,7 @@ describe('worker lanes', () => {
   it('dials a phone on the inbound lane, because an agent waits for it, and prepares the call on the bulk lane (ca3-c)', () => {
     expect(jobLane('voice.dial_place')).toBe('inbound');
     expect(jobLane('voice.dial')).toBe('bulk');
+    expect(jobLane('voice.dial_lookup')).toBe('bulk');
   });
 
   describe('WhatsApp calling (v2.0-a)', () => {

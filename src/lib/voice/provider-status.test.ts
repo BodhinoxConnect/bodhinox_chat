@@ -110,6 +110,19 @@ describe('what Plivo\'s event does to a call (ca1-a state machine)', () => {
   });
 });
 
+describe('a call we made (ca3-c)', () => {
+  it('counts an answer more than the block of its sound', () => {
+    expect(providerEvent(facts({ hangupCode: INDIA_MEDIA_BLOCK_CODE }), true)).toMatchObject({ event: { type: 'ended' }, code: 'plivo_4590' });
+    expect(providerEvent(unanswered({ hangupCode: INDIA_MEDIA_BLOCK_CODE }), true).event.type).toBe('failed');
+  });
+  it('shows it when our service said busy and Plivo says answered', () => {
+    const busy = { status: 'failed', answered_at: null, duration_seconds: null };
+    expect(receiptOutcome(facts(), { ...busy, direction: 'outbound' })).toBe('disagrees');
+    expect(receiptOutcome(facts(), { ...busy, direction: 'inbound' })).toBe('matched');
+    expect(receiptOutcome(unanswered(), { ...busy, direction: 'outbound' })).toBe('matched');
+  });
+});
+
 describe('receiptOutcome', () => {
   const call = (change: object = {}) => ({ status: 'completed', answered_at: at(9), duration_seconds: 60, ...change });
 

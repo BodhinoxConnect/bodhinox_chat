@@ -87,6 +87,8 @@ export const BULK_JOB_TYPES = [
   'voice.postcall',
   // ca3-c: makes one call and the room its agent gets ready in: up to two calls of 8 s to LiveKit, and up to 100 of them come due in a minute.
   'voice.dial',
+  // ca3-c: up to two reads of the phone company's records, 10 s each, after a call the AI made. Nobody waits for it.
+  'voice.dial_lookup',
 ] as const;
 
 export const TIMER_JOB_TYPES = [

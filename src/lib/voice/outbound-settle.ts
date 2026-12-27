@@ -88,6 +88,24 @@ export async function neverAgain(tx: TenantTransaction, accountId: string, reque
   return row.gone === false ? null : 'call_gone';
 }
 
+export const DIAL_LOOKUP_JOB = 'voice.dial_lookup';
+/** When the phone company is asked for its record of a dial (outbound-lookup.ts): so many minutes after the end of the call. */
+export const DIAL_LOOK_MINUTES = [3, 10, 30, 55] as const;
+/**
+ * Queues one look, or nothing after the last. The end is in the key: the same end asked again (a person's click, the clean-up) adds nothing, and a call that
+ * was opened again and ends anew gets its own looks. None begins 150 minutes after the end or later: clearLostDials() ends an unclear request after three hours.
+ */
+export async function queueDialLookup(tx: TenantTransaction, accountId: string, callId: string, look: number): Promise<void> {
+  const minutes = DIAL_LOOK_MINUTES[look - 1];
+  if (minutes === undefined) return;
+  await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, run_at, max_attempts)
+    SELECT ${DIAL_LOOKUP_JOB}, c.account_id, jsonb_build_object('callId', c.id::text, 'look', ${look}::int),
+      'voice-dial-lookup:' || c.id::text || ':' || floor(extract(epoch FROM c.ended_at) * 1000)::bigint::text || ':' || ${look}::int::text,
+      c.ended_at + make_interval(mins => ${minutes}::int), 5
+    FROM voice_calls c WHERE c.account_id = ${accountId}::uuid AND c.id = ${callId}::uuid AND c.ended_at > now() - interval '150 minutes'
+    ON CONFLICT (dedupe_key) DO NOTHING`;
+}
+
 type Next = { state: 'waiting'; seconds: number } | { state: 'done' | 'cancelled' };
 /** Out of 'calling' and 'unclear' the number goes in the same statement. `dials` and `failures` are added. The caller has locked the request. */
 export async function moveRequest(tx: TenantTransaction, accountId: string, requestId: string, next: Next, code: string | null, dials = 0, failures = 0): Promise<void> {
@@ -142,6 +160,9 @@ async function settle(tx: TenantTransaction, accountId: string, callId: string):
     ? moveRequest(tx, accountId, request.id, { state: 'cancelled' }, 'could_not_start', dials, 1)
     : moveRequest(tx, accountId, request.id, { state: 'waiting', seconds }, reason, dials, 1);
 
+  // THE ONE PLACE to queue a look at the phone company's record: every dial it has not confirmed, whatever our own service says about its end.
+  if (dialled && !call.confirmed) await queueDialLookup(tx, accountId, callId, 1);
+
   // Also when the talk broke off: whoever was reached is not phoned again by itself.
   if (call.reached) await moveRequest(tx, accountId, request.id, { state: 'done' }, 'talked');
   // Proof that nobody was phoned: the event is written before the request goes out, and only while the call is 'dialing'.
@@ -156,7 +177,7 @@ async function settle(tx: TenantTransaction, accountId: string, callId: string):
     const seconds = DIAL_LADDER_SECONDS[Math.max(request.attempts, 1) - 1];
     await moveRequest(tx, accountId, request.id, seconds === undefined ? { state: 'done' } : { state: 'waiting', seconds }, seconds === undefined ? 'not_reached' : reason);
   } else {
-    // THE ONE PLACE to queue a look at the phone company's record: the phone was dialled, and nothing proves yet how it ended.
+    // The phone was dialled, and nothing proves yet how it ended.
     await tx.$executeRaw`UPDATE voice_call_requests SET state = 'unclear', code = ${reason}::text
       WHERE account_id = ${accountId}::uuid AND id = ${request.id}::uuid AND state = 'calling'`;
     return;

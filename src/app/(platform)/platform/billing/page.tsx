@@ -127,7 +127,7 @@ function LineToDo({ item }: { item: PlatformReconciliationItem }) {
       <p className="text-callout text-foreground font-medium">
         {item.kind === 'line_left' ? (typeof toDo === 'string' ? toDo : t('toDo.left'))
           // The number is right again, or somewhere else, and then a newer item is about that.
-          : t(item.kind === 'line_provider_mismatch' && endedAt ? 'toDo.over' : item.kind === 'line_rent_unpaid' ? 'toDo.rent' : reason === 'kyc' ? 'toDo.kyc' : 'toDo.number')}
+          : t(item.kind === 'line_provider_mismatch' && endedAt ? 'toDo.over' : item.kind === 'line_rent_unpaid' ? 'toDo.rent' : reason === 'kyc' ? 'toDo.kyc' : reason === 'busy' ? 'toDo.busy' : 'toDo.number')}
       </p>
       {item.kind === 'line_left' && <p className="text-footnote text-amber-700 dark:text-amber-300">{t('checkFirst')}</p>}
     </div>

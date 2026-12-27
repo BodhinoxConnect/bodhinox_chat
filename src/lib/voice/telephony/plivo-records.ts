@@ -27,6 +27,8 @@
  */
 import { advanceDeepTo, advanceReadTo, providerCheckState, recordProviderCheck, type ProviderCheckError, type ProviderCheckState } from '@/lib/voice/provider-check';
 import { RECORD_DELAY_SECONDS } from '@/lib/voice/confirmation';
+import { callerSpellings } from '@/lib/voice/caller-number';
+import { callerDigits } from '@/lib/voice/inbound';
 import { endedCall, persistProviderReceipts, type ProviderEndedCall } from '@/lib/voice/provider-receipts';
 import { plivoCredentials, plivoGet, type PlivoCredentials } from './plivo-http';
 
@@ -65,17 +67,27 @@ export function plivoFilterTime(at: Date): string {
   return `${at.getUTCFullYear()}-${pad(at.getUTCMonth() + 1)}-${pad(at.getUTCDate())} ${pad(at.getUTCHours())}:${pad(at.getUTCMinutes())}:${pad(at.getUTCSeconds())}`;
 }
 
-/** One page of the calls that ended in [from, to]. Never throws; nothing of the reply but the word leaves this function on an error. */
-export async function fetchRecordPage(credentials: PlivoCredentials, query: { from: Date; to: Date; offset: number },
+/** Whether a record of the list is a call we made to this number, in either spelling. */
+function dialledTo(raw: unknown, number: string): boolean {
+  const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
+  const to = callerDigits(typeof r.to_number === 'string' ? r.to_number : null);
+  return to !== null && callerSpellings(to)[0] === callerSpellings(number)[0] && typeof r.call_direction === 'string' && r.call_direction.trim().toLowerCase() === 'outbound';
+}
+
+/** One page of the calls that ended in [from, to]; with `dialledNumber` (digits) only calls out to it. Never throws; nothing of the reply but the word leaves this function on an error. */
+export async function fetchRecordPage(credentials: PlivoCredentials, query: { from: Date; to: Date; offset: number; dialledNumber?: string },
   fetcher: typeof fetch = fetch): Promise<PageResult> {
   const filters = `end_time__gte=${encodeURIComponent(plivoFilterTime(query.from))}&end_time__lte=${encodeURIComponent(plivoFilterTime(query.to))}`;
-  const got = await plivoGet(credentials, `Zentrunk/Call/?${filters}&limit=${RECORDS_PAGE_SIZE}&offset=${query.offset}`, fetcher);
+  const dialled = query.dialledNumber === undefined ? '' : `to_number=${encodeURIComponent(query.dialledNumber)}&call_direction=outbound&`;
+  const got = await plivoGet(credentials, `Zentrunk/Call/?${dialled}${filters}&limit=${RECORDS_PAGE_SIZE}&offset=${query.offset}`, fetcher);
   if (!got.ok) return { ok: false, error: got.error };
   const root = got.reply;
   const meta = root.meta && typeof root.meta === 'object' ? root.meta as { total_count?: unknown } : null;
   const total = meta?.total_count, objects = root.objects;
   if (typeof total !== 'number' || !Number.isInteger(total) || total < 0 || !Array.isArray(objects) || objects.length > RECORDS_PAGE_SIZE)
     return { ok: false, error: 'bad_reply' };
+  // The filter did not count, so nothing says whom these calls were to: the number is not kept with a call out.
+  if (query.dialledNumber !== undefined && !objects.every((object) => dialledTo(object, query.dialledNumber!))) return { ok: false, error: 'bad_reply' };
   const calls: ProviderEndedCall[] = [];
   for (const object of objects) {
     const call = parsePlivoRecord(object);

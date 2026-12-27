@@ -25342,6 +25342,7 @@
           "left": "Comprueba en la consola de Plivo si este número sigue alquilado y quién lo tiene.",
           "rent": "Este número lleva mucho tiempo sin pagarse. Habla con el cliente y después decide si conservarlo o devolverlo. Un número devuelto no se puede recuperar.",
           "kyc": "Plivo ya no acepta la aprobación de este espacio de trabajo. Mira el expediente en la consola de Plivo y habla con el cliente. Las llamadas entrantes continúan.",
+          "busy": "Las últimas llamadas que la IA hizo desde este número terminaron todas como ocupado. Un inicio de sesión rechazado por la compañía telefónica se ve igual. Mira las llamadas y el troncal saliente en la consola de Plivo.",
           "number": "Plivo no muestra este número en la subcuenta vinculada a este espacio de trabajo. Comprueba el número y el vínculo en la consola de Plivo. Las llamadas entrantes continúan.",
           "over": "Esto ha terminado. No hay nada que hacer: resuelve este elemento."
         },

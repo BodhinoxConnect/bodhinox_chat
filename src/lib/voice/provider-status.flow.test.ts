@@ -64,6 +64,8 @@ async function query(strings: TemplateStringsArray, ...v: unknown[]): Promise<Ro
     return all.filter((t) => t.outcome === 'erased' && t.call_uuid === t.call_id && t.line_number === line && ms(t.initiated_at) >= ms(from) && ms(t.initiated_at) <= ms(to)
       && !all.some((o) => o.call_id === t.call_id && o.id !== t.id && o.call_uuid !== uuid)).map((t) => ({ call_id: t.call_id }));
   }
+  // No report of a call out is linked here: outbound-dial.integration.test.ts has those.
+  if (sql.includes('SET call_id = t.call_id')) return [];
   // lockCall (ca1-b).
   if (sql.includes('FROM voice_calls WHERE id=?::uuid FOR UPDATE')) { const c = visible(v[0]); return c ? [{ ...c }] : []; }
   throw new Error(`the stand-in does not know this query: ${sql.slice(0, 90)}`);

@@ -25342,6 +25342,7 @@
           "left": "Check in Plivo's console whether this number is still rented, and by whom.",
           "rent": "This number has not been paid for a long time. Speak with the customer, then decide whether to keep it or to give it back. A number that was given back cannot be got back.",
           "kyc": "Plivo no longer accepts the approval of this workspace. Look at the application in Plivo's console and speak with the customer. Incoming calls go on.",
+          "busy": "The last calls the AI made from this number all ended as busy. A refused sign-in to the phone company looks the same. Look at the calls and at the outbound trunk in Plivo's console.",
           "number": "Plivo does not show this number in the sub-account linked to this workspace. Check the number and the link in Plivo's console. Incoming calls go on.",
           "over": "This is over. Nothing to do: resolve this item."
         },
