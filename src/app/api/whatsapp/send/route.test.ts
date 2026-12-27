@@ -682,6 +682,43 @@ describe('POST /api/whatsapp/send — contact_id with two numbers', () => {
 })
 
 
+describe('POST /api/whatsapp/send: a Messenger chat (v2.3-f) gets nothing by any branch', () => {
+  // The same branches on a real database, with forms and forwards: src/lib/messenger/channel-fallback.integration.test.ts.
+  const CONV = '44444444-4444-4444-8444-444444444444'
+  beforeEach(() => {
+    existingConversation = { id: CONV, account_id: 'acct-1', channel: 'messenger', contact: CONTACT }
+    createdConversation = null
+    numberList = null
+    conversationList = null
+    callerRole = 'agent'
+    channelAccess.allowed = null
+    dbMock = makeDbMock()
+    messageInserts.length = 0
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.clearAllMocks()
+  })
+
+  it.each(['', 'true'].flatMap((flag) => [
+    { message_type: 'text', content_text: 'Hello' },
+    { message_type: 'image', media_url: 'https://example.com/a.png' },
+    { message_type: 'template', template_name: 'order_update' },
+    { message_type: 'ig_template', template_id: CONV },
+  ].map((body) => [flag, body.message_type, body] as const)))('MESSENGER_ENABLED=%j, %s', async (flag, _type, body) => {
+    vi.stubEnv('MESSENGER_ENABLED', flag)
+    const res = await POST(new Request('http://localhost/api/whatsapp/send', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: CONV, ...body }),
+    }))
+    // ig_template answers in the Instagram shape: the code is in `error`.
+    const json = await res.json()
+    expect([res.status, json.code ?? json.error]).toEqual([409, 'channel_not_supported'])
+    expect(sendTemplateMessage).not.toHaveBeenCalled()
+    expect(messageInserts).toHaveLength(0)
+    expect(claimOnAgentReply).not.toHaveBeenCalled()
+  })
+})
+
 describe('POST /api/whatsapp/send — website chat (v1.2-w3)', () => {
   const WEB_CONV = '33333333-3333-4333-8333-333333333333'
   const post = (body: Record<string, unknown>) => POST(new Request('http://localhost/api/whatsapp/send', {
