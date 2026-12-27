@@ -22688,6 +22688,23 @@
       "downloadFailed": "Não foi possível criar o arquivo. Tente de novo.",
       "tooLong": "Este período tem linhas demais para um arquivo. Escolha um mais curto."
     },
+    "templateDetails": {
+      "title": "Origem, entrega e custo",
+      "sentFrom": "Enviadas de",
+      "messages": "Mensagens",
+      "notDelivered": "Não entregues",
+      "refused": "Recusadas",
+      "results": "Resultados",
+      "unpriced": "Cobradas, sem preço de tabela",
+      "unreported": "Entregues, sem relatório de preço ou com o contato excluído",
+      "limited": "Os totais acima incluem todos os números de telefone. Aqui só contam aqueles aos quais você tem acesso.",
+      "compare": "Comparar modelos",
+      "compareHint": "Escolha até {max} outros modelos, para até {days} dias.",
+      "refusedNote": "Recusadas: a Meta não aceitou a mensagem, por isso ela não faz parte de Enviadas. Só as campanhas guardam mensagens recusadas; elas contam no dia em que a campanha começou. Pessoas ignoradas pelas suas próprias regras não são incluídas.",
+      "lessThan": "menos de {amount}",
+      "choicesNote": "Só os primeiros {count} modelos por nome são mostrados.",
+      "costNote": "O custo é uma estimativa, não uma fatura: as mensagens que a Meta informou como cobradas, pelo preço de tabela de hoje do país do cliente."
+    },
     "inboxReports": {
       "hoursTitle": "Fora do horário",
       "hoursSub": "{count, plural, one {# mensagem recebida} other {# mensagens recebidas}}",

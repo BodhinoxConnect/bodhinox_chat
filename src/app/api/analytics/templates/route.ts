@@ -18,6 +18,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { AnalyticsInputError, runAnalytics, templateDaily } from '@/lib/analytics/queries';
 import { AnalyticsRangeError, bucketKeys, parseRange, rangeInputFromSearchParams } from '@/lib/analytics/range';
+import { templateReportsEnabled } from '@/lib/analytics/report-switches';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import {
@@ -61,6 +62,7 @@ export async function GET(request: Request) {
         template,
         ...summary,
         templates: template ? [] : summary.templates,
+        ...(template && templateReportsEnabled() && { details: true as const }),
       };
     });
     if (!body) return NextResponse.json({ error: tApi('templates.notFound') }, { status: 404 });

@@ -2973,6 +2973,15 @@ Versions of a flow side by side (backlog 316, `b/feat/b07-bot-reports`): one new
 - **Known limits:** Publishing gives active test runs of the draft the new version: they count there, with the steps they reached in the draft. A conversion event counts only when this flow logged it. Runs that started in the period and reached the goal after it count too. The address keeps the flow, the versions and the goal, not the period.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
+Template report in detail (backlog 327, `b/feat/b07-template-report`): one new web variable; no migration, job, build variable, dependency or outbound call. Nothing changes while it is unset.
+- **Turning it on:** `TEMPLATE_REPORTS_ENABLED=true` (exactly) on Bodhinox-Web. Read at run time: a restart is enough.
+- **Before it:** the cost needs the message rate card (Settings, platform admins). Without prices it shows a dash and counts the messages.
+- **Check:** in an internal workspace open **Analytics** of a template that a campaign used: the lines of **Sent from** add up to Sent, also to the Sent above for an owner. Compare it with a second template.
+- **Load:** it shares the limit of two heavy reports at once per web process.
+- **Watch:** slow `GET /api/analytics/template-details` answers (a report stops after 15 seconds) and 503 answers there.
+- **Known limits:** a comparison covers at most 90 days, one template the full range. Refused messages are known for campaigns only and count on the day the campaign started; a retry that Meta refused with the same code as the failure before it is not counted as refused. When one person is twice in a campaign's list and both messages are retried, both get the reason of the newest failure; Sent and Failed stay right. The cost uses today's prices also for older messages, and only messages for which Meta sent a price report.
+- **Turning it off / rollback:** unset it. Nothing is stored.
+
 Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.
 - **Turning it on:** `ADS_QUALIFIED_LEADS_ENABLED=true` (exactly) on Bodhinox-Web. Ads must be on (`META_ADS_ENABLED` and its config). Read at run time: a restart is enough.
 - **Check:** open **Ads > Results**: "From ad to customer" has the column **Cost per qualified lead** with the number of people, never more than the leads beside it, and a note below the table. The other figures are the same as before.
