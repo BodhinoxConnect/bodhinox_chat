@@ -90,6 +90,21 @@ describe('[SEC-03][DUR-01] a mark "still to fill in"', () => {
     expect(save([step('x', marked)], [step('x', { text: 'T' }, 'send_message')])).toEqual([[]]);
   });
 
+  it('comes back with an undo after the edit was saved, also on a shortened text or address', () => {
+    const cut = { text: 'See ', to_fill: { text: true } }, nodes = (config: object) => [{ node_key: 'x', node_type: 'send_message', config }];
+    const save = (was: object, now: object) => keepToFill(stored({ nodes: nodes(was) }), {}, nodes(now)).nodes![0].config;
+    const edited = save(cut, { text: 'See https://shop.example' });
+    expect(edited).toEqual({ text: 'See https://shop.example' });
+    expect(save(edited, cut)).toEqual(cut);
+    // A copy from before "Leave it as it is" does not.
+    expect(save({ text: 'See ' }, cut)).toEqual({ text: 'See ' });
+    // The same in the flow's own settings; only the number's mark is answered elsewhere.
+    const policy = (text: string, ...marks: string[]) => ({ fallback_message: { text }, ...(marks.length ? { to_fill: Object.fromEntries(marks.map((path) => [path, true])) } : {}) });
+    expect(keepToFill(stored({ fallback_policy: policy('See https://shop.example') }), { fallback_policy: policy('See ', 'fallback_message.text', 'number') }).patch.fallback_policy).toEqual(policy('See ', 'fallback_message.text'));
+    const trigger = (keywords: string[], more: object = {}) => ({ trigger_config: { keywords, ...more } });
+    expect(keepToFill(stored(trigger(['new'])), trigger(['old '], { to_fill: { 'keywords.0': true } })).patch.trigger_config).toEqual({ keywords: ['old '], to_fill: { 'keywords.0': true } });
+  });
+
   it('stays on its trigger, whichever place it takes', () => {
     const comment = (more: object = {}, marks = true) => ({ trigger_type: 'ig_comment', config: { post_scope: 'any', ...more, ...(marks ? { to_fill: { media_ids: true } } : {}) } });
     const ref = { trigger_type: 'ig_ref', config: { refs: ['a'] } };

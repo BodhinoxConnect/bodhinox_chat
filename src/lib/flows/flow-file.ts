@@ -682,6 +682,8 @@ export async function importFlows(caller: AccountContext, file: unknown): Promis
       id: flow.id, user_id: userId, account_id: accountId, name: flow.name, description: flow.description, status: 'draft', trigger_type: first.trigger_type,
       trigger_config: json(first.config), extra_triggers: json(extra), entry_node_id: flow.entry, fallback_policy: json(flow.settings), channel_scope: flow.channel,
       canvas_notes: json(flow.notes), test_numbers: [], test_usernames: [],
+      // Else choosing the number, which moves updated_at, would look like somebody else's save to the open editor.
+      draft_saved_at: new Date(),
     })) });
     // One statement for up to 10,000 steps; created_at keeps their order, as saveDraft does.
     await tx.$executeRaw`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config,position_x,position_y,created_at)

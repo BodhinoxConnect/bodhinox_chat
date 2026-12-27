@@ -1,7 +1,7 @@
 // A06 (127): what a flow file could not bring over, in the editor. The marks are in src/lib/flows/to-fill.ts; here is how an edit keeps
 // them, how the ones of the server's answer come back, and what each one is called. Pure.
 import { SETTINGS_FIELDS, STEP_FIELDS, TRIGGER_FIELDS, type LeftOutKind, type RefKind, type Spec } from '@/lib/flows/flow-file-refs';
-import { carryToFill, openToFill, toFillOf, toFillSpot, withToFill } from '@/lib/flows/to-fill';
+import { carryToFill, openToFill, toFillOf, toFillSpot, withoutToFill, withToFill } from '@/lib/flows/to-fill';
 import type { ValidationIssue } from '@/lib/flows/validate';
 import type { BuilderState } from './flow-editor-state';
 
@@ -36,6 +36,10 @@ export function keepMarks(prev: BuilderState, next: BuilderState): BuilderState 
   if (next.fallback_policy !== prev.fallback_policy) out.fallback_policy = carryToFill(prev.fallback_policy, next.fallback_policy);
   return out;
 }
+
+/** Without the mark of the WhatsApp number, which PUT /api/flows/[id]/number has answered; the same object when it was not open. */
+export const numberChosen = (state: BuilderState): BuilderState =>
+  (openToFill(state.fallback_policy).includes('number') ? { ...state, fallback_policy: withoutToFill(state.fallback_policy, ['number']) } : state);
 
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((path) => b.includes(path));
 /** `config` with the open marks of the stored one; the same object when they are the same. */

@@ -114,8 +114,9 @@ export function carryToFill<C extends object>(before: unknown, after: C): C {
   // Marks of a step or trigger that is new here (pasted, duplicated), or that an undo brought back.
   const added = Object.keys(now).filter((path) => now[path] && !Object.hasOwn(was, path) && !Object.hasOwn(marks, path));
   for (const [key, paths] of [...byPattern(added)].slice(0, MAX_NEW_PATTERNS)) {
-    const wanted = new Set(paths);
-    for (const spot of spots(after, key.split('.'))) if (wanted.has(spot.path) && (before === undefined || print(spot.value) === '')) marks[spot.path] = true;
+    const wanted = new Set(paths), pattern = key.split('.'), old = new Map(spots(before, pattern).map((spot) => [spot.path, print(spot.value)]));
+    // Beside the very value that is stored, it is a copy from before the member answered.
+    for (const spot of spots(after, pattern)) if (wanted.has(spot.path) && (before === undefined || print(spot.value) === '' || print(spot.value) !== (old.get(spot.path) ?? ''))) marks[spot.path] = true;
   }
   return withToFill(after, marks);
 }
@@ -158,8 +159,8 @@ export function keepToFill<P extends { trigger_type?: string; trigger_config?: u
   }
   if (isObject(patch.fallback_policy)) {
     // The number is chosen elsewhere (PUT /api/flows/[id]/number): an older copy of its mark does not bring it back.
-    const known = toFillOf(stored.fallback_policy);
-    next.fallback_policy = settled(carryToFill(configOf(stored.fallback_policy), withoutToFill(patch.fallback_policy, Object.keys(toFillOf(patch.fallback_policy)).filter((path) => !Object.hasOwn(known, path)))));
+    const known = Object.hasOwn(toFillOf(stored.fallback_policy), 'number');
+    next.fallback_policy = settled(carryToFill(configOf(stored.fallback_policy), known ? patch.fallback_policy : withoutToFill(patch.fallback_policy, ['number'])));
   }
   const before = new Map(stored.nodes.map((node) => [node.node_key, node]));
   return { patch: next, nodes: nodes?.map((node) => {

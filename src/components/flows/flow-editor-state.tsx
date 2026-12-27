@@ -63,8 +63,7 @@ import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from "@/lib/fallbac
 import { smsCampaignsUiEnabled } from "@/lib/sms/config";
 import { RULES_INTO_FLOWS_TRIGGERS, startsFromComment, type CanvasNote, type FlowChannelScope, type FlowNodeRow, type FlowNodeType, type FlowRow, type FlowTriggerType } from "@/lib/flows/types";
 import { focusedFieldKey, historyShortcut, isTextEditingTarget, useHistory } from "./use-history";
-import { withoutToFill } from "@/lib/flows/to-fill";
-import { adoptMarks, keepMarks, goLiveOrder } from "./to-fill-ui";
+import { adoptMarks, goLiveOrder, keepMarks, numberChosen } from "./to-fill-ui";
 import { useAutosave, type AutosaveStatus, type SaveOutcome } from "./use-autosave";
 import { resolveFallbackPolicy } from "@/lib/flows/fallback";
 import { flowNodesFor, scopeChannels, triggerAvailableOn } from "@/lib/channels/capabilities";
@@ -723,7 +722,8 @@ export function FlowEditorProvider({
     // What a flow file could not bring over stays marked through every edit (A06, to-fill.ts).
     record((prev) => keepMarks(prev, typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue), key);
   }, [record]);
-  const numberAnswered = useCallback(() => replace((s) => ({ ...s, fallback_policy: withoutToFill(s.fallback_policy, ["number"]) })), [replace]);
+  // The server took the mark out of the draft too: saved again, so that Set live sends the hash of that draft.
+  const numberAnswered = useCallback(() => replace(numberChosen, true), [replace]);
 
   // Cross-view "look here" signal (see FlowEditorContextValue docs).
   // Tracked via a ref alongside state so a rapid second click on a

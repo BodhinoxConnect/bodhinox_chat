@@ -15,8 +15,9 @@ import en from '../../../messages/en.json';
 import type { BuilderState } from './flow-editor-state';
 import { NodeConfigForm } from './forms/node-config-form';
 import { ToFillBar, ToFillNote } from './to-fill-note';
-import { adoptMarks, EMPTY_MEANS, entryNumber, fillItems, goLiveOrder, keepMarks, leaveAsIs, type FillPlace } from './to-fill-ui';
+import { adoptMarks, EMPTY_MEANS, entryNumber, fillItems, goLiveOrder, keepMarks, leaveAsIs, numberChosen, type FillPlace } from './to-fill-ui';
 import { TriggerForm } from './triggers/trigger-form';
+import { createHistory, historyReducer, recordEdit } from './use-history';
 
 const real = (children: React.ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" timeZone="UTC" messages={en} onError={(error) => { throw error; }}>{children}</NextIntlClientProvider>);
@@ -54,6 +55,17 @@ describe('marks in the editor', () => {
     const now = { ...sent, nodes: [sent.nodes[0], { ...sent.nodes[1], config: { mode: 'add', tag_id: 'x' } }] };
     expect(adoptMarks(now, sent, answer).nodes.map((n) => openToFill(n.config))).toEqual([['tag_id'], []]);
     expect(adoptMarks(sent, sent, { flow: {}, nodes: sent.nodes })).toBe(sent);
+  });
+
+  it("lose the number's when it was chosen, as an edit to save, so that the draft gets the hash the server has now; no undo brings it back", () => {
+    const loaded = state({ fallback_policy: { to_fill: { number: true, entry_limit: true } } });
+    const edited = recordEdit(createHistory(loaded), { ...loaded, name: 'G' }, null, 0);
+    const after = historyReducer(edited, { type: 'replace', update: numberChosen, unsaved: true });
+    expect([after.present, ...after.past].map((s) => openToFill(s.fallback_policy))).toEqual([['entry_limit'], ['entry_limit']]);
+    expect([after.seq, after.past.length]).toEqual([edited.seq + 1, 1]);
+    // Without the mark nothing is to be saved.
+    expect(historyReducer(after, { type: 'replace', update: numberChosen, unsaved: true }).seq).toBe(after.seq);
+    expect(historyReducer(edited, { type: 'replace', update: numberChosen }).seq).toBe(edited.seq);
   });
 
   it('are confirmed, not deleted, by "Leave it as it is"', () => {

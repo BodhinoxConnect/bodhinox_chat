@@ -127,7 +127,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
   });
 
   it('looks up the workspace fields in a text here: one that is missing or secret keeps the flow from going live', async () => {
-    await q(`INSERT INTO workspace_attributes(account_id,key,value,is_secret) VALUES($1,'f6_phone','080',false),($1,'f6_secret','s',true)`, [t.b.accountId]);
+    await q(`INSERT INTO workspace_attributes(account_id,key,value,value_encrypted,is_secret) VALUES($1,'f6_phone','080',NULL,false),($1,'f6_secret',NULL,'x',true)`, [t.b.accountId]);
     try {
       const text = '{{workspace.f6_phone}} {{workspace.f6_secret}} {{workspace.f6_none}}';
       const [out] = (await load(simple('F6 fields', { text }))).body.flows as ImportedFlow[];
@@ -175,7 +175,7 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     expect(await load(simple('F6 big', { text: 'x'.repeat(FLOW_FILE_LIMITS.bytes) }))).toMatchObject({ status: 413, body: { code: 'file_too_large' } });
     const raw = async (body: string) => { const request = await signedRequest(t.b.users.agent, 'POST', '/api/flows/import', {}); return answer(await callRoute(postImport, new Request(request.url, { method: 'POST', headers: request.headers, body }))); };
     expect(await raw('{"format":')).toMatchObject({ status: 400, body: { code: 'invalid_file' } });
-    expect(await raw(`${'['.repeat(900_000)}${']'.repeat(900_000)}`)).toMatchObject({ status: 400, body: { code: 'invalid_file' } });
+    expect(await raw(`${'['.repeat(500_000)}${']'.repeat(500_000)}`)).toMatchObject({ status: 400, body: { code: 'invalid_file' } });
     const two = simple('F6 good');
     two.flows.push({ ...simple('F6 bad').flows[0], steps: [{ key: 'say', type: 'send_fax', x: 0, y: 0, settings: {} }] });
     expect(await load(two)).toMatchObject({ status: 400, body: { code: 'unknown_step', flow: 'F6 bad', step_type: 'send_fax' } });
@@ -335,6 +335,17 @@ describe.skipIf(!fixtureDatabaseUrls())('[TEN-01][SEC-03][DUR-01] flows as a fil
     const [version] = await q('SELECT v.*, f.fallback_policy AS draft FROM flow_versions v JOIN flows f ON f.id=v.flow_id WHERE v.flow_id=$1', [id]);
     expect(JSON.stringify(version)).not.toContain('to_fill');
     expect(version.fallback_policy).toEqual({ on_unknown_reply: 'ignore' });
+  });
+
+  it('goes live at once after the number was chosen: the next save is no conflict and gives the hash the server has', async () => {
+    const id = (await load({ ...simple('F6 number'), flows: [{ ...simple('F6 number').flows[0], number: { left_out: 'number' } }] })).body.flows[0].id as string;
+    // As the editor reads it when it opens (draftMarker).
+    const [opened] = await q('SELECT draft_saved_at,updated_at FROM flows WHERE id=$1', [id]);
+    const base = new Date(opened.draft_saved_at ?? opened.updated_at).toISOString();
+    expect((await call(putNumber as never, 'PUT', '/number', id, { whatsapp_config_id: null })).status).toBe(200);
+    const saved = await put(id, { fallback_policy: {}, base_updated_at: base });
+    expect(saved.status).toBe(200);
+    expect((await activate(id, { status: 'active', draft_hash: saved.body.draft_hash })).status).toBe(200);
   });
 
   it("lets an agent save beside an admin's step with a secret value, and keeps its open field", async () => {
