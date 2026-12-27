@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
-const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(), replyConsent: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
+const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(async () => true), replyConsent: vi.fn(), noteStop: vi.fn(), start: vi.fn(async () => true), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null }, consentUpdates: [] as Record<string, unknown>[], runUpdates: [] as Record<string, unknown>[], message: null as Record<string, unknown> | null, conversation: null as Record<string, unknown> | null, recipients: [] as unknown[], messageError: false }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
   const b = { select: () => b, eq: () => b, in: () => b, is: () => b, gte: () => b, order: () => b, limit: async () => ({ data: table === 'broadcast_recipients' ? h.recipients : [], error: null }),
@@ -16,6 +16,8 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
 vi.mock('@/lib/contacts/consent-settings', async (original) => ({
   ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
 vi.mock('@/lib/contacts/whatsapp-consent-inbound', () => ({ resolveWhatsAppInboundConsent: h.resolveConsent, recordWhatsAppConsent: h.recordConsent, replyToWhatsAppConsent: h.replyConsent }));
+// When the customer sent a STOP and whether a START still counts: SQL in consent-order.integration.test.ts.
+vi.mock('@/lib/contacts/consent-order', () => ({ noteStop: h.noteStop, recordStart: h.start }));
 vi.mock('@/lib/commerce/review-jobs', () => ({ handleReviewRating: async () => ({ handled: false }), handleReviewText: async () => ({ handled: false }) }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('@/lib/broadcasts/ab-variants', () => ({ recipientTemplateName: async (_account: string, recipient: string) => `version_of_${recipient}` }));
@@ -46,10 +48,10 @@ beforeEach(() => { vi.clearAllMocks(); h.stages.clear(); h.contact = { blocked_a
 const text = (contentText: string) => ({ ...input, interactiveReplyId: null, contentType: 'text', contentText, wasContactCreated: false, isFirstInboundMessage: false });
 it.each([['STOP', 'opt_out'], ['start', 'opt_in']])('records a %s keyword without any automated response', async (word, kind) => {
   await processInboundActions(text(word));
-  // START clears the opt-out and records the opt-in (when and how); STOP keeps the last opt-in as history.
-  expect(h.consentUpdates).toEqual([kind === 'opt_out'
-    ? { opted_out_at: expect.any(String), opt_out_source: 'keyword' }
-    : { opted_out_at: null, opt_out_source: null, opted_in_at: expect.any(String), opt_in_source: 'keyword' }]);
+  // START goes through recordStart, which knows the order; STOP keeps the last opt-in as history.
+  expect(h.consentUpdates).toEqual(kind === 'opt_out' ? [{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }] : []);
+  expect(h.noteStop.mock.calls).toEqual(kind === 'opt_out' ? [[id, id]] : []);
+  expect(h.start.mock.calls).toEqual(kind === 'opt_out' ? [] : [[expect.objectContaining({ contactId: id, messageId: id }), 'whatsapp', false]]);
   expect(h.explicit).not.toHaveBeenCalled(); expect(h.flow).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled(); expect(h.ai).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
   // STOP also cancels the contact's running flows (A15); START leaves them alone.
@@ -320,7 +322,7 @@ describe('WhatsApp consent settings (v1.1-h)', () => {
     const resolved = { keyword: 'opt_out', via: 'keyword', settings: {} };
     h.resolveConsent.mockResolvedValue(resolved);
     await processInboundActions(text('basta'));
-    expect(h.recordConsent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ messageId: id }), resolved, expect.any(Function));
+    expect(h.recordConsent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ messageId: id }), resolved);
     expect(h.replyConsent).toHaveBeenCalledWith(expect.objectContaining({ messageId: id }), resolved, expect.any(Function));
     expect(h.consentUpdates).toEqual([]);
     expect(h.runUpdates).toEqual([expect.objectContaining({ status: 'cancelled', end_reason: 'contact_opted_out' })]);
@@ -334,6 +336,14 @@ describe('WhatsApp consent settings (v1.1-h)', () => {
     await expect(processInboundActions(text('STOP'))).rejects.toThrow('unclear');
     expect(h.recordConsent).toHaveBeenCalledOnce();
     expect(h.runUpdates).toEqual([expect.objectContaining({ status: 'cancelled', end_reason: 'contact_opted_out' })]);
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+  });
+  it('switch on: a START that a later STOP overtook gets no confirmation and no bot, only its webhook', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    h.resolveConsent.mockResolvedValue({ keyword: 'opt_in', via: 'keyword', settings: {} });
+    h.recordConsent.mockResolvedValueOnce(false);
+    await processInboundActions(text('START'));
+    for (const fn of [h.replyConsent, h.explicit, h.flow, h.automations, h.ai, h.away]) expect(fn).not.toHaveBeenCalled();
     expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
   });
   it('switch on: an ordinary message takes the normal path', async () => {

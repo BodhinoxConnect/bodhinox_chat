@@ -93,17 +93,8 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
   origin: 'whatsapp' | 'instagram'): Promise<boolean> {
   if (!UUID.test(contactId)) throw new Error('Invalid channel consent change');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    if (state === 'opted_in') return optInAllChannelsTx(tx, accountId, contactId, origin);
     await setConsentSource(tx, 'keyword');
-    if (state === 'opted_in') {
-      const whatsapp = origin === 'whatsapp';
-      return await tx.$executeRaw`UPDATE contacts SET
-          opted_in_at=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN now() ELSE opted_in_at END,
-          opt_in_source=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN 'keyword' ELSE opt_in_source END,
-          instagram_opted_in_at=CASE WHEN instagram_opted_out_at IS NOT NULL THEN now() ELSE instagram_opted_in_at END,
-          opted_out_at=NULL, opt_out_source=NULL, instagram_opted_out_at=NULL, updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
-          AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL)` > 0;
-    }
     const changed = await tx.$executeRaw`UPDATE contacts SET
         opt_out_source=CASE WHEN opted_out_at IS NULL THEN 'keyword' ELSE opt_out_source END,
         opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()), updated_at=now()
@@ -115,6 +106,19 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
     }
     return changed;
   }, getWorkerPrisma());
+}
+
+/** The opt-in of applyConsentAllChannels, in the caller's transaction. */
+export async function optInAllChannelsTx(tx: TenantTransaction, accountId: string, contactId: string, origin: 'whatsapp' | 'instagram'): Promise<boolean> {
+  await setConsentSource(tx, 'keyword');
+  const whatsapp = origin === 'whatsapp';
+  return await tx.$executeRaw`UPDATE contacts SET
+      opted_in_at=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN now() ELSE opted_in_at END,
+      opt_in_source=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN 'keyword' ELSE opt_in_source END,
+      instagram_opted_in_at=CASE WHEN instagram_opted_out_at IS NOT NULL THEN now() ELSE instagram_opted_in_at END,
+      opted_out_at=NULL, opt_out_source=NULL, instagram_opted_out_at=NULL, updated_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
+      AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL)` > 0;
 }
 
 /** The run log note for a parked Instagram automation run ended by an Instagram STOP (fixed text, no contact data). */

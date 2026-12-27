@@ -123,7 +123,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START that open a 
       hook.fails = false;
       // The unclear step is never repeated, and nothing after it runs.
       await expect(processInboundActions(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
-      expect(Object.keys(await stages(job))).toEqual(['conversation_webhook']);
+      expect(Object.keys(await stages(job)).sort()).toEqual(['consent_opt_out', 'conversation_webhook']);
       expect(await webhooks(job)).toEqual([]);
       expect(sends).not.toHaveBeenCalled();
     });
@@ -131,6 +131,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START that open a 
     it('records START although the conversation.created step is unclear', async () => {
       const { job } = await newChat(channel, 'START');
       await q('UPDATE contacts SET opted_out_at=now(), instagram_opted_out_at=now() WHERE id=$1', [job.contactId]);
+      // They wrote it after that opt-out.
+      await q('UPDATE messages SET created_at=now() WHERE id=$1', [job.messageId]);
       hook.fails = true;
       await expect(processInboundActions(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
       expect(await optedOut(channel, job)).toBe(false);
@@ -147,8 +149,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START that open a 
       expect(sent.map(({ event }) => event).sort()).toEqual(halfDone ? ['message.received'] : ['conversation.created', 'message.received']);
       if (!halfDone) expect(sent.find(({ event }) => event === 'conversation.created').data).toEqual(ids);
       expect(sends).toHaveBeenCalledTimes(replies);
-      // Consent, webhooks and the answer; no flow, automation, AI or away step.
-      expect(await stages(job)).toEqual({ conversation_webhook: 'completed', message_webhook: 'completed',
+      // When the STOP was sent, webhooks and the answer; no flow, automation, AI or away step.
+      expect(await stages(job)).toEqual({ consent_opt_out: 'completed', conversation_webhook: 'completed', message_webhook: 'completed',
         ...(replies ? { 'consent_reply:opt_out': 'completed' } : {}) });
     });
   });
