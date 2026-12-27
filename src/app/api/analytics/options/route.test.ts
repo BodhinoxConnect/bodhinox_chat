@@ -56,6 +56,15 @@ it('names the flow report only while FLOW_REPORTS_ENABLED is exactly true', asyn
   expect(await (await get()).json()).toMatchObject({ xlsx: true, flowReports: true });
 });
 
+it('names the team reports only while TEAM_REPORTS_ENABLED is exactly true', async () => {
+  for (const value of ['', '1', 'TRUE']) {
+    vi.stubEnv('TEAM_REPORTS_ENABLED', value);
+    expect(await (await get()).json()).not.toHaveProperty('teamReports');
+  }
+  vi.stubEnv('TEAM_REPORTS_ENABLED', 'true');
+  expect(await (await get()).json()).toMatchObject({ teamReports: true });
+});
+
 it('tells every member the setting, and only admins and owners that they may change it', async () => {
   for (const [role, canEdit] of [['viewer', false], ['agent', false], ['admin', true], ['owner', true]] as const) {
     h.role = role;

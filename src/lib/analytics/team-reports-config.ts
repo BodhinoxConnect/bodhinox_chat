@@ -1,4 +1,5 @@
-// Switch for the team reports (backlog 315): each person's figures per WhatsApp number, in the detail on Analytics > Team. Web only.
+// Switch for the team reports (backlog 315): each person's figures per WhatsApp number, in the detail on Analytics > Team, and
+// recording when members are online, away or busy, which an owner or admin still has to turn on per workspace. Web only.
 // Default off; exactly 'true' turns it on. Pure, no imports.
 
 /** True only when TEAM_REPORTS_ENABLED is exactly 'true'. */
