@@ -7,7 +7,7 @@
  * outlives an edit, an unsend and a changed keyword list. The row goes with its message; clearing a chat first copies the time to
  * the consent history while the contact is opted out (inbox/chat-delete-job.ts). recordStart keeps a START that opted the contact
  * in as a completed `consent_opt_in` row, with the contact and the channels it opted in: only that row lets a STOP be skipped.
- * Both sides use Meta's time of the message (whole seconds on WhatsApp); at the same time the STOP counts.
+ * Both sides use Meta's time of the message; WhatsApp gives whole seconds, so in the same second the STOP counts.
  *
  * Best effort. The opt-out itself is always recorded, but its time is not kept, so an older START that runs after it still opts
  * in, when noteStop reaches its time limit, when a message is edited into a STOP after it was removed, when a worker from before
@@ -48,7 +48,7 @@ export const startedAfter = (stop: { accountId: string; contactId: string; messa
   SELECT 1 FROM conversations sc JOIN messages sm ON sm.account_id=sc.account_id AND sm.conversation_id=sc.id
     JOIN inbound_action_steps ss ON ss.account_id=sm.account_id AND ss.message_id=sm.id AND ss.stage='consent_opt_in' AND ss.status='completed'
   WHERE sc.account_id=${stop.accountId}::uuid AND sc.contact_id=${stop.contactId}::uuid AND sm.id<>${stop.messageId}::uuid AND sm.edited_by_customer_at IS NULL
-    AND sm.created_at > ${at} AND date_trunc('second', ss.created_at) > ${at}
+    AND date_trunc('second', sm.created_at) > ${at} AND date_trunc('second', ss.created_at) > ${at}
     AND ss.context @> ${JSON.stringify({ contact: stop.contactId, channels: [channel] })}::jsonb)`;
 
 /**
@@ -89,7 +89,7 @@ export async function recordStart(start: { accountId: string; contactId: string;
         JOIN messages stop ON stop.account_id=s.account_id AND stop.id=s.message_id
         JOIN conversations c ON c.account_id=stop.account_id AND c.id=stop.conversation_id
         WHERE s.account_id=m.account_id AND s.stage='consent_opt_out' AND c.contact_id=${contactId}::uuid AND c.channel=ANY(${channels}::text[])
-          AND ((s.context->>'at')::timestamptz > m.created_at OR ((s.context->>'at')::timestamptz = m.created_at
+          AND ((s.context->>'at')::timestamptz > m.created_at OR ((s.context->>'at')::timestamptz >= date_trunc('second', m.created_at)
             AND stop.id IS DISTINCT FROM ${parseResubscribeButtonId(start.interactiveReplyId)}::uuid)))
       OR EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=m.account_id AND e.contact_id=${contactId}::uuid AND e.kind='marketing'
         AND e.state='opted_out' AND e.source<>'keyword' AND e.channel=ANY(${[...channels, 'all']}::text[]) AND e.created_at >= m.created_at))`;

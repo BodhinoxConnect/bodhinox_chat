@@ -431,6 +431,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('STOP and START count in the
     }
   });
 
+  // WhatsApp gives whole seconds and Instagram milliseconds: which came first cannot be known, so the STOP counts.
+  it.each(['START', 'STOP'])('a STOP on WhatsApp and a START on Instagram in the same second, STOP on every channel; first handled: %s', async (first) => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    await q('UPDATE consent_settings SET all_channels=true WHERE account_id=$1', [A]);
+    const second = at(30), stop = await customer('whatsapp').write('STOP', second), start = await customer('instagram').write('START', second + 0.5);
+    await q('UPDATE conversations SET contact_id=$2 WHERE id=$1', [start.chat, stop.contact]);
+    const jobs = [await claim(), await claim()];
+    for (const job of jobs) job.payload.contactId = stop.contact;
+    for (const job of jobs.sort((a) => (textOf(a) === first ? -1 : 1))) await run(job);
+    expect([await out(stop.contact, 'whatsapp'), await out(stop.contact, 'instagram')]).toEqual([true, true]);
+  });
+
   it.each([true, false])('a STOP on Instagram and an older START on WhatsApp, STOP on every channel: %s', async (all) => {
     vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
     await q('UPDATE consent_settings SET all_channels=$2 WHERE account_id=$1', [A, all]);
