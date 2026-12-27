@@ -172,6 +172,7 @@ test.describe('holding reply, scheduled messages and reminders', () => {
     await dialog(page).getByRole('combobox', { name: s.repeat.label }).click();
     await page.getByRole('option', { name: s.repeat.weekly, exact: true }).click();
     await dialog(page).getByRole('button', { name: s.save, exact: true }).click();
+    await expect(dialog(page)).toHaveCount(0);
     await expect(rows(page)).toContainText(s.repeat.weekly);
     expect(await planned(chat.id)).toMatchObject([{ status: 'pending', content: 'Good morning!', repeat_rule: 'weekly' }]);
 
