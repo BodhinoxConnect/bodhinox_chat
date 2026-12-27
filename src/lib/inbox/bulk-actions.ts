@@ -103,6 +103,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
     // v3.0-b: a filter this server would ignore must never widen a bulk action (a tab left open while the switch went off).
     if (!inboxFiltersV2Enabled() && hasV2ListParams(params)) throw new BulkConversationError('invalid_request');
     const query = parseListQuery(params, { webchat: webchatEnabled(), messenger: messengerEnabled(), filtersV2: inboxFiltersV2Enabled() });
+    // The same for a channel that is switched off (website chat, Messenger): it must never become every channel.
+    if (params.get('channel') && !query.channel) throw new BulkConversationError('invalid_request');
     const matching = await matchingConversationIds(tx, ctx, query, MAX_BULK_CONVERSATIONS);
     if (matching.length > MAX_BULK_CONVERSATIONS) throw new BulkConversationError('too_many', 400, matching.length);
     return { ids: matching, refusedIds: [] as string[] };
