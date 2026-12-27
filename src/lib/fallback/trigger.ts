@@ -7,7 +7,8 @@ import { UUID_RE } from '@/lib/contacts/profile';
 import { SMS_SEND_ATTEMPTS } from '@/lib/sms/config';
 import { broadcastGuardKey } from '@/lib/send-guard/guard';
 import { mayFallBack } from './codes';
-import { sendFallbackEnabled } from './flag';
+import { emailLane, queueFallbackEmail } from './email-queue';
+import { sendFallbackEnabled, smsStepOf } from './flag';
 import { readFallbackRule, type FallbackKind, type FallbackRule, type FallbackValues } from './rule';
 import { fallbackTx, stopFallbacks } from './settle';
 
@@ -31,10 +32,12 @@ export interface FallbackSource {
 const times = (failedAt: Date) => ({ due: new Date(Date.now() + FALLBACK_WAIT_MS), expires: new Date(Math.min(failedAt.getTime(), Date.now()) + FALLBACK_EXPIRY_MS) });
 
 /** Promotional backups have a lane of their own, as in smsLaneKey: those of a night all come due at 10:00, and a service one must not wait for them. */
-async function queueRun(tx: TenantTransaction, accountId: string, id: string, rule: FallbackRule, due: Date): Promise<void> {
+async function queueRun(tx: TenantTransaction, accountId: string, id: string, kind: FallbackKind, rule: FallbackRule, code: number, due: Date): Promise<void> {
+  const sms = smsStepOf(rule);
+  if (!sms) return queueFallbackEmail(tx, accountId, id, { lane: emailLane(kind, rule, code), due, dedupe: `fallback:${id}` });
   await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, lane_key, max_attempts, run_at)
     VALUES(${FALLBACK_JOB}, ${accountId}::uuid, ${JSON.stringify({ fallbackId: id })}::jsonb, ${`fallback:${id}`},
-      CASE WHEN EXISTS (SELECT 1 FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${rule.steps[0].template_id}::uuid AND category='promotional')
+      CASE WHEN EXISTS (SELECT 1 FROM sms_templates WHERE account_id=${accountId}::uuid AND id=${sms.template_id}::uuid AND category='promotional')
         THEN ${`fallback:promo:${accountId}`} ELSE ${`fallback:${accountId}`} END, ${SMS_SEND_ATTEMPTS}, ${due})
     ON CONFLICT (dedupe_key) DO NOTHING`;
 }
@@ -48,7 +51,7 @@ export async function insertFallback(tx: TenantTransaction, source: FallbackSour
     VALUES(${source.accountId}::uuid, ${source.kind}, ${source.sourceKey}, ${source.sourceId}::uuid, ${source.contactId}::uuid, ${input.providerMessageId}, ${JSON.stringify(input.rule)}::jsonb,
       ${input.values && JSON.stringify(input.values)}::jsonb, ${at ? 'waiting' : 'armed'}, ${input.failure?.code ?? null}::int, ${at?.due ?? null}, ${at?.expires ?? null})
     ON CONFLICT (account_id, source_key) DO NOTHING RETURNING id::text AS id`;
-  if (row && at) await queueRun(tx, source.accountId, row.id, input.rule, at.due);
+  if (row && at) await queueRun(tx, source.accountId, row.id, source.kind, input.rule, input.failure!.code, at.due);
   return !!row;
 }
 
@@ -57,14 +60,14 @@ interface Failure { messageId: string | null; code: number | null; at: Date; rec
 
 /** Starts the backups of a failure. Every row is read again and the source key is unique, so a repeat starts nothing twice. */
 async function startBackups(tx: TenantTransaction, accountId: string, failure: Failure): Promise<void> {
-  const armed = failure.messageId ? await tx.$queryRaw<{ id: string; rule: unknown }[]>`SELECT id::text AS id, rule FROM message_fallbacks
+  const armed = failure.messageId ? await tx.$queryRaw<{ id: string; kind: FallbackKind; rule: unknown }[]>`SELECT id::text AS id, source_kind AS kind, rule FROM message_fallbacks
     WHERE account_id=${accountId}::uuid AND provider_message_id=${failure.messageId} AND state='armed' ORDER BY id FOR UPDATE` : [];
-  for (const { id, rule: stored } of armed) {
+  for (const { id, kind, rule: stored } of armed) {
     const rule = readFallbackRule(stored);
     if (!rule || !mayFallBack(failure.code, rule)) { await stopFallbacks(tx, accountId, [id], 'code_not_allowed'); continue; }
     const at = times(failure.at);
     await tx.$executeRaw`UPDATE message_fallbacks SET state='waiting', reason_code=${failure.code}::int, due_at=${at.due}, expires_at=${at.expires} WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
-    await queueRun(tx, accountId, id, rule, at.due);
+    await queueRun(tx, accountId, id, kind, rule, failure.code, at.due);
   }
   if (!failure.recipientIds.length) return;
   const people = await tx.$queryRaw<{ id: string; broadcast_id: string; contact_id: string; provider_id: string | null; code: number | null; rule: unknown; utility: boolean }[]>`

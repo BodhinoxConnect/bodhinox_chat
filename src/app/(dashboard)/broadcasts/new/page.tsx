@@ -26,8 +26,8 @@ import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
 import type { AbResultsView } from '@/components/broadcasts/ab-results-card';
 import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
 import { CampaignBackupForm } from '@/components/broadcasts/backup-sms';
-import { fallbackBody, fallbackMax, fallbackProblem, fallbackRefusalOf, toFallbackForm, type FallbackForm, type FallbackRefusal } from '@/components/sms/fallback-rule';
-import { sendFallbackUiEnabled } from '@/lib/fallback/flag';
+import { fallbackBody, fallbackMax, fallbackProblem, fallbackRefusalOf, toFallbackForm, withoutEmail, type FallbackForm, type FallbackRefusal } from '@/components/sms/fallback-rule';
+import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from '@/lib/fallback/flag';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -305,7 +305,7 @@ function NewBroadcastWizard() {
         // Not kept in the campaign row. When it cannot be read the member hears it, and the rest of the copy goes on.
         const saved = await fetchCampaignFallback(fromId).catch(() => { toast.error(tc('wizard.loadFailed')); return null; });
         if (cancelled) return;
-        setBackup(toFallbackForm(saved?.fallback));
+        setBackup(toFallbackForm(sendFallbackEmailUiEnabled() ? saved?.fallback : withoutEmail(saved?.fallback)));
       }
       if (prefill.templateName) {
         const { data: rows } = await db.from('message_templates').select('*')
@@ -457,6 +457,8 @@ function NewBroadcastWizard() {
       toast.error(t('toastGiveName'));
       return;
     }
+    // A draft may wait for its SMS template, but the server takes no half email (v2.3-e): said at its field, not dropped without a word.
+    if (backupOffered && fallbackProblem(backup)?.field?.startsWith('email')) return void checkBackup();
     try {
       await saveCampaignDraft({
         name: name.trim(),
@@ -715,7 +717,7 @@ function NewBroadcastWizard() {
               onCostCapChange={setCostCap}
               backup={backupOffered ? {
                 form: <CampaignBackupForm value={backup} onChange={changeBackup} category={template.category} refusal={backupRefusal} sample={sample} />,
-                max: fallbackMax(backup), check: checkBackup,
+                max: fallbackMax(backup), by: !backup?.email ? 'sms' : backup.smsOff ? 'email' : 'both', check: checkBackup,
               } : undefined}
               onBack={() => go(abTest ? 'personalizeB' : 'personalize')}
               isProcessing={isProcessing}

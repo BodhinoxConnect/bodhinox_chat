@@ -4303,7 +4303,8 @@
         "savedAs": "Saved as {key}",
         "reason": "Reason: {reason}",
         "next": "Next: {step}",
-        "backupSms": "WhatsApp refused this message. The backup SMS was started instead."
+        "backupSms": "WhatsApp refused this message. The backup SMS was started instead.",
+        "backup": "WhatsApp refused this message. The backup was started instead."
       },
       "emptyHint": "A run appears here each time someone starts this flow."
     },
@@ -10717,7 +10718,14 @@
       "smsNoStopLinkAdmin": "A promotional SMS must say how to stop. Use the stop link, or ask an admin to make this flow live.",
       "smsNotPromotional": "This WhatsApp message is marketing, so its backup SMS needs a promotional template.",
       "backupSmsInvalid": "The backup SMS of this step is not complete. Set it up again.",
-      "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now."
+      "backupSmsOff": "Backup SMS is switched off on this deployment. This step sends no backup now.",
+      "emailSenderMissing": "A backup email needs the sender name and postal address. Fill them in under the store's email settings first.",
+      "backupEmailInvalid": "The backup email of this step is not complete. Set it up again.",
+      "backupEmailOff": "Backup email is switched off on this deployment. This step sends no backup email now.",
+      "backupEmailNeedsSubject": "Enter a subject for the email.",
+      "backupEmailNeedsText": "Enter the text of the email.",
+      "backupEmailTooLong": "This text is too long. Shorten it.",
+      "backupEmailValue": "This text names a value that cannot be used here. Take it out, or insert the value again."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -19424,7 +19432,9 @@
     "orderBackup": {
       "title": "Backup SMS for order messages",
       "help": "If WhatsApp cannot deliver an order message, the customer can get an SMS instead. Set it up for each message.",
-      "productName": "Product name"
+      "productName": "Product name",
+      "titleAny": "Backup SMS and email for order messages",
+      "helpAny": "If WhatsApp cannot deliver an order message, the customer can get an SMS or an email instead. Set it up for each message."
     }
   },
   "Payments": {
@@ -31174,7 +31184,8 @@
       "instagram_comment": "Instagram comment action",
       "crm": "Contact sent to your CRM",
       "sms": "SMS",
-      "other": "Message"
+      "other": "Message",
+      "email": "Backup email"
     },
     "reasons": {
       "outcome_unknown": "No answer from the provider",
@@ -34640,7 +34651,34 @@
         "not_sent": "{count, number} not sent"
       },
       "noTap": "The SMS has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
-      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out."
+      "failedPath": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the SMS. If the failure is reported later, the SMS goes out.",
+      "emailTitle": "If the SMS also fails, send an email",
+      "emailTitleAlone": "If WhatsApp cannot deliver, send an email",
+      "emailHint": "The email goes out only when it is certain that the SMS failed or could not go to this person.",
+      "emailHintAlone": "The email goes out about 2 minutes after WhatsApp reports that it could not deliver. In rare cases a person gets both messages.",
+      "emailService": "Write only about the order or the request, no advertising.",
+      "emailMarketing": "It goes only to people with email consent. We add your postal address and an unsubscribe link.",
+      "emailSubject": "Subject",
+      "emailText": "Email text",
+      "insertValue": "Insert value",
+      "insertInSubject": "Insert value in the subject",
+      "insertInText": "Insert value in the email text",
+      "emailEmptyValue": "A person without one of these values gets no email.",
+      "emailPreview": "Preview of the email",
+      "unsubscribeLink": "Unsubscribe link",
+      "senderMissing": "A backup email needs your sender name and postal address.",
+      "senderMissingAsk": "A backup email needs a sender name and a postal address. Ask an admin to fill them in.",
+      "openEmailSettings": "Open email settings",
+      "emailSwitchedOff": "Backup email is not available now. Switch it off here to go on.",
+      "backupIncomplete": "The backup is not complete. Check it, or switch it off here.",
+      "marketingLimitHintAny": "Meta limits how many marketing messages a person gets from all businesses. With this on, people over that limit get the backup instead.",
+      "maxAny": "Most people to send a backup to",
+      "maxHintAny": "After this number of people no more backups go out, by SMS or email. Your SMS provider charges you for the SMS, and they do not count in the cost limit of this campaign.",
+      "peopleEmail": "Up to {count, plural, one {# person} other {# people}} may get an email.",
+      "peopleBoth": "Up to {count, plural, one {# person} other {# people}} may get an SMS from your own SMS account, or an email.",
+      "lineEmail": "Backup email: {parts}",
+      "noTapAny": "The backup has no reply buttons, so the flow ends for people who get it instead. Set a timeout and its next step, and the flow goes on for them.",
+      "failedPathAny": "If the Failed path is connected and WhatsApp refuses the message at once, that path runs instead of the backup. If the failure is reported later, the backup goes out."
     }
   },
   "ChatTools": {

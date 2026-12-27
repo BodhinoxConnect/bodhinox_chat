@@ -2,7 +2,7 @@
  * Store plan Phase 8, batch 6: the shop's email jobs (worker role, inside the workspace).
  *
  *  - shop.email_send: one recipient of a campaign. The recipient row is the dedupe: a settled row ends the job. Consent is checked
- *    again now (emailRefusal: a contact who unsubscribed after the campaign was queued is skipped), nothing leaves without SMTP
+ *    again now (marketingEmailRefusalTx: a contact who unsubscribed after the campaign was queued is skipped), nothing leaves without SMTP
  *    (email not connected) or the sender's postal address, and the send goes through dispatchOnce with the key shop-email:<campaign>:<contact>.
  *    An uncertain outcome closes the row as 'unknown' for staff to see and is never sent again; a replayed job finds the row or the intent.
  *  - shop.order_email: the one confirmation email of an order (key shop-order-email:<order>), only when the shop turned it on, the
@@ -18,9 +18,9 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { campaignIntentKey, campaignText, emailRefusal, isEmailAddress, orderEmailIntentKey, orderEmailJobKey } from './email-rules';
+import { campaignIntentKey, campaignText, isEmailAddress, orderEmailIntentKey, orderEmailJobKey } from './email-rules';
 import { emailConnected, readUnsubscribeToken, sendShopMail, unsubscribeToken, unsubscribeUrl } from './email-send';
-import { loadMarketingSettingsTx } from './marketing-settings';
+import { loadMarketingSettingsTx, marketingEmailRefusalTx } from './marketing-settings';
 import { minorFromDb, minorToDecimalString } from './money';
 import { shopUnbrandedTx } from './shop-branding';
 import { isUuid } from './store-settings';
@@ -60,9 +60,7 @@ export async function handleEmailSendJob(accountId: string, payload: { campaignI
     if (campaign.status === 'cancelled') return { kind: 'close' as const, reason: 'cancelled' };
     const [contact] = await tx.$queryRaw<{ email: string | null; blocked_at: Date | null }[]>`SELECT email, blocked_at FROM contacts
       WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
-    const [prefs] = await tx.$queryRaw<{ opted_in_at: Date | null; unsubscribed_at: Date | null }[]>`SELECT opted_in_at, unsubscribed_at FROM shop_email_prefs
-      WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid`;
-    const refusal = contact ? emailRefusal(contact, prefs ?? null) : 'contact_missing';
+    const refusal = contact ? await marketingEmailRefusalTx(tx, accountId, { ...contact, id: contactId }) : 'contact_missing';
     if (refusal) return { kind: 'close' as const, reason: refusal };
     if (!emailConnected()) return { kind: 'close' as const, reason: 'email_not_connected' };
     const settings = await loadMarketingSettingsTx(tx, accountId);
@@ -194,18 +192,24 @@ export async function handleOrderEmailJob(accountId: string, payload: { orderId:
 
 /**
  * Record an unsubscribe for the contact a token names. Idempotent; the first time stays on record. Returns false for a token that
- * was not made by us (the page says the link is not valid), true otherwise, even when the contact no longer exists.
+ * was not made by us (the page says the link is not valid), true otherwise, even when the contact no longer exists. A contact that
+ * was merged since the email was sent: the one that was kept takes it, found by the audit row of the merge.
  */
 export async function unsubscribeByToken(token: unknown): Promise<boolean> {
   const ids = readUnsubscribeToken(token);
   if (!ids) return false;
-  try {
-    await withTenant({ accountId: ids.accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-      INSERT INTO shop_email_prefs(account_id,contact_id,unsubscribed_at) VALUES(${ids.accountId}::uuid,${ids.contactId}::uuid,now())
-      ON CONFLICT (account_id, contact_id) DO UPDATE SET unsubscribed_at=COALESCE(shop_email_prefs.unsubscribed_at, now())`, getWorkerPrisma());
-  } catch (error) {
-    // The contact was erased (foreign key) or the workspace is gone: nothing left to email either way.
-    if (!String((error as { meta?: { code?: string } })?.meta?.code ?? (error as Error).message).includes('23503')) throw error;
-  }
+  await worker(ids.accountId, async (tx) => {
+    // The lock waits for a merge that is running. A merged contact is gone for good, so a chain ends; without a merge the contact was erased, or the workspace is
+    // gone: nothing left to email.
+    for (let contactId: string | undefined = ids.contactId; contactId;) {
+      const recorded = await tx.$executeRaw`INSERT INTO shop_email_prefs(account_id,contact_id,unsubscribed_at)
+        SELECT account_id, id, now() FROM contacts WHERE account_id=${ids.accountId}::uuid AND id=${contactId}::uuid FOR KEY SHARE
+        ON CONFLICT (account_id, contact_id) DO UPDATE SET unsubscribed_at=COALESCE(shop_email_prefs.unsubscribed_at, now())`;
+      if (recorded) return;
+      const [merge]: { kept: string }[] = await tx.$queryRaw`SELECT resource_id AS kept FROM audit_logs
+        WHERE account_id=${ids.accountId}::uuid AND action='contact.merged' AND metadata->>'merged_contact_id'=${contactId} LIMIT 1`;
+      contactId = merge?.kept;
+    }
+  });
   return true;
 }

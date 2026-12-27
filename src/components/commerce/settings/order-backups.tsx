@@ -17,7 +17,7 @@ import { GroupedListRow } from "@/components/ui/grouped-list";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { authFetch } from "@/lib/auth/client";
 import type { OrderFallbackView } from "@/lib/commerce/order-fallbacks";
-import { sendFallbackUiEnabled } from "@/lib/fallback/flag";
+import { sendFallbackEmailUiEnabled, sendFallbackUiEnabled } from "@/lib/fallback/flag";
 import { LoadFailedCard, useCardLoad } from "./card-load";
 
 const URL = "/api/commerce/order-fallbacks";
@@ -32,6 +32,7 @@ export function OrderBackupsCard({ canEdit }: { canEdit: boolean }) {
   const tk = useTranslations("Commerce.orders.timeline.messageKinds");
   const tr = useTranslations("Integrations.commerceRules");
   const ts = useTranslations("Settings.shopify.fields");
+  const [title, help] = sendFallbackEmailUiEnabled() ? [t("titleAny"), t("helpAny")] : [t("title"), t("help")];
   const [view, setView] = useState<OrderFallbackView | null>(null);
   const [open, setOpen] = useState<Message["kind"] | null>(null);
   const [edited, setEdited] = useState<EditedFallback>(undefined);
@@ -68,7 +69,7 @@ export function OrderBackupsCard({ canEdit }: { canEdit: boolean }) {
     }
   }
 
-  if (failed) return <LoadFailedCard title={t("title")} onRetry={() => void load()} />;
+  if (failed) return <LoadFailedCard title={title} onRetry={() => void load()} />;
   if (!view?.enabled) return null;
   const message = view.messages.find((m) => m.kind === open);
   const fieldLabel = (kind: Message["kind"], field: string) => (field === "product_name" ? t("productName")
@@ -77,8 +78,8 @@ export function OrderBackupsCard({ canEdit }: { canEdit: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-        <CardDescription>{t("help")}</CardDescription>
+        <CardTitle>{title}</CardTitle>
+        <CardDescription>{help}</CardDescription>
       </CardHeader>
       <CardContent className="px-0">
         {view.messages.map((m) => (
@@ -91,7 +92,7 @@ export function OrderBackupsCard({ canEdit }: { canEdit: boolean }) {
             <>
               <SheetHeader>
                 <SheetTitle>{tk(message.kind)}</SheetTitle>
-                <SheetDescription>{t("help")}</SheetDescription>
+                <SheetDescription>{help}</SheetDescription>
               </SheetHeader>
               <div className="px-4 pb-4">
                 <FallbackRuleForm value={shownFallback(edited, message.fallback)} onChange={(next) => { setEdited(next); setRefusal(null); }}

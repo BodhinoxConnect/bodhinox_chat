@@ -1,5 +1,5 @@
 // GET /api/broadcasts/[id]/fallback: any member. The backup SMS of a campaign (v2.3-d): { fallback: { rule, max }, marketing, counts: { waiting,
-// sent, delivered, failed, needs_review, not_sent } }. `fallback` has the shape a create takes, for a copy. 404 for a campaign without one and
+// sent, delivered, failed, needs_review, not_sent }, email_counts (v2.3-e): the same without delivered, null without an email part }. `fallback` has the shape a create takes, for a copy. 404 for a campaign without one and
 // for one outside the caller's workspace. Read-only (withTenant + account_id filter); no contact, value or number of a person.
 import { NextResponse } from 'next/server';
 

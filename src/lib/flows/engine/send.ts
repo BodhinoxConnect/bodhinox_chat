@@ -443,7 +443,7 @@ async function backUpTemplate(db: AdminClient, run: FlowRunRow, node: FlowNodeRo
       stored: cfg.fallback_rule,
       marketing: countsAsMarketing((await resolveTemplateRow(db, run.account_id, cfg.template_name, cfg.language)).row?.category),
       lookup: async (rule) => {
-        const ws = await textValues(run, JSON.stringify(rule.steps[0].values));
+        const ws = await textValues(run, JSON.stringify(rule.steps.map((s) => s.values)));
         return (v) => (v.type === "static" ? interpolateVars(v.value, run.vars, ws) : "");
       },
     }));
