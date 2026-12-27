@@ -99,6 +99,8 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
   };
 
   const moving = preview.state === 'ready' ? SHOWN.filter((k) => (preview.counts[k] ?? 0) > 0) : [];
+  // The server leaves deals out for a member without Deals: then an empty list does not mean nothing moves.
+  const unknownMoves = preview.state === 'ready' && moving.length === 0 && preview.counts.deals === undefined;
 
   return (
     <Dialog open={!!pair} onOpenChange={onOpenChange}>
@@ -124,7 +126,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
             </div>
 
             <div className="space-y-2">
-              <p className="text-[13px] font-medium text-muted-foreground">{t('willMove')}</p>
+              {!unknownMoves && <p className="text-[13px] font-medium text-muted-foreground">{t('willMove')}</p>}
               {preview.state === 'loading' ? (
                 <GroupedList>
                   {[0, 1, 2].map((i) => (
@@ -138,7 +140,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
                 <InlineError message={t('previewFailed')} onRetry={() => setAttempt((n) => n + 1)} className="py-6" />
               ) : preview.state === 'refused' ? (
                 <p role="alert" className="rounded-group bg-destructive/10 px-4 py-3 text-sm text-destructive">{t(`refused.${preview.code}`)}</p>
-              ) : moving.length === 0 ? (
+              ) : unknownMoves ? null : moving.length === 0 ? (
                 <GroupedList><GroupedListRow title={<span className="text-muted-foreground">{t('nothingMoves')}</span>} /></GroupedList>
               ) : (
                 <GroupedList>
