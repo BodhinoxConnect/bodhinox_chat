@@ -22696,11 +22696,13 @@
       "refused": "Refused",
       "results": "Results",
       "unpriced": "Charged, without a list price",
-      "unreported": "Delivered, without a price report",
-      "limited": "Only the numbers you have access to are counted here.",
+      "unreported": "Delivered, without a price report, or the contact was deleted",
+      "limited": "The totals above include every phone number. Here only those you have access to are counted.",
       "compare": "Compare templates",
-      "compareHint": "Choose up to {max} other templates.",
+      "compareHint": "Choose up to {max} other templates, for up to {days} days.",
       "refusedNote": "Refused: Meta did not accept the message, so it is not part of Sent. Only campaigns keep refused messages; they count on the day the campaign started. People your own rules skipped are not included.",
+      "lessThan": "less than {amount}",
+      "choicesNote": "Only the first {count} templates by name are listed.",
       "costNote": "The cost is an estimate, not a bill: messages Meta reported as charged, at today's list price for the customer's country."
     },
     "inboxReports": {

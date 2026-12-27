@@ -9,6 +9,7 @@ import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
 import { BarChart3 } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
+import { cn } from '@/lib/utils';
 
 /** Query string for a report: the range plus any filters (empty values dropped). */
 export function reportQuery(values: Record<string, string | null | undefined>): string {
@@ -176,11 +177,14 @@ export function DataTable({
   columns,
   rows,
   captionHidden = true,
+  wrapColumns = false,
 }: {
   caption: string;
   columns: string[];
   rows: ReactNode[][];
   captionHidden?: boolean;
+  /** Long headings break into lines, so the table fits a narrow window. */
+  wrapColumns?: boolean;
 }) {
   return (
     <div className="relative mt-2 overflow-x-auto rounded-lg border border-border">
@@ -189,8 +193,8 @@ export function DataTable({
         <thead>
           <tr className="bg-muted text-start text-xs text-muted-foreground">
             {columns.map((column, i) => (
-              <th key={column} scope="col" className={i === 0 ? 'px-3.5 py-2 text-start font-semibold whitespace-nowrap' : 'px-3.5 py-2 text-end font-semibold whitespace-nowrap'}>
-                {column}
+              <th key={column} scope="col" className={cn('px-3.5 py-2 font-semibold', i === 0 ? 'text-start' : 'text-end', wrapColumns ? 'align-bottom' : 'whitespace-nowrap')}>
+                {wrapColumns ? <span className="inline-block min-w-14 [overflow-wrap:anywhere]">{column}</span> : column}
               </th>
             ))}
           </tr>

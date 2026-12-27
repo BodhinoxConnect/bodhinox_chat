@@ -2969,7 +2969,7 @@ Template report in detail (backlog 327, `b/feat/b07-template-report`): one new w
 - **Check:** in an internal workspace open **Analytics** of a template that a campaign used: the lines of **Sent from** add up to Sent, also to the Sent above for an owner. Compare it with a second template.
 - **Load:** it shares the limit of two heavy reports at once per web process.
 - **Watch:** slow `GET /api/analytics/template-details` answers (a report stops after 15 seconds) and 503 answers there.
-- **Known limits:** refused messages are known for campaigns only and count on the day the campaign started. The cost uses today's prices also for older messages, and only messages for which Meta sent a price report.
+- **Known limits:** a comparison covers at most 90 days, one template the full range. Refused messages are known for campaigns only and count on the day the campaign started; a retry that Meta refused with the same code as the failure before it is not counted as refused. The cost uses today's prices also for older messages, and only messages for which Meta sent a price report.
 - **Turning it off / rollback:** unset it. Nothing is stored.
 
 Cost per qualified lead (backlog 314, `b/feat/b07-lead-cost`): one new web variable; no migration, job, build variable, dependency or outbound call.

@@ -530,7 +530,7 @@ export interface TemplateDailyRow {
  * recipient for a failed message, any other for one that did not fail. Earlier
  * failed tries count from the chat, and so does everything once the campaign is deleted.
  *
- * A row has its broadcast_id (campaign) or its message_id (chat), and mid, Meta's id. template-report.ts reads the same rows.
+ * A row has its broadcast_id and contact_id (campaign) or its message_id (chat), and mid, Meta's id. template-report.ts reads the same rows.
  */
 export const templateSendsCte = (accountId: string, range: AnalyticsRange, templateNames: readonly string[] | null) => Prisma.sql`${defaultNumberCte(accountId)}, sends AS (
       SELECT COALESCE(v.template_name, b.template_name) AS template_name, r.sent_at AS at,
@@ -542,7 +542,7 @@ export const templateSendsCte = (accountId: string, range: AnalyticsRange, templ
           WHERE c.account_id=${accountId}::uuid AND c.contact_id=r.contact_id AND i.sender_type='customer'
             AND c.channel='whatsapp' AND ${numberOf('c.whatsapp_config_id')} IS NOT DISTINCT FROM ${numberOf('b.whatsapp_config_id')}
             AND i.created_at >= r.sent_at AND i.created_at <= COALESCE(r.delivered_at, r.sent_at) + ${REPLY_WINDOW}) AS replied,
-        b.id AS broadcast_id, NULL::uuid AS message_id, r.whatsapp_message_id AS mid, r.error_code AS code, r.outcome_uncertain_at IS NOT NULL AS uncertain
+        b.id AS broadcast_id, NULL::uuid AS message_id, r.whatsapp_message_id AS mid, r.error_code AS code, r.outcome_uncertain_at IS NOT NULL AS uncertain, r.contact_id
       FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
         LEFT JOIN broadcast_variants v ON v.account_id=r.account_id AND v.broadcast_id=r.broadcast_id AND v.id=r.variant_id
       WHERE r.account_id=${accountId}::uuid AND r.sent_at >= ${from(range)} AND r.sent_at < ${to(range)}
@@ -551,7 +551,7 @@ export const templateSendsCte = (accountId: string, range: AnalyticsRange, templ
       SELECT m.template_name, m.created_at, m.status IN ('delivered','read'), m.status='read', false, m.status='failed',
         EXISTS (SELECT 1 FROM messages i WHERE i.account_id=m.account_id AND i.conversation_id=m.conversation_id
           AND i.sender_type='customer' AND i.created_at > m.created_at AND i.created_at <= m.created_at + ${REPLY_WINDOW}),
-        NULL::uuid, m.id, m.message_id, m.error_code, false
+        NULL::uuid, m.id, m.message_id, m.error_code, false, NULL::uuid
       FROM messages m
       WHERE m.account_id=${accountId}::uuid AND m.created_at >= ${from(range)} AND m.created_at < ${to(range)}
         AND m.content_type='template' AND m.sender_type IN ('agent','bot') AND m.template_name IS NOT NULL

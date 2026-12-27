@@ -30,8 +30,8 @@ describe.skipIf(!fixtureDatabaseUrls())('template report on PostgreSQL', { timeo
   let owner: FixtureUser, admin: FixtureUser, agent: FixtureUser, viewer: FixtureUser;
   const q = async (sql: string, values: unknown[] = []) => (await fixtureOwnerPool().query(sql, values)).rows;
   const id = async (sql: string, values: unknown[]) => (await q(`${sql} RETURNING id::text AS id`, values))[0].id as string;
-  const ask = async (user: FixtureUser, query: string) => {
-    const request = await signedRequest(user, 'GET', `/api/analytics/template-details?${query}&preset=custom&from=${DAYS.from}&to=${DAYS.to}`);
+  const ask = async (user: FixtureUser, query: string, days = DAYS) => {
+    const request = await signedRequest(user, 'GET', `/api/analytics/template-details?${query}&preset=custom&from=${days.from}&to=${days.to}`);
     setRouteHeader(request.headers, '/api/analytics/template-details');
     const response = await callRoute(GET, request);
     const text = await response.text();
@@ -196,6 +196,80 @@ describe.skipIf(!fixtureDatabaseUrls())('template report on PostgreSQL', { timeo
     expect([campaigns(during), campaigns(after), after.sent, after.cost]).toEqual([campaigns(before) + 1, campaigns(before) + 1, before.sent + 1, during.cost]);
     await q('DELETE FROM messages WHERE message_id=$1', [`gone.${copy}`]);
   });
+
+  it('takes the full range for one template and at most 90 days for a comparison', async () => {
+    const days = { from: '2026-07-10', to: '2026-10-08' };
+    expect((await ask(owner, `templateId=${promo}`, days)).report.templates[0].sent).toBe(13);
+    const long = await ask(owner, `templateId=${promo}&with=${other}`, days);
+    expect([long.status, JSON.parse(long.text)]).toEqual([400, expect.objectContaining({ code: 'range_too_long', days: 90 })]);
+    expect((await ask(owner, `templateId=${promo}&with=${other}`, { ...days, from: '2026-07-11' })).status).toBe(200);
+  });
+
+  /** A campaign that is removed with its chat messages after `run`. */
+  const during = async (template: string, run: (broadcastId: string) => Promise<void>) => {
+    const broadcastId = await id(`INSERT INTO broadcasts(account_id,user_id,name,template_name,status,started_at,whatsapp_config_id) VALUES($1,$2,'X',$3,'sent','2026-10-04',$4)`, [A, owner.userId, template, main]);
+    try { await run(broadcastId); } finally {
+      await q('DELETE FROM broadcasts WHERE id=$1', [broadcastId]);
+      await q("DELETE FROM messages WHERE account_id=$1 AND interactive_payload->>'broadcast_id'=$2", [A, broadcastId]);
+    }
+  };
+  const report = async (template: string) => (await ask(owner, `templateId=${template === PROMO ? promo : other}`)).report.templates[0];
+  const reasonsOf = (f: TemplateFigures) => Object.fromEntries(f.reasons.filter((r) => r.refused + r.failed > 0).map((r) => [r.reason, [r.refused, r.failed]]));
+
+  it('tells the failure of a message from the refusal of its retry', () => during(OTHER, async (broadcastId) => {
+    const failedThen = async (phone: string, first: number, r: Parameters<typeof recipient>[2]) => {
+      const p = await person(phone, main);
+      await message(p.chat, { template: OTHER, mid: `r.${phone}.${broadcastId}`, payload: { broadcast_id: broadcastId }, status: 'failed', code: first });
+      await recipient(broadcastId, p.contact, { sent: true, status: 'failed', ...r });
+    };
+    const before = await report(OTHER);
+    await failedThen('263770000801', 131042, { code: 131049 });
+    expect(reasonsOf(await report(OTHER))).toEqual({ payment_method: [0, 1], marketing_limit: [1, 0] });
+    // Our own skip on the retry, a price answer (its negative is stored on the person), an unclear retry, and one that never went out.
+    await failedThen('263770000802', 131042, { code: -4702 });
+    await failedThen('263770000803', 131061, { code: -131061 });
+    await failedThen('263770000804', 131042, { unclear: true });
+    await failedThen('263770000805', 131026, { code: 131026 });
+    const f = await report(OTHER);
+    expect(reasonsOf(f)).toEqual({ payment_method: [0, 3], marketing_limit: [1, 0], campaign_price_route: [0, 1], cannot_receive: [0, 1] });
+    expect([f.sent, f.failed, f.refused]).toEqual([before.sent + 5, 5, 1]);
+    expect(await daily(OTHER)).toMatchObject({ sent: f.sent, failed: f.failed });
+  }));
+
+  it('counts each version of an A/B test under its own template', () => during(PROMO, async (broadcastId) => {
+    const before = [await report(PROMO), await report(OTHER)];
+    const version = (position: number, name: string) => id('INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,$3,$4)', [A, broadcastId, position, name]);
+    const versions = [await version(0, PROMO), await version(1, OTHER)];
+    for (const [i, versionId] of versions.entries()) for (const status of i ? ['delivered', 'delivered', 'failed'] : ['delivered']) {
+      const { contact } = await person(`26377000${7000 + tick++}`, main);
+      await recipient(broadcastId, contact, status === 'failed' ? { status, code: 131050 } : { sent: true, status, mid: randomUUID() });
+      await q('UPDATE broadcast_recipients SET variant_id=$1 WHERE broadcast_id=$2 AND contact_id=$3', [versionId, broadcastId, contact]);
+    }
+    const after = [await report(PROMO), await report(OTHER)];
+    expect(after.map((f, i) => [f.sent - before[i].sent, f.refused - before[i].refused])).toEqual([[1, 0], [2, 1]]);
+  }));
+
+  it('counts sends by the days of the workspace, and a deleted contact as delivered without a price report', () => during(OTHER, async (broadcastId) => {
+    const before = await report(OTHER);
+    const sendAt = async (phone: string, at: string) => {
+      const p = await person(phone, main);
+      await recipient(broadcastId, p.contact, { sent: true, status: 'delivered', mid: `d.${phone}.${broadcastId}` });
+      await message(p.chat, { template: OTHER, mid: `d.${phone}.${broadcastId}`, payload: { broadcast_id: broadcastId }, price: ['marketing', true] });
+      await q('UPDATE broadcast_recipients SET sent_at=$1 WHERE broadcast_id=$2 AND contact_id=$3', [at, broadcastId, p.contact]);
+      await q('UPDATE messages SET created_at=$1 WHERE message_id=$2', [at, `d.${phone}.${broadcastId}`]);
+      return p;
+    };
+    // The days are India's (5:30 ahead): the last moment before the range, its first and last ones, and the first after it.
+    await sendAt('263770000811', '2026-09-30T18:29:59.900Z');
+    const firstMoment = await sendAt('263770000812', '2026-09-30T18:30:00Z');
+    await sendAt('263770000813', '2026-10-07T18:29:59.900Z');
+    await sendAt('263770000814', '2026-10-07T18:30:00Z');
+    const f = await report(OTHER);
+    expect([f.sent - before.sent, f.cost!.charged - before.cost!.charged, f.cost!.unreported]).toEqual([2, 2, 0]);
+    await q('DELETE FROM contacts WHERE id=$1', [firstMoment.contact]);
+    const after = await report(OTHER);
+    expect([after.sent, after.cost!.charged - before.cost!.charged, after.cost!.unreported]).toEqual([f.sent, 1, 1]);
+  }));
 
   it('never mixes workspaces', async () => {
     expect((await ask(owner, `templateId=${foreign}`)).status).toBe(404);
