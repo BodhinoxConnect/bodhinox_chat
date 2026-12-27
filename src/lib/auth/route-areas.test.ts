@@ -68,6 +68,7 @@ describe('areaOfPath', () => {
     expect(areaOfPath('/api/whatsapp/numbers/abc/profile')).toBe('channels');
     expect(areaOfPath('/api/contacts/abc/payments')).toBe('shop');
     expect(areaOfPath('/api/contacts/abc')).toBe('contacts');
+    for (const path of ['/api/contacts/views', '/api/contacts/views/abc']) expect(areaOfPath(path), path).toBe('contacts');
     expect(areaOfPath('/api/account/members/abc')).toBe('own');
     expect(areaOfPath('/api/account/mobile-config')).toBe('own');
     // Role management and "what may I do" run with the standing role: never an admin, and never closed.
