@@ -15,7 +15,7 @@ import { NodeConfigForm } from "./node-config-form";
 const TAG = "00000000-0000-4000-8000-000000000001", NONE = "No tags yet. Add them in Contacts, under Tags.";
 const draw = (node_type: string, config: object) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" timeZone="UTC" messages={en} onError={(error) => { throw error; }}>
-    <NodeConfigForm node={{ node_key: "n1", node_type, config } as unknown as BuilderNode} allNodes={[]} onUpdateConfig={() => {}} />
+    <NodeConfigForm node={{ node_key: "n1", node_type, config } as unknown as BuilderNode} allNodes={[]} showAdvanced={false} onUpdateConfig={() => {}} />
   </NextIntlClientProvider>);
 /** The button of the tag list. */
 const pick = (html: string) => html.match(/<button[^>]*id="[^"]*-(?:tag|key)"[^>]*>.*?<\/button>/)?.[0] ?? "";
