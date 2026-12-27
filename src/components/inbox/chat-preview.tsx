@@ -39,9 +39,10 @@ import { buildReplyPreview } from './reply-quote';
 
 export const PREVIEW_MESSAGES = 10;
 
-/** Whether a free text may go out now: the rules of the thread (24 hours; Instagram with its staff window; website chat always). */
+/** Whether a free text may go out now: the rules of the thread (24 hours; Instagram with its staff window; website chat always; Messenger not yet, v2.3-f). */
 export function previewCanReply(channel: ConversationChannel, lastCustomerAt: string | null, humanAgent: boolean, now: number): boolean {
   if (channel === 'webchat') return true;
+  if (channel === 'messenger') return false;
   if (channel === 'instagram') return instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgent, new Date(now)).kind !== 'closed';
   return getSessionWindow(lastCustomerAt, now).active;
 }
@@ -138,6 +139,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
   const t = useTranslations('FindTools.preview');
   const tThread = useTranslations('Inbox.messageThread');
   const tComposer = useTranslations('Inbox.composer');
+  const tMessenger = useTranslations('Inbox.messenger');
   const tPrimitives = useTranslations('UiPrimitives');
   const tQuote = useTranslations('Inbox.replyQuote');
   const tBubble = useTranslations('Inbox.bubble');
@@ -289,7 +291,7 @@ function PreviewBody({ conversation, name, revision, humanAgent, canReply, heldR
         </form>
       ) : (
         <div className="flex items-center justify-end gap-3">
-          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : tComposer('windowClosedShort')}</p>}
+          {canReply && <p data-preview-closed className="text-muted-foreground me-auto min-w-0 text-sm">{blocked ? tThread('blockedBanner') : channel === 'messenger' ? tMessenger('readOnly') : tComposer('windowClosedShort')}</p>}
           <Button type="button" disabled={sending && !overdue} onClick={() => onOpenChat(text)} data-preview-open className="pointer-coarse:h-11">{t('openChat')}</Button>
         </div>
       )}

@@ -164,6 +164,7 @@ describe('chat preview', () => {
     expect(previewCanReply('instagram', hoursAgo(25), false, now)).toBe(false);
     expect(previewCanReply('instagram', hoursAgo(25), true, now)).toBe(true);
     expect(previewCanReply('webchat', null, false, now)).toBe(true);
+    expect(previewCanReply('messenger', hoursAgo(1), true, now)).toBe(false);
   });
   it('knows the length each channel takes', () => {
     expect(previewTextTooLong('whatsapp', 'a'.repeat(4096))).toBe(false);

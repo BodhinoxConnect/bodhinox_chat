@@ -361,16 +361,22 @@ export function MessageComposer({
   const tAssist = useTranslations("AiAssist");
   const tGate = useTranslations("GatedButton");
   const tc = useTranslations("Inbox.channel");
+  const tm = useTranslations("Inbox.messenger");
   const isInstagram = channel === "instagram";
   // Website chat (v1.2-w3): no window, no templates and none of WhatsApp's tools (capabilities.ts).
   const isWebchat = channel === "webchat";
   const wc = isWebchat ? WEBCHAT_COMPOSER : null;
+  const isMessenger = channel === "messenger";
+  // Messenger (v2.3-f) is read-only until piece E can send: the reply box is one calm line, notes work. This is the one
+  // place to switch the reply box on; its limits, files and tools then belong beside WEBCHAT_COMPOSER.
+  const cannotReply = isMessenger;
   // Instagram: 24h standard window, then (only where Meta approved the Human
   // Agent feature, which the server checks) staff replies up to 7 days.
-  const igBanner = isInstagram
-    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgentEnabled, new Date(now ?? Date.now()))
+  // Messenger has the same 24 hours; its Human Agent approval is another one.
+  const igBanner = isInstagram || isMessenger
+    ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, isInstagram && humanAgentEnabled, new Date(now ?? Date.now()))
     : null;
-  const windowClosed = isWebchat ? false : igBanner ? igBanner.kind === "closed" : sessionExpired;
+  const windowClosed = cannotReply ? true : isWebchat ? false : igBanner ? igBanner.kind === "closed" : sessionExpired;
 
   const [text, setText] = useState(() => typedTexts?.get(conversationId)?.text ?? "");
   // Reply goes to the customer; Note posts an internal note into the thread.
@@ -396,6 +402,8 @@ export function MessageComposer({
     };
   }, [savingNote]);
   const noteMode = mode === "note" && !!onAddNote;
+  /** The read-only line stands where the reply box and its tools would be. */
+  const replyOff = cannotReply && !noteMode;
   const [locationOpen, setLocationOpen] = useState(false);
   const [contactsOpen, setContactsOpen] = useState(false);
   const tExtras = useTranslations("Inbox.extras");
@@ -413,7 +421,7 @@ export function MessageComposer({
   const textBytes = isInstagram ? utf8Bytes(text.trim()) : 0;
   const overInstagramLimit = isInstagram && textBytes > INSTAGRAM_LIMITS.textBytes;
   // WhatsApp caps a text message at 4096 characters, the name above it included (A03, 235); website chat at 4000.
-  const sentName = isWebchat || isInstagram ? null : customerName;
+  const sentName = isWebchat || isInstagram || isMessenger ? null : customerName;
   const textMax = isWebchat ? WEBCHAT_MAX_TEXT : customerNameTextLimit(sentName);
   const textChars = isInstagram ? 0 : text.trim().length;
   const overWhatsAppLimit = textChars > textMax;
@@ -527,7 +535,7 @@ export function MessageComposer({
   const readOnly = !canSend;
   const nameLine = sentName !== null && !noteMode && !windowClosed && !readOnly;
   // Translation (an assistant feature, off until an admin turns it on): on request only.
-  const translate = useAiTranslate(conversationId, !readOnly);
+  const translate = useAiTranslate(conversationId, !readOnly && !isMessenger);
   const tTranslate = useTranslations("AiStudio.translate");
   // Media (like free-form text) is only allowed inside the 24h window.
   const inputsDisabled = readOnly || windowClosed;
@@ -1317,7 +1325,8 @@ export function MessageComposer({
     conversationId,
     channel: isInstagram ? "instagram" : "whatsapp",
     // Website chat (v1.2-w3): no scheduled replies (the server refuses them too).
-    scheduleHidden: isWebchat,
+    // Nor on Messenger (v2.3-f).
+    scheduleHidden: isWebchat || isMessenger,
     draftText: text,
     readOnly,
     scheduleDisabled: windowClosed || overInstagramLimit,
@@ -1353,10 +1362,11 @@ export function MessageComposer({
       {/* An open Instagram window shows as the thread header's chip; only a closed one shows here. */}
       {igBanner?.kind === "closed" && !noteMode && (
         <div
-          data-instagram-window="closed"
+          data-instagram-window={isInstagram ? "closed" : undefined}
+          data-messenger-window={isMessenger ? "closed" : undefined}
           className="studio-note mb-2 rounded-xl px-3.5 py-2.5 text-[13px]"
         >
-          {tc("windowClosed")}
+          {isMessenger ? tm("windowClosed") : tc("windowClosed")}
         </div>
       )}
       {!drafts.length && !recording && !noteMode && followUps.list}
@@ -1522,6 +1532,9 @@ export function MessageComposer({
               {t.rich("nameShown", { name: sentName, bdi: () => <Bdi>{sentName}</Bdi> })}
             </p>
           )}
+          {replyOff ? (
+            <p data-composer-read-only className="px-0.5 py-1.5 text-sm leading-5 text-muted-foreground">{tm("readOnly")}</p>
+          ) : (
           <textarea
             aria-label={noteMode ? t("noteLabel") : t("messageLabel")}
             aria-describedby={nameLine ? `sent-name-${conversationId}` : undefined}
@@ -1554,6 +1567,7 @@ export function MessageComposer({
               ((windowClosed && !noteMode) || readOnly) && "cursor-not-allowed opacity-50"
             )}
           />
+          )}
           {/* One row under the text: Reply / Note, the tools (scrolling sideways if a phone runs out of room), hints, Send. */}
           <div className="mt-0.5 flex min-w-0 items-center gap-1" data-support-area="inbox.composer.toolbar">
           {onAddNote && (
@@ -1572,6 +1586,7 @@ export function MessageComposer({
               className="shrink-0"
             />
           )}
+          {!replyOff && (
           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
           {/* With the reply window closed, emoji, attach and quick replies cannot be used; a narrow thread drops them so + stays in view. The narrowest phones leave emoji to their keyboard. */}
           <div className={windowClosed && !noteMode ? "hidden @2xl:contents" : "hidden @min-[22rem]:contents"}>
@@ -1784,11 +1799,12 @@ export function MessageComposer({
           </>
           )}
           </div>
+          )}
           <span className="flex-1" />
           {/* Shown while the agent is typing, where there is room. */}
-          <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @3xl:group-focus-within/composer:inline">
+          {!replyOff && <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @3xl:group-focus-within/composer:inline">
             {t("newLineHint")}
-          </span>
+          </span>}
           {isInstagram && text && !noteMode && (
             <span
               data-instagram-bytes
@@ -1797,7 +1813,7 @@ export function MessageComposer({
               {tc("byteCounter", { used: textBytes, max: INSTAGRAM_LIMITS.textBytes })}
             </span>
           )}
-          {!isInstagram && textChars > 0 && !noteMode && (
+          {!isInstagram && !replyOff && textChars > 0 && !noteMode && (
             <span
               data-whatsapp-chars
               className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @xl:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
@@ -1805,7 +1821,7 @@ export function MessageComposer({
               {t("charCounter", { used: textChars, max: textMax })}
             </span>
           )}
-          {wc ? null : typeof aiControl === "function"
+          {wc || isMessenger ? null : typeof aiControl === "function"
             ? aiControl({
                 suggestReply: mayAssist && !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
@@ -1813,7 +1829,7 @@ export function MessageComposer({
               })
             : aiControl}
           {/* The reply window's time left shows in the thread header. */}
-          {!noteMode && windowClosed && !isInstagram && !isWebchat ? (
+          {replyOff ? null : !noteMode && windowClosed && !isInstagram && !isWebchat ? (
             <GatedButton
               size="sm"
               canAct={!readOnly}

@@ -234,11 +234,12 @@ function sentQuickReplies(message: Message): string[] {
 }
 
 /**
- * A customer's Instagram attachment, shown from Meta's CDN URL. Those URLs
+ * A customer's Instagram or Messenger attachment, shown from Meta's CDN URL. Those URLs
  * expire (mirroring is deferred), so a failed load says the media is no longer
  * available on Instagram instead of showing a broken element.
  */
-function InstagramMediaBubble({ message, t, tc, onOpen }: {
+function InstagramMediaBubble({ message, t, tc, channel, onOpen }: {
+  channel: 'instagram' | 'messenger';
   message: Message; t: ReturnType<typeof useTranslations>; tc: ReturnType<typeof useTranslations>;
   /** Opens the photo viewer on this message, as for WhatsApp photos. */
   onOpen?: () => void;
@@ -250,7 +251,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
     return (
       <div className="bg-muted/40 text-muted-foreground flex items-center gap-2 rounded-lg px-3 py-2 text-xs">
         <ImageOff className="h-4 w-4 shrink-0" />
-        <span>{tc('mediaUnavailable')}</span>
+        <span>{tc(channel === 'messenger' ? 'messengerMediaUnavailable' : 'mediaUnavailable')}</span>
       </div>
     );
   }
@@ -290,7 +291,7 @@ function InstagramMediaBubble({ message, t, tc, onOpen }: {
           className="inline-flex items-center gap-2 text-sm underline-offset-2 hover:underline"
         >
           <FileText className="h-4 w-4 shrink-0" />
-          <span className="truncate">{message.content_text || tc('instagram')}</span>
+          <span className="truncate">{message.content_text || tc(channel)}</span>
         </a>
       );
   }
@@ -356,14 +357,14 @@ function MessageBody({
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
 
   if (
-    channel === 'instagram' &&
+    (channel === 'instagram' || channel === 'messenger') &&
     message.sender_type === 'customer' &&
     message.media_url &&
     ['image', 'video', 'audio', 'document'].includes(message.content_type)
   ) {
     return message.content_type === 'audio'
-      ? <><InstagramMediaBubble message={message} t={t} tc={tc} /><VoiceTranscript messageId={message.id} /></>
-      : <InstagramMediaBubble message={message} t={t} tc={tc} onOpen={openMedia} />;
+      ? <><InstagramMediaBubble message={message} t={t} tc={tc} channel={channel} /><VoiceTranscript messageId={message.id} /></>
+      : <InstagramMediaBubble message={message} t={t} tc={tc} channel={channel} onOpen={openMedia} />;
   }
 
   switch (message.content_type) {
@@ -412,7 +413,7 @@ function MessageBody({
     case 'unsupported':
       return (
         <div className="flex flex-col gap-1">
-          <p className="text-muted-foreground text-xs italic">{tc('unsupported')}</p>
+          <p className="text-muted-foreground text-xs italic">{tc(channel === 'messenger' ? 'messengerUnsupported' : 'unsupported')}</p>
           {message.content_text && (
             <p className="customer-text text-sm break-words whitespace-pre-wrap"><FormattedText text={message.content_text} /></p>
           )}
@@ -715,7 +716,8 @@ export function MessageBubble({
             label: t(`info.${step}`),
             time: stepTimes[step],
             lit: index <= reached,
-          })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          // Messenger (v2.3-f) tells us neither delivered nor read.
+          })).filter((row) => (message.status !== 'failed' && channel !== 'messenger') || row.key === 'sent'),
           ...(played ? [{ key: 'played', icon: <Mic className="h-3 w-3 text-blue-500" />, label: t('info.played'), time: stepTime(message.played_at), lit: true }] : []),
           ...(message.status === 'failed'
             ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]

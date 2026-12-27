@@ -63,6 +63,7 @@ import { ChannelGlyph } from './channel-glyph';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import type {
   Conversation,
+  ConversationChannel,
   Message,
   MessageReaction,
   Contact,
@@ -683,6 +684,11 @@ export function MessageThread({
   const isInstagram = threadChannel === 'instagram';
   // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
   const isWebchat = threadChannel === 'webchat';
+  // Messenger (v2.3-f): Instagram's 24-hour window; no automations, AI, templates, reactions, location or opt-out list.
+  // Piece E (sending) opens the reply quote here (onReply) and the box in the composer (cannotReply).
+  const isMessenger = threadChannel === 'messenger';
+  /** The name of a customer who has none. */
+  const nameless = isWebchat ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
   const lastCustomerAt = useMemo(
     () =>
       messages.reduce(
@@ -710,7 +716,7 @@ export function MessageThread({
   const headerWindowLabel = headerWindow
     ? headerWindow.humanAgent
       ? tChannel('windowHumanAgent', { time: windowTimeLeft(headerWindow.remainingMs) })
-      : isInstagram
+      : isInstagram || isMessenger
         ? tChannel('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
         : tComposer('windowOpen', { time: windowTimeLeft(headerWindow.remainingMs) })
     : '';
@@ -1426,10 +1432,10 @@ export function MessageThread({
     setSelected(null);
   }
   const handleOpenTemplates = useCallback(() => {
-    if (isWebchat) return;
+    if (isWebchat || isMessenger) return;
     if (isInstagram) setIgTemplatesOpen(true);
     else setTemplateModalOpen(true);
-  }, [isInstagram, isWebchat]);
+  }, [isInstagram, isWebchat, isMessenger]);
 
   const handleSendIgTemplate = useCallback(
     async (template: InstagramTemplate) => {
@@ -1567,7 +1573,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    safeName(contact?.name) || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
+    safeName(contact?.name) || (contact ? handleOn(threadChannel, contact) : '') || nameless || t('customer');
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1847,7 +1853,7 @@ export function MessageThread({
       if (block && conversation.status !== 'closed') {
         if (await saveConversation(conversation.id, { status: 'closed' })) onStatusChange(conversation.id, 'closed');
       }
-      const name = safeName(contact.name) || contactHandle(contact);
+      const name = safeName(contact.name) || handleOn(threadChannel, contact) || nameless;
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
     } catch {
       toast.error(t('actionFailed'));
@@ -1855,7 +1861,7 @@ export function MessageThread({
       setBusyAction(false);
       setBlockOpen(false);
     }
-  }, [conversation, contact, busyAction, onContactUpdated, onStatusChange, t]);
+  }, [conversation, contact, busyAction, onContactUpdated, onStatusChange, t, threadChannel, nameless]);
 
   // Keep the empty and selected thread surfaces consistent.
   if (!conversation || !contact) {
@@ -1891,7 +1897,7 @@ export function MessageThread({
     );
   }
 
-  const displayName = safeName(contact.name) || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
+  const displayName = safeName(contact.name) || handleOn(threadChannel, contact) || nameless;
   const contactBlocked = !!contact.blocked_at;
   // "Send again" on a refused text: a normal new send. The quote being written in the composer stays.
   const handleRetry = (message: Message) => {
@@ -2164,7 +2170,8 @@ export function MessageThread({
             <TooltipTrigger
               delay={150}
               render={<span tabIndex={0} />}
-              data-wa-window={isInstagram ? undefined : 'open'}
+              data-wa-window={isInstagram || isMessenger ? undefined : 'open'}
+              data-messenger-window={isMessenger ? 'open' : undefined}
               data-instagram-window={isInstagram ? (headerWindow.humanAgent ? 'human_agent' : 'open') : undefined}
               className={cn(
                 'inline-flex h-7 shrink-0 cursor-default items-center gap-1 rounded-full px-2.5 text-[12px] font-semibold tabular-nums focus-visible:outline-2',
@@ -2184,7 +2191,7 @@ export function MessageThread({
               <span className="block font-semibold">{headerWindowLabel}</span>
               <span className="mt-0.5 block opacity-80">
                 {tChannel(
-                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
+                  headerWindow.humanAgent ? 'windowExplainHumanAgent' : isInstagram || isMessenger ? 'windowExplainInstagram' : 'windowExplainWhatsapp',
                   { at: format.dateTime(new Date(sessionNow + headerWindow.remainingMs), { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
                 )}
               </span>
@@ -2192,7 +2199,7 @@ export function MessageThread({
             </Tooltip>
           )}
           <HeaderLeadChip conversationId={conversation.id} refreshToken={customerMessageCount} />
-          {!headerWindow && !isInstagram && sessionExpired && (
+          {!headerWindow && !isInstagram && !isMessenger && sessionExpired && (
             <Tooltip>
             <TooltipTrigger
               delay={150}
@@ -2335,7 +2342,7 @@ export function MessageThread({
                       <span className={TILE_LABEL}>{t('tileRemind')}</span>
                     </DropdownMenuItem>
                   )}
-                  {canSendMessages && (
+                  {canSendMessages && !isMessenger && (
                     <DropdownMenuItem
                       onClick={() => void setAutomation(!automationPaused)}
                       disabled={busyAction}
@@ -2487,7 +2494,7 @@ export function MessageThread({
         )}
         <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} onEmailAvailable={setReminderEmail} />
-        {automationPaused && (
+        {automationPaused && !isMessenger && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
             <PauseCircle className="text-primary h-4 w-4 shrink-0" aria-hidden />
             <span className="min-w-0 flex-1 basis-40">
@@ -2591,9 +2598,11 @@ export function MessageThread({
             <p className="text-muted-foreground text-sm">
               {t('noMessagesYet')}
             </p>
-            <p className="text-muted-foreground text-xs">
-              {t('sendTemplateHint')}
-            </p>
+            {!isMessenger && (
+              <p className="text-muted-foreground text-xs">
+                {t('sendTemplateHint')}
+              </p>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -2663,7 +2672,7 @@ export function MessageThread({
                             parent.sender_type === 'agent' ||
                             parent.sender_type === 'bot'
                               ? t('me')
-                              : safeName(contact?.name) || contact?.phone || t('unknown'),
+                              : safeName(contact?.name) || contact?.phone || nameless || t('unknown'),
                           preview: buildReplyPreview(parent, tQuote, extrasOn),
                         }
                       : null;
@@ -2731,8 +2740,8 @@ export function MessageThread({
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked || isWebchat ? undefined : () => handleStartReply(msg)}
-                        onReact={isWebchat ? undefined : (emoji) => {
+                        onReply={contactBlocked || isWebchat || isMessenger ? undefined : () => handleStartReply(msg)}
+                        onReact={isWebchat || isMessenger ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
@@ -2822,10 +2831,10 @@ export function MessageThread({
       )}
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
-      {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
+      {!isInstagram && !isWebchat && !isMessenger && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
-      <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />
+      {!isMessenger && <AiSummaryDock conversationId={conversation.id} onAddNote={canSendMessages ? threadNotes.add : undefined} />}
       {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
@@ -2865,10 +2874,10 @@ export function MessageThread({
         humanAgentEnabled={instagramHumanAgent}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
-        onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendLocation={isInstagram || isWebchat || isMessenger ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
         customerName={customerName.data?.sent_name ?? null}
         onSendContacts={extrasOn ? (payload, replyToId) => void handleSendContacts(payload, replyToId) : undefined}
-        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat}
+        customerTyping={workspaceChannels?.customerTyping === true && !isWebchat && !isMessenger}
         remindersInBanner
         scheduleTools={scheduleTools}
         contact={contact}
@@ -2961,6 +2970,10 @@ export function MessageThread({
     </WhatsAppFormatting>
   );
 }
+
+/** How the customer is written without a name: on Messenger only a phone number, never a WhatsApp name or id. */
+const handleOn = (channel: ConversationChannel, contact: Contact): string =>
+  channel === 'messenger' ? contact.phone?.trim() ?? '' : contactHandle(contact);
 
 const INSTAGRAM_EMOJIS = [INSTAGRAM_REACTION] as const;
 

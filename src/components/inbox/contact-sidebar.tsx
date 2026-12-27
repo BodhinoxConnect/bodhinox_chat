@@ -60,6 +60,7 @@ import { ChatSourceBadge } from '@/components/inbox/chat-source-badge';
 import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { CallPermissionPanel } from '@/components/calls/call-permission-panel';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useMessengerPages } from '@/components/messenger/use-messenger-pages';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -113,6 +114,7 @@ export function ContactSidebar({
   const tChannel = useTranslations('Inbox.channel');
   const { numbers: whatsappNumbers } = useWhatsAppNumbers();
   const igAccounts = useInstagramAccounts();
+  const messengerPages = useMessengerPages();
   const format = useFormatter();
   const now = useNow({ updateInterval: 60_000 });
   const tList = useTranslations('Inbox.conversationList');
@@ -264,9 +266,11 @@ export function ContactSidebar({
   }
   if (!contact) return null;
   const current = data?.contact ?? contact;
-  const handle = contactHandle(current);
-  // A website visitor (v1.2-w3) has neither a name nor a number until someone adds one.
-  const visitorName = channel === 'webchat' ? tList('websiteVisitor') : '';
+  const isMessenger = channel === 'messenger';
+  // On Messenger (v2.3-f) only a phone number, never a WhatsApp name or id.
+  const handle = isMessenger ? current.phone?.trim() ?? '' : contactHandle(current);
+  // A website visitor (v1.2-w3) or a Facebook user (v2.3-f) has neither a name nor a number until someone adds one.
+  const visitorName = channel === 'webchat' ? tList('websiteVisitor') : isMessenger ? tList('facebookUser') : '';
   // Masked members get "+91 98•••••210" from the server; copying that is
   // useless, so it is shown as plain text.
   const handleMasked = handle.includes(MASK_CHAR);
@@ -280,8 +284,8 @@ export function ContactSidebar({
   const addressExists = !lists || customFields.some(
     (field) => field.field_name.trim().toLowerCase() === 'address'
   );
-  const accountBadge = !onAccount || channel === 'messenger' ? null : channel === 'instagram'
-    ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ms-1.5 text-[11px]" />
+  const accountBadge = !onAccount ? null : channel === 'instagram' || isMessenger
+    ? <ConversationAccountBadge conversation={onAccount} accounts={isMessenger ? messengerPages : igAccounts} className="ms-1.5 text-[11px]" />
     : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ms-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
     { key: 'phone', label: t('phone'), value: current.phone },
@@ -386,7 +390,7 @@ export function ContactSidebar({
                   {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
                 </button>
               )}
-              {current.phone && current.wa_username ? (
+              {!isMessenger && current.phone && current.wa_username ? (
                 <span className="text-muted-foreground max-w-full truncate text-[13px]" title={t('whatsappUsername')}>
                   <Ltr>{`@${current.wa_username}`}</Ltr>
                 </span>
@@ -453,8 +457,8 @@ export function ContactSidebar({
             <>
               {/* Status: WhatsApp opt-in and automation as two rows of one inset card, each with
                   its since/until line and its action. An Instagram chat shows its own
-                  subscription under Instagram facts. */}
-              {(channel !== 'instagram' || conversationId) && (
+                  subscription under Instagram facts; Messenger has neither opt-in nor automation. */}
+              {!isMessenger && (channel !== 'instagram' || conversationId) && (
                 <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
                   {channel === 'whatsapp' && <ConsentSection
@@ -474,7 +478,7 @@ export function ContactSidebar({
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
               {channel === 'webchat' && conversationId && <WebsiteVisitSection key={`visit-${conversationId}`} conversationId={conversationId} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
-              {conversationId && (
+              {conversationId && !isMessenger && (
                 <KhagaSection
                   key={`khaga-${conversationId}`}
                   conversationId={conversationId}
