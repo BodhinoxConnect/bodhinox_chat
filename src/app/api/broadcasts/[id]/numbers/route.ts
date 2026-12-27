@@ -1,6 +1,6 @@
 // /api/broadcasts/[id]/numbers (backlog 74, agent+ with campaigns.send), for a campaign with several numbers, and with
-// CAMPAIGN_MULTI_NUMBER_ENABLED for every campaign:
-//   GET   how many people each number has and how many wait, and the numbers this member may move them to
+// CAMPAIGN_MULTI_NUMBER_ENABLED for every one that still has people to send to:
+//   GET   how many people each number has and how many wait, and the numbers this member may move them to; empty for any other campaign
 //   POST  { from, to }: "Send the remaining people of this number from ..."; the client resumes the campaign afterwards
 
 import { NextResponse } from 'next/server';
